@@ -59,7 +59,7 @@ Costo negativo, cantidad negativa o «llegó 0»: sin resultado en Rust, error e
 Lo de la 004, más esto. Los 422 siguen en orden: código, nombre, precio, cantidad, costo.
 
 - `stock` solo va al crear; con `edicion` da 400. Vacío, queda sin contar y no agrega nada. Con un número, también 0, agrega una corrección `al_crear` cuyo `id` es el del producto.
-- `costo` agrega una fila si es distinto del que se muestra. Sin él, no se toca.
+- `costo` agrega una fila si es distinto del que se muestra. Sin él, no se toca. Al volver a una forma ya usada, se compara con el último costo de esa forma: si es igual, no agrega otra.
 - «Los mismos datos» (regla 2 de la 004) incluye: que `costo` falte o sea el que se muestra, y, sin `edicion`, que `stock` sea el que se puso al crear: vacío y 0 son distintos. Si no, 409 `producto_cambiado`.
 - Cambiar solo el costo también sube `edicion` y `version`.
 - Repetir la creación cuando el costo ya cambió da 409 `producto_cambiado`, no 200.
@@ -85,7 +85,7 @@ El proveedor se limpia como el nombre de un producto; vacío, `""`, es inválido
 3. El stock ya no es `habia`, o el pedido viene sin `motivo` y el producto ya está contado: 409 `stock_cambiado`. La app muestra el de ahora y el segundo toque lo envía como `habia`.
 4. 201: el stock queda en `hay`. Si no hay diferencia, también se anota. Sin `motivo`, el libro guarda `primer_conteo`.
 
-Cualquier `habia` sirve, también el entero más chico: nunca da 503.
+Cualquier `habia` sirve, también el entero más chico: nunca da 503. Un motivo en uno sin contar se acepta y se guarda.
 
 `motivo` falta solo la primera vez que se cuenta. Los demás:
 

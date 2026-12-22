@@ -5,14 +5,91 @@ use axum::extract::rejection::{JsonRejection, PathRejection};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use contratos::{
-    ChoqueProducto, DatosCorreccion, DatosLlegada, DatosLlegadaDueno, DatosProductoDueno, ErrorApi,
-    Producto, ProductoDueno,
+    Centimos, ChoqueProducto, CodigoError, Costo, DatosCorreccion, DatosLlegada, DatosLlegadaDueno,
+    DatosProductoDueno, ErrorApi, MotivoCorreccion, Producto, ProductoDueno, SeVendePor,
 };
+use datos::{Correccion, DeCompra, Llegada, Motivo, Movido, Quien};
+use dominio::productos::precio_de_venta;
+use dominio::stock::{Compra, Proveedor, cantidad_contada, cantidad_que_llega, lo_pagado};
 use uuid::Uuid;
 
 use crate::Estado;
-use crate::fallo::Fallo;
+use crate::fallo::{Fallo, a_tiempo};
+use crate::productos::{guardar_producto, para_la_app, sin_stock_al_editar};
 use crate::sesion::{Dueno, Sesion};
+
+/// Solo para lo que responden las rutas `/v1/dueno/`.
+pub(crate) fn para_el_dueno(producto: datos::Producto, compra: Option<Compra>) -> ProductoDueno {
+    ProductoDueno {
+        producto: para_la_app(producto),
+        costo: compra.map(|compra| Costo {
+            pagado: Centimos(compra.pagado.en_centimos()),
+            cantidad: compra.cantidad,
+        }),
+    }
+}
+
+/// Qué responder después de querer mover el stock. Los 409 llevan el producto, sin costo.
+fn resultado(movido: Movido) -> Result<(StatusCode, datos::Producto), Fallo> {
+    let choque = |codigo, producto| Err(Fallo::choque(codigo, para_la_app(producto)));
+    match movido {
+        Movido::Nuevo(producto) => Ok((StatusCode::CREATED, producto)),
+        Movido::Repetido(producto) => Ok((StatusCode::OK, producto)),
+        Movido::NoExiste => Err(CodigoError::ProductoNoExiste.into()),
+        Movido::YaGuardado(producto) => choque(CodigoError::YaGuardado, producto),
+        Movido::FormaCambiada(producto) => choque(CodigoError::FormaCambiada, producto),
+        Movido::StockCambiado(producto) => choque(CodigoError::StockCambiado, producto),
+    }
+}
+
+/// Lo que comparten las dos rutas de recibir. `del_dueno` es lo pagado y el proveedor, sin
+/// revisar; `None` en la ruta de todos.
+async fn anotar_llegada(
+    estado: &Estado,
+    quien: Quien,
+    id: Uuid,
+    pedido: DatosLlegada,
+    del_dueno: Option<(Option<Centimos>, Option<String>)>,
+) -> Result<(StatusCode, ProductoDueno), Fallo> {
+    let por_kilo = pedido.se_vende_por == SeVendePor::Kilo;
+    let cantidad =
+        cantidad_que_llega(pedido.cantidad, por_kilo).ok_or(CodigoError::CantidadInvalida)?;
+    let precio = pedido
+        .precio
+        .map(|precio| precio_de_venta(precio.0).ok_or(CodigoError::PrecioInvalido))
+        .transpose()?;
+    let es_del_dueno = del_dueno.is_some();
+    let (pagado, proveedor) = del_dueno.unwrap_or_default();
+    let pagado = pagado
+        .map(|pagado| lo_pagado(pagado.0).ok_or(CodigoError::CostoInvalido))
+        .transpose()?;
+    let proveedor = proveedor
+        .map(|texto| Proveedor::leer(&texto).ok_or(CodigoError::ProveedorInvalido))
+        .transpose()?;
+    let llegada = Llegada {
+        id,
+        producto: pedido.producto_id,
+        por_kilo,
+        cantidad,
+        precio,
+        compra: es_del_dueno.then_some(DeCompra {
+            pagado,
+            proveedor: proveedor.as_ref(),
+        }),
+    };
+    let (movido, compra) = a_tiempo(async {
+        let mut escritura = estado.base.escribir(quien.bodega).await?;
+        let movido = escritura.recibir(quien, llegada).await?;
+        let visto = escritura.producto_con_costo(llegada.producto).await?;
+        if matches!(movido, Movido::Nuevo(_)) {
+            escritura.confirmar().await?;
+        }
+        Ok((movido, visto.and_then(|(_, compra)| compra)))
+    })
+    .await?;
+    let (http, producto) = resultado(movido)?;
+    Ok((http, para_el_dueno(producto, compra)))
+}
 
 /// Un producto con lo que cuesta. Solo para el dueño.
 #[utoipa::path(
@@ -32,11 +109,19 @@ use crate::sesion::{Dueno, Sesion};
     )
 )]
 pub async fn ver_como_dueno(
-    State(_estado): State<Estado>,
-    _dueno: Result<Dueno, Fallo>,
-    _producto: Result<Path<Uuid>, PathRejection>,
+    State(estado): State<Estado>,
+    dueno: Result<Dueno, Fallo>,
+    producto: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<ProductoDueno>, Fallo> {
-    todo!("spec 005")
+    let Path(id) = producto?;
+    let Dueno(quien) = dueno?;
+    let visto = a_tiempo(async {
+        let mut lectura = estado.base.leer(quien.bodega).await?;
+        lectura.producto_con_costo(id).await
+    })
+    .await?;
+    let (producto, compra) = visto.ok_or(CodigoError::ProductoNoExiste)?;
+    Ok(Json(para_el_dueno(producto, compra)))
 }
 
 /// Crea o edita un producto, con lo que cuesta. Repetir el mismo pedido no cambia nada.
@@ -61,12 +146,17 @@ pub async fn ver_como_dueno(
     )
 )]
 pub async fn guardar_como_dueno(
-    State(_estado): State<Estado>,
-    _dueno: Result<Dueno, Fallo>,
-    _producto: Result<Path<Uuid>, PathRejection>,
-    _cuerpo: Result<Json<DatosProductoDueno>, JsonRejection>,
+    State(estado): State<Estado>,
+    dueno: Result<Dueno, Fallo>,
+    producto: Result<Path<Uuid>, PathRejection>,
+    cuerpo: Result<Json<DatosProductoDueno>, JsonRejection>,
 ) -> Result<(StatusCode, Json<ProductoDueno>), Fallo> {
-    todo!("spec 005")
+    let Path(id) = producto?;
+    let Json(pedido) = cuerpo?;
+    let datos = sin_stock_al_editar(pedido.datos)?;
+    let Dueno(quien) = dueno?;
+    let (http, guardado) = guardar_producto(&estado, quien, id, datos, pedido.costo).await?;
+    Ok((http, Json(guardado)))
 }
 
 /// Suma mercadería que llegó. Repetir el mismo pedido no suma otra vez.
@@ -90,12 +180,16 @@ pub async fn guardar_como_dueno(
     )
 )]
 pub async fn recibir(
-    State(_estado): State<Estado>,
-    _sesion: Result<Sesion, Fallo>,
-    _llegada: Result<Path<Uuid>, PathRejection>,
-    _cuerpo: Result<Json<DatosLlegada>, JsonRejection>,
+    State(estado): State<Estado>,
+    sesion: Result<Sesion, Fallo>,
+    llegada: Result<Path<Uuid>, PathRejection>,
+    cuerpo: Result<Json<DatosLlegada>, JsonRejection>,
 ) -> Result<(StatusCode, Json<Producto>), Fallo> {
-    todo!("spec 005")
+    let Path(id) = llegada?;
+    let Json(pedido) = cuerpo?;
+    let quien = sesion?.quien;
+    let (http, anotada) = anotar_llegada(&estado, quien, id, pedido, None).await?;
+    Ok((http, Json(anotada.producto)))
 }
 
 /// Suma mercadería que llegó, con lo pagado y el proveedor. Repetir el mismo pedido no suma otra
@@ -121,12 +215,17 @@ pub async fn recibir(
     )
 )]
 pub async fn recibir_como_dueno(
-    State(_estado): State<Estado>,
-    _dueno: Result<Dueno, Fallo>,
-    _llegada: Result<Path<Uuid>, PathRejection>,
-    _cuerpo: Result<Json<DatosLlegadaDueno>, JsonRejection>,
+    State(estado): State<Estado>,
+    dueno: Result<Dueno, Fallo>,
+    llegada: Result<Path<Uuid>, PathRejection>,
+    cuerpo: Result<Json<DatosLlegadaDueno>, JsonRejection>,
 ) -> Result<(StatusCode, Json<ProductoDueno>), Fallo> {
-    todo!("spec 005")
+    let Path(id) = llegada?;
+    let Json(pedido) = cuerpo?;
+    let Dueno(quien) = dueno?;
+    let del_dueno = Some((pedido.pagado, pedido.proveedor));
+    let (http, anotada) = anotar_llegada(&estado, quien, id, pedido.llegada, del_dueno).await?;
+    Ok((http, Json(anotada)))
 }
 
 /// Deja el stock en lo que se contó. Repetir el mismo pedido no corrige otra vez.
@@ -150,10 +249,41 @@ pub async fn recibir_como_dueno(
     )
 )]
 pub async fn corregir(
-    State(_estado): State<Estado>,
-    _sesion: Result<Sesion, Fallo>,
-    _correccion: Result<Path<Uuid>, PathRejection>,
-    _cuerpo: Result<Json<DatosCorreccion>, JsonRejection>,
+    State(estado): State<Estado>,
+    sesion: Result<Sesion, Fallo>,
+    correccion: Result<Path<Uuid>, PathRejection>,
+    cuerpo: Result<Json<DatosCorreccion>, JsonRejection>,
 ) -> Result<(StatusCode, Json<Producto>), Fallo> {
-    todo!("spec 005")
+    let Path(id) = correccion?;
+    let Json(pedido) = cuerpo?;
+    let quien = sesion?.quien;
+    let por_kilo = pedido.se_vende_por == SeVendePor::Kilo;
+    let hay = cantidad_contada(pedido.hay, por_kilo).ok_or(CodigoError::CantidadInvalida)?;
+    let motivo = match pedido.motivo {
+        None => Motivo::PrimerConteo,
+        Some(MotivoCorreccion::Conteo) => Motivo::Conteo,
+        Some(MotivoCorreccion::SeMalogro) => Motivo::SeMalogro,
+        Some(MotivoCorreccion::SePerdio) => Motivo::SePerdio,
+        Some(MotivoCorreccion::UsoPropio) => Motivo::UsoPropio,
+        Some(MotivoCorreccion::MalAnotado) => Motivo::MalAnotado,
+    };
+    let datos = Correccion {
+        id,
+        producto: pedido.producto_id,
+        por_kilo,
+        habia: pedido.habia,
+        hay,
+        motivo,
+    };
+    let movido = a_tiempo(async {
+        let mut escritura = estado.base.escribir(quien.bodega).await?;
+        let movido = escritura.corregir_stock(quien, datos).await?;
+        if matches!(movido, Movido::Nuevo(_)) {
+            escritura.confirmar().await?;
+        }
+        Ok(movido)
+    })
+    .await?;
+    let (http, producto) = resultado(movido)?;
+    Ok((http, Json(para_la_app(producto))))
 }

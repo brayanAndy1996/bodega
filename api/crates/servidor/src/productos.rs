@@ -6,15 +6,17 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use contratos::{
     Centimos, ChoqueProducto, CodigoError, DatosProducto, ErrorApi, ListaProductos, Producto,
-    SeVendePor,
+    ProductoDueno, SeVendePor,
 };
-use datos::Guardado;
+use datos::{Guardado, Quien};
 use dominio::productos::{Codigo, NombreProducto, precio_de_venta};
+use dominio::stock::{cantidad_contada, lo_pagado};
 use uuid::Uuid;
 
 use crate::Estado;
 use crate::fallo::{Fallo, a_tiempo};
 use crate::sesion::Sesion;
+use crate::stock::para_el_dueno;
 
 pub(crate) fn para_la_app(producto: datos::Producto) -> Producto {
     Producto {
@@ -101,42 +103,75 @@ pub async fn guardar(
 ) -> Result<(StatusCode, Json<Producto>), Fallo> {
     let Path(id) = producto?;
     let Json(pedido) = cuerpo?;
+    let pedido = sin_stock_al_editar(pedido)?;
     let quien = sesion?.quien;
+    let (http, guardado) = guardar_producto(&estado, quien, id, pedido, None).await?;
+    Ok((http, Json(guardado.producto)))
+}
+
+/// El 400 que el tipo no ve: el stock se dice al crear, y después se corrige aparte.
+pub(crate) fn sin_stock_al_editar(pedido: DatosProducto) -> Result<DatosProducto, Fallo> {
+    if pedido.edicion.is_some() && pedido.stock.is_some() {
+        return Err(CodigoError::PedidoInvalido.into());
+    }
+    Ok(pedido)
+}
+
+/// Lo que comparten las dos rutas de guardar: revisa lo escrito y lo guarda. El costo que
+/// devuelve solo puede salir por `/v1/dueno/`.
+pub(crate) async fn guardar_producto(
+    estado: &Estado,
+    quien: Quien,
+    id: Uuid,
+    pedido: DatosProducto,
+    costo: Option<Centimos>,
+) -> Result<(StatusCode, ProductoDueno), Fallo> {
     let codigo = match &pedido.codigo {
         Some(texto) => Some(Codigo::leer(texto).ok_or(CodigoError::CodigoInvalido)?),
         None => None,
     };
     let nombre =
         NombreProducto::leer(&pedido.nombre).ok_or(CodigoError::NombreDeProductoInvalido)?;
+    let por_kilo = pedido.se_vende_por == SeVendePor::Kilo;
+    let precio = precio_de_venta(pedido.precio.0).ok_or(CodigoError::PrecioInvalido)?;
+    let stock = pedido
+        .stock
+        .map(|hay| cantidad_contada(hay, por_kilo).ok_or(CodigoError::CantidadInvalida))
+        .transpose()?;
+    let costo = costo
+        .map(|costo| lo_pagado(costo.0).ok_or(CodigoError::CostoInvalido))
+        .transpose()?;
     let datos = datos::DatosProducto {
         id,
         codigo: codigo.as_ref(),
         nombre: &nombre,
-        por_kilo: pedido.se_vende_por == SeVendePor::Kilo,
-        precio: precio_de_venta(pedido.precio.0).ok_or(CodigoError::PrecioInvalido)?,
+        por_kilo,
+        precio,
         edicion: pedido.edicion,
-        stock: pedido.stock,
-        costo: None,
+        stock,
+        costo,
     };
     // Un solo plazo para toda la transacción: al vencer, o sin confirmar, se deshace.
-    let guardado = a_tiempo(async {
+    let (guardado, compra) = a_tiempo(async {
         let mut escritura = estado.base.escribir(quien.bodega).await?;
         let guardado = escritura.guardar_producto(quien, datos).await?;
+        let visto = escritura.producto_con_costo(id).await?;
         if matches!(guardado, Guardado::Creado(_) | Guardado::Editado(_)) {
             escritura.confirmar().await?;
         }
-        Ok(guardado)
+        Ok((guardado, visto.and_then(|(_, compra)| compra)))
     })
     .await?;
     let choque = |codigo, producto| Err(Fallo::choque(codigo, para_la_app(producto)));
-    match guardado {
-        Guardado::Creado(producto) => Ok((StatusCode::CREATED, Json(para_la_app(producto)))),
-        Guardado::Editado(producto) | Guardado::Igual(producto) => {
-            Ok((StatusCode::OK, Json(para_la_app(producto))))
+    let (http, producto) = match guardado {
+        Guardado::Creado(producto) => (StatusCode::CREATED, producto),
+        Guardado::Editado(producto) | Guardado::Igual(producto) => (StatusCode::OK, producto),
+        Guardado::NoExiste => return Err(CodigoError::ProductoNoExiste.into()),
+        Guardado::Cambiado(producto) => return choque(CodigoError::ProductoCambiado, producto),
+        Guardado::CodigoRepetido(producto) => {
+            return choque(CodigoError::CodigoRepetido, producto);
         }
-        Guardado::NoExiste => Err(CodigoError::ProductoNoExiste.into()),
-        Guardado::Cambiado(producto) => choque(CodigoError::ProductoCambiado, producto),
-        Guardado::CodigoRepetido(producto) => choque(CodigoError::CodigoRepetido, producto),
-        Guardado::CodigoDeOtraTienda => Err(CodigoError::CodigoDeOtraTienda.into()),
-    }
+        Guardado::CodigoDeOtraTienda => return Err(CodigoError::CodigoDeOtraTienda.into()),
+    };
+    Ok((http, para_el_dueno(producto, compra)))
 }

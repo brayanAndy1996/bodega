@@ -17,7 +17,8 @@ pub(crate) struct Sesion {
 }
 
 /// La sesión abierta de un dueño: la piden las rutas `/v1/dueno/`. Con la de un vendedor da 403
-/// `solo_dueno`, antes de mirar nada más.
+/// `solo_dueno`: después del 400 de un pedido que no se entiende, y antes de revisar sus datos o de
+/// buscar lo que pide.
 pub(crate) struct Dueno(pub(crate) Quien);
 
 /// Lo que guarda la base en lugar del token.
@@ -61,7 +62,12 @@ impl FromRequestParts<Estado> for Sesion {
 impl FromRequestParts<Estado> for Dueno {
     type Rejection = Fallo;
 
-    async fn from_request_parts(_pedido: &mut Parts, _estado: &Estado) -> Result<Self, Fallo> {
-        todo!("spec 005")
+    async fn from_request_parts(pedido: &mut Parts, estado: &Estado) -> Result<Self, Fallo> {
+        let quien = Sesion::from_request_parts(pedido, estado).await?.quien;
+        // Se mira en cada pedido: el rol puede cambiar con la sesión abierta.
+        if !a_tiempo(estado.base.es_dueno(quien)).await? {
+            return Err(CodigoError::SoloDueno.into());
+        }
+        Ok(Self(quien))
     }
 }

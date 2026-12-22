@@ -27,7 +27,7 @@ enum Nombre {
         cifras: String,
         conocido: bool,
     },
-    /// Sus ventas, que si no ocuparían todas las conexiones esperando el mismo candado.
+    /// Lo que guarda, que si no ocuparía todas las conexiones esperando el mismo candado.
     Bodega(Uuid),
 }
 

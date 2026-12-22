@@ -221,8 +221,9 @@ impl Escritura {
         Ok(Vendido::Nueva(self.0.productos_de(&ids).await?))
     }
 
-    /// La hora que vale es ahora menos lo que pasó entre vender y enviar, según el celular. Ese
-    /// tiempo se compara antes de restarlo: puede ser tan largo que no haya fecha para el resultado.
+    /// La hora es ahora menos lo que pasó entre vender y enviar, según el celular. Ese tiempo se
+    /// compara antes de restarlo: puede ser tan largo que no haya fecha para el resultado. Si sale
+    /// casi la del celular, vale la del celular: la otra suma lo que tardó en llegar el pedido.
     async fn agregar_venta(
         &mut self,
         quien: Quien,
@@ -233,10 +234,10 @@ impl Escritura {
             "INSERT INTO ventas
                  (bodega_id, id, usuario_id, dispositivo, medio, monto_exacto, redondeo, total,
                   total_declarado, paga_con, hora_celular, reloj_celular, hora, marcas, version)
-             SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, c.hora, c.reloj, h.hora,
-                    $11::text[] || CASE WHEN c.hora BETWEEN h.hora - interval '5 minutes'
-                                                        AND h.hora + interval '5 minutes'
-                                        THEN '{}' ELSE ARRAY['hora_corregida'] END,
+             SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, c.hora, c.reloj,
+                    CASE WHEN m.bien THEN least(now(), greatest(b.creada_en, c.hora))
+                         ELSE h.hora END,
+                    $11::text[] || CASE WHEN m.bien THEN '{}' ELSE ARRAY['hora_corregida'] END,
                     b.version
                FROM bodegas b,
                     LATERAL (SELECT
@@ -245,7 +246,9 @@ impl Escritura {
                         ($13::bigint - $12::bigint) * interval '1 millisecond' AS hace) AS c,
                     LATERAL (SELECT least(now(), CASE WHEN c.hace < now() - b.creada_en
                                                       THEN now() - c.hace
-                                                      ELSE b.creada_en END) AS hora) AS h
+                                                      ELSE b.creada_en END) AS hora) AS h,
+                    LATERAL (SELECT c.hora BETWEEN h.hora - interval '5 minutes'
+                                               AND h.hora + interval '5 minutes' AS bien) AS m
               WHERE b.id = $1",
             self.0.bodega,
             venta.id,

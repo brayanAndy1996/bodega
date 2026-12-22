@@ -17,11 +17,12 @@ use secrecy::SecretString;
 use tokio::time::Instant;
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
 use utoipa::{Modify, OpenApi};
+use uuid::Uuid;
 
-use crate::fallo::Fallo;
-use crate::filas::Filas;
+use crate::fallo::{Fallo, a_tiempo};
+use crate::filas::{Filas, con_filas};
 use crate::intentos::Intentos;
-use crate::pines::Pines;
+use crate::pines::{Pines, limite_de_espera};
 
 mod acceso;
 mod conexion;
@@ -81,6 +82,19 @@ struct Estado {
     intentos: Intentos,
     pines: Pines,
     proxy: Option<IpAddr>,
+}
+
+impl Estado {
+    /// Corre `tarea`, que guarda algo de esa bodega, cuando le toque su turno. La base igual las
+    /// pasaría de una en una: así esperan sin ocupar una conexión que otra bodega necesita.
+    async fn en_su_turno<T>(
+        &self,
+        bodega: Uuid,
+        tarea: impl Future<Output = Result<T, datos::Error>>,
+    ) -> Result<T, Fallo> {
+        let fila = self.filas.de_bodega(bodega, limite_de_espera()).await?;
+        con_filas(std::slice::from_ref(&fila), a_tiempo(tarea)).await
+    }
 }
 
 /// Dice si el servidor está vivo y si la base de datos responde.

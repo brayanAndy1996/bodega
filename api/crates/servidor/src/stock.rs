@@ -77,7 +77,7 @@ async fn anotar_llegada(
             proveedor: proveedor.as_ref(),
         }),
     };
-    let (movido, compra) = a_tiempo(async {
+    let guardar = async {
         let mut escritura = estado.base.escribir(quien.bodega).await?;
         let movido = escritura.recibir(quien, llegada).await?;
         let visto = escritura.producto_con_costo(llegada.producto).await?;
@@ -85,8 +85,8 @@ async fn anotar_llegada(
             escritura.confirmar().await?;
         }
         Ok((movido, visto.and_then(|(_, compra)| compra)))
-    })
-    .await?;
+    };
+    let (movido, compra) = estado.en_su_turno(quien.bodega, guardar).await?;
     let (http, producto) = resultado(movido)?;
     Ok((http, para_el_dueno(producto, compra)))
 }
@@ -276,15 +276,15 @@ pub async fn corregir(
         hay,
         motivo,
     };
-    let movido = a_tiempo(async {
+    let guardar = async {
         let mut escritura = estado.base.escribir(quien.bodega).await?;
         let movido = escritura.corregir_stock(quien, datos).await?;
         if matches!(movido, Movido::Nuevo(_)) {
             escritura.confirmar().await?;
         }
         Ok(movido)
-    })
-    .await?;
+    };
+    let movido = estado.en_su_turno(quien.bodega, guardar).await?;
     let (http, producto) = resultado(movido)?;
     Ok((http, Json(para_la_app(producto))))
 }

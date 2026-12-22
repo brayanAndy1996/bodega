@@ -158,7 +158,7 @@ pub(crate) async fn guardar_producto(
         }),
     };
     // Un solo plazo para toda la transacción: al vencer, o sin confirmar, se deshace.
-    let (guardado, compra) = a_tiempo(async {
+    let guardar = async {
         let mut escritura = estado.base.escribir(quien.bodega).await?;
         let guardado = escritura.guardar_producto(quien, datos).await?;
         let visto = escritura.producto_con_costo(id).await?;
@@ -166,8 +166,8 @@ pub(crate) async fn guardar_producto(
             escritura.confirmar().await?;
         }
         Ok((guardado, visto.and_then(|(_, compra)| compra)))
-    })
-    .await?;
+    };
+    let (guardado, compra) = estado.en_su_turno(quien.bodega, guardar).await?;
     let choque = |codigo, producto| Err(Fallo::choque(codigo, para_la_app(producto)));
     let (http, producto) = match guardado {
         Guardado::Creado(producto) => (StatusCode::CREATED, producto),

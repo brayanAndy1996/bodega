@@ -14,9 +14,7 @@ use dominio::ventas::{Cuenta, cuenta, por_unidad};
 use uuid::Uuid;
 
 use crate::Estado;
-use crate::fallo::{Fallo, a_tiempo};
-use crate::filas::con_filas;
-use crate::pines::limite_de_espera;
+use crate::fallo::Fallo;
 use crate::productos::para_la_app;
 use crate::sesion::Sesion;
 
@@ -104,20 +102,15 @@ pub async fn vender(
         hora: pedido.hora,
         reloj: pedido.reloj,
     };
-    // Las de una bodega pasan de una en una antes de pedir una conexión.
-    let fila = estado
-        .filas
-        .de_bodega(quien.bodega, limite_de_espera())
-        .await?;
-    let guardar = a_tiempo(async {
+    let guardar = async {
         let mut escritura = estado.base.escribir(quien.bodega).await?;
         let vendido = escritura.vender(quien, venta).await?;
         if matches!(vendido, Vendido::Nueva(_)) {
             escritura.confirmar().await?;
         }
         Ok(vendido)
-    });
-    let (http, total, productos) = match con_filas(std::slice::from_ref(&fila), guardar).await? {
+    };
+    let (http, total, productos) = match estado.en_su_turno(quien.bodega, guardar).await? {
         Vendido::Nueva(productos) => {
             if venta.total_declarado != cuenta.total {
                 eprintln!(

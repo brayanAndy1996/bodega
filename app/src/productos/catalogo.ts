@@ -228,6 +228,15 @@ function trasIntentar(contesto: boolean): Conexion {
     : { ...antes, visto: Math.max(antes.visto, ahora) };
 }
 
+/** El servidor contestó a una venta. Solo importa si la lista no baja: si no, ya lo anota ella. */
+export function anotarContacto(token: string): void {
+  const mio = abierto;
+  if (mio?.sesion.token !== token || visto.fallo?.estado !== 'sin_conexion') return;
+  const conexion = trasIntentar(true);
+  publicar({ conexion });
+  void guardarConexion(mio, conexion);
+}
+
 /** De dos copias queda la de mayor `version`. Si nada cambia, devuelve la misma lista. */
 function juntar(mio: Abierto, nuevos: Producto[]): Producto[] {
   const mejores = nuevos.filter((p) => p.version > (mio.porId.get(p.id)?.version ?? -1));

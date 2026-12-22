@@ -22,6 +22,7 @@ import {
 } from '../calculo';
 import { direccionDelServidor } from '../conexion/direccion';
 import {
+  anotarContacto,
   antesDeCadaBajada,
   guardarEnCatalogo,
   perderSesion,
@@ -424,6 +425,7 @@ async function recorrer(mio: Abierto): Promise<void> {
     const { token } = mio.sesion;
     const resultado = await vender(direccionDelServidor(), token, venta.id, paraEnviar(venta));
     if (mio !== abierto) return;
+    if (resultado.estado === 'listo' || resultado.estado === 'rechazado') anotarContacto(token);
 
     if (resultado.estado === 'listo') {
       fallosSeguidos = 0;
@@ -477,29 +479,36 @@ const paraEnviar = ({ lineas, pago, total, hora }: EnCola): DatosVenta => ({
 });
 
 /**
- * «Probar otra vez» una no aceptada: vuelve a la cola con su identificador y sus datos. Termina
- * cuando ya se probó. Nunca lanza.
+ * «Probar otra vez» una no aceptada: vuelve a la cola con su identificador y sus datos. Con
+ * «listo» ya se probó; con «fallo» no salió, porque el celular no pudo guardarlo.
  */
-export async function probarOtraVez(id: string): Promise<void> {
+export async function probarOtraVez(id: string): Promise<'listo' | 'fallo'> {
   const mio = abierto;
-  if (!mio) return;
-  await enFila(async () => {
+  if (!mio) return 'fallo';
+  const vuelve = await enFila(async () => {
     const { db } = await leerArchivo(mio);
+    // Si ya está en el cuaderno, no puede entrar también a las cuentas.
+    if (mio.cola.find((venta) => venta.id === id)?.anotada !== false) throw new Error('Anotada');
     // Primero el archivo: si entra y la app muere, no puede quedar como no aceptada.
     await db.runAsync('UPDATE cola SET rechazo = NULL WHERE id = ?', id);
     cambiarEnCola(mio, id, { rechazo: null });
   });
+  if (!vuelve) return 'fallo';
   // El que está en curso no repite las que ya probó: puede faltar otro.
   await mio.recorrido;
   await enviarPendientes();
+  return 'listo';
 }
 
-/** «Ya la anoté»: deja de avisar, pero la venta se queda. */
+/** «Ya la anoté»: deja de avisar, pero la venta se queda. Una que falta enviar no se anota. */
 export async function yaLaAnote(id: string): Promise<'listo' | 'fallo'> {
   const mio = abierto;
   if (!mio) return 'fallo';
   const guardada = await enFila(async () => {
     const { db } = await leerArchivo(mio);
+    if (!mio.cola.some((venta) => venta.id === id && venta.rechazo !== null)) {
+      throw new Error('Se está enviando');
+    }
     await db.runAsync(
       "UPDATE cola SET datos = json_set(datos, '$.anotada', json('true')) WHERE id = ?",
       id,

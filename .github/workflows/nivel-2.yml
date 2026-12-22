@@ -115,6 +115,57 @@ jobs:
             -H 'Content-Type: application/json' \
             --data '{"celular":"900480317","pin":"480216","dispositivo":"0b0d0000-0000-4000-8000-000000000002"}' "$url/v1/sesiones")
           test "$codigo" = "201"
+      - name: Cambiar el PIN con el token del registro, y probar el viejo y el nuevo
+        # El token no se imprime: solo se pasa a curl por cabecera.
+        run: |
+          url=http://127.0.0.1:8080
+          dispositivo=0b0d0000-0000-4000-8000-000000000002
+          token=$(jq -re '.token' "$RUNNER_TEMP/registro.json")
+          codigo=$(curl -s -o /dev/null -w '%{http_code}' -X PUT \
+            -H 'Content-Type: application/json' \
+            -H "Authorization: Bearer $token" \
+            --data '{"actual":"480216","nuevo":"605318"}' "$url/v1/pin")
+          test "$codigo" = "204"
+          codigo=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
+            -H 'Content-Type: application/json' \
+            --data '{"celular":"900480317","pin":"480216","dispositivo":"'"$dispositivo"'"}' "$url/v1/sesiones")
+          test "$codigo" = "401"
+          codigo=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
+            -H 'Content-Type: application/json' \
+            --data '{"celular":"900480317","pin":"605318","dispositivo":"'"$dispositivo"'"}' "$url/v1/sesiones")
+          test "$codigo" = "201"
+      - name: Cinco PIN errados sin pase terminan en 429 con espera
+        # Ya van 2 errores contados (135791 y el PIN viejo). Con 3 más son 5; el siguiente pedido da 429.
+        run: |
+          url=http://127.0.0.1:8080
+          dispositivo=0b0d0000-0000-4000-8000-000000000002
+          for _ in 1 2 3; do
+            codigo=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
+              -H 'Content-Type: application/json' \
+              --data '{"celular":"900480317","pin":"246813","dispositivo":"'"$dispositivo"'"}' "$url/v1/sesiones")
+            test "$codigo" = "401"
+          done
+          codigo=$(curl -s -o "$RUNNER_TEMP/bloqueo.json" -w '%{http_code}' -X POST \
+            -H 'Content-Type: application/json' \
+            --data '{"celular":"900480317","pin":"246813","dispositivo":"'"$dispositivo"'"}' "$url/v1/sesiones")
+          test "$codigo" = "429"
+          jq -e '.codigo == "demasiados_intentos" and .espera_segundos > 0' "$RUNNER_TEMP/bloqueo.json" > /dev/null
+      - name: Reiniciar el servidor y exigir otra vez el 429 con espera
+        run: |
+          url=http://127.0.0.1:8080
+          dispositivo=0b0d0000-0000-4000-8000-000000000002
+          docker compose -f infra/docker-compose.yml restart servidor
+          for _ in $(seq 1 60); do
+            codigo=$(curl -s -o /dev/null -w '%{http_code}' "$url/v1/salud" || true)
+            if [ "$codigo" = "200" ]; then break; fi
+            sleep 1
+          done
+          test "$codigo" = "200"
+          codigo=$(curl -s -o "$RUNNER_TEMP/bloqueo.json" -w '%{http_code}' -X POST \
+            -H 'Content-Type: application/json' \
+            --data '{"celular":"900480317","pin":"246813","dispositivo":"'"$dispositivo"'"}' "$url/v1/sesiones")
+          test "$codigo" = "429"
+          jq -e '.codigo == "demasiados_intentos" and .espera_segundos > 0' "$RUNNER_TEMP/bloqueo.json" > /dev/null
       - name: Detener la base y exigir 503 en 3 segundos o menos
         run: |
           docker compose -f infra/docker-compose.yml stop db

@@ -31,9 +31,31 @@ Usa datos inventados. No escribas datos de una bodega real.
 
 Si el celular ya tiene una cuenta, toca **Ya tengo cuenta** y entra con tu PIN.
 
+## Cómo salir
+
+1. En la lista de productos, toca **Ajustes**.
+2. Toca **Salir**.
+
+## Cómo cambiar el PIN
+
+1. Entra en **Ajustes** y toca **Cambiar mi PIN**.
+2. Escribe tu PIN de ahora.
+3. Escribe el PIN nuevo dos veces.
+4. Toca **Cambiar mi PIN**. Si sale «Listo. Tu PIN cambió.», el PIN nuevo ya sirve.
+
+Tus otros celulares tendrán que entrar con el PIN nuevo.
+
+## Si te equivocas con el PIN
+
+- Si escribes mal el PIN 5 veces, la app pide esperar 15 minutos.
+- Si llegas a 10 errores en 24 horas con el mismo número, hay que esperar 24 horas.
+- La app dice cuánto falta. Espera ese tiempo y vuelve a probar.
+
 ## Para empezar de cero
 
 Corre `docker compose -f infra/docker-compose.yml down -v`. Borra todo: la base, las bodegas de prueba y la clave de los PIN. Después vuelve a correr el paso 1 de arriba.
+
+Para no esperar en las pruebas, empieza de cero: así se quitan los bloqueos.
 
 ## Si algo no funciona
 

@@ -1,0 +1,17 @@
+[package]
+name = "datos"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+secrecy = "0.10"
+sqlx = { version = "0.9.1", default-features = false, features = ["macros", "migrate", "postgres", "runtime-tokio", "uuid"] }
+tokio = { version = "1", features = ["macros", "time"] }
+uuid = "1"
+
+[dev-dependencies]

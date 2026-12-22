@@ -1,0 +1,22 @@
+[workspace]
+resolver = "3"
+members = ["crates/dominio", "crates/contratos", "crates/datos", "crates/servidor"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+
+[workspace.dependencies]
+dominio = { path = "crates/dominio" }
+contratos = { path = "crates/contratos" }
+datos = { path = "crates/datos" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+dbg_macro = "deny"

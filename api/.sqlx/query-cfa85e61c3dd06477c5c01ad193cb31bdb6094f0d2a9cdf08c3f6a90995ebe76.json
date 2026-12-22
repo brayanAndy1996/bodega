@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT 1 AS \"uno!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "uno!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "cfa85e61c3dd06477c5c01ad193cb31bdb6094f0d2a9cdf08c3f6a90995ebe76"
+}

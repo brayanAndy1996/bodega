@@ -1,0 +1,60 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+#[path = "comun/vectores.rs"]
+mod vectores;
+
+use serde_json::Value;
+
+fn leer(ruta: &str) -> String {
+    let ruta = format!("{}/../../../{ruta}", env!("CARGO_MANIFEST_DIR"));
+    std::fs::read_to_string(&ruta).unwrap_or_else(|error| panic!("no se pudo leer {ruta}: {error}"))
+}
+
+fn casos(texto: &str) -> Vec<Value> {
+    let json: Value = serde_json::from_str(texto).unwrap();
+    assert_eq!(json["formato"], 1);
+    json["casos"].as_array().unwrap().clone()
+}
+
+#[test]
+fn el_archivo_guardado_es_el_que_se_genera() {
+    assert!(
+        leer("vectores/calculo.json") == vectores::generar(),
+        "vectores/calculo.json está desactualizado. En api/ corre: \
+         cargo run -p dominio --example vectores"
+    );
+}
+
+#[test]
+fn contiene_todos_los_casos_de_la_muestra() {
+    let generados = casos(&vectores::generar());
+    let muestra = casos(&leer(
+        "docs/specs/001-montaje/contrato/calculo.muestra.json",
+    ));
+    assert!(!muestra.is_empty());
+    for caso in muestra {
+        assert!(generados.contains(&caso), "falta o cambió: {caso}");
+    }
+}
+
+#[test]
+fn hay_200_casos_al_azar_por_regla_dentro_de_los_rangos() {
+    let generados = casos(&vectores::generar());
+    for regla in ["por_peso", "por_monto", "redondeo_efectivo"] {
+        let prefijo = format!("{regla}-azar-");
+        let al_azar: Vec<&Value> = generados
+            .iter()
+            .filter(|c| c["id"].as_str().unwrap().starts_with(&prefijo))
+            .collect();
+        assert_eq!(al_azar.len(), 200);
+        for caso in al_azar {
+            for (campo, valor) in caso["entrada"].as_object().unwrap() {
+                let (minimo, maximo) = match campo.as_str() {
+                    "monto_exacto" => (0, 10_000_000),
+                    _ => (1, 100_000),
+                };
+                assert!((minimo..=maximo).contains(&valor.as_i64().unwrap()));
+            }
+        }
+    }
+}

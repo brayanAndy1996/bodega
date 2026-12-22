@@ -1,0 +1,4 @@
+disallowed-types = [
+    { path = "f32", reason = "el dinero y el peso van en enteros" },
+    { path = "f64", reason = "el dinero y el peso van en enteros" },
+]

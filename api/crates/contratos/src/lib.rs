@@ -1,0 +1,20 @@
+//! Tipos de la API. De aquí salen `openapi.json` y el cliente TypeScript.
+
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+/// Si la base de datos contesta.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EstadoBase {
+    Responde,
+    NoResponde,
+}
+
+/// Respuesta de `GET /v1/salud`.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct Salud {
+    pub base: EstadoBase,
+    #[schema(example = "0.1.0")]
+    pub version: String,
+}

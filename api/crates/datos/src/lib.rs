@@ -1,0 +1,132 @@
+//! Acceso a PostgreSQL. Todo lo que consulta la base pasa por [`Base`].
+
+use std::str::FromStr;
+use std::time::Duration;
+
+use secrecy::{ExposeSecret, SecretString};
+use sqlx::migrate::{MigrateError, Migrator};
+use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
+use sqlx::{Postgres, Transaction};
+use uuid::Uuid;
+
+/// Espera máxima para conseguir una conexión o saber si la base responde.
+const ESPERA: Duration = Duration::from_secs(2);
+
+/// Migraciones de la base, metidas en el binario.
+pub static MIGRADOR: Migrator = sqlx::migrate!("./migrations");
+
+/// Los dos grupos de conexiones, uno por rol. No se entregan a nadie.
+#[derive(Clone)]
+pub struct Base {
+    tienda: PgPool,
+    plataforma: PgPool,
+}
+
+/// Fila de `bodegas`.
+#[derive(Debug)]
+pub struct Bodega {
+    pub id: Uuid,
+    pub nombre: String,
+    pub version: i64,
+}
+
+/// Transacción que solo ve la bodega fijada. Al soltarla se deshace.
+pub struct Lectura {
+    tx: Transaction<'static, Postgres>,
+    bodega: Uuid,
+}
+
+/// Transacción de escritura: tiene el candado de la bodega (ADR 0007).
+///
+/// Sin [`Escritura::confirmar`] no se guarda nada.
+pub struct Escritura(Lectura);
+
+fn grupo(url: &SecretString) -> Result<PgPool, sqlx::Error> {
+    let opciones = PgConnectOptions::from_str(url.expose_secret())?;
+    Ok(PgPoolOptions::new()
+        .acquire_timeout(ESPERA)
+        .connect_lazy_with(opciones))
+}
+
+/// Aplica las migraciones que falten. Se usa con el rol `mb_migra`.
+pub async fn migrar(url: &SecretString) -> Result<(), MigrateError> {
+    MIGRADOR.run(&grupo(url)?).await
+}
+
+impl Base {
+    /// Prepara las conexiones sin abrirlas: no falla si la base está caída.
+    pub fn perezosa(tienda: &SecretString, plataforma: &SecretString) -> Result<Self, sqlx::Error> {
+        Ok(Self::desde_grupos(grupo(tienda)?, grupo(plataforma)?))
+    }
+
+    /// Para las pruebas, que necesitan mirar las conexiones por dentro.
+    pub fn desde_grupos(tienda: PgPool, plataforma: PgPool) -> Self {
+        Self { tienda, plataforma }
+    }
+
+    /// `true` si la base contesta a los dos roles a tiempo.
+    pub async fn responde(&self) -> bool {
+        let consultas = async {
+            tokio::try_join!(
+                sqlx::query!(r#"SELECT 1 AS "uno!""#).fetch_one(&self.tienda),
+                sqlx::query!(r#"SELECT 1 AS "uno!""#).fetch_one(&self.plataforma),
+            )
+        };
+        matches!(tokio::time::timeout(ESPERA, consultas).await, Ok(Ok(_)))
+    }
+
+    /// Abre una transacción que solo ve `bodega`.
+    pub async fn leer(&self, bodega: Uuid) -> Result<Lectura, sqlx::Error> {
+        let mut tx = self.tienda.begin().await?;
+        sqlx::query!(
+            "SELECT set_config('app.bodega_id', $1, true)",
+            bodega.to_string()
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        Ok(Lectura { tx, bodega })
+    }
+
+    /// Como [`Base::leer`], pero primero sube `version`, que bloquea la bodega.
+    ///
+    /// Falla con `RowNotFound` si la bodega no existe.
+    pub async fn escribir(&self, bodega: Uuid) -> Result<Escritura, sqlx::Error> {
+        let mut lectura = self.leer(bodega).await?;
+        let cambiadas = sqlx::query!(
+            "UPDATE bodegas SET version = version + 1 WHERE id = $1",
+            bodega
+        )
+        .execute(&mut *lectura.tx)
+        .await?
+        .rows_affected();
+        if cambiadas != 1 {
+            return Err(sqlx::Error::RowNotFound);
+        }
+        Ok(Escritura(lectura))
+    }
+}
+
+impl Lectura {
+    /// La bodega fijada, o `None` si no existe.
+    pub async fn bodega(&mut self) -> Result<Option<Bodega>, sqlx::Error> {
+        sqlx::query_as!(
+            Bodega,
+            "SELECT id, nombre, version FROM bodegas WHERE id = $1",
+            self.bodega
+        )
+        .fetch_optional(&mut *self.tx)
+        .await
+    }
+}
+
+impl Escritura {
+    /// La bodega fijada, con lo que esta transacción ya cambió.
+    pub async fn bodega(&mut self) -> Result<Option<Bodega>, sqlx::Error> {
+        self.0.bodega().await
+    }
+
+    /// Guarda los cambios.
+    pub async fn confirmar(self) -> Result<(), sqlx::Error> {
+        self.0.tx.commit().await
+    }
+}

@@ -125,7 +125,7 @@ Se diseñan dentro de cada spec, con el estilo aprobado, y quedan marcadas para 
 | 007 | Ventas por enviar, «Necesita internet», «Conéctate para seguir vendiendo» |
 | 008 | Otro monto |
 | 009 | Lista de ventas, confirmar anulación |
-| 028 | Tiquetera en Ajustes, «Imprimir» en P8 y 26, y el papel. Hay un borrador dibujado |
+| 028 | Tiquetera en Ajustes, «Imprimir» en P8 y 26, y el papel |
 | 010 | Formulario «Cliente nuevo» |
 | 011 | Registrar pago, anular pago, saldo a favor |
 | 012 | Aviso de horario restringido |

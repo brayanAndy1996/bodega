@@ -92,7 +92,7 @@ describe('CA-20 · el detalle', () => {
     );
     expect(nombres.sort()).toEqual(
       [
-        'Ajustes',
+        'Inicio',
         'Contar',
         'Editar producto',
         'Escanear',

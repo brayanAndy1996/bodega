@@ -26,6 +26,7 @@ import {
   tocar,
   TOKEN,
   type Respuesta,
+  irALaLista,
 } from './tests/apoyo';
 
 jest.mock('expo-secure-store', () =>
@@ -86,6 +87,7 @@ describe('CA-17 · con 204', () => {
 
     // La pantalla de cambiar no queda atrás: «Volver» lleva a la lista.
     await tocar('Volver');
+    await irALaLista();
     expect(await screen.findByText('Leche inventada')).toBeOnTheScreen();
     expect(screen.queryByLabelText('Tu PIN de ahora')).toBeNull();
   });

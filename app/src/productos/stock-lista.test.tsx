@@ -7,7 +7,7 @@ import { avanzar, prepararCelular, tocar } from '../acceso/tests/apoyo';
 import { enfocar } from '../tests/expo-camera';
 import { STOCKS } from '../tests/valores-stock';
 import { unProducto } from './tests/datos';
-import { abrirEscaner, abrirLista, reabrirSinInternet, tarjeta } from './tests/pantallas';
+import { abrirEscaner, abrirLista, reabrirSinInternet, tarjeta, tarjetaVerde, verdes } from './tests/pantallas';
 import { GRIS, nombreLeido, PAN, parte, ROJO } from './tests/stock';
 
 jest.mock('expo-secure-store', () =>
@@ -78,14 +78,31 @@ describe('CA-19 · 09c, la lista', () => {
 });
 
 describe('CA-19 · 03c, al escanear', () => {
-  it.each(CASOS)('$caso dice «$escaner»', async ({ producto, escaner, forma }) => {
+  const POR_KILO = CASOS.filter((c) => c.forma === 'kilo');
+
+  // 006: por kilo todavía no se vende: no hay tarjeta verde ni se dice su stock.
+  it.each(POR_KILO)('$caso no entra: sin stock a la vista y con «Ver producto»', async ({ producto }) => {
+    await abrirEscaner(servidor, [producto]);
+    await enfocar(producto.codigo);
+    await avanzar(300);
+    expect(
+      screen.getByText('Se vende por kilo. Todavía no se puede vender así desde la app.'),
+    ).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Ver producto' })).toBeOnTheScreen();
+    expect(screen.queryByText(/ · |registrar|agotado|sin contar/i)).toBeNull();
+    expect(verdes(producto.nombre)).toEqual([]);
+  });
+
+  const POR_UNIDAD = CASOS.filter((c) => c.forma === 'unidad');
+
+  it.each(POR_UNIDAD)('$caso dice «$escaner»', async ({ producto, escaner, forma }) => {
     await abrirEscaner(servidor, [producto]);
     await enfocar(producto.codigo);
     await avanzar(300);
     const precio = forma === 'kilo' ? 'S/ 3.50 el kilo' : 'S/ 0.30';
     const detalle = `${precio} · ${escaner}`;
     expect(await screen.findByText(detalle)).toBeOnTheScreen();
-    expect(await tarjeta(producto.nombre)).toHaveTextContent(parte(detalle));
+    expect(await tarjetaVerde(producto.nombre)).toHaveTextContent(parte(detalle));
     expect(screen.queryByText(/· por (unidad|kilo)/)).toBeNull();
   });
 

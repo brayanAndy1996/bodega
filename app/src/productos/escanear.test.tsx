@@ -1,5 +1,6 @@
 // 03b Escanear (spec 004): CA-16, CA-17 y CA-18. Textos: plan.md, «Pantallas»; reglas:
-// valores.md, «Al escanear».
+// valores.md, «Al escanear». Desde la 006 escanear vende (`ventas/escanear-vender.test.tsx`): la
+// tarjeta es la verde y lo de por kilo no entra.
 import { act, fireEvent, screen } from 'expo-router/testing-library';
 import { Linking } from 'react-native';
 
@@ -17,6 +18,7 @@ import {
   volverDelFondo,
 } from '../acceso/tests/apoyo';
 import { camara, enfocar, permiso } from '../tests/expo-camera';
+import { laVenta } from '../ventas/tests/ventas';
 import { CAFE, DE_LA_TABLA, FRANCES, GLORIA, PINA, unProducto } from './tests/datos';
 import {
   abrirEscaner,
@@ -24,8 +26,8 @@ import {
   camaraEncendida,
   dibujosDe,
   reabrirSinInternet,
-  tarjeta,
-  tarjetas,
+  tarjetaVerde,
+  verdes,
   TEXTO,
 } from './tests/pantallas';
 
@@ -53,7 +55,7 @@ const DANADO = '7751271021970';
 
 const pedidas = () => servidor.de('listar_productos').length;
 const crear = () => screen.queryByRole('button', { name: 'Crear producto' });
-const hayTarjetaDe = (nombre: string) => tarjetas(nombre).length;
+const hayTarjetaDe = (nombre: string) => verdes(nombre).length;
 
 async function escribirNumero(numero: string) {
   if (!screen.queryByLabelText('Número del código')) await tocar('Escribir el número');
@@ -69,7 +71,7 @@ async function leer(codigo: string, tipo = 'ean13', veces = 1) {
 }
 
 async function verTarjeta(nombre: string, detalle: string) {
-  const hallada = await tarjeta(nombre);
+  const hallada = await tarjetaVerde(nombre);
   expect(hallada).toHaveTextContent(new RegExp(detalle.replace(/[.$/]/g, '\\$&')));
 }
 
@@ -80,21 +82,29 @@ describe('CA-16 · un producto guardado', () => {
     await leer(GLORIA.codigo);
     await verTarjeta(GLORIA.nombre, 'S/ 4.50 · sin contar');
     expect(screen.getByText('S/ 4.50 · sin contar')).toBeOnTheScreen();
-    expect(dibujosDe(await tarjeta(GLORIA.nombre))).toEqual(['leche']);
+    expect(dibujosDe(await tarjetaVerde(GLORIA.nombre))).toEqual(['leche']);
     expect(crear()).toBeNull();
   });
 
-  it('por kilo dice «el kilo»', async () => {
+  it('006 · uno por kilo no entra: su nombre, por qué y «Ver producto», sin tarjeta verde', async () => {
     const papa = unProducto(9, { nombre: 'Papa amarilla', se_vende_por: 'kilo', precio: 350 });
-    await abrirEscaner(servidor, [papa]);
+    const app = await abrirEscaner(servidor, [papa]);
     await leer(papa.codigo);
-    await verTarjeta('Papa amarilla', 'S/ 3.50 el kilo · sin contar');
+    expect(screen.getByText('Papa amarilla')).toBeOnTheScreen();
+    expect(
+      screen.getByText('Se vende por kilo. Todavía no se puede vender así desde la app.'),
+    ).toBeOnTheScreen();
+    expect(verdes('Papa amarilla')).toEqual([]);
+    expect(laVenta().verVentas().lineas).toEqual([]);
+    await tocar('Ver producto');
+    await tocable('Editar producto');
+    expect(app.getPathname()).toBe(`/producto/${papa.id}`);
   });
 
   it('tocar la tarjeta abre el producto y apaga la cámara', async () => {
     const app = await abrirEscaner(servidor);
     await leer(GLORIA.codigo);
-    await fireEvent.press(await tarjeta(GLORIA.nombre));
+    await fireEvent.press(await tarjetaVerde(GLORIA.nombre));
     await tocable('Editar producto');
     expect(app.getPathname()).toBe(`/producto/${GLORIA.id}`);
     expect(camaraEncendida()).toBe(false);
@@ -108,16 +118,18 @@ describe('CA-16 · un producto guardado', () => {
     await leer(GLORIA.codigo);
     expect(camaraEncendida()).toBe(true);
     await leer(FRANCES.codigo);
-    await tarjeta(FRANCES.nombre);
+    await tarjetaVerde(FRANCES.nombre);
     expect(hayTarjetaDe(GLORIA.nombre)).toBe(0);
+    // 006: el mismo código cuenta otra vez tras 1 segundo sin leerlo.
+    await avanzar(1100);
     await leer(GLORIA.codigo);
-    await tarjeta(GLORIA.nombre);
+    await tarjetaVerde(GLORIA.nombre);
     expect(hayTarjetaDe(FRANCES.nombre)).toBe(0);
     await leer(NUEVO);
     await screen.findByText(TEXTO.noExiste);
     expect(hayTarjetaDe(GLORIA.nombre)).toBe(0);
     await leer(PINA.codigo);
-    await tarjeta(PINA.nombre);
+    await tarjetaVerde(PINA.nombre);
     expect(screen.queryByText(TEXTO.noExiste)).toBeNull();
     expect(crear()).toBeNull();
   });
@@ -130,8 +142,9 @@ describe('CA-16 · un producto guardado', () => {
     const antes = pedidas();
     for (let i = 0; i < rondas; i += 1) await enfocar(GLORIA.codigo, 'ean13', veces);
     await avanzar(300);
-    expect(tarjetas(GLORIA.nombre)).toHaveLength(1);
-    expect(screen.getAllByText(GLORIA.nombre)).toHaveLength(1);
+    expect(verdes(GLORIA.nombre)).toHaveLength(1);
+    // 006: una sola tarjeta, y en la venta entra una sola.
+    expect(laVenta().verVentas().lineas.map((l) => l.cantidad)).toEqual([1]);
     expect(pedidas()).toBe(antes);
   });
 
@@ -168,7 +181,7 @@ describe('CA-16 · un producto guardado', () => {
     }
     await leer(GLORIA.codigo);
     await leer(DANADO);
-    await tarjeta(GLORIA.nombre);
+    await tarjetaVerde(GLORIA.nombre);
     expect(pedidas()).toBe(antes);
   });
 
@@ -188,14 +201,14 @@ describe('CA-16 · un producto guardado', () => {
   ])('%s encuentra el guardado con 13', async (_, data, tipo) => {
     await abrirEscaner(servidor);
     await leer(data, tipo);
-    await tarjeta(PINA.nombre);
+    await tarjetaVerde(PINA.nombre);
     expect(crear()).toBeNull();
   });
 
   it('EAN-8 encuentra su producto', async () => {
     await abrirEscaner(servidor);
     await leer(CAFE.codigo, 'ean8');
-    await tarjeta(CAFE.nombre);
+    await tarjetaVerde(CAFE.nombre);
   });
 });
 
@@ -209,7 +222,7 @@ describe('CA-16 · escribir el número', () => {
     const app = await abrirEscaner(servidor);
     const antes = pedidas();
     await escribirNumero(texto);
-    const hallada = await tarjeta(producto.nombre);
+    const hallada = await tarjetaVerde(producto.nombre);
     expect(pedidas()).toBe(antes);
     await fireEvent.press(hallada);
     await tocable('Editar producto');
@@ -237,7 +250,7 @@ describe('CA-16 · escribir el número', () => {
     expect(pedidas()).toBe(antes);
     // Al corregirlo, el aviso se va.
     await escribirNumero(GLORIA.codigo);
-    await tarjeta(GLORIA.nombre);
+    await tarjetaVerde(GLORIA.nombre);
     expect(screen.queryByText(TEXTO.numeroMal)).toBeNull();
   });
 });
@@ -297,7 +310,7 @@ describe('CA-17 · uno que no está guardado', () => {
       await abrirEscaner(servidor, [GLORIA]);
       servidor.otroCelular(unProducto(9, { nombre: 'Creado en otro celular', codigo }));
       await leer(codigo);
-      await tarjeta('Creado en otro celular');
+      await tarjetaVerde('Creado en otro celular');
       expect(crear()).toBeNull();
       expect(screen.queryByText(TEXTO.otraTienda)).toBeNull();
     },
@@ -330,7 +343,7 @@ describe('CA-17 · uno que no está guardado', () => {
     servidor.cortado = false;
     servidor.otroCelular(unProducto(9, { nombre: 'Creado en otro celular', codigo: NUEVO }));
     await tocar('Probar de nuevo');
-    await tarjeta('Creado en otro celular');
+    await tarjetaVerde('Creado en otro celular');
     expect(screen.queryByText(TEXTO.noGuardado)).toBeNull();
   });
 
@@ -340,6 +353,7 @@ describe('CA-17 · uno que no está guardado', () => {
     await leer(NUEVO);
     await screen.findByText(TEXTO.noExiste);
     await leer(GLORIA.codigo);
+    await avanzar(1100);
     await leer(NUEVO);
     expect(screen.getByText(TEXTO.noExiste)).toBeOnTheScreen();
     expect(pedidas()).toBe(antes + 1);
@@ -361,10 +375,10 @@ describe('CA-17 · uno que no está guardado', () => {
     await enfocar(NUEVO);
     await avanzar(500);
     await leer(GLORIA.codigo);
-    await tarjeta(GLORIA.nombre);
+    await tarjetaVerde(GLORIA.nombre);
     soltar({ status: 200, cuerpo: { productos: [], hay_mas: false } });
     await avanzar(5000);
-    await tarjeta(GLORIA.nombre);
+    await tarjetaVerde(GLORIA.nombre);
     expect(screen.queryByText(TEXTO.noExiste)).toBeNull();
     expect(screen.queryByText(TEXTO.noGuardado)).toBeNull();
     expect(screen.queryByText(TEXTO.buscando)).toBeNull();
@@ -387,7 +401,7 @@ describe('CA-17 · uno que no está guardado', () => {
     expect(screen.queryByText(TEXTO.noExiste)).toBeNull();
     expect(crear()).toBeNull();
     await leer(GLORIA.codigo);
-    await tarjeta(GLORIA.nombre);
+    await tarjetaVerde(GLORIA.nombre);
     expect(screen.queryByText(TEXTO.aMedioBajar)).toBeNull();
   });
 });
@@ -415,7 +429,8 @@ describe('CA-16 · la ayuda sobre la cámara', () => {
   it('si acaba de leer, no cambia', async () => {
     await abrirEscaner(servidor);
     await avanzar(5000);
-    await leer(GLORIA.codigo);
+    // 006: con algo en la venta la ayuda ya no está; uno que no existe deja la venta vacía.
+    await leer(NUEVO);
     await avanzar(3700);
     expect(screen.getByText(TEXTO.apunta)).toBeOnTheScreen();
     expect(screen.queryByText(TEXTO.noLee)).toBeNull();
@@ -448,7 +463,7 @@ describe('CA-18 · la luz y la cámara', () => {
     await abrirEscaner(servidor);
     await leer(GLORIA.codigo);
     await tocar('Prender la luz');
-    await fireEvent.press(await tarjeta(GLORIA.nombre));
+    await fireEvent.press(await tarjetaVerde(GLORIA.nombre));
     await tocable('Editar producto');
     expect(camaraEncendida()).toBe(false);
     await tocar('Volver');
@@ -488,7 +503,7 @@ describe('CA-18 · permiso y fallas de la cámara', () => {
 
   async function sePuedeEscribir() {
     await escribirNumero(GLORIA.codigo);
-    await tarjeta(GLORIA.nombre);
+    await tarjetaVerde(GLORIA.nombre);
   }
 
   it('con el permiso dado no pregunta', async () => {
@@ -586,13 +601,13 @@ describe('CA-18 · permiso y fallas de la cámara', () => {
     expect(camaraEncendida()).toBe(true);
     expect(screen.queryByText(TEXTO.camaraFalla)).toBeNull();
     await leer(GLORIA.codigo);
-    await tarjeta(GLORIA.nombre);
+    await tarjetaVerde(GLORIA.nombre);
   });
 });
 
 it('CA-20 · «Escanear» no lleva la barra de abajo', async () => {
   await abrirEscaner(servidor);
-  for (const nombre of ['Productos', 'Ajustes', 'Escanear']) {
+  for (const nombre of ['Inicio', 'Productos', 'Ajustes', 'Escanear']) {
     expect(nombresTocables()).not.toContain(nombre);
   }
 });

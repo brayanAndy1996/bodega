@@ -64,9 +64,12 @@ const CUADROS: Cuadro[] = [
   [0, false, 'kilo', '—', 'sin contar'],
   [3, false, 'unidad', '—', 'sin contar'],
   [-2, true, 'unidad', '2', 'faltan registrar'],
-  [-2, false, 'unidad', '2', 'faltan registrar'],
+  // 006: sin contar es «sin contar», aunque esté bajo cero.
+  [-2, false, 'unidad', '—', 'sin contar'],
+  [-14, false, 'unidad', '—', 'sin contar'],
+  [-500, false, 'kilo', '—', 'sin contar'],
   [-1, true, 'unidad', '1', 'falta registrar'],
-  [-1, false, 'unidad', '1', 'falta registrar'],
+  [-1, false, 'unidad', '—', 'sin contar'],
   [-500, true, 'kilo', '0.5 kg', 'faltan registrar'],
   [-1000, true, 'kilo', '1 kg', 'falta registrar'],
 ];
@@ -85,8 +88,8 @@ describe('CA-19 · el stock en el detalle', () => {
       await tocable(contado ? 'Corregir' : 'Contar');
       expect(screen.queryByRole('button', { name: contado ? 'Contar' : 'Corregir' })).toBeNull();
 
-      const nota = contado ? TXT.negativoCorregir : TXT.negativoContar;
-      if (stock < 0) {
+      const nota = TXT.negativoCorregir;
+      if (stock < 0 && contado) {
         expect(screen.getByText(nota)).toBeOnTheScreen();
         expect(colorDe(nota)).toBe(ROJO);
         expect(colorDe(valor)).toBe(ROJO);

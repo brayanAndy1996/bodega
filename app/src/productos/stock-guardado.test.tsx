@@ -14,6 +14,7 @@ import {
   prepararCelular,
   tocable,
   tocar,
+  irALaLista,
 } from '../acceso/tests/apoyo';
 import { delDuenoEnElCelular, enElArchivo } from './tests/catalogo';
 import { abrirNuevo, tarjeta } from './tests/pantallas';
@@ -160,6 +161,7 @@ describe('CA-23 · nada del dueño queda en el celular', () => {
     await escribir('Tu celular', '900480317');
     await escribir('Tu PIN', '480216');
     await tocar('Ingresar');
+    await irALaLista();
     await screen.findByText(PAN.nombre);
     await abrirPan();
     await tocar('Llegó más');

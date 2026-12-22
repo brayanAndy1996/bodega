@@ -289,10 +289,10 @@ describe('CA-20 · «Contar», sin haberlo contado nadie', () => {
     await volvio(app, VELA.id, 'Listo. Ahora hay 0.');
   });
 
-  it('con stock negativo dice cuántos faltan, y envía el que había', async () => {
+  it('006 · con stock negativo sigue diciendo «sin contar», y envía el que había', async () => {
     const producto = { ...GASEOSA, stock: -2, contado: false };
     const app = await abrirCorregir(servidor, producto);
-    expect(encima().getByText('Gaseosa 500 ml · faltan registrar 2')).toBeOnTheScreen();
+    expect(encima().getByText('Gaseosa 500 ml · sin contar')).toBeOnTheScreen();
     await escribirCuanto('5');
     await enviar();
     expect(cuerpo(0)).toStrictEqual({

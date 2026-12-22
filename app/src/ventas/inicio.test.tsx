@@ -1,0 +1,374 @@
+// 02b Inicio (spec 006, CA-16, CA-17, CA-28 y CA-29; plan.md, «Pantallas»; valores.md, «Hora y
+// saludo»).
+import { fireEvent, screen } from 'expo-router/testing-library';
+import { writeFileSync } from 'node:fs';
+
+import {
+  avanzar,
+  conEspacioComun,
+  error,
+  escribir,
+  escrito,
+  guardarSesion,
+  MENSAJE,
+  nombresTocables,
+  prepararCelular,
+  tocable,
+} from '../acceso/tests/apoyo';
+import { TEXTO } from '../productos/tests/pantallas';
+import { AVISO_DE_VENTA, SALUDOS } from '../tests/valores-venta';
+import {
+  abrirInicio,
+  agregar,
+  arrancar,
+  BARRA,
+  boton,
+  botones,
+  BOLSA,
+  confirmar,
+  HUEVO,
+  irACobrar,
+  leido,
+  lineas,
+  propio,
+  pulsar,
+  reiniciar,
+  cerrar,
+  seLee,
+  vender,
+  VER_VENTA,
+  vibraciones,
+  billete,
+  elegir,
+} from './tests/pantallas';
+import { CO_01, GASEOSA, LECHE, PAN, rutaDeVentas, TIENDA, VELA } from './tests/ventas';
+
+jest.mock('expo-secure-store', () =>
+  jest.requireActual<typeof import('../acceso/tests/apoyo')>('../acceso/tests/apoyo')
+    .almacenSeguro,
+);
+jest.mock('expo-crypto', () =>
+  jest.requireActual<typeof import('../acceso/tests/apoyo')>('../acceso/tests/apoyo').cripto,
+);
+
+let servidor: ReturnType<typeof prepararCelular>;
+beforeEach(() => {
+  servidor = prepararCelular();
+});
+afterEach(() => {
+  expect(servidor.violaciones).toEqual([]);
+  jest.restoreAllMocks();
+});
+
+const BUSCAR = 'Buscar por nombre o código';
+const NADA = 'Escanea o busca lo que se lleva tu cliente.';
+const PAPA_PROPIA = propio(63, 'Camote', { se_vende_por: 'kilo', precio: 250 });
+/** Con código de la app y por unidad: Bolsa chica, Huevo y Pan francés. */
+const CON_PROPIOS = [...TIENDA, HUEVO, BOLSA, PAPA_PROPIA];
+const PAPA_NO = 'Papa amarilla se vende por kilo. Todavía no se puede vender así desde la app.';
+
+/** Lo que se toca en Inicio, sin la barra ni lo de arriba. */
+const demas = () => nombresTocables().filter((n) => ![...BARRA, 'Ajustes', BUSCAR].includes(n));
+
+describe('CA-29 · lo que tiene Inicio', () => {
+  it('es la primera pantalla al entrar: saludo, bodega, Ajustes, buscar y la barra', async () => {
+    const app = await abrirInicio(servidor);
+    expect(app.getPathname()).toBe('/inicio');
+    await seLee('Buenos días', 'Bodega inventada');
+    expect(screen.getByPlaceholderText(BUSCAR)).toBeOnTheScreen();
+    for (const nombre of [...BARRA, 'Ajustes']) await tocable(nombre);
+  });
+
+  it('sin venta ni cuadrícula, dice qué hacer y nada más se toca', async () => {
+    await abrirInicio(servidor, [LECHE, GASEOSA]);
+    await seLee(NADA);
+    expect(screen.queryByText('Sin código de barras')).toBeNull();
+    expect(screen.queryByText(/Última venta/)).toBeNull();
+    expect(demas()).toEqual([]);
+  });
+
+  it('no tiene campana, resumen, «Otro monto», «Lo más vendido» ni «Ver todos»', async () => {
+    await abrirInicio(servidor, CON_PROPIOS);
+    await vender(...CO_01);
+    await seLee('Sin código de barras');
+    const todo = [leido(), ...nombresTocables()].join(' ');
+    expect(todo).not.toMatch(/resumen|otro monto|más vendido|ver todos|fiad|campana|avisos/i);
+  });
+
+  it('en la barra, «Productos» lleva a la lista y «Inicio» vuelve', async () => {
+    const app = await abrirInicio(servidor);
+    await pulsar('Productos');
+    expect(app.getPathname()).toBe('/productos');
+    await pulsar('Inicio');
+    expect(app.getPathname()).toBe('/inicio');
+    await pulsar('Inicio');
+    expect(app.getPathname()).toBe('/inicio');
+    await pulsar('Escanear');
+    expect(app.getPathname()).toBe('/escanear');
+    await pulsar('Volver');
+    expect(app.getPathname()).toBe('/inicio');
+  });
+
+  it('en la lista, la barra es la nueva y «Ajustes» ya no está', async () => {
+    await abrirInicio(servidor);
+    await pulsar('Productos');
+    await tocable('Producto nuevo');
+    for (const nombre of BARRA) await tocable(nombre);
+    expect(botones('Ajustes')).toEqual([]);
+  });
+
+  it('«Ajustes» abre Ajustes y «Volver» regresa a Inicio', async () => {
+    const app = await abrirInicio(servidor);
+    await pulsar('Ajustes');
+    expect(app.getPathname()).toBe('/ajustes');
+    await pulsar('Volver');
+    expect(app.getPathname()).toBe('/inicio');
+  });
+
+  it.each(SALUDOS)('a las %s saluda «%s»', async (instante, saludo) => {
+    await abrirInicio(servidor, TIENDA, Date.parse(instante));
+    await seLee(saludo);
+    for (const otro of ['Buenos días', 'Buenas tardes', 'Buenas noches']) {
+      if (otro !== saludo) expect(leido()).not.toContain(otro);
+    }
+  });
+});
+
+describe('02b · la cuadrícula de lo que no tiene código', () => {
+  it('solo lo de código de la app y por unidad, por nombre', async () => {
+    await abrirInicio(servidor, CON_PROPIOS);
+    await seLee('Sin código de barras', 'Toca para agregar', 'Bolsa chica', 'Huevo', 'Pan francés');
+    expect(demas().map(conEspacioComun)).toEqual([
+      'Agregar Bolsa chica, S/ 0.20',
+      'Agregar Huevo, S/ 0.70',
+      'Agregar Pan francés, S/ 0.30',
+    ]);
+    expect(screen.queryByText(NADA)).toBeNull();
+  });
+
+  it('tocar suma 1, muestra cuántos van y vibra una vez', async () => {
+    const vibro = vibraciones();
+    await abrirInicio(servidor, CON_PROPIOS);
+    await pulsar(agregar('Huevo'));
+    expect(lineas()).toEqual([['Huevo', 1]]);
+    expect(await boton(/^Agregar Huevo, .*, van 1$/)).toBeOnTheScreen();
+    await pulsar(agregar('Huevo'));
+    await pulsar(agregar('Bolsa chica'));
+    expect(lineas()).toEqual([
+      ['Huevo', 2],
+      ['Bolsa chica', 1],
+    ]);
+    expect(await boton(/^Agregar Huevo, .*, van 2$/)).toBeOnTheScreen();
+    expect(vibro().length).toBeLessThanOrEqual(3);
+    // 2 huevos y 1 bolsa: 140 + 20.
+    await boton(/^Ver venta · S\/\s1\.60$/);
+  });
+
+  it('CA-17 · sin ninguno, la sección no sale', async () => {
+    await abrirInicio(servidor, [LECHE, PAPA_PROPIA]);
+    expect(screen.queryByText('Sin código de barras')).toBeNull();
+  });
+});
+
+describe('02b · con una venta a medias', () => {
+  it('«Ver venta · S/ 15.00» abre la venta actual', async () => {
+    const app = await abrirInicio(servidor);
+    expect(botones(VER_VENTA)).toEqual([]);
+    await vender(...CO_01);
+    await boton(/^Ver venta · S\/\s15\.00$/);
+    expect(screen.queryByText(NADA)).toBeNull();
+    await pulsar(VER_VENTA);
+    expect(app.getPathname()).toBe('/venta');
+  });
+
+  it('CA-15 · sigue ahí al cerrar la app y volver a abrirla', async () => {
+    await abrirInicio(servidor);
+    await vender(...CO_01);
+    await reiniciar();
+    await boton(/^Ver venta · S\/\s15\.00$/);
+  });
+});
+
+describe('02b · buscar', () => {
+  async function buscar(texto: string, lista = CON_PROPIOS) {
+    await abrirInicio(servidor, lista);
+    await escribir(BUSCAR, texto);
+    await avanzar(300);
+  }
+
+  it('en vez de lo demás, las tarjetas de los que coinciden, con su stock y precio', async () => {
+    await buscar('pa');
+    await seLee('Pan francés', 'Quedan 46', 'S/ 0.30', 'Papa amarilla', 'S/ 3.50');
+    expect(screen.queryByText('Sin código de barras')).toBeNull();
+    expect(screen.queryByText('Huevo')).toBeNull();
+    expect(screen.queryByText(NADA)).toBeNull();
+  });
+
+  it('tocar la tarjeta suma 1 y dice cuántos van; borrar vuelve a la cuadrícula', async () => {
+    await buscar('gaseosa');
+    await pulsar(agregar('Gaseosa 500 ml'));
+    await pulsar(agregar('Gaseosa 500 ml'));
+    expect(lineas()).toEqual([['Gaseosa 500 ml', 2]]);
+    await seLee('Van 2');
+    await boton(/^Ver venta · S\/\s6\.00$/);
+    await escribir(BUSCAR, '');
+    await seLee('Sin código de barras');
+  });
+
+  it('el número del código también encuentra', async () => {
+    await buscar(LECHE.codigo);
+    await pulsar(agregar(LECHE.nombre));
+    expect(lineas()).toEqual([[LECHE.nombre, 1]]);
+  });
+
+  it('CA-17 · uno por kilo no entra y se dice por qué', async () => {
+    const vibro = vibraciones();
+    await buscar('papa');
+    expect(screen.queryByText(PAPA_NO)).toBeNull();
+    await pulsar(new RegExp('Papa amarilla'));
+    await seLee(PAPA_NO);
+    expect(lineas()).toEqual([]);
+    expect(botones(VER_VENTA)).toEqual([]);
+    expect(vibro()).not.toContain('entró');
+  });
+
+  it('al volver a Inicio desde otra pantalla la casilla se puede borrar y usar', async () => {
+    await buscar('xyz');
+    expect(botones(/^Agregar /)).toEqual([]);
+    await pulsar('Productos');
+    await pulsar('Inicio');
+    await escribir(BUSCAR, '');
+    expect(await escrito(BUSCAR)).toBe('');
+  });
+});
+
+describe('CA-29 · la última venta', () => {
+  async function venderDiecisiete(con = 'S/ 20') {
+    const app = await abrirInicio(servidor);
+    // CO-01 (S/ 15.00) y 2 velas a S/ 1.00: S/ 17.00.
+    await vender(...CO_01, [VELA, 2]);
+    await irACobrar();
+    if (con) await elegir(billete(con));
+    await confirmar();
+    await pulsar('Volver al inicio');
+    return app;
+  }
+
+  it('dice cuánto, a qué hora y el vuelto, y no se toca', async () => {
+    await venderDiecisiete();
+    await seLee('Última venta · 10:42 a. m.', 'S/ 17.00', 'Vuelto S/ 3.00');
+    expect(botones(/Última venta|17\.00|Vuelto/)).toEqual([]);
+    expect(botones(VER_VENTA)).toEqual([]);
+  });
+
+  it('justo, sin la línea del vuelto', async () => {
+    await venderDiecisiete('');
+    await seLee('Última venta', 'S/ 17.00');
+    expect(leido()).not.toContain('Vuelto');
+  });
+
+  it('solo si es de hoy en Lima', async () => {
+    await venderDiecisiete();
+    // Las 11:59:30 p. m. del 22 en Lima.
+    await reiniciar(Date.parse('2026-12-23T04:59:30Z'));
+    await seLee('Última venta', 'S/ 17.00');
+    await reiniciar(Date.parse('2026-12-23T05:00:00Z'));
+    await tocable('Ajustes');
+    expect(leido()).not.toContain('Última venta');
+    expect(leido()).not.toContain('17.00');
+  });
+});
+
+describe('02b · las notas', () => {
+  const SIN_INTERNET =
+    'Sin internet. Puedes seguir vendiendo: las ventas se guardan en tu celular.';
+
+  it('sin internet lo dice, y se sigue vendiendo', async () => {
+    await abrirInicio(servidor, CON_PROPIOS);
+    expect(screen.queryByText(SIN_INTERNET)).toBeNull();
+    await cerrar();
+    servidor.cortado = true;
+    await arrancar();
+    await avanzar(1000);
+    await seLee(SIN_INTERNET);
+    await pulsar(agregar('Huevo'));
+    expect(lineas()).toEqual([['Huevo', 1]]);
+  });
+
+  const noAceptar = () =>
+    servidor.responder('vender', error(409, 'venta_ya_guardada', MENSAJE.ventaYaGuardada));
+  async function venderUna() {
+    await vender([VELA, 1]);
+    await irACobrar();
+    await confirmar();
+    await pulsar('Volver al inicio');
+  }
+
+  it('CA-28 · una venta no aceptada se avisa, y dos en plural', async () => {
+    await abrirInicio(servidor);
+    noAceptar();
+    await venderUna();
+    await seLee('Hay 1 venta que no se pudo guardar en internet. Sigue en tu celular.');
+    noAceptar();
+    await venderUna();
+    const dos =
+      'Hay 2 ventas que no se pudieron guardar en internet. Siguen en tu celular.';
+    await seLee(dos);
+    expect(leido()).not.toContain('Hay 1 venta');
+    await reiniciar();
+    await seLee(dos);
+  });
+
+  it('con el archivo dañado lo dice', async () => {
+    writeFileSync(rutaDeVentas(), 'esto no es una base de datos '.repeat(200));
+    await abrirInicio(servidor);
+    await seLee(AVISO_DE_VENTA.ilegible);
+  });
+});
+
+describe('02b · sin productos, sin lista o bajándola: como 09b', () => {
+  it('vacía', async () => {
+    guardarSesion();
+    servidor.productos = [];
+    const app = await arrancar();
+    expect(app.getPathname()).toBe('/inicio');
+    await seLee(TEXTO.vacia, TEXTO.vaciaDetalle);
+    expect(screen.queryByText(NADA)).toBeNull();
+    await pulsar('Agregar producto');
+    expect(app.getPathname()).toBe('/producto/nuevo');
+  });
+
+  it('bajando la primera vez', async () => {
+    guardarSesion();
+    servidor.responder('listar_productos', 'colgado');
+    const app = await arrancar();
+    expect(app.getPathname()).toBe('/inicio');
+    await seLee(TEXTO.bajando);
+    expect(screen.queryByText(NADA)).toBeNull();
+  });
+
+  it('sin lista ni internet, «Probar de nuevo» la baja', async () => {
+    guardarSesion();
+    servidor.productos = [PAN];
+    servidor.cortado = true;
+    const app = await arrancar();
+    expect(app.getPathname()).toBe('/inicio');
+    await seLee(MENSAJE.sinConexion);
+    servidor.cortado = false;
+    await fireEvent.press(await boton('Probar de nuevo'));
+    await avanzar(1000);
+    await boton(agregar(PAN.nombre));
+  });
+
+  it('con «sesion_cerrada» se va al ingreso', async () => {
+    guardarSesion();
+    servidor.responder(
+      'listar_productos',
+      error(401, 'sesion_cerrada', MENSAJE.sesionCerrada),
+    );
+    const app = await arrancar();
+    await avanzar(1000);
+    expect(app.getPathname()).toBe('/ingreso');
+    await seLee(MENSAJE.sesionCerrada);
+  });
+});

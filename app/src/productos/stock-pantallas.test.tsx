@@ -59,7 +59,8 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-const BARRA = ['Productos', 'Escanear', 'Ajustes'];
+// 006: «Inicio» reemplaza a «Ajustes» en la barra.
+const BARRA = ['Productos', 'Escanear', 'Inicio'];
 const DETALLE = ['Volver', 'Editar producto', 'Llegó más', ...BARRA];
 const PAGO = '¿Cuánto pagaste por todo? (opcional)';
 const LLEGADA = [

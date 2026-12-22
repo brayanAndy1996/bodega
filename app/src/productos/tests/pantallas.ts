@@ -62,6 +62,8 @@ export async function abrirLista(servidor: Servidor, lista: Producto[] = DE_LA_T
   guardarSesion();
   servidor.productos = lista;
   const app = await abrirApp();
+  // 006: se entra por «Inicio»; la lista está en «Productos».
+  await tocar('Productos');
   if (lista.length) await screen.findByText(lista[0]!.nombre);
   else await screen.findByText(TEXTO.vacia);
   return app;
@@ -106,6 +108,8 @@ export async function reabrirSinInternet(servidor: Servidor) {
   servidor.cortado = true;
   const app = await abrirApp();
   await avanzar(1000);
+  await tocar('Productos');
+  await avanzar(300);
   return app;
 }
 
@@ -125,6 +129,22 @@ export const tarjeta = (nombre: string) =>
     const halladas = tarjetas(nombre);
     if (halladas.length !== 1) {
       throw new Error(`Se ven ${halladas.length} tarjetas de «${nombre}», no 1`);
+    }
+    return halladas[0]!;
+  });
+
+/**
+ * 006: la tarjeta verde de «Escanear» se llama «nombre, S/ … · stock». Las líneas de la venta, que
+ * van debajo, también nombran el producto.
+ */
+export const verdes = (nombre: string) =>
+  screen.queryAllByRole('button', { name: new RegExp(`^${escapar(nombre)}, S/`) });
+
+export const tarjetaVerde = (nombre: string) =>
+  waitFor(() => {
+    const halladas = verdes(nombre);
+    if (halladas.length !== 1) {
+      throw new Error(`Se ven ${halladas.length} tarjetas verdes de «${nombre}», no 1`);
     }
     return halladas[0]!;
   });

@@ -14,6 +14,7 @@ import {
   tocable,
   tocar,
   volverDelFondo,
+  irALaLista,
 } from '../acceso/tests/apoyo';
 import { enfocar } from '../tests/expo-camera';
 import { cerrarApp } from './tests/catalogo';
@@ -26,6 +27,7 @@ import {
   tarjeta,
   tarjetas,
   TEXTO,
+  tarjetaVerde,
 } from './tests/pantallas';
 
 jest.mock('expo-secure-store', () =>
@@ -176,6 +178,7 @@ describe('CA-11 · buscar en la lista', () => {
     servidor.porPagina = 3000;
     servidor.productos = MUCHOS;
     await abrirApp();
+    await irALaLista();
     await screen.findByText(MUCHOS[0]!.nombre);
     await avanzar(1000);
     const dibujadas = screen.queryAllByText(/^Producto inventado \d{4}$/).length;
@@ -188,6 +191,7 @@ describe('CA-11 · buscar en la lista', () => {
     servidor.porPagina = 3000;
     servidor.productos = MUCHOS;
     await abrirApp();
+    await irALaLista();
     await screen.findByText(MUCHOS[0]!.nombre);
     await escribir(BUSCAR, 'inventado 2999');
     expect(await screen.findByText('Producto inventado 2999')).toBeOnTheScreen();
@@ -246,7 +250,7 @@ describe('CA-12 · sin internet', () => {
     await tocable('Escribir el número');
     expect(camaraEncendida()).toBe(true);
     await enfocar(GLORIA.codigo);
-    expect(await tarjeta(GLORIA.nombre)).toHaveTextContent(/S\/ 4\.50 · sin contar/);
+    expect(await tarjetaVerde(GLORIA.nombre)).toHaveTextContent(/S\/ 4\.50 · sin contar/);
   });
 
   it('la nota se va cuando vuelve internet', async () => {
@@ -264,6 +268,7 @@ describe('CA-12 · sin internet', () => {
     servidor.productos = DE_LA_TABLA;
     servidor.cortado = true;
     await abrirApp();
+    await irALaLista();
     expect(await screen.findByText(MENSAJE.sinConexion)).toBeOnTheScreen();
     expect(screen.queryByText(TEXTO.vacia)).toBeNull();
     expect(screen.queryByText(TEXTO.notaSinInternet)).toBeNull();
@@ -284,6 +289,7 @@ describe('CA-12 · sin internet', () => {
     ensuciarArchivo();
     servidor.cortado = true;
     await abrirApp();
+    await irALaLista();
     expect(await screen.findByText(TEXTO.perdido)).toBeOnTheScreen();
     expect(screen.queryByText(TEXTO.vacia)).toBeNull();
     servidor.cortado = false;
@@ -328,8 +334,11 @@ describe('La barra de abajo', () => {
   it.each([
     ['la lista', () => abrirLista(servidor)],
     ['el detalle', enElDetalle],
-  ])('en %s, «Ajustes» abre Ajustes', async (_, abrir) => {
+  ])('en %s, «Inicio» lleva a Inicio, donde «Ajustes» abre Ajustes', async (_, abrir) => {
     const app = await abrir();
+    // 006: «Ajustes» ya no está en la barra.
+    expect(screen.queryByRole('button', { name: 'Ajustes' })).toBeNull();
+    await tocar('Inicio');
     await tocar('Ajustes');
     await tocable('Cambiar mi PIN');
     expect(app.getPathname()).toBe('/ajustes');

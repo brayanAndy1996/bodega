@@ -11,6 +11,7 @@ import {
   error,
   expuestoEnAlgunLado,
   guardarSesion,
+  irALaLista,
   irAAjustes,
   llenarIngreso,
   MENSAJE,
@@ -355,6 +356,7 @@ describe('con la app de verdad', () => {
 it('CA-21 · los montos de la lista llevan el espacio que no corta', async () => {
   guardarSesion();
   await abrirApp();
+  await irALaLista();
   await avanzar(1000);
   // Sin contar espacios de ninguna clase.
   expect(expuestoEnAlgunLado('S/4.50')).not.toEqual([]);

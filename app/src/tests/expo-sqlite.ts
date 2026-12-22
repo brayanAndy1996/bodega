@@ -17,6 +17,9 @@ export const falla: { error: Error | null; sinEspacio: boolean; tras: number | n
   tras: null,
 };
 
+/** Con una promesa puesta, ninguna operación termina hasta que se resuelva: un disco lento. */
+export const disco: { espera: Promise<void> | null } = { espera: null };
+
 /** Cada orden que recibió la base, con sus valores, aunque haya fallado (spec 005, CA-23). */
 export const recibido: string[] = [];
 
@@ -31,6 +34,7 @@ const anotar = (sql: string, valores: Valores = []) =>
 
 async function pasar<T>(hacer: () => T): Promise<T> {
   await Promise.resolve();
+  if (disco.espera) await disco.espera;
   if (falla.error) throw falla.error;
   if (falla.tras !== null) {
     if (falla.tras <= 0) throw new Error('La app se cerró');

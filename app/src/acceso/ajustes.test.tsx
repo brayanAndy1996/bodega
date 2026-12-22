@@ -15,6 +15,7 @@ import {
   tocable,
   tocar,
   uuid,
+  irALaLista,
 } from './tests/apoyo';
 
 jest.mock('expo-secure-store', () =>
@@ -90,8 +91,10 @@ describe('CA-17 · Ajustes', () => {
   it('«Volver» regresa a la lista', async () => {
     await irAAjustes();
     await tocar('Volver');
+    await irALaLista();
     expect(await screen.findByText('Leche inventada')).toBeOnTheScreen();
     expect(screen.getByRole('header', { name: 'Productos' })).toBeOnTheScreen();
+    await tocar('Inicio');
     expect(await tocable('Ajustes')).toBeOnTheScreen();
   });
 });

@@ -21,6 +21,7 @@ import {
   UUID,
   uuid,
   type Respuesta,
+  irALaLista,
 } from './tests/apoyo';
 
 jest.mock('expo-secure-store', () =>
@@ -44,6 +45,7 @@ const idDe = (ruta: string) => ruta.replace('/v1/bodegas/', '');
 const registros = () => servidor.de('registrar_bodega');
 
 async function verSoloLaLeche() {
+  await irALaLista();
   expect(await screen.findByText('Leche inventada')).toBeOnTheScreen();
   expect(screen.getByRole('header', { name: 'Productos' })).toBeOnTheScreen();
   expect(screen.getByText('Bodega inventada')).toBeOnTheScreen();
@@ -131,6 +133,7 @@ describe('CA-12 · la lista tras registrarse', () => {
     await irARegistro();
     await llenarRegistro();
     await crear();
+    await irALaLista();
     for (const precio of ['S/ 3.50', 'S/ 0.05', 'S/ 1.00', 'S/ 12.30']) {
       expect(await screen.findByText(precio)).toBeOnTheScreen();
     }
@@ -167,6 +170,7 @@ describe('CA-14 · antes de enviar', () => {
     // Al completar, el mismo botón sí envía.
     await llenarRegistro();
     await crear();
+    await irALaLista();
     await screen.findByText('Leche inventada');
     expect(registros()).toHaveLength(1);
   });
@@ -187,6 +191,7 @@ describe('CA-14 · antes de enviar', () => {
     expect(registros()).toHaveLength(1);
     soltar({ status: 201, cuerpo: { token: TOKEN, bodega: { id: uuid(1), nombre: 'Bodega inventada' } } });
     await avanzar(1000);
+    await irALaLista();
     expect(await screen.findByText('Leche inventada')).toBeOnTheScreen();
     expect(registros()).toHaveLength(1);
   });
@@ -218,6 +223,7 @@ describe('CA-14 · mala señal y reintento', () => {
     expect(sesionGuardada()).toBeUndefined();
     expect(expuestoEnAlgunLado(REGISTRO.pin)).toEqual([]);
     await crear();
+    await irALaLista();
     await screen.findByText('Leche inventada');
     const [primero, segundo] = registros();
     expect(registros()).toHaveLength(2);
@@ -236,6 +242,7 @@ describe('CA-14 · mala señal y reintento', () => {
     expect(screen.getByText(MENSAJE.sinConexion)).toBeOnTheScreen();
     await verLoEscrito();
     await crear();
+    await irALaLista();
     await screen.findByText('Leche inventada');
     expect(registros()).toHaveLength(2);
     expect(registros()[1]!.ruta).toBe(registros()[0]!.ruta);
@@ -249,6 +256,7 @@ describe('CA-14 · mala señal y reintento', () => {
     await fallarUnaVez('sin_conexion', MENSAJE.sinConexion);
     await llenarRegistro(nuevos);
     await crear();
+    await irALaLista();
     await screen.findByText('Leche inventada');
     const [primero, segundo] = registros();
     expect(registros()).toHaveLength(2);

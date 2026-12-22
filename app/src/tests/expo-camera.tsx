@@ -29,8 +29,11 @@ export const permiso: { actual: Cual; respuesta: Cual; pedidos: number } = {
 
 /** Las propiedades de la cámara a la vista, o `null` si no hay ninguna encendida. */
 export const camara: { actual: Propiedades | null } = { actual: null };
+/** Cuántas veces se dibujó la cámara (spec 006): al escanear se repinta solo lo que cambia. */
+export const dibujos = { camara: 0 };
 
 export function CameraView(propiedades: Propiedades) {
+  dibujos.camara += 1;
   useEffect(() => {
     camara.actual = propiedades;
   });

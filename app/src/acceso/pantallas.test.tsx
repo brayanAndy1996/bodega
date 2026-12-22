@@ -12,6 +12,7 @@ import {
   escrito,
   guardarSesion,
   irAAjustes,
+  irALaLista,
   irACambiarPin,
   irAIngreso,
   irARegistro,
@@ -169,11 +170,12 @@ const PANTALLAS: Pantalla[] = [
     abrir: async () => {
       guardarSesion();
       await abrirApp();
+      await irALaLista();
       await screen.findByText('Leche inventada');
     },
-    textos: ['Productos', 'Bodega inventada', 'Ajustes', 'Leche inventada', 'Sin contar', 'S/ 4.50'],
-    // 004: «Ajustes» pasó del encabezado a la barra de abajo.
-    tocables: ['Ajustes', 'Productos', 'Escanear', 'Producto nuevo'],
+    textos: ['Productos', 'Bodega inventada', 'Inicio', 'Leche inventada', 'Sin contar', 'S/ 4.50'],
+    // 006: la barra es «Inicio», «Escanear» y «Productos»; «Ajustes» está en «Inicio».
+    tocables: ['Inicio', 'Productos', 'Escanear', 'Producto nuevo'],
   },
   {
     nombre: 'la lista vacía',
@@ -181,10 +183,11 @@ const PANTALLAS: Pantalla[] = [
       guardarSesion();
       servidor.productos = [];
       await abrirApp();
+      await irALaLista();
       await screen.findByText('Todavía no tienes productos.');
     },
-    textos: ['Productos', 'Bodega inventada', 'Ajustes', 'Todavía no tienes productos.'],
-    tocables: ['Ajustes', 'Productos', 'Escanear', 'Producto nuevo', 'Agregar producto'],
+    textos: ['Productos', 'Bodega inventada', 'Inicio', 'Todavía no tienes productos.'],
+    tocables: ['Inicio', 'Productos', 'Escanear', 'Producto nuevo', 'Agregar producto'],
   },
   {
     nombre: '18b ajustes',
@@ -309,13 +312,19 @@ describe('CA-15 · como en el diseño', () => {
     expect(servidor.pedidos).toEqual([]);
   });
 
-  it('en la lista, «Ajustes» reemplaza a «Salir»', async () => {
+  it('en Inicio, «Ajustes» reemplaza a «Salir», y en la lista no está ninguno', async () => {
     guardarSesion();
     await abrirApp();
-    await screen.findByText('Leche inventada');
+    const sinSalir = () => {
+      expect(screen.queryByText('Salir')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Salir' })).toBeNull();
+    };
     expect(await tocable('Ajustes')).toBeOnTheScreen();
-    expect(screen.queryByText('Salir')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Salir' })).toBeNull();
+    sinSalir();
+    await irALaLista();
+    await screen.findByText('Leche inventada');
+    sinSalir();
+    expect(screen.queryByRole('button', { name: 'Ajustes' })).toBeNull();
   });
 
   it('«Volver» regresa de cambiar PIN a Ajustes, y de Ajustes a la lista', async () => {
@@ -324,6 +333,7 @@ describe('CA-15 · como en el diseño', () => {
     await tocar('Volver');
     expect(await screen.findByText('Te pedirá el PIN de ahora')).toBeOnTheScreen();
     await tocar('Volver');
+    await irALaLista();
     expect(await screen.findByText('Leche inventada')).toBeOnTheScreen();
     expect(screen.getByRole('header', { name: 'Productos' })).toBeOnTheScreen();
     expect(servidor.de('cambiar_pin')).toEqual([]);
@@ -394,6 +404,7 @@ it('CA-20 (003) · ya agrupado, se ingresa con ese número y se guarda su pase',
   await llenarIngreso('987654321');
   await salirDelCampo('Tu celular');
   await tocar('Ingresar');
+  await irALaLista();
   await screen.findByText('Leche inventada');
   const cuerpo = servidor.de('ingresar')[0]!.cuerpo!;
   expect(cuerpo.celular!.replace(/ /g, '')).toBe('987654321');

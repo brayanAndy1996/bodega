@@ -23,6 +23,7 @@ import {
   tocable,
   tocar,
   volverDelFondo,
+  irALaLista,
 } from './tests/apoyo';
 
 jest.mock('expo-secure-store', () =>
@@ -149,6 +150,7 @@ describe('CA-16 · «Espera un momento»', () => {
     expect(avisos()).toEqual([]);
     await escribir('Tu PIN', '480216');
     await tocar('Ingresar');
+    await irALaLista();
     expect(await screen.findByText('Leche inventada')).toBeOnTheScreen();
     expect(servidor.de('ingresar')).toHaveLength(2);
   });

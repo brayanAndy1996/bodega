@@ -69,7 +69,6 @@ export const TXT = {
   pierdes: 'Lo vendes a menos de lo que te cuesta.',
   negativoCorregir:
     'Vendiste más de lo que tenías anotado. Toca «Llegó más» o «Corregir».',
-  negativoContar: 'Vendiste más de lo que tenías anotado. Toca «Llegó más» o «Contar».',
   necesitaInternet: 'Necesitas internet para guardar.',
   sinRespuesta:
     'No hay conexión con el servidor. Toca el botón otra vez: no se va a repetir.',
@@ -242,13 +241,15 @@ export async function otroDetalle(producto: Producto) {
   await tocable('Editar producto');
 }
 
-/** «Salir» desde una pantalla con la barra, y volver a entrar. */
+/** «Salir» desde una pantalla con la barra, y volver a entrar. «Ajustes» está en «Inicio». */
 export async function salirYEntrar(deVuelta: string) {
+  await tocar('Inicio');
   await tocar('Ajustes');
   await tocar('Salir');
   await tocar('Ya tengo cuenta');
   await llenarIngreso();
   await tocar('Ingresar');
+  await tocar('Productos');
   await screen.findByText(deVuelta);
 }
 

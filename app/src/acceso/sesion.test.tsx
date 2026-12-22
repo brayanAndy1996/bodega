@@ -30,6 +30,7 @@ import {
   TOKEN,
   UUID,
   volverDelFondo,
+  irALaLista,
 } from './tests/apoyo';
 
 jest.mock('expo-secure-store', () =>
@@ -49,6 +50,7 @@ afterEach(() => {
 });
 
 const verLista = async () => {
+  await irALaLista();
   expect(await screen.findByText('Leche inventada')).toBeOnTheScreen();
   expect(screen.getByRole('header', { name: 'Productos' })).toBeOnTheScreen();
   expect(screen.getByText(BODEGA.nombre)).toBeOnTheScreen();
@@ -78,7 +80,7 @@ describe('CA-13 · abrir la app', () => {
   it('con la sesión guardada entra directo a la lista, con su token', async () => {
     guardarSesion();
     await abrirApp();
-    await verLista();
+    await tocable('Ajustes');
     expect(screen.queryByText('Empezar')).toBeNull();
     expect(servidor.pedidos).toHaveLength(1);
     expect(servidor.pedidos[0]).toMatchObject({
@@ -87,16 +89,19 @@ describe('CA-13 · abrir la app', () => {
       autorizacion: `Bearer ${TOKEN}`,
       cuerpo: null,
     });
+    await verLista();
   });
 
   it('al cerrarla y abrirla tras registrarse entra directo a la lista', async () => {
     await irARegistro();
     await llenarRegistro();
     await tocar('Crear mi bodega');
+    await irALaLista();
     await screen.findByText('Leche inventada');
     await screen.unmount();
 
     await abrirApp();
+    await irALaLista();
     expect(await screen.findByText('Leche inventada')).toBeOnTheScreen();
     expect(screen.getByText(REGISTRO.nombre)).toBeOnTheScreen();
     expect(screen.queryByText('Empezar')).toBeNull();
@@ -108,8 +113,10 @@ describe('CA-13 · abrir la app', () => {
     ['con un 503', error(503, 'no_disponible', MENSAJE.noDisponible), MENSAJE.noDisponible],
   ])('%s lo dice en la lista y no cierra la sesión', async (_, respuesta, mensaje) => {
     guardarSesion();
-    servidor.responder('listar_productos', respuesta);
+    // Una para «Inicio» y otra por si la lista vuelve a pedirla.
+    servidor.responder('listar_productos', respuesta, respuesta);
     await abrirApp();
+    await irALaLista();
     expect(await screen.findByText(mensaje)).toBeOnTheScreen();
     expect(screen.getByRole('header', { name: 'Productos' })).toBeOnTheScreen();
     expect(screen.queryByText('Todavía no tienes productos.')).toBeNull();
@@ -276,6 +283,7 @@ describe('CA-13 · salir', () => {
     // No salió: la lista sigue ahí al volver, y desde Ajustes se puede probar otra vez.
     await tocar('Volver');
     await verLista();
+    await tocar('Inicio');
     await tocar('Ajustes');
     await tocar('Salir');
     await verBienvenida();
@@ -361,7 +369,8 @@ describe('CA-20 (003) · un «sesion_cerrada» atrasado no borra nada ni cambia 
     await avanzar(1000);
     expect(sesionGuardada()).toStrictEqual(NUEVA);
     sinCambiarDePantalla();
-    expect(screen.getByRole('header', { name: 'Productos' })).toBeOnTheScreen();
+    // Sigue en «Inicio».
+    await tocable('Ajustes');
 
     await screen.unmount();
     await abrirApp();

@@ -16,6 +16,7 @@ import {
   tocable,
   tocablesChicos,
   tocar,
+  irALaLista,
 } from '../acceso/tests/apoyo';
 import { camara, enfocar, permiso } from '../tests/expo-camera';
 import { DE_LA_TABLA, FRANCES, GLORIA } from './tests/datos';
@@ -60,7 +61,8 @@ type Pantalla = {
 };
 
 const BUSCAR = 'Buscar por nombre o código';
-const BARRA = ['Productos', 'Escanear', 'Ajustes'];
+// 006: «Inicio» reemplaza a «Ajustes» en la barra.
+const BARRA = ['Productos', 'Escanear', 'Inicio'];
 const tarjetaDe = (nombre: string) => new RegExp(escapar(nombre));
 const TARJETAS = [GLORIA, FRANCES].map((p) => tarjetaDe(p.nombre));
 const DOS = [GLORIA, FRANCES];
@@ -116,7 +118,7 @@ const PANTALLAS: Pantalla[] = [
   {
     nombre: '09b con productos',
     abrir: () => abrirLista(servidor, DOS),
-    textos: ['Productos', 'Bodega inventada', 'Sin contar', 'S/ 4.50', 'Ajustes'],
+    textos: ['Productos', 'Bodega inventada', 'Sin contar', 'S/ 4.50', 'Inicio'],
     tocables: ['Producto nuevo', BUSCAR, ...TARJETAS, ...BARRA],
   },
   {
@@ -149,8 +151,10 @@ const PANTALLAS: Pantalla[] = [
     nombre: '09b sin catálogo ni internet',
     abrir: async () => {
       guardarSesion();
+      // Dos fallos: la de «Inicio» y la de la lista.
       servidor.cortado = true;
       await abrirApp();
+      await irALaLista();
       await screen.findByText(MENSAJE.sinConexion);
     },
     textos: ['Productos', MENSAJE.sinConexion, 'Probar de nuevo'],
@@ -161,8 +165,9 @@ const PANTALLAS: Pantalla[] = [
     nombre: '09b bajando la primera vez',
     abrir: async () => {
       guardarSesion();
-      servidor.responder('listar_productos', 'colgado');
+      servidor.responder('listar_productos', 'colgado', 'colgado');
       await abrirApp();
+      await irALaLista();
       await screen.findByText(TEXTO.bajando);
     },
     textos: ['Productos', TEXTO.bajando],
@@ -179,7 +184,14 @@ const PANTALLAS: Pantalla[] = [
     nombre: '03b encontrado',
     abrir: () => escanear(GLORIA.codigo),
     textos: ['Escanear', GLORIA.nombre, 'S/ 4.50 · sin contar'],
-    tocables: [...CON_LUZ, tarjetaDe(GLORIA.nombre)],
+    // 006: al entrar en la venta se suman «Quitar uno», su línea y «Ver venta».
+    tocables: [
+      ...CON_LUZ,
+      /^Leche Gloria 400 g, S\/\s/,
+      'Quitar uno',
+      /1 × S\/\s/,
+      /^Ver venta/,
+    ],
   },
   {
     nombre: '03b no existe',

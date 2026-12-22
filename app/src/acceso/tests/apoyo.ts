@@ -961,7 +961,15 @@ export async function llenarIngreso(celular = '900480317', pin = '480216') {
   await escribir('Tu PIN', pin);
 }
 
-/** Con la sesión guardada: de la lista a Ajustes. */
+/**
+ * 006: al entrar se llega a «Inicio» (solo ahí está «Ajustes») y la lista está en «Productos».
+ */
+export async function irALaLista() {
+  await tocable('Ajustes');
+  await tocar('Productos');
+}
+
+/** Con la sesión guardada: de «Inicio» a Ajustes. */
 export async function irAAjustes() {
   await abrirApp();
   await tocar('Ajustes');

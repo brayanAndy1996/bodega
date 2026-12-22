@@ -23,6 +23,7 @@ import {
   tocar,
   UUID,
   type Respuesta,
+  irALaLista,
 } from '../acceso/tests/apoyo';
 import { camara, enfocar } from '../tests/expo-camera';
 import { conControl, DE_LA_TABLA, FRANCES, GLORIA, PINA, unProducto } from './tests/datos';
@@ -37,6 +38,7 @@ import {
   salirDeCasilla,
   tarjeta,
   TEXTO,
+  tarjetaVerde,
 } from './tests/pantallas';
 import { sinNulos } from './tests/stock';
 
@@ -721,7 +723,7 @@ describe('CA-19 · «Escanear código»', () => {
       expect(camara.actual).not.toBeNull();
       await enfocar(GLORIA.codigo);
       await avanzar(300);
-      await tarjeta(GLORIA.nombre);
+      await tarjetaVerde(GLORIA.nombre);
       expect(app.getPathname()).toBe('/escanear');
     },
   );
@@ -803,6 +805,7 @@ describe('CA-19 · volver atrás a mitad de un envío', () => {
     const envio = await enviarYVolver(app);
     await envio.responder(guardo(envio.id));
     await screen.findByText(TEXTO.guardado);
+    await tocar('Inicio');
     await tocar('Ajustes');
     await tocar('Volver');
     await tocable('Ajustes');
@@ -819,6 +822,7 @@ describe('CA-19 · volver atrás a mitad de un envío', () => {
     const envio = await enviarYVolver(app);
     // Si la app no la deja irse, no puede salir de la cuenta a medias.
     if (!envio.seFue) return;
+    await tocar('Inicio');
     await tocar('Ajustes');
     await tocar('Salir');
     await tocable('Empezar');
@@ -832,9 +836,10 @@ describe('CA-19 · volver atrás a mitad de un envío', () => {
     await tocar('Ya tengo cuenta');
     await llenarIngreso();
     await tocar('Ingresar');
+    await irALaLista();
     await screen.findByText(PAPA.nombre);
     expect(screen.queryByText('Ajeno')).toBeNull();
     expect(screen.queryByText(TEXTO.guardado)).toBeNull();
-    expect(nombresTocables()).toContain('Ajustes');
+    expect(nombresTocables()).toContain('Inicio');
   });
 });

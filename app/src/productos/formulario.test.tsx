@@ -1,6 +1,7 @@
 // 11b Producto nuevo y Editar producto (spec 004): CA-19, CA-17 (formulario) y CA-20. Textos:
 // plan.md, «Pantallas»; precios y avisos: valores.md.
 import { fireEvent, screen } from 'expo-router/testing-library';
+import { BackHandler, type HardwareBackPressEvent } from 'react-native';
 
 import {
   abrirApp,
@@ -198,6 +199,27 @@ describe('CA-19 · guardar un producto nuevo', () => {
     expect(avisos()).toContain(aviso);
     await verLoEscrito({ precio });
     expect(guardados()).toEqual([]);
+  });
+
+  it('la tecla «atrás» del celular no saca a mitad de un guardado, y después sí', async () => {
+    const oyentes = new Set<Parameters<typeof BackHandler.addEventListener>[1]>();
+    jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_, oyente) => {
+      oyentes.add(oyente);
+      return { remove: () => void oyentes.delete(oyente) };
+    });
+    const app = await abrirNuevo(servidor);
+    await llenar();
+    const antes = oyentes.size;
+    const soltar = servidor.retener('guardar_producto');
+    await guardar();
+    // La última en suscribirse contesta primero: `true` es «ya la atendí, no salgas».
+    expect([...oyentes].at(-1)!({} as HardwareBackPressEvent)).toBe(true);
+    expect(oyentes.size).toBe(antes + 1);
+    expect(app.getPathname()).toBe('/producto/nuevo');
+
+    soltar(error(503, 'no_disponible', MENSAJE.noDisponible));
+    await screen.findByText(MENSAJE.noDisponible);
+    expect(oyentes.size).toBe(antes);
   });
 
   it('al corregir la casilla, el aviso se va sin tener que guardar', async () => {

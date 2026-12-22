@@ -1,6 +1,6 @@
 # Mi Bodega
 
-Aplicación para bodegas del Perú: ventas, stock y fiados desde el celular. Esta versión deja registrar una bodega, escanear y crear sus productos, y llevar su stock y su costo.
+Aplicación para bodegas del Perú: ventas, stock y fiados desde el celular. Esta versión deja registrar una bodega, escanear y crear sus productos, llevar su stock y su costo, y vender y cobrar.
 
 ## Lo que necesitas
 
@@ -17,7 +17,7 @@ Abre una terminal en la carpeta del proyecto y corre, una por una:
 2. `npm install`
 3. `npm run app`
 
-Aparece un código QR. Escanéalo con Expo Go en el celular. Al abrir la app se ve la bienvenida.
+Aparece un código QR. Escanéalo con Expo Go en el celular. Al abrir la app se ve la bienvenida. Cuando entras con tu cuenta, la primera pantalla es **Inicio**.
 
 ## Cómo registrar una bodega de prueba
 
@@ -35,7 +35,7 @@ Si el celular ya tiene una cuenta, toca **Ya tengo cuenta** y entra con tu PIN.
 La primera vez, el celular pregunta si la app puede usar la cámara. Toca **Mientras la app está en uso** o **Permitir**. Si dijiste que no, toca **Permitir cámara** en la app.
 
 1. Toca **Escanear** en la barra de abajo.
-2. Apunta la cámara al código de barras del producto. Espera a que la app lo lea.
+2. Apunta la cámara al código de barras del producto. Espera a que la app lo lea. Si el producto ya está en tus productos, la app lo agrega a la venta y no hace falta crearlo.
 3. Si la app dice «No está en tus productos», toca **Crear producto**.
 4. Escribe el nombre. Toca **Por unidad** o **Por kilo**. Escribe el precio de venta.
 5. Toca **Guardar producto**.
@@ -46,6 +46,38 @@ La primera vez, el celular pregunta si la app puede usar la cámara. Toca **Mien
 2. Deja vacío **Código de barras**. La app crea uno.
 3. Escribe el nombre y el precio.
 4. Toca **Guardar producto**.
+
+Para venderlo, mira «Cómo vender» más abajo. Está en **Inicio**, en la parte **Sin código de barras**.
+
+## Cómo vender
+
+Una venta es lo que se lleva tu cliente. Puedes armarla así:
+
+1. Toca **Escanear** en la barra de abajo y apunta la cámara al código de barras. Cada lectura suma 1 al producto.
+2. O escribe el nombre o el código en la casilla **Buscar por nombre o código**, en **Inicio**, y toca el producto.
+3. Si el producto no tiene código, toca su dibujo en **Inicio**, en la parte **Sin código de barras**. Cada toque suma 1.
+4. Para ver lo que lleva tu cliente, toca **Ver venta** con el total, abajo. En **Venta actual**, toca **+** o **−** para cambiar la cantidad. Para empezar de nuevo, toca **Vaciar** y luego **Sí, vaciar**.
+5. Cuando todo esté listo, toca **Cobrar**.
+
+## Cómo cobrar y dar vuelto
+
+1. En **Venta actual**, toca **Cobrar**. Arriba ves **Total a cobrar**.
+2. Si cobras en efectivo, el total baja a la decena de céntimos. Por ejemplo, S/ 2.37 queda en S/ 2.30. La app muestra cuánto se rebajó, con **Redondeo**.
+3. Toca cómo paga: **Efectivo**, **Yape / Plin** o **Tarjeta**.
+4. Si paga en efectivo, viene marcado **Justo**. Si paga con otro billete, toca ese billete. Si no aparece, toca **Otro** y escribe cuánto te da.
+5. Mira el pie de la pantalla. **Vuelto S/ 5.00** es lo que le devuelves. **Sin vuelto** quiere decir que no hay que devolver nada. Si sale **Falta S/ 3.00**, en rojo, todavía no alcanza: el botón no se puede tocar.
+6. Si paga con **Yape / Plin**, mira en tu Yape o Plin que llegó el pago. Con **Tarjeta** no hay nada más que hacer.
+7. Toca **Confirmar venta**. Aparece **Venta registrada** con el vuelto. Toca **Nueva venta** para seguir, o **Volver al inicio**.
+
+Si en efectivo el total queda en S/ 0.00, cobra con **Yape / Plin** o agrega algo más.
+
+## Qué pasa si no hay internet
+
+- Puedes seguir vendiendo. Las ventas se guardan en tu celular.
+- En **Inicio** sale: «Sin internet. Puedes seguir vendiendo: las ventas se guardan en tu celular.»
+- Si la respuesta tarda, sale: «Guardada en tu celular. Se enviará sola cuando haya internet.» No la anotes otra vez. Cuando vuelva el internet, la app la envía sola.
+- Si sale «Hay 1 venta que no se pudo guardar en internet», sigue en tu celular. Espera a tener internet.
+- Si el servidor no acepta una venta, sale en rojo: «El servidor no aceptó esta venta. Anótala aparte.» Anota esa venta en un cuaderno, con su total.
 
 ## Cómo anotar mercadería que llegó
 
@@ -82,12 +114,12 @@ Si otro celular cambió el stock mientras contabas, la app te dice cuánto dice 
 
 ## Cómo salir
 
-1. Toca **Ajustes** en la barra de abajo.
-2. Toca **Salir**.
+1. En **Inicio**, toca **Ajustes**, arriba a la derecha.
+2. Toca **Salir**. La app intenta enviar primero las ventas que quedan. Si alguna no se envió, sale «Hay ventas que todavía no se enviaron. Si sales, se enviarán cuando vuelvas a entrar con esta cuenta.» Toca **Salir** otra vez para salir.
 
 ## Cómo cambiar el PIN
 
-1. Toca **Ajustes** en la barra de abajo y luego **Cambiar mi PIN**.
+1. En **Inicio**, toca **Ajustes**, arriba a la derecha, y luego **Cambiar mi PIN**.
 2. Escribe tu PIN de ahora.
 3. Escribe el PIN nuevo dos veces.
 4. Toca **Cambiar mi PIN**. Si sale «Listo. Tu PIN cambió.», el PIN nuevo ya sirve.

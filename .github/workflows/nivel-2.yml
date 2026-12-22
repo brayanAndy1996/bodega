@@ -197,6 +197,49 @@ jobs:
             echo "La lista general trae costo, pagado o proveedor" >&2
             exit 1
           fi
+      - name: Vender 2 en efectivo, repetir con otro reloj y repetir con otro total
+        # Datos inventados. Venta 0b0d0000-…-000000000401 del pan de prueba 0b0d0000-…-000000000101 (stock 46 aquí).
+        # «hora» es la misma en los tres pedidos; «reloj» sale de date en cada uno.
+        run: |
+          url=http://127.0.0.1:8080
+          token=$(jq -re '.token' "$RUNNER_TEMP/registro.json")
+          producto=0b0d0000-0000-4000-8000-000000000101
+          venta=0b0d0000-0000-4000-8000-000000000401
+          hora=$(date +%s%3N)
+          pedido() {
+            printf '%s' '{"lineas":[{"producto_id":"'"$producto"'","cantidad":2,"precio":50,"modo":"unidad"}],"pago":{"medio":"efectivo","paga_con":200},"total":'"$1"',"hora":'"$hora"',"reloj":'"$2"'}'
+          }
+          codigo=$(curl -s -o "$RUNNER_TEMP/antes.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $token" "$url/v1/dueno/productos/$producto")
+          test "$codigo" = "200"
+          jq -e '.producto.stock == 46' "$RUNNER_TEMP/antes.json" > /dev/null
+          codigo=$(curl -s -o "$RUNNER_TEMP/venta.json" -w '%{http_code}' -X PUT \
+            -H 'Content-Type: application/json' -H "Authorization: Bearer $token" \
+            --data "$(pedido 100 "$(date +%s%3N)")" "$url/v1/ventas/$venta")
+          test "$codigo" = "201"
+          jq -e --arg id "$venta" --arg producto "$producto" '.id == $id and .total == 100 and (.productos | length == 1 and .[0].id == $producto and .[0].stock == 44)' "$RUNNER_TEMP/venta.json" > /dev/null
+          if grep -Eqi 'costo|marcas|proveedor' "$RUNNER_TEMP/venta.json"; then
+            echo "La respuesta de la venta trae costo, marcas o proveedor" >&2
+            exit 1
+          fi
+          codigo=$(curl -s -o "$RUNNER_TEMP/venta.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $token" "$url/v1/dueno/productos/$producto")
+          test "$codigo" = "200"
+          jq -e '.producto.stock == 44' "$RUNNER_TEMP/venta.json" > /dev/null
+          codigo=$(curl -s -o "$RUNNER_TEMP/venta.json" -w '%{http_code}' -X PUT \
+            -H 'Content-Type: application/json' -H "Authorization: Bearer $token" \
+            --data "$(pedido 100 "$(date +%s%3N)")" "$url/v1/ventas/$venta")
+          test "$codigo" = "200"
+          jq -e --arg id "$venta" '.id == $id and .total == 100' "$RUNNER_TEMP/venta.json" > /dev/null
+          codigo=$(curl -s -o "$RUNNER_TEMP/venta.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $token" "$url/v1/dueno/productos/$producto")
+          test "$codigo" = "200"
+          jq -e '.producto.stock == 44' "$RUNNER_TEMP/venta.json" > /dev/null
+          codigo=$(curl -s -o "$RUNNER_TEMP/venta.json" -w '%{http_code}' -X PUT \
+            -H 'Content-Type: application/json' -H "Authorization: Bearer $token" \
+            --data "$(pedido 101 "$(date +%s%3N)")" "$url/v1/ventas/$venta")
+          test "$codigo" = "409"
+          jq -e '.codigo == "venta_ya_guardada"' "$RUNNER_TEMP/venta.json" > /dev/null
       - name: Reiniciar el servidor y entrar otra vez con el mismo PIN
         run: |
           url=http://127.0.0.1:8080

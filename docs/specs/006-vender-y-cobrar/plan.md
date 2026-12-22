@@ -99,14 +99,14 @@ Con el estilo de P2, P3, P5, P6 y P8. Las dibuja otra persona antes de F2, marca
 **05b Venta actual** (`/venta`)
 - «Volver», «Venta actual» y «Vaciar». Líneas en el orden en que entraron: nombre, «S/ 3.00 c/u», «S/ 9.00» y «−», cantidad, «+». La cantidad se toca para escribirla. En 1, el «−» es un tacho: «Quitar».
 - Bajo la línea, sus avisos de `valores.md`. Subir un precio: el aviso se toca y lo cambia. Si con ese precio la venta pasa del tope, no cambia y sale el aviso del tope.
-- «Agregar otro producto» lleva a Inicio. «Total S/ 15.00» es el monto exacto. Botón «Cobrar», apagado si algo pasó a kilo.
+- «Agregar otro producto» lleva a Inicio. «Total S/ 15.00» es el monto exacto. Botón «Cobrar», apagado si algo pasó a kilo; encima, qué hay que quitar, porque en un celular bajo esa línea puede no estar a la vista.
 - «Vaciar» cambia el pie: «¿Vaciar la venta?», «Sí, vaciar» y «No».
 - Si al volver a la app la venta ya es de hace rato, «Venta actual» y «Cobrar» llevan a Inicio, que pregunta.
 - Vacía: «Tu venta está vacía.», «Escanea o busca lo que se lleva tu cliente.» y «Escanear».
 
 **06b Cobrar** (`/cobrar`)
 - «Total a cobrar S/ 15.00». Con redondeo, encima: «Suma S/ 2.37» y «Redondeo − S/ 0.07».
-- «¿Cómo paga?»: «Efectivo» («Calcula el vuelto»), elegido; «Yape / Plin» («Pago con el celular»); «Tarjeta» («Débito o crédito»). Sin «Fiado».
+- «¿Cómo paga?»: «Efectivo» («Calcula el vuelto»), elegido; «Yape / Plin» («Pago con el celular»); «Tarjeta» («Débito o crédito»). Sin «Fiado». Con menos de 750 de alto van los tres en una fila, sin su detalle: los billetes tienen que verse sin desplazar.
 - Efectivo: «¿Con cuánto paga?», «Justo», elegido, los billetes de la tabla y «Otro», que abre la casilla «¿Cuánto te da?». Pie: «Vuelto S/ 5.00», «Sin vuelto» o, en rojo, «Falta S/ 3.00», con el botón apagado.
 - Yape: sin eso; «Mira en tu Yape o Plin que llegó el pago.» Tarjeta: nada más.
 - Total 0 en efectivo: «En efectivo quedaría en S/ 0.00. Cobra con Yape o Plin, o agrega algo más.», botón apagado.

@@ -109,7 +109,7 @@ Un archivo aparte de `catalogo.db`, con `PRAGMA synchronous = FULL`. Sus escritu
 
 ## Envío
 
-Una venta por pedido y un solo recorrido a la vez: primero las que nunca fallaron, de la más antigua a la más nueva, y luego las que sí. Los fallos se recuerdan en memoria: al abrir la app se empieza de nuevo. Empieza al confirmar, al abrir la app con sesión y con cada bajada de catálogo que sale bien, o sea cada 30 segundos con la app a la vista. Lo bajado se muestra cuando el recorrido termina: puede contar ya una venta que el celular cree por enviar, y se restaría dos veces.
+Una venta por pedido y un solo recorrido a la vez: primero las que nunca fallaron, de la más antigua a la más nueva, y luego las que sí. Los fallos se recuerdan en memoria: al abrir la app se empieza de nuevo. Empieza al confirmar, al abrir la app con sesión y con cada bajada de catálogo que sale bien, o sea cada 30 segundos con la app a la vista. Lo bajado se muestra cuando el recorrido termina: puede contar ya una venta que el celular cree por enviar, y se restaría dos veces. Queda un caso, aceptado: si la venta entró, su respuesta se perdió, la bajada llega y el reenvío falla otra vez, el stock que se ve la resta dos veces hasta que el reenvío conteste. Mientras tanto «Corregir» puede pedir un segundo toque; lo contado se guarda bien.
 
 | Respuesta | Qué pasa |
 | --- | --- |
@@ -158,6 +158,7 @@ Es un producto: «1 producto». Escanear para llenar un formulario no pregunta: 
 | Cantidad vacía o 0 | vuelve la que había |
 | Subió o bajó el precio | Ahora cuesta S/ 5.00. Toca aquí para cambiarlo. |
 | Pasó a kilo | Ahora se vende por kilo. Quítalo para poder cobrar. |
+| Lo mismo, junto a «Cobrar» | Para cobrar, quita Papa amarilla: ahora se vende por kilo. |
 
 **Sin stock** (RF-025). Con el stock que se ve y la cantidad de la línea:
 

@@ -20,8 +20,9 @@ Empieza cuando la 005 esté cerrada. Cada agente **escribe solo en las carpetas 
 | D1 | devops | Haiku · medium | B2 | — | — | ∥ A1, F3 | hecha |
 | A1 | adversario | Opus · high | B2, F1 | — | sí | ∥ D1, F3 | hecha |
 | C1 | backend o frontend | Sonnet · high | A1 | verde | — | no | hecha |
-| V1 | tester | Opus · high | C1, D1, F3 | — | — | no | en curso |
-| R1 | arquitecto | Opus · high | V1 | — | — | no | pendiente |
+| V1 | tester | Opus · high | C1, D1, F3 | — | — | no | hecha |
+| C2 | orquestador | — | V1 | — | — | no | hecha |
+| R1 | arquitecto | Opus · high | C2 | — | — | no | en curso |
 | D2 | devops | Haiku · medium | R1 | — | — | no | pendiente |
 
 ## Preparación
@@ -133,6 +134,9 @@ Contexto: `spec.md`, los escenarios de T5
 Escribe en: `resultados.md`; al final, los reservados pasan a `api/crates/*/tests/`
 Hacer: evidencia de cada criterio, reservados, cobertura por archivo (90 % o más), mutantes (80 % o más, y cuánto tardaron) y capturas comparadas con el diseño. Una base y una app de la 005, actualizadas. En la versión web, contra el servidor real: escanear 3, cobrar, cortar la red, vender otra y verla llegar.
 Hecho cuando: ningún criterio queda sin comando y salida, o sin su fila de R1.
+
+### C2 · Lo que halló V1
+Problemas 1 y 2 de `resultados.md`, y las dos pruebas que faltaban en la app. Los problemas 3 y 4 se aceptan: están en `HALLAZGOS.md` y en `valores.md`, «Envío».
 
 ### R1 · Revisión final
 Contexto: el diff completo desde `infra/ci/base-mutantes`, `spec.md`, `resultados.md`

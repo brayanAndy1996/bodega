@@ -2,6 +2,7 @@
 //! prueba que lo vigila, para que no puedan armar listas distintas.
 
 use dominio::stock::{Compra, costo_de};
+use dominio::ventas::{Medio, cuenta, por_unidad};
 use dominio::{Costo, Dinero, Gramos, por_monto, por_peso, redondeo_efectivo};
 
 /// Casos al azar por cada regla.
@@ -9,7 +10,7 @@ const AL_AZAR: usize = 200;
 const SEMILLA: u64 = 0x4D69_426F_6465_6761;
 
 #[derive(Clone, Copy)]
-enum Regla {
+enum Regla<'a> {
     PorPeso {
         gramos: i64,
         precio_kilo: i64,
@@ -26,10 +27,15 @@ enum Regla {
         pagado: i64,
         llego: i64,
     },
+    /// Cada línea es `(cantidad, precio)`.
+    Venta {
+        medio: Medio,
+        lineas: &'a [(i64, i64)],
+    },
 }
 
 /// Los casos de la muestra del contrato, con sus identificadores.
-const FIJOS: &[(&str, Regla)] = &[
+const FIJOS: &[(&str, Regla<'static>)] = &[
     ("por_peso-co-03", peso(150, 350)),
     ("por_peso-co-02", peso(677, 350)),
     ("por_peso-mitad-justa-sube", peso(1, 500)),
@@ -54,27 +60,59 @@ const FIJOS: &[(&str, Regla)] = &[
     ("costo-topes", costo(999_999, 9_999_999, 1)),
 ];
 
-const fn peso(gramos: i64, precio_kilo: i64) -> Regla {
+/// Los de la spec 006. Van al final del archivo, para no mover los que ya estaban.
+const VENTAS_FIJAS: &[(&str, Regla<'static>)] = &[
+    (
+        "venta-co-01-por-unidad",
+        venta(Medio::Efectivo, &[(1, 450), (3, 300), (5, 30)]),
+    ),
+    ("venta-co-08", venta(Medio::YapePlin, &[(2, 560)])),
+    (
+        "venta-redondeo-efectivo",
+        venta(Medio::Efectivo, &[(1, 237)]),
+    ),
+    ("venta-redondeo-yape", venta(Medio::YapePlin, &[(1, 237)])),
+    ("venta-redondeo-tarjeta", venta(Medio::Tarjeta, &[(1, 237)])),
+    (
+        "venta-redondea-una-vez-y-no-por-linea",
+        venta(Medio::Efectivo, &[(1, 55), (1, 55)]),
+    ),
+    (
+        "venta-minimo-en-efectivo",
+        venta(Medio::Efectivo, &[(1, 10)]),
+    ),
+    ("venta-minimo-con-yape", venta(Medio::YapePlin, &[(1, 1)])),
+    (
+        "venta-tope",
+        venta(Medio::YapePlin, &[(9_999, 10_000), (1, 9_999)]),
+    ),
+];
+
+const fn peso(gramos: i64, precio_kilo: i64) -> Regla<'static> {
     Regla::PorPeso {
         gramos,
         precio_kilo,
     }
 }
 
-const fn monto(monto: i64, precio_kilo: i64) -> Regla {
+const fn monto(monto: i64, precio_kilo: i64) -> Regla<'static> {
     Regla::PorMonto { monto, precio_kilo }
 }
 
-const fn redondeo(monto_exacto: i64) -> Regla {
+const fn redondeo(monto_exacto: i64) -> Regla<'static> {
     Regla::RedondeoEfectivo { monto_exacto }
 }
 
-const fn costo(cantidad: i64, pagado: i64, llego: i64) -> Regla {
+const fn costo(cantidad: i64, pagado: i64, llego: i64) -> Regla<'static> {
     Regla::Costo {
         cantidad,
         pagado,
         llego,
     }
+}
+
+const fn venta(medio: Medio, lineas: &[(i64, i64)]) -> Regla<'_> {
+    Regla::Venta { medio, lineas }
 }
 
 /// Generador SplitMix64: la misma semilla da siempre los mismos casos.
@@ -91,7 +129,7 @@ impl Azar {
     }
 }
 
-fn linea(id: &str, regla: Regla) -> String {
+fn linea(id: &str, regla: Regla<'_>) -> String {
     let (nombre, entrada, esperado) = match regla {
         Regla::PorPeso {
             gramos,
@@ -135,6 +173,34 @@ fn linea(id: &str, regla: Regla) -> String {
                 costo_de(cantidad, compra).map(|c| format!(r#""costo": {}"#, c.en_centimos())),
             )
         }
+        Regla::Venta { medio, lineas } => {
+            let importes: Option<Vec<Dinero>> = lineas
+                .iter()
+                .map(|&(cantidad, precio)| por_unidad(cantidad, Dinero::centimos(precio)))
+                .collect();
+            let cobrado = importes.and_then(|importes| cuenta(&importes, medio));
+            let medio = match medio {
+                Medio::Efectivo => "efectivo",
+                Medio::YapePlin => "yape_plin",
+                Medio::Tarjeta => "tarjeta",
+            };
+            let lineas: Vec<String> = lineas
+                .iter()
+                .map(|(cantidad, precio)| format!("[{cantidad}, {precio}]"))
+                .collect();
+            (
+                "venta",
+                format!(r#""medio": "{medio}", "lineas": [{}]"#, lineas.join(", ")),
+                cobrado.map(|c| {
+                    format!(
+                        r#""monto_exacto": {}, "redondeo": {}, "total": {}"#,
+                        c.monto_exacto.en_centimos(),
+                        c.redondeo.en_centimos(),
+                        c.total.en_centimos()
+                    )
+                }),
+            )
+        }
     };
     let Some(esperado) = esperado else {
         panic!("el caso {id} no tiene resultado");
@@ -168,6 +234,16 @@ pub fn generar() -> String {
             azar.entre(1, 100_000),
         );
         lineas.push(linea(&format!("costo-azar-{n:03}"), caso));
+    }
+    lineas.extend(VENTAS_FIJAS.iter().map(|(id, regla)| linea(id, *regla)));
+    let medios = [Medio::Efectivo, Medio::YapePlin, Medio::Tarjeta];
+    for (n, medio) in (1..=AL_AZAR).zip(medios.into_iter().cycle()) {
+        let cuantas = azar.entre(1, 6);
+        let de_la_venta: Vec<(i64, i64)> = (0..cuantas)
+            .map(|_| (azar.entre(1, 30), azar.entre(10, 5_000)))
+            .collect();
+        let caso = venta(medio, &de_la_venta);
+        lineas.push(linea(&format!("venta-azar-{n:03}"), caso));
     }
 
     format!(

@@ -1,7 +1,7 @@
 //! Spec 005: recibir mercadería, corregir el stock y su libro, contra PostgreSQL (CA-4 a CA-9,
 //! CA-13, CA-14, CA-17 y CA-25).
 //!
-//! Los productos se cuentan y se venden con filas puestas en el libro por `mb_tienda`: así cada
+//! Los productos se cuentan y se venden con filas puestas a mano por `mb_tienda`: así cada
 //! prueba depende solo de lo que prueba.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -389,29 +389,43 @@ async fn ca_06_dos_celulares_reciben_a_la_vez(_: PgPoolOptions, conexion: PgConn
     assert_eq!(prueba.libro().await.len(), 3);
 }
 
-/// CO-08: se vendieron 2 sin tenerlos anotados y luego llegan 10. Nadie los había contado.
+/// CO-08: se vendieron 2 sin tenerlos anotados y luego llegan 10. Contado queda 8. Si nadie los
+/// había contado parte de 0 y queda 10 (spec 006, CA-31).
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_06_co_08_con_menos_2_llegan_10_y_quedan_8(
     _: PgPoolOptions,
     conexion: PgConnectOptions,
 ) {
     let prueba = sin_contar(conexion).await;
+    let base = &prueba.base;
+    let diez = Llego {
+        cantidad: 10,
+        ..CINCUENTA
+    };
+    prueba.con_stock(QUIEN_B, PAN, 0).await;
+    prueba.vender(QUIEN_B, PAN, 2).await;
+    let en_b = |stock, version| Producto {
+        codigo: "2000110000011".to_owned(),
+        ..panes(stock, version)
+    };
+    assert_eq!(bajar(base, B, 0).await.0, [en_b(-2, 3)]);
+    let respuesta = recibir(base, QUIEN_B, diez).await;
+    assert_eq!(respuesta, Movido::Nuevo(en_b(8, 4)));
+    let contado = "b|b1|d|mercaderia_recibida|22|-2|8";
+    assert_eq!(prueba.anotado().await, [contado]);
+
     prueba.vender(QUIEN_A, PAN, 2).await;
     let antes = Producto {
         stock: -2,
         ..queda(PAN, CODIGO_DEL_PAN, 2, 1)
     };
-    assert_eq!(bajar(&prueba.base, A, 0).await.0, [antes]);
-    let diez = Llego {
-        cantidad: 10,
-        ..CINCUENTA
-    };
-    let respuesta = recibir(&prueba.base, QUIEN_A, diez).await;
-    assert_eq!(respuesta, Movido::Nuevo(panes(8, 3)));
+    assert_eq!(bajar(base, A, 0).await.0, [antes]);
+    let respuesta = recibir(base, QUIEN_A, diez).await;
+    assert_eq!(respuesta, Movido::Nuevo(panes(10, 3)));
     // Estaba sin contar: en la bitácora, lo de antes va vacío.
     assert_eq!(
         prueba.anotado().await,
-        ["a|a1|d|mercaderia_recibida|22|-|8"]
+        ["a|a1|d|mercaderia_recibida|22|-|10", contado]
     );
 }
 
@@ -1172,8 +1186,12 @@ async fn ca_25_vender_y_anular_no_cuentan(_: PgPoolOptions, conexion: PgConnectO
         (de_forma, -8, 0, false),
         (corregido, 0, 0, true),
     ] {
-        let movida = prueba.mover(QUIEN_A, PAN.id, que, false, cambio).await;
-        movida.unwrap();
+        if que == venta {
+            prueba.vender(QUIEN_A, PAN, -cambio).await;
+        } else {
+            let movida = prueba.mover(QUIEN_A, PAN.id, que, false, cambio).await;
+            movida.unwrap();
+        }
         assert_eq!(prueba.pan().await, (stock, contado), "{que:?} {cambio}");
     }
 }
@@ -1232,6 +1250,23 @@ async fn ca_14_una_fila_repetida_no_mueve_y_dos_del_mismo_producto_suman(
         .await
         .unwrap();
     }
+    // La venta de esas dos filas, para que todo cuadre al terminar.
+    sqlx::raw_sql(
+        "INSERT INTO ventas (bodega_id, id, usuario_id, dispositivo, medio, monto_exacto, redondeo,
+                             total, total_declarado, hora_celular, reloj_celular, hora, marcas,
+                             version)
+         SELECT bodega_id, id, usuario_id, id, 'yape_plin', 150, 0, 150, 150, now(), now(), now(),
+                '{}', version
+           FROM movimientos_stock WHERE cambio = -1;
+         INSERT INTO venta_lineas (bodega_id, venta_id, numero, producto_id, nombre, modo, cantidad,
+                                   precio, precio_catalogo, importe, movimiento_id)
+         SELECT m.bodega_id, v.id, row_number() OVER (ORDER BY m.id), m.producto_id, 'Pan', 'unidad',
+                -m.cambio, 30, 30, -m.cambio * 30, m.id
+           FROM movimientos_stock m, ventas v WHERE m.tipo = 'venta'",
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
     tx.commit().await.unwrap();
     assert_eq!(prueba.pan().await, (41, true));
 }

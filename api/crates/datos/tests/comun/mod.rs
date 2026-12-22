@@ -1,10 +1,11 @@
 //! Lo que comparten las pruebas de `datos` que necesitan PostgreSQL: dos bodegas inventadas,
 //! los dos roles del servidor y `mb_migra`, que ve todo. Al terminar cada una, [`Saldos`]
-//! comprueba que el stock es la suma de su libro.
+//! comprueba que el stock es la suma de su libro y que las ventas cuadran.
 #![allow(dead_code)]
 
 pub mod productos;
 pub mod stock;
+pub mod ventas;
 
 use std::time::Duration;
 
@@ -48,7 +49,8 @@ pub const QUIEN_B: Quien = Quien {
 };
 
 /// Al soltarla comprueba, en todas las bodegas, que el stock de cada producto es la suma de su
-/// libro y que `contado` es lo que ese libro dice (ADR 0007). Va dentro de [`Prueba`]; una prueba
+/// libro y que `contado` es lo que ese libro dice (ADR 0007), y lo de «Siempre cuadra» de las
+/// ventas (`valores.md` de la 006, en [`ventas::DESCUADRES`]). Va dentro de [`Prueba`]; una prueba
 /// que no la usa la crea al empezar.
 pub struct Saldos(PgConnectOptions);
 
@@ -77,9 +79,20 @@ impl Saldos {
 
     async fn descuadres(conexion: &PgConnectOptions) -> Result<Vec<String>, sqlx::Error> {
         let mut directa = PgConnection::connect_with(conexion).await?;
-        let filas = sqlx::query(DESCUADRES).fetch_all(&mut directa).await?;
+        let mut dicen = Vec::new();
+        for (que, consulta) in [
+            ("el stock no cuadra con su libro", DESCUADRES),
+            ("las ventas no cuadran", ventas::DESCUADRES),
+        ] {
+            let filas = sqlx::query(consulta).fetch_all(&mut directa).await?;
+            dicen.extend(
+                filas
+                    .iter()
+                    .map(|f| format!("{que}: {}", f.get::<&str, _>(0))),
+            );
+        }
         directa.close().await?;
-        Ok(filas.iter().map(|fila| fila.get(0)).collect())
+        Ok(dicen)
     }
 }
 
@@ -105,9 +118,9 @@ impl Drop for Saldos {
         match resultado {
             Ok(Ok(Ok(descuadres))) => assert!(
                 descuadres.is_empty(),
-                "el stock no cuadra con su libro: {descuadres:#?}"
+                "lo guardado no cuadra: {descuadres:#?}"
             ),
-            otro => panic!("no se pudo comprobar el stock con su libro: {otro:?}"),
+            otro => panic!("no se pudo comprobar si lo guardado cuadra: {otro:?}"),
         }
     }
 }
@@ -245,6 +258,8 @@ impl Prueba {
              UNION ALL SELECT 'movimientos' || t::text FROM movimientos_stock t
              UNION ALL SELECT 'costos' || t::text FROM costos t
              UNION ALL SELECT 'compras' || t::text FROM compras t
+             UNION ALL SELECT 'ventas' || t::text FROM ventas t
+             UNION ALL SELECT 'lineas' || t::text FROM venta_lineas t
              UNION ALL SELECT 'bitacora' || t::text FROM bitacora t
              UNION ALL SELECT 'intentos' || t::text FROM intentos_ingreso t
              ORDER BY 1",
@@ -337,6 +352,36 @@ where
     R: Send + 'static,
     F: Future<Output = R> + Send + 'static,
 {
+    cruzar(prueba, bodega, pedidos, hacer, false).await
+}
+
+/// Como [`a_la_vez`] con dos pedidos, pero el segundo sale cuando el primero ya espera: los dos
+/// se cruzan y PostgreSQL deja pasar antes al que llegó antes. Así se prueba cada orden aparte.
+pub async fn en_ese_orden<P, R, F>(
+    prueba: &Prueba,
+    bodega: Uuid,
+    pedidos: [P; 2],
+    hacer: impl Fn(Base, P) -> F,
+) -> [R; 2]
+where
+    R: Send + std::fmt::Debug + 'static,
+    F: Future<Output = R> + Send + 'static,
+{
+    let respuestas = cruzar(prueba, bodega, pedidos.into(), hacer, true).await;
+    respuestas.try_into().unwrap()
+}
+
+async fn cruzar<P, R, F>(
+    prueba: &Prueba,
+    bodega: Uuid,
+    pedidos: Vec<P>,
+    hacer: impl Fn(Base, P) -> F,
+    en_fila: bool,
+) -> Vec<R>
+where
+    R: Send + 'static,
+    F: Future<Output = R> + Send + 'static,
+{
     let cuantos = pedidos.len();
     let base = prueba.base_ancha(u32::try_from(cuantos).unwrap());
     let mut candado = prueba.directa("mb_migra").await;
@@ -346,10 +391,14 @@ where
         .execute(&mut candado)
         .await
         .unwrap();
-    let tareas: Vec<_> = pedidos
-        .into_iter()
-        .map(|pedido| tokio::spawn(hacer(base.clone(), pedido)))
-        .collect();
+    let mut tareas: Vec<JoinHandle<R>> = Vec::new();
+    for pedido in pedidos {
+        tareas.push(tokio::spawn(hacer(base.clone(), pedido)));
+        if en_fila {
+            let van = i64::try_from(tareas.len()).unwrap();
+            prueba.hasta_que_espere(&tareas[0], van).await;
+        }
+    }
     prueba
         .hasta_que_espere(&tareas[0], i64::try_from(cuantos).unwrap())
         .await;

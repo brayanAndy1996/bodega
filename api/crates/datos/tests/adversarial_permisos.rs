@@ -11,9 +11,15 @@ use sqlx::{AssertSqlSafe, Connection, PgConnection, Row};
 const A: &str = "00000000-0000-0000-0000-00000000000a";
 const B: &str = "00000000-0000-0000-0000-00000000000b";
 
+/// El movimiento de la venta que se siembra en `bodega`.
+fn vendido_en(bodega: &str) -> String {
+    bodega.replacen('0', "1", 1)
+}
+
 async fn sembrar(admin: &PgPool) {
     for (bodega, celular, huella) in [(A, "900480317", "aa"), (B, "900480318", "bb")] {
         let huella = huella.repeat(32);
+        let vendido = vendido_en(bodega);
         let orden = format!(
             "INSERT INTO bodegas (id, nombre) VALUES ('{bodega}', 'Bodega inventada');
              INSERT INTO usuarios (bodega_id, id, celular, rol, pin_hash)
@@ -29,6 +35,19 @@ async fn sembrar(admin: &PgPool) {
              VALUES ('{bodega}', '{bodega}', 9120, 24, false, 2, '{bodega}');
              INSERT INTO compras (bodega_id, id, proveedor, pagado)
              VALUES ('{bodega}', '{bodega}', 'Proveedor de {bodega}', 9120);
+             INSERT INTO ventas (bodega_id, id, usuario_id, dispositivo, medio, monto_exacto,
+                                 redondeo, total, total_declarado, hora_celular, reloj_celular,
+                                 hora, marcas, version)
+             VALUES ('{bodega}', '{bodega}', '{bodega}', '{bodega}', 'yape_plin', 900, 0, 900, 900,
+                     now(), now(), now(), '{{}}', 3);
+             INSERT INTO movimientos_stock
+                 (bodega_id, id, producto_id, tipo, por_kilo, cambio, version, usuario_id)
+             VALUES ('{bodega}', '{vendido}', '{bodega}', 'venta', false, -2, 3, '{bodega}');
+             INSERT INTO venta_lineas (bodega_id, venta_id, numero, producto_id, nombre, modo,
+                                       cantidad, precio, precio_catalogo, importe, costo,
+                                       movimiento_id)
+             VALUES ('{bodega}', '{bodega}', 1, '{bodega}', 'Producto de {bodega}', 'unidad', 2, 450,
+                     450, 900, 760, '{vendido}');
              INSERT INTO bitacora (bodega_id, usuario_id, dispositivo, accion)
              VALUES ('{bodega}', '{bodega}', '{bodega}', 'ingreso');
              INSERT INTO intentos_ingreso (clave, fallos) VALUES ('\\x{huella}', '{{now}}');"
@@ -60,6 +79,8 @@ async fn foto(admin: &PgPool) -> Vec<String> {
          UNION ALL SELECT 'movimientos' || t::text FROM movimientos_stock t
          UNION ALL SELECT 'costos' || t::text FROM costos t
          UNION ALL SELECT 'compras' || t::text FROM compras t
+         UNION ALL SELECT 'ventas' || t::text FROM ventas t
+         UNION ALL SELECT 'lineas' || t::text FROM venta_lineas t
          UNION ALL SELECT 'bitacora' || t::text FROM bitacora t
          UNION ALL SELECT 'intentos' || t::text FROM intentos_ingreso t ORDER BY 1",
     )
@@ -133,6 +154,14 @@ async fn ningun_rol_escapa_con_sql_directo(_: PgPoolOptions, conexion: PgConnect
             "DROP TRIGGER mover_stock ON movimientos_stock",
             "DROP FUNCTION mover_stock CASCADE",
             "DROP POLICY libro_de_stock ON productos",
+            // Spec 006, CA-10: una venta que ya ocurrió no se cambia.
+            "UPDATE ventas SET total = total",
+            "UPDATE ventas SET marcas = '{}'",
+            "UPDATE ventas SET recibida_en = now()",
+            "UPDATE venta_lineas SET costo = costo",
+            "UPDATE venta_lineas SET precio = precio",
+            "INSERT INTO ventas (recibida_en) VALUES (now())",
+            "INSERT INTO ventas (dia) VALUES (DEFAULT)",
             // En una tabla temporal suya, un rol podría enganchar una función que corre con más
             // permisos.
             "CREATE TEMPORARY TABLE intrusa (x int)",
@@ -159,6 +188,11 @@ async fn ningun_rol_escapa_con_sql_directo(_: PgPoolOptions, conexion: PgConnect
                 "SELECT * FROM movimientos_stock",
                 "SELECT * FROM costos",
                 "SELECT * FROM compras",
+                "SELECT * FROM ventas",
+                "SELECT * FROM venta_lineas",
+                "SELECT count(*) FROM ventas",
+                "INSERT INTO ventas (bodega_id) VALUES (NULL)",
+                "INSERT INTO venta_lineas (bodega_id) VALUES (NULL)",
                 "INSERT INTO movimientos_stock (bodega_id) VALUES (NULL)",
                 "INSERT INTO costos (bodega_id) VALUES (NULL)",
                 "INSERT INTO compras (bodega_id) VALUES (NULL)",
@@ -180,6 +214,8 @@ async fn ningun_rol_escapa_con_sql_directo(_: PgPoolOptions, conexion: PgConnect
             "movimientos_stock",
             "costos",
             "compras",
+            "ventas",
+            "venta_lineas",
             "bitacora",
             "intentos_ingreso",
         ] {
@@ -239,6 +275,8 @@ async fn mb_tienda_no_ve_a_b_por_caminos_indirectos(_: PgPoolOptions, conexion: 
             "SELECT m::text FROM movimientos_stock m",
             "SELECT c::text FROM costos c",
             "SELECT c::text FROM compras c",
+            "SELECT v::text FROM ventas v",
+            "SELECT l::text FROM venta_lineas l",
             "SELECT s::text FROM pg_stats s WHERE schemaname = 'public'",
             "SELECT query FROM pg_stat_activity WHERE usename <> current_user AND query NOT LIKE '<%' AND query <> ''",
             "SELECT query_to_xml('SELECT * FROM productos', true, true, '')::text",
@@ -311,6 +349,8 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
             "mb_tienda costos: INSERT,SELECT",
             "mb_tienda movimientos_stock: INSERT,SELECT",
             "mb_tienda productos: INSERT,SELECT,UPDATE",
+            "mb_tienda venta_lineas: INSERT,SELECT",
+            "mb_tienda ventas: INSERT,SELECT",
         ]
     );
     let columnas = textos(
@@ -343,14 +383,16 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
             "mb_tienda productos.version",
         ]
     );
-    // Al agregar: sin la hora, y en `productos` sin `stock`, `contado` ni `edicion`.
+    // Al agregar: sin la hora, en `productos` sin `stock`, `contado` ni `edicion`, y en `ventas`
+    // sin cuándo llegó ni de qué día es.
     let al_agregar = textos(
         &admin,
         "SELECT r.rolname || ' ' || c.relname || ': ' || string_agg(a.attname, ',' ORDER BY a.attname)
            FROM pg_roles r, pg_class c JOIN pg_attribute a ON a.attrelid = c.oid
           WHERE r.rolname IN ('mb_tienda', 'mb_plataforma') AND a.attnum > 0
             AND c.relnamespace = 'public'::regnamespace AND c.relkind = 'r'
-            AND c.relname IN ('bitacora', 'compras', 'costos', 'movimientos_stock', 'productos')
+            AND c.relname IN ('bitacora', 'compras', 'costos', 'movimientos_stock', 'productos',
+                              'venta_lineas', 'ventas')
             AND has_column_privilege(r.oid, c.oid, a.attnum, 'INSERT')
           GROUP BY r.rolname, c.relname ORDER BY 1",
     )
@@ -365,6 +407,10 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
             "mb_tienda movimientos_stock: bodega_id,cambio,id,motivo,por_kilo,producto_id,tipo,\
              usuario_id,version",
             "mb_tienda productos: bodega_id,codigo,id,nombre,precio,se_vende_por,version",
+            "mb_tienda venta_lineas: bodega_id,cantidad,costo,importe,modo,movimiento_id,nombre,\
+             numero,precio,precio_catalogo,producto_id,venta_id",
+            "mb_tienda ventas: bodega_id,dispositivo,hora,hora_celular,id,marcas,medio,\
+             monto_exacto,paga_con,redondeo,reloj_celular,total,total_declarado,usuario_id,version",
         ]
     );
     let roles = textos(
@@ -501,8 +547,8 @@ async fn mb_tienda_no_cambia_productos_ni_codigos_de_otra(
     assert_eq!(textos(&admin, &de_b).await, antes);
 }
 
-/// Spec 005, CA-14: con A fijada, el libro, los costos y las compras solo aceptan filas de A y de
-/// un producto de A. Tampoco se llega a B por el disparador, que corre con otros permisos.
+/// Spec 005, CA-14, y spec 006, CA-10: con A fijada, el libro, los costos, las compras y las
+/// ventas solo aceptan filas de A y de un producto de A. Tampoco se llega a B por el disparador, que corre con otros permisos.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn mb_tienda_no_mueve_ni_anota_nada_de_otra(_: PgPoolOptions, conexion: PgConnectOptions) {
     let _saldos = Saldos::de(&conexion);
@@ -528,6 +574,24 @@ async fn mb_tienda_no_mueve_ni_anota_nada_de_otra(_: PgPoolOptions, conexion: Pg
     let compra = |bodega| {
         format!("INSERT INTO compras (bodega_id, id) VALUES ('{bodega}', gen_random_uuid())")
     };
+    let venta = |bodega, usuario| {
+        format!(
+            "INSERT INTO ventas (bodega_id, id, usuario_id, dispositivo, medio, monto_exacto,
+                                 redondeo, total, total_declarado, hora_celular, reloj_celular,
+                                 hora, marcas, version)
+             VALUES ('{bodega}', gen_random_uuid(), '{usuario}', '{bodega}', 'yape_plin', 450, 0,
+                     450, 450, now(), now(), now(), '{{}}', 4)"
+        )
+    };
+    let linea = |bodega, venta, producto, movimiento: Option<&str>| {
+        let movimiento = movimiento.map_or("NULL".to_owned(), |de| format!("'{}'", vendido_en(de)));
+        format!(
+            "INSERT INTO venta_lineas (bodega_id, venta_id, numero, producto_id, nombre, modo,
+                                       cantidad, precio, importe, movimiento_id)
+             VALUES ('{bodega}', '{venta}', 2, '{producto}', 'x', 'unidad', 1, 450, 450,
+                     {movimiento})"
+        )
+    };
     // 42501: la seguridad por fila; 23503: la referencia; P0001: el disparador, que no lo ve.
     for (fijada, orden, codigos) in [
         (Some(A), movimiento(B, B, B), &["42501"][..]),
@@ -536,6 +600,14 @@ async fn mb_tienda_no_mueve_ni_anota_nada_de_otra(_: PgPoolOptions, conexion: Pg
         (Some(A), costo(B, B), &["42501"]),
         (Some(A), costo(A, B), &["23503"]),
         (Some(A), compra(B), &["42501"]),
+        (Some(A), venta(B, B), &["42501"]),
+        (Some(A), venta(A, B), &["23503"]),
+        (Some(A), linea(B, B, B, None), &["42501"]),
+        (Some(A), linea(A, B, A, None), &["23503"]),
+        (Some(A), linea(A, A, B, None), &["23503"]),
+        (Some(A), linea(A, A, A, Some(B)), &["23503"]),
+        (None, venta(A, A), &["42501"]),
+        (None, linea(A, A, A, None), &["42501"]),
         (None, movimiento(A, A, A), &["42501"]),
         (None, costo(A, A), &["42501"]),
         (None, compra(A), &["42501"]),

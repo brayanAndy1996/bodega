@@ -58,3 +58,33 @@ fn hay_200_casos_al_azar_por_regla_dentro_de_los_rangos() {
         }
     }
 }
+
+/// Spec 006, CA-1: por turno los tres medios, de 1 a 6 líneas.
+#[test]
+fn ca_01_hay_200_ventas_al_azar_con_los_tres_medios() {
+    let generados = casos(&vectores::generar());
+    let ventas: Vec<&Value> = generados.iter().filter(|c| c["regla"] == "venta").collect();
+    assert_eq!(ventas.len(), 209);
+    let al_azar = ventas
+        .iter()
+        .filter(|c| c["id"].as_str().unwrap().starts_with("venta-azar-"));
+    let mut por_medio = [0; 3];
+    let mut por_lineas = [0; 6];
+    for (caso, turno) in al_azar.zip((0..3).cycle()) {
+        let entrada = &caso["entrada"];
+        assert_eq!(
+            entrada["medio"],
+            ["efectivo", "yape_plin", "tarjeta"][turno]
+        );
+        por_medio[turno] += 1;
+        let lineas = entrada["lineas"].as_array().unwrap();
+        por_lineas[lineas.len() - 1] += 1;
+        for linea in lineas {
+            let (cantidad, precio) = (linea[0].as_i64().unwrap(), linea[1].as_i64().unwrap());
+            assert!((1..=30).contains(&cantidad), "{caso}");
+            assert!((10..=5_000).contains(&precio), "{caso}");
+        }
+    }
+    assert_eq!(por_medio, [67, 67, 66]);
+    assert!(por_lineas.iter().all(|&n| n > 0), "{por_lineas:?}");
+}

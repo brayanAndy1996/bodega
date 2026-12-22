@@ -18,6 +18,8 @@ const TIENDA: &[&str] = &[
     "productos",
     "sesiones",
     "usuarios",
+    "venta_lineas",
+    "ventas",
 ];
 /// Tablas sin dueño de bodega, solo para `mb_plataforma`.
 const PLATAFORMA: &[&str] = &["intentos_ingreso"];

@@ -127,8 +127,8 @@ pub fn contado(producto: Producto, stock: i64) -> Producto {
 }
 
 impl Prueba {
-    /// Una fila del libro, puesta por `mb_tienda` como la pondrá quien vende: sube la versión de
-    /// la bodega y agrega.
+    /// Una fila del libro, puesta por `mb_tienda`: sube la versión de la bodega y agrega. Una venta
+    /// necesita además su línea: para eso está [`Prueba::vender`].
     pub async fn mover(
         &self,
         quien: Quien,
@@ -172,19 +172,6 @@ impl Prueba {
             version: producto.version + 1,
             ..contado(producto, stock)
         }
-    }
-
-    /// Una venta de `cantidad`, como la anotará la 006.
-    pub async fn vender(&self, quien: Quien, pedido: Pedido, cantidad: i64) {
-        self.mover(
-            quien,
-            pedido.id,
-            ("venta", None),
-            pedido.por_kilo,
-            -cantidad,
-        )
-        .await
-        .unwrap();
     }
 
     /// Un costo puesto por `mb_migra`, con la versión que se diga.

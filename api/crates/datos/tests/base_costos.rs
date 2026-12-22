@@ -534,6 +534,45 @@ async fn ca_03_co_05_lo_pagado_al_recibir_es_el_costo_nuevo(
 }
 
 /// Vale el de mayor versión, no el último que se escribió en la tabla ni el más caro.
+/// Ver un producto con su costo son dos consultas: una llegada en medio no puede mezclar el
+/// producto de antes con el costo de después.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_03_una_lectura_ve_la_misma_foto_de_principio_a_fin(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = sembrada(conexion).await;
+    let base = &prueba.base;
+    creado(base, QUIEN_A, SESENTA).await;
+    let id = Uuid::from_u128(SESENTA.id);
+
+    let mut lectura = base.leer(A).await.unwrap();
+    let antes = lectura.producto_con_costo(id).await.unwrap().unwrap();
+    let llego = Llego {
+        id: 0x72,
+        producto: SESENTA.id,
+        por_kilo: false,
+        cantidad: 10,
+        precio: Some(90),
+        compra: Some((Some(700), None)),
+    };
+    assert!(matches!(
+        recibir(base, QUIEN_A, llego).await,
+        Movido::Nuevo(_)
+    ));
+    assert_eq!(
+        lectura.producto_con_costo(id).await.unwrap().unwrap(),
+        antes
+    );
+    drop(lectura);
+
+    // La lectura siguiente ya ve todo lo nuevo.
+    let mut lectura = base.leer(A).await.unwrap();
+    let (producto, compra) = lectura.producto_con_costo(id).await.unwrap().unwrap();
+    assert_eq!((producto.stock, producto.precio), (70, 90));
+    assert_eq!(compra.map(en_numeros), Some((700, 10)));
+}
+
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_03_vale_el_costo_de_mayor_version(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = sembrada(conexion).await;

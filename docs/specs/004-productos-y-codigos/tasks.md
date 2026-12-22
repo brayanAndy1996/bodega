@@ -9,11 +9,11 @@ Empieza cuando la 003 esté cerrada. Cada agente **escribe solo en las carpetas 
 | K2 | frontend | Sonnet · medium | K1 | — | — | ∥ B1, P1 | hecha |
 | B1 | backend | Sonnet · low | K1 | — | — | ∥ K2 | hecha |
 | T1 | tester | Sonnet · high | B1 | rojo | — | ∥ T2, T3 | hecha |
-| T2 | tester | Sonnet · high | B1 | rojo | — | ∥ T1, T3 | en curso |
+| T2 | tester | Sonnet · high | B1 | rojo | — | ∥ T1, T3 | hecha |
 | T3 | tester | Sonnet · high | K2 | rojo | — | ∥ T1, T2 | en curso |
 | T4 | tester | Sonnet · high | T3 | rojo | — | ∥ B2, B3, F1 | pendiente |
 | B2 | backend | Sonnet · medium | T1 | verde | — | ∥ F1, T4 | hecha |
-| B3 | backend | Sonnet · medium | T2, B2 | verde | — | ∥ F1, F2 | pendiente |
+| B3 | backend | Sonnet · medium | T2, B2 | verde | — | ∥ F1, F2 | en curso |
 | F1 | frontend | Opus · medium | T3 | verde | — | ∥ B2, B3, T4 | pendiente |
 | F2 | frontend | Sonnet · high | F1, T4, P1 | verde | — | ∥ B3 | pendiente |
 | F3 | frontend | Sonnet · high | F2 | verde | — | ∥ B3, D1 | pendiente |

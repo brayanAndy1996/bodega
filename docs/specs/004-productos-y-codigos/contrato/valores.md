@@ -37,11 +37,11 @@ La cámara busca `ean13`, `ean8` y `upc_a`, nada más. Un UPC-A llega con 12 cif
 5. El código empieza en 2 y no es el que ya tiene este producto: 422 `codigo_de_otra_tienda`.
 6. Se guarda: 201 al crear, con `edicion` 1; 200 al editar, con una más. `version` es la de la bodega en esa escritura.
 
-Sin `codigo`, uno que ya tiene código propio lo conserva; los demás reciben uno. Lo que no guarda nada tampoco sube la versión de la bodega ni gasta un código.
+Sin `codigo` (ausente o nulo), uno que ya tiene código propio lo conserva; los demás reciben uno. Un `codigo` vacío, `""`, es inválido: la app lo omite. Lo que no guarda nada tampoco sube la versión de la bodega ni gasta un código.
 
 ## Lo que cambió
 
-`GET /v1/productos?desde=N` da los de `version` mayor que N, de menor a mayor: 200, más los que empaten con el último. `hay_mas` es `true` si van 200 o más. Sin `desde` es 0. Negativo o que no es número: 400.
+`GET /v1/productos?desde=N` da los de `version` mayor que N, de menor a mayor: 200, más los que empaten con el último. `hay_mas` es `true` si van 200 o más. Sin `desde` es 0. Negativo, vacío o que no es número: 400.
 
 ## Nombre del producto
 

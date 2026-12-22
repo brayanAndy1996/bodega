@@ -6,8 +6,8 @@
 | --- | --- | --- |
 | 0.1 Descubrimiento | hecho | 8 decisiones del usuario; casos de oro verificados |
 | Puerta 1: definiciones y requerimientos | **aprobada** 2026-12-22 | Incluye S1 a S10 y los ajustes a las pantallas |
-| 0.2 Riesgo del dominio | en curso | Hay un mapa tentativo. Revisar: bloqueo por PIN errado usado para molestar a otro, registro con número ajeno |
-| 0.3 Arquitectura y stack | pendiente | Rust y VPS ya decididos. Revisar la norma peruana de datos personales (deudas y celulares de clientes) |
+| 0.2 Riesgo del dominio | hecho; se aprueba en la Puerta 2 | Hay un mapa tentativo. Revisar: bloqueo por PIN errado usado para molestar a otro, registro con número ajeno |
+| 0.3 Arquitectura y stack | en curso | Rust y VPS ya decididos. Revisar la norma peruana de datos personales (deudas y celulares de clientes) |
 | Puerta 2: arquitectura | pendiente | |
 | 0.4 Montaje de la fábrica (spec 001) | pendiente | |
 | 0.5 Backlog | pendiente | |

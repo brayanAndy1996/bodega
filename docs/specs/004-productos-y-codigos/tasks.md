@@ -13,11 +13,11 @@ Empieza cuando la 003 esté cerrada. Cada agente **escribe solo en las carpetas 
 | T3 | tester | Sonnet · high | K2 | rojo | — | ∥ T1, T2 | hecha |
 | T4 | tester | Sonnet · high | T3 | rojo | — | ∥ B2, B3, F1 | en curso |
 | B2 | backend | Sonnet · medium | T1 | verde | — | ∥ F1, T4 | hecha |
-| B3 | backend | Sonnet · medium | T2, B2 | verde | — | ∥ F1, F2 | en curso |
+| B3 | backend | Sonnet · medium | T2, B2 | verde | — | ∥ F1, F2 | hecha |
 | F1 | frontend | Opus · medium | T3 | verde | — | ∥ B2, B3, T4 | en curso |
 | F2 | frontend | Sonnet · high | F1, T4, P1 | verde | — | ∥ B3 | pendiente |
 | F3 | frontend | Sonnet · high | F2 | verde | — | ∥ B3, D1 | pendiente |
-| D1 | devops | Haiku · medium | B3 | — | — | ∥ F2, F3 | pendiente |
+| D1 | devops | Haiku · medium | B3 | — | — | ∥ F2, F3 | en curso |
 | V1 | tester | Sonnet · high | D1, F3 | — | — | no | pendiente |
 | E1 | arquitecto | Sonnet · medium | V1 | — | — | no | pendiente |
 | D2 | devops | Haiku · medium | E1 | — | — | no | pendiente |

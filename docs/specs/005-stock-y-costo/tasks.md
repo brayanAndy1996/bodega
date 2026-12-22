@@ -9,13 +9,13 @@ Empieza cuando la 004 esté cerrada. Cada agente **escribe solo en las carpetas 
 | K2 | frontend | Sonnet · low | K1 | — | — | ∥ T1, T2, P1 | hecha |
 | T1 | tester | Opus · high | K1 | rojo | — | ∥ T2, T3, T5 | en curso |
 | T2 | tester | Opus · high | K1 | rojo | — | ∥ T1, T3, T5 | en curso |
-| T3 | tester | Sonnet · high | K2 | rojo | — | ∥ T1, T2, T5 | en curso |
-| T4 | tester | Sonnet · high | T3 | rojo | — | ∥ B1, B2, F1 | pendiente |
+| T3 | tester | Sonnet · high | K2 | rojo | — | ∥ T1, T2, T5 | hecha |
+| T4 | tester | Sonnet · high | T3 | rojo | — | ∥ B1, B2, F1 | en curso |
 | T5 | tester | Opus · high | K1 | ocultos | — | ∥ T1, T2, T3 | en curso |
 | D1 | devops | Sonnet · medium | K1 | — | — | ∥ todo hasta A1 | hecha |
 | B1 | backend | Opus · medium | T1 | verde | — | ∥ F1, F2, T4 | pendiente |
 | B2 | backend | Sonnet · high | T2, B1 | verde | — | ∥ F1, F2, F3 | pendiente |
-| F1 | frontend | Sonnet · high | T3 | verde | — | ∥ B1, B2, T4 | pendiente |
+| F1 | frontend | Sonnet · high | T3 | verde | — | ∥ B1, B2, T4 | en curso |
 | F2 | frontend | Sonnet · high | F1, T4, P1 | verde | — | ∥ B1, B2 | pendiente |
 | F3 | frontend | Sonnet · high | F2 | verde | — | ∥ B2, D2, A1 | pendiente |
 | D2 | devops | Haiku · medium | B2 | — | — | ∥ A1, F3 | pendiente |

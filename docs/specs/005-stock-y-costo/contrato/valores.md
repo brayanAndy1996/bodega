@@ -73,7 +73,7 @@ Lo de la 004, más esto. Los 422 siguen en orden: código, nombre, precio, canti
 3. `se_vende_por` no es el de ahora: 409 `forma_cambiada`.
 4. 201: suma la cantidad. Un precio distinto cambia el producto y sube `edicion`; vale el último que llega. Si la anota el dueño, agrega su fila en `compras`; con lo pagado, también en `costos`.
 
-El proveedor se limpia como el nombre de un producto. Sin lo pagado, el costo queda como estaba.
+El proveedor se limpia como el nombre de un producto; vacío, `""`, es inválido: la app lo omite. En un `ya_guardado`, el producto que va es el que se pidió. Sin lo pagado, el costo queda como estaba.
 
 ## Al corregir
 
@@ -126,6 +126,7 @@ Lo pagado y «Te costó» se leen como el precio de la 004, y vacíos valen. En 
 | --- | --- | --- |
 | 46 unidades | 46 | — |
 | 2 500 · 150 · 20 050 g | 2.5 kg · 0.15 kg · 20.05 kg | 2 kilos y 500 gramos · 150 gramos · 20 kilos y 50 gramos |
+| 0 g | 0 kg | — |
 | 1 000 · 1 001 · 1 g | 1 kg · 1.001 kg · 0.001 kg | 1 kilo · 1 kilo y 1 gramo · 1 gramo |
 
 | Stock | En la lista | Al escanear |
@@ -133,7 +134,7 @@ Lo pagado y «Te costó» se leen como el precio de la 004, y vacíos valen. En 
 | 46 · 1 · 2 500 g · 1 000 g | Quedan 46 · Queda 1 · Quedan 2.5 kg · Queda 1 kg | S/ 0.30 · quedan 46 · (por kilo) S/ 3.50 el kilo · quedan 2.5 kg |
 | 0, contado | Agotado, en rojo | … · agotado |
 | 0 sin contar, o más de 0 si se anula una venta vieja | Sin contar, en gris | … · sin contar |
-| −2 · −1 · −500 g | Faltan registrar 2 · Falta registrar 1 · Faltan registrar 0.5 kg, en rojo, contado o no | … · faltan registrar 2 |
+| −2 · −1 · −500 g · −1 000 g | Faltan registrar 2 · Falta registrar 1 · Faltan registrar 0.5 kg · Falta registrar 1 kg, en rojo, contado o no | … · faltan registrar 2 |
 
 ## Catálogo guardado
 

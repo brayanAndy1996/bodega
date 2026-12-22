@@ -17,6 +17,8 @@ Abre una terminal en la carpeta del proyecto y corre, una por una:
 2. `npm install`
 3. `npm run app`
 
+Cuando bajes una versión nueva, corre otra vez los tres pasos en orden: primero se actualiza el servidor y después se abre la app.
+
 Aparece un código QR. Escanéalo con Expo Go en el celular. Al abrir la app se ve la bienvenida. Cuando entras con tu cuenta, la primera pantalla es **Inicio**.
 
 ## Cómo registrar una bodega de prueba
@@ -53,11 +55,30 @@ Para venderlo, mira «Cómo vender» más abajo. Está en **Inicio**, en la part
 
 Una venta es lo que se lleva tu cliente. Puedes armarla así:
 
-1. Toca **Escanear** en la barra de abajo y apunta la cámara al código de barras. Cada lectura suma 1 al producto.
+1. Toca **Escanear** en la barra de abajo y apunta la cámara al código de barras. Cada lectura suma 1 al producto. Si es por kilo, se abre una hoja para elegir.
 2. O escribe el nombre o el código en la casilla **Buscar por nombre o código**, en **Inicio**, y toca el producto.
-3. Si el producto no tiene código, toca su dibujo en **Inicio**, en la parte **Sin código de barras**. Cada toque suma 1.
+3. Si el producto no tiene código, toca su dibujo en **Inicio**, en la parte **Sin código de barras**. Cada toque suma 1. Si es por kilo, se abre la misma hoja.
 4. Para ver lo que lleva tu cliente, toca **Ver venta** con el total, abajo. En **Venta actual**, toca **+** o **−** para cambiar la cantidad. Para empezar de nuevo, toca **Vaciar** y luego **Sí, vaciar**.
 5. Cuando todo esté listo, toca **Cobrar**.
+
+## Cómo vender por kilo o por soles
+
+Sirve para la papa, el queso y lo que se vende por kilo.
+
+1. Toca la papa en **Inicio**, en la parte **Sin código de barras**. O escanéala con **Escanear**.
+2. Se abre la hoja **Por kilo o monto**. Toca **Por monto** si el cliente pide soles, como «dame S/ 5». Toca **Por peso** si pide un peso, como «medio kilo».
+3. Escribe el número, o toca un atajo, como **S/ 5** o **¼ kilo**.
+4. Toca **Agregar a la venta**. La hoja se cierra y la papa queda en **Venta actual**.
+
+Para cambiarla, toca **Cambiar** en **Venta actual**, cambia el dato y toca **Guardar cambio**.
+
+## Otro monto
+
+Úsalo para cobrar algo que no está en tu lista. No cambia el stock.
+
+1. En **Inicio**, toca **Otro monto**. Es la última casilla, con un **+**.
+2. Escribe cuánto vas a cobrar.
+3. Toca **Agregar a la venta**.
 
 ## Cómo cobrar y dar vuelto
 

@@ -262,6 +262,42 @@ jobs:
             --data "$(pedido 101 "$(date +%s%3N)")" "$url/v1/ventas/$venta")
           test "$codigo" = "409"
           jq -e '.codigo == "venta_ya_guardada"' "$RUNNER_TEMP/venta.json" > /dev/null
+      - name: Crear un queso por kilo, vender S/ 5.00 por monto y repetir con otro reloj
+        # Datos inventados. Queso 0b0d0000-…-000000000105 por kilo, a S/ 22.00, con 3000 g al crearlo. Venta 0b0d0000-…-000000000402.
+        # 500 × 1000 ÷ 2200 = 227 g: stock 2773. «hora» es la misma en los dos pedidos; «reloj» sale de date en cada uno.
+        run: |
+          url=http://127.0.0.1:8080
+          token=$(jq -re '.token' "$RUNNER_TEMP/registro.json")
+          queso=0b0d0000-0000-4000-8000-000000000105
+          venta=0b0d0000-0000-4000-8000-000000000402
+          hora=$(date +%s%3N)
+          pedido() {
+            printf '%s' '{"lineas":[{"producto_id":"'"$queso"'","monto":500,"precio":2200,"modo":"monto"}],"pago":{"medio":"efectivo","paga_con":500},"total":500,"hora":'"$hora"',"reloj":'"$1"'}'
+          }
+          codigo=$(curl -s -o "$RUNNER_TEMP/queso.json" -w '%{http_code}' -X PUT \
+            -H 'Content-Type: application/json' -H "Authorization: Bearer $token" \
+            --data '{"nombre":"Queso de prueba","se_vende_por":"kilo","precio":2200,"stock":3000}' \
+            "$url/v1/productos/$queso")
+          test "$codigo" = "201"
+          jq -e --arg id "$queso" '.id == $id and .se_vende_por == "kilo" and .precio == 2200 and .stock == 3000 and .contado == true and (.codigo | test("^2[0-9]{12}$"))' "$RUNNER_TEMP/queso.json" > /dev/null
+          codigo=$(curl -s -o "$RUNNER_TEMP/venta.json" -w '%{http_code}' -X PUT \
+            -H 'Content-Type: application/json' -H "Authorization: Bearer $token" \
+            --data "$(pedido "$(date +%s%3N)")" "$url/v1/ventas/$venta")
+          test "$codigo" = "201"
+          jq -e --arg id "$venta" --arg queso "$queso" '.id == $id and .total == 500 and (.productos | length == 1 and .[0].id == $queso and .[0].stock == 2773)' "$RUNNER_TEMP/venta.json" > /dev/null
+          if grep -Eqi 'costo|marcas|proveedor' "$RUNNER_TEMP/venta.json"; then
+            echo "La respuesta de la venta trae costo, marcas o proveedor" >&2
+            exit 1
+          fi
+          codigo=$(curl -s -o "$RUNNER_TEMP/venta.json" -w '%{http_code}' -X PUT \
+            -H 'Content-Type: application/json' -H "Authorization: Bearer $token" \
+            --data "$(pedido "$(date +%s%3N)")" "$url/v1/ventas/$venta")
+          test "$codigo" = "200"
+          jq -e --arg id "$venta" '.id == $id and .total == 500' "$RUNNER_TEMP/venta.json" > /dev/null
+          codigo=$(curl -s -o "$RUNNER_TEMP/queso.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $token" "$url/v1/dueno/productos/$queso")
+          test "$codigo" = "200"
+          jq -e '.producto.stock == 2773' "$RUNNER_TEMP/queso.json" > /dev/null
       - name: Reiniciar el servidor y entrar otra vez con el mismo PIN
         run: |
           url=http://127.0.0.1:8080

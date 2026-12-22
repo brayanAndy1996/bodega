@@ -14,6 +14,10 @@ export type DatosProductoDueno = components['schemas']['DatosProductoDueno'];
 export type DatosLlegadaDueno = components['schemas']['DatosLlegadaDueno'];
 export type DatosCorreccion = components['schemas']['DatosCorreccion'];
 export type MotivoCorreccion = components['schemas']['MotivoCorreccion'];
+export type DatosVenta = components['schemas']['DatosVenta'];
+export type LineaDeVenta = components['schemas']['LineaDeVenta'];
+export type Pago = components['schemas']['Pago'];
+export type VentaGuardada = components['schemas']['VentaGuardada'];
 export type CodigoError = components['schemas']['CodigoError'];
 
 export type Resultado<T> =
@@ -70,6 +74,8 @@ const CODIGOS: Record<CodigoError, true> = {
   stock_cambiado: true,
   forma_cambiada: true,
   ya_guardado: true,
+  venta_invalida: true,
+  venta_ya_guardada: true,
 };
 
 type Respuesta = { data?: unknown; error?: unknown; response: Response };

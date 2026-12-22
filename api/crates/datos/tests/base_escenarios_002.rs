@@ -38,6 +38,7 @@ async fn guardar(
         edicion: None,
         stock: None,
         costo: None,
+        costo_visto: None,
     };
     let guardado = escritura.guardar_producto(quien, datos).await?;
     if matches!(guardado, Guardado::Creado(_) | Guardado::Editado(_)) {
@@ -102,6 +103,7 @@ async fn fallas_a_medias(_: PgPoolOptions, conexion: PgConnectOptions) -> R {
         edicion: None,
         stock: None,
         costo: None,
+        costo_visto: None,
     };
     let sin_confirmar = soltada.guardar_producto(rosa_dueno, datos).await?;
     assert!(matches!(sin_confirmar, Guardado::Creado(_)));

@@ -73,6 +73,7 @@ async fn ca_09_migrar_conserva_todo_menos_la_leche_y_la_sesion_sigue_sirviendo(
         edicion: None,
         stock: None,
         costo: None,
+        costo_visto: None,
     };
     let guardado = escritura.guardar_producto(QUIEN_A, datos).await.unwrap();
     escritura.confirmar().await.unwrap();

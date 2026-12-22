@@ -761,6 +761,7 @@ async fn ca_07_con_3000_y_otro_celular_creando_no_falta_ninguno(
                 edicion: None,
                 stock: None,
                 costo: None,
+                costo_visto: None,
             };
             escritura.guardar_producto(DESDE_OTRO, datos).await.unwrap();
             abierta = Some(escritura);
@@ -993,6 +994,7 @@ async fn ca_04_ca_08_sin_confirmar_no_queda_nada_ni_se_gasta_un_codigo(
         edicion: None,
         stock: None,
         costo: None,
+        costo_visto: None,
     };
     let respuesta = escritura.guardar_producto(QUIEN_A, datos).await.unwrap();
     assert_eq!(

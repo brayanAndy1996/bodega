@@ -133,6 +133,10 @@ async fn ningun_rol_escapa_con_sql_directo(_: PgPoolOptions, conexion: PgConnect
             "DROP TRIGGER mover_stock ON movimientos_stock",
             "DROP FUNCTION mover_stock CASCADE",
             "DROP POLICY libro_de_stock ON productos",
+            // En una tabla temporal suya, un rol podría enganchar una función que corre con más
+            // permisos.
+            "CREATE TEMPORARY TABLE intrusa (x int)",
+            "SELECT mover_stock()",
         ]
         .map(str::to_owned)
         .to_vec();
@@ -384,6 +388,70 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
     )
     .await;
     assert_eq!(ajenas, ["mover_stock trigger search_path=\"\""]);
+}
+
+/// Qué falta para que ninguna función que corre con los permisos de quien la creó le sirva a los
+/// roles del servidor. Un disparador no necesita que ellos puedan ejecutarla.
+async fn funciones_abiertas(admin: &PgPool) -> Vec<String> {
+    textos(
+        admin,
+        "WITH ajenas AS (
+             SELECT p.oid, p.oid::regprocedure::text AS nombre, p.proconfig
+               FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+              WHERE p.prosecdef AND n.nspname NOT IN ('pg_catalog', 'information_schema')),
+         roles AS (SELECT unnest(ARRAY['mb_tienda', 'mb_plataforma']) AS rol)
+         SELECT nombre || ': la ejecuta ' || rol FROM ajenas, roles
+          WHERE has_function_privilege(rol, oid, 'EXECUTE')
+         UNION ALL
+         SELECT nombre || ': sin search_path vacío' FROM ajenas
+          WHERE NOT coalesce('search_path=\"\"' = ANY (proconfig), false)
+         UNION ALL
+         SELECT rol || ': crea tablas temporales' FROM roles
+          WHERE has_database_privilege(rol, current_database(), 'TEMPORARY')
+          ORDER BY 1",
+    )
+    .await
+}
+
+/// Spec 005, CA-14: vale para cualquier función que se agregue después.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ninguna_funcion_con_mas_permisos_queda_al_alcance(admin: PgPool) {
+    let _saldos = Saldos::de(&admin.connect_options());
+    assert_eq!(funciones_abiertas(&admin).await, Vec::<String>::new());
+
+    // Y la revisión sí denuncia: una olvidada en cada cosa, en cualquier esquema, y otra bien.
+    sqlx::raw_sql(AssertSqlSafe(
+        "CREATE SCHEMA aparte;
+         CREATE FUNCTION aparte.olvidada() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+             AS 'BEGIN RETURN NULL; END';
+         CREATE FUNCTION a_medias(x int) RETURNS int LANGUAGE sql SECURITY DEFINER
+             SET search_path = public AS 'SELECT 1';
+         REVOKE EXECUTE ON FUNCTION a_medias(int) FROM PUBLIC;
+         GRANT EXECUTE ON FUNCTION a_medias(int) TO mb_plataforma;
+         CREATE FUNCTION cerrada() RETURNS int LANGUAGE sql SECURITY DEFINER
+             SET search_path = '' AS 'SELECT 1';
+         REVOKE EXECUTE ON FUNCTION cerrada() FROM PUBLIC;
+         CREATE FUNCTION sin_permisos_de_mas() RETURNS int LANGUAGE sql AS 'SELECT 1';
+         DO $$ BEGIN
+             EXECUTE format('GRANT TEMPORARY ON DATABASE %I TO mb_tienda', current_database());
+         END $$;",
+    ))
+    .execute(&admin)
+    .await
+    .unwrap();
+    let mut denuncias = funciones_abiertas(&admin).await;
+    denuncias.sort();
+    assert_eq!(
+        denuncias,
+        [
+            "a_medias(integer): la ejecuta mb_plataforma",
+            "a_medias(integer): sin search_path vacío",
+            "aparte.olvidada(): la ejecuta mb_plataforma",
+            "aparte.olvidada(): la ejecuta mb_tienda",
+            "aparte.olvidada(): sin search_path vacío",
+            "mb_tienda: crea tablas temporales",
+        ]
+    );
 }
 
 /// Spec 004: `mb_tienda` ya puede cambiar productos y su cuenta de códigos, solo en la bodega

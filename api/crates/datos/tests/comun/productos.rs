@@ -3,6 +3,7 @@
 use datos::{Base, DatosProducto, Guardado, Producto, Quien};
 use dominio::Costo;
 use dominio::productos::{Codigo, NombreProducto, precio_de_venta};
+use dominio::stock::Compra;
 use uuid::Uuid;
 
 /// Lo que escribe una persona. El código va como se escanea o se escribe.
@@ -17,6 +18,8 @@ pub struct Pedido {
     pub stock: Option<i64>,
     /// Lo que cuesta uno, o un kilo. Solo lo envía el dueño.
     pub costo: Option<i64>,
+    /// `(pagado, cantidad)` del que se veía al escribir `costo`.
+    pub costo_visto: Option<(i64, i64)>,
 }
 
 pub const LECHE: Pedido = Pedido {
@@ -28,6 +31,7 @@ pub const LECHE: Pedido = Pedido {
     edicion: None,
     stock: None,
     costo: None,
+    costo_visto: None,
 };
 
 /// Sin código: la app le pone uno.
@@ -40,6 +44,7 @@ pub const PAN: Pedido = Pedido {
     edicion: None,
     stock: None,
     costo: None,
+    costo_visto: None,
 };
 
 pub const PINA: Pedido = Pedido {
@@ -51,6 +56,7 @@ pub const PINA: Pedido = Pedido {
     edicion: None,
     stock: None,
     costo: None,
+    costo_visto: None,
 };
 
 /// Cómo tiene que quedar `pedido` si nadie lo ha contado.
@@ -81,6 +87,10 @@ pub async fn intentar(base: &Base, quien: Quien, pedido: Pedido) -> Result<Guard
         edicion: pedido.edicion,
         stock: pedido.stock,
         costo: pedido.costo.map(Costo::centimos),
+        costo_visto: pedido.costo_visto.map(|(pagado, cantidad)| Compra {
+            pagado: Costo::centimos(pagado),
+            cantidad,
+        }),
     };
     let mut escritura = base.escribir(quien.bodega).await?;
     let guardado = escritura.guardar_producto(quien, datos).await?;

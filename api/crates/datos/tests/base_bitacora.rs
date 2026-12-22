@@ -65,6 +65,7 @@ async fn poner_producto(escritura: &mut Escritura) {
         edicion: None,
         stock: None,
         costo: None,
+        costo_visto: None,
     };
     let guardado = escritura.guardar_producto(QUIEN_A, datos).await.unwrap();
     assert!(matches!(guardado, Guardado::Creado(_)), "{guardado:?}");

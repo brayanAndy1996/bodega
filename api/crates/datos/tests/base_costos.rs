@@ -1,10 +1,10 @@
-//! Spec 005: el costo, crear con stock, y pasar de unidad a kilo, contra PostgreSQL (CA-3, CA-10
-//! a CA-13, CA-15 y CA-17).
+//! Spec 005: el costo, crear con stock, y pasar de unidad a kilo, contra PostgreSQL (CA-3, CA-7,
+//! CA-10 a CA-13, CA-15 y CA-17).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod comun;
 
-use comun::productos::{LECHE, PAN, Pedido, creado, guardar, intentar, queda};
+use comun::productos::{LECHE, PAN, Pedido, bajar, creado, guardar, intentar, queda};
 use comun::stock::{Llego, contado, costo_de_ahora, en_numeros, recibir, recibir_en};
 use comun::{
     A, B, CELULAR_A, DESDE_OTRO, DISPOSITIVO, DUENO_A, DUENO_B, Prueba, QUIEN_A, QUIEN_B, a_la_vez,
@@ -136,16 +136,17 @@ async fn ca_10_repetir_la_creacion_con_un_costo_que_ya_cambio(
         compra: Some((Some(600), None)),
     };
     recibir(base, QUIEN_A, diez).await;
-    let setenta = |version, edicion| contado(queda(SESENTA, CODIGO_DEL_PAN, version, edicion), 70);
     let sin_costo = Pedido {
         costo: None,
         ..SESENTA
     };
     let a_mano = Pedido {
         costo: Some(65),
+        costo_visto: Some((600, 10)),
         ..viendo(1, SESENTA)
     };
-    for (cambio, ahora) in [(None, setenta(2, 1)), (Some(a_mano), setenta(3, 2))] {
+    let ahora = contado(queda(SESENTA, CODIGO_DEL_PAN, 2, 1), 70);
+    for cambio in [None, Some(a_mano)] {
         if let Some(cambio) = cambio {
             let respuesta = guardar(base, QUIEN_A, cambio).await;
             assert_eq!(respuesta, Guardado::Editado(ahora.clone()));
@@ -154,7 +155,7 @@ async fn ca_10_repetir_la_creacion_con_un_costo_que_ya_cambio(
         let respuesta = guardar(base, QUIEN_A, SESENTA).await;
         assert_eq!(respuesta, Guardado::Cambiado(ahora.clone()));
         let respuesta = guardar(base, QUIEN_A, sin_costo).await;
-        assert_eq!(respuesta, Guardado::Igual(ahora));
+        assert_eq!(respuesta, Guardado::Igual(ahora.clone()));
         assert_eq!(prueba.foto().await, foto);
     }
 }
@@ -349,24 +350,31 @@ async fn ca_11_el_costo_que_se_ve_no_reemplaza_al_exacto(
     }
 }
 
+/// Un vendedor no se entera de que el dueño tocó el costo: ni se baja, ni choca con lo que edita.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
-async fn ca_11_cambiar_solo_el_costo_sube_la_edicion(_: PgPoolOptions, conexion: PgConnectOptions) {
+async fn ca_11_cambiar_solo_el_costo_no_sube_la_edicion_ni_la_version(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
     let prueba = sembrada(conexion).await;
     let base = &prueba.base;
-    prueba.con_stock(QUIEN_A, LECHE, 12).await;
-    let leche = |version, edicion| contado(queda(LECHE, CODIGO_DE_LA_LECHE, version, edicion), 12);
-    let con = |edicion, costo| Pedido {
+    let leche = prueba.con_stock(QUIEN_A, LECHE, 12).await;
+    let con = |costo, costo_visto| Pedido {
         costo: Some(costo),
-        ..viendo(edicion, LECHE)
+        costo_visto,
+        ..viendo(1, LECHE)
     };
     // El primero que se escribe, y luego otro.
-    let respuesta = guardar(base, QUIEN_A, con(1, 83)).await;
-    assert_eq!(respuesta, Guardado::Editado(leche(3, 2)));
-    let respuesta = guardar(base, DESDE_OTRO, con(2, 84)).await;
-    assert_eq!(respuesta, Guardado::Editado(leche(4, 3)));
+    let respuesta = guardar(base, QUIEN_A, con(83, None)).await;
+    assert_eq!(respuesta, Guardado::Editado(leche.clone()));
+    let otro = con(84, Some((83, 1)));
+    let respuesta = guardar(base, DESDE_OTRO, otro).await;
+    assert_eq!(respuesta, Guardado::Editado(leche.clone()));
     let costos = ["a|11|83|1|unidad|3|a1", "a|11|84|1|unidad|4|a1"];
     assert_eq!(prueba.costos().await, costos);
     assert_eq!(costo_de_ahora(base, A, LECHE.id).await, Some((84, 1)));
+    assert_eq!(bajar(base, A, 0).await, (vec![leche.clone()], false));
+    assert_eq!(bajar(base, A, leche.version).await, (vec![], false));
     // Quién y cuándo, sin el monto.
     let anotado = [
         "a|a1|d|costo_cambiado|11|-|-",
@@ -375,30 +383,33 @@ async fn ca_11_cambiar_solo_el_costo_sube_la_edicion(_: PgPoolOptions, conexion:
     assert_eq!(prueba.anotado().await, anotado);
 
     let foto = prueba.foto().await;
-    let respuesta = guardar(base, QUIEN_A, con(2, 84)).await;
-    assert_eq!(respuesta, Guardado::Igual(leche(4, 3)));
-    // Con la edición de antes, o como si fuera nuevo, no se cambia.
+    let respuesta = guardar(base, QUIEN_A, otro).await;
+    assert_eq!(respuesta, Guardado::Igual(leche.clone()));
+    // Con una edición que no es la de ahora, o como si fuera nuevo, no se cambia.
     for edicion in [Some(2), None] {
         let pedido = Pedido {
             edicion,
-            ..con(2, 90)
+            ..con(90, Some((84, 1)))
         };
         let respuesta = guardar(base, QUIEN_A, pedido).await;
-        assert_eq!(respuesta, Guardado::Cambiado(leche(4, 3)), "{edicion:?}");
+        assert_eq!(respuesta, Guardado::Cambiado(leche.clone()), "{edicion:?}");
     }
     assert_eq!(prueba.foto().await, foto);
 
-    // Con otro precio a la vez, cada cambio deja su fila.
+    // Con otro precio a la vez sí sube, y cada cambio deja su fila.
     let los_dos = Pedido {
         precio: 480,
-        ..con(3, 90)
+        ..con(90, Some((84, 1)))
     };
     let respuesta = guardar(base, QUIEN_A, los_dos).await;
     let esperado = Producto {
         precio: 480,
-        ..leche(5, 4)
+        version: 5,
+        edicion: 2,
+        ..leche
     };
     assert_eq!(respuesta, Guardado::Editado(esperado));
+    assert_eq!(costo_de_ahora(base, A, LECHE.id).await, Some((90, 1)));
     assert_eq!(
         prueba.anotado().await,
         [
@@ -443,6 +454,7 @@ async fn ca_11_el_que_se_ve_es_el_redondeado(_: PgPoolOptions, conexion: PgConne
         assert_eq!(costo_de_ahora(base, A, id).await, Some(costo));
         let otro = Pedido {
             costo: Some(se_ve + 1),
+            costo_visto: Some(costo),
             ..viendo(1, pedido)
         };
         let respuesta = guardar(base, QUIEN_A, otro).await;
@@ -531,6 +543,220 @@ async fn ca_03_co_05_lo_pagado_al_recibir_es_el_costo_nuevo(
             "a|a1|d|mercaderia_recibida|11|30|40"
         ]
     );
+}
+
+/// 50 panes por S/ 10.00: cada uno cuesta S/ 0.20.
+const CINCUENTA: Llego = Llego {
+    id: 0x71,
+    producto: PAN.id,
+    por_kilo: false,
+    cantidad: 50,
+    precio: None,
+    compra: Some((Some(1000), None)),
+};
+
+/// El pan con otro costo, escrito viendo `costo_visto`.
+fn a_mano(costo: i64, costo_visto: Option<(i64, i64)>) -> Pedido {
+    Pedido {
+        costo: Some(costo),
+        costo_visto,
+        ..viendo(1, PAN)
+    }
+}
+
+/// Alguien anotó una compra mientras otro escribía el costo: sigue valiendo el de la compra.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_07_un_costo_escrito_sin_ver_el_de_ahora_no_se_guarda(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = sembrada(conexion).await;
+    let base = &prueba.base;
+    let leche = creado(base, QUIEN_A, LECHE).await;
+    let pan = creado(base, QUIEN_A, PAN).await;
+    // Decía ver uno y no hay ninguno.
+    let foto = prueba.foto().await;
+    let respuesta = guardar(base, QUIEN_A, a_mano(25, Some((1000, 50)))).await;
+    assert_eq!(respuesta, Guardado::Cambiado(pan));
+    assert_eq!(prueba.foto().await, foto);
+
+    let Movido::Nuevo(pan) = recibir(base, QUIEN_A, CINCUENTA).await else {
+        panic!("no se recibió");
+    };
+    let foto = prueba.foto().await;
+    // No veía ninguno, veía otro, o uno que se muestra igual y no es el mismo.
+    for visto in [
+        None,
+        Some((30, 1)),
+        Some((20, 1)),
+        Some((1000, 51)),
+        Some((1001, 50)),
+    ] {
+        let solo_costo = a_mano(25, visto);
+        let con_nombre = Pedido {
+            nombre: "Pan de yema",
+            ..solo_costo
+        };
+        // Se responde antes de mirar si el código es de otro.
+        let con_codigo = Pedido {
+            codigo: Some(CODIGO_DE_LA_LECHE),
+            ..solo_costo
+        };
+        for pedido in [solo_costo, con_nombre, con_codigo] {
+            let respuesta = guardar(base, QUIEN_A, pedido).await;
+            assert_eq!(respuesta, Guardado::Cambiado(pan.clone()), "{pedido:?}");
+            assert_eq!(prueba.foto().await, foto, "{pedido:?}");
+        }
+    }
+    assert_eq!(costo_de_ahora(base, A, PAN.id).await, Some((1000, 50)));
+
+    // Viendo el de ahora, sí. Y con el código de la leche, el que choca es el código.
+    let visto = Some((1000, 50));
+    let con_codigo = Pedido {
+        codigo: Some(CODIGO_DE_LA_LECHE),
+        ..a_mano(25, visto)
+    };
+    let respuesta = guardar(base, QUIEN_A, con_codigo).await;
+    assert_eq!(respuesta, Guardado::CodigoRepetido(leche));
+    let respuesta = guardar(base, QUIEN_A, a_mano(25, visto)).await;
+    assert_eq!(respuesta, Guardado::Editado(pan));
+    assert_eq!(costo_de_ahora(base, A, PAN.id).await, Some((25, 1)));
+}
+
+/// Repetir es el mismo pedido mientras se siga viendo ese costo, aunque ya no sea el que se veía.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_07_repetir_un_costo_es_igual_hasta_que_entra_otra_compra(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = sembrada(conexion).await;
+    let base = &prueba.base;
+    creado(base, QUIEN_A, PAN).await;
+    recibir(base, QUIEN_A, CINCUENTA).await;
+    let pedido = a_mano(25, Some((1000, 50)));
+    guardar(base, QUIEN_A, pedido).await;
+    let pan = |stock, version| contado(queda(PAN, CODIGO_DEL_PAN, version, 1), stock);
+    let foto = prueba.foto().await;
+    let respuesta = guardar(base, QUIEN_A, pedido).await;
+    assert_eq!(respuesta, Guardado::Igual(pan(50, 2)));
+    assert_eq!(prueba.foto().await, foto);
+
+    // Una compra que cuesta lo mismo no molesta; una distinta, sí.
+    for (id, pagado, version, esperado) in [
+        (0x72, 250, 4, Guardado::Igual(pan(60, 4))),
+        (0x73, 300, 5, Guardado::Cambiado(pan(70, 5))),
+    ] {
+        let diez = Llego {
+            id,
+            cantidad: 10,
+            compra: Some((Some(pagado), None)),
+            ..CINCUENTA
+        };
+        recibir(base, QUIEN_A, diez).await;
+        assert_eq!(prueba.contadores(A).await, format!("{version} 1"));
+        let foto = prueba.foto().await;
+        let respuesta = guardar(base, QUIEN_A, pedido).await;
+        assert_eq!(respuesta, esperado);
+        assert_eq!(prueba.foto().await, foto);
+        assert_eq!(costo_de_ahora(base, A, PAN.id).await, Some((pagado, 10)));
+    }
+}
+
+/// Lo que se veía solo importa si se escribe otro costo, al editar y sin cambiar de forma.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_07_cuando_no_importa_el_costo_que_se_veia(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = sembrada(conexion).await;
+    let base = &prueba.base;
+    let viejo = Some((777, 7));
+    // Al crear.
+    let nuevo = Pedido {
+        costo: Some(20),
+        costo_visto: viejo,
+        ..PAN
+    };
+    let pan = queda(PAN, CODIGO_DEL_PAN, 1, 1);
+    let respuesta = guardar(base, QUIEN_A, nuevo).await;
+    assert_eq!(respuesta, Guardado::Creado(pan.clone()));
+
+    // Con el costo que se muestra, o sin costo: ni para repetir, ni para cambiar otra cosa.
+    let foto = prueba.foto().await;
+    for (costo, costo_visto) in [(Some(20), viejo), (Some(20), None), (None, viejo)] {
+        let igual = Pedido {
+            costo,
+            costo_visto,
+            ..viendo(1, PAN)
+        };
+        let respuesta = guardar(base, QUIEN_A, igual).await;
+        assert_eq!(respuesta, Guardado::Igual(pan.clone()), "{igual:?}");
+        assert_eq!(prueba.foto().await, foto, "{igual:?}");
+    }
+    for (edicion, precio, costo, costo_visto) in [
+        (1, 31, Some(20), viejo),
+        (2, 32, Some(20), None),
+        (3, 33, None, viejo),
+    ] {
+        let otro_precio = Pedido {
+            precio,
+            costo,
+            costo_visto,
+            ..viendo(edicion, PAN)
+        };
+        let respuesta = guardar(base, QUIEN_A, otro_precio).await;
+        let version = i64::from(edicion) + 1;
+        let esperado = queda(otro_precio, CODIGO_DEL_PAN, version, edicion + 1);
+        assert_eq!(respuesta, Guardado::Editado(esperado), "{otro_precio:?}");
+    }
+    assert_eq!(prueba.costos().await, ["a|22|20|1|unidad|1|a1"]);
+
+    // Al cambiar de forma: lo que se veía era de la otra.
+    let al_peso = Pedido {
+        costo: Some(225),
+        costo_visto: viejo,
+        ..viendo(4, AL_PESO)
+    };
+    let respuesta = guardar(base, QUIEN_A, al_peso).await;
+    let esperado = queda(al_peso, CODIGO_DEL_PAN, 5, 5);
+    assert_eq!(respuesta, Guardado::Editado(esperado));
+    assert_eq!(costo_de_ahora(base, A, PAN.id).await, Some((225, 1000)));
+}
+
+/// Una compra y un costo a mano a la vez: gane quien gane, vale el de la compra.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_07_una_compra_mientras_se_escribe_el_costo(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = sembrada(conexion).await;
+    creado(&prueba.base, QUIEN_A, PAN).await;
+    let respuestas = a_la_vez(&prueba, A, vec![true, false], |base, llega| async move {
+        if llega {
+            Ok(recibir(&base, QUIEN_A, CINCUENTA).await)
+        } else {
+            Err(guardar(&base, DESDE_OTRO, a_mano(25, None)).await)
+        }
+    })
+    .await;
+    let sin_contar = queda(PAN, CODIGO_DEL_PAN, 1, 1);
+    let recibido = |version| contado(queda(PAN, CODIGO_DEL_PAN, version, 1), 50);
+    let esperadas = [
+        [
+            Ok(Movido::Nuevo(recibido(2))),
+            Err(Guardado::Cambiado(recibido(2))),
+        ],
+        [
+            Ok(Movido::Nuevo(recibido(3))),
+            Err(Guardado::Editado(sin_contar)),
+        ],
+    ];
+    assert!(
+        esperadas.iter().any(|orden| orden[..] == respuestas[..]),
+        "{respuestas:?}"
+    );
+    let ahora = costo_de_ahora(&prueba.base, A, PAN.id).await;
+    assert_eq!(ahora, Some((1000, 50)));
 }
 
 /// Vale el de mayor versión, no el último que se escribió en la tabla ni el más caro.
@@ -688,6 +914,43 @@ async fn ca_12_un_costo_en_el_mismo_pedido_es_por_la_forma_nueva(
     assert_eq!(respuesta, Guardado::Igual(kilo));
 }
 
+/// Al volver a una forma ya usada, el costo se compara con el último de esa forma.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_12_al_volver_el_mismo_costo_no_agrega_otro(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = sembrada(conexion).await;
+    let base = &prueba.base;
+    creado(base, QUIEN_A, PAN).await;
+    recibir(base, QUIEN_A, CINCUENTA).await;
+    for (edicion, forma, costo, valen) in [
+        (1, AL_PESO, 225, (225, 1000)),
+        // S/ 0.20 es el que se veía por unidad: sigue el exacto.
+        (2, PAN, 20, (1000, 50)),
+        (3, AL_PESO, 226, (226, 1000)),
+    ] {
+        let pedido = Pedido {
+            costo: Some(costo),
+            ..viendo(edicion, forma)
+        };
+        let respuesta = guardar(base, QUIEN_A, pedido).await;
+        assert!(matches!(respuesta, Guardado::Editado(_)), "{respuesta:?}");
+        assert_eq!(costo_de_ahora(base, A, PAN.id).await, Some(valen));
+    }
+    assert_eq!(
+        prueba.costos().await,
+        [
+            "a|22|1000|50|unidad|2|a1",
+            "a|22|225|1000|kilo|3|a1",
+            "a|22|226|1000|kilo|5|a1"
+        ]
+    );
+    let mut anotado = prueba.anotado().await;
+    anotado.retain(|fila| fila.contains("|costo_cambiado|"));
+    assert_eq!(anotado.len(), 2);
+}
+
 /// Solo hay movimiento si estaba contado o si el stock no era 0, y solo se anota si estaba contado.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_12_el_movimiento_segun_como_estaba(_: PgPoolOptions, conexion: PgConnectOptions) {
@@ -825,13 +1088,14 @@ async fn ca_17_ningun_costo_llega_a_la_bitacora(_: PgPoolOptions, conexion: PgCo
     recibir(base, QUIEN_A, llego).await;
     let a_mano = Pedido {
         costo: Some(77_003),
+        costo_visto: Some((77_002, 3)),
         precio: 35,
         ..viendo(2, PAN)
     };
     guardar(base, QUIEN_A, a_mano).await;
     let al_peso = Pedido {
         costo: Some(77_004),
-        ..viendo(3, AL_PESO)
+        ..viendo(2, AL_PESO)
     };
     guardar(base, QUIEN_A, al_peso).await;
     assert_eq!(prueba.costos().await.len(), 4);

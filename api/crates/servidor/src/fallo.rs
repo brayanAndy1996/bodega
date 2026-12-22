@@ -3,10 +3,10 @@
 use std::time::Duration;
 
 use axum::Json;
-use axum::extract::rejection::{JsonRejection, PathRejection};
+use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use contratos::{CodigoError, ErrorApi};
+use contratos::{ChoqueProducto, CodigoError, ErrorApi, Producto};
 
 /// Plazo para cada paso con la base. Se cuenta aquí: una base congelada no cumple
 /// `statement_timeout`.
@@ -18,6 +18,8 @@ pub(crate) struct Fallo {
     espera_segundos: Option<u32>,
     /// La base no respondió o algo falló por dentro; no es que se agotara la espera.
     pub(crate) interno: bool,
+    /// El producto que choca, en los 409 de guardar.
+    producto: Option<Box<Producto>>,
 }
 
 impl From<CodigoError> for Fallo {
@@ -26,11 +28,20 @@ impl From<CodigoError> for Fallo {
             codigo,
             espera_segundos: None,
             interno: false,
+            producto: None,
         }
     }
 }
 
 impl Fallo {
+    /// Un 409 de guardar: además del error, va el producto que choca.
+    pub(crate) fn choque(codigo: CodigoError, producto: Producto) -> Self {
+        Self {
+            producto: Some(Box::new(producto)),
+            ..codigo.into()
+        }
+    }
+
     /// Algo falló por dentro. `que` va al registro y no lleva datos de nadie.
     pub(crate) fn interno(que: &str) -> Self {
         eprintln!("Fallo: {que}");
@@ -40,18 +51,16 @@ impl Fallo {
     /// Como [`Fallo::interno`], cuando otro pedido ya lo escribió en el registro.
     pub(crate) fn ya_anotado() -> Self {
         Self {
-            codigo: CodigoError::NoDisponible,
-            espera_segundos: None,
             interno: true,
+            ..CodigoError::NoDisponible.into()
         }
     }
 
     /// Un 429: hay que esperar. Los segundos van hacia arriba, para que al cumplirse ya se pueda.
     pub(crate) fn freno(codigo: CodigoError, espera: Duration) -> Self {
         Self {
-            codigo,
             espera_segundos: Some((espera.as_secs_f64().ceil() as u32).max(1)),
-            interno: false,
+            ..codigo.into()
         }
     }
 }
@@ -82,6 +91,12 @@ impl From<JsonRejection> for Fallo {
 
 impl From<PathRejection> for Fallo {
     fn from(_: PathRejection) -> Self {
+        CodigoError::PedidoInvalido.into()
+    }
+}
+
+impl From<QueryRejection> for Fallo {
+    fn from(_: QueryRejection) -> Self {
         CodigoError::PedidoInvalido.into()
     }
 }
@@ -174,11 +189,24 @@ impl IntoResponse for Fallo {
                 "El servidor no responde. Prueba de nuevo en un minuto.",
             ),
         };
-        let cuerpo = ErrorApi {
-            codigo: self.codigo,
-            mensaje: mensaje.to_owned(),
-            espera_segundos: self.espera_segundos,
-        };
-        (estado, Json(cuerpo)).into_response()
+        let (codigo, mensaje) = (self.codigo, mensaje.to_owned());
+        match self.producto {
+            Some(producto) => {
+                let cuerpo = ChoqueProducto {
+                    codigo,
+                    mensaje,
+                    producto: *producto,
+                };
+                (estado, Json(cuerpo)).into_response()
+            }
+            None => {
+                let cuerpo = ErrorApi {
+                    codigo,
+                    mensaje,
+                    espera_segundos: self.espera_segundos,
+                };
+                (estado, Json(cuerpo)).into_response()
+            }
+        }
     }
 }

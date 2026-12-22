@@ -1,6 +1,6 @@
 # Mi Bodega
 
-Aplicación para bodegas del Perú: ventas, stock y fiados desde el celular. Esta versión deja registrar una bodega y crear sus productos.
+Aplicación para bodegas del Perú: ventas, stock y fiados desde el celular. Esta versión deja registrar una bodega, escanear y crear sus productos, y llevar su stock y su costo.
 
 ## Lo que necesitas
 
@@ -46,6 +46,39 @@ La primera vez, el celular pregunta si la app puede usar la cámara. Toca **Mien
 2. Deja vacío **Código de barras**. La app crea uno.
 3. Escribe el nombre y el precio.
 4. Toca **Guardar producto**.
+
+## Cómo anotar mercadería que llegó
+
+Necesitas internet para guardar. Si no hay, el botón queda apagado.
+
+1. Toca **Productos** en la barra de abajo y toca el producto que llegó.
+2. Toca **Llegó más**.
+3. Escribe cuánto llegó. Si el producto va por kilo, escribe los kilos.
+4. Si quieres, escribe cuánto pagaste por todo y a quién le compraste. Puedes dejarlo vacío.
+5. Toca **Sumar 50 al stock**, con tu número. Si no escribiste nada, el botón dice **Sumar al stock**.
+
+La app dice cuánto te costó cada uno y cuánto ganas.
+
+## Cómo corregir el stock
+
+Usa esto cuando contaste y el número no coincide con lo que dice la app.
+
+1. Toca **Productos** y toca el producto.
+2. Toca **Corregir**.
+3. Escribe cuánto hay de verdad.
+4. Elige por qué cambió: **Conté y no coincidía**, **Se malogró o se venció**, **Se perdió o se lo llevaron**, **Lo usamos en casa** o **Me equivoqué al anotar**.
+5. Toca **Guardar: hay 40**, con tu número.
+
+Si otro celular cambió el stock mientras contabas, la app te dice cuánto dice ahora. Revisa y guarda otra vez.
+
+## Qué quiere decir «Sin contar»
+
+«Sin contar» quiere decir que nadie ha dicho todavía cuánto hay. No quiere decir que se acabó.
+
+- Pasa con un producto nuevo al que no escribiste cuánto tiene.
+- Se ve en gris, en la lista y en el detalle.
+- Para decir cuánto hay, toca **Contar** en el detalle del producto, escribe el número y toca **Guardar: hay 40**, con tu número.
+- Si escribes 0, el producto queda **Agotado**, en rojo.
 
 ## Cómo salir
 

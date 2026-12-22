@@ -76,6 +76,7 @@ export const MENSAJE = {
   pinActualErrado: 'Ese no es tu PIN de ahora. Prueba otra vez.',
   pinIgual: 'El PIN nuevo es igual al de ahora. Elige otro.',
   demasiados: 'El PIN se escribió mal varias veces. Por seguridad, hay que esperar.',
+  demasiadosIngresos: 'Entraste muchas veces hoy.',
   conexionFrenada:
     'Hay muchos errores desde tu internet. Cambia de wifi a datos, o de datos a wifi, y prueba de nuevo.',
   registrosFrenados:

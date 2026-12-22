@@ -153,6 +153,7 @@ it.each<[Operacion, string, string, number]>([
   ['cambiar_pin', 'demasiados_intentos', MENSAJE.demasiados, 1],
   ['registrar_bodega', 'demasiados_intentos', MENSAJE.demasiados, 86400],
   ['ingresar', 'conexion_frenada', MENSAJE.conexionFrenada, 3600],
+  ['ingresar', 'demasiados_ingresos', MENSAJE.demasiadosIngresos, 7200],
   ['registrar_bodega', 'registros_frenados', MENSAJE.registrosFrenados, 61],
 ])('CA-16 (003) · %s con 429 %s trae la espera', async (operacion, codigo, mensaje, segundos) => {
   servidor.responder(operacion, error(429, codigo, mensaje, segundos));

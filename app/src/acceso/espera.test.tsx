@@ -227,6 +227,20 @@ describe('CA-16 · en las demás pantallas sale como aviso', () => {
     expect(screen.queryByText(/Podrás probar/)).toBeNull();
   });
 
+  it('el ingreso, con demasiados_ingresos, avisa con la espera y no bloquea la pantalla', async () => {
+    servidor.responder(
+      'ingresar',
+      error(429, 'demasiados_ingresos', MENSAJE.demasiadosIngresos, 7200),
+    );
+    await irAIngreso();
+    await llenarIngreso();
+    await tocar('Ingresar');
+    expect(
+      await screen.findByText('Entraste muchas veces hoy. Podrás probar otra vez en 2 horas.'),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText('Espera un momento')).toBeNull();
+  });
+
   it('el ingreso, con conexion_frenada, no bloquea la pantalla y muestra solo el mensaje', async () => {
     servidor.responder('ingresar', error(429, 'conexion_frenada', MENSAJE.conexionFrenada, 3600));
     await irAIngreso();

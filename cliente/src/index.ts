@@ -56,3 +56,5 @@ function esSalud(cuerpo: unknown): cuerpo is Salud {
     typeof cuerpo.version === 'string'
   );
 }
+
+export * from './acceso';

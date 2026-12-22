@@ -6,7 +6,10 @@ use uuid::Uuid;
 
 use crate::{Centimos, Producto};
 
-/// Una línea de la venta. `modo` dice cómo se vendió; la app nueva agrega los suyos.
+/// Una línea de la venta. `modo` dice cómo se vendió. Dos pesadas del mismo producto son dos líneas.
+///
+/// Solo viaja lo que pasó en el mostrador. Lo que se calcula (el importe de un peso, los gramos de
+/// un monto) lo hace el servidor con las mismas reglas que la app.
 #[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
 #[serde(tag = "modo", rename_all = "snake_case", deny_unknown_fields)]
 pub enum LineaDeVenta {
@@ -17,6 +20,27 @@ pub enum LineaDeVenta {
         cantidad: i64,
         /// El que se cobró por cada uno, aunque el del catálogo ya sea otro.
         precio: Centimos,
+    },
+    /// Por peso: el importe es `gramos` × `precio` ÷ 1000, redondeado al céntimo.
+    Peso {
+        producto_id: Uuid,
+        #[schema(minimum = 1, maximum = 999999, example = 677)]
+        gramos: i64,
+        /// El que se cobró por el kilo.
+        precio: Centimos,
+    },
+    /// Por monto, «dame 2 soles de papa»: el importe es `monto` y los gramos salen de `precio`.
+    Monto {
+        producto_id: Uuid,
+        /// Lo que pidió el cliente: hasta S/ 99 999.99.
+        monto: Centimos,
+        /// El que se cobró por el kilo.
+        precio: Centimos,
+    },
+    /// «Otro monto»: un importe sin producto. No mueve stock ni tiene costo.
+    Otro {
+        /// Hasta S/ 99 999.99.
+        monto: Centimos,
     },
 }
 
@@ -65,5 +89,6 @@ pub struct VentaGuardada {
     /// El que vale, calculado por el servidor.
     pub total: Centimos,
     /// Los productos de la venta como están ahora, una vez cada uno, para poner al día el catálogo.
+    /// Vacío si todo fue «Otro monto».
     pub productos: Vec<Producto>,
 }

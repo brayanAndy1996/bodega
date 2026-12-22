@@ -26,8 +26,8 @@ Diseño aprobado: https://claude.ai/artifact/4aa92CcHJRR7EXTK9J7Jr9 (privado del
 | 004 Productos y códigos | B | hecha | — | Lo del celular, en `POR-PROBAR.md` |
 | 005 Stock y costo | A | hecha | — | Lo del celular, en `POR-PROBAR.md` |
 | 006 Vender y cobrar | A | hecha | — | Lo del celular, en `POR-PROBAR.md` |
-| 007 Vender sin señal | A | aprobada | — | Etapa 2. Pantallas dibujadas. Empieza al cerrar la 006 |
-| 008 Por kilo y por monto | A | aprobada | — | Etapa 2. Pantallas dibujadas. Empieza al cerrar la 006 |
+| 007 Vender sin señal | A | en curso | Pruebas en rojo | Etapa 2. La app va primero que la de la 008 |
+| 008 Por kilo y por monto | A | en curso | Pruebas en rojo del servidor | Etapa 2. Su parte de app espera a la 007 |
 | 009 Lista y anulación | A | aprobada | — | Etapa 2. Pantallas dibujadas. Va después de la 008 |
 | 028 Tiquetera | B | pendiente | — | Etapa 2. La pidió el usuario. Borrador dibujado. Va después de la 009 |
 | 010 Fiar | A | pendiente | — | Etapa 3 |

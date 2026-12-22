@@ -6,13 +6,14 @@ Empieza cuando la 006 esté cerrada. Cada agente **escribe solo en las carpetas 
 
 | ID | Rol | Modelo · esfuerzo | Depende de | TDD | ADV | ∥ | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| K1 | orquestador | — | 006 cerrada | — | — | ∥ P1 | pendiente |
+| K1 | orquestador | — | 006 cerrada | — | — | ∥ P1 | hecha |
+| K2 | orquestador | — | F3 de la 007 | — | — | no | pendiente |
 | P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F2 | hecha |
-| T1 | tester | Opus · high | K1 | rojo | — | ∥ T2, T3, T5 | pendiente |
-| T2 | tester | Opus · high | K1 | rojo | — | ∥ T1, T3, T5 | pendiente |
-| T3 | tester | Opus · high | K1 | rojo | — | ∥ T1, T2, T5, B1 | pendiente |
+| T1 | tester | Opus · high | K1 | rojo | — | ∥ T2, T3, T5 | en curso |
+| T2 | tester | Opus · high | K1 | rojo | — | ∥ T1, T3, T5 | en curso |
+| T3 | tester | Opus · high | K2 | rojo | — | ∥ T1, T2, T5, B1 | pendiente |
 | T4 | tester | Sonnet · high | T3 | rojo | — | ∥ B1, F1 | pendiente |
-| T5 | tester | Opus · high | K1 | ocultos | — | ∥ T1, T2, T3 | pendiente |
+| T5 | tester | Opus · high | K1 | ocultos | — | ∥ T1, T2, T3 | en curso |
 | B1 | backend | Opus · medium | T1, T2 | verde | — | ∥ T3, T4, F1, F2 | pendiente |
 | F1 | frontend | Opus · high | T3 | verde | — | ∥ B1, T4 | pendiente |
 | F2 | frontend | Sonnet · high | F1, T4, P1 | verde | — | ∥ B1, D1, A1 | pendiente |
@@ -30,6 +31,10 @@ Contexto: `contrato/`
 Escribe en: lo que hacen estos comandos; `infra/ci/base-mutantes`
 Hacer: anotar en `base-mutantes` el commit anterior; `git apply --3way docs/specs/008-por-kilo-y-por-monto/contrato/esqueleto.patch`; en `api/`, `cargo run -p servidor -- openapi`, y luego `npm run generar`. No `generados.sh`: los vectores ya vienen y se generan desde T1. Si otra spec ya usó el número 0007 de migración, esta toma el siguiente.
 Hecho cuando: `cliente/openapi.json` es idéntico a `contrato/openapi.json`, `cargo build -p servidor` compila y sus pruebas siguen en verde. Fallan hasta T1 las de `datos` y la de vectores, y hasta T3 `npm run tipos` y `calculo.test.ts`: es lo esperado.
+
+### K2 · Los tipos de la app
+Escribe en: `cliente/src/esquema.d.ts`
+Hacer: `npm run generar`. No se hizo en K1 para que la app siga compilando mientras la 007 trabaja en ella. Hasta F1 fallan 219 casos de `calculo.test.ts`: son los vectores nuevos.
 
 ### P1 · Dibujar las pantallas
 Contexto: `plan.md` («Pantallas»), `docs/diseno/README.md`, `docs/diseno/generar/`, pantallas 02, 02b, 03d, 04, 05b y 12c

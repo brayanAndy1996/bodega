@@ -1,6 +1,6 @@
 //! Lo que se cobra por una venta (reglas 1, 4 y 5, RF-024, RF-094 y RF-095).
 
-use crate::{Dinero, redondeo_efectivo};
+use crate::{Dinero, Gramos, redondeo_efectivo};
 
 /// Lo más que cabe en una venta.
 pub const LINEAS_MAXIMAS: usize = 200;
@@ -36,6 +36,27 @@ pub fn por_unidad(cantidad: i64, precio: Dinero) -> Option<Dinero> {
         return None;
     }
     cantidad.checked_mul(precio.0).map(Dinero)
+}
+
+/// Importe de lo que se vende por peso (regla 2).
+///
+/// `None` si los gramos no van de 1 a 999 999, el precio del kilo no es mayor que cero o el importe
+/// quedaría en S/ 0.00 (RF-094 y RF-095).
+pub fn linea_por_peso(_gramos: Gramos, _precio_kilo: Dinero) -> Option<Dinero> {
+    todo!("spec 008")
+}
+
+/// Gramos de lo que se vende por monto (regla 3). El importe es el monto: no se recalcula.
+///
+/// `None` si el monto no sirve como [`monto_pedido`], el precio del kilo no es mayor que cero o
+/// saldrían más de 999 999 gramos.
+pub fn linea_por_monto(_monto: Dinero, _precio_kilo: Dinero) -> Option<Gramos> {
+    todo!("spec 008")
+}
+
+/// Lo que pide el cliente en soles, con producto o sin él: de S/ 0.01 a S/ 99 999.99 (RF-095).
+pub fn monto_pedido(_centimos: i64) -> Option<Dinero> {
+    todo!("spec 008")
 }
 
 /// Suma los importes y, en efectivo, redondea una sola vez (reglas 4 y 5).

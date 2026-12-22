@@ -23,7 +23,7 @@ pub use intentos::{Conteo, Tope};
 pub use productos::{DatosProducto, Guardado, PAGINA, Producto};
 pub use sqlx::Error;
 pub use stock::{Correccion, DeCompra, Llegada, Motivo, Movido};
-pub use ventas::{LineaVendida, Pago, Vendido, Venta};
+pub use ventas::{DeProducto, LineaVendida, Modo, Pago, Vendido, Venta};
 
 /// Espera máxima para conseguir una conexión o saber si la base responde.
 const ESPERA: Duration = Duration::from_secs(2);

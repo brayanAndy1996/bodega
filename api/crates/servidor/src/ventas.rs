@@ -7,7 +7,7 @@ use axum::extract::rejection::{JsonRejection, PathRejection};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use contratos::{Centimos, CodigoError, DatosVenta, ErrorApi, LineaDeVenta, Pago, VentaGuardada};
-use datos::{LineaVendida, Vendido, Venta};
+use datos::{DeProducto, LineaVendida, Modo, Vendido, Venta};
 use dominio::Dinero;
 use dominio::productos::precio_de_venta;
 use dominio::ventas::{Cuenta, cuenta, por_unidad};
@@ -34,12 +34,18 @@ fn revisar(pedido: &DatosVenta) -> Option<(Vec<LineaVendida>, datos::Pago, Cuent
                 producto_id,
                 cantidad,
                 precio,
-            } = linea;
+            } = linea
+            else {
+                todo!("spec 008")
+            };
             let precio = precio_de_venta(precio.0)?;
             Some(LineaVendida {
-                producto: producto_id,
-                cantidad,
-                precio,
+                de: Some(DeProducto {
+                    id: producto_id,
+                    modo: Modo::Unidad,
+                    cantidad,
+                    precio,
+                }),
                 importe: por_unidad(cantidad, precio)?,
             })
         })

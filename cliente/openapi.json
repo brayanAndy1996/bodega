@@ -1702,9 +1702,92 @@
                 "format": "uuid"
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "Por peso: el importe es `gramos` × `precio` ÷ 1000, redondeado al céntimo.",
+            "required": [
+              "producto_id",
+              "gramos",
+              "precio",
+              "modo"
+            ],
+            "properties": {
+              "gramos": {
+                "type": "integer",
+                "format": "int64",
+                "example": 677,
+                "maximum": 999999,
+                "minimum": 1
+              },
+              "modo": {
+                "type": "string",
+                "enum": [
+                  "peso"
+                ]
+              },
+              "precio": {
+                "$ref": "#/components/schemas/Centimos",
+                "description": "El que se cobró por el kilo."
+              },
+              "producto_id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Por monto, «dame 2 soles de papa»: el importe es `monto` y los gramos salen de `precio`.",
+            "required": [
+              "producto_id",
+              "monto",
+              "precio",
+              "modo"
+            ],
+            "properties": {
+              "modo": {
+                "type": "string",
+                "enum": [
+                  "monto"
+                ]
+              },
+              "monto": {
+                "$ref": "#/components/schemas/Centimos",
+                "description": "Lo que pidió el cliente: hasta S/ 99 999.99."
+              },
+              "precio": {
+                "$ref": "#/components/schemas/Centimos",
+                "description": "El que se cobró por el kilo."
+              },
+              "producto_id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Otro monto»: un importe sin producto. No mueve stock ni tiene costo.",
+            "required": [
+              "monto",
+              "modo"
+            ],
+            "properties": {
+              "modo": {
+                "type": "string",
+                "enum": [
+                  "otro"
+                ]
+              },
+              "monto": {
+                "$ref": "#/components/schemas/Centimos",
+                "description": "Hasta S/ 99 999.99."
+              }
+            }
           }
         ],
-        "description": "Una línea de la venta. `modo` dice cómo se vendió; la app nueva agrega los suyos."
+        "description": "Una línea de la venta. `modo` dice cómo se vendió. Dos pesadas del mismo producto son dos líneas.\n\nSolo viaja lo que pasó en el mostrador. Lo que se calcula (el importe de un peso, los gramos de\nun monto) lo hace el servidor con las mismas reglas que la app."
       },
       "ListaProductos": {
         "type": "object",
@@ -1967,7 +2050,7 @@
             "items": {
               "$ref": "#/components/schemas/Producto"
             },
-            "description": "Los productos de la venta como están ahora, una vez cada uno, para poner al día el catálogo."
+            "description": "Los productos de la venta como están ahora, una vez cada uno, para poner al día el catálogo.\nVacío si todo fue «Otro monto»."
           },
           "total": {
             "$ref": "#/components/schemas/Centimos",

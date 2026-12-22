@@ -1,0 +1,16 @@
+{
+  "formato": 1,
+  "casos": [
+    {"id": "por_peso-co-03", "regla": "por_peso", "entrada": {"gramos": 150, "precio_kilo": 350}, "esperado": {"importe": 53}},
+    {"id": "por_peso-co-02", "regla": "por_peso", "entrada": {"gramos": 677, "precio_kilo": 350}, "esperado": {"importe": 237}},
+    {"id": "por_peso-mitad-justa-sube", "regla": "por_peso", "entrada": {"gramos": 1, "precio_kilo": 500}, "esperado": {"importe": 1}},
+    {"id": "por_peso-bajo-la-mitad", "regla": "por_peso", "entrada": {"gramos": 1, "precio_kilo": 499}, "esperado": {"importe": 0}},
+    {"id": "por_monto-co-04", "regla": "por_monto", "entrada": {"monto": 500, "precio_kilo": 2200}, "esperado": {"gramos": 227}},
+    {"id": "por_monto-dos-soles-de-papa", "regla": "por_monto", "entrada": {"monto": 200, "precio_kilo": 350}, "esperado": {"gramos": 571}},
+    {"id": "por_monto-minimo-un-gramo", "regla": "por_monto", "entrada": {"monto": 1, "precio_kilo": 5000}, "esperado": {"gramos": 1}},
+    {"id": "redondeo_efectivo-co-02", "regla": "redondeo_efectivo", "entrada": {"monto_exacto": 237}, "esperado": {"total": 230}},
+    {"id": "redondeo_efectivo-co-03", "regla": "redondeo_efectivo", "entrada": {"monto_exacto": 106}, "esperado": {"total": 100}},
+    {"id": "redondeo_efectivo-co-01-ya-exacto", "regla": "redondeo_efectivo", "entrada": {"monto_exacto": 1700}, "esperado": {"total": 1700}},
+    {"id": "redondeo_efectivo-menos-de-diez", "regla": "redondeo_efectivo", "entrada": {"monto_exacto": 9}, "esperado": {"total": 0}}
+  ]
+}

@@ -64,8 +64,10 @@ Con el estilo de P3, P9, P10 y P11. Las dibuja otra persona antes de F2, marcada
 - No existe: «No está en tus productos», el número y botón «Crear producto».
 - De otra tienda: «Ese código lo puso otra tienda», «Puede repetirse. Crea el producto y la app le pone uno.» y «Crear producto».
 - Sin internet: «No está entre los productos guardados», «Para buscarlo o crearlo necesitas internet.» y «Probar de nuevo».
+- Si el servidor no contesta en 3 segundos, se trata como sin internet.
 - Lista a medio bajar: «Todavía estamos bajando tus productos. Espera un momento.»
 - Permiso sin preguntar: el celular pregunta al entrar. Negado: «Para escanear, permite usar la cámara.» y «Permitir cámara». Negado para siempre: «Abre los ajustes de tu celular y permite la cámara a esta app.» y «Abrir ajustes».
+- Sin permiso no hay rayo. Una lectura dañada no cuenta para los 8 segundos.
 - Cámara que falla: «No pudimos abrir la cámara.» y «Probar de nuevo».
 - Abierta desde el formulario, el primer código válido vuelve con él puesto; no muestra tarjetas.
 
@@ -84,6 +86,8 @@ Con el estilo de P3, P9, P10 y P11. Las dibuja otra persona antes de F2, marcada
 - Avisos sobre el botón, sin borrar nada: los de `valores.md`. Sin respuesta: «No hay conexión con el servidor. Toca «Guardar producto» otra vez: no se va a repetir.»
 - Código repetido: «Ese código ya es de «Leche Gloria 400 g».» y «Ver ese producto». Se dice al salir de la casilla si el celular lo sabe, o al guardar.
 - Producto cambiado: su mensaje y «Ahora está así: Leche Gloria 400 g, por unidad, S/ 4.80.»
+- Volver a mitad de un envío: la persona se entera de si se guardó, donde esté: «Listo. Guardamos tu producto.» o el aviso del fallo. También vale no dejar salir hasta la respuesta.
+- Tras editar, un solo «Volver» llega a la lista. «Ver ese producto» y volver conserva lo escrito. Con un producto que no está guardado, no hay formulario: el mismo aviso que en Detalle.
 
 ## Decisiones y alternativas descartadas
 

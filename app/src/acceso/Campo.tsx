@@ -1,4 +1,4 @@
-import type { ComponentRef, Ref } from 'react';
+import type { ComponentRef, ReactNode, Ref } from 'react';
 import { StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
 
 import { color, letra, radio, tamanos } from '../diseno';
@@ -7,21 +7,38 @@ import { color, letra, radio, tamanos } from '../diseno';
 export function Campo({
   rotulo,
   prefijo,
+  sufijo,
+  boton,
+  grande = false,
   ref,
   ...propiedades
-}: TextInputProps & { rotulo: string; prefijo?: string; ref?: Ref<ComponentRef<typeof TextInput>> }) {
+}: TextInputProps & {
+  rotulo: string;
+  prefijo?: string;
+  /** Lo que va al final de la casilla: un texto («cada uno») o un botón. */
+  sufijo?: string;
+  boton?: ReactNode;
+  grande?: boolean;
+  ref?: Ref<ComponentRef<typeof TextInput>>;
+}) {
   return (
     <View style={estilos.campo}>
       <Text style={estilos.rotulo}>{rotulo}</Text>
-      <View style={estilos.caja}>
+      <View style={[estilos.caja, boton ? estilos.cajaConBoton : null]}>
         {prefijo ? <Text style={estilos.prefijo}>{prefijo}</Text> : null}
         <TextInput
           {...propiedades}
           ref={ref}
           accessibilityLabel={rotulo}
           autoCorrect={false}
-          style={estilos.texto}
+          style={[
+            estilos.texto,
+            grande && estilos.grande,
+            propiedades.placeholder && !propiedades.value ? estilos.sugerencia : null,
+          ]}
         />
+        {sufijo ? <Text style={[estilos.prefijo, estilos.sufijo]}>{sufijo}</Text> : null}
+        {boton}
       </View>
     </View>
   );
@@ -74,6 +91,10 @@ const estilos = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
+  cajaConBoton: { paddingRight: 2 },
+  sufijo: { flexShrink: 0 },
+  grande: { fontSize: tamanos.encabezado },
+  sugerencia: { fontFamily: letra.normal },
   prefijo: { fontFamily: letra.normal, fontSize: 15, color: color.tintaSuave },
   texto: {
     // `width` en texto: en la web una casilla no se achica sola.

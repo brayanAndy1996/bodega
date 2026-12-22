@@ -1,29 +1,61 @@
 import { useRouter } from 'expo-router';
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { color, letra, tamanos } from '../diseno';
-import { Icono } from './Iconos';
+import { Icono, type NombreDeIcono } from './Iconos';
 
-/** Botón «Volver» y título centrado. */
-export function Encabezado({ titulo }: { titulo: string }) {
+/** El botón redondo con un icono: «Volver», «Editar producto», el rayo. */
+export function BotonRedondo({
+  icono,
+  etiqueta,
+  alTocar,
+  apagado = false,
+}: {
+  icono: NombreDeIcono;
+  etiqueta: string;
+  alTocar: () => void;
+  apagado?: boolean;
+}) {
+  return (
+    <Pressable
+      onPress={alTocar}
+      disabled={apagado}
+      accessibilityState={{ disabled: apagado }}
+      hitSlop={1}
+      accessibilityRole="button"
+      accessibilityLabel={etiqueta}
+      style={[estilos.redondo, apagado && estilos.apagado]}
+    >
+      <Icono nombre={icono} tamano={21} color={color.tinta} grosor={1.9} />
+    </Pressable>
+  );
+}
+
+export function Volver({ apagado }: { apagado?: boolean }) {
   const router = useRouter();
   const volver = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  return <BotonRedondo icono="atras" etiqueta="Volver" alTocar={volver} apagado={apagado} />;
+}
 
+/** Botón «Volver», título centrado y, si acaso, un botón a la derecha. */
+export function Encabezado({
+  titulo,
+  derecha,
+  sinVolver,
+}: {
+  titulo: string;
+  derecha?: ReactNode;
+  /** Todavía no se puede volver. */
+  sinVolver?: boolean;
+}) {
   return (
     <View style={estilos.encabezado}>
-      <Pressable
-        onPress={volver}
-        hitSlop={1}
-        accessibilityRole="button"
-        accessibilityLabel="Volver"
-        style={estilos.volver}
-      >
-        <Icono nombre="atras" tamano={21} color={color.tinta} grosor={1.9} />
-      </Pressable>
+      <Volver apagado={sinVolver} />
       <Text style={estilos.titulo} accessibilityRole="header">
         {titulo}
       </Text>
-      <View style={estilos.hueco} />
+      {derecha ?? <View style={estilos.hueco} />}
     </View>
   );
 }
@@ -36,7 +68,7 @@ const estilos = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
-  volver: {
+  redondo: {
     width: 46,
     height: 46,
     borderRadius: 23,
@@ -44,6 +76,7 @@ const estilos = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  apagado: { opacity: 0.5 },
   titulo: {
     flexShrink: 1,
     textAlign: 'center',

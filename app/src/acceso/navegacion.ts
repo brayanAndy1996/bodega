@@ -2,6 +2,7 @@ import type { SesionAbierta } from '@mi-bodega/cliente';
 import { type Href, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 
+import { olvidarRecados } from '../productos/recados';
 import { leerSesion, olvidarSesion } from './sesion';
 
 type Router = ReturnType<typeof useRouter>;
@@ -12,6 +13,7 @@ export const NO_PUDO_CERRAR = 'Tu celular no pudo cerrar la sesión. Prueba de n
 export function irSinVuelta(router: Router, destino: Href) {
   // Lo que quedó sin decir era de quien estaba antes.
   sinDecir = null;
+  olvidarRecados();
   if (router.canDismiss()) router.dismissAll();
   router.replace(destino);
 }

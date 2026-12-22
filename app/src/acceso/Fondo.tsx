@@ -1,28 +1,56 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import type { ReactNode } from 'react';
+import { type ComponentRef, type ReactNode, useRef } from 'react';
 import {
   KeyboardAvoidingView,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { degradado, espacio, lineal } from '../diseno';
 
-/** Fondo del diseño. Se desplaza para que el teclado no tape los campos ni el botón. */
-export function Fondo({ children }: { children: ReactNode }) {
+/**
+ * Fondo del diseño. Se desplaza para que el teclado no tape los campos ni el botón.
+ * `fijo`: la pantalla se desplaza sola. `alFinal`: al salir el teclado, muestra lo de abajo.
+ * `barra`: va pegada abajo, encima del contenido.
+ */
+export function Fondo({
+  children,
+  fijo = false,
+  alFinal = false,
+  barra,
+}: {
+  children: ReactNode;
+  fijo?: boolean;
+  alFinal?: boolean;
+  barra?: ReactNode;
+}) {
   const { width, height } = useWindowDimensions();
+  const desplazable = useRef<ComponentRef<typeof ScrollView>>(null);
   return (
     <LinearGradient {...lineal(degradado.fondo, width, height)} style={estilos.todo}>
-      <SafeAreaView style={estilos.todo}>
+      <SafeAreaView
+        style={estilos.todo}
+        edges={barra ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}
+      >
         <KeyboardAvoidingView behavior="padding" style={estilos.todo}>
-          <ScrollView
-            contentContainerStyle={estilos.contenido}
-            keyboardShouldPersistTaps="handled"
-          >
-            {children}
-          </ScrollView>
+          <View style={estilos.todo}>
+            {fijo ? (
+              children
+            ) : (
+              <ScrollView
+                ref={desplazable}
+                onLayout={alFinal ? () => desplazable.current?.scrollToEnd() : undefined}
+                contentContainerStyle={estilos.contenido}
+                keyboardShouldPersistTaps="handled"
+              >
+                {children}
+              </ScrollView>
+            )}
+            {barra}
+          </View>
         </KeyboardAvoidingView>
       </SafeAreaView>
     </LinearGradient>

@@ -13,10 +13,21 @@ const trazos = {
     'M6.5 11h11A1.5 1.5 0 0 1 19 12.5v6a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 18.5v-6A1.5 1.5 0 0 1 6.5 11ZM8 11V8a4 4 0 0 1 8 0v3M12 14.5v2',
   nube: 'M7 18a4.5 4.5 0 0 1-.6-8.9A6 6 0 0 1 18 10.5 3.8 3.8 0 0 1 17.5 18M12 20v-7M9 15.5l3-3 3 3',
   salida: 'M10 4H6a1.5 1.5 0 0 0-1.5 1.5v13A1.5 1.5 0 0 0 6 20h4M15 8l4 4-4 4M19 12H9.5',
+  productos: 'M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5v-9ZM3.5 7.5 12 12l8.5-4.5M12 12v9',
+  mas: 'M12 5v14M5 12h14',
+  lupa: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20.5 20.5 16 16',
+  lapiz: 'M4 20h4L19.5 8.5l-4-4L4 16v4ZM13 7l4 4',
+  luz: 'M13 3 5 14h6l-1 7 8-11h-6l1-7Z',
+  camara:
+    'M4 8h3l1.6-2.5h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1ZM12 16.5a3.3 3.3 0 1 0 0-6.6 3.3 3.3 0 0 0 0 6.6Z',
+  sinInternet:
+    'M4 13a11 11 0 0 1 4-2.6M20 13a11 11 0 0 0-7-3M7.5 16.5a6.5 6.5 0 0 1 9 0M12 20h.01M4 4l16 16',
 };
 
+export type NombreDeIcono = keyof typeof trazos;
+
 export function Icono(props: {
-  nombre: keyof typeof trazos;
+  nombre: NombreDeIcono;
   tamano: number;
   color: string;
   grosor: number;

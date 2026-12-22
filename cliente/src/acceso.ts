@@ -8,6 +8,12 @@ export type SesionAbierta = components['schemas']['SesionAbierta'];
 export type Producto = components['schemas']['Producto'];
 export type DatosProducto = components['schemas']['DatosProducto'];
 export type ListaProductos = components['schemas']['ListaProductos'];
+export type Costo = components['schemas']['Costo'];
+export type ProductoDueno = components['schemas']['ProductoDueno'];
+export type DatosProductoDueno = components['schemas']['DatosProductoDueno'];
+export type DatosLlegadaDueno = components['schemas']['DatosLlegadaDueno'];
+export type DatosCorreccion = components['schemas']['DatosCorreccion'];
+export type MotivoCorreccion = components['schemas']['MotivoCorreccion'];
 export type CodigoError = components['schemas']['CodigoError'];
 
 export type Resultado<T> =
@@ -52,6 +58,13 @@ const CODIGOS: Record<CodigoError, true> = {
   conexion_frenada: true,
   registros_frenados: true,
   no_disponible: true,
+  cantidad_invalida: true,
+  costo_invalido: true,
+  proveedor_invalido: true,
+  solo_dueno: true,
+  stock_cambiado: true,
+  forma_cambiada: true,
+  ya_guardado: true,
 };
 
 type Respuesta = { data?: unknown; error?: unknown; response: Response };

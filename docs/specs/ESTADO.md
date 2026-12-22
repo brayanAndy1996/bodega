@@ -24,7 +24,7 @@ Diseño aprobado: https://claude.ai/artifact/4aa92CcHJRR7EXTK9J7Jr9 (privado del
 | 002 Registro e ingreso | A | hecha | — | Lo del celular, en `POR-PROBAR.md` |
 | 003 Ingreso protegido | A | hecha | — | Lo del celular, en `POR-PROBAR.md` |
 | 004 Productos y códigos | B | hecha | — | Lo del celular, en `POR-PROBAR.md` |
-| 005 Stock y costo | A | en curso | Preparación (K1, K2) | Etapa 1 |
+| 005 Stock y costo | A | en curso | Pruebas en rojo (T1, T2, T3, T5) y mutantes más cortos (D1) | Etapa 1 |
 | 006 Vender y cobrar | A | pendiente | — | Etapa 2 |
 | 007 Vender sin señal | A | pendiente | — | Etapa 2 |
 | 008 Por kilo y por monto | A | pendiente | — | Etapa 2 |

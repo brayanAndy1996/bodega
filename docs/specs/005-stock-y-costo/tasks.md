@@ -4,15 +4,15 @@ Empieza cuando la 004 esté cerrada. Cada agente **escribe solo en las carpetas 
 
 | ID | Rol | Modelo · esfuerzo | Depende de | TDD | ADV | ∥ | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| K1 | orquestador | — | 004 cerrada | — | — | ∥ P1 | pendiente |
+| K1 | orquestador | — | 004 cerrada | — | — | ∥ P1 | hecha |
 | P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F2 | hecha |
-| K2 | frontend | Sonnet · low | K1 | — | — | ∥ T1, T2, P1 | pendiente |
-| T1 | tester | Opus · high | K1 | rojo | — | ∥ T2, T3, T5 | pendiente |
-| T2 | tester | Opus · high | K1 | rojo | — | ∥ T1, T3, T5 | pendiente |
-| T3 | tester | Sonnet · high | K2 | rojo | — | ∥ T1, T2, T5 | pendiente |
+| K2 | frontend | Sonnet · low | K1 | — | — | ∥ T1, T2, P1 | hecha |
+| T1 | tester | Opus · high | K1 | rojo | — | ∥ T2, T3, T5 | en curso |
+| T2 | tester | Opus · high | K1 | rojo | — | ∥ T1, T3, T5 | en curso |
+| T3 | tester | Sonnet · high | K2 | rojo | — | ∥ T1, T2, T5 | en curso |
 | T4 | tester | Sonnet · high | T3 | rojo | — | ∥ B1, B2, F1 | pendiente |
-| T5 | tester | Opus · high | K1 | ocultos | — | ∥ T1, T2, T3 | pendiente |
-| D1 | devops | Sonnet · medium | K1 | — | — | ∥ todo hasta A1 | pendiente |
+| T5 | tester | Opus · high | K1 | ocultos | — | ∥ T1, T2, T3 | en curso |
+| D1 | devops | Sonnet · medium | K1 | — | — | ∥ todo hasta A1 | en curso |
 | B1 | backend | Opus · medium | T1 | verde | — | ∥ F1, F2, T4 | pendiente |
 | B2 | backend | Sonnet · high | T2, B1 | verde | — | ∥ F1, F2, F3 | pendiente |
 | F1 | frontend | Sonnet · high | T3 | verde | — | ∥ B1, B2, T4 | pendiente |

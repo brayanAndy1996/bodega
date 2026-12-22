@@ -36,7 +36,9 @@ Al cambiar el PIN, todas las sesiones de esa persona menos la que lo cambió que
 - Al vencer un bloqueo se empieza de cero en ese tope.
 - Si el PIN era correcto: el tope «Conocido» vuelve a cero; en los demás se devuelve solo ese intento.
 - Si no se llegó a comparar (503), se devuelve. Un pedido cortado por el celular queda contado.
-- Con varios topes llenos se informa el primero en este orden: Número largo, Número corto, Registros, Conexión.
+- Con varios topes llenos se informa el primero en este orden: Número largo, Número corto, Registros, Conexión. En el registro, los de Número solo se miran si los otros dos tienen sitio y hay que comparar el PIN: con Registros lleno sale `registros_frenados`.
+- Si el PIN era correcto pero luego falla la base (503), el intento también se devuelve.
+- El bloqueo de un celular conocido sigue hasta vencer aunque ese celular vuelva a entrar como desconocido.
 
 | Ruta | Topes |
 | --- | --- |
@@ -52,7 +54,7 @@ En el registro: con 201 se devuelve Conexión; con 409, Registros; con 200, ambo
 1. La dirección es la del otro extremo del socket. Lo escrito en cabeceras no cuenta.
 2. Si ese extremo es exactamente `PROXY_DE_CONFIANZA`, vale el **último** valor de `X-Forwarded-For`, juntando todas las líneas de esa cabecera en orden. Si falta o no es una dirección, vale la del proxy.
 3. IPv4 dentro de IPv6 (`::ffff:203.0.113.7`) es la IPv4. En IPv6 cuentan los primeros 64 bits.
-4. `PROXY_DE_CONFIANZA` es una sola dirección. Sin ella no hay proxy. Mal escrita, el servidor no arranca y dice «PROXY_DE_CONFIANZA no es una dirección».
+4. `PROXY_DE_CONFIANZA` es una sola dirección. Antes de comparar, las dos pasan por la regla de la IPv4 dentro de IPv6: `10.0.0.2` y `::ffff:10.0.0.2` son la misma. Los 64 bits no se aplican aquí. Sin ella no hay proxy. Mal escrita, el servidor no arranca y dice «PROXY_DE_CONFIANZA no es una dirección».
 
 ## Qué se guarda de los intentos
 

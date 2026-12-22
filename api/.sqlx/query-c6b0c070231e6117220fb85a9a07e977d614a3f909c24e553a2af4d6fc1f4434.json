@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE sesiones SET cerrada_en = now(), motivo_cierre = $2\n              WHERE huella = $1 AND cerrada_en IS NULL\n              RETURNING bodega_id AS bodega, usuario_id AS usuario, dispositivo",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "bodega",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "sesiones",
+            "name": "bodega_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "usuario",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "sesiones",
+            "name": "usuario_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "dispositivo",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "sesiones",
+            "name": "dispositivo"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "c6b0c070231e6117220fb85a9a07e977d614a3f909c24e553a2af4d6fc1f4434"
+}

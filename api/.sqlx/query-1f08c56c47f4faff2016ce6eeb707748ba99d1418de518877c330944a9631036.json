@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE sesiones\n                SET conocido = false,\n                    cerrada_en = coalesce(cerrada_en, now()),\n                    motivo_cierre = coalesce(motivo_cierre, 'pin_cambiado')\n              WHERE bodega_id = $1 AND usuario_id = $2 AND huella <> $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1f08c56c47f4faff2016ce6eeb707748ba99d1418de518877c330944a9631036"
+}

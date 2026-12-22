@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO intentos_ingreso AS i (clave, fallos, bloqueado_hasta)\n           VALUES ($1, ARRAY[clock_timestamp()],\n                   CASE WHEN $2::int <= 1 THEN clock_timestamp() + make_interval(secs => $4) END)\n           ON CONFLICT (clave) DO UPDATE\n              SET (fallos, bloqueado_hasta) = (\n                  SELECT v.fallos || clock_timestamp(),\n                         CASE WHEN cardinality(v.fallos) + 1 >= $2\n                              THEN clock_timestamp() + make_interval(secs => $4) END\n                    -- Tras un bloqueo vencido no queda ninguno vigente.\n                    FROM (SELECT ARRAY(\n                              SELECT f FROM unnest(i.fallos) f\n                               WHERE i.bloqueado_hasta IS NULL\n                                 AND f > clock_timestamp() - make_interval(secs => $3)\n                               ORDER BY f) AS fallos) v)\n            WHERE i.bloqueado_hasta <= clock_timestamp()\n               OR (i.bloqueado_hasta IS NULL\n                   AND (SELECT count(*) FROM unnest(i.fallos) f\n                         WHERE f > clock_timestamp() - make_interval(secs => $3)) < $2)\n           RETURNING bloqueado_hasta IS NOT NULL AS \"bloquea!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "bloquea!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Int4",
+        "Float8",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "fdeea41f3fcc82bdc30ebb3a3e26a6206fbee2565e1acad5037e511c2279b607"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE intentos_ingreso\n                    SET fallos = fallos[1:cardinality(fallos) - 1], bloqueado_hasta = NULL\n                  WHERE clave = $1\n                    AND (bloqueado_hasta IS NULL OR bloqueado_hasta > clock_timestamp())",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f0da6a4c7202b5b788d0817700ebae97a022f4095097b0a2445189d11a38936c"
+}

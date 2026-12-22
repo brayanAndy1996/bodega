@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT celular, pin_hash FROM usuarios WHERE bodega_id = $1 AND id = $2 AND activo",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "celular",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "usuarios",
+            "name": "celular"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "pin_hash",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "usuarios",
+            "name": "pin_hash"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "ea8a7671f315bfac7c903652b2e56a814020b2d1ea41d5b392545114757cb58b"
+}

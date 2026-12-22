@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT extract(epoch FROM coalesce(\n                    bloqueado_hasta,\n                    (SELECT min(f) FROM unnest(fallos) f\n                      WHERE f > clock_timestamp() - make_interval(secs => $2))\n                        + make_interval(secs => $2)\n                ) - clock_timestamp())::float8\n           FROM intentos_ingreso WHERE clave = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "extract",
+        "type_info": "Float8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "dc41d0e5a5ed371d8e5b26afd45863516441b13eb7e7f2221e47a8a7858e94a7"
+}

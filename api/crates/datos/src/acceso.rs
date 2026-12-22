@@ -3,7 +3,8 @@
 use dominio::acceso::{Celular, NombreBodega};
 use uuid::Uuid;
 
-use crate::Base;
+use crate::bitacora::insertar;
+use crate::{Accion, Base, Detalle};
 
 /// Huella SHA-256 de un token.
 pub type Huella = [u8; 32];
@@ -96,6 +97,18 @@ impl Base {
         )
         .execute(&mut *tx)
         .await?;
+        let quien = Quien {
+            bodega: alta.bodega,
+            usuario,
+            dispositivo: alta.dispositivo,
+        };
+        insertar(
+            &mut *tx,
+            quien,
+            Accion::BodegaRegistrada,
+            Detalle::default(),
+        )
+        .await?;
         tx.commit().await?;
         Ok(ResultadoAlta::Creada)
     }
@@ -121,7 +134,16 @@ impl Base {
         celular: &Celular,
         pase: &Huella,
     ) -> Result<Option<Uuid>, sqlx::Error> {
-        todo!()
+        sqlx::query_scalar!(
+            "SELECT s.dispositivo
+               FROM sesiones s
+               JOIN usuarios u ON u.bodega_id = s.bodega_id AND u.id = s.usuario_id
+              WHERE s.huella = $1 AND s.conocido AND u.celular = $2 AND u.activo",
+            &pase[..],
+            celular.cifras()
+        )
+        .fetch_optional(&self.plataforma)
+        .await
     }
 
     /// Abre una sesión más y lo anota. No cierra ninguna.
@@ -134,12 +156,40 @@ impl Base {
         pin_hash: &str,
         huella: &Huella,
     ) -> Result<bool, sqlx::Error> {
-        todo!()
+        let mut tx = self.plataforma.begin().await?;
+        // El bloqueo compartido espera a un cambio de PIN a medias y vuelve a mirar la fila.
+        let abiertas = sqlx::query!(
+            "INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella)
+             SELECT bodega_id, id, $3::uuid, $4::bytea FROM usuarios
+              WHERE bodega_id = $1 AND id = $2 AND activo AND pin_hash = $5
+                FOR SHARE",
+            quien.bodega,
+            quien.usuario,
+            quien.dispositivo,
+            &huella[..],
+            pin_hash
+        )
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        if abiertas == 0 {
+            return Ok(false);
+        }
+        insertar(&mut *tx, quien, Accion::Ingreso, Detalle::default()).await?;
+        tx.commit().await?;
+        Ok(true)
     }
 
     /// La persona que hace el pedido, si sigue activa.
     pub async fn persona(&self, quien: Quien) -> Result<Option<Persona>, sqlx::Error> {
-        todo!()
+        sqlx::query_as!(
+            Persona,
+            "SELECT celular, pin_hash FROM usuarios WHERE bodega_id = $1 AND id = $2 AND activo",
+            quien.bodega,
+            quien.usuario
+        )
+        .fetch_optional(&self.plataforma)
+        .await
     }
 
     /// Cambia el PIN, cierra las demás sesiones de la persona, hace que sus otros celulares
@@ -147,7 +197,54 @@ impl Base {
     ///
     /// Da `false`, sin cambiar nada, si el PIN ya no es `anterior` o la sesión ya se cerró.
     pub async fn cambiar_pin(&self, cambio: NuevoPin<'_>) -> Result<bool, sqlx::Error> {
-        todo!()
+        let quien = cambio.quien;
+        let mut tx = self.plataforma.begin().await?;
+        // El PIN va primero: toma la fila que `abrir_sesion` pide compartida.
+        let cambiados = sqlx::query!(
+            "UPDATE usuarios SET pin_hash = $4
+              WHERE bodega_id = $1 AND id = $2 AND activo AND pin_hash = $3",
+            quien.bodega,
+            quien.usuario,
+            cambio.anterior,
+            cambio.nuevo
+        )
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        if cambiados == 0 {
+            return Ok(false);
+        }
+        let abierta = sqlx::query!(
+            "SELECT id FROM sesiones
+              WHERE huella = $1 AND bodega_id = $2 AND usuario_id = $3 AND cerrada_en IS NULL
+                FOR UPDATE",
+            &cambio.sesion[..],
+            quien.bodega,
+            quien.usuario
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        if abierta.is_none() {
+            // Deshacer antes de responder suelta la fila enseguida.
+            tx.rollback().await?;
+            return Ok(false);
+        }
+        // Las ya cerradas conservan cuándo y por qué, pero dejan de ser conocidas.
+        sqlx::query!(
+            "UPDATE sesiones
+                SET conocido = false,
+                    cerrada_en = coalesce(cerrada_en, now()),
+                    motivo_cierre = coalesce(motivo_cierre, 'pin_cambiado')
+              WHERE bodega_id = $1 AND usuario_id = $2 AND huella <> $3",
+            quien.bodega,
+            quien.usuario,
+            &cambio.sesion[..]
+        )
+        .execute(&mut *tx)
+        .await?;
+        insertar(&mut *tx, quien, Accion::PinCambiado, Detalle::default()).await?;
+        tx.commit().await?;
+        Ok(true)
     }
 
     /// De quién es una sesión que sigue abierta. Anota el uso como máximo una vez al día.
@@ -183,14 +280,22 @@ impl Base {
 
     /// Cierra una sesión abierta y lo anota. Cerrarla otra vez no cambia nada.
     pub async fn cerrar_sesion(&self, huella: &Huella, motivo: &str) -> Result<(), sqlx::Error> {
-        sqlx::query!(
+        let mut tx = self.plataforma.begin().await?;
+        let cerrada = sqlx::query_as!(
+            Quien,
             "UPDATE sesiones SET cerrada_en = now(), motivo_cierre = $2
-              WHERE huella = $1 AND cerrada_en IS NULL",
+              WHERE huella = $1 AND cerrada_en IS NULL
+              RETURNING bodega_id AS bodega, usuario_id AS usuario, dispositivo",
             &huella[..],
             motivo
         )
-        .execute(&self.plataforma)
+        .fetch_optional(&mut *tx)
         .await?;
-        Ok(())
+        if let Some(quien) = cerrada
+            && motivo == "salir"
+        {
+            insertar(&mut *tx, quien, Accion::Salida, Detalle::default()).await?;
+        }
+        tx.commit().await
     }
 }

@@ -1,5 +1,6 @@
 //! Registro de acciones: quién hizo qué y cuándo (RF-062, RNF-11). Solo se agrega.
 
+use sqlx::PgExecutor;
 use uuid::Uuid;
 
 use crate::{Escritura, Quien};
@@ -19,7 +20,13 @@ pub enum Accion {
 impl Accion {
     /// Como se guarda: minúsculas y guiones bajos.
     pub fn nombre(self) -> &'static str {
-        todo!()
+        match self {
+            Accion::BodegaRegistrada => "bodega_registrada",
+            Accion::Ingreso => "ingreso",
+            Accion::IngresoBloqueado => "ingreso_bloqueado",
+            Accion::PinCambiado => "pin_cambiado",
+            Accion::Salida => "salida",
+        }
     }
 }
 
@@ -41,6 +48,30 @@ impl Escritura {
         accion: Accion,
         detalle: Detalle,
     ) -> Result<(), sqlx::Error> {
-        todo!()
+        // La seguridad por fila rechaza una bodega que no sea la fijada.
+        insertar(&mut *self.0.tx, quien, accion, detalle).await
     }
+}
+
+/// La fila de una acción, dentro de la transacción que la hace.
+pub(crate) async fn insertar(
+    ejecutor: impl PgExecutor<'_>,
+    quien: Quien,
+    accion: Accion,
+    detalle: Detalle,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "INSERT INTO bitacora (bodega_id, usuario_id, dispositivo, accion, objeto, antes, despues)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        quien.bodega,
+        quien.usuario,
+        quien.dispositivo,
+        accion.nombre(),
+        detalle.objeto,
+        detalle.antes,
+        detalle.despues
+    )
+    .execute(ejecutor)
+    .await?;
+    Ok(())
 }

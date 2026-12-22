@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO bitacora (bodega_id, usuario_id, dispositivo, accion)\n             SELECT bodega_id, id, $2::uuid, $3::text FROM usuarios WHERE celular = $1 AND activo",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fd4f743d285ab35b024a2846054b93526242ccc6ca5ae9989407f5d5e72850ff"
+}

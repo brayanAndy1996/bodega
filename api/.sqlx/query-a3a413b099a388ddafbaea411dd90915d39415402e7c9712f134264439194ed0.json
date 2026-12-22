@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.dispositivo\n               FROM sesiones s\n               JOIN usuarios u ON u.bodega_id = s.bodega_id AND u.id = s.usuario_id\n              WHERE s.huella = $1 AND s.conocido AND u.celular = $2 AND u.activo",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "dispositivo",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "sesiones",
+            "name": "dispositivo"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a3a413b099a388ddafbaea411dd90915d39415402e7c9712f134264439194ed0"
+}

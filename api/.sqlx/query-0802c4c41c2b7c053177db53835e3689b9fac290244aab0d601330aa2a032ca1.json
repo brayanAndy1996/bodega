@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE intentos_ingreso SET fallos = '{}', bloqueado_hasta = NULL WHERE clave = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0802c4c41c2b7c053177db53835e3689b9fac290244aab0d601330aa2a032ca1"
+}

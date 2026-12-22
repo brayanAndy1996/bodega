@@ -10,6 +10,7 @@ import {
   almacenado,
   avanzar,
   BODEGA,
+  cerrarLasVentas,
   OTRO_TOKEN,
   TOKEN,
   uuid,
@@ -34,9 +35,10 @@ export async function abrirComo(sesion: SesionAbierta = SESION) {
   await correr();
 }
 
-/** Se cierra la app: la memoria se pierde y el archivo queda. */
+/** Se cierra la app: la memoria se pierde y los archivos quedan. */
 export async function cerrarApp() {
   cerrarCatalogo();
+  cerrarLasVentas();
   await correr();
   matarProceso();
 }
@@ -70,9 +72,9 @@ const AUXILIARES = ['-wal', '-shm', '-journal'];
  * Todas las filas de todas las tablas, como texto: sirve con cualquier esquema. Vacío si no hay
  * archivo.
  */
-export function enElArchivo(): string {
-  if (!existsSync(rutaDelArchivo())) return '';
-  const base = new DatabaseSync(rutaDelArchivo());
+export function enElArchivo(ruta = rutaDelArchivo()): string {
+  if (!existsSync(ruta)) return '';
+  const base = new DatabaseSync(ruta);
   try {
     const tablas = base
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
@@ -145,15 +147,15 @@ export function escribirCatalogoAnterior(
 }
 
 /** El archivo deja de ser una base de datos. */
-export function ensuciarArchivo() {
-  for (const fin of AUXILIARES) rmSync(rutaDelArchivo() + fin, { force: true });
-  writeFileSync(rutaDelArchivo(), 'esto no es una base de datos\n'.repeat(200));
+export function ensuciarArchivo(ruta = rutaDelArchivo()) {
+  for (const fin of AUXILIARES) rmSync(ruta + fin, { force: true });
+  writeFileSync(ruta, 'esto no es una base de datos\n'.repeat(200));
 }
 
 /** Sigue pareciendo una base (cabecera intacta) pero sus páginas están rotas. */
-export function romperPaginas() {
-  const bytes = readFileSync(rutaDelArchivo());
+export function romperPaginas(ruta = rutaDelArchivo()) {
+  const bytes = readFileSync(ruta);
   bytes.fill(0xff, 100);
-  for (const fin of AUXILIARES) rmSync(rutaDelArchivo() + fin, { force: true });
-  writeFileSync(rutaDelArchivo(), bytes);
+  for (const fin of AUXILIARES) rmSync(ruta + fin, { force: true });
+  writeFileSync(ruta, bytes);
 }

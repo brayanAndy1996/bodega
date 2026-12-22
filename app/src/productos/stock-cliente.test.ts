@@ -393,6 +393,26 @@ describe('recibir', () => {
     expect((await listo(llega(cantidad))).producto.stock).toBe(queda);
   });
 
+  it.each<[number, number, number[]]>([
+    [-14, 50, [14, 50]],
+    [-2, 10, [2, 10]],
+    [0, 50, [50]],
+  ])('CA-31 (006) · sin contar en %i llegan %i: queda lo que llegó, contado', async (stock, cantidad, libro) => {
+    servidor.productos = [{ ...PAN, stock, contado: false }];
+    const { producto } = await listo(llega(cantidad));
+    expect(producto).toMatchObject({ stock: cantidad, contado: true, edicion: 1 });
+    expect(servidor.movimientos(PAN.id).map((m) => m.cantidad)).toEqual(libro);
+    if (stock < 0) {
+      expect(servidor.movimientos(PAN.id)[0]).toMatchObject({
+        tipo: 'correccion',
+        motivo: 'al_recibir',
+      });
+    }
+    // Repetirla no agrega ninguna de las dos.
+    expect((await listo(llega(cantidad))).producto.stock).toBe(cantidad);
+    expect(servidor.movimientos(PAN.id)).toHaveLength(libro.length);
+  });
+
   it('CA-6 · dos celulares reciben 10 y 5 sobre 46: quedan 61', async () => {
     servidor.otroCelularRecibe(PAN.id, { cantidad: 10 });
     expect((await listo(llega(5))).producto.stock).toBe(61);

@@ -1,5 +1,20 @@
 // El precio escrito (spec 004, CA-10; valores.md, «Precio escrito»): céntimos enteros o el aviso.
-import { leerSoles } from '.';
+// Y cómo se escribe un monto (spec 006, plan.md, «Pantallas»): «S/» y la cifra no se separan.
+import { centimos, escribirSoles, leerSoles } from '.';
+
+it.each<[number, string]>([
+  [450, 'S/\u00a04.50'],
+  [5, 'S/\u00a00.05'],
+  [0, 'S/\u00a00.00'],
+  [1500, 'S/\u00a015.00'],
+  [99999999, 'S/\u00a0999999.99'],
+])('CA-21 (006) · %i se escribe con un espacio que no corta', (monto, texto) => {
+  expect(escribirSoles(centimos(monto))).toBe(texto);
+});
+
+it('CA-21 (006) · un monto ya escrito se vuelve a leer igual', () => {
+  expect(leerSoles('S/\u00a04.50')).toBe(450);
+});
 
 it.each<[string, number]>([
   ['4.5', 450],

@@ -47,14 +47,24 @@ const contar = (nombre: string, mas: number) =>
 /** El proceso de la app terminó: ningún archivo queda abierto. */
 export const matarProceso = () => abiertos.clear();
 
+/** Lo que muere con un proceso de la app (`otroProceso`): todo lo que haga después falla. */
+type Proceso = { vivo: boolean; bases: DatabaseSync[] };
+const EL_DE_SIEMPRE: Proceso = { vivo: true, bases: [] };
+
+function exigirVivo(proceso: Proceso) {
+  if (!proceso.vivo) throw new Error('Ese proceso de la app ya terminó');
+}
+
 class Base {
   constructor(
     private readonly base: DatabaseSync,
     private readonly nombre: string,
+    private readonly proceso: Proceso,
   ) {}
 
   private usar<T>(hacer: () => T): Promise<T> {
     return pasar(() => {
+      exigirVivo(this.proceso);
       this.base.exec(`PRAGMA query_only = ${falla.sinEspacio ? 1 : 0}`);
       return hacer();
     });
@@ -66,6 +76,7 @@ class Base {
   };
   closeAsync = () =>
     pasar(() => {
+      exigirVivo(this.proceso);
       this.base.close();
       contar(this.nombre, -1);
     });
@@ -100,15 +111,21 @@ class Base {
   };
 }
 
-export const openDatabaseAsync = (nombre: string) =>
-  pasar(() => {
-    const base = new Base(new DatabaseSync(path.join(carpeta, nombre)), nombre);
+const abrirEn = (proceso: Proceso) => (nombre: string) => {
+  // «ventas-2.db», «ventas-3.db»…: quien pruebe nombres sin fin no puede colgar las pruebas.
+  if (Number(/-(\d+)\.db$/.exec(nombre)?.[1] ?? 0) > 30) return new Promise<Base>(() => {});
+  return pasar(() => {
+    exigirVivo(proceso);
+    const base = new DatabaseSync(path.join(carpeta, nombre));
+    proceso.bases.push(base);
     contar(nombre, 1);
-    return base;
+    return new Base(base, nombre, proceso);
   });
+};
 
-export const deleteDatabaseAsync = (nombre: string) =>
+const borrarEn = (proceso: Proceso) => (nombre: string) =>
   pasar(() => {
+    exigirVivo(proceso);
     const ruta = path.join(carpeta, nombre);
     if ((abiertos.get(nombre) ?? 0) > 0) {
       throw new Error(`Unable to delete database '${nombre}' that is currently open`);
@@ -116,6 +133,25 @@ export const deleteDatabaseAsync = (nombre: string) =>
     if (!existsSync(ruta)) throw new Error(`Database '${nombre}' not found`);
     for (const fin of ['', '-wal', '-shm', '-journal']) rmSync(ruta + fin, { force: true });
   });
+
+export const openDatabaseAsync = abrirEn(EL_DE_SIEMPRE);
+export const deleteDatabaseAsync = borrarEn(EL_DE_SIEMPRE);
+
+/**
+ * El `expo-sqlite` de un proceso aparte, que puede morir de golpe: sus archivos se cierran y lo
+ * que no llegó a su COMMIT se pierde, como en un celular. Lo usa `ventas/tests/proceso.ts`.
+ */
+export function otroProceso() {
+  const proceso: Proceso = { vivo: true, bases: [] };
+  return {
+    modulo: { openDatabaseAsync: abrirEn(proceso), deleteDatabaseAsync: borrarEn(proceso) },
+    morir() {
+      proceso.vivo = false;
+      for (const base of proceso.bases) if (base.isOpen) base.close();
+      matarProceso();
+    },
+  };
+}
 
 /** Un celular recién instalado: sin archivos ni fallas. */
 export function vaciarSqlite() {

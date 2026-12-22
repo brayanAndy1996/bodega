@@ -1,12 +1,14 @@
-// Apoyo común de las pruebas de la app (specs 002 a 005). No es una prueba: Jest no la ejecuta.
+// Apoyo común de las pruebas de la app (specs 002 a 006). No es una prueba: Jest no la ejecuta.
 // Simula lo que solo existe en un celular (almacén seguro, identificadores) y el servidor; lo
-// que este sabe de stock y costo está en `stock.ts`.
-// El catálogo guardado y el archivo `catalogo.db` se manejan desde `productos/tests/`.
+// que este sabe de stock y costo está en `stock.ts`, y lo de ventas, en `ventas.ts`.
+// El catálogo guardado y el archivo `catalogo.db` se manejan desde `productos/tests/`; la venta
+// a medias, la cola y `ventas.db`, desde `ventas/tests/`.
 import type {
   DatosCorreccion,
   DatosLlegadaDueno,
   DatosProducto,
   DatosProductoDueno,
+  DatosVenta,
   Producto,
   ProductoDueno,
 } from '@mi-bodega/cliente';
@@ -19,6 +21,7 @@ import { conControl } from '../../productos/tests/datos';
 import { camara, permiso } from '../../tests/expo-camera';
 import { vaciarSqlite } from '../../tests/expo-sqlite';
 import { costoMostrado, libroDeStock, MENSAJE_STOCK, unoDe } from './stock';
+import { libroDeVentas, MENSAJE_VENTA } from './ventas';
 
 // ---------------------------------------------------------------- expo-secure-store
 
@@ -127,6 +130,8 @@ export const MENSAJE = {
     'Este producto cambió mientras lo escribías. Si guardas otra vez, queda lo que escribiste.',
   // 005 · valores.md, «Errores nuevos».
   ...MENSAJE_STOCK,
+  // 006 · valores.md, «Errores nuevos».
+  ...MENSAJE_VENTA,
 };
 
 export function guardarSesion() {
@@ -166,7 +171,7 @@ export type OperacionDeStock =
   | 'recibir_mercaderia'
   | 'corregir_stock';
 
-export type CualOperacion = Operacion | OperacionDeStock;
+export type CualOperacion = Operacion | OperacionDeStock | 'vender';
 
 export type Pedido = {
   operacion: CualOperacion;
@@ -179,11 +184,18 @@ export type Pedido = {
   cuerpo: Record<string, string> | null;
 };
 
-/** `sin_conexion`: la red falla. `colgado`: el servidor no contesta nunca. */
+/**
+ * `sin_conexion`: la red falla y el servidor no se entera. `se_pierde`: el servidor hace lo suyo,
+ * pero su respuesta no llega. `colgado`: el servidor no contesta nunca.
+ */
 export type Respuesta =
   | { status: number; cuerpo?: unknown; texto?: string }
   | 'sin_conexion'
+  | 'se_pierde'
   | 'colgado';
+
+/** `normal`: contesta lo que le toca. Sirve para soltar un pedido retenido. */
+type Puesta = Respuesta | 'normal';
 
 const MENSAJE_DE_CHOQUE = {
   codigo_repetido: MENSAJE.codigoRepetido,
@@ -224,8 +236,13 @@ type Ruta = {
 const rutas = contrato.paths as unknown as Record<string, Record<string, Ruta>>;
 const esquemas = contrato.components.schemas as unknown as Record<
   string,
-  { required?: string[]; properties?: Record<string, unknown> }
+  Esquema
 >;
+type Esquema = {
+  required?: string[];
+  properties?: Record<string, { enum?: string[] }>;
+  oneOf?: Esquema[];
+};
 
 function buscarRuta(metodo: string, ruta: string): Ruta | undefined {
   for (const [plantilla, metodos] of Object.entries(rutas)) {
@@ -247,6 +264,10 @@ const opcionalEntre = (v: unknown, desde: number, hasta: number) =>
   v == null || entre(v, desde, hasta);
 
 const MONTO_MAXIMO = 9_999_999;
+/** Lo más que cobra una venta y lo más con que se paga (006). */
+const TOTAL_MAXIMO = 99_999_999;
+/** `hora` y `reloj`: hasta el final del año 9999. */
+const HORA_MAXIMA = 253_402_300_799_999;
 /** valores.md, «Topes»: lo que llega de una vez y lo que hay al contar o al crear. */
 const tope = (forma: unknown, llega: boolean) =>
   forma === 'kilo' ? (llega ? 999_999 : 9_999_999) : llega ? 9_999 : 99_999;
@@ -264,11 +285,25 @@ function revisarCostoVisto(nombre: string, costo: unknown, visto: unknown): stri
   ];
 }
 
-/** Que estén los obligatorios del contrato y que no sobre ninguno. */
-function revisarCampos(nombre: string, esquema: string, objeto: unknown): string[] {
+/**
+ * Que estén los obligatorios del contrato y que no sobre ninguno. En una unión (`LineaDeVenta`,
+ * `Pago`), los de la variante que diga `cual`.
+ */
+function revisarCampos(
+  nombre: string,
+  esquema: string,
+  objeto: unknown,
+  cual?: string,
+): string[] {
+  const declarado = esquemas[esquema];
+  const variante = cual && String((objeto as Record<string, unknown>)[cual]);
+  const suyo = variante
+    ? declarado?.oneOf?.find((o) => o.properties?.[cual]?.enum?.includes(variante))
+    : declarado;
+  if (!suyo) return [`${nombre}: «${cual}» no está en ${esquema}`];
   const enviados = Object.keys(objeto ?? {}).sort();
-  const obligatorios = [...(esquemas[esquema]?.required ?? [])].sort();
-  const permitidos = Object.keys(esquemas[esquema]?.properties ?? {});
+  const obligatorios = [...(suyo.required ?? [])].sort();
+  const permitidos = Object.keys(suyo.properties ?? {});
   return obligatorios.some((c) => !enviados.includes(c)) ||
     enviados.some((c) => !permitidos.includes(c))
     ? [`${nombre}: campos «${enviados.join()}», se esperaba «${obligatorios.join()}»`]
@@ -310,6 +345,28 @@ function revisarLlegada(nombre: string, objeto: unknown): string[] {
   return fallas;
 }
 
+/** `DatosVenta` por dentro (006): sus líneas, su pago y sus topes. */
+function revisarVenta(nombre: string, d: Record<string, unknown>): string[] {
+  const lineas = Array.isArray(d.lineas) ? (d.lineas as Record<string, unknown>[]) : [];
+  const pago = (d.pago ?? {}) as Record<string, unknown>;
+  return [
+    ...(entre(lineas.length, 1, 200) ? [] : [`${nombre}: ${lineas.length} líneas`]),
+    ...lineas.flatMap((l, i) => [
+      ...revisarCampos(`${nombre}: línea ${i + 1}`, 'LineaDeVenta', l, 'modo'),
+      ...(esUuid(l.producto_id) ? [] : [`${nombre}: línea ${i + 1}: producto_id`]),
+      ...(entre(l.cantidad, 1, 9_999) ? [] : [`${nombre}: línea ${i + 1}: cantidad`]),
+      ...(entre(l.precio, 1, MONTO_MAXIMO) ? [] : [`${nombre}: línea ${i + 1}: precio`]),
+    ]),
+    ...revisarCampos(`${nombre}: pago`, 'Pago', pago, 'medio'),
+    ...(pago.medio !== 'efectivo' || entre(pago.paga_con, 1, TOTAL_MAXIMO)
+      ? []
+      : [`${nombre}: paga_con`]),
+    ...(entre(d.total, 1, TOTAL_MAXIMO) ? [] : [`${nombre}: total`]),
+    ...(entre(d.hora, 0, HORA_MAXIMA) ? [] : [`${nombre}: hora`]),
+    ...(entre(d.reloj, 0, HORA_MAXIMA) ? [] : [`${nombre}: reloj`]),
+  ];
+}
+
 const MOTIVOS = ['conteo', 'se_malogro', 'se_perdio', 'uso_propio', 'mal_anotado'];
 
 /** Lo que cada cuerpo pide además de sus campos: tipos, límites y lo que lleva dentro. */
@@ -337,6 +394,7 @@ const REVISORES: Record<string, (nombre: string, d: Record<string, unknown>) => 
     ...(entre(d.hay, 0, tope(d.se_vende_por, false)) ? [] : [`${nombre}: hay fuera de su tope`]),
     ...(d.motivo == null || MOTIVOS.includes(d.motivo as string) ? [] : [`${nombre}: motivo`]),
   ],
+  DatosVenta: revisarVenta,
 };
 
 /** La consulta solo lleva `desde`, y solo al listar. */
@@ -354,8 +412,8 @@ function revisar(pedido: Pedido, ruta: Ruta): string[] {
   const fallas: string[] = [];
   const nombre = `${pedido.metodo} ${pedido.ruta}`;
   const conSesion = Boolean(ruta.security?.length);
-  // En las rutas de productos, llegadas y correcciones el último tramo es un identificador.
-  if (/\/(productos|llegadas|correcciones)\/[^/]*$/.test(pedido.ruta)) {
+  // En estas rutas el último tramo es un identificador.
+  if (/\/(productos|llegadas|correcciones|ventas)\/[^/]*$/.test(pedido.ruta)) {
     if (!esUuid(pedido.ruta.split('/').pop())) {
       fallas.push(`${nombre}: el identificador no es un UUID`);
     }
@@ -382,7 +440,7 @@ function revisar(pedido: Pedido, ruta: Ruta): string[] {
 }
 
 export function instalarServidor() {
-  const colas = new Map<CualOperacion, (Respuesta | Promise<Respuesta>)[]>();
+  const colas = new Map<CualOperacion, (Puesta | Promise<Puesta>)[]>();
 
   const servidor = {
     pedidos: [] as Pedido[],
@@ -468,20 +526,46 @@ export function instalarServidor() {
     compras() {
       return libro.compras;
     },
+    /** Las ventas guardadas, una por identificador (006). */
+    ventas() {
+      return ventas.ventas();
+    },
+    /**
+     * Las ventas que hoy el servidor no puede guardar: a cada una le da siempre 503, y a las
+     * demás no. Se pone aquí el `id` que devolvió `confirmar`.
+     */
+    trabadas: new Set<string>(),
+    /** Los identificadores de los `PUT` de ventas, en el orden en que salieron. */
+    enviadas() {
+      return servidor.de('vender').map((p) => p.ruta.split('/').pop()!);
+    },
+    /** Otro celular vende: el stock baja y queda su venta. */
+    otroCelularVende(id: string, cantidad: number): Producto {
+      const { precio } = servidor.producto(id);
+      const ahora = Date.now();
+      ventas.vender(deOtro(), {
+        lineas: [{ modo: 'unidad', producto_id: id, cantidad, precio }],
+        pago: { medio: 'tarjeta' },
+        total: cantidad * precio,
+        hora: ahora,
+        reloj: ahora,
+      });
+      return servidor.producto(id);
+    },
     /** Las próximas respuestas de una operación; después vuelve a la normal. */
-    responder(operacion: CualOperacion, ...respuestas: (Respuesta | Promise<Respuesta>)[]) {
+    responder(operacion: CualOperacion, ...respuestas: (Puesta | Promise<Puesta>)[]) {
       colas.set(operacion, [...(colas.get(operacion) ?? []), ...respuestas]);
     },
     /** La próxima respuesta no llega hasta llamar a la función devuelta. */
     retener(operacion: CualOperacion) {
-      let soltar: (respuesta: Respuesta) => void = () => {};
+      let soltar: (respuesta: Puesta) => void = () => {};
       servidor.responder(
         operacion,
-        new Promise<Respuesta>((resolver) => {
+        new Promise<Puesta>((resolver) => {
           soltar = resolver;
         }),
       );
-      return (respuesta: Respuesta) => soltar(respuesta);
+      return (respuesta: Puesta) => soltar(respuesta);
     },
     de(operacion: CualOperacion) {
       return servidor.pedidos.filter((p) => p.operacion === operacion);
@@ -498,7 +582,9 @@ export function instalarServidor() {
     poner(quedo);
     return quedo;
   };
-  const libro = libroDeStock({ buscar: (id) => lista().find((p) => p.id === id), poner: subir });
+  const buscarProducto = (id: string) => lista().find((p) => p.id === id);
+  const libro = libroDeStock({ buscar: buscarProducto, poner: subir });
+  const ventas = libroDeVentas({ buscar: buscarProducto, restar: (...linea) => libro.vender(...linea) });
   let codigosPropios = 0;
   let ajenos = 0;
   /** Los identificadores que ponen los otros celulares. */
@@ -651,6 +737,12 @@ export function instalarServidor() {
           pedido.ruta.split('/').pop()!,
           pedido.cuerpo as unknown as DatosCorreccion,
         );
+      case 'vender': {
+        const id = pedido.ruta.split('/').pop()!;
+        return servidor.trabadas.has(id)
+          ? error(503, 'no_disponible', MENSAJE.noDisponible)
+          : ventas.vender(id, pedido.cuerpo as unknown as DatosVenta);
+      }
     }
   }
 
@@ -676,7 +768,12 @@ export function instalarServidor() {
     servidor.violaciones.push(...revisar(pedido, declarada), ...revisarConsulta(pedido));
     if (servidor.cortado) throw new TypeError('Network request failed');
 
-    const respuesta = await (colas.get(pedido.operacion)?.shift() ?? normal(pedido));
+    const puesta = await (colas.get(pedido.operacion)?.shift() ?? 'normal');
+    const respuesta = puesta === 'normal' ? normal(pedido) : puesta;
+    if (respuesta === 'se_pierde') {
+      normal(pedido);
+      throw new TypeError('Network request failed');
+    }
     if (respuesta === 'sin_conexion') throw new TypeError('Network request failed');
     if (respuesta === 'colgado') {
       return new Promise<Response>((_, fallar) => {
@@ -714,9 +811,37 @@ function cerrarElCatalogo() {
   }
 }
 
+/**
+ * Lo mismo con la venta a medias y la cola, que `ventas.ts` tiene en memoria. Mientras el archivo
+ * no exista no hace nada.
+ */
+export function cerrarLasVentas() {
+  let ventas: { cerrarVentas?: () => void };
+  try {
+    ventas = jest.requireActual('../../ventas/ventas');
+  } catch (fallo) {
+    if (String(fallo).includes("Cannot find module '../../ventas/ventas'")) return;
+    throw fallo;
+  }
+  if (!ventas.cerrarVentas) {
+    throw new Error('Falta exportar `cerrarVentas` de ventas.ts, como `cerrarCatalogo`');
+  }
+  ventas.cerrarVentas();
+}
+
+/** Lo que un proceso de la app deja al morir: ni temporizadores ni oyentes de `AppState`. */
+export function olvidarElProceso() {
+  const ahora = Date.now();
+  jest.clearAllTimers();
+  // `clearAllTimers` también devuelve la hora al principio de la prueba.
+  jest.setSystemTime(ahora);
+  cambiosDeEstado.mockClear();
+}
+
 /** Deja todo como en un celular recién instalado. */
 export function prepararCelular() {
   cerrarElCatalogo();
+  cerrarLasVentas();
   vaciarSqlite();
   permiso.actual = 'dado';
   permiso.respuesta = 'dado';
@@ -900,6 +1025,17 @@ export function expuestoEnAlgunLado(secreto: string): string[] {
   return textosExpuestos().filter((t) => t.replace(/\s/g, '').includes(secreto));
 }
 
+/**
+ * Los textos con un monto que podría partirse en dos renglones: «S/» y su cifra con un espacio
+ * común, y no con el que no corta (spec 006, plan.md, «Pantallas»). `getByText` y `getByRole`
+ * leen los dos espacios igual, así que solo esto nota la diferencia. Los mensajes del servidor
+ * llegan con el espacio común y no cuentan.
+ */
+export const montosQueSeCortan = () =>
+  textosExpuestos().filter(
+    (t) => /S\/ [0-9]/.test(t) && !Object.values(MENSAJE).some((m) => t.includes(m)),
+  );
+
 // ---------------------------------------------------------------- medidas (CA-15)
 
 type Estilo = Record<string, unknown>;
@@ -938,11 +1074,14 @@ const nombreDe = (e: TestInstance): string => {
 
 export const nombresTocables = () => elementosTocables().map(nombreDe);
 
+/** «S/» y su cifra van con un espacio que no corta: aquí se lee como uno común. */
+export const conEspacioComun = (leido: string) => leido.replace(/\u00a0/g, ' ');
+
 /** Los textos de los avisos (`role` de alerta) de la pantalla a la vista. */
 export const avisos = () =>
   aLaVista()
     .filter((e) => e.props.accessibilityRole === 'alert' || e.props.role === 'alert')
-    .map(texto);
+    .map((e) => conEspacioComun(texto(e)));
 
 /** Lo que en la pantalla a la vista se dice ocupado. */
 export const ocupados = () =>

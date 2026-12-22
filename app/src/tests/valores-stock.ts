@@ -115,6 +115,7 @@ export type FilaDeStock = {
   escaner: string;
 };
 
+/** Sin contar es «Sin contar» también bajo cero: lo cambió la 006 («Cambia de la 005»). */
 export const STOCKS: FilaDeStock[] = [
   { stock: 46, contado: true, forma: 'unidad', lista: 'Quedan 46', tono: 'normal', escaner: 'quedan 46' },
   { stock: 1, contado: true, forma: 'unidad', lista: 'Queda 1', tono: 'normal', escaner: 'queda 1' },
@@ -128,11 +129,12 @@ export const STOCKS: FilaDeStock[] = [
   { stock: 3, contado: false, forma: 'unidad', lista: 'Sin contar', tono: 'gris', escaner: 'sin contar' },
   { stock: 500, contado: false, forma: 'kilo', lista: 'Sin contar', tono: 'gris', escaner: 'sin contar' },
   { stock: -2, contado: true, forma: 'unidad', lista: 'Faltan registrar 2', tono: 'alerta', escaner: 'faltan registrar 2' },
-  { stock: -2, contado: false, forma: 'unidad', lista: 'Faltan registrar 2', tono: 'alerta', escaner: 'faltan registrar 2' },
+  { stock: -2, contado: false, forma: 'unidad', lista: 'Sin contar', tono: 'gris', escaner: 'sin contar' },
+  { stock: -14, contado: false, forma: 'unidad', lista: 'Sin contar', tono: 'gris', escaner: 'sin contar' },
   { stock: -1, contado: true, forma: 'unidad', lista: 'Falta registrar 1', tono: 'alerta', escaner: 'falta registrar 1' },
-  { stock: -1, contado: false, forma: 'unidad', lista: 'Falta registrar 1', tono: 'alerta', escaner: 'falta registrar 1' },
+  { stock: -1, contado: false, forma: 'unidad', lista: 'Sin contar', tono: 'gris', escaner: 'sin contar' },
   { stock: -500, contado: true, forma: 'kilo', lista: 'Faltan registrar 0.5 kg', tono: 'alerta', escaner: 'faltan registrar 0.5 kg' },
-  { stock: -500, contado: false, forma: 'kilo', lista: 'Faltan registrar 0.5 kg', tono: 'alerta', escaner: 'faltan registrar 0.5 kg' },
+  { stock: -500, contado: false, forma: 'kilo', lista: 'Sin contar', tono: 'gris', escaner: 'sin contar' },
   // No está en la tabla: como «Queda 1 kg», en singular.
   { stock: -1000, contado: true, forma: 'kilo', lista: 'Falta registrar 1 kg', tono: 'alerta', escaner: 'falta registrar 1 kg' },
 ];

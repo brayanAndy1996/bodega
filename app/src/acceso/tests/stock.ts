@@ -1,6 +1,6 @@
 // Lo que el servidor simulado de `apoyo.ts` sabe de stock y costo (spec 005,
 // contrato/valores.md: «Sin contar», «Costo», «Al guardar un producto», «Al recibir» y «Al
-// corregir»). No es una prueba y no importa nada de la app: redondea y limpia por su cuenta.
+// corregir»), con lo que cambió la 006 al recibir. No es una prueba y no importa nada de la app: redondea y limpia por su cuenta.
 import type {
   DatosCorreccion,
   DatosLlegadaDueno,
@@ -41,6 +41,7 @@ export type CostoGuardado = { pagado: number; cantidad: number };
 export type Movimiento = { id: string; productoId: string; forma: Forma; cantidad: number } & (
   | { tipo: 'llegada'; delDueno: boolean; pagado: number | null; proveedor: string | null }
   | { tipo: 'correccion'; motivo: string | null }
+  | { tipo: 'venta'; venta: string }
 );
 
 export type Compra = {
@@ -150,6 +151,20 @@ export function libroDeStock({ buscar, poner }: Productos) {
       return { stock: 0, contado: false };
     },
 
+    /** Una línea de una venta (006). No cambia `contado` ni `edicion`. */
+    vender(productoId: string, cantidad: number, venta: string) {
+      const actual = buscar(productoId)!;
+      anotar({
+        id: `venta-${(sinId += 1)}`,
+        productoId,
+        forma: actual.se_vende_por,
+        cantidad: -cantidad,
+        tipo: 'venta',
+        venta,
+      });
+      poner({ ...actual, stock: actual.stock - cantidad });
+    },
+
     recibir(id: string, datos: DatosLlegadaDueno, delDueno: boolean): Respuesta {
       const { llegada } = datos;
       const pagado = datos.pagado ?? null;
@@ -180,11 +195,23 @@ export function libroDeStock({ buscar, poner }: Productos) {
       if (actual.se_vende_por !== llegada.se_vende_por) {
         return choqueDeStock('forma_cambiada', actual);
       }
+      // 006, «Al recibir»: sin contar y bajo cero, primero vuelve a 0.
+      const partirDeCero = !actual.contado && actual.stock < 0;
+      if (partirDeCero) {
+        anotar({
+          id: `al-recibir-${(sinId += 1)}`,
+          productoId: actual.id,
+          forma: actual.se_vende_por,
+          cantidad: -actual.stock,
+          tipo: 'correccion',
+          motivo: 'al_recibir',
+        });
+      }
       const precio = llegada.precio ?? actual.precio;
       const quedo = poner({
         ...actual,
         precio,
-        stock: actual.stock + llegada.cantidad,
+        stock: (partirDeCero ? 0 : actual.stock) + llegada.cantidad,
         contado: true,
         edicion: actual.edicion + (precio === actual.precio ? 0 : 1),
       });

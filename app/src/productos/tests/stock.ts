@@ -10,6 +10,7 @@ import {
   aLaVista,
   avanzar,
   campo,
+  conEspacioComun,
   elementosTocables,
   type instalarServidor,
   llenarIngreso,
@@ -124,10 +125,16 @@ export function textos(): string[] {
   return hallados;
 }
 
+/**
+ * «S/ 4.50» como tiene que verse: «S/» y su cifra con un espacio que no corta (spec 006, plan.md,
+ * «Pantallas»). Las pruebas lo escriben con el espacio común.
+ */
+export const sinCortar = (texto: string) => texto.replace(/S\/ (?=[0-9])/g, 'S/\u00a0');
+
 /** `valores` si se leen uno detrás del otro; si no, todo lo que se lee, para ver la falla. */
 export function seguidos(...valores: string[]): string[] {
   const todos = textos();
-  const estan = todos.some((_, i) => valores.every((v, j) => todos[i + j] === v));
+  const estan = todos.some((_, i) => valores.every((v, j) => todos[i + j] === sinCortar(v)));
   return estan ? valores : todos;
 }
 
@@ -157,9 +164,14 @@ export function enRojo(): string[] {
   return rojos;
 }
 
-/** El nombre que oye el lector de pantalla: la etiqueta o, sin ella, lo que se lee dentro. */
+/**
+ * El nombre que oye el lector de pantalla: la etiqueta o, sin ella, lo que se lee dentro. El
+ * espacio que no corta se oye igual.
+ */
 export const nombreLeido = (e: TestInstance): string =>
-  String(e.props['aria-label'] ?? e.props.accessibilityLabel ?? contenido(e)).trim();
+  conEspacioComun(
+    String(e.props['aria-label'] ?? e.props.accessibilityLabel ?? contenido(e)).trim(),
+  );
 
 /** Lo que se puede tocar en la pantalla de encima. */
 export function tocablesDeEncima(): TestInstance[] {

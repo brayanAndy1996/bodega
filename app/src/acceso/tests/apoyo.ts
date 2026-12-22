@@ -1,10 +1,15 @@
-// Apoyo común de las pruebas de la app (specs 002 y 003). No es una prueba: Jest no la ejecuta.
+// Apoyo común de las pruebas de la app (specs 002 a 004). No es una prueba: Jest no la ejecuta.
 // Simula lo que solo existe en un celular (almacén seguro, identificadores) y el servidor.
+// El catálogo guardado y el archivo `catalogo.db` se manejan desde `productos/tests/`.
+import type { DatosProducto, Producto } from '@mi-bodega/cliente';
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import { Alert, AppState, type AppStateStatus, StyleSheet } from 'react-native';
 import type { TestInstance } from 'test-renderer';
 
 import contrato from '../../../../cliente/openapi.json';
+import { conControl } from '../../productos/tests/datos';
+import { camara, permiso } from '../../tests/expo-camera';
+import { vaciarSqlite } from '../../tests/expo-sqlite';
 
 // ---------------------------------------------------------------- expo-secure-store
 
@@ -58,9 +63,12 @@ export const BODEGA = { id: uuid(900000), nombre: 'Bodega inventada' };
 export const DISPOSITIVO = uuid(800000);
 export const LECHE = {
   id: uuid(700000),
-  nombre: 'Leche de ejemplo',
+  codigo: conControl('775999000000'),
+  nombre: 'Leche inventada',
   se_vende_por: 'unidad' as const,
   precio: 450,
+  version: 1,
+  edicion: 1,
 };
 
 export const MENSAJE = {
@@ -88,6 +96,18 @@ export const MENSAJE = {
   pinCambiado: 'Listo. Tu PIN cambió.',
   // 003 · valores.md, «Casos raros en la app».
   noPudoCerrar: 'Tu celular no pudo cerrar la sesión. Prueba de nuevo.',
+  // 004 · valores.md, «Errores nuevos».
+  codigoInvalido:
+    'Ese código está incompleto o tiene un número mal. Revísalo, o déjalo vacío y la app crea uno.',
+  codigoDeOtraTienda:
+    'Ese código lo puso otra tienda y puede repetirse. Déjalo vacío y la app crea uno.',
+  nombreDeProductoInvalido:
+    'Escribe el nombre del producto con letras o números, 60 como máximo.',
+  precioInvalido: 'El precio va de S/ 0.01 a S/ 99999.99.',
+  productoNoExiste: 'Ese producto ya no está en tu bodega.',
+  codigoRepetido: 'Otro de tus productos ya tiene ese código.',
+  productoCambiado:
+    'Este producto cambió mientras lo escribías. Si guardas otra vez, queda lo que escribiste.',
 };
 
 export function guardarSesion() {
@@ -116,12 +136,14 @@ export type Operacion =
   | 'ingresar'
   | 'salir'
   | 'cambiar_pin'
-  | 'listar_productos';
+  | 'listar_productos'
+  | 'guardar_producto';
 
 export type Pedido = {
   operacion: Operacion;
   metodo: string;
   url: string;
+  /** Sin la consulta: lo que va tras «?» queda en `url`. */
   ruta: string;
   autorizacion: string | null;
   tipo: string | null;
@@ -133,6 +155,19 @@ export type Respuesta =
   | { status: number; cuerpo?: unknown; texto?: string }
   | 'sin_conexion'
   | 'colgado';
+
+/** Los 409 de `guardar_producto`, con el producto que choca. */
+export const choque = (
+  codigo: 'codigo_repetido' | 'producto_cambiado',
+  producto: unknown,
+): Respuesta => ({
+  status: 409,
+  cuerpo: {
+    codigo,
+    mensaje: codigo === 'codigo_repetido' ? MENSAJE.codigoRepetido : MENSAJE.productoCambiado,
+    producto,
+  },
+});
 
 export const error = (
   status: number,
@@ -168,6 +203,36 @@ function buscarRuta(metodo: string, ruta: string): Ruta | undefined {
   return undefined;
 }
 
+/** Los tipos y límites de `DatosProducto`, y que el identificador sea un UUID. */
+function revisarProducto(nombre: string, pedido: Pedido): string[] {
+  const fallas: string[] = [];
+  const d = (pedido.cuerpo ?? {}) as unknown as Record<string, unknown>;
+  const id = pedido.ruta.split('/').pop() ?? '';
+  if (!/^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)) {
+    fallas.push(`${nombre}: el identificador no es un UUID`);
+  }
+  if (typeof d.nombre !== 'string') fallas.push(`${nombre}: nombre no es texto`);
+  if (d.se_vende_por !== 'unidad' && d.se_vende_por !== 'kilo') {
+    fallas.push(`${nombre}: se_vende_por`);
+  }
+  if (!Number.isInteger(d.precio) || Number(d.precio) < 1 || Number(d.precio) > 9999999) {
+    fallas.push(`${nombre}: precio no son céntimos de 1 a 9999999`);
+  }
+  if (d.edicion != null && !Number.isInteger(d.edicion)) fallas.push(`${nombre}: edicion`);
+  if (d.codigo != null && typeof d.codigo !== 'string') fallas.push(`${nombre}: codigo`);
+  return fallas;
+}
+
+/** La consulta solo lleva `desde`, y solo al listar. */
+function revisarConsulta(pedido: Pedido): string[] {
+  const nombres = [...new URL(pedido.url).searchParams];
+  const bien = nombres.every(
+    ([clave, valor]) =>
+      pedido.operacion === 'listar_productos' && clave === 'desde' && /^\d+$/.test(valor),
+  );
+  return bien ? [] : [`${pedido.metodo} ${pedido.url}: consulta que no está en el contrato`];
+}
+
 /** Lo que el pedido incumple de `cliente/openapi.json`. */
 function revisar(pedido: Pedido, ruta: Ruta): string[] {
   const fallas: string[] = [];
@@ -183,6 +248,7 @@ function revisar(pedido: Pedido, ruta: Ruta): string[] {
     return fallas;
   }
   if (!pedido.tipo?.startsWith('application/json')) fallas.push(`${nombre}: falta content-type`);
+  if (esquema === 'DatosProducto') fallas.push(...revisarProducto(nombre, pedido));
   const enviados = Object.keys(pedido.cuerpo ?? {}).sort();
   const obligatorios = [...(esquemas[esquema]?.required ?? [])].sort();
   const permitidos = Object.keys(esquemas[esquema]?.properties ?? {});
@@ -206,7 +272,31 @@ export function instalarServidor() {
   const servidor = {
     pedidos: [] as Pedido[],
     violaciones: [] as string[],
+    /** Lo que tiene la bodega: cada producto con su `version`. */
     productos: [LECHE] as unknown[],
+    /** Cuántos da cada página de `listar_productos`; 200 en el servidor de verdad. */
+    porPagina: 200,
+    /** El `desde` de cada pedido de la lista, en orden. */
+    desdes() {
+      return servidor
+        .de('listar_productos')
+        .map((p) => Number(new URL(p.url).searchParams.get('desde') ?? 0));
+    },
+    /**
+     * Otro celular crea o cambia un producto: sube la `version` de la bodega y, si ya existía,
+     * su `edicion`. Devuelve cómo quedó.
+     */
+    otroCelular(cambios: Partial<Producto> & { id: string }): Producto {
+      const actual = lista().find((p) => p.id === cambios.id);
+      const quedo = {
+        ...actual,
+        ...cambios,
+        version: versionSiguiente(),
+        edicion: (actual?.edicion ?? 0) + 1,
+      } as Producto;
+      poner(quedo);
+      return quedo;
+    },
     /** Las próximas respuestas de una operación; después vuelve a la normal. */
     responder(operacion: Operacion, ...respuestas: (Respuesta | Promise<Respuesta>)[]) {
       colas.set(operacion, [...(colas.get(operacion) ?? []), ...respuestas]);
@@ -227,6 +317,61 @@ export function instalarServidor() {
     },
   };
 
+  const lista = () => servidor.productos as Producto[];
+  const versionSiguiente = () => Math.max(0, ...lista().map((p) => p.version)) + 1;
+  const poner = (producto: Producto) => {
+    servidor.productos = [...lista().filter((p) => p.id !== producto.id), producto];
+  };
+  let codigosPropios = 0;
+
+  /** valores.md, «Lo que cambió»: los de `version` mayor, y los que empaten con el último. */
+  function pagina(desde: number) {
+    const faltan = lista()
+      .filter((p) => p.version > desde)
+      .sort((a, b) => a.version - b.version);
+    let cuantos = Math.min(servidor.porPagina, faltan.length);
+    while (cuantos > 0 && faltan[cuantos]?.version === faltan[cuantos - 1]!.version) cuantos += 1;
+    return { productos: faltan.slice(0, cuantos), hay_mas: cuantos >= servidor.porPagina };
+  }
+
+  /** valores.md, «Al guardar», sin los 422 de forma: la app no debe llegar a enviar esos. */
+  function guardar(id: string, datos: DatosProducto): Respuesta {
+    const actual = lista().find((p) => p.id === id);
+    if (datos.edicion != null && !actual) {
+      return error(404, 'producto_no_existe', MENSAJE.productoNoExiste);
+    }
+    const escrito = datos.codigo?.replace(/[\s-]/g, '') || undefined;
+    const codigo = escrito?.length === 12 ? `0${escrito}` : escrito;
+    const igual =
+      actual &&
+      actual.nombre === datos.nombre &&
+      actual.se_vende_por === datos.se_vende_por &&
+      actual.precio === datos.precio &&
+      (codigo ? codigo === actual.codigo : actual.codigo.startsWith('2'));
+    if (igual) return { status: 200, cuerpo: actual };
+    if (actual && datos.edicion !== actual.edicion) return choque('producto_cambiado', actual);
+    const otro = lista().find((p) => p.id !== id && p.codigo === codigo);
+    if (otro) return choque('codigo_repetido', otro);
+    if (codigo?.startsWith('2') && codigo !== actual?.codigo) {
+      return error(422, 'codigo_de_otra_tienda', MENSAJE.codigoDeOtraTienda);
+    }
+    const propio = () =>
+      actual?.codigo.startsWith('2')
+        ? actual.codigo
+        : conControl(`200000${String((codigosPropios += 1)).padStart(6, '0')}`);
+    const quedo: Producto = {
+      id,
+      codigo: codigo ?? propio(),
+      nombre: datos.nombre,
+      se_vende_por: datos.se_vende_por,
+      precio: datos.precio,
+      version: versionSiguiente(),
+      edicion: (actual?.edicion ?? 0) + 1,
+    };
+    poner(quedo);
+    return { status: actual ? 200 : 201, cuerpo: quedo };
+  }
+
   function normal(pedido: Pedido): Respuesta {
     switch (pedido.operacion) {
       case 'registrar_bodega':
@@ -242,15 +387,22 @@ export function instalarServidor() {
       case 'salir':
       case 'cambiar_pin':
         return { status: 204 };
-      case 'listar_productos':
-        return { status: 200, cuerpo: { productos: servidor.productos } };
+      case 'listar_productos': {
+        const desde = Number(new URL(pedido.url).searchParams.get('desde') ?? 0);
+        return { status: 200, cuerpo: pagina(desde) };
+      }
+      case 'guardar_producto':
+        return guardar(
+          pedido.ruta.split('/').pop()!,
+          pedido.cuerpo as unknown as DatosProducto,
+        );
     }
   }
 
   globalThis.fetch = (async (entrada: RequestInfo | URL, opciones?: RequestInit) => {
     const request = new Request(entrada, opciones);
     const texto = await request.text();
-    const ruta = request.url.replace(/^[a-z]+:\/\/[^/]+/, '');
+    const ruta = request.url.replace(/^[a-z]+:\/\/[^/]+/, '').replace(/\?.*$/, '');
     const declarada = buscarRuta(request.method, ruta);
     if (!declarada) {
       servidor.violaciones.push(`${request.method} ${ruta}: no está en cliente/openapi.json`);
@@ -266,7 +418,7 @@ export function instalarServidor() {
       cuerpo: texto ? (JSON.parse(texto) as Record<string, string>) : null,
     };
     servidor.pedidos.push(pedido);
-    servidor.violaciones.push(...revisar(pedido, declarada));
+    servidor.violaciones.push(...revisar(pedido, declarada), ...revisarConsulta(pedido));
 
     const respuesta = await (colas.get(pedido.operacion)?.shift() ?? normal(pedido));
     if (respuesta === 'sin_conexion') throw new TypeError('Network request failed');
@@ -293,8 +445,28 @@ export function instalarServidor() {
 /** Lo que la app escribe en el registro o muestra en una ventana de aviso. */
 let espias: { mock: { calls: unknown[][] } }[] = [];
 
+/** El catálogo guarda la lista en memoria: cada prueba empieza como una app recién abierta. */
+function cerrarElCatalogo() {
+  try {
+    // Con `require`, para que las pruebas de la 002 y la 003 no dependan de que exista.
+    const catalogo = jest.requireActual<{ cerrarCatalogo: () => void }>(
+      '../../productos/catalogo',
+    );
+    catalogo.cerrarCatalogo();
+  } catch (fallo) {
+    if (!String(fallo).includes("Cannot find module '../../productos/catalogo'")) throw fallo;
+  }
+}
+
 /** Deja todo como en un celular recién instalado. */
 export function prepararCelular() {
+  cerrarElCatalogo();
+  vaciarSqlite();
+  permiso.actual = 'dado';
+  permiso.respuesta = 'dado';
+  permiso.pedidos = 0;
+  camara.actual = null;
+  ponerEstado('active');
   almacen.clear();
   demora.ms = 0;
   fallas.leer.clear();
@@ -315,6 +487,11 @@ export const abrirApp = () => renderRouter('./src/app');
 
 export const avanzar = (ms: number) => act(() => jest.advanceTimersByTimeAsync(ms));
 
+/** El `currentState` simulado de React Native es una función: se deja como en un celular. */
+const ponerEstado = (estado: AppStateStatus) => {
+  (AppState as unknown as { currentState: AppStateStatus }).currentState = estado;
+};
+
 /** El `AppState` simulado de React Native anota quién se suscribió. */
 const cambiosDeEstado = (
   AppState as unknown as {
@@ -327,17 +504,20 @@ const cambiosDeEstado = (
  * temporizadores no corren mientras tanto. Luego pasa un segundo con la app a la vista.
  */
 export async function volverDelFondo(segundos: number) {
-  const avisar = (estado: AppStateStatus) =>
-    act(() => {
-      for (const [evento, oyente] of cambiosDeEstado.mock.calls) {
-        if (evento === 'change') oyente(estado);
-      }
-    });
-  await avisar('background');
+  await cambiarEstado('background');
   jest.setSystemTime(Date.now() + segundos * 1000);
-  await avisar('active');
+  await cambiarEstado('active');
   await avanzar(1000);
 }
+
+/** La app pasa a segundo plano (`background`) o vuelve a la vista (`active`). */
+export const cambiarEstado = (estado: AppStateStatus) =>
+  act(() => {
+    ponerEstado(estado);
+    for (const [evento, oyente] of cambiosDeEstado.mock.calls) {
+      if (evento === 'change') oyente(estado);
+    }
+  });
 
 /** El botón o enlace con ese nombre en la pantalla a la vista. */
 export const tocable = (nombre: string) =>

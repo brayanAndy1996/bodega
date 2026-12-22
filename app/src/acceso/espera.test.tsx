@@ -149,7 +149,7 @@ describe('CA-16 · «Espera un momento»', () => {
     expect(avisos()).toEqual([]);
     await escribir('Tu PIN', '480216');
     await tocar('Ingresar');
-    expect(await screen.findByText('Leche de ejemplo')).toBeOnTheScreen();
+    expect(await screen.findByText('Leche inventada')).toBeOnTheScreen();
     expect(servidor.de('ingresar')).toHaveLength(2);
   });
 

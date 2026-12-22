@@ -56,7 +56,7 @@ async function entrar(celular: string, recibe: string) {
   await irAIngreso();
   await llenarIngreso(celular);
   await tocar('Ingresar');
-  await screen.findByText('Leche de ejemplo');
+  await screen.findByText('Leche inventada');
   expect(expuestoEnAlgunLado(recibe)).toEqual([]);
   await screen.unmount();
   return enviado();
@@ -84,7 +84,7 @@ describe('CA-18 · el ingreso envía el token anterior de ese número', () => {
     await irAIngreso();
     await llenarIngreso();
     await tocar('Ingresar');
-    await screen.findByText('Leche de ejemplo');
+    await screen.findByText('Leche inventada');
     await tocar('Ajustes');
     await tocar('Salir');
     await tocar('Ya tengo cuenta');
@@ -92,7 +92,7 @@ describe('CA-18 · el ingreso envía el token anterior de ese número', () => {
     expect(pasesGuardados()).toStrictEqual(lista(['900480317', OTRO_TOKEN]));
     await llenarIngreso();
     await tocar('Ingresar');
-    await screen.findByText('Leche de ejemplo');
+    await screen.findByText('Leche inventada');
     expect(enviado().pase).toBe(OTRO_TOKEN);
   });
 
@@ -106,7 +106,7 @@ describe('CA-18 · el ingreso envía el token anterior de ese número', () => {
     expect(expuestoEnAlgunLado(token(1))).toEqual([]);
     await llenarIngreso();
     await tocar('Ingresar');
-    await screen.findByText('Leche de ejemplo');
+    await screen.findByText('Leche inventada');
     expect(enviado().pase).toBe(token(1));
   });
 
@@ -114,7 +114,7 @@ describe('CA-18 · el ingreso envía el token anterior de ese número', () => {
     await irARegistro();
     await llenarRegistro({ ...REGISTRO, celular: '+51 900 480 317' });
     await tocar('Crear mi bodega');
-    await screen.findByText('Leche de ejemplo');
+    await screen.findByText('Leche inventada');
     expect(pasesGuardados()).toStrictEqual(lista(['900480317', TOKEN]));
     await screen.unmount();
     expect((await entrar('900480317', token(1))).pase).toBe(TOKEN);
@@ -225,7 +225,7 @@ describe('CA-18 · si no se puede guardar, se entra igual', () => {
     await irARegistro();
     await llenarRegistro();
     await tocar('Crear mi bodega');
-    expect(await screen.findByText('Leche de ejemplo')).toBeOnTheScreen();
+    expect(await screen.findByText('Leche inventada')).toBeOnTheScreen();
     expect(sesionGuardada()).toMatchObject({ token: TOKEN });
     expect(avisos()).toEqual([]);
   });

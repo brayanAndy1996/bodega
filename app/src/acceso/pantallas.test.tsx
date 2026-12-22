@@ -169,9 +169,9 @@ const PANTALLAS: Pantalla[] = [
     abrir: async () => {
       guardarSesion();
       await abrirApp();
-      await screen.findByText('Leche de ejemplo');
+      await screen.findByText('Leche inventada');
     },
-    textos: ['Productos', 'Bodega inventada', 'Ajustes', 'Leche de ejemplo', 'Por unidad', 'S/ 4.50'],
+    textos: ['Productos', 'Bodega inventada', 'Ajustes', 'Leche inventada', 'Por unidad', 'S/ 4.50'],
     tocables: ['Ajustes'],
   },
   {
@@ -311,7 +311,7 @@ describe('CA-15 · como en el diseño', () => {
   it('en la lista, «Ajustes» reemplaza a «Salir»', async () => {
     guardarSesion();
     await abrirApp();
-    await screen.findByText('Leche de ejemplo');
+    await screen.findByText('Leche inventada');
     expect(await tocable('Ajustes')).toBeOnTheScreen();
     expect(screen.queryByText('Salir')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Salir' })).toBeNull();
@@ -323,7 +323,7 @@ describe('CA-15 · como en el diseño', () => {
     await tocar('Volver');
     expect(await screen.findByText('Te pedirá el PIN de ahora')).toBeOnTheScreen();
     await tocar('Volver');
-    expect(await screen.findByText('Leche de ejemplo')).toBeOnTheScreen();
+    expect(await screen.findByText('Leche inventada')).toBeOnTheScreen();
     expect(screen.getByText('Productos')).toBeOnTheScreen();
     expect(servidor.de('cambiar_pin')).toEqual([]);
   });
@@ -393,7 +393,7 @@ it('CA-20 (003) · ya agrupado, se ingresa con ese número y se guarda su pase',
   await llenarIngreso('987654321');
   await salirDelCampo('Tu celular');
   await tocar('Ingresar');
-  await screen.findByText('Leche de ejemplo');
+  await screen.findByText('Leche inventada');
   const cuerpo = servidor.de('ingresar')[0]!.cuerpo!;
   expect(cuerpo.celular!.replace(/ /g, '')).toBe('987654321');
   expect(pasesGuardados()).toStrictEqual([['987654321', OTRO_TOKEN]]);

@@ -44,10 +44,10 @@ const idDe = (ruta: string) => ruta.replace('/v1/bodegas/', '');
 const registros = () => servidor.de('registrar_bodega');
 
 async function verSoloLaLeche() {
-  expect(await screen.findByText('Leche de ejemplo')).toBeOnTheScreen();
+  expect(await screen.findByText('Leche inventada')).toBeOnTheScreen();
   expect(screen.getByText('Productos')).toBeOnTheScreen();
   expect(screen.getByText('Bodega inventada')).toBeOnTheScreen();
-  expect(screen.getAllByText('Leche de ejemplo')).toHaveLength(1);
+  expect(screen.getAllByText('Leche inventada')).toHaveLength(1);
   expect(screen.getByText('Por unidad')).toBeOnTheScreen();
   expect(screen.getByText('S/ 4.50')).toBeOnTheScreen();
   expect(screen.getAllByText(/S\/ /)).toHaveLength(1);
@@ -55,7 +55,7 @@ async function verSoloLaLeche() {
 }
 
 describe('CA-12 · la lista tras registrarse', () => {
-  it('envía el registro, guarda la sesión y muestra solo la leche de ejemplo', async () => {
+  it('envía el registro, guarda la sesión y muestra solo la leche inventada', async () => {
     await irARegistro();
     await llenarRegistro();
     await crear();
@@ -103,7 +103,7 @@ describe('CA-12 · la lista tras registrarse', () => {
     expect(registros()).toHaveLength(2);
   });
 
-  it('sin datos de ejemplo dice «Todavía no tienes productos.»', async () => {
+  it('sin productos dice «Todavía no tienes productos.»', async () => {
     servidor.productos = [];
     await irARegistro();
     await llenarRegistro();
@@ -164,7 +164,7 @@ describe('CA-14 · antes de enviar', () => {
     // Al completar, el mismo botón sí envía.
     await llenarRegistro();
     await crear();
-    await screen.findByText('Leche de ejemplo');
+    await screen.findByText('Leche inventada');
     expect(registros()).toHaveLength(1);
   });
 
@@ -184,7 +184,7 @@ describe('CA-14 · antes de enviar', () => {
     expect(registros()).toHaveLength(1);
     soltar({ status: 201, cuerpo: { token: TOKEN, bodega: { id: uuid(1), nombre: 'Bodega inventada' } } });
     await avanzar(1000);
-    expect(await screen.findByText('Leche de ejemplo')).toBeOnTheScreen();
+    expect(await screen.findByText('Leche inventada')).toBeOnTheScreen();
     expect(registros()).toHaveLength(1);
   });
 });
@@ -215,7 +215,7 @@ describe('CA-14 · mala señal y reintento', () => {
     expect(sesionGuardada()).toBeUndefined();
     expect(expuestoEnAlgunLado(REGISTRO.pin)).toEqual([]);
     await crear();
-    await screen.findByText('Leche de ejemplo');
+    await screen.findByText('Leche inventada');
     const [primero, segundo] = registros();
     expect(registros()).toHaveLength(2);
     expect(segundo!.ruta).toBe(primero!.ruta);
@@ -233,7 +233,7 @@ describe('CA-14 · mala señal y reintento', () => {
     expect(screen.getByText(MENSAJE.sinConexion)).toBeOnTheScreen();
     await verLoEscrito();
     await crear();
-    await screen.findByText('Leche de ejemplo');
+    await screen.findByText('Leche inventada');
     expect(registros()).toHaveLength(2);
     expect(registros()[1]!.ruta).toBe(registros()[0]!.ruta);
   });
@@ -246,7 +246,7 @@ describe('CA-14 · mala señal y reintento', () => {
     await fallarUnaVez('sin_conexion', MENSAJE.sinConexion);
     await llenarRegistro(nuevos);
     await crear();
-    await screen.findByText('Leche de ejemplo');
+    await screen.findByText('Leche inventada');
     const [primero, segundo] = registros();
     expect(registros()).toHaveLength(2);
     expect(idDe(segundo!.ruta)).toMatch(UUID);

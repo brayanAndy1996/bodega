@@ -90,7 +90,7 @@ describe('CA-17 · Ajustes', () => {
   it('«Volver» regresa a la lista', async () => {
     await irAAjustes();
     await tocar('Volver');
-    expect(await screen.findByText('Leche de ejemplo')).toBeOnTheScreen();
+    expect(await screen.findByText('Leche inventada')).toBeOnTheScreen();
     expect(screen.getByText('Productos')).toBeOnTheScreen();
     expect(await tocable('Ajustes')).toBeOnTheScreen();
   });

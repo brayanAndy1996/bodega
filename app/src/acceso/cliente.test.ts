@@ -34,14 +34,16 @@ const ingreso = { celular: '900480317', pin: PIN, dispositivo: DISPOSITIVO };
 const sesion = { token: TOKEN, bodega: BODEGA };
 const cambio = { actual: PIN, nuevo: '135790' };
 
-const llamadas: Record<Operacion, () => Promise<unknown>> = {
+// `guardarProducto` se prueba en `productos/cliente.test.ts`.
+type DeAcceso = Exclude<Operacion, 'guardar_producto'>;
+const llamadas: Record<DeAcceso, () => Promise<unknown>> = {
   registrar_bodega: () => registrarBodega(URL_BASE, BODEGA.id, registro),
   ingresar: () => ingresar(URL_BASE, ingreso),
   salir: () => salir(URL_BASE, TOKEN),
   cambiar_pin: () => cambiarPin(URL_BASE, TOKEN, cambio),
   listar_productos: () => listarProductos(URL_BASE, TOKEN),
 };
-const operaciones = Object.keys(llamadas) as Operacion[];
+const operaciones = Object.keys(llamadas) as DeAcceso[];
 
 let servidor: ReturnType<typeof prepararCelular>;
 beforeEach(() => {
@@ -119,7 +121,7 @@ describe('cada función hace el pedido del contrato', () => {
   });
 });
 
-it.each<[Operacion, number, string, string]>([
+it.each<[DeAcceso, number, string, string]>([
   ['registrar_bodega', 400, 'pedido_invalido', 'La app envió algo que el servidor no entiende. Actualiza la app.'],
   ['registrar_bodega', 409, 'celular_registrado', MENSAJE.celularRegistrado],
   ['registrar_bodega', 422, 'nombre_invalido', 'Escribe el nombre de tu bodega, con 40 letras como máximo.'],
@@ -136,7 +138,7 @@ it.each<[Operacion, number, string, string]>([
   await expect(llamadas[operacion]()).resolves.toEqual({ estado: 'rechazado', codigo, mensaje });
 });
 
-it.each<[Operacion, number, string, string]>([
+it.each<[DeAcceso, number, string, string]>([
   ['cambiar_pin', 400, 'pedido_invalido', 'La app envió algo que el servidor no entiende. Actualiza la app.'],
   ['cambiar_pin', 401, 'sesion_cerrada', MENSAJE.sesionCerrada],
   ['cambiar_pin', 403, 'pin_actual_errado', MENSAJE.pinActualErrado],
@@ -148,7 +150,7 @@ it.each<[Operacion, number, string, string]>([
   await expect(llamadas[operacion]()).resolves.toEqual({ estado: 'rechazado', codigo, mensaje });
 });
 
-it.each<[Operacion, string, string, number]>([
+it.each<[DeAcceso, string, string, number]>([
   ['ingresar', 'demasiados_intentos', MENSAJE.demasiados, 900],
   ['cambiar_pin', 'demasiados_intentos', MENSAJE.demasiados, 1],
   ['registrar_bodega', 'demasiados_intentos', MENSAJE.demasiados, 86400],
@@ -185,7 +187,7 @@ it.each(operaciones)('CA-14 · %s sin red da «sin_conexion» y no lanza', async
   await expect(llamadas[operacion]()).resolves.toEqual({ estado: 'sin_conexion' });
 });
 
-it.each<[string, Operacion, Respuesta]>([
+it.each<[string, DeAcceso, Respuesta]>([
   ['una página web con 200', 'registrar_bodega', { status: 200, texto: '<html></html>' }],
   ['una sesión sin bodega', 'registrar_bodega', { status: 201, cuerpo: { token: TOKEN } }],
   ['una sesión sin token', 'ingresar', { status: 201, cuerpo: { bodega: BODEGA } }],
@@ -213,7 +215,7 @@ it.each(operaciones)('CA-14 · %s espera 10 segundos y no más', async (operacio
   expect(resultado).toEqual({ estado: 'sin_conexion' });
 });
 
-it.each<[string, Operacion, Respuesta]>([
+it.each<[string, DeAcceso, Respuesta]>([
   ['sin red', 'registrar_bodega', 'sin_conexion'],
   ['con un 422', 'registrar_bodega', error(422, 'pin_facil', MENSAJE.pinFacil)],
   ['con un 401', 'ingresar', error(401, 'credenciales_invalidas', MENSAJE.credenciales)],

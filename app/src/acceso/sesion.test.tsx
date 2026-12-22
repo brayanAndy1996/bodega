@@ -49,7 +49,7 @@ afterEach(() => {
 });
 
 const verLista = async () => {
-  expect(await screen.findByText('Leche de ejemplo')).toBeOnTheScreen();
+  expect(await screen.findByText('Leche inventada')).toBeOnTheScreen();
   expect(screen.getByText('Productos')).toBeOnTheScreen();
   expect(screen.getByText(BODEGA.nombre)).toBeOnTheScreen();
 };
@@ -57,7 +57,7 @@ const verLista = async () => {
 const verBienvenida = async () => {
   await tocable('Empezar');
   await tocable('Ya tengo cuenta');
-  expect(screen.queryByText('Leche de ejemplo')).toBeNull();
+  expect(screen.queryByText('Leche inventada')).toBeNull();
 };
 
 const verIngresoConAviso = async () => {
@@ -65,7 +65,7 @@ const verIngresoConAviso = async () => {
   expect(screen.getByText('Hola de nuevo')).toBeOnTheScreen();
   await campo('Tu celular');
   await campo('Tu PIN');
-  expect(screen.queryByText('Leche de ejemplo')).toBeNull();
+  expect(screen.queryByText('Leche inventada')).toBeNull();
 };
 
 describe('CA-13 · abrir la app', () => {
@@ -93,11 +93,11 @@ describe('CA-13 · abrir la app', () => {
     await irARegistro();
     await llenarRegistro();
     await tocar('Crear mi bodega');
-    await screen.findByText('Leche de ejemplo');
+    await screen.findByText('Leche inventada');
     await screen.unmount();
 
     await abrirApp();
-    expect(await screen.findByText('Leche de ejemplo')).toBeOnTheScreen();
+    expect(await screen.findByText('Leche inventada')).toBeOnTheScreen();
     expect(screen.getByText(REGISTRO.nombre)).toBeOnTheScreen();
     expect(screen.queryByText('Empezar')).toBeNull();
     expect(servidor.de('registrar_bodega')).toHaveLength(1);
@@ -397,7 +397,7 @@ describe('CA-20 (003) · un «sesion_cerrada» atrasado no borra nada ni cambia 
     await avanzar(1000);
     expect(sesionGuardada()).toStrictEqual(NUEVA);
     sinCambiarDePantalla();
-    expect(screen.getByText('Leche de ejemplo')).toBeOnTheScreen();
+    expect(screen.getByText('Leche inventada')).toBeOnTheScreen();
   });
 });
 

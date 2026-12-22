@@ -7,8 +7,15 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 
 /** Dónde viven los archivos: una prueba puede dañarlos escribiendo encima. */
 export const carpeta = mkdtempSync(path.join(tmpdir(), 'mb-sqlite-'));
-/** Si se pone un error, toda operación falla con él, como un celular sin espacio. */
-export const falla: { error: Error | null } = { error: null };
+/**
+ * `error`: toda operación falla con él. `sinEspacio`: se puede leer y borrar, no escribir.
+ * `tras`: cuántas operaciones más salen bien; después fallan todas, como si la app muriera.
+ */
+export const falla: { error: Error | null; sinEspacio: boolean; tras: number | null } = {
+  error: null,
+  sinEspacio: false,
+  tras: null,
+};
 
 type Valores = SQLInputValue[] | [SQLInputValue[]];
 const planos = (valores: Valores): SQLInputValue[] => valores.flat();
@@ -16,23 +23,49 @@ const planos = (valores: Valores): SQLInputValue[] => valores.flat();
 async function pasar<T>(hacer: () => T): Promise<T> {
   await Promise.resolve();
   if (falla.error) throw falla.error;
+  if (falla.tras !== null) {
+    if (falla.tras <= 0) throw new Error('La app se cerró');
+    falla.tras -= 1;
+  }
   return hacer();
 }
 
-class Base {
-  constructor(private readonly base: DatabaseSync) {}
+/** Cuántas veces está abierto cada archivo: el `expo-sqlite` real no borra uno abierto. */
+const abiertos = new Map<string, number>();
+const contar = (nombre: string, mas: number) =>
+  abiertos.set(nombre, (abiertos.get(nombre) ?? 0) + mas);
 
-  execAsync = (sql: string) => pasar(() => this.base.exec(sql));
-  closeAsync = () => pasar(() => this.base.close());
-  runAsync = (sql: string, ...valores: Valores) =>
+/** El proceso de la app terminó: ningún archivo queda abierto. */
+export const matarProceso = () => abiertos.clear();
+
+class Base {
+  constructor(
+    private readonly base: DatabaseSync,
+    private readonly nombre: string,
+  ) {}
+
+  private usar<T>(hacer: () => T): Promise<T> {
+    return pasar(() => {
+      this.base.exec(`PRAGMA query_only = ${falla.sinEspacio ? 1 : 0}`);
+      return hacer();
+    });
+  }
+
+  execAsync = (sql: string) => this.usar(() => this.base.exec(sql));
+  closeAsync = () =>
     pasar(() => {
+      this.base.close();
+      contar(this.nombre, -1);
+    });
+  runAsync = (sql: string, ...valores: Valores) =>
+    this.usar(() => {
       const { changes, lastInsertRowid } = this.base.prepare(sql).run(...planos(valores));
       return { changes: Number(changes), lastInsertRowId: Number(lastInsertRowid) };
     });
   getAllAsync = <T>(sql: string, ...valores: Valores) =>
-    pasar(() => this.base.prepare(sql).all(...planos(valores)) as T[]);
+    this.usar(() => this.base.prepare(sql).all(...planos(valores)) as T[]);
   getFirstAsync = <T>(sql: string, ...valores: Valores) =>
-    pasar(() => (this.base.prepare(sql).get(...planos(valores)) as T | undefined) ?? null);
+    this.usar(() => (this.base.prepare(sql).get(...planos(valores)) as T | undefined) ?? null);
 
   // Como la real: BEGIN, tarea, COMMIT; no aparta lo que otros escriban mientras tanto.
   withTransactionAsync = async (tarea: () => Promise<void>) => {
@@ -48,11 +81,18 @@ class Base {
 }
 
 export const openDatabaseAsync = (nombre: string) =>
-  pasar(() => new Base(new DatabaseSync(path.join(carpeta, nombre))));
+  pasar(() => {
+    const base = new Base(new DatabaseSync(path.join(carpeta, nombre)), nombre);
+    contar(nombre, 1);
+    return base;
+  });
 
 export const deleteDatabaseAsync = (nombre: string) =>
   pasar(() => {
     const ruta = path.join(carpeta, nombre);
+    if ((abiertos.get(nombre) ?? 0) > 0) {
+      throw new Error(`Unable to delete database '${nombre}' that is currently open`);
+    }
     if (!existsSync(ruta)) throw new Error(`Database '${nombre}' not found`);
     for (const fin of ['', '-wal', '-shm', '-journal']) rmSync(ruta + fin, { force: true });
   });
@@ -60,6 +100,9 @@ export const deleteDatabaseAsync = (nombre: string) =>
 /** Un celular recién instalado: sin archivos ni fallas. */
 export function vaciarSqlite() {
   falla.error = null;
+  falla.sinEspacio = false;
+  falla.tras = null;
+  matarProceso();
   rmSync(carpeta, { recursive: true, force: true });
   mkdirSync(carpeta);
 }

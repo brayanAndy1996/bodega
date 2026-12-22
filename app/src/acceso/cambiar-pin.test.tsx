@@ -2,6 +2,7 @@
 import { fireEvent, screen } from 'expo-router/testing-library';
 
 import {
+  abrirApp,
   almacen,
   avanzar,
   avisos,
@@ -14,6 +15,7 @@ import {
   guardarSesion,
   irACambiarPin,
   llenarCambio,
+  llenarIngreso,
   MENSAJE,
   ocupados,
   OTRO_TOKEN,
@@ -170,7 +172,8 @@ describe('CA-17 · el servidor no cambia el PIN', () => {
   it.each<[string, Respuesta, string]>([
     ['422 pin_facil', error(422, 'pin_facil', MENSAJE.pinFacil), MENSAJE.pinFacil],
     ['422 pin_igual', error(422, 'pin_igual', MENSAJE.pinIgual), MENSAJE.pinIgual],
-    ['503', error(503, 'no_disponible', MENSAJE.noDisponible), MENSAJE.noDisponible],
+    // La base pudo guardar el cambio sin alcanzar a responder.
+    ['503', error(503, 'no_disponible', MENSAJE.noDisponible), MENSAJE.cambioSinConexion],
     [
       '429, con la espera',
       error(429, 'demasiados_intentos', MENSAJE.demasiados, 900),
@@ -197,6 +200,64 @@ describe('CA-17 · el servidor no cambia el PIN', () => {
     await avanzar(1500);
     expect(screen.getByText(MENSAJE.cambioSinConexion)).toBeOnTheScreen();
     await verLoEscrito();
+  });
+});
+
+describe('CA-17 · quien vuelve atrás antes de la respuesta', () => {
+  // Puede estar sacando un celular robado: tiene que saber si el PIN cambió.
+  const LISTO = 'Listo. Tu PIN cambió.';
+
+  async function volverAntes() {
+    const soltar = servidor.retener('cambiar_pin');
+    await irACambiarPin();
+    await llenarCambio();
+    await cambiar();
+    await tocar('Volver');
+    await tocable('Salir');
+    expect(screen.queryByText(LISTO)).toBeNull();
+    return async (respuesta: Respuesta) => {
+      soltar(respuesta);
+      await avanzar(1000);
+    };
+  }
+
+  it.each<[string, Respuesta, string]>([
+    ['cambió', { status: 204 }, LISTO],
+    ['no cambió', error(403, 'pin_actual_errado', MENSAJE.pinActualErrado), MENSAJE.pinActualErrado],
+    ['no hubo respuesta', 'sin_conexion', MENSAJE.cambioSinConexion],
+  ])('si %s, Ajustes lo dice apenas se sabe, una sola vez', async (_, respuesta, texto) => {
+    const responder = await volverAntes();
+    await responder(respuesta);
+    expect(screen.getAllByText(texto)).toHaveLength(1);
+
+    await tocar('Volver');
+    await tocar('Ajustes');
+    await tocable('Salir');
+    expect(screen.queryByText(texto)).toBeNull();
+  });
+
+  it('si ya está en la lista, lo dice al abrir Ajustes', async () => {
+    const responder = await volverAntes();
+    await tocar('Volver');
+    await tocable('Ajustes');
+    await responder({ status: 204 });
+    await tocar('Ajustes');
+    expect(await screen.findByText(LISTO)).toBeOnTheScreen();
+  });
+
+  it('si la persona sale, no le aparece a la cuenta que entra después', async () => {
+    const responder = await volverAntes();
+    await tocar('Volver');
+    await tocable('Ajustes');
+    await responder({ status: 204 });
+    servidor.responder('listar_productos', error(401, 'sesion_cerrada', MENSAJE.sesionCerrada));
+    await screen.unmount();
+    await abrirApp();
+    await llenarIngreso();
+    await tocar('Ingresar');
+    await tocar('Ajustes');
+    await tocable('Salir');
+    expect(screen.queryByText(LISTO)).toBeNull();
   });
 });
 

@@ -1,6 +1,6 @@
 # ADR 0010 · Fotos, etiquetas PDF y descarga en Excel
 
-Estado: propuesto (Puerta 2) · 2026-12-22
+Estado: aceptado (Puerta 2) · 2026-12-22
 
 ## Contexto
 

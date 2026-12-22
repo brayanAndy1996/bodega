@@ -1,6 +1,6 @@
 # ADR 0004 · Contrato: tipos en Rust → OpenAPI → cliente TypeScript
 
-Estado: propuesto (Puerta 2) · 2026-12-22
+Estado: aceptado (Puerta 2) · 2026-12-22
 
 ## Contexto
 

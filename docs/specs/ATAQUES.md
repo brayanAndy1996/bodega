@@ -2,12 +2,12 @@
 
 Catálogo vivo del adversario. Formato: entrada → qué debería pasar. El paso 11 agrega cada ataque que funcionó y no estaba.
 
-«(por decidir)»: el resultado escrito es una propuesta. Los requerimientos aún no lo definen; se confirma con el usuario antes de probarlo.
+Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-113).
 
 | Módulo | Ataques | Origen |
 | --- | --- | --- |
-| Acceso y sesiones | 5 PIN errados al número de Rosa desde un celular ajeno → ese celular queda bloqueado 15 minutos; Rosa sigue entrando desde el suyo (por decidir) | catálogo inicial |
-| Acceso y sesiones | El PIN 123456 probado una vez contra 1 000 números desde la misma conexión → se frena antes de terminar, aunque ningún número llegue a 5 fallos (por decidir) | catálogo inicial |
+| Acceso y sesiones | 5 PIN errados al número de Rosa desde un celular ajeno → ese celular queda bloqueado 15 minutos; Rosa sigue entrando desde el suyo | catálogo inicial |
+| Acceso y sesiones | El PIN 123456 probado una vez contra 1 000 números desde la misma conexión → se frena antes de terminar, aunque ningún número llegue a 5 fallos | catálogo inicial |
 | Acceso y sesiones | 20 PIN errados enviados al mismo tiempo, con el número escrito de varias formas (+51, espacios) → cuentan como un solo número; desde el sexto no se comprueba ninguno | catálogo inicial |
 | Acceso y sesiones | Ingresar con un número sin cuenta y con uno que sí tiene, ambos con PIN errado → mismo mensaje y tiempo parecido | catálogo inicial |
 | Acceso y sesiones | Alguien se registra con el número de Rosa y no paga; Rosa reclama → al liberarlo se cierra la sesión del intruso y Rosa empieza vacía, sin ver datos de él | catálogo inicial |
@@ -16,7 +16,7 @@ Catálogo vivo del adversario. Formato: entrada → qué debería pasar. El paso
 | Acceso y sesiones | Con la sesión de la bodega A, poner el identificador de un producto, venta, cliente o foto de la bodega B en la dirección y en el cuerpo → responde «no existe» y B no cambia | catálogo inicial |
 | Acceso y sesiones | Plan Básico: dos celulares entran en el mismo segundo → queda exactamente una sesión activa | catálogo inicial |
 | Acceso y sesiones | Plan Básico: el celular anterior, ya cerrado, tiene 6 ventas en cola → entran las 6 una sola vez; ese celular no puede leer datos ni vender más | catálogo inicial |
-| Vendedores y permisos | El vendedor llama directo a resumen, gastos, compras, descarga y vendedores → todo rechazado, sin datos en la respuesta | catálogo inicial |
+| Vendedores y permisos | El vendedor llama directo a gastos, compras, descarga y vendedores → todo rechazado; el resumen responde sin ganancia ni costos (RF-099) | catálogo inicial |
 | Vendedores y permisos | Revisar todo lo que recibe y guarda el celular del vendedor, catálogo incluido → no hay costo ni ganancia, ni como campo vacío | catálogo inicial |
 | Vendedores y permisos | El dueño sale y el vendedor entra en el mismo celular → no queda ningún costo guardado | catálogo inicial |
 | Vendedores y permisos | El vendedor ordena o filtra por costo, o envía un costo al editar → se rechaza, con la misma respuesta tenga o no costo el producto | catálogo inicial |
@@ -25,28 +25,28 @@ Catálogo vivo del adversario. Formato: entrada → qué debería pasar. El paso
 | Vendedores y permisos | El vendedor baja la leche de 4.50 a 0.50, vende 10 y repone el precio → el dueño ve los dos cambios y la venta a 0.50, con su nombre | catálogo inicial |
 | Vendedores y permisos | Quitar a un vendedor con la app abierta y con internet → en 1 minuto se cierra su sesión y sus pedidos se rechazan | catálogo inicial |
 | Vender y cobrar | Dos pesadas de 157 g de papa a S/ 3.50 el kilo, en efectivo → cobra S/ 1.10 con redondeo 0.00; redondear por línea daría S/ 1.00 | catálogo inicial |
-| Vender y cobrar | 1 g de papa a S/ 3.50 el kilo (S/ 0.00), o una venta en efectivo de S/ 0.05 → no se registra una venta de S/ 0.00 (por decidir) | catálogo inicial |
+| Vender y cobrar | 1 g de papa a S/ 3.50 el kilo (S/ 0.00), o una venta en efectivo de S/ 0.05 → no se registra una venta de S/ 0.00 | catálogo inicial |
 | Vender y cobrar | S/ 0.10 de azafrán a S/ 9 000 el kilo (0.011 g) → guarda 1 g y cobra S/ 0.10 | catálogo inicial |
 | Vender y cobrar | Cantidad −3, peso 0 g, precio −1 u «Otro monto» de 0 o −5, directo al servidor → rechazado; no cambian stock ni total | catálogo inicial |
-| Vender y cobrar | 999 999 999 unidades a S/ 99 999.99 → mensaje claro de tope; nunca un total negativo ni un error del servidor (por decidir) | catálogo inicial |
-| Vender y cobrar | Líneas que suman S/ 17.00 con total enviado de S/ 1.00 → el servidor recalcula y rechaza; no guarda S/ 1.00 | catálogo inicial |
+| Vender y cobrar | 999 999 999 unidades a S/ 99 999.99 → mensaje claro de tope; nunca un total negativo ni un error del servidor | catálogo inicial |
+| Vender y cobrar | Líneas que suman S/ 17.00 con total enviado de S/ 1.00 → el servidor guarda la venta con S/ 17.00, anota el total declarado y la marca para el dueño (RF-090) | catálogo inicial |
 | Vender y cobrar | Dos celulares anulan la misma venta a la vez → una sola anulación; el stock vuelve una vez | catálogo inicial |
 | Stock y costo | Hay 1 gaseosa y dos celulares con internet la venden a la vez → entran ambas ventas; stock −1, no 0 | catálogo inicial |
 | Stock y costo | Se corrige el stock mientras entra una venta de 2 → la suma de movimientos es igual al stock final; la venta no se pierde | catálogo inicial |
 | Códigos propios | Dos celulares crean a la vez un código propio, o guardan el mismo código en dos productos → nunca quedan dos productos con el mismo código en la bodega | catálogo inicial |
 | Fiados y pagos | Debe S/ 20.00 y llegan a la vez dos pagos de S/ 15.00 → entra uno, el otro se rechaza; debe S/ 5.00 | catálogo inicial |
 | Fiados y pagos | Debe S/ 8.57 y paga S/ 8.50 → en efectivo queda en 0.00 con redondeo 0.07; con Yape debe S/ 0.07 | catálogo inicial |
-| Fiados y pagos | Fiado de S/ 8.57 pagado con S/ 8.50 en efectivo y luego anulado → saldo a favor de S/ 8.57 según la definición, aunque entraron S/ 8.50 (por decidir) | catálogo inicial |
+| Fiados y pagos | Fiado de S/ 8.57 pagado con S/ 8.50 en efectivo y luego anulado → saldo a favor de S/ 8.50, lo que de verdad entró (RF-097) | catálogo inicial |
 | Fiados y pagos | El mismo pago de S/ 10.00 llega dos veces por mala señal → se descuenta una sola vez | catálogo inicial |
 | Cola sin internet | La misma venta llega dos veces al mismo tiempo, y otra vez con el total cambiado → queda solo la primera, intacta | catálogo inicial |
 | Cola sin internet | El celular se apaga tras enviar 20 de 50 ventas, sin recibir la última respuesta → al volver hay 50 exactas y el stock cuadra | catálogo inicial |
-| Cola sin internet | Venta con el celular adelantado 2 años → entra, pero no queda con fecha del futuro (por decidir) | catálogo inicial |
+| Cola sin internet | Venta con el celular adelantado 2 años → entra, pero no queda con fecha del futuro | catálogo inicial |
 | Cola sin internet | Atrasar la hora 2 días para seguir vendiendo sin internet → se bloquea igual al cumplirse 3 días reales; la cola no se pierde | catálogo inicial |
-| Cola sin internet | La bodega se bloquea el lunes; llegan una venta del domingo y otra del martes → la del domingo entra; la del martes entra marcada (por decidir) | catálogo inicial |
-| Cola sin internet | Vendedor retirado con 8 ventas en cola → entran marcadas para el dueño; él no recibe datos (por decidir) | catálogo inicial |
+| Cola sin internet | La bodega se bloquea el lunes; llegan una venta del domingo y otra del martes → la del domingo entra; la del martes entra marcada | catálogo inicial |
+| Cola sin internet | Vendedor retirado con 8 ventas en cola → entran marcadas para el dueño; él no recibe datos | catálogo inicial |
 | Cola sin internet | Leche vendida sin internet a 4.50; antes del envío sube a 5.00 → se guarda S/ 4.50, con el costo vigente al llegar | catálogo inicial |
-| Cola sin internet | Producto quitado del catálogo antes del envío → la venta entra con su nombre y su precio (por decidir) | catálogo inicial |
-| Panel del administrador | Una sesión de dueño, o ninguna, llama a cada ruta del panel → todo rechazado; con la clave correcta pero sin el segundo paso, tampoco se entra (por decidir) | catálogo inicial |
+| Cola sin internet | Producto quitado del catálogo antes del envío → la venta entra con su nombre y su precio | catálogo inicial |
+| Panel del administrador | Una sesión de dueño, o ninguna, llama a cada ruta del panel → todo rechazado; con la clave correcta pero sin el segundo paso, tampoco se entra | catálogo inicial |
 | Panel del administrador | El administrador pide ventas, clientes o deudas de una bodega → no hay ruta que los entregue | catálogo inicial |
 | Panel del administrador | Restablecer un PIN → se cierran las sesiones de esa cuenta y queda registrado quién y cuándo; el PIN no aparece en registros | catálogo inicial |
 | Descarga y nombres externos | Producto llamado `=HYPERLINK("http://x")`, o que empieza con `+`, `-` o `@`, y cliente con comillas y salto de línea → Excel los muestra como texto, sin ejecutar ni mover columnas | catálogo inicial |

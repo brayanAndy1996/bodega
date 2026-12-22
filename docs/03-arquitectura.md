@@ -1,6 +1,6 @@
 # 03 · Arquitectura y stack
 
-Estado: **propuesto**, se aprueba en la Puerta 2 · 2026-12-22
+Estado: **aprobado por el usuario** (Puerta 2) · 2026-12-22
 
 ✔ = comprobado hoy con una prueba técnica · ◐ = supuesto. Cada decisión tiene su ADR en `docs/adr/`.
 
@@ -173,7 +173,7 @@ Reemplaza a `03a-riesgo.md`. Cuatro preguntas: **1 dinero** (un monto, stock o d
 | M14 Avisos, gastos y mensajes | C | 3 | 028, 033, 040–042, 044 (gastos), 113 |
 | M15 Clientes, ajustes y pantallas del panel | D | — | 030 |
 
-Los RF 080 a 113 son agregados por aprobar. Cambios frente al borrador: M3 incluye el cálculo en TypeScript; la ruta de fotos es un acceso nuevo y va con M1; M16 es A porque borrar y anonimizar no tienen vuelta. El aislamiento se construye y se ataca una vez, en M1.
+Los RF 080 a 113 se aprobaron en la Puerta 2. Cambios frente al borrador: M3 incluye el cálculo en TypeScript; la ruta de fotos es un acceso nuevo y va con M1; M16 es A porque borrar y anonimizar no tienen vuelta. El aislamiento se construye y se ataca una vez, en M1.
 
 Siguen partidos: costo (M2, M4) y producto (M13); código (M10) y su PDF (M13); compra (M4) y gasto (M14); tope de celulares (M1) y vencimiento (M9); servidor del panel (M7) y sus pantallas (M15).
 
@@ -187,8 +187,7 @@ Siguen partidos: costo (M2, M4) y producto (M13); código (M10) y su PDF (M13); 
 
 ## Ver la app en tu celular
 
-- **Recomendado**: una computadora con Docker y Node 22 en el mismo wifi que tu Android, y la app Expo Go. Un comando levanta el servidor y otro muestra un QR. ◐ Falta confirmar que Expo Go admite todo lo usado; si no, se instala una vez una versión de desarrollo.
-- **Sin computadora**: hace falta un servidor de pruebas en internet y una app instalable. Eso adelanta parte del despliegue.
+- **Elegido por el usuario**: su computadora con Docker y Node 22 en el mismo wifi que tu Android, y la app Expo Go. Un comando levanta el servidor y otro muestra un QR. ◐ Falta confirmar que Expo Go admite todo lo usado; si no, se instala una vez una versión de desarrollo.
 
 ## VPS
 

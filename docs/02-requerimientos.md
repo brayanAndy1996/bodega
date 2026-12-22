@@ -160,9 +160,9 @@ Verificados con un script. CO-07 depende de S6; la ganancia de CO-02, de S5.
 | S9 | Comprobar de quién es un número, sin SMS | El administrador envía el PIN temporal solo por WhatsApp al número registrado, nunca a otro. Si alguien se registró con un número ajeno y no pagó, lo libera | Hay que pagar mensajes SMS o WhatsApp para verificar cada registro |
 | S10 | Tope del plan Negocio y plan de la prueba | Negocio: hasta 5 celulares, contando el del dueño. La prueba usa Negocio, para que conozcan todo | Cambia el número, o la prueba queda con un solo celular |
 
-## Agregados por aprobar en la Puerta 2
+## Agregados aprobados en la Puerta 2
 
-Estado: **propuestos** por el paso 0.3 · 2026-12-22. Nada de lo anterior cambia hasta que los apruebes.
+Estado: **aprobados por el usuario** · 2026-12-22. Donde precisan o cambian algo anterior, vale lo de esta sección.
 
 Cubren los huecos que halló el paso 0.2. «Origen» dice de dónde sale cada uno: `03a` (riesgo), `03b` (datos personales), `ATAQUES` o un ADR. **Ojo** marca lo que precisa o cambia algo ya aprobado. Las cifras son propuestas.
 

@@ -21,6 +21,7 @@ En una bodega se vende rápido y se anota poco. El dueño no sabe con certeza cu
 | Anular ventas | Sí | Sí | No |
 | Crear y cambiar productos y precios, corregir stock | Sí | Sí | No |
 | Recibir pagos de fiados | Sí | Sí | No |
+| Anular un pago de fiado mal anotado | Sí | No | No |
 | Ver costos y ganancias | Sí | **No** | No |
 | Registrar mercadería | Sí | Solo la cantidad (S8) | No |
 | Ver gastos y compras a proveedores | Sí | No (propuesto) | No |

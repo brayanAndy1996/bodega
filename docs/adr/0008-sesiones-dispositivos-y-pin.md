@@ -1,6 +1,6 @@
 # ADR 0008 · Sesiones, celulares y PIN
 
-Estado: propuesto (Puerta 2) · 2026-12-22
+Estado: aceptado (Puerta 2) · 2026-12-22
 
 ## Contexto
 

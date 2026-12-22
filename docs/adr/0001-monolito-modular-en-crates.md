@@ -1,6 +1,6 @@
 # ADR 0001 · Un solo programa, dividido en cuatro crates
 
-Estado: propuesto (Puerta 2) · 2026-12-22
+Estado: aceptado (Puerta 2) · 2026-12-22
 
 ## Contexto
 

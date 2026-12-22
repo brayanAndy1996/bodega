@@ -1,6 +1,6 @@
 # ADR 0003 · App móvil con Expo
 
-Estado: propuesto (Puerta 2) · 2026-12-22
+Estado: aceptado (Puerta 2) · 2026-12-22
 
 ## Contexto
 

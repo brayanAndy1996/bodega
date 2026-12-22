@@ -1,6 +1,6 @@
 # ADR 0002 · Aislamiento: seguridad por fila y dos roles de base de datos
 
-Estado: propuesto (Puerta 2) · 2026-12-22
+Estado: aceptado (Puerta 2) · 2026-12-22
 
 ## Contexto
 

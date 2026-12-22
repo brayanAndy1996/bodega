@@ -21,8 +21,9 @@ Mi Bodega es un SaaS que se alquila a bodegas: ventas con escáner, stock, fiado
 | 2026-12-22 | Sin internet solo se puede vender: el celular guarda el catálogo y una cola de ventas. Todo lo demás necesita conexión. |
 | 2026-12-22 | Despliegue, respaldos y convivencia con versiones viejas de la app se trabajan al final del desarrollo, fuera del ciclo por spec. |
 | 2026-12-22 | Metodología aprobada. |
+| 2026-12-22 | Definiciones, requerimientos y arquitectura aprobados (Puertas 1 y 2). El detalle vive en `docs/`. |
 
-**Por confirmar en la Fase 0**: Expo para la app, Android primero, precio de cada plan.
+**Por confirmar**: precio de cada plan.
 
 ## Cómo usar esta skill
 

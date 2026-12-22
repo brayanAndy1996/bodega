@@ -1,6 +1,6 @@
 # ADR 0005 · El dinero se calcula en el celular y el servidor lo recalcula
 
-Estado: propuesto (Puerta 2) · 2026-12-22
+Estado: aceptado (Puerta 2) · 2026-12-22
 
 ## Contexto
 

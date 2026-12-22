@@ -1,6 +1,6 @@
 # ADR 0006 · Cola de ventas: un solo camino, con o sin internet
 
-Estado: propuesto (Puerta 2) · 2026-12-22
+Estado: aceptado (Puerta 2) · 2026-12-22
 
 ## Contexto
 

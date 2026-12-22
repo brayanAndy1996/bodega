@@ -1,6 +1,6 @@
 # ADR 0007 · Libros que solo se agregan, saldos guardados y un candado por bodega
 
-Estado: propuesto (Puerta 2) · 2026-12-22
+Estado: aceptado (Puerta 2) · 2026-12-22
 
 ## Contexto
 

@@ -44,6 +44,26 @@ jobs:
         run: scripts/con-postgres.sh cargo nextest run --workspace --locked -E 'binary(/^base_/)'
       - run: scripts/preparar-sql.sh --check
 
+  mutantes:
+    runs-on: ubuntu-latest
+    env:
+      SQLX_OFFLINE: true
+      PG_MODO: docker
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Instalar Rust 1.97
+        run: rustup toolchain install 1.97 --profile minimal && rustup default 1.97
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: api
+      - uses: taiki-e/install-action@v2.91.6
+        with:
+          tool: cargo-mutants@27.1.0
+      - name: Mutantes sobre las líneas cambiadas (mínimo 80 %)
+        run: infra/ci/mutantes.sh
+
   extremo:
     runs-on: ubuntu-latest
     steps:

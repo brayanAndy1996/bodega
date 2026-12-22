@@ -57,7 +57,7 @@ Vender sin stock no se marca. Un `paga_con` menor que el total tampoco se rechaz
 
 ## Hora
 
-`hora` = ahora en el servidor − (`reloj` − `hora` del pedido). Nunca después de ahora ni antes de que se creara la bodega. `dia` es el de `hora` en Lima y lo calcula la base.
+`hora` = ahora en el servidor − (`reloj` − `hora` del pedido). Nunca después de ahora ni antes de que se creara la bodega. Vale también con una diferencia tan grande que la base no podría escribirla como fecha. `dia` es el de `hora` en Lima y lo calcula la base.
 
 | Celular | Venta y envío, según él | Queda |
 | --- | --- | --- |

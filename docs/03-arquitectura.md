@@ -112,14 +112,14 @@ Toda tabla de tienda lleva `bodega_id` en su clave y en sus referencias.
 | `intentos_ingreso` | clave (huella, sin celular ni dirección), fallos, bloqueado hasta | El intento se cuenta antes de comprobar el PIN |
 | `productos` | código, nombre, por unidad o kilo, precio, `stock`, `contado`, mínimo, vencimiento, foto, oculto, `version`, `edicion` | Código único por bodega. No guarda costos. `stock` y `contado` (si alguien ya dijo cuánto hay) solo los mueve el libro. `edicion` no sube al mover el stock ni al cambiar solo el costo |
 | `costos` | producto, pagado, cantidad que llegó, si es por kilo, `version`, quién | Solo se agrega, sin dividir. Vale la de mayor `version` contada como hoy se vende el producto. Solo sale por las rutas `/dueno/`; desde la 006, la venta la lee para guardar su costo |
-| `ventas` | medio, cliente, monto exacto, redondeo, total, total declarado, hora del celular, hora corregida, día de Lima, quién, anulación, marcas | El identificador nace en el celular. No se borra |
-| `venta_lineas` | producto, nombre, modo, cantidad o gramos, precio aplicado, importe, costo | Dos pesadas son dos líneas |
+| `ventas` | medio, monto exacto, redondeo, total, total declarado, con cuánto pagó, hora y reloj del celular, hora que vale, cuándo llegó, día de Lima, quién, celular, marcas, `version` | Solo se agrega. El identificador nace en el celular. La base comprueba el total y el redondeo, y pone cuándo llegó y el día. Las marcas no salen por la ruta de vender. Anular será una fila aparte (009); el cliente llega con el fiado (010) |
+| `venta_lineas` | número, producto, nombre, modo, cantidad (gramos desde la 008), precio cobrado y el del catálogo, importe, costo, su movimiento | Solo se agrega. Cada una mueve lo suyo; sin movimiento, el producto ya se vendía de otra forma. El costo se fija al llegar y solo saldrá por `/dueno/`. Dos pesadas son dos líneas |
 | `movimientos_stock` | producto, tipo (llegada, corrección, venta, anulación), motivo si se corrigió, si es por kilo, cambio, `version`, quién | Solo se agrega. Su suma es el `stock`: lo mueve un disparador (ADR 0007). En una llegada o una corrección, el identificador nace en el celular |
 | `clientes` | nombre, celular, `deuda`, oculto, anonimizado, `version` | |
 | `movimientos_cuenta` | cliente, cambio, tipo, origen | Solo se agrega. Su suma es la `deuda` |
 | `compras` | la llegada (mismo identificador), proveedor, pagado; los dos opcionales | Solo se agrega. Solo el dueño. Sin fila, se anotó por la ruta de todos: la del vendedor |
 | `gastos` | concepto, monto, fecha | Solo el dueño |
-| `bitacora` | quién, celular, acción, antes y después | Solo se agrega. Sin nombres ni celulares de clientes |
+| `bitacora` | quién, celular, acción, antes y después | Solo se agrega. Sin nombres ni celulares de clientes. Vender no anota nada: la venta dice quién, cuándo y desde qué celular |
 | `administradores`, `bitacora_admin`, `pagos_suscripcion` | | Solo el rol de plataforma |
 
 - **Dinero**: céntimos enteros. `Dinero` y `Costo` son tipos distintos. En JSON, un número entero.

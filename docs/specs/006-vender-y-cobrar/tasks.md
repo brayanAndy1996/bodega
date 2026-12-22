@@ -22,8 +22,8 @@ Empieza cuando la 005 esté cerrada. Cada agente **escribe solo en las carpetas 
 | C1 | backend o frontend | Sonnet · high | A1 | verde | — | no | hecha |
 | V1 | tester | Opus · high | C1, D1, F3 | — | — | no | hecha |
 | C2 | orquestador | — | V1 | — | — | no | hecha |
-| R1 | arquitecto | Opus · high | C2 | — | — | no | en curso |
-| D2 | devops | Haiku · medium | R1 | — | — | no | pendiente |
+| R1 | arquitecto | Opus · high | C2 | — | — | no | hecha |
+| D2 | devops | Haiku · medium | R1 | — | — | no | hecha |
 
 ## Preparación
 

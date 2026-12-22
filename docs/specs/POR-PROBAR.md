@@ -40,3 +40,17 @@ Lo que ninguna máquina comprueba. El usuario lo prueba cuando quiere; nada espe
 | 005 | Botón atrás de Android | En una hoja a medio llenar cierra la hoja, no la app. Mientras se envía, no hace nada | |
 | 005 | Entrar otra vez sin PIN | Cerrar la app del todo y abrirla: sigue dentro, con su lista | |
 | 005 | Actualizar desde la app anterior | Sin desinstalar: con internet la lista se baja sola y sigue dentro | |
+| 006 | Rapidez (RNF-02) | Vender 3 productos con código, desde Inicio hasta «Venta registrada»: 20 segundos o menos | |
+| 006 | Escanear seguido | 5 gaseosas iguales, una tras otra: van 5. Una quieta 10 segundos: va 1. ¿1 segundo es mucho o poco? | |
+| 006 | Se nota que entró | Con ruido y sin mirar la pantalla: ¿basta la vibración? ¿Se distingue la que no entró? | |
+| 006 | Una sola mano | Todo el recorrido con el pulgar, en un celular grande | |
+| 006 | Mala señal | Modo avión, vender 3, cerrar la app del todo, volver a la señal y abrirla: llegan las 3 | |
+| 006 | Cerrar de golpe | Apagar el celular justo al confirmar: al volver, «Última venta» dice si quedó | |
+| 006 | Mirar un precio | Escanear uno, salir y volver al otro día: ¿se entiende la pregunta? ¿3 horas es mucho o poco? | |
+| 006 | Empezar sin contar | Crear 5 productos sin cantidad, vender y luego recibir: la lista no se ve en rojo y lo que llegó es lo que dice | |
+| 006 | Vuelto | «Otro» con el teclado abierto en un celular chico: se ven la casilla, el vuelto y el botón | |
+| 006 | Dos celulares | Vender en uno: el stock cambia en el otro en 30 segundos | |
+| 006 | Letra grande y lector de pantalla | «Van 2», el vuelto y los avisos se leen completos | |
+| 006 | Botón atrás de Android | En «Cobrar» vuelve a la venta; mientras se guarda, no hace nada. En «Venta lista» va a Inicio, y desde ahí no se vuelve a la venta cobrada | |
+| 006 | Almacén seguro | Vender, cerrar la app del todo y reiniciar el celular: sigue dentro, con la venta a medias y las que faltaba enviar | |
+| 006 | Escribir la cantidad | En «Venta actual», tocar el número: el teclado de números no tapa la línea ni «Cobrar» | |

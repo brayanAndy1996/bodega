@@ -25,7 +25,7 @@ Diseño aprobado: https://claude.ai/artifact/4aa92CcHJRR7EXTK9J7Jr9 (privado del
 | 003 Ingreso protegido | A | hecha | — | Lo del celular, en `POR-PROBAR.md` |
 | 004 Productos y códigos | B | hecha | — | Lo del celular, en `POR-PROBAR.md` |
 | 005 Stock y costo | A | hecha | — | Lo del celular, en `POR-PROBAR.md` |
-| 006 Vender y cobrar | A | en curso | Revisión final (R1) | Etapa 2 |
+| 006 Vender y cobrar | A | hecha | — | Lo del celular, en `POR-PROBAR.md` |
 | 007 Vender sin señal | A | aprobada | — | Etapa 2. Pantallas dibujadas. Empieza al cerrar la 006 |
 | 008 Por kilo y por monto | A | aprobada | — | Etapa 2. Pantallas dibujadas. Empieza al cerrar la 006 |
 | 009 Lista y anulación | A | aprobada | — | Etapa 2. Pantallas dibujadas. Va después de la 008 |

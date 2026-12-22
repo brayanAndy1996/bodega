@@ -19,7 +19,8 @@ Opción 1.
 - `dominio` genera `vectores/calculo.json`: los casos de oro, los bordes del catálogo de ataques y miles de casos al azar con semilla fija.
 - La suite de Rust comprueba que el archivo guardado es el que genera. La de TypeScript ejecuta todos los casos.
 - El servidor recalcula desde los hechos: producto, modo, cantidad o monto pedido, precio aplicado y medio de pago.
-- **Si difieren**: la venta entra. Vale el total del servidor, se guarda el declarado, queda marcada para el dueño y se registra un error con la versión de la app. No se rechaza: rechazarla borraría de las cuentas una venta que ocurrió.
+- **Si difieren**: la venta entra. Vale el total del servidor, se guarda el declarado, queda marcada para el dueño y al registro van las dos cifras. No se rechaza: rechazarla borraría de las cuentas una venta que ocurrió.
+- **El registro todavía no dice la versión de la app** (spec 006): aún no viaja en ningún pedido. Va con «versiones viejas», en la publicación. Tampoco dice qué venta fue: eso está en `ventas`, con su marca.
 
 ## Consecuencias
 

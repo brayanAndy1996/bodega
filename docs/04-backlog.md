@@ -87,6 +87,21 @@ Pruebas cada etapa cuando quieras: el desarrollo no espera por ti.
 - **024**: `costo_cambiado` no lleva montos. Una pantalla que los muestre va en `/v1/dueno/`.
 - **Publicación**: quien migra debe ser dueño de la base (ADR 0007), y falta un tope de escrituras por bodega.
 
+### Lo que la 006 deja listo, y para quién
+
+- **007**: la cola, su orden y las no aceptadas ya existen. Falta contarlas, decir cuáles están trabadas, los 3 días y el reloj.
+  - `ventas.db` conserva sus tablas: lo nuevo va dentro de `datos`.
+  - Tres arreglos chicos que salieron de la revisión, con su fila en `HALLAZGOS.md`: la primera lista no espera a la cola, lo que aparece tarde al escanear entra, y «Salir» borra siempre la venta a medias.
+- **008**: `lineas` y `pago` son uniones. Los modos nuevos amplían dos `CHECK` y dejan vacío `producto_id`.
+- **009**: cada línea dice qué movimiento hizo (`movimiento_id`): anular lo devuelve sin adivinar. `version` y `hora` ordenan la lista; falta su índice. Los 32 KB valen hoy para todo lo que empieza en `/v1/ventas/`: su ruta de anular vuelve a 16.
+- **010**: el medio `fiado`, con su cliente, y su pestaña en la barra, que sale de una lista.
+- **014**: las marcas ya se guardan y nadie las muestra. Una nueva, como la de vender tras un cierre, se agrega al `CHECK` de `ventas.marcas`.
+  - Un celular que se prende con la fecha muy atrasada y se corrige al volver la señal deja la venta en el día en que se creó la bodega, marcada. El límite por sesión lo acerca.
+- **015**: `dia`, `costo` y la cuenta de la ganancia, con el redondeo restado una vez. «Hoy vendiste» va donde hoy está «Última venta».
+- **023**: con vendedores, cada venta por enviar debe decir quién la hizo: hoy entra a nombre de quien tenga la sesión al enviarla.
+- **024**: vender no anota nada en la bitácora: quién, cuándo y desde qué celular están en `ventas`.
+- **Publicación**: la versión de la app en cada pedido (ADR 0005), y actualizar siempre primero el servidor.
+
 ## Qué puede ir en paralelo
 
 Dos a la vez como máximo, con el contrato de ambas ya subido:

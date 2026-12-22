@@ -2,6 +2,8 @@
 
 Lo que aquí no aparece sigue como en `valores.md` de la 002, la 003 y la 004. Una cantidad son unidades o, si el producto va por kilo, gramos; siempre enteros.
 
+**La 006 cambió dos reglas de aquí**, cómo se dice lo que está sin contar y qué hace una llegada bajo cero: vale «Cambia de la 005» en [su `valores.md`](../../006-vender-y-cobrar/contrato/valores.md).
+
 ## Errores nuevos
 
 | HTTP | `codigo` | `mensaje` |

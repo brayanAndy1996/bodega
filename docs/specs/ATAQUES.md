@@ -52,6 +52,11 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Cola sin internet | Confirmar en S/ 0.00 o con menos dinero, sin pasar por la pantalla → no se guarda | 006 |
 | Vendedores y permisos | Retirar al vendedor con ventas en la fila → entran a su nombre o dan 401; después, nada más | 006 |
 | Vendedores y permisos | Con SQL inyectado, agregar una línea a una venta vieja → hoy entra; aceptado | 006 |
+| Vender y cobrar | El servidor muere a mitad de una venta de 200 líneas y se repite al volver → una venta, completa | 006 |
+| Vender y cobrar | La base se traba con 60 ventas en la fila de una bodega y la mitad se corta esperando → las demás reciben 503 en 5 s, otra bodega vende igual y al soltarse se vende enseguida | 006 |
+| Cola sin internet | Salir con 500 ventas por enviar y volver a entrar → la lista sale y se puede vender sin esperar a que terminen | 006, para la 007 |
+| Cola sin internet | Escanear uno recién creado en otro celular, con la lista tardando 5 segundos → entra al llegar, o la pantalla dice que no entró | 006, para la 007 |
+| Acceso y sesiones | Tocar «Salir» mientras se envían ventas y que una reciba `sesion_cerrada` primero → la venta a medias se borra igual | 006, para la 007 |
 | Vendedores y permisos | El vendedor llama directo a gastos, compras, descarga y vendedores → todo rechazado; el resumen responde sin ganancia ni costos (RF-099) | catálogo inicial |
 | Vendedores y permisos | Revisar todo lo que recibe y guarda el celular del vendedor, catálogo incluido → no hay costo ni ganancia, ni como campo vacío | catálogo inicial |
 | Vendedores y permisos | El dueño sale y el vendedor entra en el mismo celular → no queda ningún costo guardado | catálogo inicial |

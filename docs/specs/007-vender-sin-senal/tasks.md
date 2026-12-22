@@ -39,13 +39,13 @@ Hecho cuando: están la fuente, la imagen y su fila en el README.
 ### T1 · Permiso, catálogo y cola
 Contexto: `plan.md` («Contratos», «Valores exactos»), `app/src/ventas/{ventas,archivo}.ts`, `app/src/productos/catalogo.ts`, `app/src/{ventas,productos,acceso}/tests/`
 Escribe en: `app/src/{ventas,productos}/*.test.ts`, `app/src/**/tests/`
-Hacer: sin pantallas, CA-1 a CA-7 (datos), CA-9 a CA-15, CA-18, CA-19 y CA-23. `permisoDe` con una tabla. CA-18 con semilla fija, unos 40 cortes y menos de 60 segundos. CA-23 parte de archivos hechos como los de la 006. Lo suyo de la tabla de pruebas que cambian.
+Hacer: sin pantallas, CA-1 a CA-7 (datos), CA-9 a CA-15, CA-18, CA-19, CA-23, CA-24 y CA-26 (datos). `permisoDe` con una tabla. CA-18 con semilla fija, unos 40 cortes y menos de 60 segundos. CA-23 parte de archivos hechos como los de la 006. Lo suyo de la tabla de pruebas que cambian.
 Hecho cuando: cada prueba nueva falla porque falta su función. CA-18 puede pasar ya: es lo esperado.
 
 ### T2 · Pantallas
 Contexto: `plan.md` («Sin señal, pantalla por pantalla», «Pantallas»), lo que dejó T1
 Escribe en: `app/src/{ventas,productos,acceso}/*.test.tsx`, `app/src/productos/tests/pantallas.ts`
-Hacer: CA-1 a CA-17, CA-20 y CA-22 con textos, medidas y lector de pantalla. CA-11 mira todo lo que se pinta, no solo el final. CA-16 recorre la tabla fila por fila. Lo suyo de la tabla de pruebas que cambian.
+Hacer: CA-1 a CA-17, CA-20, CA-22, CA-25 y CA-26 con textos, medidas y lector de pantalla. CA-11 mira todo lo que se pinta, no solo el final. CA-16 recorre la tabla fila por fila. Lo suyo de la tabla de pruebas que cambian.
 Hecho cuando: cada prueba nueva falla porque falta su pantalla o su texto.
 
 ### T3 · Servidor y escenarios reservados
@@ -59,19 +59,19 @@ Hecho cuando: CA-21 en verde, y los reservados corren sin que nadie más conozca
 ### F1 · Permiso, catálogo y cola
 Contexto: `plan.md`, `app/src/ventas/`, `app/src/productos/{catalogo,useCatalogo,fila}.ts`, ADR 0006
 Escribe en: `app/src/ventas/*.ts`, `app/src/productos/*.ts`
-Hacer: `permiso.ts`, la tabla `conexion`, quitar `fallo` con la primera respuesta, los datos nuevos de las ventas, `probarOtraVez`, `yaLaAnote` y `useSinInternet`. El recorrido del envío y `archivo.ts` no cambian.
+Hacer: `permiso.ts`, la tabla `conexion`, quitar `fallo` con la primera respuesta, los datos nuevos de las ventas, `probarOtraVez`, `yaLaAnote` y `useSinInternet`. CA-24: la primera lista no espera al envío, y mientras tanto no resta dos veces. El recorrido del envío y `archivo.ts` no cambian.
 Hecho cuando: pasan las pruebas de T1 y las anteriores sin pantallas, y lint y tipos.
 
 ### F2 · Vender y ver lo que falta
 Contexto: `docs/diseno/` de P1 (fuente e imagen), `plan.md` («Pantallas»), la tarjeta y las notas de la 006 en `app/src/ventas/`
 Escribe en: `app/src/app/{por-enviar,inicio,escanear,cobrar,venta-lista}.tsx`, `app/src/ventas/*.tsx`, `app/src/ventas/textos.ts`
-Hacer: la pantalla nueva con `FlatList`, las notas y la tarjeta de bloqueo una sola vez para las dos pantallas, y los textos de Cobrar y Venta lista.
+Hacer: la pantalla nueva con `FlatList`, las notas y la tarjeta de bloqueo una sola vez para las dos pantallas, y los textos de Cobrar y Venta lista. CA-25, en `escanear.tsx`.
 Hecho cuando: pasan sus pruebas de T2 y las anteriores, y lint y tipos.
 
 ### F3 · Las demás pantallas
 Contexto: `docs/diseno/` de P1, `plan.md` («Sin señal, pantalla por pantalla»)
 Escribe en: `app/src/app/{productos,ajustes,cambiar-pin,ingreso,registro}.tsx`, `app/src/productos/Formulario.tsx`
-Hacer: los avisos arriba, los botones apagados, la tarjeta y la fila de Ajustes, y la espera al pasar a kilo con lo que ya usa «Corregir».
+Hacer: los avisos arriba, los botones apagados, la tarjeta y la fila de Ajustes, la espera al pasar a kilo con lo que ya usa «Corregir», y CA-26 en `ajustes.tsx` con `olvidarSesion`.
 Hecho cuando: `npm run lint && npm run tipos && npm test` en verde y `npx expo export --platform android` termina.
 
 ## Control

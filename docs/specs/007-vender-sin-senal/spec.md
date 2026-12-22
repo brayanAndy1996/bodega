@@ -70,6 +70,12 @@ Solo la app. **El servidor y el contrato no cambian**, y por eso no hay `contrat
 - CA-22: Pasar un producto de unidad a kilo con una venta suya por enviar: primero se envía. Si no entra en 3 segundos, no se guarda, conserva lo escrito y dice que espere. Cambiarle solo el precio no espera.
 - CA-23: Actualizar desde la app de la 006 conserva la venta a medias, la cola y las no aceptadas; los 3 días cuentan desde que se abre. Lo nuevo que se guarda son horas y si una venta ya se anotó: ni costos ni el token.
 
+**Lo que dejó la revisión de la 006**
+
+- CA-24: Salir con 500 ventas por enviar y volver a entrar: los productos salen con la primera bajada y se puede vender enseguida. Solo la primera lista se muestra sin esperar al envío; las demás siguen esperando, y el stock que se ve no resta dos veces una venta que ya entró en la lista.
+- CA-25: Escanear, sin tocar nada más, un producto recién creado en otro celular cuya bajada tarda 5 segundos: entra a la venta al aparecer, vibra y lo dice. Si la persona ya escaneó otro, tocó «Crear producto» o salió de la pantalla, no entra solo.
+- CA-26: Tocar «Salir» mientras se envían ventas y que una reciba `sesion_cerrada` antes que «Salir»: la venta a medias se borra igual y las ventas por enviar quedan. Si no se tocó «Salir», la venta a medias sigue, como hoy.
+
 Se mantienen los límites anteriores. No hay cambios en `api/crates/*/src`, así que no hay mutantes; la cobertura de 90 % se mide en los archivos de la app que cambian.
 
 ## Ataques que cubre

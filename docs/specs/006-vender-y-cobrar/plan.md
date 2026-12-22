@@ -49,7 +49,8 @@ billetesPara(total: Centimos): Centimos[]
 type Linea = { producto_id: string; nombre: string; precio: Centimos; cantidad: number }
 type Ventas = { lineas: Linea[]; ultima: { total: Centimos; vuelto: Centimos; hora: number } | null;
   olvidada: { desde: number; productos: number; total: Centimos } | null;
-  porEnviar: { id: string; lineas: Linea[] }[]; noAceptadas: number; ilegible: boolean }
+  porEnviar: { id: string; lineas: Linea[] }[]; noAceptadas: { id: string; mensaje: string }[];
+  ilegible: boolean }
 verVentas(): Ventas                                      // la misma referencia si nada cambia
 suscribirVentas(avisar: () => void): () => void
 abrirVentas(sesion: SesionAbierta): Promise<void>
@@ -62,6 +63,7 @@ vaciar(): void
 confirmar(pago: DatosVenta['pago']): Promise<{ id: string } | 'fallo'>
 enviarPendientes(): Promise<void>                        // nunca lanza
 olvidarVentaActual(): Promise<void>                      // «Salir»: la cola queda
+cerrarVentas(): void                                     // sin sesión: deja de enviar y olvida la memoria; el archivo queda
 // app/src/ventas/lector.ts
 crearLector(ahora: () => number): (codigo: string) => boolean   // ¿cuenta esta lectura?
 ```

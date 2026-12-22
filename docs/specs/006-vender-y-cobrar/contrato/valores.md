@@ -102,6 +102,8 @@ Un archivo aparte de `catalogo.db`, con `PRAGMA synchronous = FULL`. Sus escritu
 - **El identificador nace con la primera línea**, no al confirmar. Confirmar pasa la venta de `actual` a `cola` y escribe `ultima` en una transacción: dos toques, o morir en medio, no hacen dos ventas.
 - Si no se puede guardar al confirmar, la venta sigue a medias: «Tu celular no pudo guardar la venta. Toca «Confirmar venta» otra vez.» Si falla al agregar, sigue en memoria.
 - **Dañado**: el archivo no se borra, porque puede tener ventas. Se prueba con `ventas-2.db`, `ventas-3.db` y así hasta uno que abra o no exista, y «Inicio» dice: «Tu celular no pudo leer algunas ventas que faltaba enviar.»
+  - Si ninguno abre, como con el disco fallando, no se crea nada: se vende en memoria y confirmar dice que no pudo.
+  - El celular recuerda en `expo-secure-store` hasta qué número llegó. Al abrir se revisan todos hasta ese: se usa el primero que abra, y la `cola` de los demás que abran pasa a él con su mismo identificador. Primero se escribe en uno y después se borra del otro: morir en medio no pierde ni repite una venta. Sin esto, una falla de una sola vez dejaría ventas que nunca se envían.
 
 ## Envío
 

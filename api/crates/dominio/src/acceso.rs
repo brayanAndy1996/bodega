@@ -22,13 +22,57 @@ const PATRONES_DE_TECLADO: [&str; 8] = [
     "147258", "258369", "147369", "159357", "159753", "789456", "456123", "123321",
 ];
 
+/// Categoría Cf de Unicode: marcas que no se ven, se cuelan al pegar o dan vuelta al texto.
+/// Escrita a mano porque `dominio` no tiene dependencias.
+fn es_marca_invisible(c: char) -> bool {
+    matches!(
+        c,
+        '\u{ad}'
+            | '\u{600}'..='\u{605}'
+            | '\u{61c}'
+            | '\u{6dd}'
+            | '\u{70f}'
+            | '\u{890}'..='\u{891}'
+            | '\u{8e2}'
+            | '\u{180e}'
+            | '\u{200b}'..='\u{200f}'
+            | '\u{202a}'..='\u{202e}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{206f}'
+            | '\u{feff}'
+            | '\u{fff9}'..='\u{fffb}'
+            | '\u{110bd}'
+            | '\u{110cd}'
+            | '\u{13430}'..='\u{1343f}'
+            | '\u{1bca0}'..='\u{1bca3}'
+            | '\u{1d173}'..='\u{1d17a}'
+            | '\u{e0001}'
+            | '\u{e0020}'..='\u{e007f}'
+    )
+}
+
+/// Lo que un nombre no puede llevar: controles, marcas y los rellenos coreanos, que Unicode
+/// cuenta como letras. El tabulador y el salto de línea se tratan como espacios.
+fn no_va_en_un_nombre(c: char) -> bool {
+    es_marca_invisible(c)
+        || matches!(c, '\u{115f}' | '\u{1160}' | '\u{3164}' | '\u{ffa0}')
+        || (c.is_control() && !matches!(c, '\t' | '\n' | '\r'))
+}
+
+/// Lo que se ignora al leer un celular.
+fn separa_cifras(c: char) -> bool {
+    c.is_whitespace()
+        || es_marca_invisible(c)
+        || matches!(
+            c,
+            '-' | '\u{2010}'..='\u{2015}' | '\u{2212}' | '.' | '(' | ')'
+        )
+}
+
 impl Celular {
-    /// Acepta espacios, guiones, puntos, paréntesis y el prefijo 51 o +51.
+    /// Acepta espacios, guiones, puntos, paréntesis, marcas invisibles y el prefijo 51 o +51.
     pub fn leer(texto: &str) -> Option<Self> {
-        let limpio: String = texto
-            .chars()
-            .filter(|c| !c.is_whitespace() && !matches!(c, '-' | '.' | '(' | ')'))
-            .collect();
+        let limpio: String = texto.chars().filter(|&c| !separa_cifras(c)).collect();
         let cifras = match limpio.strip_prefix("+51") {
             Some(resto) => resto,
             None if limpio.chars().count() == 11 => limpio.strip_prefix("51").unwrap_or(&limpio),
@@ -48,10 +92,11 @@ impl Celular {
 
 impl NombreBodega {
     pub fn leer(texto: &str) -> Option<Self> {
+        if texto.chars().any(no_va_en_un_nombre) {
+            return None;
+        }
         let nombre = texto.split_whitespace().collect::<Vec<_>>().join(" ");
-        let sirve = nombre.chars().count() <= 40
-            && nombre.chars().any(char::is_alphanumeric)
-            && !nombre.chars().any(char::is_control);
+        let sirve = nombre.chars().count() <= 40 && nombre.chars().any(char::is_alphanumeric);
         sirve.then_some(Self(nombre))
     }
 

@@ -1,15 +1,22 @@
 //! Rutas de la API de Mi Bodega.
 
-use axum::extract::{DefaultBodyLimit, State};
+use std::time::Duration;
+
+use axum::body::{Body, to_bytes};
+use axum::extract::{Request, State};
 use axum::http::StatusCode;
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
-use contratos::{EstadoBase, Salud};
+use contratos::{CodigoError, EstadoBase, Salud};
 use datos::Base;
 use secrecy::SecretString;
+use tokio::time::Instant;
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 
+use crate::fallo::Fallo;
 use crate::pines::Pines;
 
 mod acceso;
@@ -20,6 +27,14 @@ mod sesion;
 
 /// Ningún pedido de esta API se acerca a este tamaño.
 const CUERPO_MAXIMO: usize = 16 * 1024;
+
+/// Lo que se espera a que un pedido termine de llegar, con cabecera y cuerpo.
+pub const PLAZO_DE_LLEGADA: Duration = Duration::from_secs(10);
+
+/// Hasta cuándo puede seguir llegando un pedido. Lo pone `main`, que sabe cuándo se abrió la
+/// conexión.
+#[derive(Clone, Copy)]
+pub struct Limite(pub Instant);
 
 /// Lo que cambia entre desarrollo, pruebas y producción.
 pub struct Ajustes {
@@ -92,6 +107,24 @@ impl Modify for Seguridad {
     }
 }
 
+/// Lee el cuerpo entero antes de atender el pedido, con tope de tamaño y de tiempo. Lo que se
+/// tarde después, por ejemplo esperando turno para un PIN, no cuenta.
+async fn recibir_cuerpo(pedido: Request, siguiente: Next) -> Response {
+    let (cabecera, cuerpo) = pedido.into_parts();
+    let limite = cabecera
+        .extensions
+        .get::<Limite>()
+        .map_or_else(|| Instant::now() + PLAZO_DE_LLEGADA, |limite| limite.0);
+    match tokio::time::timeout_at(limite, to_bytes(cuerpo, CUERPO_MAXIMO)).await {
+        Ok(Ok(cuerpo)) => {
+            let pedido = Request::from_parts(cabecera, Body::from(cuerpo));
+            siguiente.run(pedido).await
+        }
+        Ok(Err(_)) => Fallo(CodigoError::PedidoInvalido).into_response(),
+        Err(_) => Fallo(CodigoError::NoDisponible).into_response(),
+    }
+}
+
 /// Todas las rutas del servidor.
 pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
     let estado = Estado {
@@ -105,7 +138,7 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
         .route("/v1/sesiones", post(acceso::ingresar))
         .route("/v1/sesiones/actual", delete(acceso::salir))
         .route("/v1/productos", get(productos::listar))
-        .layer(DefaultBodyLimit::max(CUERPO_MAXIMO))
+        .layer(middleware::from_fn(recibir_cuerpo))
         .with_state(estado))
 }
 

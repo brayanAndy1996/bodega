@@ -1,10 +1,16 @@
 //! Errores de la API, con los textos de `contrato/valores.md`.
 
+use std::time::Duration;
+
 use axum::Json;
 use axum::extract::rejection::{JsonRejection, PathRejection};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use contratos::{CodigoError, ErrorApi};
+
+/// Plazo para cada paso con la base. Se cuenta aquí: una base congelada no cumple
+/// `statement_timeout`.
+const PLAZO_BASE: Duration = Duration::from_millis(2500);
 
 /// Lo que se le responde a la app cuando un pedido no sale bien.
 pub(crate) struct Fallo(pub(crate) CodigoError);
@@ -20,6 +26,17 @@ impl Fallo {
 impl From<datos::Error> for Fallo {
     fn from(error: datos::Error) -> Self {
         Self::interno(&datos::motivo(&error))
+    }
+}
+
+/// Toda consulta de una ruta pasa por aquí. Al vencer el plazo se abandona, y la transacción
+/// que estuviera abierta se deshace.
+pub(crate) async fn a_tiempo<T>(
+    consulta: impl Future<Output = Result<T, datos::Error>>,
+) -> Result<T, Fallo> {
+    match tokio::time::timeout(PLAZO_BASE, consulta).await {
+        Ok(resultado) => Ok(resultado?),
+        Err(_) => Err(Fallo::interno("la base no respondió a tiempo")),
     }
 }
 

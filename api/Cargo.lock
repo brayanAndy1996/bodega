@@ -1075,6 +1075,8 @@ dependencies = [
  "datos",
  "dominio",
  "getrandom",
+ "hyper",
+ "hyper-util",
  "secrecy",
  "serde",
  "serde_json",

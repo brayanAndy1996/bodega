@@ -3,7 +3,7 @@ use axum::extract::State;
 use contratos::{Centimos, ErrorApi, ListaProductos, Producto, SeVendePor};
 
 use crate::Estado;
-use crate::fallo::Fallo;
+use crate::fallo::{Fallo, a_tiempo};
 use crate::sesion::Sesion;
 
 /// Los productos de la bodega que hace el pedido, por nombre.
@@ -23,10 +23,12 @@ pub async fn listar(
     State(estado): State<Estado>,
     sesion: Sesion,
 ) -> Result<Json<ListaProductos>, Fallo> {
-    let mut lectura = estado.base.leer(sesion.quien.bodega).await?;
-    let productos = lectura
-        .productos()
-        .await?
+    let productos = a_tiempo(async {
+        let mut lectura = estado.base.leer(sesion.quien.bodega).await?;
+        lectura.productos().await
+    })
+    .await?;
+    let productos = productos
         .into_iter()
         .map(|producto| Producto {
             id: producto.id,

@@ -15,10 +15,14 @@ contratos.workspace = true
 datos.workspace = true
 dominio.workspace = true
 getrandom = "0.4"
+# Ya los trae axum; se usan para poner plazo a la llegada de un pedido, que `axum::serve` no
+# permite.
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["http1", "server-graceful", "service", "tokio"] }
 secrecy = "0.10"
 serde = "1"
 sha2 = "0.11"
-tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 utoipa = { version = "6.0.0", features = ["uuid"] }
 uuid = "1"
 

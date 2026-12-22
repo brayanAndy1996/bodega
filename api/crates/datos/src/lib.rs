@@ -6,7 +6,7 @@ use std::time::Duration;
 use secrecy::{ExposeSecret, SecretString};
 use sqlx::migrate::{MigrateError, Migrator};
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
-use sqlx::{Postgres, Transaction};
+use sqlx::{Connection, Postgres, Transaction};
 use uuid::Uuid;
 
 mod acceso;
@@ -52,6 +52,14 @@ fn grupo(url: &SecretString) -> Result<PgPool, sqlx::Error> {
     let opciones = PgConnectOptions::from_str(url.expose_secret())?;
     Ok(PgPoolOptions::new()
         .acquire_timeout(ESPERA)
+        // Una consulta cortada deja la conexión a medias: si no contesta a tiempo, se cierra
+        // en vez de volver al grupo.
+        .after_release(|conexion, _| {
+            Box::pin(async move {
+                let contesta = tokio::time::timeout(ESPERA, conexion.ping()).await;
+                Ok(matches!(contesta, Ok(Ok(()))))
+            })
+        })
         .connect_lazy_with(opciones))
 }
 

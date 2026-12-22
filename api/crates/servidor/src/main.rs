@@ -1,17 +1,28 @@
 //! `servidor` sirve la API; `servidor migrar` y `servidor openapi` son de mantenimiento.
 
+use std::io::ErrorKind::{ConnectionAborted, ConnectionReset};
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::time::Duration;
 
+use axum::{Extension, Router};
 use datos::Base;
+use hyper::server::conn::http1;
+use hyper_util::rt::{TokioIo, TokioTimer};
+use hyper_util::server::graceful::GracefulShutdown;
+use hyper_util::service::TowerToHyperService;
 use secrecy::SecretString;
-use servidor::Ajustes;
+use servidor::{Ajustes, Limite, PLAZO_DE_LLEGADA};
 use tokio::net::TcpListener;
+use tokio::time::Instant;
 
 const USO: &str = "uso: servidor [migrar | openapi [--salida RUTA]]";
 
 type Resultado = Result<(), Box<dyn std::error::Error>>;
+
+/// Lo que se espera a los pedidos en curso al apagar. Docker mata el programa a los 10 s.
+const PLAZO_DE_APAGADO: Duration = Duration::from_secs(8);
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -69,10 +80,50 @@ async fn servir() -> Resultado {
     let escucha = TcpListener::bind((Ipv4Addr::UNSPECIFIED, puerto)).await?;
     let apagado = senal_de_apagado()?;
     println!("Escuchando en el puerto {puerto}");
-    axum::serve(escucha, rutas)
-        .with_graceful_shutdown(apagado)
-        .await?;
+    atender(escucha, rutas, apagado).await;
     Ok(())
+}
+
+/// Como `axum::serve`, pero con un plazo para que llegue cada pedido y un tope al apagar.
+async fn atender(escucha: TcpListener, rutas: Router, apagado: impl Future<Output = ()>) {
+    let mut http = http1::Builder::new();
+    // Una conexión por pedido: así el plazo cuenta desde que se abre y cubre también la que
+    // no envía nada, sin cortar a quien reutiliza una que estuvo quieta.
+    http.keep_alive(false)
+        .timer(TokioTimer::new())
+        .header_read_timeout(PLAZO_DE_LLEGADA);
+    let abiertas = GracefulShutdown::new();
+    let mut apagado = std::pin::pin!(apagado);
+    loop {
+        let aceptada = tokio::select! {
+            aceptada = escucha.accept() => aceptada,
+            () = &mut apagado => break,
+        };
+        match aceptada {
+            Ok((conexion, _)) => {
+                let limite = Limite(Instant::now() + PLAZO_DE_LLEGADA);
+                let servicio = TowerToHyperService::new(rutas.clone().layer(Extension(limite)));
+                let conexion = http.serve_connection(TokioIo::new(conexion), servicio);
+                // Un error aquí es de esa conexión: el cliente cortó o no llegó a tiempo.
+                tokio::spawn(abiertas.watch(conexion));
+            }
+            // El cliente colgó antes de que se le atendiera: no hay que esperar nada.
+            Err(error) if matches!(error.kind(), ConnectionAborted | ConnectionReset) => {}
+            // Casi siempre faltan descriptores: se espera a que se libere alguno.
+            Err(error) => {
+                eprintln!("No se pudo aceptar una conexión: {}", error.kind());
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+        }
+    }
+    drop(escucha);
+    // Lo que no termine a tiempo se corta al salir.
+    if tokio::time::timeout(PLAZO_DE_APAGADO, abiertas.shutdown())
+        .await
+        .is_err()
+    {
+        eprintln!("Apagado con pedidos sin terminar");
+    }
 }
 
 /// Termina con SIGTERM (así detiene Docker) o con Ctrl+C.

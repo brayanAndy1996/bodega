@@ -8,7 +8,7 @@ use datos::{Huella, Quien};
 use sha2::{Digest, Sha256};
 
 use crate::Estado;
-use crate::fallo::Fallo;
+use crate::fallo::{Fallo, a_tiempo};
 
 /// La sesión abierta que hace el pedido.
 pub(crate) struct Sesion {
@@ -47,7 +47,9 @@ impl FromRequestParts<Estado> for Sesion {
             .filter(|token| token.len() == 64)
             .ok_or_else(cerrada)?;
         let huella = huella_de(token);
-        let quien = estado.base.sesion(&huella).await?.ok_or_else(cerrada)?;
+        let quien = a_tiempo(estado.base.sesion(&huella))
+            .await?
+            .ok_or_else(cerrada)?;
         Ok(Self { quien, huella })
     }
 }

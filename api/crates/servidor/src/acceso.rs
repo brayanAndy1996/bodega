@@ -8,7 +8,7 @@ use dominio::acceso::{Celular, NombreBodega, PinRechazado, revisar_pin_nuevo, ti
 use uuid::Uuid;
 
 use crate::Estado;
-use crate::fallo::Fallo;
+use crate::fallo::{Fallo, a_tiempo};
 use crate::sesion::{Sesion, token_nuevo};
 
 type Abierta = Result<(StatusCode, Json<SesionAbierta>), Fallo>;
@@ -66,14 +66,12 @@ pub async fn registrar(
         dispositivo: pedido.dispositivo,
         huella: &huella,
     };
-    let (codigo, nombre) = match estado.base.dar_de_alta(alta).await? {
+    let (codigo, nombre) = match a_tiempo(estado.base.dar_de_alta(alta)).await? {
         ResultadoAlta::Creada => (StatusCode::CREATED, nombre.texto().to_owned()),
         // Es el mismo pedido otra vez solo si el celular es de esta bodega y el PIN coincide.
         ResultadoAlta::YaExiste => {
             let ocupado = || Fallo(CodigoError::CelularRegistrado);
-            let cuenta = estado
-                .base
-                .cuenta(&celular)
+            let cuenta = a_tiempo(estado.base.cuenta(&celular))
                 .await?
                 .filter(|cuenta| cuenta.bodega == bodega)
                 .ok_or_else(ocupado)?;
@@ -84,17 +82,17 @@ pub async fn registrar(
                 bodega,
                 usuario: cuenta.usuario,
             };
-            estado
-                .base
-                .abrir_sesion(quien, pedido.dispositivo, &huella)
-                .await?;
+            a_tiempo(estado.base.abrir_sesion(quien, pedido.dispositivo, &huella)).await?;
             (StatusCode::OK, cuenta.nombre_bodega)
         }
     };
     if estado.datos_de_ejemplo {
-        let mut escritura = estado.base.escribir(bodega).await?;
-        escritura.poner_producto_de_ejemplo().await?;
-        escritura.confirmar().await?;
+        a_tiempo(async {
+            let mut escritura = estado.base.escribir(bodega).await?;
+            escritura.poner_producto_de_ejemplo().await?;
+            escritura.confirmar().await
+        })
+        .await?;
     }
     Ok((codigo, abierta(token, bodega, nombre)))
 }
@@ -125,7 +123,7 @@ pub async fn ingresar(
         return Err(Fallo(CodigoError::PinInvalido));
     }
 
-    let cuenta = estado.base.cuenta(&celular).await?;
+    let cuenta = a_tiempo(estado.base.cuenta(&celular)).await?;
     let guardado = cuenta.as_ref().map(|cuenta| cuenta.pin_hash.as_str());
     let coincide = estado.pines.coincide(pin, guardado).await?;
     let Some(cuenta) = cuenta.filter(|_| coincide) else {
@@ -136,10 +134,7 @@ pub async fn ingresar(
         bodega: cuenta.bodega,
         usuario: cuenta.usuario,
     };
-    estado
-        .base
-        .abrir_sesion(quien, pedido.dispositivo, &huella)
-        .await?;
+    a_tiempo(estado.base.abrir_sesion(quien, pedido.dispositivo, &huella)).await?;
     let respuesta = abierta(token, cuenta.bodega, cuenta.nombre_bodega);
     Ok((StatusCode::CREATED, respuesta))
 }
@@ -158,6 +153,6 @@ pub async fn ingresar(
     )
 )]
 pub async fn salir(State(estado): State<Estado>, sesion: Sesion) -> Result<StatusCode, Fallo> {
-    estado.base.cerrar_sesion(&sesion.huella, "salir").await?;
+    a_tiempo(estado.base.cerrar_sesion(&sesion.huella, "salir")).await?;
     Ok(StatusCode::NO_CONTENT)
 }

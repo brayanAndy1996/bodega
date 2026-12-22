@@ -1,6 +1,6 @@
 # Mi Bodega
 
-Aplicación para bodegas del Perú: ventas, stock y fiados desde el celular. Esta versión solo muestra si el celular se conecta con el servidor.
+Aplicación para bodegas del Perú: ventas, stock y fiados desde el celular. Esta versión deja registrar una bodega y ver sus productos de ejemplo.
 
 ## Lo que necesitas
 
@@ -17,7 +17,23 @@ Abre una terminal en la carpeta del proyecto y corre, una por una:
 2. `npm install`
 3. `npm run app`
 
-Aparece un código QR. Escanéalo con Expo Go en el celular. Si todo va bien, la pantalla dice **Conectado**.
+Aparece un código QR. Escanéalo con Expo Go en el celular. Al abrir la app se ve la bienvenida.
+
+## Cómo registrar una bodega de prueba
+
+Usa datos inventados. No escribas datos de una bodega real.
+
+1. Toca **Empezar**.
+2. Escribe un nombre inventado, como «Bodega de prueba».
+3. Escribe un celular inventado y un PIN de 6 números que no sea fácil, por ejemplo que no sea 123456.
+4. Escribe el PIN otra vez y toca **Crear mi bodega**.
+5. La lista muestra «Leche de ejemplo».
+
+Si el celular ya tiene una cuenta, toca **Ya tengo cuenta** y entra con tu PIN.
+
+## Para empezar de cero
+
+Corre `docker compose -f infra/docker-compose.yml down -v`. Borra todo: la base, las bodegas de prueba y la clave de los PIN. Después vuelve a correr el paso 1 de arriba.
 
 ## Si algo no funciona
 

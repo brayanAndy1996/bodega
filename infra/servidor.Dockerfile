@@ -9,7 +9,8 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && cp target/release/servidor /usr/local/bin/servidor
 
 FROM debian:trixie-slim
-RUN groupadd --system servidor && useradd --system --gid servidor --no-create-home servidor
+# uid fijo: docker-compose.yml (servicio clave) le da la clave con ese uid.
+RUN groupadd --system --gid 10001 servidor && useradd --system --uid 10001 --gid servidor --no-create-home servidor
 COPY --from=compilar /usr/local/bin/servidor /usr/local/bin/servidor
 USER servidor
 EXPOSE 8080

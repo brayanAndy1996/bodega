@@ -1,4 +1,4 @@
-# Entorno de desarrollo: base de datos, migración y servidor.
+# Entorno de desarrollo: base de datos, migración, clave del servidor y servidor.
 # Uso: docker compose -f infra/docker-compose.yml up -d --build
 name: mi-bodega
 
@@ -24,6 +24,26 @@ services:
       retries: 30
     # Sin «ports»: PostgreSQL no se publica fuera de Docker.
 
+  # Crea la clave de los PIN la primera vez (32 bytes al azar, en hexadecimal) y no la cambia después.
+  # Solo corre con la imagen de PostgreSQL que ya usa el proyecto. El uid 10001 es el del usuario
+  # «servidor» de servidor.Dockerfile: solo él puede leer el archivo.
+  clave:
+    image: postgres:16.16
+    user: "0:0"
+    entrypoint: ["sh", "-ceu"]
+    command:
+      - |
+        ruta=/claves/clave-pin
+        if [ ! -e "$$ruta" ]; then
+          umask 077
+          head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$$ruta.tmp"
+          mv "$$ruta.tmp" "$$ruta"
+        fi
+        chown 10001:10001 "$$ruta"
+        chmod 0400 "$$ruta"
+    volumes:
+      - claves:/claves
+
   migrar:
     <<: *servidor
     command: ["migrar"]
@@ -39,11 +59,18 @@ services:
       PUERTO: 8080
       DATABASE_URL_TIENDA: postgres://mb_tienda@db/mi_bodega
       DATABASE_URL_PLATAFORMA: postgres://mb_plataforma@db/mi_bodega
+      CLAVE_PIN_ARCHIVO: /run/claves/clave-pin
+      DATOS_DE_EJEMPLO: "si"
+    volumes:
+      - claves:/run/claves:ro
     ports:
       - "${PUERTO:-8080}:8080"
     depends_on:
       migrar:
         condition: service_completed_successfully
+      clave:
+        condition: service_completed_successfully
 
 volumes:
   datos-db:
+  claves:

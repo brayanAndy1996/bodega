@@ -79,6 +79,42 @@ jobs:
           done
           test "$codigo" = "200"
           test "$(cat "$RUNNER_TEMP/salud.json")" = '{"base":"responde","version":"0.1.0"}'
+      - name: Registrar una bodega inventada, listar productos y fallar un ingreso
+        run: |
+          url=http://127.0.0.1:8080
+          bodega=0b0d0000-0000-4000-8000-000000000001
+          dispositivo=0b0d0000-0000-4000-8000-000000000002
+          registro='{"nombre":"Bodega inventada","celular":"900480317","pin":"480216","dispositivo":"'"$dispositivo"'"}'
+          codigo=$(curl -s -o "$RUNNER_TEMP/registro.json" -w '%{http_code}' -X PUT \
+            -H 'Content-Type: application/json' --data "$registro" "$url/v1/bodegas/$bodega")
+          test "$codigo" = "201"
+          token=$(jq -re '.token' "$RUNNER_TEMP/registro.json")
+          grep -Eq '^[0-9a-f]{64}$' <<< "$token"
+          codigo=$(curl -s -o "$RUNNER_TEMP/productos.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $token" "$url/v1/productos")
+          test "$codigo" = "200"
+          jq -e '.productos | length == 1 and .[0].nombre == "Leche de ejemplo" and .[0].precio == 450' "$RUNNER_TEMP/productos.json" > /dev/null
+          codigo=$(curl -s -o /dev/null -w '%{http_code}' -X PUT \
+            -H 'Content-Type: application/json' --data "$registro" "$url/v1/bodegas/$bodega")
+          test "$codigo" = "200"
+          codigo=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
+            -H 'Content-Type: application/json' \
+            --data '{"celular":"900480317","pin":"135791","dispositivo":"'"$dispositivo"'"}' "$url/v1/sesiones")
+          test "$codigo" = "401"
+      - name: Reiniciar el servidor y entrar otra vez con el mismo PIN
+        run: |
+          url=http://127.0.0.1:8080
+          docker compose -f infra/docker-compose.yml restart servidor
+          for _ in $(seq 1 60); do
+            codigo=$(curl -s -o /dev/null -w '%{http_code}' "$url/v1/salud" || true)
+            if [ "$codigo" = "200" ]; then break; fi
+            sleep 1
+          done
+          test "$codigo" = "200"
+          codigo=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
+            -H 'Content-Type: application/json' \
+            --data '{"celular":"900480317","pin":"480216","dispositivo":"0b0d0000-0000-4000-8000-000000000002"}' "$url/v1/sesiones")
+          test "$codigo" = "201"
       - name: Detener la base y exigir 503 en 3 segundos o menos
         run: |
           docker compose -f infra/docker-compose.yml stop db

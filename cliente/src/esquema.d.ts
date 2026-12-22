@@ -398,7 +398,12 @@ export interface components {
             pase?: components["schemas"]["Token"] | null;
             pin: components["schemas"]["Pin"];
         };
-        /** @description Una línea de la venta. `modo` dice cómo se vendió; la app nueva agrega los suyos. */
+        /**
+         * @description Una línea de la venta. `modo` dice cómo se vendió. Dos pesadas del mismo producto son dos líneas.
+         *
+         *     Solo viaja lo que pasó en el mostrador. Lo que se calcula (el importe de un peso, los gramos de
+         *     un monto) lo hace el servidor con las mismas reglas que la app.
+         */
         LineaDeVenta: {
             /**
              * Format: int64
@@ -411,6 +416,32 @@ export interface components {
             precio: components["schemas"]["Centimos"];
             /** Format: uuid */
             producto_id: string;
+        } | {
+            /**
+             * Format: int64
+             * @example 677
+             */
+            gramos: number;
+            /** @enum {string} */
+            modo: "peso";
+            /** @description El que se cobró por el kilo. */
+            precio: components["schemas"]["Centimos"];
+            /** Format: uuid */
+            producto_id: string;
+        } | {
+            /** @enum {string} */
+            modo: "monto";
+            /** @description Lo que pidió el cliente: hasta S/ 99 999.99. */
+            monto: components["schemas"]["Centimos"];
+            /** @description El que se cobró por el kilo. */
+            precio: components["schemas"]["Centimos"];
+            /** Format: uuid */
+            producto_id: string;
+        } | {
+            /** @enum {string} */
+            modo: "otro";
+            /** @description Hasta S/ 99 999.99. */
+            monto: components["schemas"]["Centimos"];
         };
         /** @description Respuesta de `GET /v1/productos`: lo que cambió, de lo más antiguo a lo más reciente. */
         ListaProductos: {
@@ -518,7 +549,10 @@ export interface components {
         VentaGuardada: {
             /** Format: uuid */
             id: string;
-            /** @description Los productos de la venta como están ahora, una vez cada uno, para poner al día el catálogo. */
+            /**
+             * @description Los productos de la venta como están ahora, una vez cada uno, para poner al día el catálogo.
+             *     Vacío si todo fue «Otro monto».
+             */
             productos: components["schemas"]["Producto"][];
             /** @description El que vale, calculado por el servidor. */
             total: components["schemas"]["Centimos"];

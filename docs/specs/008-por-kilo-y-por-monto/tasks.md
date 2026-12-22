@@ -7,11 +7,11 @@ Empieza cuando la 006 esté cerrada. Cada agente **escribe solo en las carpetas 
 | ID | Rol | Modelo · esfuerzo | Depende de | TDD | ADV | ∥ | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | K1 | orquestador | — | 006 cerrada | — | — | ∥ P1 | hecha |
-| K2 | orquestador | — | F3 de la 007 | — | — | no | pendiente |
+| K2 | orquestador | — | F3 de la 007 | — | — | no | hecha |
 | P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F2 | hecha |
 | T1 | tester | Opus · high | K1 | rojo | — | ∥ T2, T3, T5 | hecha |
 | T2 | tester | Opus · high | K1 | rojo | — | ∥ T1, T3, T5 | hecha |
-| T3 | tester | Opus · high | K2 | rojo | — | ∥ T1, T2, T5, B1 | pendiente |
+| T3 | tester | Opus · high | K2 | rojo | — | ∥ T1, T2, T5, B1 | en curso |
 | T4 | tester | Sonnet · high | T3 | rojo | — | ∥ B1, F1 | pendiente |
 | T5 | tester | Opus · high | K1 | ocultos | — | ∥ T1, T2, T3 | hecha |
 | B1 | backend | Opus · medium | T1, T2 | verde | — | ∥ T3, T4, F1, F2 | hecha |

@@ -141,6 +141,34 @@ impl IntoResponse for Fallo {
                 StatusCode::TOO_MANY_REQUESTS,
                 "Hoy se crearon muchas bodegas desde tu internet. Cambia de wifi a datos, o de datos a wifi, y prueba de nuevo.",
             ),
+            C::NombreDeProductoInvalido => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "Escribe el nombre del producto con letras o números, 60 como máximo.",
+            ),
+            C::CodigoInvalido => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "Ese código está incompleto o tiene un número mal. Revísalo, o déjalo vacío y la app crea uno.",
+            ),
+            C::CodigoDeOtraTienda => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "Ese código lo puso otra tienda y puede repetirse. Déjalo vacío y la app crea uno.",
+            ),
+            C::PrecioInvalido => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "El precio va de S/ 0.01 a S/ 99999.99.",
+            ),
+            C::ProductoNoExiste => (
+                StatusCode::NOT_FOUND,
+                "Ese producto ya no está en tu bodega.",
+            ),
+            C::CodigoRepetido => (
+                StatusCode::CONFLICT,
+                "Otro de tus productos ya tiene ese código.",
+            ),
+            C::ProductoCambiado => (
+                StatusCode::CONFLICT,
+                "Este producto cambió mientras lo escribías. Si guardas otra vez, queda lo que escribiste.",
+            ),
             C::NoDisponible => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 "El servidor no responde. Prueba de nuevo en un minuto.",

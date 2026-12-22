@@ -115,7 +115,8 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
         acceso::ingresar,
         acceso::salir,
         acceso::cambiar_pin,
-        productos::listar
+        productos::listar,
+        productos::guardar
     ),
     modifiers(&Seguridad)
 )]
@@ -168,6 +169,7 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
         .route("/v1/sesiones/actual", delete(acceso::salir))
         .route("/v1/pin", put(acceso::cambiar_pin))
         .route("/v1/productos", get(productos::listar))
+        .route("/v1/productos/{producto_id}", put(productos::guardar))
         .layer(middleware::from_fn(recibir_cuerpo))
         .with_state(estado))
 }

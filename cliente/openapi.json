@@ -207,11 +207,24 @@
         "tags": [
           "productos"
         ],
-        "summary": "Los productos de la bodega que hace el pedido, por nombre.",
+        "summary": "Los productos que cambiaron en la bodega que hace el pedido, del cambio más antiguo al más\nreciente.",
         "operationId": "listar_productos",
+        "parameters": [
+          {
+            "name": "desde",
+            "in": "query",
+            "description": "La `version` más alta que ya se bajó. Sin ella, todos",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "Lista, vacía si no hay",
+            "description": "Hasta 200, y los que empaten con el último",
             "content": {
               "application/json": {
                 "schema": {
@@ -220,8 +233,136 @@
               }
             }
           },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
           "401": {
             "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/v1/productos/{producto_id}": {
+      "put": {
+        "tags": [
+          "productos"
+        ],
+        "summary": "Crea o edita un producto. Repetir el mismo pedido no cambia nada.",
+        "operationId": "guardar_producto",
+        "parameters": [
+          {
+            "name": "producto_id",
+            "in": "path",
+            "description": "Lo crea la app",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosProducto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Editado, o ya estaba guardado así",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Producto"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Creado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Producto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "producto_no_existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "codigo_repetido o producto_cambiado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChoqueProducto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "codigo_invalido, codigo_de_otra_tienda, nombre_de_producto_invalido o precio_invalido",
             "content": {
               "application/json": {
                 "schema": {
@@ -443,6 +584,29 @@
         "example": 450,
         "minimum": 0
       },
+      "ChoqueProducto": {
+        "type": "object",
+        "description": "Cuerpo de los 409 de `PUT /v1/productos/{producto_id}`: un error con el producto que choca.",
+        "required": [
+          "codigo",
+          "mensaje",
+          "producto"
+        ],
+        "properties": {
+          "codigo": {
+            "$ref": "#/components/schemas/CodigoError",
+            "description": "`codigo_repetido` o `producto_cambiado`."
+          },
+          "mensaje": {
+            "type": "string",
+            "description": "Texto listo para mostrar."
+          },
+          "producto": {
+            "$ref": "#/components/schemas/Producto",
+            "description": "El que ya tiene ese código, o este mismo producto como está ahora."
+          }
+        }
+      },
       "CodigoError": {
         "type": "string",
         "description": "Qué salió mal. La app decide con esto; el texto es para la persona.",
@@ -457,12 +621,58 @@
           "pin_invalido",
           "pin_facil",
           "pin_igual",
+          "nombre_de_producto_invalido",
+          "codigo_invalido",
+          "codigo_de_otra_tienda",
+          "precio_invalido",
+          "producto_no_existe",
+          "codigo_repetido",
+          "producto_cambiado",
           "demasiados_intentos",
           "demasiados_ingresos",
           "conexion_frenada",
           "registros_frenados",
           "no_disponible"
         ]
+      },
+      "DatosProducto": {
+        "type": "object",
+        "description": "Cuerpo de `PUT /v1/productos/{producto_id}`.",
+        "required": [
+          "nombre",
+          "se_vende_por",
+          "precio"
+        ],
+        "properties": {
+          "codigo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Escaneado o escrito, de 8, 12 o 13 cifras. Sin él, la app crea uno propio.",
+            "example": "7751271021975"
+          },
+          "edicion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "La `edicion` que se estaba viendo. Sin ella, el producto es nuevo."
+          },
+          "nombre": {
+            "type": "string",
+            "description": "De 1 a 60 caracteres.",
+            "example": "Leche de ejemplo 400 g"
+          },
+          "precio": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "De 1 a 9 999 999."
+          },
+          "se_vende_por": {
+            "$ref": "#/components/schemas/SeVendePor"
+          }
+        }
       },
       "ErrorApi": {
         "type": "object",
@@ -531,11 +741,16 @@
       },
       "ListaProductos": {
         "type": "object",
-        "description": "Respuesta de `GET /v1/productos`, ordenada por nombre.",
+        "description": "Respuesta de `GET /v1/productos`: lo que cambió, de lo más antiguo a lo más reciente.",
         "required": [
-          "productos"
+          "productos",
+          "hay_mas"
         ],
         "properties": {
+          "hay_mas": {
+            "type": "boolean",
+            "description": "Falta más: hay que pedir otra vez desde la `version` del último."
+          },
           "productos": {
             "type": "array",
             "items": {
@@ -553,11 +768,25 @@
         "type": "object",
         "required": [
           "id",
+          "codigo",
           "nombre",
           "se_vende_por",
-          "precio"
+          "precio",
+          "version",
+          "edicion"
         ],
         "properties": {
+          "codigo": {
+            "type": "string",
+            "description": "13 u 8 cifras con su dígito de control. Si empieza en 2, lo creó la app.",
+            "example": "7751271021975",
+            "pattern": "^([0-9]{8}|[0-9]{13})$"
+          },
+          "edicion": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Sube cada vez que alguien guarda estos datos. Se envía al editar."
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -571,6 +800,11 @@
           },
           "se_vende_por": {
             "$ref": "#/components/schemas/SeVendePor"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sube con cualquier cambio. De dos copias vale la mayor, y la más alta que se haya bajado\nva en `desde`."
           }
         }
       },

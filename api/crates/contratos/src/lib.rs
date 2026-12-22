@@ -25,4 +25,6 @@ mod productos;
 
 pub use acceso::{BodegaPropia, CambioPin, Ingreso, Pin, Registro, SesionAbierta, Token};
 pub use errores::{CodigoError, ErrorApi};
-pub use productos::{Centimos, ListaProductos, Producto, SeVendePor};
+pub use productos::{
+    Centimos, ChoqueProducto, DatosProducto, ListaProductos, Producto, SeVendePor,
+};

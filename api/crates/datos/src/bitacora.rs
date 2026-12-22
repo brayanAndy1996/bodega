@@ -15,6 +15,16 @@ pub enum Accion {
     IngresoBloqueado,
     PinCambiado,
     Salida,
+    /// `despues`: el precio.
+    ProductoCreado,
+    /// `antes` y `despues`: céntimos.
+    PrecioCambiado,
+    /// `antes` y `despues`: las cifras del código, como número.
+    CodigoCambiado,
+    /// El nombre no cabe: solo se sabe quién y cuándo.
+    NombreCambiado,
+    /// `antes` y `despues`: 0 por unidad, 1 por kilo.
+    FormaDeVentaCambiada,
 }
 
 impl Accion {
@@ -26,6 +36,11 @@ impl Accion {
             Accion::IngresoBloqueado => "ingreso_bloqueado",
             Accion::PinCambiado => "pin_cambiado",
             Accion::Salida => "salida",
+            Accion::ProductoCreado => "producto_creado",
+            Accion::PrecioCambiado => "precio_cambiado",
+            Accion::CodigoCambiado => "codigo_cambiado",
+            Accion::NombreCambiado => "nombre_cambiado",
+            Accion::FormaDeVentaCambiada => "forma_de_venta_cambiada",
         }
     }
 }

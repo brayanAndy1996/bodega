@@ -17,7 +17,7 @@ mod productos;
 pub use acceso::{Alta, Cuenta, Huella, NuevoPin, Persona, Quien, ResultadoAlta};
 pub use bitacora::{Accion, Detalle};
 pub use intentos::{Conteo, Tope};
-pub use productos::Producto;
+pub use productos::{DatosProducto, Guardado, PAGINA, Producto};
 pub use sqlx::Error;
 
 /// Espera máxima para conseguir una conexión o saber si la base responde.

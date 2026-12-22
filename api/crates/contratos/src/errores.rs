@@ -25,6 +25,20 @@ pub enum CodigoError {
     PinFacil,
     /// 422: el PIN nuevo es el mismo de ahora.
     PinIgual,
+    /// 422: el nombre de un producto queda vacío o pasa de 60 caracteres.
+    NombreDeProductoInvalido,
+    /// 422: no es un código de barras de 8, 12 o 13 cifras, o le falla el dígito de control.
+    CodigoInvalido,
+    /// 422: empieza en 2 y no lo creó esta bodega.
+    CodigoDeOtraTienda,
+    /// 422: el precio no va de S/ 0.01 a S/ 99 999.99.
+    PrecioInvalido,
+    /// 404: se quiso editar un producto que esta bodega no tiene.
+    ProductoNoExiste,
+    /// 409: otro producto de la bodega ya tiene ese código. Va con ese producto.
+    CodigoRepetido,
+    /// 409: el producto ya no está como lo veía quien lo guarda. Va con el de ahora.
+    ProductoCambiado,
     /// 429: demasiados PIN errados en esta cuenta desde este celular, o en este número desde
     /// celulares que nunca entraron.
     DemasiadosIntentos,

@@ -11,6 +11,7 @@
 )]
 
 pub mod acceso;
+pub mod productos;
 
 /// Dinero que se cobra o se paga, en céntimos.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

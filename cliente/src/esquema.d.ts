@@ -48,9 +48,29 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Los productos de la bodega que hace el pedido, por nombre. */
+        /**
+         * Los productos que cambiaron en la bodega que hace el pedido, del cambio más antiguo al más
+         *     reciente.
+         */
         get: operations["listar_productos"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/productos/{producto_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Crea o edita un producto. Repetir el mismo pedido no cambia nada. */
+        put: operations["guardar_producto"];
         post?: never;
         delete?: never;
         options?: never;
@@ -131,11 +151,41 @@ export interface components {
          * @example 450
          */
         Centimos: number;
+        /** @description Cuerpo de los 409 de `PUT /v1/productos/{producto_id}`: un error con el producto que choca. */
+        ChoqueProducto: {
+            /** @description `codigo_repetido` o `producto_cambiado`. */
+            codigo: components["schemas"]["CodigoError"];
+            /** @description Texto listo para mostrar. */
+            mensaje: string;
+            /** @description El que ya tiene ese código, o este mismo producto como está ahora. */
+            producto: components["schemas"]["Producto"];
+        };
         /**
          * @description Qué salió mal. La app decide con esto; el texto es para la persona.
          * @enum {string}
          */
-        CodigoError: "pedido_invalido" | "credenciales_invalidas" | "sesion_cerrada" | "pin_actual_errado" | "celular_registrado" | "nombre_invalido" | "celular_invalido" | "pin_invalido" | "pin_facil" | "pin_igual" | "demasiados_intentos" | "demasiados_ingresos" | "conexion_frenada" | "registros_frenados" | "no_disponible";
+        CodigoError: "pedido_invalido" | "credenciales_invalidas" | "sesion_cerrada" | "pin_actual_errado" | "celular_registrado" | "nombre_invalido" | "celular_invalido" | "pin_invalido" | "pin_facil" | "pin_igual" | "nombre_de_producto_invalido" | "codigo_invalido" | "codigo_de_otra_tienda" | "precio_invalido" | "producto_no_existe" | "codigo_repetido" | "producto_cambiado" | "demasiados_intentos" | "demasiados_ingresos" | "conexion_frenada" | "registros_frenados" | "no_disponible";
+        /** @description Cuerpo de `PUT /v1/productos/{producto_id}`. */
+        DatosProducto: {
+            /**
+             * @description Escaneado o escrito, de 8, 12 o 13 cifras. Sin él, la app crea uno propio.
+             * @example 7751271021975
+             */
+            codigo?: string | null;
+            /**
+             * Format: int32
+             * @description La `edicion` que se estaba viendo. Sin ella, el producto es nuevo.
+             */
+            edicion?: number | null;
+            /**
+             * @description De 1 a 60 caracteres.
+             * @example Leche de ejemplo 400 g
+             */
+            nombre: string;
+            /** @description De 1 a 9 999 999. */
+            precio: components["schemas"]["Centimos"];
+            se_vende_por: components["schemas"]["SeVendePor"];
+        };
         /** @description Cuerpo de toda respuesta de error. */
         ErrorApi: {
             codigo: components["schemas"]["CodigoError"];
@@ -164,19 +214,37 @@ export interface components {
             pase?: components["schemas"]["Token"] | null;
             pin: components["schemas"]["Pin"];
         };
-        /** @description Respuesta de `GET /v1/productos`, ordenada por nombre. */
+        /** @description Respuesta de `GET /v1/productos`: lo que cambió, de lo más antiguo a lo más reciente. */
         ListaProductos: {
+            /** @description Falta más: hay que pedir otra vez desde la `version` del último. */
+            hay_mas: boolean;
             productos: components["schemas"]["Producto"][];
         };
         /** @description PIN que escribe la persona. Sin `Debug` ni `Serialize`: no se muestra ni se devuelve. */
         Pin: string;
         Producto: {
+            /**
+             * @description 13 u 8 cifras con su dígito de control. Si empieza en 2, lo creó la app.
+             * @example 7751271021975
+             */
+            codigo: string;
+            /**
+             * Format: int32
+             * @description Sube cada vez que alguien guarda estos datos. Se envía al editar.
+             */
+            edicion: number;
             /** Format: uuid */
             id: string;
             nombre: string;
             /** @description Por unidad o por kilo, según `se_vende_por`. */
             precio: components["schemas"]["Centimos"];
             se_vende_por: components["schemas"]["SeVendePor"];
+            /**
+             * Format: int64
+             * @description Sube con cualquier cambio. De dos copias vale la mayor, y la más alta que se haya bajado
+             *     va en `desde`.
+             */
+            version: number;
         };
         /** @description Cuerpo de `PUT /v1/bodegas/{bodega_id}`. */
         Registro: {
@@ -381,14 +449,17 @@ export interface operations {
     };
     listar_productos: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description La `version` más alta que ya se bajó. Sin ella, todos */
+                desde?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Lista, vacía si no hay */
+            /** @description Hasta 200, y los que empaten con el último */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -397,8 +468,107 @@ export interface operations {
                     "application/json": components["schemas"]["ListaProductos"];
                 };
             };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
             /** @description sesion_cerrada */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    guardar_producto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Lo crea la app */
+                producto_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DatosProducto"];
+            };
+        };
+        responses: {
+            /** @description Editado, o ya estaba guardado así */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Producto"];
+                };
+            };
+            /** @description Creado */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Producto"];
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description producto_no_existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description codigo_repetido o producto_cambiado */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChoqueProducto"];
+                };
+            };
+            /** @description codigo_invalido, codigo_de_otra_tienda, nombre_de_producto_invalido o precio_invalido */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

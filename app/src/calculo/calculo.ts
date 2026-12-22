@@ -16,10 +16,10 @@ export function redondeoEfectivo(montoExacto: Centimos): Centimos {
 }
 
 // Al entero más cercano y la mitad exacta sube. Con cociente y resto: sin decimales.
-function dividirRedondeando(dividendo: number, divisor: number): number {
+export function dividirRedondeando(dividendo: number, divisor: number): number {
   entero(dividendo, 'dividendo');
   if (divisor === 0) {
-    throw new RangeError('El precio por kilo no puede ser 0');
+    throw new RangeError('No se puede dividir entre 0');
   }
   const resto = dividendo % divisor;
   const cociente = (dividendo - resto) / divisor;

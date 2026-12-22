@@ -23,7 +23,7 @@ export type Resultado<T> =
       codigo: CodigoError;
       mensaje: string;
       esperaSegundos?: number;
-      /** Solo en los 409 de `guardarProducto`: el producto con el que choca. */
+      /** Solo en los 409 que lo traen: el producto con el que choca, como está ahora. */
       producto?: Producto;
     }
   | { estado: 'sin_conexion' };
@@ -127,8 +127,20 @@ function esProducto(v: unknown): v is Producto {
     (v.se_vende_por === 'unidad' || v.se_vende_por === 'kilo') &&
     Number.isSafeInteger(v.precio) &&
     (v.precio as number) >= 0 &&
+    Number.isSafeInteger(v.stock) &&
+    typeof v.contado === 'boolean' &&
     Number.isSafeInteger(v.version) &&
     Number.isSafeInteger(v.edicion)
+  );
+}
+
+function esCosto(v: unknown): v is Costo {
+  return (
+    esObjeto(v) &&
+    Number.isSafeInteger(v.pagado) &&
+    (v.pagado as number) >= 0 &&
+    Number.isSafeInteger(v.cantidad) &&
+    (v.cantidad as number) > 0
   );
 }
 
@@ -140,6 +152,13 @@ function leerLista(cuerpo: unknown): ListaProductos | undefined {
 }
 
 const leerProducto = (cuerpo: unknown) => (esProducto(cuerpo) ? cuerpo : undefined);
+
+function leerProductoDueno(cuerpo: unknown): ProductoDueno | undefined {
+  if (!esObjeto(cuerpo) || !esProducto(cuerpo.producto)) return undefined;
+  // Sin `costo`, o en `null`, todavía no se sabe.
+  if (cuerpo.costo != null && !esCosto(cuerpo.costo)) return undefined;
+  return cuerpo as ProductoDueno;
+}
 
 const conSesion = (token: string) => ({ authorization: `Bearer ${token}` });
 
@@ -231,6 +250,83 @@ export function guardarProducto(
       crearCliente(url).PUT('/v1/productos/{producto_id}', {
         headers: conSesion(token),
         params: { path: { producto_id: id } },
+        body: datos,
+        signal,
+      }),
+    [200, 201],
+    leerProducto,
+  );
+}
+
+export function verProductoDueno(
+  url: string,
+  token: string,
+  id: string,
+): Promise<Resultado<ProductoDueno>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).GET('/v1/dueno/productos/{producto_id}', {
+        headers: conSesion(token),
+        params: { path: { producto_id: id } },
+        signal,
+      }),
+    [200],
+    leerProductoDueno,
+  );
+}
+
+/** Como `guardarProducto`, con el costo. */
+export function guardarProductoDueno(
+  url: string,
+  token: string,
+  id: string,
+  datos: DatosProductoDueno,
+): Promise<Resultado<ProductoDueno>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).PUT('/v1/dueno/productos/{producto_id}', {
+        headers: conSesion(token),
+        params: { path: { producto_id: id } },
+        body: datos,
+        signal,
+      }),
+    [200, 201],
+    leerProductoDueno,
+  );
+}
+
+/** `id` es el de la llegada: repetirlo no suma otra vez. */
+export function recibirMercaderia(
+  url: string,
+  token: string,
+  id: string,
+  datos: DatosLlegadaDueno,
+): Promise<Resultado<ProductoDueno>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).PUT('/v1/dueno/llegadas/{llegada_id}', {
+        headers: conSesion(token),
+        params: { path: { llegada_id: id } },
+        body: datos,
+        signal,
+      }),
+    [200, 201],
+    leerProductoDueno,
+  );
+}
+
+/** `id` es el de la corrección: repetirlo no la aplica otra vez. */
+export function corregirStock(
+  url: string,
+  token: string,
+  id: string,
+  datos: DatosCorreccion,
+): Promise<Resultado<Producto>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).PUT('/v1/correcciones/{correccion_id}', {
+        headers: conSesion(token),
+        params: { path: { correccion_id: id } },
         body: datos,
         signal,
       }),

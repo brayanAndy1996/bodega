@@ -232,11 +232,12 @@ async function leerArchivo(bodega: string) {
     return { desde: 0, completo: false, productos: [] };
   }
   const filas = await db.getAllAsync<{ datos: string }>('SELECT datos FROM productos');
-  return {
-    desde: estado.desde,
-    completo: estado.completo === 1,
-    productos: filas.map(({ datos }) => JSON.parse(datos) as Producto),
-  };
+  const productos = filas.map(({ datos }) => JSON.parse(datos) as Producto);
+  // Lo guardó la app anterior, sin stock: vale como dañado.
+  if (productos.some((p) => p.stock === undefined || p.contado === undefined)) {
+    throw new Error('Catálogo del formato anterior');
+  }
+  return { desde: estado.desde, completo: estado.completo === 1, productos };
 }
 
 /** Los productos y, si vienen de una bajada, hasta dónde llegó: todo o nada. */

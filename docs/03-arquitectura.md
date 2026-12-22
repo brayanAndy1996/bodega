@@ -172,6 +172,7 @@ Reemplaza a `03a-riesgo.md`. Cuatro preguntas: **1 dinero** (un monto, stock o d
 | M11 Resumen y ganancia | B | 3, 4 | 043 |
 | M12 Pantallas de venta | C | 4 | 010, 020, 027 |
 | M13 Productos y etiquetas | C | 4 | 011, 012, 015, 018 |
+| M17 Imprimir en la tiquetera | B | 1, 3 | 114–118 |
 | M14 Avisos, gastos y mensajes | C | 3 | 028, 033, 040–042, 044 (gastos), 113 |
 | M15 Clientes, ajustes y pantallas del panel | D | — | 030 |
 

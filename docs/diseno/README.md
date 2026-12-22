@@ -20,6 +20,7 @@ Las 18 pantallas que aprobó el usuario el 2026-12-22. «P5» en los requerimien
 | 24 Ventas por enviar (3), 02c Inicio (con ventas por enviar, 2 días, 3 días y reloj), 03e Escanear, 08c Venta lista, 09e Productos, 11d Producto nuevo, 18c Ajustes y 22b Cambiar PIN, sin internet | 007 |
 | 04b Por kilo o monto (5), 04c Otro monto, 02d Inicio, 03f Escanear y 05c Venta actual, con lo que va por kilo | 008 |
 | 25 Ventas (4), 26 Venta (6), 08d Venta lista con «Anular venta» y 02e Inicio con «Ver ventas» | 009 |
+| 08e Venta lista (2), 26b Venta, 18d Ajustes, 27 Tiquetera (2) y el papel impreso. **Borrador**: puede cambiar al escribir la spec | 028 |
 
 ## Cambios aprobados que aún no están dibujados
 

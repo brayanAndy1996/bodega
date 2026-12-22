@@ -10,7 +10,7 @@
 | 0.3 Arquitectura y stack | hecho | Rust y VPS ya decididos. Revisar la norma peruana de datos personales (deudas y celulares de clientes) |
 | Puerta 2: arquitectura | **aprobada** 2026-12-22 | `03-arquitectura.md`, 10 ADR y los agregados RF-080 a RF-113 |
 | 0.4 Montaje de la fábrica (spec 001) | hecho | CI en verde y límites probados con un agente real |
-| 0.5 Backlog | hecho | `docs/04-backlog.md`: 26 specs en 6 etapas |
+| 0.5 Backlog | hecho | `docs/04-backlog.md`: 26 specs en 6 etapas, más la 028 que pidió el usuario |
 | Puerta 3: backlog | revisada por el orquestador 2026-12-22 | El usuario pidió desarrollo autónomo |
 
 Metodología: `.claude/skills/metodologia-fabrica/SKILL.md`
@@ -29,6 +29,7 @@ Diseño aprobado: https://claude.ai/artifact/4aa92CcHJRR7EXTK9J7Jr9 (privado del
 | 007 Vender sin señal | A | aprobada | — | Etapa 2. Pantallas dibujadas. Empieza al cerrar la 006 |
 | 008 Por kilo y por monto | A | aprobada | — | Etapa 2. Pantallas dibujadas. Empieza al cerrar la 006 |
 | 009 Lista y anulación | A | aprobada | — | Etapa 2. Pantallas dibujadas. Va después de la 008 |
+| 028 Tiquetera | B | pendiente | — | Etapa 2. La pidió el usuario. Borrador dibujado. Va después de la 009 |
 | 010 Fiar | A | pendiente | — | Etapa 3 |
 | 011 Pagos de fiados | A | pendiente | — | Etapa 3 |
 | 012 Mensajes por WhatsApp | C | pendiente | — | Etapa 3 |

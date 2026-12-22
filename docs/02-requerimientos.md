@@ -221,3 +221,13 @@ Cubren los huecos que halló el paso 0.2. «Origen» dice de dónde sale cada un
 - RF-112 El dueño pide borrar su cuenta desde la app, con su PIN, o desde una página web pública, con su celular y su PIN. La bodega se cierra al instante. Puede arrepentirse durante 30 días; después se borran productos, ventas, clientes, fotos y usuarios. SP. Origen: 03b (exigencia de Google Play). Qué debe conservarse por ley queda por consultar.
 - RF-113 Al recordar una deuda (RF-033) entre las 20:00 y las 07:00, o en sábado, domingo o feriado nacional, la app avisa que es un horario restringido para cobrar y pide confirmar. Origen: 03b. Los feriados se actualizan con cada versión de la app.
 - RNF-11 El registro de acciones (RF-062, RF-105) y de ingresos se conserva 2 años como mínimo y nadie puede editarlo. Origen: 03b.
+
+## Pedidos del usuario después de las puertas
+
+**Imprimir en una tiquetera** (pedido el 2026-12-22). El pedido es RF-114; lo demás es propuesta del equipo para cumplirlo, y se puede cambiar.
+
+- RF-114 La app se conecta a una tiquetera e imprime una venta: recién cobrada, o una anterior desde la lista, las veces que haga falta. P8, 26
+- RF-115 Cada celular recuerda su tiquetera. Se elige en Ajustes entre las que ya están unidas a su Bluetooth, con papel de 58 o de 80 mm, y se puede imprimir una prueba. Origen: propuesta.
+- RF-116 «Imprimir siempre al cobrar» se enciende en Ajustes; viene apagado. Origen: propuesta.
+- RF-117 Imprimir no necesita internet y nunca frena, cambia ni repite una venta. Si falla, la app dice qué revisar y que la venta ya está guardada. Origen: propuesta.
+- RF-118 El papel lleva el nombre de la bodega, la fecha y hora, cada producto con su importe, el redondeo, el total, cómo pagó y el vuelto. Dice «No es boleta ni factura.» y no usa la palabra «ticket». Nunca lleva costos. Una venta anulada lo dice. Origen: Reglamento de Comprobantes de Pago, artículos 2 y 15: el «ticket» de máquina registradora es un comprobante, y sobre S/ 5.00 la boleta es obligatoria. Este papel no la reemplaza.

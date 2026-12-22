@@ -34,4 +34,4 @@ Criterios de fábrica:
 - Flutter se descarta por sumar un tercer lenguaje y un generador de cliente menos usado.
 - Riesgo: el SDK 58 es posterior a lo que conozco. Solo está comprobado que los paquetes existen y, por el orquestador, que `expo-camera` lee los códigos necesarios. La spec 002 debe confirmar en un celular real: tiempo de escaneo, Expo Go y durabilidad de SQLite ante apagones.
 - Expo publica varias versiones al año; hay que seguirlas.
-- No se usan módulos nativos propios, para conservar Expo Go.
+- No se usan módulos nativos propios, para conservar Expo Go. **Una excepción**: la tiquetera (ADR 0011). La app sigue abriendo en Expo Go, sin imprimir.

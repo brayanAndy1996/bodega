@@ -52,6 +52,7 @@ El administrador ve el nombre, el celular, el plan y el estado de cada bodega. N
 - **Venta por monto**: escribes los soles y la app calcula los gramos. El importe no cambia.
 - **Otro monto**: línea con importe y sin producto. No mueve stock ni tiene costo.
 - **Anulación**: deja la venta sin efecto. No la borra: queda marcada.
+- **Tiquetera**: impresora chica de papel en rollo. Imprime el detalle de una venta, que no es boleta ni factura.
 
 **Stock**
 

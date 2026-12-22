@@ -1,6 +1,6 @@
 # 04 · Backlog
 
-Estado: **vigente** · 2026-12-22. Revisado por el orquestador: los 79 RF y los 11 RNF tienen spec.
+Estado: **vigente** · 2026-12-22. Revisado por el orquestador: los 84 RF y los 11 RNF tienen spec. El mismo día se agregó la 028, que pidió el usuario.
 
 ## Qué verás y cuándo
 
@@ -9,7 +9,7 @@ La app crece en seis etapas. Cada una termina en algo que abres en tu celular, c
 | Etapa | Al terminar, en tu celular |
 | --- | --- |
 | 1 · Tu bodega y tus productos | Registras tu bodega, escaneas un producto y ves su precio, cuánto queda y cuánto ganas |
-| 2 · Vender y cobrar | Vendes por unidad, por kilo o «2 soles de papa», cobras y anulas, también en modo avión |
+| 2 · Vender y cobrar | Vendes por unidad, por kilo o «2 soles de papa», cobras, también en modo avión; anulas una venta y la imprimes en tu tiquetera |
 | 3 · Fiados | Le fías a una clienta, recibes parte del pago y le recuerdas el resto por WhatsApp |
 | 4 · Tu negocio al día | Ves cuánto ganaste hoy, qué se acaba y qué vence; imprimes etiquetas y usas dos celulares |
 | 5 · Alquiler y vendedores | Activas una bodega desde tu panel web, y un vendedor vende sin ver tus ganancias |
@@ -31,6 +31,7 @@ Pruebas cada etapa cuando quieras: el desarrollo no espera por ti.
 | 007 Vender sin señal | 2 | A | Vender sin internet hasta 3 días y ver cuántas ventas faltan enviar | 050*, 051*, 052, 089, 092 | 04 | 006 | ✎ |
 | 008 Por kilo y por monto | 2 | A | «2 soles de papa», otro monto y topes | 021, 022, 094, 095 | — | 006 | P2, P4 ✎ |
 | 009 Lista y anulación | 2 | A | Ver las ventas y anular una | 026*, 027 | — | 006 | P8 ✎ |
+| 028 Tiquetera | 2 | B | Imprimir una venta por Bluetooth, en papel de 58 u 80 mm | 114 a 118 | — | 009 | P8, P18, 26, 27 ✎ |
 | 010 Fiar | 3 | A | Crear clientes, fiarles y ver cuánto deben | 023*, 030, 031 | — | 007 | P7, P14, P15 ✎ |
 | 011 Pagos de fiados | 3 | A | Recibir y anular pagos; anular una venta fiada | 026*, 032, 093, 096, 097 | — | 009, 010 | P15 ✎ |
 | 012 Mensajes por WhatsApp | 3 | C | Enviar el detalle de una venta y recordar una deuda | 028, 033, 113 | — | 011 | P8, P15 ✎ |
@@ -56,6 +57,7 @@ Pruebas cada etapa cuando quieras: el desarrollo no espera por ti.
 
 - **El esqueleto se partió en 002 y 003.** Juntos no caben en una spec A. El aislamiento y las sesiones nacen en la 002; el registro de acciones, en la 003, antes de la primera escritura de productos. Cada spec anota ahí lo suyo y la 024 solo lo muestra.
 - **Vender y la cola se separan, pero no por la señal.** La 006 ya guarda cada venta en el celular, la envía y la acepta una sola vez. Su contrato incluye desde el inicio la hora, el reloj del celular, el total declarado y las marcas. La 007 agrega reintentos, límite de 3 días y cortes; la 014, las ventas atrasadas. Nada se rehace.
+- **La 028 va después de la 009**, aunque su número sea mayor: el papel lleva líneas por kilo (008) y se imprime también desde la lista (009). La 010 le agrega el fiado, y decide si lleva el nombre del cliente. La 018 revisa si la misma tiquetera sirve para etiquetas.
 - **Stock antes que vender**: cada venta guarda su costo y mueve stock.
 - **013 y 014 antes del resumen**: una hora sin corregir pone la venta en otro día.
 - **Panel antes que vendedores**: bajar de plan desactiva vendedores.
@@ -66,7 +68,7 @@ Pruebas cada etapa cuando quieras: el desarrollo no espera por ti.
 - `por_monto` con monto 0 (Rust y TypeScript difieren) → 008.
 - Avisos de `npm audit` → 002, al confirmar Expo SDK 58.
 - Controles que la 001 dejó pendientes: todos cerrados. Rutas con identificadores ajenos y mutantes, en la 002; `Costo` fuera de `/dueno/` y stock igual a su libro, en la 005. La 010 suma la deuda a esa misma comprobación.
-- ¿Pide el PIN al abrirse? → 003. Etiquetera real → 018. Consulta legal sobre el borrado → 027.
+- ¿Pide el PIN al abrirse? → 003. Etiquetera real → 018. Tiquetera real, y cómo instalar la app sin Expo Go → 028. Consulta legal sobre el borrado → 027.
 
 ### Lo que la 005 deja listo, y para quién
 
@@ -108,6 +110,7 @@ Se diseñan dentro de cada spec, con el estilo aprobado, y quedan marcadas para 
 | 007 | Ventas por enviar, «Necesita internet», «Conéctate para seguir vendiendo» |
 | 008 | Otro monto |
 | 009 | Lista de ventas, confirmar anulación |
+| 028 | Tiquetera en Ajustes, «Imprimir» en P8 y 26, y el papel. Hay un borrador dibujado |
 | 010 | Formulario «Cliente nuevo» |
 | 011 | Registrar pago, anular pago, saldo a favor |
 | 012 | Aviso de horario restringido |

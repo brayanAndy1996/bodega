@@ -125,7 +125,7 @@ Con el estilo de P2, P3, P5, P6 y P8. Las dibuja otra persona antes de F2, marca
 - **Una fila por bodega antes de la base.** Sin ella, las ventas de una bodega ocupan todas las conexiones esperando su candado y las demás reciben 503.
 - **Movimientos y líneas en una sola orden SQL**, enlazados por `movimiento_id`: la 009 anula sin adivinar cuál fue. Un disparador más escondería el cálculo.
 - **Al recibir bajo cero, una corrección y no una llegada de 64**: el libro dice lo que pasó, y el costo sale de los 50 que llegaron.
-- **«Corregir» no espera a las ventas por enviar**: las suma a los dos números que envía. Esperar dejaría ese producto sin arreglo si una venta queda trabada.
+- **«Corregir» espera a las ventas por enviar de ese producto.** Se descartó sumarlas a los dos números: si una ya entró y su respuesta se perdió, se cuenta dos veces y el stock queda mal sin aviso (lo vio R1 de la 005). Una venta que siempre da 503 deja ese producto sin corregir: es raro, y la app lo dice.
 - **Los fallos se cuentan en memoria**: basta para que las trabadas no vayan primero, y no agrega nada al archivo.
 - **`precio_catalogo` se guarda**: después cambia y no habría cómo explicar la marca.
 - **El nombre lo pone el servidor**: el celular no envía textos.
@@ -176,4 +176,4 @@ Mutantes: unos 60 nuevos. Tocar `filas.rs` hace correr también las pruebas lent
 - [x] ¿Qué crece? Ventas y líneas, una vez por venta real; repetidas y rechazadas, nada. El tope de escrituras por bodega sigue pendiente para la publicación. La cola solo crece sin señal.
 - [x] ¿Quien viene de la versión anterior? Base: CA-13. El celular no tiene `ventas.db` y se crea; el catálogo no cambia.
 - [x] ¿Función con permisos propios? Ninguna nueva; `mover_stock` no cambia.
-- [x] ¿Alguien escribe mirando un dato que puede cambiar? Sí. El precio: la venta lleva el cobrado y el servidor compara. El stock al corregir: suma lo que falta enviar, CA-27.
+- [x] ¿Alguien escribe mirando un dato que puede cambiar? Sí. El precio: la venta lleva el cobrado y el servidor compara. El stock al corregir: espera a que entren las ventas de ese producto, y el servidor compara, CA-27.

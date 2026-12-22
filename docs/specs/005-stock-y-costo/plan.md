@@ -85,6 +85,7 @@ Con el estilo de P9 a P12 y 11b. Las dibuja otra persona antes de F2, marcadas �
 **Las dos hojas**
 - Sin internet: «Necesitas internet para guardar.» y botón apagado; se comprueba cada 5 segundos, como en 11b.
 - Mientras se envía no se puede cerrar. Sin respuesta: «No hay conexión con el servidor. Toca el botón otra vez: no se va a repetir.» Si se cierra y se abre, vuelve con lo escrito y ese aviso.
+- Si al tocar otra vez el servidor responde 200, no fue una suma nueva y el detalle lo dice: «Ya estaba guardado de antes. Ahora hay 96.» En una llegada sigue: «Si llegó más, toca «Llegó más» otra vez.» (R1)
 - `forma_cambiada`: su mensaje, la casilla vacía y la forma nueva. `ya_guardado`: su mensaje, «Ahora hay 96.» y un solo botón, «Entendido», que cierra.
 - Producto que no está en el celular: el mismo aviso que Detalle.
 

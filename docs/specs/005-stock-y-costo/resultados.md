@@ -116,3 +116,7 @@ Comparadas a 390×844 las doce imágenes de 09c, 03c, 10c, 11c, 12c y 23. Los te
 ## Solo en un celular real
 
 El teclado sobre las hojas y si la hoja sube y baja, los teclados con coma y con punto, el modo avión, la letra grande, el lector de pantalla, el botón atrás de Android y el almacén seguro. Están en la tabla «Para `POR-PROBAR.md`» de `tasks.md`, salvo el botón atrás y el almacén seguro.
+
+## Después de la verificación
+
+La revisión final (R1) devolvió un cambio en la app: una entrega igual a otra que quedó sin respuesta decía «Listo» sin sumar. La corrección toca `Hoja.tsx`, `llegada/[id].tsx` y `cliente/src/acceso.ts`. Primero se vieron fallar 9 pruebas; con el código, `npm run lint`, `npm run tipos` y `npm test` en verde (2224) y la exportación de Android termina. No se repitieron las comprobaciones con la app en la web. Rust no cambió desde la verificación, salvo los 6 escenarios que pasaron a la suite: 393 en verde.

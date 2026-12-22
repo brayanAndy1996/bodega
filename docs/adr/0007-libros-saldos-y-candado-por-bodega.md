@@ -19,9 +19,20 @@ Opción 3.
 
 - `movimientos_stock` y `movimientos_cuenta` solo aceptan filas nuevas: el rol de tienda no tiene permiso para modificar ni borrar.
 - `productos.stock` y `clientes.deuda` se actualizan en la misma transacción que el movimiento.
+- El stock lo mueve la base (spec 005): al agregar una fila a `movimientos_stock`, el disparador `mover_stock` cambia `stock`, `contado` y `version`. El rol de tienda no puede escribir `stock` ni `contado`.
 - Toda transacción de escritura empieza subiendo `bodegas.version`. Eso bloquea la fila de la bodega: sus escrituras ocurren de una en una. Lo hace el envoltorio, no cada desarrollador.
 - Las lecturas no esperan. Cada una ve una foto fija de la base de principio a fin y no puede escribir (spec 005).
 - Tras cada prueba de integración se comprueba que cada saldo es la suma de su libro.
+
+## El disparador del stock (spec 005)
+
+- **Por qué en la base**: sumar en cada ruta obliga a que ninguna se olvide. Así vender, anular, recibir y corregir solo agregan una fila.
+- **Va después de agregar la fila, no antes**: antes, una fila repetida con `ON CONFLICT` movería el stock. Dos líneas del mismo producto en una orden suman bien.
+- **Rechaza lo que se cuenta en la otra forma**: gramos de un producto por unidad, o al revés, no entran.
+- **Corre con los permisos del dueño de las tablas** (`SECURITY DEFINER`): es la única manera de mover una columna que el rol de tienda no puede escribir. Aun así ve solo la bodega fijada, por la regla `libro_de_stock`.
+- **El permiso de ejecutarla está retirado a todos.** Una función de disparador se puede enganchar a cualquier tabla propia. Con SQL inyectado bastaba una tabla temporal para mover el stock sin dejar fila en el libro, también en otra bodega. PostgreSQL pide ese permiso al crear el disparador, no al dispararse: el nuestro sigue funcionando.
+- **Tampoco se pueden crear tablas temporales**, como segunda defensa. Esta solo vale si quien migra es dueño de la base: si no, PostgreSQL avisa y la deja abierta. Se comprueba en la publicación.
+- Toda función nueva con permisos propios nace sin permiso de ejecución y con su prueba. `clientes.deuda` (010) puede seguir este camino.
 
 ## Consecuencias
 

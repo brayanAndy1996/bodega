@@ -65,8 +65,25 @@ Pruebas cada etapa cuando quieras: el desarrollo no espera por ti.
 
 - `por_monto` con monto 0 (Rust y TypeScript difieren) → 008.
 - Avisos de `npm audit` → 002, al confirmar Expo SDK 58.
-- Controles que la 001 dejó pendientes: rutas con identificadores ajenos y mutantes → 002; `Costo` fuera de `/dueno/` y saldos iguales a su libro → 005.
+- Controles que la 001 dejó pendientes: todos cerrados. Rutas con identificadores ajenos y mutantes, en la 002; `Costo` fuera de `/dueno/` y stock igual a su libro, en la 005. La 010 suma la deuda a esa misma comprobación.
 - ¿Pide el PIN al abrirse? → 003. Etiquetera real → 018. Consulta legal sobre el borrado → 027.
+
+### Lo que la 005 deja listo, y para quién
+
+- **006 y 009**: vender o anular agrega una fila `venta` o `anulacion` al libro, y el stock se mueve solo. El costo de la línea sale de `costo_de`.
+- **007**: qué hacer con una venta en cola de un producto que pasó de unidad a kilo.
+- **016**: lista de compras y anular una. Hoy una llegada mal escrita se arregla con «Corregir» y «Editar».
+- **017**: un producto sin contar no «se acaba».
+- **023 · Completar lo pagado**: el dueño escribe lo que costó una llegada que anotó un vendedor.
+  - Agrega su fila en `compras` y otra en `costos` con la `version` de esa llegada, para no pisar una compra posterior.
+  - Desde ese momento, si el vendedor repite su pedido por mala señal, hoy recibe 409 `ya_guardado` en lugar de 200. La ruta del vendedor no debe mirar si hay compra: además, ese 409 le diría que el dueño ya escribió el costo.
+- **023 · Dejar de ser dueño con un pedido en espera**: hoy el rol se mira antes de pedir el candado de la bodega. Si lo pierde mientras su compra espera, la compra entra y la respuesta trae el costo.
+  - Decisión del equipo: quitar o cambiar un rol toma el mismo candado, y las rutas del dueño miran el rol otra vez ya con el candado. Si ya no lo es, 403 y no se guarda nada.
+  - El rol de tienda no puede leer `usuarios`: necesita permiso solo para rol y activo, nunca para `pin_hash`.
+  - Hoy no puede pasar: ninguna ruta cambia un rol.
+- **023**: la sesión debe decir el rol, para que la app no pida costos.
+- **024**: `costo_cambiado` no lleva montos. Una pantalla que los muestre va en `/v1/dueno/`.
+- **Publicación**: quien migra debe ser dueño de la base (ADR 0007), y falta un tope de escrituras por bodega.
 
 ## Qué puede ir en paralelo
 

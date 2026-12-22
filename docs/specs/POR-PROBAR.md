@@ -28,3 +28,15 @@ Lo que ninguna máquina comprueba. El usuario lo prueba cuando quiere; nada espe
 | 004 | Buscar | Con tildes y sin ellas; la lista sube y baja sin trabarse | |
 | 004 | Dos celulares | Crear en uno: aparece en el otro en 30 segundos | |
 | 004 | Código de la app | Escanear las barras de «Detalle» desde otro celular | |
+| 005 | Llegó mercadería en un celular chico | Con el teclado abierto se ven la casilla y el botón; la hoja sube y baja | |
+| 005 | Kilos con coma y con punto | El teclado deja escribir los dos; debajo se lee lo mismo en palabras | |
+| 005 | Mala señal | Tocar «Sumar» y poner modo avión; volver y tocar otra vez: suma una sola vez | |
+| 005 | La misma entrega al día siguiente | Tras un corte, cerrar la hoja sin tocar otra vez. Más tarde anotar otra llegada igual: ¿se entiende si sumó o no? | |
+| 005 | Lista sin contar | Con productos creados sin cantidad: dicen «Sin contar» en gris. ¿Se entiende el botón «Contar»? | |
+| 005 | Dos celulares | Recibir en uno; en el otro el stock cambia en 30 segundos | |
+| 005 | Contar de verdad | Corregir 10 productos en la bodega: ¿se entiende «¿Por qué?» y alcanza con las cinco opciones? | |
+| 005 | Letra grande y lector de pantalla | Los tres cuadros de Detalle y las dos hojas se leen completos | |
+| 005 | Montos en un celular angosto | En «Llegó mercadería» y en el aviso de «cambió», «S/» y su cifra pueden quedar en dos renglones. La 006 lo arregla | |
+| 005 | Botón atrás de Android | En una hoja a medio llenar cierra la hoja, no la app. Mientras se envía, no hace nada | |
+| 005 | Entrar otra vez sin PIN | Cerrar la app del todo y abrirla: sigue dentro, con su lista | |
+| 005 | Actualizar desde la app anterior | Sin desinstalar: con internet la lista se baja sola y sigue dentro | |

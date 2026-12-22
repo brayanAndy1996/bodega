@@ -61,7 +61,7 @@ Lo de la 004, más esto. Los 422 siguen en orden: código, nombre, precio, canti
 - `stock` solo va al crear; con `edicion` da 400. Vacío, queda sin contar y no agrega nada. Con un número, también 0, agrega una corrección `al_crear` cuyo `id` es el del producto.
 - `costo` agrega una fila si es distinto del que se muestra. Sin él, no se toca. Al volver a una forma ya usada, se compara con el último costo de esa forma: si es igual, no agrega otra.
 - «Los mismos datos» (regla 2 de la 004) incluye: que `costo` falte o sea el que se muestra, y, sin `edicion`, que `stock` sea el que se puso al crear: vacío y 0 son distintos. Si no, 409 `producto_cambiado`.
-- Cambiar solo el costo **no** sube `edicion` ni `version`: un vendedor no se entera de que el dueño lo tocó.
+- Cambiar solo el costo **no** sube `edicion` ni `version`: un vendedor no ve ningún cambio. Solo se salta un número de versión de la bodega, que no dice qué se guardó.
 - `costo_visto` es el par que la app mostraba al escribir `costo`, nulo si no se veía ninguno. Al editar sin cambiar de forma, si `costo` no es el que se muestra ahora y `costo_visto` no es el costo de ahora, da 409 `producto_cambiado`: alguien anotó una compra en medio. Va en el lugar de la regla 3 de la 004. Al crear, o sin `costo`, se ignora.
 - Repetir la creación cuando el costo ya cambió da 409 `producto_cambiado`, no 200.
 - **Pasar de unidad a kilo, o al revés**: si estaba contado o el stock no es 0, primero se agrega una corrección `cambio_de_forma` que lo deja en 0 y sin contar. Los costos no se borran: vale el último que se escribió por la forma nueva, si hay. Un `costo` en ese mismo pedido es ya por la forma nueva.

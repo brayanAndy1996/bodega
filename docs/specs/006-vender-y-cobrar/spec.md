@@ -60,7 +60,7 @@ Mensajes, topes y tablas exactas: `contrato/valores.md`.
 - CA-24: Si la app muere tras cualquier operación de `ventas.db`, al abrirla la venta está a medias o confirmada, nunca las dos ni ninguna; y el servidor la recibe una vez.
 - CA-25: Sin internet, o sin respuesta, «Venta registrada» y el vuelto salen igual. La venta se envía sola al volver la señal con la app abierta, o al abrirla: primero las que nunca fallaron, de la más antigua a la más nueva.
 - CA-26: Las ventas por enviar sobreviven a «Salir» y a `sesion_cerrada`, y solo se envían con una sesión de su bodega. «Salir» con alguna pendiente avisa antes.
-- CA-27: El stock baja en el celular al confirmar y no salta al llegar la respuesta. Si otro celular vendió, queda el del servidor. Con 46 en el servidor y una venta de 2 por enviar se ve 44; al contar 40 queda en 40 después de que esa venta llega.
+- CA-27: El stock baja en el celular al confirmar y no salta al llegar la respuesta. Si otro celular vendió, queda el del servidor. Con 46 en el servidor y una venta de 2 por enviar se ve 44; al contar 40, esa venta se envía primero y queda en 40. Si no logra guardarse, la corrección no se envía y la hoja lo dice. Si ya había entrado sin que el celular lo supiera, también queda lo que se contó.
 - CA-28: Una venta que el servidor no acepta sigue guardada, no frena a las demás y se avisa en «Inicio».
 - CA-29: «Inicio» y la barra tienen solo lo del plan, y todo lo que se toca hace algo. Se ve bien con una venta hecha y otra a medias.
 - CA-30: Nada de costos en `ventas.db`. Un enlace a «Cobrar» o «Venta lista» sin venta lleva a «Inicio».

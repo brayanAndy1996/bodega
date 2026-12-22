@@ -22,8 +22,9 @@ Empieza cuando la 004 esté cerrada. Cada agente **escribe solo en las carpetas 
 | A1 | adversario | Opus · high | B2 | — | sí | ∥ D2, F3 | hecha |
 | C1 | backend o frontend | Sonnet · high | A1 | verde | — | no | hecha |
 | V1 | tester | Opus · high | C1, D2, F3 | — | — | no | hecha |
-| R1 | arquitecto | Opus · high | V1 | — | — | no | en curso |
-| D3 | devops | Haiku · medium | R1 | — | — | no | pendiente |
+| R1 | arquitecto | Opus · high | V1 | — | — | no | hecha |
+| C2 | orquestador | — | R1 | verde | — | no | hecha |
+| D3 | devops | Haiku · medium | C2 | — | — | no | hecha |
 
 ## Preparación
 
@@ -146,6 +147,12 @@ Contexto: el diff completo desde `infra/ci/base-mutantes`, `spec.md`, `resultado
 Escribe en: `docs/`
 Hacer: revisar permisos, transacciones y costos. ADR 0007 (el disparador), filas `productos`, `costos`, `compras` y `movimientos_stock` de `03-arquitectura.md`; en `04-backlog.md`, lo de «Listo para lo que sigue» y los dos controles cerrados; ataques nuevos; en `POR-PROBAR.md`, lo de abajo.
 Hecho cuando: aprobada, o devuelta con la lista exacta de cambios.
+
+### C2 · Lo que devolvió R1
+Contexto: la fila de R1 en `HALLAZGOS.md`, CA-21
+Escribe en: `cliente/src/`, `app/src/`
+Hacer: con 200, la hoja dice «Ya estaba guardado de antes». Primero su prueba en rojo.
+Hecho cuando: toda la suite en verde.
 
 ### D3 · Cerrar
 Contexto: `docs/specs/_plantilla/cierre.md`

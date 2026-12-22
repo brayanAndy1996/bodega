@@ -110,14 +110,15 @@ Toda tabla de tienda lleva `bodega_id` en su clave y en sus referencias.
 | `usuarios` | celular, rol, `pin_hash`, activo | Celular único entre los activos. El rol de tienda no puede leer `pin_hash` |
 | `sesiones` | usuario, celular físico, huella del token, si es conocido, cierre y motivo | Una activa en Básico; cinco en Negocio |
 | `intentos_ingreso` | clave (huella, sin celular ni dirección), fallos, bloqueado hasta | El intento se cuenta antes de comprobar el PIN |
-| `productos` | código, nombre, por unidad o kilo, precio, `stock`, mínimo, vencimiento, foto, oculto, `version`, `edicion` | Código único por bodega. No guarda costos |
-| `costos` | producto, pagado, cantidad que llegó | Solo se agrega. Vale la última fila |
+| `productos` | código, nombre, por unidad o kilo, precio, `stock`, `contado`, mínimo, vencimiento, foto, oculto, `version`, `edicion` | Código único por bodega. No guarda costos. `stock` y `contado` (si alguien ya dijo cuánto hay) solo los mueve el libro. `edicion` no sube al mover el stock ni al cambiar solo el costo |
+| `costos` | producto, pagado, cantidad que llegó, si es por kilo, `version`, quién | Solo se agrega, sin dividir. Vale la de mayor `version` contada como hoy se vende el producto. Solo sale por las rutas `/dueno/`; desde la 006, la venta la lee para guardar su costo |
 | `ventas` | medio, cliente, monto exacto, redondeo, total, total declarado, hora del celular, hora corregida, día de Lima, quién, anulación, marcas | El identificador nace en el celular. No se borra |
 | `venta_lineas` | producto, nombre, modo, cantidad o gramos, precio aplicado, importe, costo | Dos pesadas son dos líneas |
-| `movimientos_stock` | producto, cambio, motivo, origen | Solo se agrega. Su suma es el `stock` |
+| `movimientos_stock` | producto, tipo (llegada, corrección, venta, anulación), motivo si se corrigió, si es por kilo, cambio, `version`, quién | Solo se agrega. Su suma es el `stock`: lo mueve un disparador (ADR 0007). En una llegada o una corrección, el identificador nace en el celular |
 | `clientes` | nombre, celular, `deuda`, oculto, anonimizado, `version` | |
 | `movimientos_cuenta` | cliente, cambio, tipo, origen | Solo se agrega. Su suma es la `deuda` |
-| `compras`, `gastos` | proveedor, monto, fecha | Solo el dueño |
+| `compras` | la llegada (mismo identificador), proveedor, pagado; los dos opcionales | Solo se agrega. Solo el dueño. Sin fila, se anotó por la ruta de todos: la del vendedor |
+| `gastos` | concepto, monto, fecha | Solo el dueño |
 | `bitacora` | quién, celular, acción, antes y después | Solo se agrega. Sin nombres ni celulares de clientes |
 | `administradores`, `bitacora_admin`, `pagos_suscripcion` | | Solo el rol de plataforma |
 
@@ -137,10 +138,11 @@ Toda tabla de tienda lleva `bodega_id` en su clave y en sus referencias.
 | Cada transacción fija su bodega | El envoltorio llama a `set_config` con alcance de transacción ✔ | Prueba de `datos` |
 | Tablas de tienda con seguridad por fila y referencias con `bodega_id`; roles en ejecución que no son dueños ni la saltan | Prueba que recorre el catálogo de PostgreSQL; toda tabla debe estar clasificada | CI 2 |
 | Los libros solo se agregan | Sin permiso de `UPDATE` ni `DELETE` ✔ | Base de datos |
+| El stock solo lo mueve su libro | Disparador; el rol de tienda no puede escribir `stock` ni `contado`, ni ejecutar la función ✔ | Base de datos |
 | El panel no lee ventas ni clientes | `mb_plataforma` no tiene permisos sobre esas tablas ✔ | Base de datos |
 | Dos celulares no se pisan | Toda escritura bloquea primero la fila de su bodega ✔ | Envoltorio |
 | Saldo igual a la suma de su libro | Comprobación tras cada prueba de integración | CI 2 |
-| Costos fuera del alcance del vendedor | Solo las rutas `/dueno/` pueden devolver `Costo`; lo revisa un script sobre `openapi.json` ✔. El celular nunca guarda costos | CI 1 |
+| Costos fuera del alcance del vendedor | Solo las rutas `/dueno/` pueden devolver `Costo`; lo revisa una prueba sobre `openapi.json` ✔. El celular nunca guarda costos | CI 1 |
 | Ninguna ruta entrega datos de otra bodega | Prueba que recorre todas las rutas de `openapi.json` con identificadores ajenos | CI 2 |
 | Contrato sincronizado | El CI regenera `openapi.json` y el cliente, y falla si cambian | CI 1 |
 | Mismo cálculo en Rust y TypeScript | `vectores/calculo.json`, generado por Rust; lo ejecutan las dos suites | CI 1 |

@@ -31,9 +31,14 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Acceso y sesiones | Tocar «Cambiar mi PIN» y «Volver» antes de que llegue la respuesta, sea buena o mala → la app dice si el PIN cambió o no | 003 |
 | Acceso y sesiones | Alternar dos PIN miles de veces desde una cuenta propia → las demás bodegas entran igual y lo que se guarda tiene un límite | 003 |
 | Stock y costo | Guardar un costo escrito antes de una compra que otro celular anotó → 409; sigue el de la compra | 005 |
-| Stock y costo | Un mismo identificador como producto, llegada y corrección, seguidos y a la vez → entra uno; los demás, 409 | 005 |
+| Stock y costo | Un mismo identificador como producto, llegada y corrección, seguidos y a la vez → entra uno; los demás, 409 y nada se mueve | 005 |
 | Stock y costo | Cortar una compra en cualquier momento y repetirla → una fila en el libro, en costos y en compras | 005 |
+| Stock y costo | La respuesta de una llegada se pierde y se cierra la hoja; al día siguiente llega lo mismo, por el mismo precio → la app dice que lo de antes ya estaba guardado, y la entrega nueva se puede anotar | 005 |
+| Stock y costo | Una venta entró pero el celular no lo sabe; se corrige el stock antes de que se entere → queda lo que se contó | 005, para la 006 |
+| Stock y costo | 1 000 llegadas a la vez de una bodega → otra lee y guarda sin fallas | 005 |
 | Vendedores y permisos | Dos bodegas iguales, una con costos y otra sin → el vendedor recibe respuestas idénticas | 005 |
+| Vendedores y permisos | El dueño deja de serlo mientras su compra espera el candado → 403, no se guarda y no sale ningún costo | 005, para la 023 |
+| Vendedores y permisos | El vendedor repite una llegada después de que el dueño escribió lo pagado → 200, igual que antes: no se nota | 005, para la 023 |
 | Acceso y sesiones | Con SQL inyectado, usar una función con permisos propios desde una tabla temporal → sin permiso | 005 |
 | Vendedores y permisos | El vendedor llama directo a gastos, compras, descarga y vendedores → todo rechazado; el resumen responde sin ganancia ni costos (RF-099) | catálogo inicial |
 | Vendedores y permisos | Revisar todo lo que recibe y guarda el celular del vendedor, catálogo incluido → no hay costo ni ganancia, ni como campo vacío | catálogo inicial |

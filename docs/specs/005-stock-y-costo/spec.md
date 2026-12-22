@@ -66,7 +66,7 @@ Mensajes, topes y tablas exactas: `contrato/valores.md`.
 - CA-18: Cada cantidad escrita da lo de la tabla o su aviso. Debajo se lee en palabras si va por kilo.
 - CA-19: Detalle, lista y escáner muestran el stock como la tabla «Cómo se dice», también 0, negativo y sin contar. Un 0 sin contar nunca sale en rojo ni dice «Agotado». Sin costo invita a escribirlo; perdiendo dinero lo dice en rojo y deja guardar.
 - CA-20: «Llegó mercadería», «Corregir el stock» y el formulario tienen los textos y estados del plan. Sin internet lo dicen al abrir y el botón está apagado. Tocar dos veces envía uno.
-- CA-21: Sin respuesta, cerrar la hoja y volver a abrirla conserva lo escrito y el identificador. Con `ya_guardado` se ve lo que hay ahora y no se vuelve a sumar.
+- CA-21: Sin respuesta, cerrar la hoja y volver a abrirla conserva lo escrito y el identificador. Si ya se había guardado, el aviso lo dice en vez de «Listo.» Con `ya_guardado` se ve lo que hay ahora y no se vuelve a sumar.
 - CA-22: Si el stock cambia mientras se escribe, la hoja no lo cambia en silencio: el servidor responde 409 y la persona decide. En uno sin contar no se compara con nada ni se pide motivo; si otro celular lo contó antes, la hoja lo dice y entonces lo pide.
 - CA-23: Tras anotar, editar y ver costos, ni `catalogo.db` ni `expo-secure-store` contienen un costo, un pago o un proveedor. Tras «Salir», tampoco la memoria.
 - CA-24: Un catálogo guardado por la app anterior, sin `stock` ni `contado`, se rehace solo al abrir.

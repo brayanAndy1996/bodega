@@ -117,7 +117,10 @@ Una venta por pedido y un solo recorrido a la vez: primero las que nunca fallaro
 
 **Stock que se ve** = el del catálogo menos lo vendido en ventas por enviar de esa bodega, solo en productos por unidad. Vale en todas las pantallas. No cambia `contado`. Las rechazadas no restan.
 
-**Las hojas con ventas por enviar.** «Llegó» y «Corregir» primero envían lo pendiente, 3 segundos como máximo, y siguen aunque no se pueda. «Corregir» suma a `habia` y a `hay` lo que ese producto tenga por enviar: con 46 en el servidor y 2 por enviar se ve 44; se cuentan 40, viajan 46 y 42, y al llegar la venta quedan 40.
+**Las hojas con ventas por enviar.** Al tocar el botón, «Llegó» y «Corregir» primero envían lo pendiente, 3 segundos como máximo.
+- «Llegó» sigue aunque no se pueda.
+- «Corregir» sigue solo si no queda por enviar ninguna venta de ese producto; las rechazadas no cuentan. Si queda alguna, no envía nada, conserva lo escrito y dice: «Una venta de este producto todavía se está guardando. Espera un momento y toca el botón otra vez.»
+- `habia` es el stock que se veía al abrir: con 46 en el servidor y 2 por enviar, 44. Se cuentan 40, entra la venta, viajan 44 y 40, y quedan 40.
 
 ## Venta a medias de hace rato
 

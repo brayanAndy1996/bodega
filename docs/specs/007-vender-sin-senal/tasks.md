@@ -7,7 +7,7 @@ Empieza cuando la 006 esté cerrada. Cada agente **escribe solo en las carpetas 
 | ID | Rol | Modelo · esfuerzo | Depende de | TDD | ADV | ∥ | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | K1 | orquestador | — | 006 cerrada | — | — | ∥ P1 | pendiente |
-| P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F2 | pendiente |
+| P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F2 | hecha |
 | T1 | tester | Opus · high | K1 | rojo | — | ∥ T3, P1 | pendiente |
 | T2 | tester | Sonnet · high | T1 | rojo | — | ∥ F1, T3, P1 | pendiente |
 | T3 | tester | Opus · medium | K1 | ocultos | — | ∥ T1, T2, F1 | pendiente |

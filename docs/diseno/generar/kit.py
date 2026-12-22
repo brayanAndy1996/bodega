@@ -107,6 +107,19 @@ NOMBRES={
     'ListoSinInternet': '08b-venta-lista-sin-internet',
     'ProductosD': '09d-productos',
     'ProductoD': '10d-detalle',
+    'PorEnviar': '24-por-enviar',
+    'PorEnviarAbierta': '24-por-enviar-sin-conexion',
+    'PorEnviarVacia': '24-por-enviar-vacia',
+    'InicioC': '02c-inicio-por-enviar',
+    'InicioDosDias': '02c-inicio-dos-dias',
+    'InicioTresDias': '02c-inicio-tres-dias',
+    'InicioReloj': '02c-inicio-reloj',
+    'EscanearTresDias': '03e-escanear-tres-dias',
+    'ListoC': '08c-venta-lista-sin-internet',
+    'ProductosE': '09e-productos-sin-internet',
+    'ProductoNuevoD': '11d-producto-nuevo-sin-internet',
+    'AjustesC': '18c-ajustes-por-enviar',
+    'CambiarPinB': '22b-cambiar-pin-sin-internet',
 }
 def screen(file,title,body,active=None,gap=16,over=''):
     S[file]=title

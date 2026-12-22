@@ -77,7 +77,7 @@ async fn terminar(devuelto: JoinHandle<()>) {
         (status = 400, description = "pedido_invalido", body = ErrorApi),
         (status = 409, description = "celular_registrado", body = ErrorApi),
         (status = 422, description = "nombre_invalido, celular_invalido, pin_invalido o pin_facil", body = ErrorApi),
-        (status = 429, description = "demasiados_intentos, conexion_frenada o registros_frenados", body = ErrorApi),
+        (status = 429, description = "demasiados_intentos, demasiados_ingresos, conexion_frenada o registros_frenados", body = ErrorApi),
         (status = 503, description = "no_disponible", body = ErrorApi)
     )
 )]
@@ -216,7 +216,7 @@ async fn crear_o_comparar(
         (status = 400, description = "pedido_invalido", body = ErrorApi),
         (status = 401, description = "credenciales_invalidas", body = ErrorApi),
         (status = 422, description = "celular_invalido o pin_invalido", body = ErrorApi),
-        (status = 429, description = "demasiados_intentos o conexion_frenada", body = ErrorApi),
+        (status = 429, description = "demasiados_intentos, demasiados_ingresos o conexion_frenada", body = ErrorApi),
         (status = 503, description = "no_disponible", body = ErrorApi)
     )
 )]

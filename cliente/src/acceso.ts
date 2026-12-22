@@ -32,6 +32,7 @@ const CODIGOS: Record<CodigoError, true> = {
   pin_actual_errado: true,
   pin_igual: true,
   demasiados_intentos: true,
+  demasiados_ingresos: true,
   conexion_frenada: true,
   registros_frenados: true,
   no_disponible: true,

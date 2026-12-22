@@ -115,6 +115,7 @@ impl IntoResponse for Fallo {
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "El PIN nuevo es igual al de ahora. Elige otro.",
             ),
+            C::DemasiadosIngresos => (StatusCode::TOO_MANY_REQUESTS, "Entraste muchas veces hoy."),
             C::DemasiadosIntentos => (
                 StatusCode::TOO_MANY_REQUESTS,
                 "El PIN se escribió mal varias veces. Por seguridad, hay que esperar.",

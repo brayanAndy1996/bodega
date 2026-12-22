@@ -28,6 +28,8 @@ pub enum CodigoError {
     /// 429: demasiados PIN errados en esta cuenta desde este celular, o en este número desde
     /// celulares que nunca entraron.
     DemasiadosIntentos,
+    /// 429: demasiadas sesiones abiertas con el PIN correcto en un día.
+    DemasiadosIngresos,
     /// 429: demasiados errores desde una misma conexión.
     ConexionFrenada,
     /// 429: demasiadas bodegas creadas desde una misma conexión.

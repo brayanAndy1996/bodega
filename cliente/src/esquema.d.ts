@@ -135,7 +135,7 @@ export interface components {
          * @description Qué salió mal. La app decide con esto; el texto es para la persona.
          * @enum {string}
          */
-        CodigoError: "pedido_invalido" | "credenciales_invalidas" | "sesion_cerrada" | "pin_actual_errado" | "celular_registrado" | "nombre_invalido" | "celular_invalido" | "pin_invalido" | "pin_facil" | "pin_igual" | "demasiados_intentos" | "conexion_frenada" | "registros_frenados" | "no_disponible";
+        CodigoError: "pedido_invalido" | "credenciales_invalidas" | "sesion_cerrada" | "pin_actual_errado" | "celular_registrado" | "nombre_invalido" | "celular_invalido" | "pin_invalido" | "pin_facil" | "pin_igual" | "demasiados_intentos" | "demasiados_ingresos" | "conexion_frenada" | "registros_frenados" | "no_disponible";
         /** @description Cuerpo de toda respuesta de error. */
         ErrorApi: {
             codigo: components["schemas"]["CodigoError"];
@@ -283,7 +283,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorApi"];
                 };
             };
-            /** @description demasiados_intentos, conexion_frenada o registros_frenados */
+            /** @description demasiados_intentos, demasiados_ingresos, conexion_frenada o registros_frenados */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -495,7 +495,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorApi"];
                 };
             };
-            /** @description demasiados_intentos o conexion_frenada */
+            /** @description demasiados_intentos, demasiados_ingresos o conexion_frenada */
             429: {
                 headers: {
                     [name: string]: unknown;

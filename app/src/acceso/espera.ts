@@ -13,7 +13,8 @@ export function cuandoProbar(segundos: number): string {
 
 /** El texto del aviso. Los frenos por conexión muestran solo el mensaje. */
 export function avisoDe({ codigo, mensaje, esperaSegundos }: Rechazo): string {
-  return codigo === 'demasiados_intentos' && esperaSegundos
+  const conEspera = codigo === 'demasiados_intentos' || codigo === 'demasiados_ingresos';
+  return conEspera && esperaSegundos
     ? `${mensaje} ${cuandoProbar(esperaSegundos)}`
     : mensaje;
 }

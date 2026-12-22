@@ -1,12 +1,18 @@
 //! Lo que se cobra por una venta (reglas 1, 4 y 5, RF-024, RF-094 y RF-095).
 
-use crate::{Dinero, Gramos, redondeo_efectivo};
+use crate::{Dinero, Gramos, por_monto, por_peso, redondeo_efectivo};
 
 /// Lo más que cabe en una venta.
 pub const LINEAS_MAXIMAS: usize = 200;
 
 /// Lo más que se vende de un producto en una línea.
 const CANTIDAD_MAXIMA: i64 = 9_999;
+
+/// Lo más que se pesa en una línea: 999.999 kilos.
+const GRAMOS_MAXIMOS: i64 = 999_999;
+
+/// Lo más que se pide en soles en una línea: S/ 99 999.99.
+const PEDIDO_MAXIMO: i64 = 9_999_999;
 
 /// Lo más que puede sumar una venta: S/ 999 999.99.
 const MONTO_MAXIMO: Dinero = Dinero(99_999_999);
@@ -42,21 +48,27 @@ pub fn por_unidad(cantidad: i64, precio: Dinero) -> Option<Dinero> {
 ///
 /// `None` si los gramos no van de 1 a 999 999, el precio del kilo no es mayor que cero o el importe
 /// quedaría en S/ 0.00 (RF-094 y RF-095).
-pub fn linea_por_peso(_gramos: Gramos, _precio_kilo: Dinero) -> Option<Dinero> {
-    todo!("spec 008")
+pub fn linea_por_peso(gramos: Gramos, precio_kilo: Dinero) -> Option<Dinero> {
+    if !(1..=GRAMOS_MAXIMOS).contains(&gramos.0) {
+        return None;
+    }
+    // Con precio 0 también sale S/ 0.00.
+    por_peso(gramos, precio_kilo).filter(|importe| importe.0 > 0)
 }
 
 /// Gramos de lo que se vende por monto (regla 3). El importe es el monto: no se recalcula.
 ///
 /// `None` si el monto no sirve como [`monto_pedido`], el precio del kilo no es mayor que cero o
 /// saldrían más de 999 999 gramos.
-pub fn linea_por_monto(_monto: Dinero, _precio_kilo: Dinero) -> Option<Gramos> {
-    todo!("spec 008")
+pub fn linea_por_monto(monto: Dinero, precio_kilo: Dinero) -> Option<Gramos> {
+    por_monto(monto_pedido(monto.0)?, precio_kilo).filter(|gramos| gramos.0 <= GRAMOS_MAXIMOS)
 }
 
 /// Lo que pide el cliente en soles, con producto o sin él: de S/ 0.01 a S/ 99 999.99 (RF-095).
-pub fn monto_pedido(_centimos: i64) -> Option<Dinero> {
-    todo!("spec 008")
+pub fn monto_pedido(centimos: i64) -> Option<Dinero> {
+    (1..=PEDIDO_MAXIMO)
+        .contains(&centimos)
+        .then_some(Dinero(centimos))
 }
 
 /// Suma los importes y, en efectivo, redondea una sola vez (reglas 4 y 5).

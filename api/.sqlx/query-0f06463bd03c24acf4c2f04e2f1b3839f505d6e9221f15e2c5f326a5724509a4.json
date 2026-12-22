@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT p.id AS \"producto!\", c.pagado, c.cantidad\n                 FROM unnest($2::uuid[]) AS p (id),\n                      LATERAL (SELECT pagado, cantidad FROM costos\n                                WHERE bodega_id = $1 AND producto_id = p.id AND NOT por_kilo\n                                ORDER BY version DESC LIMIT 1) AS c",
+  "query": "SELECT p.id AS \"producto!\", p.por_kilo AS \"por_kilo!\", c.pagado, c.cantidad\n                 FROM unnest($2::uuid[], $3::boolean[]) AS p (id, por_kilo),\n                      LATERAL (SELECT pagado, cantidad FROM costos\n                                WHERE bodega_id = $1 AND producto_id = p.id\n                                  AND por_kilo = p.por_kilo\n                                ORDER BY version DESC LIMIT 1) AS c",
   "describe": {
     "columns": [
       {
@@ -11,6 +11,12 @@
       },
       {
         "ordinal": 1,
+        "name": "por_kilo!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
         "name": "pagado",
         "type_info": "Int8",
         "origin": {
@@ -21,7 +27,7 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "cantidad",
         "type_info": "Int8",
         "origin": {
@@ -35,14 +41,16 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "UuidArray"
+        "UuidArray",
+        "BoolArray"
       ]
     },
     "nullable": [
+      null,
       null,
       false,
       false
     ]
   },
-  "hash": "ac4479e04072159e7e1f1e6010e038be7535db59fc19919623576e3f8fdfe5c4"
+  "hash": "0f06463bd03c24acf4c2f04e2f1b3839f505d6e9221f15e2c5f326a5724509a4"
 }

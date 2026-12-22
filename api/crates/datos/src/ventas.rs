@@ -52,6 +52,28 @@ pub enum Modo {
     Monto,
 }
 
+impl Modo {
+    /// El modo, como se guarda. «Otro monto» no tiene: no es de ningún producto.
+    fn nombre(self) -> &'static str {
+        match self {
+            Modo::Unidad => "unidad",
+            Modo::Peso => "peso",
+            Modo::Monto => "monto",
+        }
+    }
+
+    fn leer(nombre: &str) -> Option<Self> {
+        [Modo::Unidad, Modo::Peso, Modo::Monto]
+            .into_iter()
+            .find(|modo| modo.nombre() == nombre)
+    }
+
+    /// Si va con un producto que se vende por kilo.
+    fn por_kilo(self) -> bool {
+        self != Modo::Unidad
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pago {
     Efectivo { paga_con: Dinero },
@@ -137,10 +159,9 @@ impl Lectura {
 
     async fn lineas_guardadas(&mut self, venta: Uuid) -> Result<Vec<LineaVendida>, sqlx::Error> {
         let filas = sqlx::query!(
-            r#"SELECT producto_id AS "producto_id!", cantidad AS "cantidad!", precio AS "precio!",
-                      importe
-                 FROM venta_lineas
-                WHERE bodega_id = $1 AND venta_id = $2 ORDER BY numero"#,
+            "SELECT modo, producto_id, cantidad, precio, importe
+               FROM venta_lineas
+              WHERE bodega_id = $1 AND venta_id = $2 ORDER BY numero",
             self.bodega,
             venta
         )
@@ -149,30 +170,37 @@ impl Lectura {
         Ok(filas
             .into_iter()
             .map(|fila| LineaVendida {
-                de: Some(DeProducto {
-                    id: fila.producto_id,
-                    modo: Modo::Unidad,
-                    cantidad: fila.cantidad,
-                    precio: Dinero::centimos(fila.precio),
+                de: Modo::leer(&fila.modo).and_then(|modo| {
+                    Some(DeProducto {
+                        id: fila.producto_id?,
+                        modo,
+                        cantidad: fila.cantidad?,
+                        precio: Dinero::centimos(fila.precio?),
+                    })
                 }),
                 importe: Dinero::centimos(fila.importe),
             })
             .collect())
     }
 
-    /// Lo último que se pagó por cada producto, contado por unidad. Sin costo conocido, no va.
-    async fn costos_por_unidad(
+    /// Lo último que se pagó por cada producto, contado como se vendió: la clave es el producto y si
+    /// va por kilo. Sin costo conocido, no va.
+    async fn costos_de(
         &mut self,
-        productos: &[Uuid],
-    ) -> Result<HashMap<Uuid, Compra>, sqlx::Error> {
+        vendidos: &[DeProducto],
+    ) -> Result<HashMap<(Uuid, bool), Compra>, sqlx::Error> {
+        let productos: Vec<Uuid> = vendidos.iter().map(|de| de.id).collect();
+        let formas: Vec<bool> = vendidos.iter().map(|de| de.modo.por_kilo()).collect();
         let filas = sqlx::query!(
-            r#"SELECT p.id AS "producto!", c.pagado, c.cantidad
-                 FROM unnest($2::uuid[]) AS p (id),
+            r#"SELECT p.id AS "producto!", p.por_kilo AS "por_kilo!", c.pagado, c.cantidad
+                 FROM unnest($2::uuid[], $3::boolean[]) AS p (id, por_kilo),
                       LATERAL (SELECT pagado, cantidad FROM costos
-                                WHERE bodega_id = $1 AND producto_id = p.id AND NOT por_kilo
+                                WHERE bodega_id = $1 AND producto_id = p.id
+                                  AND por_kilo = p.por_kilo
                                 ORDER BY version DESC LIMIT 1) AS c"#,
             self.bodega,
-            productos
+            &productos,
+            &formas
         )
         .fetch_all(&mut *self.tx)
         .await?;
@@ -183,7 +211,7 @@ impl Lectura {
                     pagado: Costo::centimos(fila.pagado),
                     cantidad: fila.cantidad,
                 };
-                (fila.producto, compra)
+                ((fila.producto, fila.por_kilo), compra)
             })
             .collect())
     }
@@ -192,18 +220,15 @@ impl Lectura {
 /// Por qué tiene que mirarla el dueño, menos la hora: esa la mira la base, que tiene el reloj.
 fn marcas(venta: &Venta<'_>, productos: &[Producto]) -> Vec<String> {
     let otro_total = venta.total_declarado != venta.cuenta.total;
-    let otra_forma = productos.iter().any(|p| p.por_kilo);
+    // Cada línea que tiene producto, con su producto como está ahora.
+    let pares = || {
+        let de_producto = venta.lineas.iter().filter_map(|linea| linea.de);
+        de_producto.filter_map(|de| Some((de, productos.iter().find(|p| p.id == de.id)?)))
+    };
+    let otra_forma = pares().any(|(de, p)| p.por_kilo != de.modo.por_kilo());
     // El precio de un kilo no se compara con el de una unidad.
-    let por_unidad: HashMap<Uuid, i64> = productos
-        .iter()
-        .filter(|p| !p.por_kilo)
-        .map(|p| (p.id, p.precio))
-        .collect();
-    let otro_precio = venta.lineas.iter().filter_map(|l| l.de).any(|de| {
-        por_unidad
-            .get(&de.id)
-            .is_some_and(|&precio| precio != de.precio.en_centimos())
-    });
+    let otro_precio = pares()
+        .any(|(de, p)| p.por_kilo == de.modo.por_kilo() && p.precio != de.precio.en_centimos());
     [
         (otro_total, "total_distinto"),
         (otro_precio, "precio_distinto"),
@@ -215,14 +240,16 @@ fn marcas(venta: &Venta<'_>, productos: &[Producto]) -> Vec<String> {
     .collect()
 }
 
+/// Un dato de cada línea, vacío en «Otro monto».
+fn columna<T>(lineas: &[LineaVendida], dato: fn(DeProducto) -> T) -> Vec<Option<T>> {
+    lineas.iter().map(|linea| linea.de.map(dato)).collect()
+}
+
 impl Escritura {
     /// Guarda la venta, sus líneas y lo que mueven en el stock (`valores.md`, «Al llegar»).
     pub async fn vender(&mut self, quien: Quien, venta: Venta<'_>) -> Result<Vendido, sqlx::Error> {
-        let de: Vec<DeProducto> = venta.lineas.iter().filter_map(|linea| linea.de).collect();
-        if de.len() < venta.lineas.len() || de.iter().any(|de| de.modo != Modo::Unidad) {
-            todo!("spec 008");
-        }
-        let ids: Vec<Uuid> = de.iter().map(|de| de.id).collect();
+        let vendidos: Vec<DeProducto> = venta.lineas.iter().filter_map(|linea| linea.de).collect();
+        let ids: Vec<Uuid> = vendidos.iter().map(|de| de.id).collect();
         if let Some(guardada) = self.0.venta_guardada(venta.id).await? {
             let igual =
                 guardada.es(&venta) && self.0.lineas_guardadas(venta.id).await? == venta.lineas;
@@ -242,7 +269,7 @@ impl Escritura {
 
         self.agregar_venta(quien, &venta, &marcas(&venta, &productos))
             .await?;
-        self.agregar_lineas(quien, &venta, &ids).await?;
+        self.agregar_lineas(quien, &venta, &vendidos).await?;
         // El stock lo movió la base: se lee como quedó.
         Ok(Vendido::Nueva(self.0.productos_de(&ids).await?))
     }
@@ -295,27 +322,28 @@ impl Escritura {
         Ok(())
     }
 
-    /// Las líneas y sus filas del libro, en una sola orden. Lo que ya se vende por kilo no mueve
-    /// stock ni tiene precio con qué compararse.
+    /// Las líneas y sus filas del libro, en una sola orden. Lo que ahora se vende de otra
+    /// forma no mueve stock ni tiene precio con qué compararse, y «Otro monto» no tiene producto.
     async fn agregar_lineas(
         &mut self,
         quien: Quien,
         venta: &Venta<'_>,
-        productos: &[Uuid],
+        vendidos: &[DeProducto],
     ) -> Result<(), sqlx::Error> {
-        let compras = self.0.costos_por_unidad(productos).await?;
+        let compras = self.0.costos_de(vendidos).await?;
         let costos: Vec<Option<i64>> = venta
             .lineas
             .iter()
             .map(|linea| {
                 let de = linea.de?;
-                let compra = compras.get(&de.id)?;
+                let compra = compras.get(&(de.id, de.modo.por_kilo()))?;
                 costo_de(de.cantidad, *compra).map(Costo::en_centimos)
             })
             .collect();
-        let columna = |dato: fn(DeProducto) -> i64| -> Vec<i64> {
-            venta.lineas.iter().filter_map(|l| l.de).map(dato).collect()
-        };
+        let productos = columna(venta.lineas, |de| de.id);
+        let modos = columna(venta.lineas, |de| de.modo.nombre());
+        let cantidades = columna(venta.lineas, |de| de.cantidad);
+        let precios = columna(venta.lineas, |de| de.precio.en_centimos());
         let importes: Vec<i64> = venta
             .lineas
             .iter()
@@ -324,31 +352,36 @@ impl Escritura {
         sqlx::query!(
             "WITH lineas AS MATERIALIZED (
                  SELECT l.*, b.version, p.nombre,
-                        CASE p.se_vende_por WHEN 'unidad' THEN p.precio END AS precio_catalogo,
-                        CASE p.se_vende_por WHEN 'unidad' THEN gen_random_uuid() END
-                            AS movimiento_id
-                   FROM unnest($3::uuid[], $4::bigint[], $5::bigint[], $6::bigint[], $7::bigint[])
+                        CASE WHEN f.coincide THEN p.precio END AS precio_catalogo,
+                        CASE WHEN f.coincide THEN gen_random_uuid() END AS movimiento_id
+                   FROM unnest($3::uuid[], $4::text[], $5::bigint[], $6::bigint[], $7::bigint[],
+                               $8::bigint[])
                             WITH ORDINALITY
-                            AS l (producto_id, cantidad, precio, importe, costo, numero)
+                            AS l (producto_id, modo, cantidad, precio, importe, costo, numero)
                    JOIN bodegas b ON b.id = $1
-                   JOIN productos p ON p.bodega_id = b.id AND p.id = l.producto_id
+                   LEFT JOIN productos p ON p.bodega_id = b.id AND p.id = l.producto_id,
+                        LATERAL (SELECT (p.se_vende_por = 'unidad') = (l.modo = 'unidad')
+                                     AS coincide) AS f
              ), movimientos AS (
                  INSERT INTO movimientos_stock
                      (bodega_id, id, producto_id, tipo, por_kilo, cambio, version, usuario_id)
-                 SELECT $1, movimiento_id, producto_id, 'venta', false, -cantidad, version, $8
+                 SELECT $1, movimiento_id, producto_id, 'venta', modo <> 'unidad', -cantidad, version,
+                        $9
                    FROM lineas WHERE movimiento_id IS NOT NULL
              )
              INSERT INTO venta_lineas
                  (bodega_id, venta_id, numero, producto_id, nombre, modo, cantidad, precio,
                   precio_catalogo, importe, costo, movimiento_id)
-             SELECT $1, $2, numero, producto_id, nombre, 'unidad', cantidad, precio,
-                    precio_catalogo, importe, costo, movimiento_id
+             SELECT $1, $2, numero, producto_id, coalesce(nombre, 'Otro monto'),
+                    coalesce(modo, 'otro'), cantidad, precio, precio_catalogo, importe, costo,
+                    movimiento_id
                FROM lineas",
             self.0.bodega,
             venta.id,
-            productos,
-            &columna(|de| de.cantidad),
-            &columna(|de| de.precio.en_centimos()),
+            &productos as &[Option<Uuid>],
+            &modos as &[Option<&str>],
+            &cantidades as &[Option<i64>],
+            &precios as &[Option<i64>],
             &importes,
             &costos as &[Option<i64>],
             quien.usuario

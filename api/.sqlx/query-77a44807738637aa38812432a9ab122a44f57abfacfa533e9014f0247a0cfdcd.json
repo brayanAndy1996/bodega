@@ -1,11 +1,22 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT producto_id AS \"producto_id!\", cantidad AS \"cantidad!\", precio AS \"precio!\",\n                      importe\n                 FROM venta_lineas\n                WHERE bodega_id = $1 AND venta_id = $2 ORDER BY numero",
+  "query": "SELECT modo, producto_id, cantidad, precio, importe\n               FROM venta_lineas\n              WHERE bodega_id = $1 AND venta_id = $2 ORDER BY numero",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "producto_id!",
+        "name": "modo",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "venta_lineas",
+            "name": "modo"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "producto_id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -15,8 +26,8 @@
         }
       },
       {
-        "ordinal": 1,
-        "name": "cantidad!",
+        "ordinal": 2,
+        "name": "cantidad",
         "type_info": "Int8",
         "origin": {
           "Table": {
@@ -26,8 +37,8 @@
         }
       },
       {
-        "ordinal": 2,
-        "name": "precio!",
+        "ordinal": 3,
+        "name": "precio",
         "type_info": "Int8",
         "origin": {
           "Table": {
@@ -37,7 +48,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "importe",
         "type_info": "Int8",
         "origin": {
@@ -55,11 +66,12 @@
       ]
     },
     "nullable": [
+      false,
       true,
       true,
       true,
       false
     ]
   },
-  "hash": "183298ed7626ca85272c87a20f042d95cd730f6402a0798b0f2cbbcab9b5d4de"
+  "hash": "77a44807738637aa38812432a9ab122a44f57abfacfa533e9014f0247a0cfdcd"
 }

@@ -8,9 +8,9 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use contratos::{Centimos, CodigoError, DatosVenta, ErrorApi, LineaDeVenta, Pago, VentaGuardada};
 use datos::{DeProducto, LineaVendida, Modo, Vendido, Venta};
-use dominio::Dinero;
 use dominio::productos::precio_de_venta;
-use dominio::ventas::{Cuenta, cuenta, por_unidad};
+use dominio::ventas::{Cuenta, cuenta, linea_por_monto, linea_por_peso, monto_pedido, por_unidad};
+use dominio::{Dinero, Gramos};
 use uuid::Uuid;
 
 use crate::Estado;
@@ -24,31 +24,61 @@ const HORAS: RangeInclusive<i64> = 0..=253_402_300_799_999;
 /// Con cuánto se puede pagar en efectivo, en céntimos.
 const PAGA_CON: RangeInclusive<i64> = 1..=99_999_999;
 
+/// Una línea con su importe y sus gramos calculados aquí. `None` si algo no cabe en sus topes.
+fn calcular(linea: &LineaDeVenta) -> Option<LineaVendida> {
+    let (id, modo, cantidad, precio, importe) = match *linea {
+        LineaDeVenta::Unidad {
+            producto_id,
+            cantidad,
+            precio,
+        } => {
+            let precio = precio_de_venta(precio.0)?;
+            let importe = por_unidad(cantidad, precio)?;
+            (producto_id, Modo::Unidad, cantidad, precio, importe)
+        }
+        LineaDeVenta::Peso {
+            producto_id,
+            gramos,
+            precio,
+        } => {
+            let precio = precio_de_venta(precio.0)?;
+            let importe = linea_por_peso(Gramos::nuevo(gramos), precio)?;
+            (producto_id, Modo::Peso, gramos, precio, importe)
+        }
+        LineaDeVenta::Monto {
+            producto_id,
+            monto,
+            precio,
+        } => {
+            let precio = precio_de_venta(precio.0)?;
+            let monto = Dinero::centimos(monto.0);
+            let gramos = linea_por_monto(monto, precio)?.valor();
+            (producto_id, Modo::Monto, gramos, precio, monto)
+        }
+        LineaDeVenta::Otro { monto } => {
+            return Some(LineaVendida {
+                de: None,
+                importe: monto_pedido(monto.0)?,
+            });
+        }
+    };
+    Some(LineaVendida {
+        de: Some(DeProducto {
+            id,
+            modo,
+            cantidad,
+            precio,
+        }),
+        importe,
+    })
+}
+
 /// El 422: cada línea y el pago dentro de sus topes, y la cuenta que vale, hecha aquí.
 fn revisar(pedido: &DatosVenta) -> Option<(Vec<LineaVendida>, datos::Pago, Cuenta)> {
     let lineas = pedido
         .lineas
         .iter()
-        .map(|linea| {
-            let &LineaDeVenta::Unidad {
-                producto_id,
-                cantidad,
-                precio,
-            } = linea
-            else {
-                todo!("spec 008")
-            };
-            let precio = precio_de_venta(precio.0)?;
-            Some(LineaVendida {
-                de: Some(DeProducto {
-                    id: producto_id,
-                    modo: Modo::Unidad,
-                    cantidad,
-                    precio,
-                }),
-                importe: por_unidad(cantidad, precio)?,
-            })
-        })
+        .map(calcular)
         .collect::<Option<Vec<_>>>()?;
     let pago = match pedido.pago {
         Pago::Efectivo {

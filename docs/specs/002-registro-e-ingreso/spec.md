@@ -80,3 +80,5 @@ Ninguno.
 - Repetir un registro con la misma bodega, celular y PIN, pero otro nombre, da 200 y conserva el primer nombre (CA-3).
 - La clave del servidor se mide en bytes, sin contar el salto de línea final: 32 como mínimo (CA-11).
 - Una persona inactiva que repite su registro recibe 409: ya no tiene cuenta activa (paso 3 del plan).
+- En el nombre, un tabulador o un salto de línea cuenta como espacio: se junta con los demás en uno solo.
+- Un cuerpo sin `Content-Type: application/json` da 400. Un PIN fácil al ingresar da 401, no 422. Repetir un registro que quedó sin producto de ejemplo lo agrega.

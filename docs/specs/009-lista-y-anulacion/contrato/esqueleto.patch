@@ -1,0 +1,573 @@
+diff --git a/api/crates/contratos/src/errores.rs b/api/crates/contratos/src/errores.rs
+index d938f09..b46075d 100644
+--- a/api/crates/contratos/src/errores.rs
++++ b/api/crates/contratos/src/errores.rs
+@@ -58,6 +58,10 @@ pub enum CodigoError {
+     VentaInvalida,
+     /// 409: ese identificador ya es de otra venta. Queda la primera, sin cambios.
+     VentaYaGuardada,
++    /// 404: la bodega no tiene esa venta.
++    VentaNoExiste,
++    /// 409: otra persona, u otro celular, la anuló antes.
++    VentaYaAnulada,
+     /// 429: demasiados PIN errados en esta cuenta desde este celular, o en este número desde
+     /// celulares que nunca entraron.
+     DemasiadosIntentos,
+diff --git a/api/crates/contratos/src/lib.rs b/api/crates/contratos/src/lib.rs
+index 94914f8..3cc1d0a 100644
+--- a/api/crates/contratos/src/lib.rs
++++ b/api/crates/contratos/src/lib.rs
+@@ -34,4 +34,7 @@ pub use stock::{
+     Costo, DatosCorreccion, DatosLlegada, DatosLlegadaDueno, DatosProductoDueno, MotivoCorreccion,
+     ProductoDueno,
+ };
+-pub use ventas::{DatosVenta, LineaDeVenta, Pago, VentaGuardada};
++pub use ventas::{
++    AlAnular, DatosAnulacion, DatosVenta, LineaDeVenta, LineaGuardada, MedioDePago, Pago,
++    SumaDelDia, VentaAnulada, VentaDeLista, VentaDetalle, VentaGuardada, VentasDelDia,
++};
+diff --git a/api/crates/contratos/src/ventas.rs b/api/crates/contratos/src/ventas.rs
+index 6137f77..6e6aec9 100644
+--- a/api/crates/contratos/src/ventas.rs
++++ b/api/crates/contratos/src/ventas.rs
+@@ -92,3 +92,142 @@ pub struct VentaGuardada {
+     /// Vacío si todo fue «Otro monto».
+     pub productos: Vec<Producto>,
+ }
++
++/// Con qué se pagó, sin los montos.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++#[serde(rename_all = "snake_case")]
++pub enum MedioDePago {
++    Efectivo,
++    YapePlin,
++    Tarjeta,
++}
++
++/// Respuesta de `GET /v1/ventas`: las ventas de un día de Lima, de la más nueva a la más antigua.
++#[derive(Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct VentasDelDia {
++    #[schema(pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", example = "2026-12-22")]
++    pub dia: String,
++    /// El día de ahora según el servidor.
++    #[schema(pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", example = "2026-12-22")]
++    pub hoy: String,
++    /// El día con ventas más cercano hacia atrás. Vacío si no hay.
++    #[schema(example = "2026-12-20")]
++    pub anterior: Option<String>,
++    /// El más cercano hacia adelante. Si no hay y `dia` es de antes de hoy, hoy.
++    #[schema(example = json!(null))]
++    pub siguiente: Option<String>,
++    /// Del día entero, no solo de lo que va en esta respuesta.
++    pub suma: SumaDelDia,
++    pub ventas: Vec<VentaDeLista>,
++    /// Falta más: hay que pedir otra vez con `despues_de` y el `id` de la última.
++    pub hay_mas: bool,
++}
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct SumaDelDia {
++    /// Cuántas valen, sin las anuladas, y cuánto se cobró por ellas.
++    #[schema(minimum = 0, example = 42)]
++    pub ventas: i64,
++    pub vendido: Centimos,
++    /// Cuántas se anularon, y cuánto se había cobrado por ellas.
++    #[schema(minimum = 0, example = 1)]
++    pub anuladas: i64,
++    pub anulado: Centimos,
++}
++
++/// Una venta en la lista. No dice quién la hizo: eso lo ve solo el dueño.
++#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct VentaDeLista {
++    pub id: Uuid,
++    /// La que vale: milisegundos desde 1970, en UTC.
++    #[schema(example = 1797954120000_i64)]
++    pub hora: i64,
++    /// El nombre de su primera línea.
++    #[schema(example = "Leche de ejemplo 400 g")]
++    pub primero: String,
++    /// Cuántas líneas tiene.
++    #[schema(minimum = 1, maximum = 200, example = 3)]
++    pub lineas: i64,
++    pub medio: MedioDePago,
++    pub total: Centimos,
++    pub anulada: bool,
++}
++
++/// Una venta con sus líneas, en el orden en que se vendieron.
++#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
++pub struct VentaDetalle {
++    pub id: Uuid,
++    #[schema(example = 1797954120000_i64)]
++    pub hora: i64,
++    pub lineas: Vec<LineaGuardada>,
++    pub pago: Pago,
++    pub monto_exacto: Centimos,
++    pub redondeo: Centimos,
++    /// Lo que se cobró, y lo que hay que devolver si se anula.
++    pub total: Centimos,
++    /// Cuándo se anuló, según el servidor. Vacío: la venta vale.
++    #[schema(example = json!(null))]
++    pub anulada: Option<i64>,
++}
++
++/// Una línea como quedó guardada, con los nombres y precios de ese momento.
++#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++#[serde(tag = "modo", rename_all = "snake_case")]
++pub enum LineaGuardada {
++    Unidad {
++        nombre: String,
++        cantidad: i64,
++        precio: Centimos,
++        importe: Centimos,
++        al_anular: AlAnular,
++    },
++    Peso {
++        nombre: String,
++        gramos: i64,
++        precio: Centimos,
++        importe: Centimos,
++        al_anular: AlAnular,
++    },
++    Monto {
++        nombre: String,
++        gramos: i64,
++        precio: Centimos,
++        importe: Centimos,
++        al_anular: AlAnular,
++    },
++    /// «Otro monto»: no movió stock, así que nada vuelve.
++    Otro { importe: Centimos },
++}
++
++/// Qué pasa con el stock de una línea si se anula la venta; o qué pasó, si ya se anuló.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++#[serde(rename_all = "snake_case")]
++pub enum AlAnular {
++    Vuelve,
++    /// Vuelve, pero alguien contó el producto después de la venta: hay que revisar cuánto queda.
++    VuelveYSeConto,
++    /// No movió stock, o el producto ya se vende de otra forma.
++    NoVuelve,
++}
++
++/// Cuerpo de `PUT /v1/ventas/{venta_id}/anulacion`.
++#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
++#[serde(deny_unknown_fields)]
++pub struct DatosAnulacion {
++    /// Lo que marca el celular al anular: milisegundos desde 1970, en UTC. Solo se guarda; la hora
++    /// que vale es la del servidor.
++    #[schema(
++        minimum = 0,
++        maximum = 253402300799999_i64,
++        example = 1797957720000_i64
++    )]
++    pub hora: i64,
++}
++
++/// La venta ya está anulada.
++#[derive(Debug, Serialize, Deserialize, ToSchema)]
++pub struct VentaAnulada {
++    pub venta: VentaDetalle,
++    /// Los productos de la venta como están ahora, una vez cada uno, para poner al día el catálogo.
++    pub productos: Vec<Producto>,
++}
+diff --git a/api/crates/datos/migrations/0008_anulaciones.sql b/api/crates/datos/migrations/0008_anulaciones.sql
+new file mode 100644
+index 0000000..3be6cd1
+--- /dev/null
++++ b/api/crates/datos/migrations/0008_anulaciones.sql
+@@ -0,0 +1,42 @@
++-- Anular una venta (spec 009, RF-026 y RF-027, ADR 0007).
++
++-- Una venta anulada tiene una fila aquí; la venta no se toca. La clave impide anularla dos veces.
++CREATE TABLE anulaciones (
++    bodega_id uuid NOT NULL REFERENCES bodegas ON DELETE CASCADE,
++    venta_id uuid NOT NULL,
++    -- Quién y desde qué celular: lo lee el dueño (spec 024). La ruta de todos no lo dice.
++    usuario_id uuid NOT NULL,
++    dispositivo uuid NOT NULL,
++    -- Lo que marcaba el celular al tocar «Sí, anular». No decide nada.
++    hora_celular timestamptz NOT NULL,
++    -- La que vale. Anular necesita internet: es el mismo momento.
++    en timestamptz NOT NULL DEFAULT now(),
++    -- La de la bodega en esa escritura, igual que la de sus filas en el libro.
++    version bigint NOT NULL,
++    PRIMARY KEY (bodega_id, venta_id),
++    FOREIGN KEY (bodega_id, venta_id) REFERENCES ventas ON DELETE CASCADE,
++    FOREIGN KEY (bodega_id, usuario_id) REFERENCES usuarios
++);
++
++ALTER TABLE anulaciones ENABLE ROW LEVEL SECURITY;
++ALTER TABLE anulaciones FORCE ROW LEVEL SECURITY;
++CREATE POLICY bodega_fijada ON anulaciones TO mb_tienda
++    USING (bodega_id = nullif(current_setting('app.bodega_id', true), '')::uuid)
++    WITH CHECK (bodega_id = nullif(current_setting('app.bodega_id', true), '')::uuid);
++
++-- Sin permiso para cambiar ni borrar. Cuándo se anuló lo dice la base.
++GRANT SELECT, INSERT (bodega_id, venta_id, usuario_id, dispositivo, hora_celular, version)
++    ON anulaciones TO mb_tienda;
++
++-- El movimiento `venta` que devuelve esta fila del libro. Cada uno se devuelve una sola vez.
++ALTER TABLE movimientos_stock
++    ADD COLUMN anula uuid,
++    ADD CONSTRAINT movimientos_stock_anula_fkey
++        FOREIGN KEY (bodega_id, anula) REFERENCES movimientos_stock ON DELETE CASCADE,
++    ADD CONSTRAINT movimientos_stock_anula_check CHECK ((tipo = 'anulacion') = (anula IS NOT NULL));
++CREATE UNIQUE INDEX movimientos_stock_anula ON movimientos_stock (bodega_id, anula)
++    WHERE anula IS NOT NULL;
++GRANT INSERT (anula) ON movimientos_stock TO mb_tienda;
++
++-- La lista de un día, de la más nueva a la más antigua, y el día con ventas de antes o de después.
++CREATE INDEX ventas_dia ON ventas (bodega_id, dia, hora, id);
+diff --git a/api/crates/datos/src/hechas.rs b/api/crates/datos/src/hechas.rs
+new file mode 100644
+index 0000000..6892bc9
+--- /dev/null
++++ b/api/crates/datos/src/hechas.rs
+@@ -0,0 +1,120 @@
++//! Las ventas ya hechas: la lista de un día, una con sus líneas, y anular (spec 009, ADR 0007).
++
++use dominio::Dinero;
++use dominio::dia::Dia;
++use dominio::ventas::{Cuenta, Medio};
++use uuid::Uuid;
++
++use crate::{Escritura, Lectura, LineaVendida, Pago, Producto, Quien};
++
++/// Cuántas ventas lleva cada respuesta de [`Lectura::ventas_del_dia`].
++pub const VENTAS_POR_PAGINA: i64 = 50;
++
++/// Las ventas de un día de Lima, de la más nueva a la más antigua.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct DelDia {
++    /// Como «2026-12-22», igual que los otros tres.
++    pub dia: String,
++    pub hoy: String,
++    /// El día con ventas más cercano hacia atrás y hacia adelante. Adelante, si no hay, es hoy.
++    pub anterior: Option<String>,
++    pub siguiente: Option<String>,
++    /// Del día entero.
++    pub suma: Suma,
++    pub ventas: Vec<EnLista>,
++    pub hay_mas: bool,
++}
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct Suma {
++    /// Las que valen.
++    pub ventas: i64,
++    pub vendido: Dinero,
++    pub anuladas: i64,
++    pub anulado: Dinero,
++}
++
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct EnLista {
++    pub id: Uuid,
++    /// Milisegundos desde 1970.
++    pub hora: i64,
++    /// El nombre de la primera línea.
++    pub primero: String,
++    pub lineas: i64,
++    pub medio: Medio,
++    pub total: Dinero,
++    pub anulada: bool,
++}
++
++/// Una venta con sus líneas. Aquí no van costos, marcas ni quién la hizo.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct Hecha {
++    pub id: Uuid,
++    /// Milisegundos desde 1970.
++    pub hora: i64,
++    pub lineas: Vec<LineaHecha>,
++    pub pago: Pago,
++    pub cuenta: Cuenta,
++    /// Cuándo se anuló.
++    pub anulada: Option<i64>,
++}
++
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct LineaHecha {
++    pub nombre: String,
++    pub vendida: LineaVendida,
++    pub al_anular: AlAnular,
++}
++
++/// Qué pasa con el stock de la línea si se anula, o qué pasó (`valores.md`, «Qué vuelve»).
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum AlAnular {
++    Vuelve,
++    /// Vuelve, y alguien contó el producto entre la venta y la anulación.
++    VuelveYSeConto,
++    NoVuelve,
++}
++
++/// Qué pasó al anular. Solo con `Nueva` hay cambios que confirmar.
++#[derive(Debug, PartialEq, Eq)]
++pub enum Anulada {
++    /// La venta y sus productos, como quedaron.
++    Nueva(Hecha, Vec<Producto>),
++    /// La misma persona la anuló antes desde el mismo celular.
++    Repetida(Hecha, Vec<Producto>),
++    /// La anuló otra persona u otro celular.
++    PorOtro,
++    NoExiste,
++}
++
++impl Lectura {
++    /// Las ventas de `dia`, o las de hoy. Con `despues_de`, las que siguen a esa venta.
++    ///
++    /// `None` si la bodega no tiene la venta `despues_de`.
++    pub async fn ventas_del_dia(
++        &mut self,
++        _dia: Option<Dia>,
++        _despues_de: Option<Uuid>,
++    ) -> Result<Option<DelDia>, sqlx::Error> {
++        todo!("spec 009")
++    }
++
++    /// Una venta con sus líneas, o `None` si la bodega no la tiene.
++    pub async fn venta(&mut self, _id: Uuid) -> Result<Option<Hecha>, sqlx::Error> {
++        todo!("spec 009")
++    }
++}
++
++impl Escritura {
++    /// Deja la venta sin efecto y devuelve al stock lo que movió (`valores.md`, «Al anular»).
++    /// `hora` es la del celular, en milisegundos desde 1970.
++    pub async fn anular(
++        &mut self,
++        _quien: Quien,
++        _venta: Uuid,
++        _hora: i64,
++    ) -> Result<Anulada, sqlx::Error> {
++        todo!("spec 009")
++    }
++}
+diff --git a/api/crates/datos/src/lib.rs b/api/crates/datos/src/lib.rs
+index 4b853c3..8282262 100644
+--- a/api/crates/datos/src/lib.rs
++++ b/api/crates/datos/src/lib.rs
+@@ -11,6 +11,7 @@ use uuid::Uuid;
+ 
+ mod acceso;
+ mod bitacora;
++mod hechas;
+ mod intentos;
+ mod permisos;
+ mod productos;
+@@ -19,6 +20,7 @@ mod ventas;
+ 
+ pub use acceso::{Alta, Cuenta, Huella, NuevoPin, Persona, Quien, ResultadoAlta};
+ pub use bitacora::{Accion, Detalle};
++pub use hechas::{AlAnular, Anulada, DelDia, EnLista, Hecha, LineaHecha, Suma, VENTAS_POR_PAGINA};
+ pub use intentos::{Conteo, Tope};
+ pub use productos::{DatosProducto, Guardado, PAGINA, Producto};
+ pub use sqlx::Error;
+diff --git a/api/crates/dominio/src/dia.rs b/api/crates/dominio/src/dia.rs
+new file mode 100644
+index 0000000..51cb0a2
+--- /dev/null
++++ b/api/crates/dominio/src/dia.rs
+@@ -0,0 +1,17 @@
++//! Un día del calendario, como lo pide la lista de ventas (spec 009).
++
++/// Un día que existe, del año 1970 al 9999.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct Dia {
++    pub anio: i32,
++    /// De 1 a 12.
++    pub mes: i32,
++    pub dia: i32,
++}
++
++impl Dia {
++    /// Lee «2026-12-22»: cuatro, dos y dos cifras. `None` si no es así o ese día no existe.
++    pub fn leer(_texto: &str) -> Option<Self> {
++        todo!("spec 009")
++    }
++}
+diff --git a/api/crates/dominio/src/lib.rs b/api/crates/dominio/src/lib.rs
+index e1a29f4..889a0c1 100644
+--- a/api/crates/dominio/src/lib.rs
++++ b/api/crates/dominio/src/lib.rs
+@@ -11,6 +11,7 @@
+ )]
+ 
+ pub mod acceso;
++pub mod dia;
+ pub mod productos;
+ pub mod stock;
+ pub mod ventas;
+diff --git a/api/crates/servidor/src/fallo.rs b/api/crates/servidor/src/fallo.rs
+index 308d9c9..98e2076 100644
+--- a/api/crates/servidor/src/fallo.rs
++++ b/api/crates/servidor/src/fallo.rs
+@@ -217,6 +217,11 @@ impl IntoResponse for Fallo {
+                 StatusCode::CONFLICT,
+                 "Esta venta ya se había guardado con otros datos. Vale la primera.",
+             ),
++            C::VentaNoExiste => (StatusCode::NOT_FOUND, "Esa venta no está en tus cuentas."),
++            C::VentaYaAnulada => (
++                StatusCode::CONFLICT,
++                "Esta venta ya estaba anulada. Antes de devolver el dinero, pregunta si ya se devolvió.",
++            ),
+             C::NoDisponible => (
+                 StatusCode::SERVICE_UNAVAILABLE,
+                 "El servidor no responde. Prueba de nuevo en un minuto.",
+diff --git a/api/crates/servidor/src/hechas.rs b/api/crates/servidor/src/hechas.rs
+new file mode 100644
+index 0000000..81f5fc3
+--- /dev/null
++++ b/api/crates/servidor/src/hechas.rs
+@@ -0,0 +1,96 @@
++//! Ver las ventas ya hechas y anular una. Ninguna respuesta de aquí lleva costos, marcas ni quién
++//! la hizo (RF-061).
++
++use std::collections::HashMap;
++
++use axum::Json;
++use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
++use axum::extract::{Path, Query, State};
++use axum::http::StatusCode;
++use contratos::{DatosAnulacion, ErrorApi, VentaAnulada, VentaDetalle, VentasDelDia};
++use uuid::Uuid;
++
++use crate::Estado;
++use crate::fallo::Fallo;
++use crate::sesion::Sesion;
++
++/// Las ventas de un día, de la más nueva a la más antigua, y cuánto suman.
++#[utoipa::path(
++    get,
++    path = "/v1/ventas",
++    operation_id = "listar_ventas",
++    tag = "ventas",
++    security(("sesion" = [])),
++    params(
++        ("dia" = Option<String>, Query, description = "Un día de Lima, como 2026-12-22. Sin él, hoy"),
++        ("despues_de" = Option<Uuid>, Query, description = "El `id` de la última venta ya recibida")
++    ),
++    responses(
++        (status = 200, description = "Las ventas de ese día", body = VentasDelDia),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 404, description = "venta_no_existe", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn listar(
++    State(_estado): State<Estado>,
++    _sesion: Result<Sesion, Fallo>,
++    _consulta: Result<Query<HashMap<String, String>>, QueryRejection>,
++) -> Result<Json<VentasDelDia>, Fallo> {
++    todo!("spec 009")
++}
++
++/// Una venta con sus líneas, esté anulada o no.
++#[utoipa::path(
++    get,
++    path = "/v1/ventas/{venta_id}",
++    operation_id = "ver_venta",
++    tag = "ventas",
++    security(("sesion" = [])),
++    params(("venta_id" = Uuid, Path)),
++    responses(
++        (status = 200, description = "La venta", body = VentaDetalle),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 404, description = "venta_no_existe", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn ver(
++    State(_estado): State<Estado>,
++    _sesion: Result<Sesion, Fallo>,
++    _venta: Result<Path<Uuid>, PathRejection>,
++) -> Result<Json<VentaDetalle>, Fallo> {
++    todo!("spec 009")
++}
++
++/// Deja una venta sin efecto y devuelve al stock lo que movió. No la borra ni se puede deshacer.
++///
++/// Repetirlo desde el mismo celular no la anula otra vez.
++#[utoipa::path(
++    put,
++    path = "/v1/ventas/{venta_id}/anulacion",
++    operation_id = "anular_venta",
++    tag = "ventas",
++    security(("sesion" = [])),
++    params(("venta_id" = Uuid, Path)),
++    request_body = DatosAnulacion,
++    responses(
++        (status = 200, description = "Ya la había anulado la misma persona desde este celular", body = VentaAnulada),
++        (status = 201, description = "Anulada", body = VentaAnulada),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 404, description = "venta_no_existe", body = ErrorApi),
++        (status = 409, description = "venta_ya_anulada", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn anular(
++    State(_estado): State<Estado>,
++    _sesion: Result<Sesion, Fallo>,
++    _venta: Result<Path<Uuid>, PathRejection>,
++    _cuerpo: Result<Json<DatosAnulacion>, JsonRejection>,
++) -> Result<(StatusCode, Json<VentaAnulada>), Fallo> {
++    todo!("spec 009")
++}
+diff --git a/api/crates/servidor/src/lib.rs b/api/crates/servidor/src/lib.rs
+index 1144d59..06ebecf 100644
+--- a/api/crates/servidor/src/lib.rs
++++ b/api/crates/servidor/src/lib.rs
+@@ -28,6 +28,7 @@ mod acceso;
+ mod conexion;
+ mod fallo;
+ mod filas;
++mod hechas;
+ mod intentos;
+ mod pines;
+ mod productos;
+@@ -138,7 +139,10 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
+         stock::recibir,
+         stock::recibir_como_dueno,
+         stock::corregir,
+-        ventas::vender
++        ventas::vender,
++        hechas::listar,
++        hechas::ver,
++        hechas::anular
+     ),
+     modifiers(&Seguridad)
+ )]
+@@ -163,7 +167,11 @@ impl Modify for Seguridad {
+ async fn recibir_cuerpo(pedido: Request, siguiente: Next) -> Response {
+     let (cabecera, cuerpo) = pedido.into_parts();
+     let lleva_cuerpo = matches!(cabecera.method, Method::POST | Method::PUT);
+-    let tope = if cabecera.uri.path().starts_with("/v1/ventas/") {
++    let ruta = cabecera.uri.path();
++    let es_de_venta = ruta
++        .strip_prefix("/v1/ventas/")
++        .is_some_and(|id| !id.contains('/'));
++    let tope = if es_de_venta {
+         CUERPO_MAXIMO_DE_VENTA
+     } else {
+         CUERPO_MAXIMO
+@@ -213,7 +221,12 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
+             put(stock::recibir_como_dueno),
+         )
+         .route("/v1/correcciones/{correccion_id}", put(stock::corregir))
+-        .route("/v1/ventas/{venta_id}", put(ventas::vender))
++        .route("/v1/ventas", get(hechas::listar))
++        .route(
++            "/v1/ventas/{venta_id}",
++            get(hechas::ver).put(ventas::vender),
++        )
++        .route("/v1/ventas/{venta_id}/anulacion", put(hechas::anular))
+         .layer(middleware::from_fn(recibir_cuerpo))
+         .with_state(estado))
+ }

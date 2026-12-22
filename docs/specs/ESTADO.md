@@ -28,7 +28,7 @@ Diseño aprobado: https://claude.ai/artifact/4aa92CcHJRR7EXTK9J7Jr9 (privado del
 | 006 Vender y cobrar | A | en curso | Verificación (V1) | Etapa 2 |
 | 007 Vender sin señal | A | aprobada | — | Etapa 2. Pantallas dibujadas. Empieza al cerrar la 006 |
 | 008 Por kilo y por monto | A | aprobada | — | Etapa 2. Pantallas dibujadas. Empieza al cerrar la 006 |
-| 009 Lista y anulación | A | pendiente | — | Etapa 2 |
+| 009 Lista y anulación | A | aprobada | — | Etapa 2. Pantallas dibujadas. Va después de la 008 |
 | 010 Fiar | A | pendiente | — | Etapa 3 |
 | 011 Pagos de fiados | A | pendiente | — | Etapa 3 |
 | 012 Mensajes por WhatsApp | C | pendiente | — | Etapa 3 |

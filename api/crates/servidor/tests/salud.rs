@@ -1,23 +1,22 @@
 //! Sin base de datos, `/v1/salud` dice 503 a tiempo.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+mod comun;
+
 use std::net::TcpListener;
 use std::time::{Duration, Instant};
 
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode};
+use comun::con_base_en;
 use contratos::{EstadoBase, Salud};
-use datos::Base;
-use secrecy::SecretString;
 use tower::ServiceExt;
 
 async fn comprobar_503(puerto: u16) {
-    let url = |rol| SecretString::from(format!("postgres://{rol}@127.0.0.1:{puerto}/mi_bodega"));
-    let base = Base::perezosa(&url("mb_tienda"), &url("mb_plataforma")).unwrap();
     let pedido = Request::get("/v1/salud").body(Body::empty()).unwrap();
 
     let inicio = Instant::now();
-    let respuesta = servidor::rutas(base).oneshot(pedido).await.unwrap();
+    let respuesta = con_base_en(puerto).oneshot(pedido).await.unwrap();
     assert!(inicio.elapsed() < Duration::from_secs(3));
 
     assert_eq!(respuesta.status(), StatusCode::SERVICE_UNAVAILABLE);

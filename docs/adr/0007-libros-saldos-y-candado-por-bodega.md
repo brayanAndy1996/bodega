@@ -20,7 +20,7 @@ Opción 3.
 - `movimientos_stock` y `movimientos_cuenta` solo aceptan filas nuevas: el rol de tienda no tiene permiso para modificar ni borrar.
 - `productos.stock` y `clientes.deuda` se actualizan en la misma transacción que el movimiento.
 - Toda transacción de escritura empieza subiendo `bodegas.version`. Eso bloquea la fila de la bodega: sus escrituras ocurren de una en una. Lo hace el envoltorio, no cada desarrollador.
-- Las lecturas no esperan.
+- Las lecturas no esperan. Cada una ve una foto fija de la base de principio a fin y no puede escribir (spec 005).
 - Tras cada prueba de integración se comprueba que cada saldo es la suma de su libro.
 
 ## Consecuencias

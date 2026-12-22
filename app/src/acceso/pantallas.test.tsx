@@ -172,7 +172,8 @@ const PANTALLAS: Pantalla[] = [
       await screen.findByText('Leche inventada');
     },
     textos: ['Productos', 'Bodega inventada', 'Ajustes', 'Leche inventada', 'Por unidad', 'S/ 4.50'],
-    tocables: ['Ajustes'],
+    // 004: «Ajustes» pasó del encabezado a la barra de abajo.
+    tocables: ['Ajustes', 'Productos', 'Escanear', 'Producto nuevo'],
   },
   {
     nombre: 'la lista vacía',
@@ -183,7 +184,7 @@ const PANTALLAS: Pantalla[] = [
       await screen.findByText('Todavía no tienes productos.');
     },
     textos: ['Productos', 'Bodega inventada', 'Ajustes', 'Todavía no tienes productos.'],
-    tocables: ['Ajustes'],
+    tocables: ['Ajustes', 'Productos', 'Escanear', 'Producto nuevo', 'Agregar producto'],
   },
   {
     nombre: '18b ajustes',
@@ -324,7 +325,7 @@ describe('CA-15 · como en el diseño', () => {
     expect(await screen.findByText('Te pedirá el PIN de ahora')).toBeOnTheScreen();
     await tocar('Volver');
     expect(await screen.findByText('Leche inventada')).toBeOnTheScreen();
-    expect(screen.getByText('Productos')).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'Productos' })).toBeOnTheScreen();
     expect(servidor.de('cambiar_pin')).toEqual([]);
   });
 

@@ -91,7 +91,7 @@ describe('CA-17 · Ajustes', () => {
     await irAAjustes();
     await tocar('Volver');
     expect(await screen.findByText('Leche inventada')).toBeOnTheScreen();
-    expect(screen.getByText('Productos')).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'Productos' })).toBeOnTheScreen();
     expect(await tocable('Ajustes')).toBeOnTheScreen();
   });
 });

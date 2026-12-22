@@ -45,7 +45,7 @@ const registros = () => servidor.de('registrar_bodega');
 
 async function verSoloLaLeche() {
   expect(await screen.findByText('Leche inventada')).toBeOnTheScreen();
-  expect(screen.getByText('Productos')).toBeOnTheScreen();
+  expect(screen.getByRole('header', { name: 'Productos' })).toBeOnTheScreen();
   expect(screen.getByText('Bodega inventada')).toBeOnTheScreen();
   expect(screen.getAllByText('Leche inventada')).toHaveLength(1);
   expect(screen.getByText('Por unidad')).toBeOnTheScreen();

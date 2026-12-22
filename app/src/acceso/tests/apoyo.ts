@@ -274,6 +274,8 @@ export function instalarServidor() {
     violaciones: [] as string[],
     /** Lo que tiene la bodega: cada producto con su `version`. */
     productos: [LECHE] as unknown[],
+    /** Sin internet: mientras sea `true`, ningún pedido llega (ni gasta las respuestas puestas). */
+    cortado: false,
     /** Cuántos da cada página de `listar_productos`; 200 en el servidor de verdad. */
     porPagina: 200,
     /** El `desde` de cada pedido de la lista, en orden. */
@@ -419,6 +421,7 @@ export function instalarServidor() {
     };
     servidor.pedidos.push(pedido);
     servidor.violaciones.push(...revisar(pedido, declarada), ...revisarConsulta(pedido));
+    if (servidor.cortado) throw new TypeError('Network request failed');
 
     const respuesta = await (colas.get(pedido.operacion)?.shift() ?? normal(pedido));
     if (respuesta === 'sin_conexion') throw new TypeError('Network request failed');
@@ -650,7 +653,7 @@ const estiloDe = (e: TestInstance): Estilo =>
   (StyleSheet.flatten(e.props.style as never) ?? {}) as Estilo;
 
 /** Los elementos de la pantalla a la vista (las de atrás en la pila no cuentan). */
-function aLaVista(): TestInstance[] {
+export function aLaVista(): TestInstance[] {
   const todos: TestInstance[] = [];
   const andar = (e: TestInstance) => {
     if (e.type === 'RNSScreen' && e.props['aria-hidden'] === true) return;
@@ -662,7 +665,7 @@ function aLaVista(): TestInstance[] {
   return todos;
 }
 
-const tocables = () =>
+export const elementosTocables = () =>
   aLaVista().filter(
     (e) =>
       e.props.accessible !== false &&
@@ -679,7 +682,7 @@ const nombreDe = (e: TestInstance): string => {
   return e.type === 'TextInput' ? '' : texto(e).trim();
 };
 
-export const nombresTocables = () => tocables().map(nombreDe);
+export const nombresTocables = () => elementosTocables().map(nombreDe);
 
 /** Los textos de los avisos (`role` de alerta) de la pantalla a la vista. */
 export const avisos = () =>
@@ -718,7 +721,7 @@ function margenDeToque(e: TestInstance, lado: 'height' | 'width'): number {
 /** Lo que se toca y no llega a 48 × 48. Sin ancho fijo se admite solo si lleva texto. */
 export function tocablesChicos(): string[] {
   const chicos: string[] = [];
-  for (const e of tocables()) {
+  for (const e of elementosTocables()) {
     const nombre = nombreDe(e) || e.type;
     const alto = medida(e, 'height');
     if (alto === undefined) chicos.push(`${nombre}: sin height ni minHeight`);

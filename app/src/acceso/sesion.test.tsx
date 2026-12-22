@@ -50,7 +50,7 @@ afterEach(() => {
 
 const verLista = async () => {
   expect(await screen.findByText('Leche inventada')).toBeOnTheScreen();
-  expect(screen.getByText('Productos')).toBeOnTheScreen();
+  expect(screen.getByRole('header', { name: 'Productos' })).toBeOnTheScreen();
   expect(screen.getByText(BODEGA.nombre)).toBeOnTheScreen();
 };
 
@@ -111,7 +111,7 @@ describe('CA-13 · abrir la app', () => {
     servidor.responder('listar_productos', respuesta);
     await abrirApp();
     expect(await screen.findByText(mensaje)).toBeOnTheScreen();
-    expect(screen.getByText('Productos')).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'Productos' })).toBeOnTheScreen();
     expect(screen.queryByText('Todavía no tienes productos.')).toBeNull();
     expect(sesionGuardada()).toStrictEqual({ token: TOKEN, bodega: BODEGA });
   });
@@ -337,7 +337,7 @@ describe('CA-19 (003) · con sesión no se pide el PIN', () => {
     sinPin();
     await volverDelFondo(3600);
     sinPin();
-    expect(screen.getByText('Productos')).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'Productos' })).toBeOnTheScreen();
   });
 });
 
@@ -361,7 +361,7 @@ describe('CA-20 (003) · un «sesion_cerrada» atrasado no borra nada ni cambia 
     await avanzar(1000);
     expect(sesionGuardada()).toStrictEqual(NUEVA);
     sinCambiarDePantalla();
-    expect(screen.getByText('Productos')).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'Productos' })).toBeOnTheScreen();
 
     await screen.unmount();
     await abrirApp();

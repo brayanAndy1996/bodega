@@ -1,6 +1,6 @@
 # ADR 0011 · Imprimir en una tiquetera
 
-Estado: propuesto · 2026-12-22. Lo confirma la spec 028 con una tiquetera real.
+Estado: propuesto · 2026-12-22, precisado por la spec 028. Se acepta al cerrarla; una tiquetera real todavía puede cambiar sus valores.
 
 ## Contexto
 
@@ -15,18 +15,21 @@ El usuario pidió imprimir las ventas (RF-114 a RF-118). Lo común en una bodega
 
 ## Decisión
 
-Opción 1.
+Opción 1. Un módulo local de Expo compila con SDK 58 ✔.
 
-- El papel se arma en TypeScript, en una función pura: venta y ancho → renglones → bytes. Se prueba sin impresora.
-- El módulo nativo solo lista, conecta, envía y cierra. Sin lógica.
+- El papel se arma en TypeScript, en una función pura: venta y ancho → renglones → bytes. Se prueba sin impresora, con un simulador que solo admite nuestras órdenes.
+- El módulo nativo solo dice si hay Bluetooth, lista y envía. Enviar conecta, escribe y cierra en una sola llamada, con plazos. Sin lógica.
 - Se unen en el Bluetooth del celular, no en la app. Así basta el permiso de Bluetooth y no se pide la ubicación.
-- La tiquetera elegida se guarda en el celular, no en el servidor.
+- La tiquetera elegida se guarda en el celular, no en el servidor, y no se borra al salir de la cuenta.
+- Las letras se eligen mirando un papel de prueba: PC850, Windows 1252 o sin tildes.
 - Si el módulo no está (Expo Go), lo demás funciona igual y «Tiquetera» dice que hace falta la app instalada.
+- **La app instalada es una de desarrollo** (`expo-dev-client`), que el CI compila y deja para descargar. Abre lo que sirve la computadora, como Expo Go: por eso no lleva la dirección del servidor ni hay que instalarla en cada cambio.
 
 ## Consecuencias
 
-- Es el primer código Kotlin del repositorio. Debe ser chico y revisarse entero.
-- Probar la impresión exige instalar un archivo en el celular. No se puede con Expo Go.
-- Saber que los bytes salieron no es saber que se imprimió: sin papel, muchas no avisan ◐. Por eso siempre se puede imprimir otra vez.
-- Tildes y «ñ» dependen de la tabla de letras de cada modelo ◐. La prueba de impresión las incluye.
-- Quedan fuera por ahora: USB, wifi, cable de red e iPhone.
+- Es el primer código Kotlin del repositorio. Debe ser chico y revisarse entero: ninguna máquina lo prueba, solo comprueba que compila.
+- Probar la impresión exige instalar un archivo en el celular. No se puede con Expo Go, que sigue sirviendo para lo demás.
+- El archivo se firma con la clave de pruebas pública de la plantilla de Expo. La app publicada tendrá otra, fuera del repositorio.
+- Desde 2027 Google pedirá, en todos los países, que quien hace una app esté registrado para instalarla fuera de su tienda.
+- Saber que los bytes salieron no es saber que se imprimió: sin papel, muchas no avisan ◐. Por eso siempre se puede imprimir otra vez, y nunca se reintenta solo.
+- Quedan fuera por ahora: USB, wifi, cable de red, Bluetooth de bajo consumo e iPhone.

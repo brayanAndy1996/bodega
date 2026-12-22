@@ -68,7 +68,7 @@ Pruebas cada etapa cuando quieras: el desarrollo no espera por ti.
 - `por_monto` con monto 0 (Rust y TypeScript difieren) → 008.
 - Avisos de `npm audit` → 002, al confirmar Expo SDK 58.
 - Controles que la 001 dejó pendientes: todos cerrados. Rutas con identificadores ajenos y mutantes, en la 002; `Costo` fuera de `/dueno/` y stock igual a su libro, en la 005. La 010 suma la deuda a esa misma comprobación.
-- ¿Pide el PIN al abrirse? → 003. Etiquetera real → 018. Tiquetera real, y cómo instalar la app sin Expo Go → 028. Consulta legal sobre el borrado → 027.
+- ¿Pide el PIN al abrirse? → 003. Etiquetera real → 018. Tiquetera real, y cómo instalar la app sin Expo Go → 028. Consulta legal sobre el borrado → 027. Que un contador revise la leyenda del papel de la tiquetera → publicación.
 
 ### Lo que la 005 deja listo, y para quién
 

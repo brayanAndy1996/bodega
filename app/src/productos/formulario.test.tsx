@@ -1,7 +1,7 @@
 // 11b Producto nuevo y Editar producto (spec 004): CA-19, CA-17 (formulario) y CA-20. Textos:
 // plan.md, «Pantallas»; precios y avisos: valores.md.
 import { fireEvent, screen } from 'expo-router/testing-library';
-import { BackHandler, type HardwareBackPressEvent } from 'react-native';
+import { BackHandler } from 'react-native';
 
 import {
   abrirApp,
@@ -213,7 +213,7 @@ describe('CA-19 · guardar un producto nuevo', () => {
     const soltar = servidor.retener('guardar_producto');
     await guardar();
     // La última en suscribirse contesta primero: `true` es «ya la atendí, no salgas».
-    expect([...oyentes].at(-1)!({} as HardwareBackPressEvent)).toBe(true);
+    expect(([...oyentes].at(-1) as () => boolean)()).toBe(true);
     expect(oyentes.size).toBe(antes + 1);
     expect(app.getPathname()).toBe('/producto/nuevo');
 

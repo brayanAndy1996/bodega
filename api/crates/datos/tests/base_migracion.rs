@@ -1,15 +1,16 @@
 //! La cuarta migración sobre una base con las tres primeras y datos (spec 004, CA-9), la quinta
-//! sobre una con las cuatro primeras (spec 005, CA-17), y la sexta con las cinco primeras (spec
-//! 006, CA-13).
+//! sobre una con las cuatro primeras (spec 005, CA-17), la sexta con las cinco primeras (spec 006,
+//! CA-13), y la séptima con las seis primeras y ventas guardadas (spec 008, CA-12).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod comun;
 
 use comun::productos::{LECHE, PAN, Pedido, bajar, creado, guardar};
 use comun::stock::{Cuenta, Llego, contado, corregir, costo_de_ahora, recibir};
-use comun::ventas::{YAPE, movido, vendida, venta};
+use comun::ventas::{DeVenta, PAPA, YAPE, monto, movido, otro, peso, vender, vendida, venta};
 use comun::{A, B, HUELLA_A, HUELLA_B, Prueba, QUIEN_A, QUIEN_B, preparar};
-use datos::{DatosProducto, Guardado, MIGRADOR, Motivo, Movido, Producto};
+use datos::{DatosProducto, Guardado, MIGRADOR, Motivo, Movido, Producto, Vendido};
+use dominio::Dinero;
 use dominio::productos::{NombreProducto, precio_de_venta};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use uuid::Uuid;
@@ -302,6 +303,127 @@ async fn ca_13_migrar_una_base_de_la_005_no_cambia_nada_y_ya_se_vende(
     assert_eq!(prueba.texto(costos).await, "840 -");
     let otra_vez = recibir(base, QUIEN_A, llegan).await;
     assert_eq!(otra_vez, Movido::Repetido(quedan[0].clone()));
+}
+
+/// Las dos bodegas venían vendiendo con la 006: por unidad, en efectivo y con lo que pasó a kilo.
+/// Devuelve en qué quedaron la leche, el pan y la papa de A.
+async fn con_ventas_de_la_006(prueba: &Prueba) -> [Producto; 3] {
+    MIGRADOR.run_to(6, &prueba.admin).await.unwrap();
+    prueba.abrir().await;
+    for quien in [QUIEN_A, QUIEN_B] {
+        prueba.con_stock(quien, LECHE, 24).await;
+        prueba.con_stock(quien, PAN, 46).await;
+        prueba.con_stock(quien, PAPA, 3000).await;
+        prueba
+            .sembrar_costo(quien, PAPA.id, (250, 1000), true, 6)
+            .await;
+        let lineas = [(LECHE.id, 1, 450), (PAN.id, 5, 30), (PAN.id, 5, 30)];
+        prueba.sembrar_venta(quien, Some(0x91), &lineas).await;
+        // Ya era por kilo cuando llegó: entró marcada y no movió nada.
+        let de_papa = [(PAPA.id, 3, 120), (PAN.id, 1, 30)];
+        prueba.sembrar_venta(quien, Some(0x92), &de_papa).await;
+    }
+    prueba
+        .sql(
+            "INSERT INTO ventas (bodega_id, id, usuario_id, dispositivo, medio, monto_exacto,
+                                 redondeo, total, total_declarado, paga_con, hora_celular,
+                                 reloj_celular, hora, marcas, version)
+             SELECT bodega_id, '00000000-0000-0000-0000-000000000093', usuario_id, dispositivo,
+                    'efectivo', 237, 7, 230, 230, 500, hora_celular, reloj_celular, hora,
+                    ARRAY['forma_cambiada'], 9
+               FROM ventas WHERE id = '00000000-0000-0000-0000-000000000091';
+             INSERT INTO venta_lineas (bodega_id, venta_id, numero, producto_id, nombre, modo,
+                                       cantidad, precio, importe, costo)
+             SELECT id, '00000000-0000-0000-0000-000000000093', 1,
+                    '00000000-0000-0000-0000-000000000066', 'Papa de antes', 'unidad', 1, 237, 237,
+                    169 FROM bodegas;
+             UPDATE bodegas SET version = 9",
+        )
+        .await;
+    let (productos, _) = bajar(&prueba.base, A, 0).await;
+    [LECHE.id, PAN.id, PAPA.id].map(|id| {
+        let id = Uuid::from_u128(id);
+        productos.iter().find(|p| p.id == id).unwrap().clone()
+    })
+}
+
+#[sqlx::test(migrations = false)]
+async fn ca_12_migrar_una_base_de_la_006_no_cambia_ninguna_venta(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = preparar(conexion);
+    let [leche, pan, _] = con_ventas_de_la_006(&prueba).await;
+    let base = &prueba.base;
+    let vacios = "SELECT string_agg(column_name, ' ' ORDER BY column_name)
+                    FROM information_schema.columns
+                   WHERE table_name = 'venta_lineas' AND is_nullable = 'YES'";
+    let permisos = "SELECT concat_ws(' ', table_name, column_name, grantee, privilege_type)
+                      FROM information_schema.column_privileges
+                     WHERE table_schema = 'public' AND grantee <> 'mb_migra' ORDER BY 1";
+    assert_eq!(
+        prueba.texto(vacios).await,
+        "costo movimiento_id precio_catalogo",
+        "ya estaba la séptima"
+    );
+    let antes = (prueba.foto().await, prueba.textos(permisos).await);
+    let filas = "SELECT concat_ws(' ', (SELECT count(*) FROM ventas),
+                                       (SELECT count(*) FROM venta_lineas))";
+    assert_eq!(prueba.texto(filas).await, "6 12");
+
+    MIGRADOR.run(&prueba.admin).await.unwrap();
+
+    assert_eq!(
+        prueba.texto(vacios).await,
+        "cantidad costo movimiento_id precio precio_catalogo producto_id"
+    );
+    assert_eq!((prueba.foto().await, prueba.textos(permisos).await), antes);
+    // Las reglas nuevas revisaron también las filas de antes.
+    let sin_revisar = "SELECT count(*)::text FROM pg_constraint WHERE NOT convalidated";
+    assert_eq!(prueba.texto(sin_revisar).await, "0");
+
+    // La app de la 006 repite una venta de antes, y se reconoce; con otro dato, también.
+    let hora = "round(extract(epoch FROM v.hora_celular) * 1000)::bigint";
+    let hora = prueba.de_las_ventas(A, hora).await[0].parse().unwrap();
+    let lineas = [(LECHE.id, 1, 450), (PAN.id, 5, 30), (PAN.id, 5, 30)];
+    let de_antes = DeVenta {
+        hora,
+        ..venta(0x91, &lineas, YAPE)
+    };
+    let foto = prueba.foto().await;
+    let repetida = Vendido::Repetida {
+        total: Dinero::centimos(750),
+        productos: vec![leche, pan.clone()],
+    };
+    assert_eq!(vender(base, QUIEN_A, &de_antes).await, repetida);
+    let con_otra = DeVenta {
+        lineas: lineas[..2].to_vec(),
+        total: Some(750),
+        ..de_antes
+    };
+    assert_eq!(vender(base, QUIEN_A, &con_otra).await, Vendido::YaGuardada);
+    assert_eq!(prueba.foto().await, foto);
+    // Y sigue vendiendo.
+    let respuesta = vendida(base, QUIEN_A, &venta(0x94, &[(PAN.id, 5, 30)], YAPE)).await;
+    assert_eq!(respuesta, [movido(&pan, 30, 10)]);
+}
+
+/// Con lo que ya había se vende por kilo, con su costo de antes.
+#[sqlx::test(migrations = false)]
+async fn ca_12_una_base_de_la_006_ya_vende_por_kilo(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let prueba = preparar(conexion);
+    let [_, _, papa] = con_ventas_de_la_006(&prueba).await;
+    MIGRADOR.run(&prueba.admin).await.unwrap();
+    let lineas = [
+        peso(PAPA.id, 677, 350, 237),
+        monto(PAPA.id, 200, 350, 571),
+        otro(305),
+    ];
+    let respuesta = vendida(&prueba.base, QUIEN_A, &venta(0x94, &lineas, YAPE)).await;
+    assert_eq!(respuesta, [movido(&papa, 1752, 10)]);
+    let costos = "SELECT string_agg(coalesce(costo::text, '-'), ' ' ORDER BY numero)
+                    FROM venta_lineas WHERE venta_id = '00000000-0000-0000-0000-000000000094'";
+    assert_eq!(prueba.texto(costos).await, "169 143 -");
 }
 
 /// Borrar una bodega se lleva sus ventas y sus líneas, y no toca las de otra.

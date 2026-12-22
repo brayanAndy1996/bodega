@@ -2,7 +2,9 @@
 //! prueba que lo vigila, para que no puedan armar listas distintas.
 
 use dominio::stock::{Compra, costo_de};
-use dominio::ventas::{Medio, cuenta, por_unidad};
+use dominio::ventas::{
+    Cuenta, Medio, cuenta, linea_por_monto, linea_por_peso, monto_pedido, por_unidad,
+};
 use dominio::{Costo, Dinero, Gramos, por_monto, por_peso, redondeo_efectivo};
 
 /// Casos al azar por cada regla.
@@ -32,6 +34,56 @@ enum Regla<'a> {
         medio: Medio,
         lineas: &'a [(i64, i64)],
     },
+    VentaMixta {
+        medio: Medio,
+        lineas: &'a [Linea],
+    },
+}
+
+/// Una línea como viaja, sin su producto. `precio` es el de una unidad o el del kilo.
+#[derive(Clone, Copy)]
+enum Linea {
+    Unidad { cantidad: i64, precio: i64 },
+    Peso { gramos: i64, precio: i64 },
+    Monto { monto: i64, precio: i64 },
+    Otro { monto: i64 },
+}
+
+impl Linea {
+    fn como_viaja(self) -> String {
+        match self {
+            Linea::Unidad { cantidad, precio } => {
+                format!(r#"{{"modo": "unidad", "cantidad": {cantidad}, "precio": {precio}}}"#)
+            }
+            Linea::Peso { gramos, precio } => {
+                format!(r#"{{"modo": "peso", "gramos": {gramos}, "precio": {precio}}}"#)
+            }
+            Linea::Monto { monto, precio } => {
+                format!(r#"{{"modo": "monto", "monto": {monto}, "precio": {precio}}}"#)
+            }
+            Linea::Otro { monto } => format!(r#"{{"modo": "otro", "monto": {monto}}}"#),
+        }
+    }
+
+    /// Su importe, y sus gramos si pesa.
+    fn cuenta(self) -> Option<(Dinero, Option<Gramos>)> {
+        match self {
+            Linea::Unidad { cantidad, precio } => {
+                Some((por_unidad(cantidad, Dinero::centimos(precio))?, None))
+            }
+            Linea::Peso { gramos, precio } => {
+                let gramos = Gramos::nuevo(gramos);
+                let importe = linea_por_peso(gramos, Dinero::centimos(precio))?;
+                Some((importe, Some(gramos)))
+            }
+            Linea::Monto { monto, precio } => {
+                let monto = Dinero::centimos(monto);
+                let gramos = linea_por_monto(monto, Dinero::centimos(precio))?;
+                Some((monto, Some(gramos)))
+            }
+            Linea::Otro { monto } => Some((monto_pedido(monto)?, None)),
+        }
+    }
 }
 
 /// Los casos de la muestra del contrato, con sus identificadores.
@@ -88,6 +140,84 @@ const VENTAS_FIJAS: &[(&str, Regla<'static>)] = &[
     ),
 ];
 
+/// Los de la spec 008: lo que está en el borde, y los que no tienen resultado.
+const BORDES: &[(&str, Regla<'static>)] = &[
+    ("por_peso-nada", peso(0, 350)),
+    ("por_peso-precio-cero", peso(677, 0)),
+    ("por_peso-negativo", peso(-1, 350)),
+    ("por_peso-precio-negativo", peso(677, -1)),
+    ("por_monto-monto-cero", monto(0, 350)),
+    ("por_monto-precio-cero", monto(200, 0)),
+    ("por_monto-los-dos-cero", monto(0, 0)),
+    ("por_monto-negativo", monto(-1, 350)),
+    ("por_monto-precio-negativo", monto(200, -1)),
+    ("por_monto-azafran", monto(10, 900_000)),
+    ("por_monto-mitad-justa-sube", monto(5, 400)),
+    ("por_monto-bajo-la-mitad", monto(5, 401)),
+];
+
+const MIXTAS_FIJAS: &[(&str, Regla<'static>)] = &[
+    (
+        "venta_mixta-co-01",
+        mixta(
+            Medio::Efectivo,
+            &[
+                de_unidad(1, 450),
+                de_unidad(3, 300),
+                de_monto(200, 350),
+                de_unidad(5, 30),
+            ],
+        ),
+    ),
+    (
+        "venta_mixta-co-02-efectivo",
+        mixta(Medio::Efectivo, &[de_peso(677, 350)]),
+    ),
+    (
+        "venta_mixta-co-02-yape",
+        mixta(Medio::YapePlin, &[de_peso(677, 350)]),
+    ),
+    (
+        "venta_mixta-co-03",
+        mixta(Medio::Efectivo, &[de_peso(150, 350), de_peso(150, 350)]),
+    ),
+    (
+        "venta_mixta-co-04",
+        mixta(Medio::Efectivo, &[de_monto(500, 2200)]),
+    ),
+    (
+        "venta_mixta-dos-de-157",
+        mixta(Medio::Efectivo, &[de_peso(157, 350), de_peso(157, 350)]),
+    ),
+    (
+        "venta_mixta-azafran",
+        mixta(Medio::Efectivo, &[de_monto(10, 900_000)]),
+    ),
+    (
+        "venta_mixta-mismos-numeros",
+        mixta(Medio::YapePlin, &[de_peso(571, 350), de_monto(200, 350)]),
+    ),
+    (
+        "venta_mixta-kilo-y-cuarto",
+        mixta(Medio::Efectivo, &[de_peso(1250, 350)]),
+    ),
+    (
+        "venta_mixta-solo-otro-monto",
+        mixta(Medio::Efectivo, &[otro(305)]),
+    ),
+    (
+        "venta_mixta-tope-de-peso",
+        mixta(Medio::Tarjeta, &[de_peso(999_999, 100)]),
+    ),
+    (
+        "venta_mixta-tope-de-monto",
+        mixta(
+            Medio::Tarjeta,
+            &[de_monto(9_999_990, 10_000), otro(9_999_999)],
+        ),
+    ),
+];
+
 const fn peso(gramos: i64, precio_kilo: i64) -> Regla<'static> {
     Regla::PorPeso {
         gramos,
@@ -113,6 +243,26 @@ const fn costo(cantidad: i64, pagado: i64, llego: i64) -> Regla<'static> {
 
 const fn venta(medio: Medio, lineas: &[(i64, i64)]) -> Regla<'_> {
     Regla::Venta { medio, lineas }
+}
+
+const fn mixta(medio: Medio, lineas: &[Linea]) -> Regla<'_> {
+    Regla::VentaMixta { medio, lineas }
+}
+
+const fn de_unidad(cantidad: i64, precio: i64) -> Linea {
+    Linea::Unidad { cantidad, precio }
+}
+
+const fn de_peso(gramos: i64, precio: i64) -> Linea {
+    Linea::Peso { gramos, precio }
+}
+
+const fn de_monto(monto: i64, precio: i64) -> Linea {
+    Linea::Monto { monto, precio }
+}
+
+const fn otro(monto: i64) -> Linea {
+    Linea::Otro { monto }
 }
 
 /// Generador SplitMix64: la misma semilla da siempre los mismos casos.
@@ -179,11 +329,7 @@ fn linea(id: &str, regla: Regla<'_>) -> String {
                 .map(|&(cantidad, precio)| por_unidad(cantidad, Dinero::centimos(precio)))
                 .collect();
             let cobrado = importes.and_then(|importes| cuenta(&importes, medio));
-            let medio = match medio {
-                Medio::Efectivo => "efectivo",
-                Medio::YapePlin => "yape_plin",
-                Medio::Tarjeta => "tarjeta",
-            };
+            let medio = nombre_de(medio);
             let lineas: Vec<String> = lineas
                 .iter()
                 .map(|(cantidad, precio)| format!("[{cantidad}, {precio}]"))
@@ -191,23 +337,71 @@ fn linea(id: &str, regla: Regla<'_>) -> String {
             (
                 "venta",
                 format!(r#""medio": "{medio}", "lineas": [{}]"#, lineas.join(", ")),
-                cobrado.map(|c| {
-                    format!(
-                        r#""monto_exacto": {}, "redondeo": {}, "total": {}"#,
-                        c.monto_exacto.en_centimos(),
-                        c.redondeo.en_centimos(),
-                        c.total.en_centimos()
-                    )
-                }),
+                cobrado.map(lo_cobrado),
             )
         }
+        Regla::VentaMixta { medio, lineas } => {
+            let viajan: Vec<String> = lineas.iter().map(|l| l.como_viaja()).collect();
+            let entrada = format!(
+                r#""medio": "{}", "lineas": [{}]"#,
+                nombre_de(medio),
+                viajan.join(", ")
+            );
+            ("venta_mixta", entrada, esperado_mixta(medio, lineas))
+        }
     };
-    let Some(esperado) = esperado else {
-        panic!("el caso {id} no tiene resultado");
-    };
+    // Sin resultado: `None` en Rust, `RangeError` en TypeScript.
+    let esperado = esperado.map_or("null".to_owned(), |e| format!("{{{e}}}"));
     format!(
-        r#"    {{"id": "{id}", "regla": "{nombre}", "entrada": {{{entrada}}}, "esperado": {{{esperado}}}}}"#
+        r#"    {{"id": "{id}", "regla": "{nombre}", "entrada": {{{entrada}}}, "esperado": {esperado}}}"#
     )
+}
+
+fn nombre_de(medio: Medio) -> &'static str {
+    match medio {
+        Medio::Efectivo => "efectivo",
+        Medio::YapePlin => "yape_plin",
+        Medio::Tarjeta => "tarjeta",
+    }
+}
+
+fn lo_cobrado(cuenta: Cuenta) -> String {
+    format!(
+        r#""monto_exacto": {}, "redondeo": {}, "total": {}"#,
+        cuenta.monto_exacto.en_centimos(),
+        cuenta.redondeo.en_centimos(),
+        cuenta.total.en_centimos()
+    )
+}
+
+fn esperado_mixta(medio: Medio, lineas: &[Linea]) -> Option<String> {
+    let cuentas: Vec<(Dinero, Option<Gramos>)> =
+        lineas.iter().map(|l| l.cuenta()).collect::<Option<_>>()?;
+    let importes: Vec<Dinero> = cuentas.iter().map(|(importe, _)| *importe).collect();
+    let cobrado = cuenta(&importes, medio)?;
+    let importes: Vec<String> = importes
+        .iter()
+        .map(|i| i.en_centimos().to_string())
+        .collect();
+    let gramos: Vec<String> = cuentas
+        .iter()
+        .map(|(_, gramos)| gramos.map_or("null".to_owned(), |g| g.valor().to_string()))
+        .collect();
+    Some(format!(
+        r#""importes": [{}], "gramos": [{}], {}"#,
+        importes.join(", "),
+        gramos.join(", "),
+        lo_cobrado(cobrado)
+    ))
+}
+
+fn linea_al_azar(azar: &mut Azar) -> Linea {
+    match azar.entre(0, 3) {
+        0 => de_unidad(azar.entre(1, 30), azar.entre(10, 5_000)),
+        1 => de_peso(azar.entre(20, 5_000), azar.entre(50, 5_000)),
+        2 => de_monto(azar.entre(10, 5_000), azar.entre(50, 5_000)),
+        _ => otro(azar.entre(10, 5_000)),
+    }
 }
 
 /// El contenido completo del archivo.
@@ -244,6 +438,14 @@ pub fn generar() -> String {
             .collect();
         let caso = venta(medio, &de_la_venta);
         lineas.push(linea(&format!("venta-azar-{n:03}"), caso));
+    }
+    let nuevos = BORDES.iter().chain(MIXTAS_FIJAS);
+    lineas.extend(nuevos.map(|(id, regla)| linea(id, *regla)));
+    for (n, medio) in (1..=AL_AZAR).zip(medios.into_iter().cycle()) {
+        let cuantas = azar.entre(1, 6);
+        let de_la_venta: Vec<Linea> = (0..cuantas).map(|_| linea_al_azar(&mut azar)).collect();
+        let caso = mixta(medio, &de_la_venta);
+        lineas.push(linea(&format!("venta_mixta-azar-{n:03}"), caso));
     }
 
     format!(

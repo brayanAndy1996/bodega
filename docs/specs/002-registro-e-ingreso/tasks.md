@@ -17,8 +17,8 @@ Los roles ya funcionan con sus hooks. K1 y `api/.cargo/mutants.toml` los hace el
 | D2 | devops | Haiku · medium | B2, F2 | — | — | ∥ A1 | hecha |
 | A1 | adversario | Opus · high | B2 | — | sí | ∥ D2 | hecha |
 | C1 | backend o frontend | Sonnet · high | A1 | verde | — | no | hecha |
-| V1 | tester | Opus · high | C1, D2 | — | — | no | en curso |
-| R1 | arquitecto | Opus · high | V1 | — | — | no | pendiente |
+| V1 | tester | Opus · high | C1, D2 | — | — | no | hecha |
+| R1 | arquitecto | Opus · high | V1 | — | — | no | en curso |
 | D3 | devops | Haiku · medium | R1 | — | — | no | pendiente |
 
 ## Preparación

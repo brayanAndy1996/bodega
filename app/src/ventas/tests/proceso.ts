@@ -1,12 +1,15 @@
 // La app como un proceso que puede morir (spec 006, CA-24). No es una prueba. Cada proceso tiene
 // su propia copia de los módulos de la app, así que al encender otro no queda nada en memoria:
 // solo lo que llegó a los archivos. No dibuja pantallas; para eso está `app.ts`.
+//
+// - `encender`: solo las ventas, para lo que no depende del catálogo.
+// - `encenderEntera`: las ventas y el catálogo, como al abrir la app (spec 007).
 import type { SesionAbierta } from '@mi-bodega/cliente';
 
 import { almacen, almacenSeguro, cripto, olvidarElProceso } from '../../acceso/tests/apoyo';
 import { correr, SESION } from '../../productos/tests/catalogo';
 import { otroProceso } from '../../tests/expo-sqlite';
-import { terminar, type Ventas } from './ventas';
+import { irA, terminar, type Ventas } from './ventas';
 
 /** Lo que no es de la app y no muere con ella. */
 const plataforma: Record<string, unknown> = {
@@ -18,8 +21,13 @@ const plataforma: Record<string, unknown> = {
   'expo-crypto': cripto,
 };
 
+/** `catalogo.ts` entero, el de un proceso aparte. */
+export type CatalogoDeLaApp = typeof import('../../productos/catalogo');
+
 export type Proceso = {
   ventas: Ventas;
+  /** El catálogo de ese mismo proceso: el que `ventas` conoce. */
+  catalogo: CatalogoDeLaApp;
   /**
    * La app se cierra de golpe: pierde la memoria y lo que el archivo no llegó a confirmar. Antes
    * conviene `correr()`, para que no quede un pedido en camino.
@@ -37,6 +45,7 @@ export function encenderSola(): Proceso {
     }
     proceso = {
       ventas: jest.requireActual<Ventas>('../ventas'),
+      catalogo: jest.requireActual<CatalogoDeLaApp>('../../productos/catalogo'),
       matar() {
         sqlite.morir();
         olvidarElProceso();
@@ -55,11 +64,48 @@ export async function encender(sesion: SesionAbierta = SESION): Promise<Proceso>
   return proceso;
 }
 
+/**
+ * Enciende la app con esa sesión guardada y abre sus ventas y su catálogo, como cualquier
+ * pantalla: sigue bajando cada 30 segundos y al volver a la vista. `antes` corre con la app
+ * encendida y nada abierto: sirve para mirar desde el primer instante.
+ */
+export async function encenderEntera(
+  sesion: SesionAbierta = SESION,
+  antes: (proceso: Proceso) => void = () => {},
+): Promise<Proceso> {
+  almacen.set('sesion', JSON.stringify(sesion));
+  const proceso = encenderSola();
+  antes(proceso);
+  void proceso.catalogo.abrirCatalogo(sesion, proceso.ventas.abrirVentas(sesion));
+  await correr();
+  return proceso;
+}
+
+/** Muere y se vuelve a encender entera, a esa hora si se da. */
+export async function reencenderEntera(
+  antes: Proceso,
+  hora?: number,
+  sesion?: SesionAbierta,
+): Promise<Proceso> {
+  await correr();
+  antes.matar();
+  if (hora !== undefined) irA(hora);
+  return encenderEntera(sesion);
+}
+
 /** Muere y se vuelve a encender. */
 export async function reencender(antes: Proceso, sesion?: SesionAbierta): Promise<Proceso> {
   await correr();
   antes.matar();
   return encender(sesion);
+}
+
+/** Lo que hace «Salir»: se va el catálogo y lo de la persona, y la cola queda. */
+export async function salirEntera(proceso: Proceso) {
+  const borrado = proceso.catalogo.borrarCatalogo();
+  await correr();
+  await borrado;
+  await salir(proceso);
 }
 
 /** Lo que hace «Salir» con las ventas: se va lo de la persona y la cola queda. */

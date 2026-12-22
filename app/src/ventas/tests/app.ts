@@ -45,6 +45,15 @@ export async function abrirPantalla(sesion: SesionAbierta = SESION) {
 /** El producto como se ve ahora en la pantalla. */
 export const seVe = ({ id }: Producto) => vistos.at(-1)?.find((p) => p.id === id);
 
+/**
+ * Los stocks de ese producto en cada pintada, sin repetir los seguidos (spec 007, CA-19): lo que
+ * decide la pantalla, no la resta que hace `stocksVistos`.
+ */
+export const stocksPintados = ({ id }: Producto): number[] =>
+  vistos
+    .flatMap((lista) => lista.filter((p) => p.id === id).map((p) => p.stock))
+    .filter((stock, i, todos) => stock !== todos[i - 1]);
+
 /** Los stocks por los que pasó ese producto, en orden y sin repetir los seguidos. */
 export const stocksVistos = ({ id }: Producto): number[] =>
   instantes

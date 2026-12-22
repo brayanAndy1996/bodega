@@ -1,0 +1,660 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Mi Bodega",
+    "description": "API de Mi Bodega",
+    "license": {
+      "name": ""
+    },
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/v1/bodegas/{bodega_id}": {
+      "put": {
+        "tags": [
+          "acceso"
+        ],
+        "summary": "Registra una bodega con su dueño y abre su primera sesión.",
+        "description": "Repetir el mismo pedido no crea otra bodega: abre una sesión de la que ya existe.",
+        "operationId": "registrar_bodega",
+        "parameters": [
+          {
+            "name": "bodega_id",
+            "in": "path",
+            "description": "Lo crea la app",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Registro"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Ya estaba registrada con estos datos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SesionAbierta"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Bodega creada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SesionAbierta"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "celular_registrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "nombre_invalido, celular_invalido, pin_invalido o pin_facil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "demasiados_intentos, conexion_frenada o registros_frenados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/pin": {
+      "put": {
+        "tags": [
+          "acceso"
+        ],
+        "summary": "Cambia el PIN de quien hace el pedido y cierra sus otras sesiones.",
+        "operationId": "cambiar_pin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CambioPin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "PIN cambiado; esta sesión sigue abierta"
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "pin_actual_errado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "pin_invalido, pin_facil o pin_igual",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "demasiados_intentos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/v1/productos": {
+      "get": {
+        "tags": [
+          "productos"
+        ],
+        "summary": "Los productos de la bodega que hace el pedido, por nombre.",
+        "operationId": "listar_productos",
+        "responses": {
+          "200": {
+            "description": "Lista, vacía si no hay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaProductos"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/v1/salud": {
+      "get": {
+        "tags": [
+          "sistema"
+        ],
+        "summary": "Dice si el servidor está vivo y si la base de datos responde.",
+        "operationId": "salud",
+        "responses": {
+          "200": {
+            "description": "El servidor y la base responden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Salud"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "El servidor vive, pero la base no responde",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Salud"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sesiones": {
+      "post": {
+        "tags": [
+          "acceso"
+        ],
+        "summary": "Entra con celular y PIN.",
+        "operationId": "ingresar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Ingreso"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Sesión abierta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SesionAbierta"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "credenciales_invalidas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "celular_invalido o pin_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "demasiados_intentos o conexion_frenada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sesiones/actual": {
+      "delete": {
+        "tags": [
+          "acceso"
+        ],
+        "summary": "Cierra la sesión que hace el pedido.",
+        "operationId": "salir",
+        "responses": {
+          "204": {
+            "description": "Sesión cerrada"
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "BodegaPropia": {
+        "type": "object",
+        "description": "Lo que ve cada persona de su bodega.",
+        "required": [
+          "id",
+          "nombre"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Bodega de ejemplo"
+          }
+        }
+      },
+      "CambioPin": {
+        "type": "object",
+        "description": "Cuerpo de `PUT /v1/pin`.",
+        "required": [
+          "actual",
+          "nuevo"
+        ],
+        "properties": {
+          "actual": {
+            "$ref": "#/components/schemas/Pin"
+          },
+          "nuevo": {
+            "$ref": "#/components/schemas/Pin"
+          }
+        }
+      },
+      "Centimos": {
+        "type": "integer",
+        "format": "int64",
+        "description": "Dinero en céntimos enteros.",
+        "example": 450,
+        "minimum": 0
+      },
+      "CodigoError": {
+        "type": "string",
+        "description": "Qué salió mal. La app decide con esto; el texto es para la persona.",
+        "enum": [
+          "pedido_invalido",
+          "credenciales_invalidas",
+          "sesion_cerrada",
+          "pin_actual_errado",
+          "celular_registrado",
+          "nombre_invalido",
+          "celular_invalido",
+          "pin_invalido",
+          "pin_facil",
+          "pin_igual",
+          "demasiados_intentos",
+          "conexion_frenada",
+          "registros_frenados",
+          "no_disponible"
+        ]
+      },
+      "ErrorApi": {
+        "type": "object",
+        "description": "Cuerpo de toda respuesta de error.",
+        "required": [
+          "codigo",
+          "mensaje"
+        ],
+        "properties": {
+          "codigo": {
+            "$ref": "#/components/schemas/CodigoError"
+          },
+          "espera_segundos": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Cuánto falta para poder probar otra vez. Solo en los 429.",
+            "minimum": 1
+          },
+          "mensaje": {
+            "type": "string",
+            "description": "Texto listo para mostrar."
+          }
+        }
+      },
+      "EstadoBase": {
+        "type": "string",
+        "description": "Si la base de datos contesta.",
+        "enum": [
+          "responde",
+          "no_responde"
+        ]
+      },
+      "Ingreso": {
+        "type": "object",
+        "description": "Cuerpo de `POST /v1/sesiones`.",
+        "required": [
+          "celular",
+          "pin",
+          "dispositivo"
+        ],
+        "properties": {
+          "celular": {
+            "type": "string",
+            "example": "900 000 001"
+          },
+          "dispositivo": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identificador del celular físico; lo crea la app una sola vez."
+          },
+          "pase": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Token",
+                "description": "Token de la última sesión de este celular, aunque ya esté cerrada. Prueba que el celular\nya entró a esa cuenta. Si no sirve se pasa por alto."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pin": {
+            "$ref": "#/components/schemas/Pin"
+          }
+        }
+      },
+      "ListaProductos": {
+        "type": "object",
+        "description": "Respuesta de `GET /v1/productos`, ordenada por nombre.",
+        "required": [
+          "productos"
+        ],
+        "properties": {
+          "productos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Producto"
+            }
+          }
+        }
+      },
+      "Pin": {
+        "type": "string",
+        "description": "PIN que escribe la persona. Sin `Debug` ni `Serialize`: no se muestra ni se devuelve.",
+        "pattern": "^[0-9]{6}$"
+      },
+      "Producto": {
+        "type": "object",
+        "required": [
+          "id",
+          "nombre",
+          "se_vende_por",
+          "precio"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "precio": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "Por unidad o por kilo, según `se_vende_por`."
+          },
+          "se_vende_por": {
+            "$ref": "#/components/schemas/SeVendePor"
+          }
+        }
+      },
+      "Registro": {
+        "type": "object",
+        "description": "Cuerpo de `PUT /v1/bodegas/{bodega_id}`.",
+        "required": [
+          "nombre",
+          "celular",
+          "pin",
+          "dispositivo"
+        ],
+        "properties": {
+          "celular": {
+            "type": "string",
+            "description": "Celular del dueño, con o sin +51 y espacios.",
+            "example": "900 000 001"
+          },
+          "dispositivo": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identificador del celular físico; lo crea la app una sola vez."
+          },
+          "nombre": {
+            "type": "string",
+            "description": "Nombre de la bodega, de 1 a 40 caracteres.",
+            "example": "Bodega de ejemplo"
+          },
+          "pin": {
+            "$ref": "#/components/schemas/Pin"
+          }
+        }
+      },
+      "Salud": {
+        "type": "object",
+        "description": "Respuesta de `GET /v1/salud`.",
+        "required": [
+          "base",
+          "version"
+        ],
+        "properties": {
+          "base": {
+            "$ref": "#/components/schemas/EstadoBase"
+          },
+          "version": {
+            "type": "string",
+            "example": "0.1.0"
+          }
+        }
+      },
+      "SeVendePor": {
+        "type": "string",
+        "enum": [
+          "unidad",
+          "kilo"
+        ]
+      },
+      "SesionAbierta": {
+        "type": "object",
+        "description": "Respuesta del registro y del ingreso.",
+        "required": [
+          "token",
+          "bodega"
+        ],
+        "properties": {
+          "bodega": {
+            "$ref": "#/components/schemas/BodegaPropia"
+          },
+          "token": {
+            "$ref": "#/components/schemas/Token",
+            "description": "Va en `Authorization: Bearer …`. Solo se entrega aquí."
+          }
+        }
+      },
+      "Token": {
+        "type": "string",
+        "description": "Token de una sesión: 64 cifras hexadecimales. Sin `Debug`.",
+        "pattern": "^[0-9a-f]{64}$"
+      }
+    },
+    "securitySchemes": {
+      "sesion": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
+}

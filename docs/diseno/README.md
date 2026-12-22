@@ -13,6 +13,7 @@ Las 18 pantallas que aprobó el usuario el 2026-12-22. «P5» en los requerimien
 | Pantalla | Spec |
 | --- | --- |
 | 01b Bienvenida, 19 Registro, 20 Ingreso | 002 |
+| 21 Celular bloqueado (y al terminar la espera), 22 Cambiar PIN, 18b Ajustes | 003 |
 
 ## Cambios aprobados que aún no están dibujados
 
@@ -25,7 +26,7 @@ Se dibujan y se aprueban con la spec que los use. El detalle está en `docs/02-r
 | P7, P8 | Sin señal, desactivar lo que necesita internet |
 | P2, P10, P11, P12, P16 | Versión del vendedor, sin costos ni ganancia |
 | P11, P12 | Vencimiento y stock mínimo, opcionales |
-| P18 | «Tus datos están guardados en internet» y «Descargar mis datos»; sin país ni «Restaurar una copia» |
+| P18 | «Descargar mis datos» (lo demás ya está en 18b) |
 
 ## Pantallas que faltan
 

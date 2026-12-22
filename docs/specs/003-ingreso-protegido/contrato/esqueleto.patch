@@ -1,0 +1,672 @@
+diff --git a/api/.sqlx/query-8ad3bc3e152c02090147f8814a581ab02bfbd9e7c1bf158a0fae6a4493aa840b.json b/api/.sqlx/query-1d907c277165fed637d2bc20831a7940f5bbb715e1ff298efa25a75495b38bb3.json
+similarity index 52%
+rename from api/.sqlx/query-8ad3bc3e152c02090147f8814a581ab02bfbd9e7c1bf158a0fae6a4493aa840b.json
+rename to api/.sqlx/query-1d907c277165fed637d2bc20831a7940f5bbb715e1ff298efa25a75495b38bb3.json
+index 184c247..ba153a1 100644
+--- a/api/.sqlx/query-8ad3bc3e152c02090147f8814a581ab02bfbd9e7c1bf158a0fae6a4493aa840b.json
++++ b/api/.sqlx/query-1d907c277165fed637d2bc20831a7940f5bbb715e1ff298efa25a75495b38bb3.json
+@@ -1,6 +1,6 @@
+ {
+   "db_name": "PostgreSQL",
+-  "query": "SELECT s.bodega_id, s.usuario_id,\n                      s.usada_en < now() - interval '1 day' AS \"por_anotar!\"\n                 FROM sesiones s\n                 JOIN usuarios u ON u.bodega_id = s.bodega_id AND u.id = s.usuario_id\n                WHERE s.huella = $1 AND s.cerrada_en IS NULL AND u.activo\n                  AND s.usada_en > now() - interval '90 days'",
++  "query": "SELECT s.bodega_id, s.usuario_id, s.dispositivo,\n                      s.usada_en < now() - interval '1 day' AS \"por_anotar!\"\n                 FROM sesiones s\n                 JOIN usuarios u ON u.bodega_id = s.bodega_id AND u.id = s.usuario_id\n                WHERE s.huella = $1 AND s.cerrada_en IS NULL AND u.activo\n                  AND s.usada_en > now() - interval '90 days'",
+   "describe": {
+     "columns": [
+       {
+@@ -27,6 +27,17 @@
+       },
+       {
+         "ordinal": 2,
++        "name": "dispositivo",
++        "type_info": "Uuid",
++        "origin": {
++          "Table": {
++            "table": "sesiones",
++            "name": "dispositivo"
++          }
++        }
++      },
++      {
++        "ordinal": 3,
+         "name": "por_anotar!",
+         "type_info": "Bool",
+         "origin": "Expression"
+@@ -38,10 +49,11 @@
+       ]
+     },
+     "nullable": [
++      false,
+       false,
+       false,
+       null
+     ]
+   },
+-  "hash": "8ad3bc3e152c02090147f8814a581ab02bfbd9e7c1bf158a0fae6a4493aa840b"
++  "hash": "1d907c277165fed637d2bc20831a7940f5bbb715e1ff298efa25a75495b38bb3"
+ }
+diff --git a/api/crates/contratos/src/acceso.rs b/api/crates/contratos/src/acceso.rs
+index 2482bb0..6798441 100644
+--- a/api/crates/contratos/src/acceso.rs
++++ b/api/crates/contratos/src/acceso.rs
+@@ -50,6 +50,16 @@ pub struct Ingreso {
+     pub pin: Pin,
+     /// Identificador del celular físico; lo crea la app una sola vez.
+     pub dispositivo: Uuid,
++    /// Token de la última sesión de este celular, aunque ya esté cerrada. Prueba que el celular
++    /// ya entró a esa cuenta. Si no sirve se pasa por alto.
++    pub pase: Option<Token>,
++}
++
++/// Cuerpo de `PUT /v1/pin`.
++#[derive(Deserialize, ToSchema)]
++pub struct CambioPin {
++    pub actual: Pin,
++    pub nuevo: Pin,
+ }
+ 
+ /// Lo que ve cada persona de su bodega.
+diff --git a/api/crates/contratos/src/errores.rs b/api/crates/contratos/src/errores.rs
+index 854a315..9733b21 100644
+--- a/api/crates/contratos/src/errores.rs
++++ b/api/crates/contratos/src/errores.rs
+@@ -11,6 +11,8 @@ pub enum CodigoError {
+     CredencialesInvalidas,
+     /// 401: falta el token, no existe, venció o la sesión se cerró.
+     SesionCerrada,
++    /// 403: al cambiar el PIN, el actual no es ese. La sesión sigue abierta.
++    PinActualErrado,
+     /// 409: el celular o la bodega ya están registrados.
+     CelularRegistrado,
+     /// 422.
+@@ -21,6 +23,15 @@ pub enum CodigoError {
+     PinInvalido,
+     /// 422: está en la lista de RF-083.
+     PinFacil,
++    /// 422: el PIN nuevo es el mismo de ahora.
++    PinIgual,
++    /// 429: demasiados PIN errados en esta cuenta desde este celular, o en este número desde
++    /// celulares que nunca entraron.
++    DemasiadosIntentos,
++    /// 429: demasiados errores desde una misma conexión.
++    ConexionFrenada,
++    /// 429: demasiadas bodegas creadas desde una misma conexión.
++    RegistrosFrenados,
+     /// 503: la base no responde o algo falló por dentro.
+     NoDisponible,
+ }
+@@ -31,4 +42,8 @@ pub struct ErrorApi {
+     pub codigo: CodigoError,
+     /// Texto listo para mostrar.
+     pub mensaje: String,
++    /// Cuánto falta para poder probar otra vez. Solo en los 429.
++    #[serde(skip_serializing_if = "Option::is_none")]
++    #[schema(nullable = false, minimum = 1)]
++    pub espera_segundos: Option<u32>,
+ }
+diff --git a/api/crates/contratos/src/lib.rs b/api/crates/contratos/src/lib.rs
+index 95a8402..3095a36 100644
+--- a/api/crates/contratos/src/lib.rs
++++ b/api/crates/contratos/src/lib.rs
+@@ -23,6 +23,6 @@ mod acceso;
+ mod errores;
+ mod productos;
+ 
+-pub use acceso::{BodegaPropia, Ingreso, Pin, Registro, SesionAbierta, Token};
++pub use acceso::{BodegaPropia, CambioPin, Ingreso, Pin, Registro, SesionAbierta, Token};
+ pub use errores::{CodigoError, ErrorApi};
+ pub use productos::{Centimos, ListaProductos, Producto, SeVendePor};
+diff --git a/api/crates/datos/migrations/0003_ingreso_protegido.sql b/api/crates/datos/migrations/0003_ingreso_protegido.sql
+new file mode 100644
+index 0000000..9e88110
+--- /dev/null
++++ b/api/crates/datos/migrations/0003_ingreso_protegido.sql
+@@ -0,0 +1,60 @@
++-- Intentos con tope, cambio de PIN y registro de acciones (spec 003, ADR 0008).
++
++-- Un celular es «conocido» si trae el token de una sesión de esa cuenta, abierta o cerrada.
++-- Al cambiar el PIN, los demás celulares dejan de serlo.
++ALTER TABLE sesiones ADD COLUMN conocido boolean NOT NULL DEFAULT true;
++GRANT UPDATE (conocido) ON sesiones TO mb_plataforma;
++GRANT UPDATE (pin_hash) ON usuarios TO mb_plataforma;
++
++-- `clave` es una huella hecha con la clave del servidor: aquí no hay celulares ni direcciones.
++CREATE TABLE intentos_ingreso (
++    clave bytea PRIMARY KEY CHECK (octet_length(clave) = 32),
++    fallos timestamptz[] NOT NULL,
++    bloqueado_hasta timestamptz
++);
++GRANT SELECT, INSERT, UPDATE ON intentos_ingreso TO mb_plataforma;
++
++-- Quién hizo qué. `antes` y `despues` son números (céntimos, gramos, unidades) y `objeto` es un
++-- identificador: no hay dónde escribir un nombre. Una acción nueva no necesita migración.
++CREATE TABLE bitacora (
++    bodega_id uuid NOT NULL REFERENCES bodegas ON DELETE CASCADE,
++    id uuid NOT NULL DEFAULT gen_random_uuid(),
++    en timestamptz NOT NULL DEFAULT now(),
++    usuario_id uuid NOT NULL,
++    dispositivo uuid,
++    accion text NOT NULL CHECK (accion ~ '^[a-z_]{3,40}$'),
++    objeto uuid,
++    antes bigint,
++    despues bigint,
++    PRIMARY KEY (bodega_id, id),
++    FOREIGN KEY (bodega_id, usuario_id) REFERENCES usuarios
++);
++ALTER TABLE bitacora ENABLE ROW LEVEL SECURITY;
++ALTER TABLE bitacora FORCE ROW LEVEL SECURITY;
++CREATE POLICY bodega_fijada ON bitacora TO mb_tienda
++    USING (bodega_id = nullif(current_setting('app.bodega_id', true), '')::uuid)
++    WITH CHECK (bodega_id = nullif(current_setting('app.bodega_id', true), '')::uuid);
++CREATE POLICY solo_agrega ON bitacora FOR INSERT TO mb_plataforma WITH CHECK (true);
++-- Sin permiso para cambiar ni borrar. La hora la pone la base: tampoco se puede escribir.
++GRANT SELECT, INSERT (bodega_id, usuario_id, dispositivo, accion, objeto, antes, despues)
++    ON bitacora TO mb_tienda;
++GRANT INSERT (bodega_id, usuario_id, dispositivo, accion, objeto, antes, despues)
++    ON bitacora TO mb_plataforma;
++
++-- Tampoco la edita el dueño de las tablas. Solo se borra lo de más de 2 años (RNF-11), o todo
++-- junto con su bodega.
++CREATE FUNCTION bitacora_intacta() RETURNS trigger LANGUAGE plpgsql AS $$
++BEGIN
++    IF TG_OP = 'DELETE' THEN
++        IF OLD.en < now() - interval '2 years'
++            OR NOT EXISTS (SELECT FROM public.bodegas WHERE id = OLD.bodega_id) THEN
++            RETURN OLD;
++        END IF;
++    END IF;
++    RAISE EXCEPTION 'la bitácora no se cambia ni se borra';
++END
++$$;
++CREATE TRIGGER bitacora_intacta BEFORE UPDATE OR DELETE ON bitacora
++    FOR EACH ROW EXECUTE FUNCTION bitacora_intacta();
++CREATE TRIGGER bitacora_no_se_vacia BEFORE TRUNCATE ON bitacora
++    FOR EACH STATEMENT EXECUTE FUNCTION bitacora_intacta();
+diff --git a/api/crates/datos/src/acceso.rs b/api/crates/datos/src/acceso.rs
+index b5e51b7..934dbdf 100644
+--- a/api/crates/datos/src/acceso.rs
++++ b/api/crates/datos/src/acceso.rs
+@@ -34,11 +34,28 @@ pub struct Cuenta {
+     pub pin_hash: String,
+ }
+ 
+-/// Quién hace un pedido.
++/// Quién hace un pedido, y desde qué celular.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ pub struct Quien {
+     pub bodega: Uuid,
+     pub usuario: Uuid,
++    pub dispositivo: Uuid,
++}
++
++/// Con qué entra una persona activa. Sin `Debug`: lleva el PIN cifrado.
++pub struct Persona {
++    pub celular: String,
++    pub pin_hash: String,
++}
++
++/// Lo que hace falta para cambiar un PIN. Sin `Debug`: lleva los PIN cifrados.
++pub struct NuevoPin<'a> {
++    pub quien: Quien,
++    /// La sesión que lo pide: es la única que sigue abierta.
++    pub sesion: &'a Huella,
++    /// El PIN cifrado contra el que se comparó.
++    pub anterior: &'a str,
++    pub nuevo: &'a str,
+ }
+ 
+ impl Base {
+@@ -97,30 +114,46 @@ impl Base {
+         .await
+     }
+ 
+-    /// Abre una sesión más. No cierra ninguna.
++    /// Desde qué celular se abrió la sesión de `pase`, si es de la cuenta activa de ese celular
++    /// y sigue siendo conocida. Que esté cerrada no importa.
++    pub async fn celular_conocido(
++        &self,
++        celular: &Celular,
++        pase: &Huella,
++    ) -> Result<Option<Uuid>, sqlx::Error> {
++        todo!()
++    }
++
++    /// Abre una sesión más y lo anota. No cierra ninguna.
++    ///
++    /// Da `false`, sin guardar nada, si la persona ya no está activa o su PIN ya no es
++    /// `pin_hash`, el que se comparó.
+     pub async fn abrir_sesion(
+         &self,
+         quien: Quien,
+-        dispositivo: Uuid,
++        pin_hash: &str,
+         huella: &Huella,
+-    ) -> Result<(), sqlx::Error> {
+-        sqlx::query!(
+-            "INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella)
+-             VALUES ($1, $2, $3, $4)",
+-            quien.bodega,
+-            quien.usuario,
+-            dispositivo,
+-            &huella[..]
+-        )
+-        .execute(&self.plataforma)
+-        .await?;
+-        Ok(())
++    ) -> Result<bool, sqlx::Error> {
++        todo!()
++    }
++
++    /// La persona que hace el pedido, si sigue activa.
++    pub async fn persona(&self, quien: Quien) -> Result<Option<Persona>, sqlx::Error> {
++        todo!()
++    }
++
++    /// Cambia el PIN, cierra las demás sesiones de la persona, hace que sus otros celulares
++    /// dejen de ser conocidos y lo anota; todo o nada.
++    ///
++    /// Da `false`, sin cambiar nada, si el PIN ya no es `anterior` o la sesión ya se cerró.
++    pub async fn cambiar_pin(&self, cambio: NuevoPin<'_>) -> Result<bool, sqlx::Error> {
++        todo!()
+     }
+ 
+     /// De quién es una sesión que sigue abierta. Anota el uso como máximo una vez al día.
+     pub async fn sesion(&self, huella: &Huella) -> Result<Option<Quien>, sqlx::Error> {
+         let abierta = sqlx::query!(
+-            r#"SELECT s.bodega_id, s.usuario_id,
++            r#"SELECT s.bodega_id, s.usuario_id, s.dispositivo,
+                       s.usada_en < now() - interval '1 day' AS "por_anotar!"
+                  FROM sesiones s
+                  JOIN usuarios u ON u.bodega_id = s.bodega_id AND u.id = s.usuario_id
+@@ -144,10 +177,11 @@ impl Base {
+         Ok(Some(Quien {
+             bodega: sesion.bodega_id,
+             usuario: sesion.usuario_id,
++            dispositivo: sesion.dispositivo,
+         }))
+     }
+ 
+-    /// Cierra una sesión abierta. Cerrarla otra vez no cambia nada.
++    /// Cierra una sesión abierta y lo anota. Cerrarla otra vez no cambia nada.
+     pub async fn cerrar_sesion(&self, huella: &Huella, motivo: &str) -> Result<(), sqlx::Error> {
+         sqlx::query!(
+             "UPDATE sesiones SET cerrada_en = now(), motivo_cierre = $2
+diff --git a/api/crates/datos/src/bitacora.rs b/api/crates/datos/src/bitacora.rs
+new file mode 100644
+index 0000000..cc4c09d
+--- /dev/null
++++ b/api/crates/datos/src/bitacora.rs
+@@ -0,0 +1,46 @@
++//! Registro de acciones: quién hizo qué y cuándo (RF-062, RNF-11). Solo se agrega.
++
++use uuid::Uuid;
++
++use crate::{Escritura, Quien};
++
++/// Lo que se anota. Cada spec agrega aquí sus acciones; no hace falta otra migración.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum Accion {
++    BodegaRegistrada,
++    Ingreso,
++    /// Alguien llegó al tope de PIN errados. Se anota a la persona de esa cuenta, no a quien lo
++    /// intentó.
++    IngresoBloqueado,
++    PinCambiado,
++    Salida,
++}
++
++impl Accion {
++    /// Como se guarda: minúsculas y guiones bajos.
++    pub fn nombre(self) -> &'static str {
++        todo!()
++    }
++}
++
++/// Qué cambió. Solo identificadores y números: aquí no cabe un nombre.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++pub struct Detalle {
++    /// El producto, la venta, la persona…
++    pub objeto: Option<Uuid>,
++    /// Céntimos, gramos o unidades.
++    pub antes: Option<i64>,
++    pub despues: Option<i64>,
++}
++
++impl Escritura {
++    /// Anota una acción en la misma transacción que la hace: se guardan las dos o ninguna.
++    pub async fn anotar(
++        &mut self,
++        quien: Quien,
++        accion: Accion,
++        detalle: Detalle,
++    ) -> Result<(), sqlx::Error> {
++        todo!()
++    }
++}
+diff --git a/api/crates/datos/src/intentos.rs b/api/crates/datos/src/intentos.rs
+new file mode 100644
+index 0000000..e116df3
+--- /dev/null
++++ b/api/crates/datos/src/intentos.rs
+@@ -0,0 +1,56 @@
++//! Cuentas de intentos con tope (RF-080 a RF-082, ADR 0008). Viven en la base: ni reiniciar el
++//! servidor ni enviar varios a la vez las evita.
++
++use std::time::Duration;
++
++use dominio::acceso::Celular;
++use uuid::Uuid;
++
++use crate::{Base, Huella};
++
++/// Cuántos intentos se aceptan en una cuenta.
++pub struct Tope {
++    /// Qué se cuenta, sin decir de quién: una huella hecha con la clave del servidor.
++    pub clave: Huella,
++    pub maximo: i32,
++    /// Solo cuentan los de este último tiempo.
++    pub ventana: Duration,
++    /// Lo que se espera al llegar al máximo; después se empieza de cero. Sin bloqueo, se espera
++    /// a que el más viejo salga de la ventana.
++    pub bloqueo: Option<Duration>,
++}
++
++#[derive(Debug, PartialEq, Eq)]
++pub enum Conteo {
++    /// Quedó contado en todos los topes. `bloquea`: con este se llegó a un máximo con bloqueo.
++    Contado { bloquea: bool },
++    /// No se contó en ninguno. `cual` es el primer tope lleno.
++    Rechazado { cual: usize, espera: Duration },
++}
++
++impl Base {
++    /// Cuenta un intento **antes** de comprobarlo, en todos los topes o en ninguno.
++    pub async fn contar_intento(&self, topes: &[Tope]) -> Result<Conteo, sqlx::Error> {
++        todo!()
++    }
++
++    /// El intento no era un error: quita uno de cada cuenta, y el bloqueo que haya causado.
++    pub async fn devolver_intento(&self, claves: &[Huella]) -> Result<(), sqlx::Error> {
++        todo!()
++    }
++
++    /// Deja una cuenta en cero.
++    pub async fn olvidar_intentos(&self, clave: &Huella) -> Result<(), sqlx::Error> {
++        todo!()
++    }
++
++    /// Anota un bloqueo en la cuenta activa de ese celular. Sin cuenta, no hace nada.
++    /// `desde` es el celular conocido; `None` si nunca entró.
++    pub async fn anotar_bloqueo(
++        &self,
++        celular: &Celular,
++        desde: Option<Uuid>,
++    ) -> Result<(), sqlx::Error> {
++        todo!()
++    }
++}
+diff --git a/api/crates/datos/src/lib.rs b/api/crates/datos/src/lib.rs
+index d7ce9c8..c18b57e 100644
+--- a/api/crates/datos/src/lib.rs
++++ b/api/crates/datos/src/lib.rs
+@@ -10,9 +10,13 @@ use sqlx::{Connection, Postgres, Transaction};
+ use uuid::Uuid;
+ 
+ mod acceso;
++mod bitacora;
++mod intentos;
+ mod productos;
+ 
+-pub use acceso::{Alta, Cuenta, Huella, Quien, ResultadoAlta};
++pub use acceso::{Alta, Cuenta, Huella, NuevoPin, Persona, Quien, ResultadoAlta};
++pub use bitacora::{Accion, Detalle};
++pub use intentos::{Conteo, Tope};
+ pub use productos::Producto;
+ pub use sqlx::Error;
+ 
+diff --git a/api/crates/servidor/src/acceso.rs b/api/crates/servidor/src/acceso.rs
+index 65cc3bb..5107b9f 100644
+--- a/api/crates/servidor/src/acceso.rs
++++ b/api/crates/servidor/src/acceso.rs
+@@ -2,7 +2,9 @@ use axum::Json;
+ use axum::extract::rejection::{JsonRejection, PathRejection};
+ use axum::extract::{Path, State};
+ use axum::http::StatusCode;
+-use contratos::{BodegaPropia, CodigoError, ErrorApi, Ingreso, Registro, SesionAbierta, Token};
++use contratos::{
++    BodegaPropia, CambioPin, CodigoError, ErrorApi, Ingreso, Registro, SesionAbierta, Token,
++};
+ use datos::{Alta, Quien, ResultadoAlta};
+ use dominio::acceso::{Celular, NombreBodega, PinRechazado, revisar_pin_nuevo, tiene_forma_de_pin};
+ use uuid::Uuid;
+@@ -36,6 +38,7 @@ fn abierta(token: Token, id: Uuid, nombre: String) -> Json<SesionAbierta> {
+         (status = 400, description = "pedido_invalido", body = ErrorApi),
+         (status = 409, description = "celular_registrado", body = ErrorApi),
+         (status = 422, description = "nombre_invalido, celular_invalido, pin_invalido o pin_facil", body = ErrorApi),
++        (status = 429, description = "demasiados_intentos, conexion_frenada o registros_frenados", body = ErrorApi),
+         (status = 503, description = "no_disponible", body = ErrorApi)
+     )
+ )]
+@@ -81,8 +84,11 @@ pub async fn registrar(
+             let quien = Quien {
+                 bodega,
+                 usuario: cuenta.usuario,
++                dispositivo: pedido.dispositivo,
+             };
+-            a_tiempo(estado.base.abrir_sesion(quien, pedido.dispositivo, &huella)).await?;
++            if !a_tiempo(estado.base.abrir_sesion(quien, &cuenta.pin_hash, &huella)).await? {
++                return Err(ocupado());
++            }
+             (StatusCode::OK, cuenta.nombre_bodega)
+         }
+     };
+@@ -109,6 +115,7 @@ pub async fn registrar(
+         (status = 400, description = "pedido_invalido", body = ErrorApi),
+         (status = 401, description = "credenciales_invalidas", body = ErrorApi),
+         (status = 422, description = "celular_invalido o pin_invalido", body = ErrorApi),
++        (status = 429, description = "demasiados_intentos o conexion_frenada", body = ErrorApi),
+         (status = 503, description = "no_disponible", body = ErrorApi)
+     )
+ )]
+@@ -133,8 +140,11 @@ pub async fn ingresar(
+     let quien = Quien {
+         bodega: cuenta.bodega,
+         usuario: cuenta.usuario,
++        dispositivo: pedido.dispositivo,
+     };
+-    a_tiempo(estado.base.abrir_sesion(quien, pedido.dispositivo, &huella)).await?;
++    if !a_tiempo(estado.base.abrir_sesion(quien, &cuenta.pin_hash, &huella)).await? {
++        return Err(Fallo(CodigoError::CredencialesInvalidas));
++    }
+     let respuesta = abierta(token, cuenta.bodega, cuenta.nombre_bodega);
+     Ok((StatusCode::CREATED, respuesta))
+ }
+@@ -156,3 +166,25 @@ pub async fn salir(State(estado): State<Estado>, sesion: Sesion) -> Result<Statu
+     a_tiempo(estado.base.cerrar_sesion(&sesion.huella, "salir")).await?;
+     Ok(StatusCode::NO_CONTENT)
+ }
++
++/// Cambia el PIN de quien hace el pedido y cierra sus otras sesiones.
++#[utoipa::path(
++    put,
++    path = "/v1/pin",
++    operation_id = "cambiar_pin",
++    tag = "acceso",
++    security(("sesion" = [])),
++    request_body = CambioPin,
++    responses(
++        (status = 204, description = "PIN cambiado; esta sesión sigue abierta"),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 403, description = "pin_actual_errado", body = ErrorApi),
++        (status = 422, description = "pin_invalido, pin_facil o pin_igual", body = ErrorApi),
++        (status = 429, description = "demasiados_intentos", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn cambiar_pin() -> StatusCode {
++    todo!()
++}
+diff --git a/api/crates/servidor/src/fallo.rs b/api/crates/servidor/src/fallo.rs
+index 0b023a7..a64bc63 100644
+--- a/api/crates/servidor/src/fallo.rs
++++ b/api/crates/servidor/src/fallo.rs
+@@ -70,6 +70,10 @@ impl IntoResponse for Fallo {
+                 StatusCode::UNAUTHORIZED,
+                 "Vuelve a entrar con tu celular y tu PIN.",
+             ),
++            C::PinActualErrado => (
++                StatusCode::FORBIDDEN,
++                "Ese no es tu PIN de ahora. Prueba otra vez.",
++            ),
+             C::CelularRegistrado => (
+                 StatusCode::CONFLICT,
+                 "Ese celular ya tiene una cuenta. Toca «Ya tengo cuenta».",
+@@ -87,6 +91,22 @@ impl IntoResponse for Fallo {
+                 StatusCode::UNPROCESSABLE_ENTITY,
+                 "Ese PIN es fácil de adivinar. Elige otro.",
+             ),
++            C::PinIgual => (
++                StatusCode::UNPROCESSABLE_ENTITY,
++                "El PIN nuevo es igual al de ahora. Elige otro.",
++            ),
++            C::DemasiadosIntentos => (
++                StatusCode::TOO_MANY_REQUESTS,
++                "El PIN se escribió mal varias veces. Por seguridad, hay que esperar.",
++            ),
++            C::ConexionFrenada => (
++                StatusCode::TOO_MANY_REQUESTS,
++                "Hay muchos errores desde tu internet. Cambia de wifi a datos, o de datos a wifi, y prueba de nuevo.",
++            ),
++            C::RegistrosFrenados => (
++                StatusCode::TOO_MANY_REQUESTS,
++                "Hoy se crearon muchas bodegas desde tu internet. Cambia de wifi a datos, o de datos a wifi, y prueba de nuevo.",
++            ),
+             C::NoDisponible => (
+                 StatusCode::SERVICE_UNAVAILABLE,
+                 "El servidor no responde. Prueba de nuevo en un minuto.",
+@@ -95,6 +115,7 @@ impl IntoResponse for Fallo {
+         let cuerpo = ErrorApi {
+             codigo: self.0,
+             mensaje: mensaje.to_owned(),
++            espera_segundos: None,
+         };
+         (estado, Json(cuerpo)).into_response()
+     }
+diff --git a/api/crates/servidor/src/lib.rs b/api/crates/servidor/src/lib.rs
+index 1b9a750..f841e8b 100644
+--- a/api/crates/servidor/src/lib.rs
++++ b/api/crates/servidor/src/lib.rs
+@@ -1,5 +1,6 @@
+ //! Rutas de la API de Mi Bodega.
+ 
++use std::net::IpAddr;
+ use std::time::Duration;
+ 
+ use axum::body::{Body, to_bytes};
+@@ -36,12 +37,20 @@ pub const PLAZO_DE_LLEGADA: Duration = Duration::from_secs(10);
+ #[derive(Clone, Copy)]
+ pub struct Limite(pub Instant);
+ 
++/// Con quién habla el servidor: el celular o, si lo hay, el proxy de delante. Lo pone `main`,
++/// que acepta la conexión. Los pedidos sin este dato comparten una sola cuenta de intentos.
++#[derive(Clone, Copy)]
++pub struct Extremo(pub IpAddr);
++
+ /// Lo que cambia entre desarrollo, pruebas y producción.
+ pub struct Ajustes {
+     /// Clave que se mezcla con cada PIN. No está en la base: si se pierde, ningún PIN sirve.
+     pub clave_pin: SecretString,
+     /// Pone un producto de ejemplo a cada bodega nueva. Solo para desarrollo.
+     pub datos_de_ejemplo: bool,
++    /// Dirección del único proxy al que se le cree `X-Forwarded-For`. Sin proxy, esa cabecera
++    /// no se mira.
++    pub proxy: Option<IpAddr>,
+ }
+ 
+ /// La clave de los PIN tiene menos de 32 bytes.
+@@ -91,7 +100,14 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
+         description = "API de Mi Bodega",
+         version = "0.1.0"
+     ),
+-    paths(salud, acceso::registrar, acceso::ingresar, acceso::salir, productos::listar),
++    paths(
++        salud,
++        acceso::registrar,
++        acceso::ingresar,
++        acceso::salir,
++        acceso::cambiar_pin,
++        productos::listar
++    ),
+     modifiers(&Seguridad)
+ )]
+ struct Api;
+@@ -137,6 +153,7 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
+         .route("/v1/bodegas/{bodega_id}", put(acceso::registrar))
+         .route("/v1/sesiones", post(acceso::ingresar))
+         .route("/v1/sesiones/actual", delete(acceso::salir))
++        .route("/v1/pin", put(acceso::cambiar_pin))
+         .route("/v1/productos", get(productos::listar))
+         .layer(middleware::from_fn(recibir_cuerpo))
+         .with_state(estado))
+diff --git a/api/crates/servidor/src/main.rs b/api/crates/servidor/src/main.rs
+index 06867b6..1cd90c3 100644
+--- a/api/crates/servidor/src/main.rs
++++ b/api/crates/servidor/src/main.rs
+@@ -1,7 +1,7 @@
+ //! `servidor` sirve la API; `servidor migrar` y `servidor openapi` son de mantenimiento.
+ 
+ use std::io::ErrorKind::{ConnectionAborted, ConnectionReset};
+-use std::net::Ipv4Addr;
++use std::net::{IpAddr, Ipv4Addr};
+ use std::path::PathBuf;
+ use std::process::ExitCode;
+ use std::time::Duration;
+@@ -13,7 +13,7 @@ use hyper_util::rt::{TokioIo, TokioTimer};
+ use hyper_util::server::graceful::GracefulShutdown;
+ use hyper_util::service::TowerToHyperService;
+ use secrecy::SecretString;
+-use servidor::{Ajustes, Limite, PLAZO_DE_LLEGADA};
++use servidor::{Ajustes, Extremo, Limite, PLAZO_DE_LLEGADA};
+ use tokio::net::TcpListener;
+ use tokio::time::Instant;
+ 
+@@ -60,6 +60,17 @@ fn clave_de_los_pin() -> Result<SecretString, String> {
+     Ok(SecretString::from(clave.trim().to_owned()))
+ }
+ 
++/// Sin la variable no hay proxy. Mal escrita, no se arranca: todos parecerían un solo celular.
++fn proxy_de_confianza() -> Result<Option<IpAddr>, String> {
++    match std::env::var("PROXY_DE_CONFIANZA") {
++        Ok(texto) => texto
++            .parse()
++            .map(Some)
++            .map_err(|_| "PROXY_DE_CONFIANZA no es una dirección".to_owned()),
++        Err(_) => Ok(None),
++    }
++}
++
+ async fn servir() -> Resultado {
+     let puerto: u16 = match std::env::var("PUERTO") {
+         Ok(texto) => texto.parse().map_err(|_| "PUERTO no es un puerto")?,
+@@ -74,6 +85,7 @@ async fn servir() -> Resultado {
+     let ajustes = Ajustes {
+         clave_pin: clave_de_los_pin()?,
+         datos_de_ejemplo: std::env::var("DATOS_DE_EJEMPLO").is_ok_and(|v| v == "si"),
++        proxy: proxy_de_confianza()?,
+     };
+     let rutas = servidor::rutas(base, ajustes)?;
+ 
+@@ -100,9 +112,11 @@ async fn atender(escucha: TcpListener, rutas: Router, apagado: impl Future<Outpu
+             () = &mut apagado => break,
+         };
+         match aceptada {
+-            Ok((conexion, _)) => {
++            Ok((conexion, desde)) => {
+                 let limite = Limite(Instant::now() + PLAZO_DE_LLEGADA);
+-                let servicio = TowerToHyperService::new(rutas.clone().layer(Extension(limite)));
++                let extremo = Extremo(desde.ip());
++                let rutas = rutas.clone().layer(Extension(limite));
++                let servicio = TowerToHyperService::new(rutas.layer(Extension(extremo)));
+                 let conexion = http.serve_connection(TokioIo::new(conexion), servicio);
+                 // Un error aquí es de esa conexión: el cliente cortó o no llegó a tiempo.
+                 tokio::spawn(abiertas.watch(conexion));

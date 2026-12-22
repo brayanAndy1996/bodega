@@ -16,13 +16,16 @@ import { guardarSesion, leerDispositivo } from '../acceso/sesion';
 import { direccionDelServidor } from '../conexion/direccion';
 import { color, conAlfa, letra, radio, tactil, tamanos } from '../diseno';
 
+/** El mismo texto que da el servidor con `sesion_cerrada`. */
+const SESION_CERRADA = 'Vuelve a entrar con tu celular y tu PIN.';
+
 export default function Ingreso() {
   const router = useRouter();
-  // Con qué mensaje se llega, si el servidor cerró la sesión.
-  const llegada = useLocalSearchParams<{ aviso?: string }>();
+  // Solo una marca: el texto no viaja en la dirección, porque un enlace ajeno puede traer otro.
+  const { cerrada } = useLocalSearchParams<{ cerrada?: string }>();
   const [celular, setCelular] = useState('');
   const [pin, setPin] = useState('');
-  const [aviso, setAviso] = useState<string | null>(llegada.aviso ?? null);
+  const [aviso, setAviso] = useState<string | null>(cerrada === 'si' ? SESION_CERRADA : null);
   const [ayuda, setAyuda] = useState(true);
   const [enviando, setEnviando] = useState(false);
   const ocupado = useRef(false);

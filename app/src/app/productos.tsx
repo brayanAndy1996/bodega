@@ -40,13 +40,10 @@ export default function Productos() {
   const [saliendo, setSaliendo] = useState(false);
   const ocupado = useRef(false);
 
-  const sesionCerrada = useCallback(
-    async (mensaje: string) => {
-      await borrarSesion();
-      irSinVuelta(router, { pathname: '/ingreso', params: { aviso: mensaje } });
-    },
-    [router],
-  );
+  const sesionCerrada = useCallback(async () => {
+    await borrarSesion();
+    irSinVuelta(router, { pathname: '/ingreso', params: { cerrada: 'si' } });
+  }, [router]);
 
   const cargar = useCallback(async () => {
     const guardada = await leerSesion();
@@ -58,7 +55,7 @@ export default function Productos() {
     } else if (resultado.estado === 'sin_conexion') {
       setLista({ estado: 'fallo', mensaje: SIN_CONEXION });
     } else if (resultado.codigo === 'sesion_cerrada') {
-      await sesionCerrada(resultado.mensaje);
+      await sesionCerrada();
     } else {
       setLista({ estado: 'fallo', mensaje: resultado.mensaje });
     }
@@ -85,7 +82,7 @@ export default function Productos() {
       return irSinVuelta(router, '/');
     }
     if (resultado.estado === 'rechazado' && resultado.codigo === 'sesion_cerrada') {
-      return sesionCerrada(resultado.mensaje);
+      return sesionCerrada();
     }
     ocupado.current = false;
     setSaliendo(false);

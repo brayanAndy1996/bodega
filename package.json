@@ -1,0 +1,33 @@
+{
+  "name": "mi-bodega",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "app",
+    "panel",
+    "cliente"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "app": "npm run start -w app",
+    "panel": "npm run dev -w panel",
+    "generar": "npm run generar -w cliente",
+    "lint": "npm run lint --workspaces --if-present",
+    "tipos": "npm run tipos --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.77.0"
+  },
+  "overrides": {
+    "openapi-typescript": {
+      "typescript": "~6.0.3"
+    }
+  }
+}

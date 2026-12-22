@@ -1,0 +1,135 @@
+/* Las variables salen de docs/diseno/tokens.json (ver tokens.ts). */
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: var(--letra);
+  color: var(--tinta);
+  background: var(--fondo) fixed;
+}
+
+main {
+  max-width: 440px;
+  margin: 0 auto;
+  padding: 48px var(--margen);
+  display: flex;
+  flex-direction: column;
+  gap: var(--entre);
+}
+
+h1 {
+  margin: 0 0 var(--entre);
+  font-size: 39px;
+  line-height: 1.14;
+  letter-spacing: -0.5px;
+}
+
+h1 span {
+  display: block;
+  color: var(--verde);
+}
+
+p {
+  margin: 0;
+}
+
+.tarjeta {
+  min-height: 80px;
+  padding: var(--interno);
+  display: flex;
+  align-items: center;
+  gap: var(--entre);
+  border: 1px solid var(--tarjeta-borde);
+  border-radius: var(--radio-tarjeta);
+  background: var(--tarjeta);
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--tinta) 8%, transparent);
+  font-size: var(--subtitulo);
+  font-weight: 600;
+}
+
+.marca {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+}
+
+.marca.conectado {
+  color: var(--verde);
+  background: var(--verde-suave);
+}
+
+.marca.sin_base {
+  color: var(--ambar);
+  background: var(--ambar-suave);
+}
+
+.marca.sin_conexion {
+  color: var(--rojo);
+  background: var(--rojo-suave);
+}
+
+.marca.cargando {
+  border: 4px solid var(--verde-suave);
+  border-top-color: var(--verde);
+  animation: girar 0.8s linear infinite;
+}
+
+@keyframes girar {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.detalle {
+  font-size: var(--detalle);
+  color: var(--tinta-suave);
+  overflow-wrap: anywhere;
+}
+
+button {
+  align-self: flex-start;
+  min-width: 220px;
+  min-height: var(--boton);
+  margin-top: 4px;
+  padding: 8px 8px 8px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border: 0;
+  border-radius: var(--radio-boton);
+  background: var(--fondo-boton);
+  box-shadow: 0 10px 22px color-mix(in srgb, var(--sombra-boton) 28%, transparent);
+  color: var(--blanco);
+  font: 600 var(--subtitulo) var(--letra);
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+button span {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--blanco);
+}
+
+button path {
+  fill: none;
+  stroke: var(--verde);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

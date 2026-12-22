@@ -51,8 +51,8 @@ Con el estilo de P9 a P12 y 11b. Las dibuja otra persona antes de F2, marcadas �
 
 **10c Detalle**
 - Tres cuadros de P10: «46 / en stock», «S/ 0.20 / te cuesta», «S/ 0.10 / ganas c/u». Por kilo: «2.5 kg», «te cuesta el kilo», «ganas por kilo».
-- Perdiendo: monto en rojo, «pierdes c/u», y debajo «Lo vendes a menos de lo que te cuesta.»
-- Stock negativo: «2 / faltan registrar» en rojo, y «Vendiste más de lo que tenías anotado. Toca «Llegó más» o «Corregir».»
+- Perdiendo: monto en rojo, «pierdes c/u» o «pierdes por kilo», y debajo «Lo vendes a menos de lo que te cuesta.»
+- Stock negativo, contado o no: «2 / faltan registrar» o «1 / falta registrar», en rojo, y «Vendiste más de lo que tenías anotado. Toca «Llegó más» o «Corregir».»
 - Sin contar: «— / sin contar» en gris, y el botón «Corregir» dice «Contar». Vale también si el stock es negativo; ahí la nota termina en «Toca «Llegó más» o «Contar».»
 - Sin costo: en vez de los dos cuadros, uno que se toca: «Falta lo que te costó», «Escríbelo y verás cuánto ganas.» Abre Editar.
 - Buscando el costo: «…». Sin internet o si falla: «Para ver lo que te cuesta y lo que ganas necesitas internet.» El stock se ve igual.
@@ -63,15 +63,15 @@ Con el estilo de P9 a P12 y 11b. Las dibuja otra persona antes de F2, marcadas �
 - «Precio de venta» y «Te costó» lado a lado; por kilo, «Precio del kilo» y «Te costó el kilo». Debajo: «Ganas S/ 0.15 por unidad.», «No ganas ni pierdes.» o, en rojo, «Pierdes S/ 0.05 por unidad.» Sin costo, nada.
 - Solo al crear: «¿Cuántos tienes ahora?» con «unidades»; por kilo, «¿Cuántos kilos tienes ahora?» con «kilos» y las palabras debajo. Ayuda: «Si no lo sabes, déjalo vacío y cuéntalo después. Si no queda nada, escribe 0.»
 - Al editar, «Te costó» trae el de ahora («Buscando…» mientras llega) y se envía solo si la persona lo cambió. Si lo borra: «Escribe cuánto te costó.» Si no se pudo traer: «No pudimos ver lo que te costó. Si lo dejas vacío, queda igual.» Al enviarlo va también `costo_visto`.
-- Tras un `producto_cambiado`, la app vuelve a pedir el costo y lo suma al aviso: «Ahora está así: Leche Gloria 400 g, por unidad, S/ 4.80. Te cuesta S/ 4.20.» El segundo toque envía ese como `costo_visto`.
-- Al cambiar la forma de uno contado: «Hay 24 unidades anotadas. Al guardar, queda sin contar. Después toca «Contar» y escribe cuántos kilos hay.» y «Te costó» se vacía.
+- Tras un `producto_cambiado`, la app vuelve a pedir el costo y lo suma al aviso: «Ahora está así: Leche Gloria 400 g, por unidad, S/ 4.80. Te cuesta S/ 4.20.» o, por kilo, «Te cuesta S/ 2.25 el kilo.» El segundo toque envía ese como `costo_visto`.
+- Al cambiar la forma de uno contado: «Hay 24 unidades anotadas. Al guardar, queda sin contar. Después toca «Contar» y escribe cuántos kilos hay.» y «Te costó» se vacía. Al revés: «Hay 2.5 kg anotados. Al guardar, queda sin contar. Después toca «Contar» y escribe cuántas unidades hay.»
 - Al reintentar un producto que ya se había creado, el aviso de «cambió» suma «, hay 60» (o «, sin contar»), y la casilla del stock deja su lugar a «Para cambiar cuánto hay, guarda y toca «Corregir».»
 
 **12c Llegó mercadería** (`/llegada/[id]`, hoja sobre el detalle)
 - Título, «Pan francés · hay 46» y cerrar. Sin contar: «Pan francés · sin contar», y bajo la cantidad «Nadie lo ha contado. Si ya tenías algunos, corrígelo después.» «¿Cuánto llegó?», con «unidades» o «kilos» y las palabras debajo.
 - «¿Cuánto pagaste por todo? (opcional)». «¿A quién le compraste? (opcional)».
 - Nota verde: «Cada uno te costó S/ 0.20 y ganas S/ 0.10.»; «Cada uno te costó S/ 0.30. No ganas ni pierdes.»; en rojo, «Cada uno te costó S/ 0.35 y lo vendes a S/ 0.30: pierdes S/ 0.05.» Sin lo pagado: «Si no escribes cuánto pagaste, queda lo que te costaba: S/ 0.20 cada uno.» o, si no se sabe, «Escribe cuánto pagaste para saber cuánto ganas.»
-- «Precio de venta», con el de ahora; se envía solo si cambió.
+- «Precio de venta» o, por kilo, «Precio del kilo», con el de ahora; se envía solo si cambió. Con stock negativo, el encabezado dice «Pan francés · faltan registrar 2».
 - Botón «Sumar 50 al stock», «Sumar 2.5 kg al stock» o, sin cantidad, «Sumar al stock».
 
 **23 Corregir el stock** (`/corregir/[id]`, hoja)

@@ -1,0 +1,49 @@
+# Entorno de desarrollo: base de datos, migración y servidor.
+# Uso: docker compose -f infra/docker-compose.yml up -d --build
+name: mi-bodega
+
+x-servidor: &servidor
+  build:
+    context: ../api
+    dockerfile: ../infra/servidor.Dockerfile
+  image: mi-bodega-servidor:dev
+
+services:
+  db:
+    image: postgres:16.16
+    environment:
+      POSTGRES_USER: mb_migra
+      POSTGRES_DB: mi_bodega
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - datos-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mb_migra -d mi_bodega"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    # Sin «ports»: PostgreSQL no se publica fuera de Docker.
+
+  migrar:
+    <<: *servidor
+    command: ["migrar"]
+    environment:
+      DATABASE_URL_MIGRA: postgres://mb_migra@db/mi_bodega
+    depends_on:
+      db:
+        condition: service_healthy
+
+  servidor:
+    <<: *servidor
+    environment:
+      PUERTO: 8080
+      DATABASE_URL_TIENDA: postgres://mb_tienda@db/mi_bodega
+      DATABASE_URL_PLATAFORMA: postgres://mb_plataforma@db/mi_bodega
+    ports:
+      - "${PUERTO:-8080}:8080"
+    depends_on:
+      migrar:
+        condition: service_completed_successfully
+
+volumes:
+  datos-db:

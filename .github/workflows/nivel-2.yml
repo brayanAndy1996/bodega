@@ -1,0 +1,74 @@
+# Nivel 2: pruebas con PostgreSQL real y prueba del servidor completo.
+# Cuando exista la rama main, estos disparadores pasan a: pull_request, push a main y manual.
+name: nivel-2
+
+on:
+  push:
+    paths:
+      - '**'
+      - '!docs/**'
+      - '!**/*.md'
+      - 'docs/diseno/tokens.json'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  base:
+    runs-on: ubuntu-latest
+    env:
+      SQLX_OFFLINE: true
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Instalar Rust 1.97
+        run: rustup toolchain install 1.97 --profile minimal -c clippy,rustfmt,llvm-tools-preview && rustup default 1.97
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: api
+      - uses: taiki-e/install-action@v2.91.6
+        with:
+          tool: cargo-nextest
+      - name: Instalar sqlx-cli 0.9.1
+        run: cargo install sqlx-cli --version 0.9.1 --no-default-features --features postgres,rustls --locked
+      - name: Pruebas de base de datos
+        env:
+          PG_MODO: docker
+        run: scripts/con-postgres.sh cargo nextest run --workspace --locked -E 'binary(/^base_/)'
+      - run: scripts/preparar-sql.sh --check
+
+  extremo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Levantar el entorno de desarrollo
+        run: docker compose -f infra/docker-compose.yml up -d --build
+      - name: Esperar la respuesta 200 y comparar el cuerpo
+        run: |
+          for _ in $(seq 1 60); do
+            codigo=$(curl -s -o "$RUNNER_TEMP/salud.json" -w '%{http_code}' http://127.0.0.1:8080/v1/salud || true)
+            if [ "$codigo" = "200" ]; then break; fi
+            sleep 1
+          done
+          test "$codigo" = "200"
+          test "$(cat "$RUNNER_TEMP/salud.json")" = '{"base":"responde","version":"0.1.0"}'
+      - name: Detener la base y exigir 503 en 3 segundos o menos
+        run: |
+          docker compose -f infra/docker-compose.yml stop db
+          read -r codigo tiempo < <(curl -s -o /dev/null -w '%{http_code} %{time_total}' --max-time 5 http://127.0.0.1:8080/v1/salud)
+          echo "Código $codigo en $tiempo s"
+          test "$codigo" = "503"
+          awk "BEGIN { exit !($tiempo <= 3) }"
+      - name: Registros si algo falló
+        if: failure()
+        run: docker compose -f infra/docker-compose.yml logs
+      - name: Apagar el entorno
+        if: always()
+        run: docker compose -f infra/docker-compose.yml down -v

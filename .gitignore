@@ -1,0 +1,11 @@
+target/
+node_modules/
+.expo/
+dist/
+.env
+.env.*
+!.env.ejemplo
+*.keystore
+*.jks
+.claude/settings.local.json
+.claude/worktrees/

@@ -6,19 +6,19 @@ Reglas para todos: lee solo el Contexto de tu tarea, más `spec.md` (Contrato en
 
 | ID | Rol | Modelo · esfuerzo | Depende de | TDD | ADV | ∥ | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| B1 | backend | Sonnet · medium | — | — | — | ∥ con F y D | en curso |
-| B2 | backend | Sonnet · medium | B1 | — | — | ∥ con F y D | pendiente |
-| B3 | backend | Sonnet · medium | B1 | — | — | ∥ con F y D | pendiente |
-| B4 | backend | Sonnet · medium | B3 | — | — | ∥ con F y D | pendiente |
-| F1 | frontend | Sonnet · medium | — | — | — | ∥ con B y D | en curso |
-| F2 | frontend | Sonnet · medium | F1 | — | — | ∥ con B y D | pendiente |
-| F3 | frontend | Sonnet · medium | F1 | — | — | ∥ con B y D | pendiente |
-| F4 | frontend | Sonnet · medium | F1 | — | — | ∥ con B y D | pendiente |
-| D1 | devops | Haiku · medium | — | — | — | ∥ con B y F | en curso |
-| D2 | devops | Haiku · medium | — | — | — | ∥ con B y F | en curso |
-| D3 | devops | Haiku · medium | D1 | — | — | ∥ con B y F | pendiente |
-| D4 | devops | Haiku · medium | D2 | — | — | ∥ con B y F | pendiente |
-| I1 | devops | Haiku · medium | todas | — | — | no | pendiente |
+| B1 | backend | Sonnet · medium | — | — | — | ∥ con F y D | hecha |
+| B2 | backend | Sonnet · medium | B1 | — | — | ∥ con F y D | hecha |
+| B3 | backend | Sonnet · medium | B1 | — | — | ∥ con F y D | hecha |
+| B4 | backend | Sonnet · medium | B3 | — | — | ∥ con F y D | hecha |
+| F1 | frontend | Sonnet · medium | — | — | — | ∥ con B y D | hecha |
+| F2 | frontend | Sonnet · medium | F1 | — | — | ∥ con B y D | hecha |
+| F3 | frontend | Sonnet · medium | F1 | — | — | ∥ con B y D | hecha |
+| F4 | frontend | Sonnet · medium | F1 | — | — | ∥ con B y D | hecha |
+| D1 | devops | Haiku · medium | — | — | — | ∥ con B y F | hecha |
+| D2 | devops | Haiku · medium | — | — | — | ∥ con B y F | hecha |
+| D3 | devops | Haiku · medium | D1 | — | — | ∥ con B y F | hecha |
+| D4 | devops | Haiku · medium | D2 | — | — | ∥ con B y F | hecha |
+| I1 | devops | Haiku · medium | todas | — | — | no | en curso |
 | I2 | tester | Sonnet · medium | I1 | — | — | no | pendiente |
 
 **Dueños mientras corren en paralelo**
@@ -280,6 +280,12 @@ Cada prueba ejecuta `limites.mjs` de verdad, con JSON por la entrada estándar, 
 | 28 | (sin campo) | Edit | `api/crates/dominio/tests/peso.rs` | 0 |
 | 29 | Explore | Bash | `rm api/crates/dominio/tests/peso.rs` | 0 |
 | 30 | (sin campo) | Bash | `git show holdout/002:x` | 0 |
+| 31 | backend | Bash | `if true; then rm api/crates/dominio/tests/peso.rs; fi` | 2 |
+| 32 | backend | Bash | `for f in a b; do sed -i s/1/2/ api/crates/dominio/tests/peso.rs; done` | 2 |
+| 33 | backend | Bash | `{ rm api/crates/dominio/tests/peso.rs; }` | 2 |
+| 34 | backend | Bash | `if grep -q x api/crates/dominio/tests/peso.rs; then echo si; fi` | 0 |
+
+Los casos 31 a 34 se agregaron tras la revisión del orquestador: el diseño original no contaba con `if`, `then`, `do` ni `{` delante del comando.
 
 ## Anexo E · Entorno de desarrollo
 

@@ -1,0 +1,94 @@
+# Nivel 1: revisiones rápidas en cada subida.
+name: nivel-1
+
+on:
+  push:
+    paths:
+      - '**'
+      - '!docs/**'
+      - '!**/*.md'
+      - 'docs/diseno/tokens.json'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    env:
+      SQLX_OFFLINE: true
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Instalar Rust 1.97
+        run: rustup toolchain install 1.97 --profile minimal -c clippy,rustfmt,llvm-tools-preview && rustup default 1.97
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: api
+      - uses: taiki-e/install-action@v2.91.6
+        with:
+          tool: cargo-nextest,cargo-llvm-cov,cargo-deny
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo nextest run --workspace --locked -E 'not binary(/^base_/)'
+      - run: cargo llvm-cov nextest -p dominio --fail-under-lines 90
+      - run: cargo deny check
+
+  js:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run tipos
+      - run: npm test
+      - run: npm run build
+
+  generados:
+    runs-on: ubuntu-latest
+    env:
+      SQLX_OFFLINE: true
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Instalar Rust 1.97
+        run: rustup toolchain install 1.97 --profile minimal -c clippy,rustfmt,llvm-tools-preview && rustup default 1.97
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: api
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: infra/ci/generados.sh
+
+  reglas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 22
+      - run: node --test ".claude/hooks/tests/*.test.mjs"
+      - run: node infra/ci/commits-de-pruebas.mjs
+      - name: Buscar secretos (gitleaks 8.30.1)
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfL -o gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/gitleaks" git . --redact --no-banner

@@ -1,0 +1,927 @@
+diff --git a/api/Cargo.lock b/api/Cargo.lock
+index ac03962..7e30ff6 100644
+--- a/api/Cargo.lock
++++ b/api/Cargo.lock
+@@ -8,6 +8,18 @@ version = "0.2.22"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014"
+ 
++[[package]]
++name = "argon2"
++version = "0.6.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "134c52ddac6d63c576bef8168db10c83c49c26444ecbc68060fef078925a901c"
++dependencies = [
++ "base64ct",
++ "blake2",
++ "cpufeatures",
++ "password-hash",
++]
++
+ [[package]]
+ name = "atoi"
+ version = "2.0.0"
+@@ -87,6 +99,12 @@ version = "0.22.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
+ 
++[[package]]
++name = "base64ct"
++version = "1.8.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
++
+ [[package]]
+ name = "bitflags"
+ version = "2.13.2"
+@@ -96,6 +114,15 @@ dependencies = [
+  "serde_core",
+ ]
+ 
++[[package]]
++name = "blake2"
++version = "0.11.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "5b5d4d889834ee8ecfc0f8426ad30faf7cdcb10f741a8e6d7224d95325479f6f"
++dependencies = [
++ "digest",
++]
++
+ [[package]]
+ name = "block-buffer"
+ version = "0.12.3"
+@@ -146,12 +173,19 @@ version = "0.5.4"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
+ 
++[[package]]
++name = "const-oid"
++version = "0.10.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
++
+ [[package]]
+ name = "contratos"
+ version = "0.1.0"
+ dependencies = [
+  "serde",
+  "utoipa",
++ "uuid",
+ ]
+ 
+ [[package]]
+@@ -215,6 +249,7 @@ dependencies = [
+ name = "datos"
+ version = "0.1.0"
+ dependencies = [
++ "dominio",
+  "secrecy",
+  "sqlx",
+  "tokio",
+@@ -228,6 +263,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2"
+ dependencies = [
+  "block-buffer",
++ "const-oid",
+  "crypto-common",
+  "ctutils",
+ ]
+@@ -838,12 +874,33 @@ dependencies = [
+  "windows-link 0.2.1",
+ ]
+ 
++[[package]]
++name = "password-hash"
++version = "0.6.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "aab41826031698d6ffcd9cff78ef56ef998e39dc7e5067cdfebe373842d4723b"
++dependencies = [
++ "getrandom",
++ "phc",
++]
++
+ [[package]]
+ name = "percent-encoding"
+ version = "2.3.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
+ 
++[[package]]
++name = "phc"
++version = "0.6.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "44dc769b75f93afdddd8c7fa12d685292ddeff1e66f7f0f3a234cf1818afe892"
++dependencies = [
++ "base64ct",
++ "ctutils",
++ "getrandom",
++]
++
+ [[package]]
+ name = "pin-project-lite"
+ version = "0.2.19"
+@@ -1012,15 +1069,21 @@ dependencies = [
+ name = "servidor"
+ version = "0.1.0"
+ dependencies = [
++ "argon2",
+  "axum",
+  "contratos",
+  "datos",
++ "dominio",
++ "getrandom",
+  "secrecy",
++ "serde",
+  "serde_json",
++ "sha2",
+  "sqlx",
+  "tokio",
+  "tower",
+  "utoipa",
++ "uuid",
+ ]
+ 
+ [[package]]
+@@ -1532,6 +1595,7 @@ dependencies = [
+  "proc-macro2",
+  "quote",
+  "syn 3.0.10",
++ "uuid",
+ ]
+ 
+ [[package]]
+@@ -1541,6 +1605,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "3c14b15dffa2f4bd712103e857140aa04a4f2ff6e955c77d7eb8e53ee02a3b64"
+ dependencies = [
+  "js-sys",
++ "serde_core",
+  "wasm-bindgen",
+ ]
+ 
+diff --git a/api/Cargo.toml b/api/Cargo.toml
+index 2b12f03..5e9d96e 100644
+--- a/api/Cargo.toml
++++ b/api/Cargo.toml
+@@ -20,3 +20,10 @@ unsafe_code = "forbid"
+ unwrap_used = "deny"
+ expect_used = "deny"
+ dbg_macro = "deny"
++
++# Sin optimizar, comprobar un PIN tarda segundos.
++[profile.dev.package.argon2]
++opt-level = 3
++
++[profile.dev.package.blake2]
++opt-level = 3
+diff --git a/api/crates/contratos/Cargo.toml b/api/crates/contratos/Cargo.toml
+index f3cc896..9369af0 100644
+--- a/api/crates/contratos/Cargo.toml
++++ b/api/crates/contratos/Cargo.toml
+@@ -10,4 +10,5 @@ workspace = true
+ 
+ [dependencies]
+ serde = { version = "1", features = ["derive"] }
+-utoipa = "6.0.0"
++utoipa = { version = "6.0.0", features = ["uuid"] }
++uuid = { version = "1", features = ["serde"] }
+diff --git a/api/crates/contratos/src/acceso.rs b/api/crates/contratos/src/acceso.rs
+new file mode 100644
+index 0000000..2482bb0
+--- /dev/null
++++ b/api/crates/contratos/src/acceso.rs
+@@ -0,0 +1,69 @@
++use serde::{Deserialize, Serialize};
++use utoipa::ToSchema;
++use uuid::Uuid;
++
++/// PIN que escribe la persona. Sin `Debug` ni `Serialize`: no se muestra ni se devuelve.
++#[derive(Deserialize, ToSchema)]
++#[schema(value_type = String, pattern = "^[0-9]{6}$")]
++pub struct Pin(String);
++
++impl Pin {
++    pub fn texto(&self) -> &str {
++        &self.0
++    }
++}
++
++/// Token de una sesión: 64 cifras hexadecimales. Sin `Debug`.
++#[derive(Serialize, Deserialize, ToSchema)]
++#[schema(value_type = String, pattern = "^[0-9a-f]{64}$")]
++pub struct Token(String);
++
++impl Token {
++    pub fn nuevo(texto: String) -> Self {
++        Self(texto)
++    }
++
++    pub fn texto(&self) -> &str {
++        &self.0
++    }
++}
++
++/// Cuerpo de `PUT /v1/bodegas/{bodega_id}`.
++#[derive(Deserialize, ToSchema)]
++pub struct Registro {
++    /// Nombre de la bodega, de 1 a 40 caracteres.
++    #[schema(example = "Bodega de ejemplo")]
++    pub nombre: String,
++    /// Celular del dueño, con o sin +51 y espacios.
++    #[schema(example = "900 000 001")]
++    pub celular: String,
++    pub pin: Pin,
++    /// Identificador del celular físico; lo crea la app una sola vez.
++    pub dispositivo: Uuid,
++}
++
++/// Cuerpo de `POST /v1/sesiones`.
++#[derive(Deserialize, ToSchema)]
++pub struct Ingreso {
++    #[schema(example = "900 000 001")]
++    pub celular: String,
++    pub pin: Pin,
++    /// Identificador del celular físico; lo crea la app una sola vez.
++    pub dispositivo: Uuid,
++}
++
++/// Lo que ve cada persona de su bodega.
++#[derive(Serialize, Deserialize, ToSchema)]
++pub struct BodegaPropia {
++    pub id: Uuid,
++    #[schema(example = "Bodega de ejemplo")]
++    pub nombre: String,
++}
++
++/// Respuesta del registro y del ingreso.
++#[derive(Serialize, Deserialize, ToSchema)]
++pub struct SesionAbierta {
++    /// Va en `Authorization: Bearer …`. Solo se entrega aquí.
++    pub token: Token,
++    pub bodega: BodegaPropia,
++}
+diff --git a/api/crates/contratos/src/errores.rs b/api/crates/contratos/src/errores.rs
+new file mode 100644
+index 0000000..854a315
+--- /dev/null
++++ b/api/crates/contratos/src/errores.rs
+@@ -0,0 +1,34 @@
++use serde::{Deserialize, Serialize};
++use utoipa::ToSchema;
++
++/// Qué salió mal. La app decide con esto; el texto es para la persona.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++#[serde(rename_all = "snake_case")]
++pub enum CodigoError {
++    /// 400: el cuerpo o la dirección no cumplen el contrato.
++    PedidoInvalido,
++    /// 401: el celular no tiene cuenta o el PIN está errado; no se dice cuál.
++    CredencialesInvalidas,
++    /// 401: falta el token, no existe, venció o la sesión se cerró.
++    SesionCerrada,
++    /// 409: el celular o la bodega ya están registrados.
++    CelularRegistrado,
++    /// 422.
++    NombreInvalido,
++    /// 422.
++    CelularInvalido,
++    /// 422: no son 6 cifras.
++    PinInvalido,
++    /// 422: está en la lista de RF-083.
++    PinFacil,
++    /// 503: la base no responde o algo falló por dentro.
++    NoDisponible,
++}
++
++/// Cuerpo de toda respuesta de error.
++#[derive(Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct ErrorApi {
++    pub codigo: CodigoError,
++    /// Texto listo para mostrar.
++    pub mensaje: String,
++}
+diff --git a/api/crates/contratos/src/lib.rs b/api/crates/contratos/src/lib.rs
+index 0ccded7..95a8402 100644
+--- a/api/crates/contratos/src/lib.rs
++++ b/api/crates/contratos/src/lib.rs
+@@ -18,3 +18,11 @@ pub struct Salud {
+     #[schema(example = "0.1.0")]
+     pub version: String,
+ }
++
++mod acceso;
++mod errores;
++mod productos;
++
++pub use acceso::{BodegaPropia, Ingreso, Pin, Registro, SesionAbierta, Token};
++pub use errores::{CodigoError, ErrorApi};
++pub use productos::{Centimos, ListaProductos, Producto, SeVendePor};
+diff --git a/api/crates/contratos/src/productos.rs b/api/crates/contratos/src/productos.rs
+new file mode 100644
+index 0000000..6739f87
+--- /dev/null
++++ b/api/crates/contratos/src/productos.rs
+@@ -0,0 +1,30 @@
++use serde::{Deserialize, Serialize};
++use utoipa::ToSchema;
++use uuid::Uuid;
++
++/// Dinero en céntimos enteros.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++#[schema(value_type = i64, minimum = 0, example = 450)]
++pub struct Centimos(pub i64);
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++#[serde(rename_all = "snake_case")]
++pub enum SeVendePor {
++    Unidad,
++    Kilo,
++}
++
++#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct Producto {
++    pub id: Uuid,
++    pub nombre: String,
++    pub se_vende_por: SeVendePor,
++    /// Por unidad o por kilo, según `se_vende_por`.
++    pub precio: Centimos,
++}
++
++/// Respuesta de `GET /v1/productos`, ordenada por nombre.
++#[derive(Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct ListaProductos {
++    pub productos: Vec<Producto>,
++}
+diff --git a/api/crates/datos/Cargo.toml b/api/crates/datos/Cargo.toml
+index 7e4aacf..1edde26 100644
+--- a/api/crates/datos/Cargo.toml
++++ b/api/crates/datos/Cargo.toml
+@@ -9,6 +9,7 @@ publish.workspace = true
+ workspace = true
+ 
+ [dependencies]
++dominio.workspace = true
+ secrecy = "0.10"
+ sqlx = { version = "0.9.1", default-features = false, features = ["macros", "migrate", "postgres", "runtime-tokio", "uuid"] }
+ tokio = { version = "1", features = ["macros", "time"] }
+diff --git a/api/crates/datos/migrations/0002_acceso.sql b/api/crates/datos/migrations/0002_acceso.sql
+new file mode 100644
+index 0000000..c8e87a1
+--- /dev/null
++++ b/api/crates/datos/migrations/0002_acceso.sql
+@@ -0,0 +1,72 @@
++-- Cuentas, sesiones y la primera tabla de tienda (spec 002, ADR 0002 y 0008).
++
++-- La prueba vale 15 días completos: termina a las 00:00 de Lima del día 16.
++ALTER TABLE bodegas
++    ADD COLUMN plan text NOT NULL DEFAULT 'negocio' CHECK (plan IN ('basico', 'negocio')),
++    ADD COLUMN prueba_hasta timestamptz NOT NULL
++        DEFAULT (((now() AT TIME ZONE 'America/Lima')::date + 16)::timestamp AT TIME ZONE 'America/Lima'),
++    ADD COLUMN pago_hasta timestamptz;
++
++CREATE TABLE usuarios (
++    bodega_id uuid NOT NULL REFERENCES bodegas ON DELETE CASCADE,
++    id uuid NOT NULL DEFAULT gen_random_uuid(),
++    celular text NOT NULL CHECK (celular ~ '^9[0-9]{8}$'),
++    rol text NOT NULL CHECK (rol IN ('dueno', 'vendedor')),
++    pin_hash text NOT NULL,
++    activo boolean NOT NULL DEFAULT true,
++    creado_en timestamptz NOT NULL DEFAULT now(),
++    PRIMARY KEY (bodega_id, id)
++);
++-- Un celular pertenece a una sola bodega (RF-002) y queda libre al retirar a la persona (RF-101).
++CREATE UNIQUE INDEX usuarios_celular_activo ON usuarios (celular) WHERE activo;
++
++-- Se guarda la huella del token, nunca el token. Un celular que ya entró tiene aquí su fila.
++CREATE TABLE sesiones (
++    bodega_id uuid NOT NULL,
++    id uuid NOT NULL DEFAULT gen_random_uuid(),
++    usuario_id uuid NOT NULL,
++    dispositivo uuid NOT NULL,
++    huella bytea NOT NULL UNIQUE CHECK (octet_length(huella) = 32),
++    creada_en timestamptz NOT NULL DEFAULT now(),
++    usada_en timestamptz NOT NULL DEFAULT now(),
++    cerrada_en timestamptz,
++    motivo_cierre text,
++    PRIMARY KEY (bodega_id, id),
++    FOREIGN KEY (bodega_id, usuario_id) REFERENCES usuarios ON DELETE CASCADE,
++    CHECK ((cerrada_en IS NULL) = (motivo_cierre IS NULL))
++);
++CREATE INDEX sesiones_usuario ON sesiones (bodega_id, usuario_id, dispositivo);
++
++-- El precio va en céntimos: hasta S/ 99 999.99 (RF-095).
++CREATE TABLE productos (
++    bodega_id uuid NOT NULL REFERENCES bodegas ON DELETE CASCADE,
++    id uuid NOT NULL DEFAULT gen_random_uuid(),
++    nombre text NOT NULL,
++    se_vende_por text NOT NULL CHECK (se_vende_por IN ('unidad', 'kilo')),
++    precio bigint NOT NULL CHECK (precio BETWEEN 1 AND 9999999),
++    PRIMARY KEY (bodega_id, id)
++);
++
++DO $$
++DECLARE
++    tabla text;
++BEGIN
++    FOREACH tabla IN ARRAY ARRAY['usuarios', 'sesiones', 'productos'] LOOP
++        EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', tabla);
++        EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', tabla);
++        EXECUTE format(
++            $p$CREATE POLICY bodega_fijada ON %I TO mb_tienda
++                USING (bodega_id = nullif(current_setting('app.bodega_id', true), '')::uuid)
++                WITH CHECK (bodega_id = nullif(current_setting('app.bodega_id', true), '')::uuid)$p$,
++            tabla);
++    END LOOP;
++END
++$$;
++
++CREATE POLICY todas_las_bodegas ON usuarios TO mb_plataforma USING (true) WITH CHECK (true);
++CREATE POLICY todas_las_bodegas ON sesiones TO mb_plataforma USING (true) WITH CHECK (true);
++
++-- mb_tienda aún no necesita cuentas ni sesiones; mb_plataforma nunca ve productos.
++GRANT SELECT, INSERT ON usuarios TO mb_plataforma;
++GRANT SELECT, INSERT, UPDATE (usada_en, cerrada_en, motivo_cierre) ON sesiones TO mb_plataforma;
++GRANT SELECT, INSERT ON productos TO mb_tienda;
+diff --git a/api/crates/datos/src/acceso.rs b/api/crates/datos/src/acceso.rs
+new file mode 100644
+index 0000000..da8ab16
+--- /dev/null
++++ b/api/crates/datos/src/acceso.rs
+@@ -0,0 +1,74 @@
++//! Cuentas y sesiones, con el rol `mb_plataforma` (ADR 0008).
++
++use dominio::acceso::{Celular, NombreBodega};
++use uuid::Uuid;
++
++use crate::Base;
++
++/// Huella SHA-256 de un token.
++pub type Huella = [u8; 32];
++
++/// Lo que hace falta para crear una bodega con su dueño y su primera sesión.
++pub struct Alta<'a> {
++    pub bodega: Uuid,
++    pub nombre: &'a NombreBodega,
++    pub celular: &'a Celular,
++    pub pin_hash: &'a str,
++    pub dispositivo: Uuid,
++    pub huella: &'a Huella,
++}
++
++#[derive(Debug, PartialEq, Eq)]
++pub enum ResultadoAlta {
++    Creada,
++    /// Ya hay una bodega con ese identificador, o una cuenta activa con ese celular.
++    /// No se guardó nada.
++    YaExiste,
++}
++
++/// Cuenta activa de un celular. Sin `Debug`: lleva el PIN cifrado.
++pub struct Cuenta {
++    pub bodega: Uuid,
++    pub nombre_bodega: String,
++    pub usuario: Uuid,
++    pub pin_hash: String,
++}
++
++/// Quién hace un pedido.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct Quien {
++    pub bodega: Uuid,
++    pub usuario: Uuid,
++}
++
++impl Base {
++    /// Crea bodega, dueño y sesión, o nada.
++    pub async fn dar_de_alta(&self, alta: Alta<'_>) -> Result<ResultadoAlta, sqlx::Error> {
++        todo!()
++    }
++
++    /// La cuenta activa de un celular, si tiene.
++    pub async fn cuenta(&self, celular: &Celular) -> Result<Option<Cuenta>, sqlx::Error> {
++        todo!()
++    }
++
++    /// Abre una sesión más. No cierra ninguna.
++    pub async fn abrir_sesion(
++        &self,
++        quien: Quien,
++        dispositivo: Uuid,
++        huella: &Huella,
++    ) -> Result<(), sqlx::Error> {
++        todo!()
++    }
++
++    /// De quién es una sesión que sigue abierta. Anota el uso como máximo una vez al día.
++    pub async fn sesion(&self, huella: &Huella) -> Result<Option<Quien>, sqlx::Error> {
++        todo!()
++    }
++
++    /// Cierra una sesión abierta. Cerrarla otra vez no cambia nada.
++    pub async fn cerrar_sesion(&self, huella: &Huella, motivo: &str) -> Result<(), sqlx::Error> {
++        todo!()
++    }
++}
+diff --git a/api/crates/datos/src/lib.rs b/api/crates/datos/src/lib.rs
+index 45e822b..d3e5f53 100644
+--- a/api/crates/datos/src/lib.rs
++++ b/api/crates/datos/src/lib.rs
+@@ -9,6 +9,13 @@ use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
+ use sqlx::{Postgres, Transaction};
+ use uuid::Uuid;
+ 
++mod acceso;
++mod productos;
++
++pub use acceso::{Alta, Cuenta, Huella, Quien, ResultadoAlta};
++pub use productos::Producto;
++pub use sqlx::Error;
++
+ /// Espera máxima para conseguir una conexión o saber si la base responde.
+ const ESPERA: Duration = Duration::from_secs(2);
+ 
+@@ -106,6 +113,11 @@ impl Base {
+     }
+ }
+ 
++/// Qué falló, sin los datos de la consulta: el detalle de PostgreSQL puede traer un celular.
++pub fn motivo(error: &Error) -> String {
++    todo!()
++}
++
+ impl Lectura {
+     /// La bodega fijada, o `None` si no existe.
+     pub async fn bodega(&mut self) -> Result<Option<Bodega>, sqlx::Error> {
+diff --git a/api/crates/datos/src/productos.rs b/api/crates/datos/src/productos.rs
+new file mode 100644
+index 0000000..3487a4d
+--- /dev/null
++++ b/api/crates/datos/src/productos.rs
+@@ -0,0 +1,26 @@
++use uuid::Uuid;
++
++use crate::{Escritura, Lectura};
++
++/// Fila de `productos`. `precio` va en céntimos.
++#[derive(Debug, PartialEq, Eq)]
++pub struct Producto {
++    pub id: Uuid,
++    pub nombre: String,
++    pub por_kilo: bool,
++    pub precio: i64,
++}
++
++impl Lectura {
++    /// Los productos de la bodega fijada, por nombre.
++    pub async fn productos(&mut self) -> Result<Vec<Producto>, sqlx::Error> {
++        todo!()
++    }
++}
++
++impl Escritura {
++    /// Agrega el producto de ejemplo si la bodega no tiene ninguno. Lo retira la spec 004.
++    pub async fn poner_producto_de_ejemplo(&mut self) -> Result<(), sqlx::Error> {
++        todo!()
++    }
++}
+diff --git a/api/crates/dominio/src/acceso.rs b/api/crates/dominio/src/acceso.rs
+new file mode 100644
+index 0000000..15829c9
+--- /dev/null
++++ b/api/crates/dominio/src/acceso.rs
+@@ -0,0 +1,50 @@
++//! Celular, nombre de la bodega y PIN: qué se acepta (RF-001, RF-002 y RF-083).
++
++/// Celular peruano: 9 cifras que empiezan en 9. Sin `Debug`: no debe llegar a un registro.
++#[derive(Clone, PartialEq, Eq)]
++pub struct Celular(String);
++
++/// Nombre de una bodega: de 1 a 40 caracteres, sin espacios de sobra.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct NombreBodega(String);
++
++/// Por qué no se acepta un PIN nuevo.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum PinRechazado {
++    /// No son 6 cifras.
++    Invalido,
++    /// Está en la lista de PIN fáciles.
++    Facil,
++}
++
++impl Celular {
++    /// Acepta espacios, guiones, puntos, paréntesis y el prefijo 51 o +51.
++    pub fn leer(texto: &str) -> Option<Self> {
++        todo!()
++    }
++
++    /// Las 9 cifras.
++    pub fn cifras(&self) -> &str {
++        &self.0
++    }
++}
++
++impl NombreBodega {
++    pub fn leer(texto: &str) -> Option<Self> {
++        todo!()
++    }
++
++    pub fn texto(&self) -> &str {
++        &self.0
++    }
++}
++
++/// `true` si son 6 cifras.
++pub fn tiene_forma_de_pin(pin: &str) -> bool {
++    todo!()
++}
++
++/// Decide si `pin` sirve como PIN nuevo de la persona con ese `celular`.
++pub fn revisar_pin_nuevo(pin: &str, celular: &Celular) -> Result<(), PinRechazado> {
++    todo!()
++}
+diff --git a/api/crates/dominio/src/lib.rs b/api/crates/dominio/src/lib.rs
+index 8be5099..86c3fdd 100644
+--- a/api/crates/dominio/src/lib.rs
++++ b/api/crates/dominio/src/lib.rs
+@@ -10,6 +10,8 @@
+     clippy::cast_precision_loss
+ )]
+ 
++pub mod acceso;
++
+ /// Dinero que se cobra o se paga, en céntimos.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+ pub struct Dinero(i64);
+diff --git a/api/crates/servidor/Cargo.toml b/api/crates/servidor/Cargo.toml
+index 8af5f9f..15f30e3 100644
+--- a/api/crates/servidor/Cargo.toml
++++ b/api/crates/servidor/Cargo.toml
+@@ -9,14 +9,20 @@ publish.workspace = true
+ workspace = true
+ 
+ [dependencies]
++argon2 = "0.6.0"
+ axum = "0.8.9"
+ contratos.workspace = true
+ datos.workspace = true
++dominio.workspace = true
++getrandom = "0.4"
+ secrecy = "0.10"
+-tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal"] }
+-utoipa = "6.0.0"
++serde = "1"
++sha2 = "0.11"
++tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync"] }
++utoipa = { version = "6.0.0", features = ["uuid"] }
++uuid = "1"
+ 
+ [dev-dependencies]
+ serde_json = "1"
+-sqlx = { version = "0.9.1", default-features = false, features = ["macros", "migrate", "postgres", "runtime-tokio"] }
++sqlx = { version = "0.9.1", default-features = false, features = ["macros", "migrate", "postgres", "runtime-tokio", "uuid"] }
+ tower = { version = "0.5", features = ["util"] }
+diff --git a/api/crates/servidor/src/acceso.rs b/api/crates/servidor/src/acceso.rs
+new file mode 100644
+index 0000000..3a927a6
+--- /dev/null
++++ b/api/crates/servidor/src/acceso.rs
+@@ -0,0 +1,62 @@
++use axum::http::StatusCode;
++use contratos::{ErrorApi, Ingreso, Registro, SesionAbierta};
++use uuid::Uuid;
++
++/// Registra una bodega con su dueño y abre su primera sesión.
++///
++/// Repetir el mismo pedido no crea otra bodega: abre una sesión de la que ya existe.
++#[utoipa::path(
++    put,
++    path = "/v1/bodegas/{bodega_id}",
++    operation_id = "registrar_bodega",
++    tag = "acceso",
++    params(("bodega_id" = Uuid, Path, description = "Lo crea la app")),
++    request_body = Registro,
++    responses(
++        (status = 200, description = "Ya estaba registrada con estos datos", body = SesionAbierta),
++        (status = 201, description = "Bodega creada", body = SesionAbierta),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 409, description = "celular_registrado", body = ErrorApi),
++        (status = 422, description = "nombre_invalido, celular_invalido, pin_invalido o pin_facil", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn registrar() -> StatusCode {
++    todo!()
++}
++
++/// Entra con celular y PIN.
++#[utoipa::path(
++    post,
++    path = "/v1/sesiones",
++    operation_id = "ingresar",
++    tag = "acceso",
++    request_body = Ingreso,
++    responses(
++        (status = 201, description = "Sesión abierta", body = SesionAbierta),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "credenciales_invalidas", body = ErrorApi),
++        (status = 422, description = "celular_invalido o pin_invalido", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn ingresar() -> StatusCode {
++    todo!()
++}
++
++/// Cierra la sesión que hace el pedido.
++#[utoipa::path(
++    delete,
++    path = "/v1/sesiones/actual",
++    operation_id = "salir",
++    tag = "acceso",
++    security(("sesion" = [])),
++    responses(
++        (status = 204, description = "Sesión cerrada"),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn salir() -> StatusCode {
++    todo!()
++}
+diff --git a/api/crates/servidor/src/lib.rs b/api/crates/servidor/src/lib.rs
+index 0ce70bd..740b99f 100644
+--- a/api/crates/servidor/src/lib.rs
++++ b/api/crates/servidor/src/lib.rs
+@@ -1,12 +1,46 @@
+ //! Rutas de la API de Mi Bodega.
+ 
+-use axum::extract::State;
++use axum::extract::{DefaultBodyLimit, State};
+ use axum::http::StatusCode;
+-use axum::routing::get;
++use axum::routing::{delete, get, post, put};
+ use axum::{Json, Router};
+ use contratos::{EstadoBase, Salud};
+ use datos::Base;
+-use utoipa::OpenApi;
++use secrecy::SecretString;
++use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
++use utoipa::{Modify, OpenApi};
++
++mod acceso;
++mod productos;
++
++/// Ningún pedido de esta API se acerca a este tamaño.
++const CUERPO_MAXIMO: usize = 16 * 1024;
++
++/// Lo que cambia entre desarrollo, pruebas y producción.
++pub struct Ajustes {
++    /// Clave que se mezcla con cada PIN. No está en la base: si se pierde, ningún PIN sirve.
++    pub clave_pin: SecretString,
++    /// Pone un producto de ejemplo a cada bodega nueva. Solo para desarrollo.
++    pub datos_de_ejemplo: bool,
++}
++
++/// La clave de los PIN tiene menos de 32 bytes.
++#[derive(Debug)]
++pub struct ClaveCorta;
++
++impl std::fmt::Display for ClaveCorta {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        f.write_str("la clave de los PIN debe tener 32 caracteres o más")
++    }
++}
++
++impl std::error::Error for ClaveCorta {}
++
++#[derive(Clone)]
++struct Estado {
++    base: Base,
++    datos_de_ejemplo: bool,
++}
+ 
+ /// Dice si el servidor está vivo y si la base de datos responde.
+ #[utoipa::path(
+@@ -19,8 +53,8 @@ use utoipa::OpenApi;
+         (status = 503, description = "El servidor vive, pero la base no responde", body = Salud)
+     )
+ )]
+-async fn salud(State(base): State<Base>) -> (StatusCode, Json<Salud>) {
+-    let (codigo, base) = if base.responde().await {
++async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
++    let (codigo, base) = if estado.base.responde().await {
+         (StatusCode::OK, EstadoBase::Responde)
+     } else {
+         (StatusCode::SERVICE_UNAVAILABLE, EstadoBase::NoResponde)
+@@ -36,15 +70,36 @@ async fn salud(State(base): State<Base>) -> (StatusCode, Json<Salud>) {
+         description = "API de Mi Bodega",
+         version = "0.1.0"
+     ),
+-    paths(salud)
++    paths(salud, acceso::registrar, acceso::ingresar, acceso::salir, productos::listar),
++    modifiers(&Seguridad)
+ )]
+ struct Api;
+ 
++struct Seguridad;
++
++impl Modify for Seguridad {
++    fn modify(&self, api: &mut utoipa::openapi::OpenApi) {
++        let esquema = HttpBuilder::new().scheme(HttpAuthScheme::Bearer).build();
++        api.components
++            .get_or_insert_default()
++            .add_security_scheme("sesion", SecurityScheme::Http(esquema));
++    }
++}
++
+ /// Todas las rutas del servidor.
+-pub fn rutas(base: Base) -> Router {
+-    Router::new()
++pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
++    let estado = Estado {
++        base,
++        datos_de_ejemplo: ajustes.datos_de_ejemplo,
++    };
++    Ok(Router::new()
+         .route("/v1/salud", get(salud))
+-        .with_state(base)
++        .route("/v1/bodegas/{bodega_id}", put(acceso::registrar))
++        .route("/v1/sesiones", post(acceso::ingresar))
++        .route("/v1/sesiones/actual", delete(acceso::salir))
++        .route("/v1/productos", get(productos::listar))
++        .layer(DefaultBodyLimit::max(CUERPO_MAXIMO))
++        .with_state(estado))
+ }
+ 
+ /// El contenido de `openapi.json`.
+diff --git a/api/crates/servidor/src/main.rs b/api/crates/servidor/src/main.rs
+index d555ace..d57950c 100644
+--- a/api/crates/servidor/src/main.rs
++++ b/api/crates/servidor/src/main.rs
+@@ -6,6 +6,7 @@ use std::process::ExitCode;
+ 
+ use datos::Base;
+ use secrecy::SecretString;
++use servidor::Ajustes;
+ use tokio::net::TcpListener;
+ 
+ const USO: &str = "uso: servidor [migrar | openapi [--salida RUTA]]";
+@@ -39,6 +40,15 @@ fn direccion(variable: &str) -> Result<SecretString, String> {
+         .map_err(|_| format!("falta la variable {variable}"))
+ }
+ 
++/// Se lee de un archivo: una variable se ve en `docker inspect`.
++fn clave_de_los_pin() -> Result<SecretString, String> {
++    let ruta =
++        std::env::var("CLAVE_PIN_ARCHIVO").map_err(|_| "falta la variable CLAVE_PIN_ARCHIVO")?;
++    let clave = std::fs::read_to_string(&ruta)
++        .map_err(|error| format!("no se pudo leer {ruta}: {error}"))?;
++    Ok(SecretString::from(clave.trim().to_owned()))
++}
++
+ async fn servir() -> Resultado {
+     let puerto: u16 = match std::env::var("PUERTO") {
+         Ok(texto) => texto.parse().map_err(|_| "PUERTO no es un puerto")?,
+@@ -50,10 +60,16 @@ async fn servir() -> Resultado {
+     )
+     .map_err(|_| "la dirección de la base está mal escrita")?;
+ 
++    let ajustes = Ajustes {
++        clave_pin: clave_de_los_pin()?,
++        datos_de_ejemplo: std::env::var("DATOS_DE_EJEMPLO").is_ok_and(|v| v == "si"),
++    };
++    let rutas = servidor::rutas(base, ajustes)?;
++
+     let escucha = TcpListener::bind((Ipv4Addr::UNSPECIFIED, puerto)).await?;
+     let apagado = senal_de_apagado()?;
+     println!("Escuchando en el puerto {puerto}");
+-    axum::serve(escucha, servidor::rutas(base))
++    axum::serve(escucha, rutas)
+         .with_graceful_shutdown(apagado)
+         .await?;
+     Ok(())
+diff --git a/api/crates/servidor/src/productos.rs b/api/crates/servidor/src/productos.rs
+new file mode 100644
+index 0000000..92ba071
+--- /dev/null
++++ b/api/crates/servidor/src/productos.rs
+@@ -0,0 +1,19 @@
++use axum::http::StatusCode;
++use contratos::{ErrorApi, ListaProductos};
++
++/// Los productos de la bodega que hace el pedido, por nombre.
++#[utoipa::path(
++    get,
++    path = "/v1/productos",
++    operation_id = "listar_productos",
++    tag = "productos",
++    security(("sesion" = [])),
++    responses(
++        (status = 200, description = "Lista, vacía si no hay", body = ListaProductos),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn listar() -> StatusCode {
++    todo!()
++}

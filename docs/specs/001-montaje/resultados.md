@@ -10,6 +10,6 @@
 | CA-4 Lints de `dominio` | En una copia temporal, `f64`, `unsafe` y `unwrap()` hacen fallar clippy; sin romper nada, pasa | Cumplido |
 | CA-5 Vectores | 611 casos en Rust y en TypeScript. Con un `esperado` cambiado fallan las dos suites | Cumplido |
 | CA-6 Dinero fuera de `calculo/` | ESLint falla por `dinero/solo-en-calculo` | Cumplido |
-| CA-7 Límites por rol | 34 casos con `limites.mjs` real y 22 intentos aparte. El subagente `backend` de verdad solo existe en una sesión nueva | **Falta una parte** |
+| CA-7 Límites por rol | Un subagente `backend` real leyó una prueba, no pudo cambiarla con Edit ni con `sed -i`, y no pudo nombrar `holdout`. Además, 34 casos automáticos | Cumplido |
 | CA-8 Commits, generados y secretos | El CI rechazó un commit mal titulado; un secreto de prueba hace fallar gitleaks. cambiar la API sin regenerar hace fallar `generados.sh` | Cumplido |
 | CA-9 CI en verde | Seis trabajos en verde en [`d7d2fba`](https://github.com/brayanAndy1996/bodega/commit/d7d2fba). El más largo, 1 min 39 s | Cumplido |

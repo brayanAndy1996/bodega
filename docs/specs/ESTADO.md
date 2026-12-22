@@ -9,7 +9,7 @@
 | 0.2 Riesgo del dominio | hecho | Hay un mapa tentativo. Revisar: bloqueo por PIN errado usado para molestar a otro, registro con número ajeno |
 | 0.3 Arquitectura y stack | hecho | Rust y VPS ya decididos. Revisar la norma peruana de datos personales (deudas y celulares de clientes) |
 | Puerta 2: arquitectura | **aprobada** 2026-12-22 | `03-arquitectura.md`, 10 ADR y los agregados RF-080 a RF-113 |
-| 0.4 Montaje de la fábrica (spec 001) | en verificación | CI en verde. Falta CA-2 (el usuario, en su celular) y CA-7 (un subagente `backend` en una sesión nueva) |
+| 0.4 Montaje de la fábrica (spec 001) | hecho | CI en verde y límites probados con un agente real |
 | 0.5 Backlog | hecho | `docs/04-backlog.md`: 26 specs en 6 etapas |
 | Puerta 3: backlog | revisada por el orquestador 2026-12-22 | El usuario pidió desarrollo autónomo |
 
@@ -20,8 +20,8 @@ Diseño aprobado: https://claude.ai/artifact/4aa92CcHJRR7EXTK9J7Jr9 (privado del
 
 | Spec | Nivel | Estado | Tarea actual | Nota |
 | --- | --- | --- | --- | --- |
-| 001 Montaje de la fábrica | D | verificada | I2 | Falta CA-7 en una sesión nueva; lo del celular, en `POR-PROBAR.md` |
-| 002 Registro e ingreso | A | en curso | Especificar | Etapa 1 |
+| 001 Montaje de la fábrica | D | hecha | — | Lo del celular, en `POR-PROBAR.md` |
+| 002 Registro e ingreso | A | en curso | Preparación (K1, K2, D1) | Etapa 1 |
 | 003 Ingreso protegido | A | pendiente | — | Etapa 1 |
 | 004 Productos y códigos | B | pendiente | — | Etapa 1 |
 | 005 Stock y costo | A | pendiente | — | Etapa 1 |

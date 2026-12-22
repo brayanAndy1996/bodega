@@ -897,8 +897,9 @@ async fn ca_07_un_guardado_lento_no_se_pierde(_: PgPoolOptions, conexion: PgConn
         datos(Some("96385074"), "Producto lento", 100),
     )];
     assert!(detenidos(&prueba, 1, &juntos).await, "el lento no llegó");
+    // Por otro servidor: en el mismo esperaría en la fila de su bodega, antes de la base.
     juntos.push(lanzar(
-        &app,
+        &prueba.servidor(CLAVE),
         &token,
         2,
         datos(Some("4006381333931"), "Producto veloz", 100),

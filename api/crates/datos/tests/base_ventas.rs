@@ -980,9 +980,24 @@ async fn ca_08_la_hora_sale_de_lo_que_paso_y_no_del_reloj_del_celular(
         ),
         ("corregido", 730 * DIA, 0, 10 * MINUTO, 0, true),
         ("dos días sin internet", 0, 0, 2 * DIA, 2 * DIA, false),
-        ("4:30 adelantado", 9 * medio, 9 * medio, DIA, DIA, false),
+        // Hasta 5 minutos vale la hora del celular, tal cual.
+        (
+            "4:30 adelantado",
+            9 * medio,
+            9 * medio,
+            DIA,
+            DIA - 9 * medio,
+            false,
+        ),
         ("5:30 adelantado", 11 * medio, 11 * medio, DIA, DIA, true),
-        ("4:30 atrasado", -9 * medio, -9 * medio, DIA, DIA, false),
+        (
+            "4:30 atrasado",
+            -9 * medio,
+            -9 * medio,
+            DIA,
+            DIA + 9 * medio,
+            false,
+        ),
         ("5:30 atrasado", -11 * medio, -11 * medio, DIA, DIA, true),
         ("29 días", 0, 0, 29 * DIA, 29 * DIA, false),
         // La bodega se creó hace 30.
@@ -1015,6 +1030,13 @@ async fn ca_08_la_hora_sale_de_lo_que_paso_y_no_del_reloj_del_celular(
         let esperada = if marcada { "{hora_corregida}" } else { "{}" };
         assert_eq!(marcas[n], esperada, "{que}");
     }
+    // Sin marca, es la del celular: la persona ve la misma en todos lados.
+    let igual = "(v.hora = v.hora_celular) = (v.marcas = '{}')";
+    assert_eq!(
+        prueba.de_las_ventas(A, igual).await,
+        ["true"; 12],
+        "{enviadas:?}"
+    );
     // Las dos del celular quedan tal como llegaron.
     let del_celular = "round(extract(epoch FROM v.hora_celular) * 1000)::bigint || ' ' ||
                        round(extract(epoch FROM v.reloj_celular) * 1000)::bigint";

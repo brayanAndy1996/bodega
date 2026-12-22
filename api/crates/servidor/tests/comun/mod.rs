@@ -955,9 +955,15 @@ pub async fn con_candado(prueba: &Prueba) -> sqlx::Transaction<'static, sqlx::Po
     candado
 }
 
+/// `app` y otros servidores iguales, que comparten la base. En uno solo, lo que escribe una bodega
+/// hace fila antes de pedir una conexión y no se cruza en la base.
+fn varios(prueba: &Prueba, app: &Router, cuantos: usize) -> Vec<Router> {
+    let otros = (1..cuantos).map(|_| prueba.servidor(CLAVE));
+    std::iter::once(app.clone()).chain(otros).collect()
+}
+
 /// Manda dos pedidos para que el primero entre primero: el segundo sale cuando el otro ya está
 /// detenido en el candado de la bodega. Con más de dos, PostgreSQL no asegura el orden del resto.
-/// Una venta como mucho: otra esperaría en su fila, antes de la base.
 pub async fn poner_en_orden(
     prueba: &Prueba,
     app: &Router,
@@ -966,8 +972,9 @@ pub async fn poner_en_orden(
     let candado = con_candado(prueba).await;
     let mut juntos = Vec::new();
     let mut cruzados = true;
-    for (token, ruta, cuerpo) in envios {
-        let (app, token) = (app.clone(), token.to_owned());
+    let servidores = varios(prueba, app, 2);
+    for ((token, ruta, cuerpo), app) in envios.into_iter().zip(servidores) {
+        let token = token.to_owned();
         juntos.push(tokio::spawn(async move {
             poner(&app, &token, &ruta, cuerpo).await
         }));
@@ -1011,23 +1018,24 @@ pub async fn vender_a_la_vez(
     respuestas
 }
 
-/// Manda todos a la vez, y asegura el cruce: toma desde fuera el candado de la bodega y solo lo
-/// suelta cuando ya hay tantos detenidos en él como conexiones tiene `mb_tienda`.
+/// Manda todos a la vez, repartidos entre varios servidores, y asegura el cruce: toma desde fuera
+/// el candado de la bodega y solo lo suelta cuando ya hay uno de cada servidor detenido en él.
 pub async fn poner_a_la_vez(
     prueba: &Prueba,
     app: &Router,
     envios: Vec<Envio<'_>>,
 ) -> Vec<Respuesta> {
     let candado = con_candado(prueba).await;
-    let cuantos = envios.len().min(4);
+    let servidores = varios(prueba, app, envios.len().min(4));
     let juntos: Vec<_> = envios
         .into_iter()
-        .map(|(token, ruta, cuerpo)| {
+        .zip(servidores.iter().cycle())
+        .map(|((token, ruta, cuerpo), app)| {
             let (app, token) = (app.clone(), token.to_owned());
             tokio::spawn(async move { poner(&app, &token, &ruta, cuerpo).await })
         })
         .collect();
-    let cruzados = detenidos(prueba, cuantos, &juntos).await;
+    let cruzados = detenidos(prueba, servidores.len(), &juntos).await;
     candado.rollback().await.unwrap();
     let mut respuestas = Vec::new();
     for pedido in juntos {

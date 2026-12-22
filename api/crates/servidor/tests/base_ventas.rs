@@ -969,7 +969,10 @@ async fn ca_08_la_hora_que_vale(_: PgPoolOptions, conexion: PgConnectOptions) {
         ("el reloj volvió un segundo", ya + 1_000, ya, 0, false),
         ("adelantado 4:50", ya + 290_000, ya + 290_000, 0, false),
         ("adelantado 5:10", ya + 310_000, ya + 310_000, 0, true),
-        ("atrasado 4:50", ya - 290_000, ya - 290_000, 0, false),
+        // Con menos de 5 minutos de diferencia vale la del celular: así tampoco cuenta lo que
+        // tarda el pedido en llegar y en esperar su turno.
+        ("atrasado 4:50", ya - 290_000, ya - 290_000, 290, false),
+        ("tardó 10 s en llegar", ya - 10_000, ya - 10_000, 10, false),
         ("atrasado 5:10", ya - 310_000, ya - 310_000, 0, true),
         // La bodega existe desde hace 30 días.
         ("antes de la bodega", ya - 31 * DIA, ya, 2_592_000, true),
@@ -1664,8 +1667,8 @@ async fn ca_31_recibir_vender_y_repetir_a_la_vez(_: PgPoolOptions, conexion: PgC
     let _turno = sin_vecinos();
     let prueba = Prueba::nueva(conexion);
     let (app, token) = con_mostrador(&prueba).await;
-    // Las tres ventas van por tres servidores: en uno solo, dos esperarían antes de la base.
-    let servidores = [app.clone(), prueba.servidor(CLAVE), prueba.servidor(CLAVE)];
+    // Cada pedido va por su servidor: en uno solo esperarían en la fila, antes de la base.
+    let servidores: Vec<_> = (0..6).map(|_| prueba.servidor(CLAVE)).collect();
     for (n, vende_primero, queda, corrige) in [(10, true, 50, 16), (11, false, 48, 14)] {
         otro(&prueba, n, "Fósforo inventado", 40, None).await;
         let antes = venta(&[linea(n, 14, 40)], yape(), 560);
@@ -1677,16 +1680,14 @@ async fn ca_31_recibir_vender_y_repetir_a_la_vez(_: PgPoolOptions, conexion: PgC
         ];
         let candado = con_candado(&prueba).await;
         let mut juntos = Vec::new();
-        for (vez, servidor) in servidores.iter().enumerate() {
-            for k in [0, 1] {
-                // Solo importa cuál va primero.
-                let (ruta, cuerpo) = pedidos[k ^ usize::from(!vende_primero)].clone();
-                let (servidor, token) = (servidor.clone(), token.clone());
-                juntos.push(tokio::spawn(async move {
-                    poner(&servidor, &token, &ruta, cuerpo).await.estado
-                }));
-                assert!(detenidos(&prueba, vez * 2 + k + 1, &juntos).await);
-            }
+        for (k, servidor) in servidores.iter().cloned().enumerate() {
+            // Solo importa cuál va primero.
+            let (ruta, cuerpo) = pedidos[(k + usize::from(!vende_primero)) % 2].clone();
+            let token = token.clone();
+            juntos.push(tokio::spawn(async move {
+                poner(&servidor, &token, &ruta, cuerpo).await.estado
+            }));
+            assert!(detenidos(&prueba, k + 1, &juntos).await);
         }
         candado.rollback().await.unwrap();
         let mut estados = Vec::new();

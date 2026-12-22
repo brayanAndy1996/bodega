@@ -115,7 +115,18 @@ impl Base {
 
 /// Qué falló, sin los datos de la consulta: el detalle de PostgreSQL puede traer un celular.
 pub fn motivo(error: &Error) -> String {
-    todo!()
+    match error {
+        // Ni el mensaje ni el detalle: solo el código y el nombre de la regla.
+        Error::Database(base) => format!(
+            "PostgreSQL {} {}",
+            base.code().unwrap_or_default(),
+            base.constraint().unwrap_or_default()
+        ),
+        Error::Io(causa) => format!("sin conexión con la base ({:?})", causa.kind()),
+        Error::PoolTimedOut => "la base no respondió a tiempo".to_owned(),
+        Error::Tls(_) => "falló la conexión cifrada con la base".to_owned(),
+        _ => "falló la consulta a la base".to_owned(),
+    }
 }
 
 impl Lectura {

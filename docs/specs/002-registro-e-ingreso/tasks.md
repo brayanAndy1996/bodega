@@ -10,12 +10,12 @@ Los roles ya funcionan con sus hooks. K1 y `api/.cargo/mutants.toml` los hace el
 | T1 | tester | Opus · high | K1 | rojo | — | ∥ T2 | hecha |
 | T2 | tester | Sonnet · high | K1, K2 | rojo | — | ∥ T1 | hecha |
 | T3 | tester | Opus · high | K1 | ocultos | — | ∥ T1, T2 | hecha |
-| B1 | backend | Sonnet · high | T1 | verde | — | ∥ F1, F2 | en curso |
-| B2 | backend | Sonnet · high | B1 | verde | — | ∥ F1, F2 | pendiente |
+| B1 | backend | Sonnet · high | T1 | verde | — | ∥ F1, F2 | hecha |
+| B2 | backend | Sonnet · high | B1 | verde | — | ∥ F1, F2 | hecha |
 | F1 | frontend | Sonnet · medium | T2 | verde | — | ∥ B1, B2 | en curso |
 | F2 | frontend | Sonnet · medium | F1 | verde | — | ∥ B1, B2 | en curso |
-| D2 | devops | Haiku · medium | B2, F2 | — | — | ∥ A1 | pendiente |
-| A1 | adversario | Opus · high | B2 | — | sí | ∥ D2 | pendiente |
+| D2 | devops | Haiku · medium | B2, F2 | — | — | ∥ A1 | hecha |
+| A1 | adversario | Opus · high | B2 | — | sí | ∥ D2 | en curso |
 | C1 | backend o frontend | Sonnet · high | A1 | verde | — | no | pendiente |
 | V1 | tester | Opus · high | C1, D2 | — | — | no | pendiente |
 | R1 | arquitecto | Opus · high | V1 | — | — | no | pendiente |

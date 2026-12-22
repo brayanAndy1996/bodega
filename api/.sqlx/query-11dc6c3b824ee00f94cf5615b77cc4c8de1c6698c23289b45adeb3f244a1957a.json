@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE sesiones SET usada_en = now() WHERE huella = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "11dc6c3b824ee00f94cf5615b77cc4c8de1c6698c23289b45adeb3f244a1957a"
+}

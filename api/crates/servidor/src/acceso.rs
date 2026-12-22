@@ -1,6 +1,24 @@
+use axum::Json;
+use axum::extract::rejection::{JsonRejection, PathRejection};
+use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use contratos::{ErrorApi, Ingreso, Registro, SesionAbierta};
+use contratos::{BodegaPropia, CodigoError, ErrorApi, Ingreso, Registro, SesionAbierta, Token};
+use datos::{Alta, Quien, ResultadoAlta};
+use dominio::acceso::{Celular, NombreBodega, PinRechazado, revisar_pin_nuevo, tiene_forma_de_pin};
 use uuid::Uuid;
+
+use crate::Estado;
+use crate::fallo::Fallo;
+use crate::sesion::{Sesion, token_nuevo};
+
+type Abierta = Result<(StatusCode, Json<SesionAbierta>), Fallo>;
+
+fn abierta(token: Token, id: Uuid, nombre: String) -> Json<SesionAbierta> {
+    Json(SesionAbierta {
+        token,
+        bodega: BodegaPropia { id, nombre },
+    })
+}
 
 /// Registra una bodega con su dueño y abre su primera sesión.
 ///
@@ -21,8 +39,64 @@ use uuid::Uuid;
         (status = 503, description = "no_disponible", body = ErrorApi)
     )
 )]
-pub async fn registrar() -> StatusCode {
-    todo!()
+pub async fn registrar(
+    State(estado): State<Estado>,
+    bodega: Result<Path<Uuid>, PathRejection>,
+    cuerpo: Result<Json<Registro>, JsonRejection>,
+) -> Abierta {
+    let Path(bodega) = bodega?;
+    let Json(pedido) = cuerpo?;
+    let nombre = NombreBodega::leer(&pedido.nombre).ok_or(Fallo(CodigoError::NombreInvalido))?;
+    let celular = Celular::leer(&pedido.celular).ok_or(Fallo(CodigoError::CelularInvalido))?;
+    let pin = pedido.pin.texto();
+    revisar_pin_nuevo(pin, &celular).map_err(|rechazo| {
+        Fallo(match rechazo {
+            PinRechazado::Invalido => CodigoError::PinInvalido,
+            PinRechazado::Facil => CodigoError::PinFacil,
+        })
+    })?;
+
+    let pin_hash = estado.pines.cifrar(pin).await?;
+    let (token, huella) = token_nuevo()?;
+    let alta = Alta {
+        bodega,
+        nombre: &nombre,
+        celular: &celular,
+        pin_hash: &pin_hash,
+        dispositivo: pedido.dispositivo,
+        huella: &huella,
+    };
+    let (codigo, nombre) = match estado.base.dar_de_alta(alta).await? {
+        ResultadoAlta::Creada => (StatusCode::CREATED, nombre.texto().to_owned()),
+        // Es el mismo pedido otra vez solo si el celular es de esta bodega y el PIN coincide.
+        ResultadoAlta::YaExiste => {
+            let ocupado = || Fallo(CodigoError::CelularRegistrado);
+            let cuenta = estado
+                .base
+                .cuenta(&celular)
+                .await?
+                .filter(|cuenta| cuenta.bodega == bodega)
+                .ok_or_else(ocupado)?;
+            if !estado.pines.coincide(pin, Some(&cuenta.pin_hash)).await? {
+                return Err(ocupado());
+            }
+            let quien = Quien {
+                bodega,
+                usuario: cuenta.usuario,
+            };
+            estado
+                .base
+                .abrir_sesion(quien, pedido.dispositivo, &huella)
+                .await?;
+            (StatusCode::OK, cuenta.nombre_bodega)
+        }
+    };
+    if estado.datos_de_ejemplo {
+        let mut escritura = estado.base.escribir(bodega).await?;
+        escritura.poner_producto_de_ejemplo().await?;
+        escritura.confirmar().await?;
+    }
+    Ok((codigo, abierta(token, bodega, nombre)))
 }
 
 /// Entra con celular y PIN.
@@ -40,8 +114,34 @@ pub async fn registrar() -> StatusCode {
         (status = 503, description = "no_disponible", body = ErrorApi)
     )
 )]
-pub async fn ingresar() -> StatusCode {
-    todo!()
+pub async fn ingresar(
+    State(estado): State<Estado>,
+    cuerpo: Result<Json<Ingreso>, JsonRejection>,
+) -> Abierta {
+    let Json(pedido) = cuerpo?;
+    let celular = Celular::leer(&pedido.celular).ok_or(Fallo(CodigoError::CelularInvalido))?;
+    let pin = pedido.pin.texto();
+    if !tiene_forma_de_pin(pin) {
+        return Err(Fallo(CodigoError::PinInvalido));
+    }
+
+    let cuenta = estado.base.cuenta(&celular).await?;
+    let guardado = cuenta.as_ref().map(|cuenta| cuenta.pin_hash.as_str());
+    let coincide = estado.pines.coincide(pin, guardado).await?;
+    let Some(cuenta) = cuenta.filter(|_| coincide) else {
+        return Err(Fallo(CodigoError::CredencialesInvalidas));
+    };
+    let (token, huella) = token_nuevo()?;
+    let quien = Quien {
+        bodega: cuenta.bodega,
+        usuario: cuenta.usuario,
+    };
+    estado
+        .base
+        .abrir_sesion(quien, pedido.dispositivo, &huella)
+        .await?;
+    let respuesta = abierta(token, cuenta.bodega, cuenta.nombre_bodega);
+    Ok((StatusCode::CREATED, respuesta))
 }
 
 /// Cierra la sesión que hace el pedido.
@@ -57,6 +157,7 @@ pub async fn ingresar() -> StatusCode {
         (status = 503, description = "no_disponible", body = ErrorApi)
     )
 )]
-pub async fn salir() -> StatusCode {
-    todo!()
+pub async fn salir(State(estado): State<Estado>, sesion: Sesion) -> Result<StatusCode, Fallo> {
+    estado.base.cerrar_sesion(&sesion.huella, "salir").await?;
+    Ok(StatusCode::NO_CONTENT)
 }

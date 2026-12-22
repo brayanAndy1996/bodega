@@ -10,8 +10,13 @@ use secrecy::SecretString;
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 
+use crate::pines::Pines;
+
 mod acceso;
+mod fallo;
+mod pines;
 mod productos;
+mod sesion;
 
 /// Ningún pedido de esta API se acerca a este tamaño.
 const CUERPO_MAXIMO: usize = 16 * 1024;
@@ -40,6 +45,7 @@ impl std::error::Error for ClaveCorta {}
 struct Estado {
     base: Base,
     datos_de_ejemplo: bool,
+    pines: Pines,
 }
 
 /// Dice si el servidor está vivo y si la base de datos responde.
@@ -91,6 +97,7 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
     let estado = Estado {
         base,
         datos_de_ejemplo: ajustes.datos_de_ejemplo,
+        pines: Pines::nuevo(ajustes.clave_pin)?,
     };
     Ok(Router::new()
         .route("/v1/salud", get(salud))

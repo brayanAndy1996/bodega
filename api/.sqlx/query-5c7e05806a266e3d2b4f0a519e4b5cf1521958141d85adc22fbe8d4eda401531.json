@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO productos (bodega_id, nombre, se_vende_por, precio)\n             SELECT $1::uuid, 'Leche de ejemplo', 'unidad', 450\n              WHERE NOT EXISTS (SELECT 1 FROM productos WHERE bodega_id = $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5c7e05806a266e3d2b4f0a519e4b5cf1521958141d85adc22fbe8d4eda401531"
+}

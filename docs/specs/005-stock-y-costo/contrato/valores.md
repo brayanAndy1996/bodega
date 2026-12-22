@@ -14,7 +14,7 @@ Lo que aquí no aparece sigue como en `valores.md` de la 002, la 003 y la 004. U
 | 409 | `forma_cambiada` | Este producto ahora se vende de otra forma. Escribe la cantidad otra vez. |
 | 409 | `ya_guardado` | Esto ya se había guardado antes de que lo cambiaras. Si está mal, toca «Corregir». |
 
-Los 409 llevan el producto de ahora (`ChoqueProducto`), sin costo. Orden de siempre: 400, 401, 403, 422 y luego 404 o 409. Un campo que no está en el contrato da 400.
+Los 409 llevan el producto de ahora (`ChoqueProducto`), sin costo. Orden de siempre: 400, 401, 403, 422 y luego 404 o 409; un vendedor con un cuerpo mal hecho recibe 400. Un campo que no está en el contrato da 400.
 
 ## Topes
 
@@ -62,6 +62,7 @@ Lo de la 004, más esto. Los 422 siguen en orden: código, nombre, precio, canti
 - `costo` agrega una fila si es distinto del que se muestra. Sin él, no se toca.
 - «Los mismos datos» (regla 2 de la 004) incluye: que `costo` falte o sea el que se muestra, y, sin `edicion`, que `stock` sea el que se puso al crear: vacío y 0 son distintos. Si no, 409 `producto_cambiado`.
 - Cambiar solo el costo también sube `edicion` y `version`.
+- Repetir la creación cuando el costo ya cambió da 409 `producto_cambiado`, no 200.
 - **Pasar de unidad a kilo, o al revés**: si estaba contado o el stock no es 0, primero se agrega una corrección `cambio_de_forma` que lo deja en 0 y sin contar. Los costos no se borran: vale el último que se escribió por la forma nueva, si hay. Un `costo` en ese mismo pedido es ya por la forma nueva.
 
 ## Al recibir
@@ -71,9 +72,9 @@ Lo de la 004, más esto. Los 422 siguen en orden: código, nombre, precio, canti
 1. Ese `id` ya está en el libro. Con los mismos datos: 200 y el producto de ahora. Si algo cambió: 409 `ya_guardado`. Los datos son: que sea llegada, producto, forma, cantidad, si la anotó el dueño, lo pagado, el proveedor y, si trae precio, que sea el de ahora.
 2. No tiene ese producto: 404.
 3. `se_vende_por` no es el de ahora: 409 `forma_cambiada`.
-4. 201: suma la cantidad. Un precio distinto cambia el producto y sube `edicion`; vale el último que llega. Si la anota el dueño, agrega su fila en `compras`; con lo pagado, también en `costos`.
+4. 201: suma la cantidad. El dueño que usa `/v1/llegadas/` cuenta como cualquiera: sin fila en `compras`. Un precio distinto cambia el producto y sube `edicion`; vale el último que llega. Si la anota el dueño, agrega su fila en `compras`; con lo pagado, también en `costos`.
 
-El proveedor se limpia como el nombre de un producto; vacío, `""`, es inválido: la app lo omite. En un `ya_guardado`, el producto que va es el que se pidió. Sin lo pagado, el costo queda como estaba.
+El proveedor se limpia como el nombre de un producto; vacío, `""`, es inválido: la app lo omite. En un `ya_guardado`, el producto que va es el que se pidió; si la bodega no lo tiene, 404. Sin lo pagado, el costo queda como estaba.
 
 ## Al corregir
 

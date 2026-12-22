@@ -11,7 +11,7 @@ Empieza cuando la 004 esté cerrada. Cada agente **escribe solo en las carpetas 
 | T2 | tester | Opus · high | K1 | rojo | — | ∥ T1, T3, T5 | en curso |
 | T3 | tester | Sonnet · high | K2 | rojo | — | ∥ T1, T2, T5 | hecha |
 | T4 | tester | Sonnet · high | T3 | rojo | — | ∥ B1, B2, F1 | en curso |
-| T5 | tester | Opus · high | K1 | ocultos | — | ∥ T1, T2, T3 | en curso |
+| T5 | tester | Opus · high | K1 | ocultos | — | ∥ T1, T2, T3 | hecha |
 | D1 | devops | Sonnet · medium | K1 | — | — | ∥ todo hasta A1 | hecha |
 | B1 | backend | Opus · medium | T1 | verde | — | ∥ F1, F2, T4 | pendiente |
 | B2 | backend | Sonnet · high | T2, B1 | verde | — | ∥ F1, F2, F3 | pendiente |

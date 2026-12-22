@@ -5,7 +5,7 @@
 | Criterio | Evidencia | Estado |
 | --- | --- | --- |
 | CA-1 Docker y 503 | Trabajo [`extremo`](https://github.com/brayanAndy1996/bodega/actions/runs/50973334303/job/157363779851): levanta todo, 200 con el cuerpo exacto y 503 al detener la base | Cumplido |
-| CA-2 App en el celular | La prueba el usuario. En navegador se vieron los tres estados con respuestas simuladas; el panel se probó contra el servidor real | **Falta** |
+| CA-2 App en el celular | La prueba el usuario. En navegador se vieron los tres estados con respuestas simuladas; el panel se probó contra el servidor real | Pasa a `POR-PROBAR.md` |
 | CA-3 Aislamiento | `base_envoltorio.rs` (6) y `base_catalogo.rs` (2) en verde contra PostgreSQL 16 | Cumplido |
 | CA-4 Lints de `dominio` | En una copia temporal, `f64`, `unsafe` y `unwrap()` hacen fallar clippy; sin romper nada, pasa | Cumplido |
 | CA-5 Vectores | 611 casos en Rust y en TypeScript. Con un `esperado` cambiado fallan las dos suites | Cumplido |

@@ -22,6 +22,7 @@ Mi Bodega es un SaaS que se alquila a bodegas: ventas con escáner, stock, fiado
 | 2026-12-22 | Despliegue, respaldos y convivencia con versiones viejas de la app se trabajan al final del desarrollo, fuera del ciclo por spec. |
 | 2026-12-22 | Metodología aprobada. |
 | 2026-12-22 | Definiciones, requerimientos y arquitectura aprobados (Puertas 1 y 2). El detalle vive en `docs/`. |
+| 2026-12-22 | **Autonomía**: el desarrollo avanza sin pedirle aprobaciones. Él prueba y opina cuando quiere. Ver «Autonomía». |
 | 2026-12-22 | El repositorio sigue público. Por eso nunca lleva secretos, datos reales ni direcciones del servidor, tampoco en ejemplos o pruebas. |
 
 **Por confirmar**: precio de cada plan.
@@ -36,13 +37,25 @@ Mi Bodega es un SaaS que se alquila a bodegas: ventas con escáner, stock, fiado
 
 ## Principios
 
-1. **Una sola puerta humana por spec**: el usuario aprueba la spec antes de que se escriba código. Lo demás lo hacen agentes.
+1. **Autonomía con control cruzado**: nadie aprueba lo que hizo. La spec la escribe el arquitecto y la revisa el orquestador; el usuario no es un paso del ciclo.
 2. **Las pruebas se pagan según el daño**: niveles de riesgo A–D deciden cuánto se prueba.
 3. **Contexto exacto, modelo justo**: cada agente lee solo lo que su tarea lista, con el modelo más barato que la resuelve bien.
 4. **Lo que se puede comprobar por máquina, se comprueba por máquina** (poka-yoke): lint, hooks, tipos y CI, no prosa en `CLAUDE.md`.
 5. **Cada defecto vuelve a la fábrica** (kaizen): un hallazgo se cierra cuando la estación que debió atraparlo también cambió.
 6. **Rebanadas verticales**: cada spec de producto termina en algo que el usuario puede abrir en su celular, no en una capa suelta. Durante el desarrollo, el servidor corre en una computadora de la misma red.
 7. **Se mide**: cada spec deja métricas; los niveles y presupuestos se ajustan con datos, no con intuición.
+
+---
+
+## Autonomía
+
+El usuario pidió el 2026-12-22 que el desarrollo no dependa de él. Reemplaza toda puerta humana de este documento.
+
+- **Se decide sin preguntar**: orden y contenido de las specs, detalles técnicos, diseño de pantallas que faltan (con el estilo aprobado) y dudas de negocio pequeñas. Se elige lo más simple y reversible que respete `docs/01` a `docs/03`, y se anota en la spec como «decisión del equipo».
+- **Se detiene y se pregunta solo por esto**: gastar dinero o contratar algo; publicar o tocar datos reales; claves y cuentas suyas; borrar trabajo o reescribir historial; un asunto legal; o cambiar algo que él ya decidió.
+- **Mientras espera una respuesta, el resto sigue.** Una pregunta nunca frena specs que no dependen de ella.
+- **Al cerrar cada spec** se le dice en pocas líneas qué hay nuevo para probar y qué se decidió por él. No hace falta que responda.
+- **Lo que solo se ve en un celular real** (cámara, impresión, cortes de señal) no bloquea el cierre: queda en `docs/specs/POR-PROBAR.md` con los pasos exactos, para cuando él quiera.
 
 ---
 
@@ -126,7 +139,7 @@ Divide los requerimientos en specs numeradas (`002-nombre`, `003-…`), cada una
 3. **El resto**: etiquetas, resumen, avisos, suscripción y panel, varios celulares y vendedores.
 4. **Publicación**, como última etapa (ver Publicación).
 
-**Puerta humana 3**: el usuario aprueba el backlog. Desde aquí rige el ciclo por spec.
+**Puerta 3**: el orquestador revisa el backlog contra los requerimientos. Desde aquí rige el ciclo por spec.
 
 ---
 
@@ -200,7 +213,7 @@ El nivel de cada spec sale de cuatro preguntas. En el paso 0.2 se adaptan al dom
 | Productos, avisos, lista de compras | C | Error visible |
 | Ajustes, bienvenida, textos | D | Sin cálculo ni datos ajenos |
 
-- Las specs A y B se aprueban una por una; las C y D pueden aprobarse en bloque.
+- Las specs A y B se revisan una por una; las C y D pueden revisarse en bloque.
 - **Recalibración**: si un módulo B deja escapar un defecto medio o alto, sus próximas specs suben a A.
 - Los casos de oro son pruebas obligatorias en su módulo; en el nivel A son escenarios ocultos.
 
@@ -231,7 +244,7 @@ Cada funcionalidad vive en `docs/specs/NNN-nombre/`.
 | Paso | Quién | Qué | Niveles |
 | --- | --- | --- | --- |
 | 1 · Especificar | arquitecto | `spec.md` | Todos |
-| 2 · Aprobar | **usuario** | Puerta humana; si pide cambios, vuelve al paso 1 | Todos |
+| 2 · Revisar | orquestador | Contra los requerimientos, los casos de oro y lo que decidió el usuario; si falla, vuelve al paso 1 | Todos |
 | 3 · Planificar | arquitecto | `plan.md`, `tasks.md` y contrato como código | Todos (sin plan en D) |
 | 4 · Pruebas en rojo | tester | Pruebas desde los criterios; escenarios ocultos en A | A y B |
 | 5 · Implementar | backend o frontend | Código mínimo hasta verde, luego refactor | Todos |
@@ -249,8 +262,8 @@ Cada funcionalidad vive en `docs/specs/NNN-nombre/`.
 - Registras los hallazgos en `HALLAZGOS.md`, haces que quien implementó los corrija y que el tester vuelva a verificar.
 - Al cerrar reportas en 8 líneas o menos: qué quedó, hallazgos, métricas y la spec que sigue.
 - Al terminar una spec, se recomienda abrir una conversación nueva para la siguiente.
-- Las tareas de pantalla citan el número de la pantalla aprobada en `docs/diseno/`. Si la spec necesita una pantalla que no existe, primero se diseña y el usuario la aprueba junto con la spec.
-- Si la spec usa la cámara, la impresión o la cola sin internet, el usuario la prueba en su celular antes de cerrarla: ningún CI comprueba eso.
+- Las tareas de pantalla citan el número de la pantalla aprobada en `docs/diseno/`. Si la spec necesita una pantalla que no existe, primero se diseña con el estilo aprobado, dentro de la misma spec, y se guarda en `docs/diseno/` marcada «por revisar por el usuario».
+- Si la spec usa la cámara, la impresión o la cola sin internet, agrega sus pasos a `docs/specs/POR-PROBAR.md`.
 - Cuando el ciclo esté estable (después de unas 3 specs), conviene pasar lo mecánico a un script (`scripts/orquestador/`) que lea `tasks.md`, lance subagentes y actualice `ESTADO.md`; el orquestador LLM queda solo para decidir.
 
 ---
@@ -397,7 +410,7 @@ Queda fuera del ciclo por spec, por decisión del usuario. Cuando el backlog est
 ## Adopción gradual
 
 - **Desde la Fase 0**: esta skill vive en `.claude/skills/metodologia-fabrica/SKILL.md`.
-- **Desde la spec 001**: puerta humana, niveles, roles y modelos, TDD, adversarial, reglas automáticas, hooks, contratos, mejora continua, parar la línea y métricas.
+- **Desde la spec 001**: revisión cruzada, niveles, roles y modelos, TDD, adversarial, reglas automáticas, hooks, contratos, mejora continua, parar la línea y métricas.
 - **Desde la primera spec A**: escenarios ocultos y mutation testing.
 - **Después de 3 specs cerradas con métricas**: script del orquestador, y revisar presupuestos y modelos con los datos.
 
@@ -513,6 +526,7 @@ Usa la skill metodologia-fabrica. Lee CLAUDE.md y docs/specs/ESTADO.md, dime en 
 
 | Cambio | Motivo |
 | --- | --- |
+| Sin puerta humana por spec: revisión cruzada entre roles | El usuario pidió que el desarrollo no dependa de él |
 | Regla del aislamiento y mapa de módulos | Sin ella, en un SaaS casi todas las specs serían nivel A |
 | Pruebas de Rust en archivos propios; contrato con `todo!()` | Rust suele mezclar pruebas y código en un archivo, y no compila sin las firmas |
 | Quien implementa puede leer las pruebas visibles | El original pedía pasarlas sin leerlas |

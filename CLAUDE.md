@@ -35,7 +35,7 @@ Para retomar: lee `docs/specs/ESTADO.md` y usa la skill `metodologia-fabrica`.
 
 - Nombres del dominio, textos, comentarios y commits en español, con las palabras del glosario (`docs/01-definiciones-base.md`): bodega, fiado, vendedor.
 - Los textos de pantalla son para alguien que no usa computadora: frases cortas, sin términos técnicos, y dicen qué hacer.
-- Las pantallas siguen la imagen aprobada. Si falta una, primero se diseña y el usuario la aprueba.
+- Las pantallas siguen la imagen aprobada. Si falta una, se diseña con el mismo estilo dentro de la spec y queda marcada para que el usuario la revise.
 - Si una acción necesita internet, la pantalla lo dice antes de que falle.
 - Redondear es al entero más cercano y la mitad sube; el total en efectivo baja a la decena de céntimos, una vez por venta.
 - Una venta que ya ocurrió no se rechaza por un descuadre: se guarda y se marca para el dueño.

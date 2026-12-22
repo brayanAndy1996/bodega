@@ -1,0 +1,2153 @@
+diff --git a/api/.sqlx/query-004470afe531b79cf9e7ed839f910e09eabb60a4373c1f6ba20cb67e4e5c2762.json b/api/.sqlx/query-004470afe531b79cf9e7ed839f910e09eabb60a4373c1f6ba20cb67e4e5c2762.json
+deleted file mode 100644
+index eef50560e346912db2199fa43ab8d9eff5f499ae..0000000000000000000000000000000000000000
+--- a/api/.sqlx/query-004470afe531b79cf9e7ed839f910e09eabb60a4373c1f6ba20cb67e4e5c2762.json
++++ /dev/null
+@@ -1,97 +0,0 @@
+-{
+-  "db_name": "PostgreSQL",
+-  "query": "SELECT id, codigo, nombre, se_vende_por = 'kilo' AS \"por_kilo!\", precio,\n                      version, edicion\n                 FROM productos WHERE bodega_id = $1 AND version > $2\n                ORDER BY version FETCH FIRST $3 ROWS WITH TIES",
+-  "describe": {
+-    "columns": [
+-      {
+-        "ordinal": 0,
+-        "name": "id",
+-        "type_info": "Uuid",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "id"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 1,
+-        "name": "codigo",
+-        "type_info": "Text",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "codigo"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 2,
+-        "name": "nombre",
+-        "type_info": "Text",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "nombre"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 3,
+-        "name": "por_kilo!",
+-        "type_info": "Bool",
+-        "origin": "Expression"
+-      },
+-      {
+-        "ordinal": 4,
+-        "name": "precio",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "precio"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 5,
+-        "name": "version",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "version"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 6,
+-        "name": "edicion",
+-        "type_info": "Int4",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "edicion"
+-          }
+-        }
+-      }
+-    ],
+-    "parameters": {
+-      "Left": [
+-        "Uuid",
+-        "Int8",
+-        "Int8"
+-      ]
+-    },
+-    "nullable": [
+-      false,
+-      false,
+-      false,
+-      null,
+-      false,
+-      false,
+-      false
+-    ]
+-  },
+-  "hash": "004470afe531b79cf9e7ed839f910e09eabb60a4373c1f6ba20cb67e4e5c2762"
+-}
+diff --git a/api/.sqlx/query-0055b115a7f46448226976200e4b18f7404d469766c78008bc2e661ca068e50c.json b/api/.sqlx/query-0055b115a7f46448226976200e4b18f7404d469766c78008bc2e661ca068e50c.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..4d8a0e1a82d11e347adb081c479cb23f84cb1bd2
+--- /dev/null
++++ b/api/.sqlx/query-0055b115a7f46448226976200e4b18f7404d469766c78008bc2e661ca068e50c.json
+@@ -0,0 +1,69 @@
++{
++  "db_name": "PostgreSQL",
++  "query": "INSERT INTO productos\n                 (bodega_id, id, codigo, nombre, se_vende_por, precio, version)\n             SELECT $1, $2, $3, $4, $5, $6, version FROM bodegas WHERE id = $1\n             ON CONFLICT (bodega_id, id) DO UPDATE\n                 SET codigo = excluded.codigo, nombre = excluded.nombre,\n                     se_vende_por = excluded.se_vende_por, precio = excluded.precio,\n                     version = excluded.version, edicion = productos.edicion + 1\n             RETURNING stock, contado, version, edicion",
++  "describe": {
++    "columns": [
++      {
++        "ordinal": 0,
++        "name": "stock",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "stock"
++          }
++        }
++      },
++      {
++        "ordinal": 1,
++        "name": "contado",
++        "type_info": "Bool",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "contado"
++          }
++        }
++      },
++      {
++        "ordinal": 2,
++        "name": "version",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "version"
++          }
++        }
++      },
++      {
++        "ordinal": 3,
++        "name": "edicion",
++        "type_info": "Int4",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "edicion"
++          }
++        }
++      }
++    ],
++    "parameters": {
++      "Left": [
++        "Uuid",
++        "Uuid",
++        "Text",
++        "Text",
++        "Text",
++        "Int8"
++      ]
++    },
++    "nullable": [
++      false,
++      false,
++      false,
++      false
++    ]
++  },
++  "hash": "0055b115a7f46448226976200e4b18f7404d469766c78008bc2e661ca068e50c"
++}
+diff --git a/api/.sqlx/query-13c0a350d47ef2a1dec7567dbac452d2e0ab420314c71e0e31b8c52335c09d39.json b/api/.sqlx/query-13c0a350d47ef2a1dec7567dbac452d2e0ab420314c71e0e31b8c52335c09d39.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..de596a316093e236a8c15162d385321688370ccd
+--- /dev/null
++++ b/api/.sqlx/query-13c0a350d47ef2a1dec7567dbac452d2e0ab420314c71e0e31b8c52335c09d39.json
+@@ -0,0 +1,120 @@
++{
++  "db_name": "PostgreSQL",
++  "query": "SELECT id, codigo, nombre, se_vende_por = 'kilo' AS \"por_kilo!\", precio,\n                      stock, contado, version, edicion\n                 FROM productos WHERE bodega_id = $1 AND codigo = $2",
++  "describe": {
++    "columns": [
++      {
++        "ordinal": 0,
++        "name": "id",
++        "type_info": "Uuid",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "id"
++          }
++        }
++      },
++      {
++        "ordinal": 1,
++        "name": "codigo",
++        "type_info": "Text",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "codigo"
++          }
++        }
++      },
++      {
++        "ordinal": 2,
++        "name": "nombre",
++        "type_info": "Text",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "nombre"
++          }
++        }
++      },
++      {
++        "ordinal": 3,
++        "name": "por_kilo!",
++        "type_info": "Bool",
++        "origin": "Expression"
++      },
++      {
++        "ordinal": 4,
++        "name": "precio",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "precio"
++          }
++        }
++      },
++      {
++        "ordinal": 5,
++        "name": "stock",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "stock"
++          }
++        }
++      },
++      {
++        "ordinal": 6,
++        "name": "contado",
++        "type_info": "Bool",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "contado"
++          }
++        }
++      },
++      {
++        "ordinal": 7,
++        "name": "version",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "version"
++          }
++        }
++      },
++      {
++        "ordinal": 8,
++        "name": "edicion",
++        "type_info": "Int4",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "edicion"
++          }
++        }
++      }
++    ],
++    "parameters": {
++      "Left": [
++        "Uuid",
++        "Text"
++      ]
++    },
++    "nullable": [
++      false,
++      false,
++      false,
++      null,
++      false,
++      false,
++      false,
++      false,
++      false
++    ]
++  },
++  "hash": "13c0a350d47ef2a1dec7567dbac452d2e0ab420314c71e0e31b8c52335c09d39"
++}
+diff --git a/api/.sqlx/query-53220150affba49bafb1d75eb178979d919590869d9dcd3e48f86755ea1ed06f.json b/api/.sqlx/query-53220150affba49bafb1d75eb178979d919590869d9dcd3e48f86755ea1ed06f.json
+deleted file mode 100644
+index c22d1f48bc6d37e9b74a9490efe49572c38c8553..0000000000000000000000000000000000000000
+--- a/api/.sqlx/query-53220150affba49bafb1d75eb178979d919590869d9dcd3e48f86755ea1ed06f.json
++++ /dev/null
+@@ -1,45 +0,0 @@
+-{
+-  "db_name": "PostgreSQL",
+-  "query": "INSERT INTO productos\n                 (bodega_id, id, codigo, nombre, se_vende_por, precio, version)\n             SELECT $1, $2, $3, $4, $5, $6, version FROM bodegas WHERE id = $1\n             ON CONFLICT (bodega_id, id) DO UPDATE\n                 SET codigo = excluded.codigo, nombre = excluded.nombre,\n                     se_vende_por = excluded.se_vende_por, precio = excluded.precio,\n                     version = excluded.version, edicion = productos.edicion + 1\n             RETURNING version, edicion",
+-  "describe": {
+-    "columns": [
+-      {
+-        "ordinal": 0,
+-        "name": "version",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "version"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 1,
+-        "name": "edicion",
+-        "type_info": "Int4",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "edicion"
+-          }
+-        }
+-      }
+-    ],
+-    "parameters": {
+-      "Left": [
+-        "Uuid",
+-        "Uuid",
+-        "Text",
+-        "Text",
+-        "Text",
+-        "Int8"
+-      ]
+-    },
+-    "nullable": [
+-      false,
+-      false
+-    ]
+-  },
+-  "hash": "53220150affba49bafb1d75eb178979d919590869d9dcd3e48f86755ea1ed06f"
+-}
+diff --git a/api/.sqlx/query-550e536593ddf2602d9d201826f340c42bfada5f20ce5731ddeaf89fe4c58071.json b/api/.sqlx/query-550e536593ddf2602d9d201826f340c42bfada5f20ce5731ddeaf89fe4c58071.json
+deleted file mode 100644
+index b11e748f135205abf57f9698dcede5e3801978f7..0000000000000000000000000000000000000000
+--- a/api/.sqlx/query-550e536593ddf2602d9d201826f340c42bfada5f20ce5731ddeaf89fe4c58071.json
++++ /dev/null
+@@ -1,96 +0,0 @@
+-{
+-  "db_name": "PostgreSQL",
+-  "query": "SELECT id, codigo, nombre, se_vende_por = 'kilo' AS \"por_kilo!\", precio,\n                      version, edicion\n                 FROM productos WHERE bodega_id = $1 AND codigo = $2",
+-  "describe": {
+-    "columns": [
+-      {
+-        "ordinal": 0,
+-        "name": "id",
+-        "type_info": "Uuid",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "id"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 1,
+-        "name": "codigo",
+-        "type_info": "Text",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "codigo"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 2,
+-        "name": "nombre",
+-        "type_info": "Text",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "nombre"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 3,
+-        "name": "por_kilo!",
+-        "type_info": "Bool",
+-        "origin": "Expression"
+-      },
+-      {
+-        "ordinal": 4,
+-        "name": "precio",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "precio"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 5,
+-        "name": "version",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "version"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 6,
+-        "name": "edicion",
+-        "type_info": "Int4",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "edicion"
+-          }
+-        }
+-      }
+-    ],
+-    "parameters": {
+-      "Left": [
+-        "Uuid",
+-        "Text"
+-      ]
+-    },
+-    "nullable": [
+-      false,
+-      false,
+-      false,
+-      null,
+-      false,
+-      false,
+-      false
+-    ]
+-  },
+-  "hash": "550e536593ddf2602d9d201826f340c42bfada5f20ce5731ddeaf89fe4c58071"
+-}
+diff --git a/api/.sqlx/query-799f4d816921f85e208b47cd70d0a30a3d3f95eb23cff7f5fe5cd26d02359253.json b/api/.sqlx/query-799f4d816921f85e208b47cd70d0a30a3d3f95eb23cff7f5fe5cd26d02359253.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..6f5cd320c5d24835e9fc56e4e4ff4068b061f5ca
+--- /dev/null
++++ b/api/.sqlx/query-799f4d816921f85e208b47cd70d0a30a3d3f95eb23cff7f5fe5cd26d02359253.json
+@@ -0,0 +1,121 @@
++{
++  "db_name": "PostgreSQL",
++  "query": "SELECT id, codigo, nombre, se_vende_por = 'kilo' AS \"por_kilo!\", precio,\n                      stock, contado, version, edicion\n                 FROM productos WHERE bodega_id = $1 AND version > $2\n                ORDER BY version FETCH FIRST $3 ROWS WITH TIES",
++  "describe": {
++    "columns": [
++      {
++        "ordinal": 0,
++        "name": "id",
++        "type_info": "Uuid",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "id"
++          }
++        }
++      },
++      {
++        "ordinal": 1,
++        "name": "codigo",
++        "type_info": "Text",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "codigo"
++          }
++        }
++      },
++      {
++        "ordinal": 2,
++        "name": "nombre",
++        "type_info": "Text",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "nombre"
++          }
++        }
++      },
++      {
++        "ordinal": 3,
++        "name": "por_kilo!",
++        "type_info": "Bool",
++        "origin": "Expression"
++      },
++      {
++        "ordinal": 4,
++        "name": "precio",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "precio"
++          }
++        }
++      },
++      {
++        "ordinal": 5,
++        "name": "stock",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "stock"
++          }
++        }
++      },
++      {
++        "ordinal": 6,
++        "name": "contado",
++        "type_info": "Bool",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "contado"
++          }
++        }
++      },
++      {
++        "ordinal": 7,
++        "name": "version",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "version"
++          }
++        }
++      },
++      {
++        "ordinal": 8,
++        "name": "edicion",
++        "type_info": "Int4",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "edicion"
++          }
++        }
++      }
++    ],
++    "parameters": {
++      "Left": [
++        "Uuid",
++        "Int8",
++        "Int8"
++      ]
++    },
++    "nullable": [
++      false,
++      false,
++      false,
++      null,
++      false,
++      false,
++      false,
++      false,
++      false
++    ]
++  },
++  "hash": "799f4d816921f85e208b47cd70d0a30a3d3f95eb23cff7f5fe5cd26d02359253"
++}
+diff --git a/api/.sqlx/query-7cc53afb0cb9ff102f361996d756b488062c0e6844fa930ea11ae99fd83bcb2d.json b/api/.sqlx/query-7cc53afb0cb9ff102f361996d756b488062c0e6844fa930ea11ae99fd83bcb2d.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..a4c1231cf6dbbefc7d2da2b8298ff856f1b6fde6
+--- /dev/null
++++ b/api/.sqlx/query-7cc53afb0cb9ff102f361996d756b488062c0e6844fa930ea11ae99fd83bcb2d.json
+@@ -0,0 +1,120 @@
++{
++  "db_name": "PostgreSQL",
++  "query": "SELECT id, codigo, nombre, se_vende_por = 'kilo' AS \"por_kilo!\", precio,\n                      stock, contado, version, edicion\n                 FROM productos WHERE bodega_id = $1 AND id = $2",
++  "describe": {
++    "columns": [
++      {
++        "ordinal": 0,
++        "name": "id",
++        "type_info": "Uuid",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "id"
++          }
++        }
++      },
++      {
++        "ordinal": 1,
++        "name": "codigo",
++        "type_info": "Text",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "codigo"
++          }
++        }
++      },
++      {
++        "ordinal": 2,
++        "name": "nombre",
++        "type_info": "Text",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "nombre"
++          }
++        }
++      },
++      {
++        "ordinal": 3,
++        "name": "por_kilo!",
++        "type_info": "Bool",
++        "origin": "Expression"
++      },
++      {
++        "ordinal": 4,
++        "name": "precio",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "precio"
++          }
++        }
++      },
++      {
++        "ordinal": 5,
++        "name": "stock",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "stock"
++          }
++        }
++      },
++      {
++        "ordinal": 6,
++        "name": "contado",
++        "type_info": "Bool",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "contado"
++          }
++        }
++      },
++      {
++        "ordinal": 7,
++        "name": "version",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "version"
++          }
++        }
++      },
++      {
++        "ordinal": 8,
++        "name": "edicion",
++        "type_info": "Int4",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "edicion"
++          }
++        }
++      }
++    ],
++    "parameters": {
++      "Left": [
++        "Uuid",
++        "Uuid"
++      ]
++    },
++    "nullable": [
++      false,
++      false,
++      false,
++      null,
++      false,
++      false,
++      false,
++      false,
++      false
++    ]
++  },
++  "hash": "7cc53afb0cb9ff102f361996d756b488062c0e6844fa930ea11ae99fd83bcb2d"
++}
+diff --git a/api/.sqlx/query-f2e511e1b9da05535892a8f59e90e364a0a8c29fd45dc68c13dff1358941af16.json b/api/.sqlx/query-f2e511e1b9da05535892a8f59e90e364a0a8c29fd45dc68c13dff1358941af16.json
+deleted file mode 100644
+index e8d1da38852a09aa1fc790368a948fd293dd4a62..0000000000000000000000000000000000000000
+--- a/api/.sqlx/query-f2e511e1b9da05535892a8f59e90e364a0a8c29fd45dc68c13dff1358941af16.json
++++ /dev/null
+@@ -1,96 +0,0 @@
+-{
+-  "db_name": "PostgreSQL",
+-  "query": "SELECT id, codigo, nombre, se_vende_por = 'kilo' AS \"por_kilo!\", precio,\n                      version, edicion\n                 FROM productos WHERE bodega_id = $1 AND id = $2",
+-  "describe": {
+-    "columns": [
+-      {
+-        "ordinal": 0,
+-        "name": "id",
+-        "type_info": "Uuid",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "id"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 1,
+-        "name": "codigo",
+-        "type_info": "Text",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "codigo"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 2,
+-        "name": "nombre",
+-        "type_info": "Text",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "nombre"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 3,
+-        "name": "por_kilo!",
+-        "type_info": "Bool",
+-        "origin": "Expression"
+-      },
+-      {
+-        "ordinal": 4,
+-        "name": "precio",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "precio"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 5,
+-        "name": "version",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "version"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 6,
+-        "name": "edicion",
+-        "type_info": "Int4",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "edicion"
+-          }
+-        }
+-      }
+-    ],
+-    "parameters": {
+-      "Left": [
+-        "Uuid",
+-        "Uuid"
+-      ]
+-    },
+-    "nullable": [
+-      false,
+-      false,
+-      false,
+-      null,
+-      false,
+-      false,
+-      false
+-    ]
+-  },
+-  "hash": "f2e511e1b9da05535892a8f59e90e364a0a8c29fd45dc68c13dff1358941af16"
+-}
+diff --git a/api/crates/contratos/src/errores.rs b/api/crates/contratos/src/errores.rs
+index c806e5307b19c4b1529f095db04875a87d6f685b..9e8b0f2a75e0907c6f5794a2c008b51e37234080 100644
+--- a/api/crates/contratos/src/errores.rs
++++ b/api/crates/contratos/src/errores.rs
+@@ -39,6 +39,21 @@ pub enum CodigoError {
+     CodigoRepetido,
+     /// 409: el producto ya no está como lo veía quien lo guarda. Va con el de ahora.
+     ProductoCambiado,
++    /// 422: la cantidad no es un entero dentro de los topes.
++    CantidadInvalida,
++    /// 422: lo pagado, o lo que cuesta, no va de S/ 0.01 a S/ 99 999.99.
++    CostoInvalido,
++    /// 422: el proveedor queda vacío o pasa de 60 caracteres.
++    ProveedorInvalido,
++    /// 403: la ruta es solo para el dueño.
++    SoloDueno,
++    /// 409: el stock se movió mientras la persona contaba. Va con el producto de ahora.
++    StockCambiado,
++    /// 409: el producto ya no se vende por unidad, o por kilo, como decía el pedido. Va con el
++    /// producto de ahora.
++    FormaCambiada,
++    /// 409: ese identificador ya se guardó, con otros datos. Va con el producto de ahora.
++    YaGuardado,
+     /// 429: demasiados PIN errados en esta cuenta desde este celular, o en este número desde
+     /// celulares que nunca entraron.
+     DemasiadosIntentos,
+diff --git a/api/crates/contratos/src/lib.rs b/api/crates/contratos/src/lib.rs
+index 21e4aaf2bf9ccd972b6ff8d7b1ed9587262fcc6a..276dedd4e6fa26809002cf7b52a33ad3a5559595 100644
+--- a/api/crates/contratos/src/lib.rs
++++ b/api/crates/contratos/src/lib.rs
+@@ -22,9 +22,14 @@ pub struct Salud {
+ mod acceso;
+ mod errores;
+ mod productos;
++mod stock;
+ 
+ pub use acceso::{BodegaPropia, CambioPin, Ingreso, Pin, Registro, SesionAbierta, Token};
+ pub use errores::{CodigoError, ErrorApi};
+ pub use productos::{
+     Centimos, ChoqueProducto, DatosProducto, ListaProductos, Producto, SeVendePor,
+ };
++pub use stock::{
++    Costo, DatosCorreccion, DatosLlegada, DatosLlegadaDueno, DatosProductoDueno, MotivoCorreccion,
++    ProductoDueno,
++};
+diff --git a/api/crates/contratos/src/productos.rs b/api/crates/contratos/src/productos.rs
+index e36cc2d273c9c2c3caba4c3dcc53c640a1cbdea2..72d0b77f63499f1a35b2d65698364be09010ad2c 100644
+--- a/api/crates/contratos/src/productos.rs
++++ b/api/crates/contratos/src/productos.rs
+@@ -26,6 +26,12 @@ pub struct Producto {
+     pub se_vende_por: SeVendePor,
+     /// Por unidad o por kilo, según `se_vende_por`.
+     pub precio: Centimos,
++    /// Lo que queda: unidades, o gramos si es por kilo. Bajo cero, falta registrar mercadería.
++    #[schema(example = 24)]
++    pub stock: i64,
++    /// Si alguien ya dijo cuánto hay, al crearlo, al recibir o al corregir. Si no, un `stock` de 0
++    /// no significa «Agotado».
++    pub contado: bool,
+     /// Sube con cualquier cambio. De dos copias vale la mayor, y la más alta que se haya bajado
+     /// va en `desde`.
+     pub version: i64,
+@@ -33,8 +39,10 @@ pub struct Producto {
+     pub edicion: i32,
+ }
+ 
+-/// Cuerpo de `PUT /v1/productos/{producto_id}`.
++/// Cuerpo de `PUT /v1/productos/{producto_id}`. Un campo que no está aquí se rechaza: un vendedor
++/// no puede enviar un costo.
+ #[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
++#[serde(deny_unknown_fields)]
+ pub struct DatosProducto {
+     /// Escaneado o escrito, de 8, 12 o 13 cifras. Sin él, la app crea uno propio.
+     #[schema(example = "7751271021975")]
+@@ -47,6 +55,10 @@ pub struct DatosProducto {
+     pub precio: Centimos,
+     /// La `edicion` que se estaba viendo. Sin ella, el producto es nuevo.
+     pub edicion: Option<i32>,
++    /// Cuánto hay al crearlo, en unidades o gramos. Sin él, queda sin contar; 0 es que no hay. No
++    /// va junto con `edicion`: después, el stock se corrige aparte.
++    #[schema(minimum = 0, example = 60)]
++    pub stock: Option<i64>,
+ }
+ 
+ /// Respuesta de `GET /v1/productos`: lo que cambió, de lo más antiguo a lo más reciente.
+@@ -57,10 +69,10 @@ pub struct ListaProductos {
+     pub hay_mas: bool,
+ }
+ 
+-/// Cuerpo de los 409 de `PUT /v1/productos/{producto_id}`: un error con el producto que choca.
++/// Cuerpo de los 409 al guardar un producto o mover su stock: un error con el producto que choca.
+ #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+ pub struct ChoqueProducto {
+-    /// `codigo_repetido` o `producto_cambiado`.
++    /// `codigo_repetido`, `producto_cambiado`, `stock_cambiado`, `forma_cambiada` o `ya_guardado`.
+     pub codigo: CodigoError,
+     /// Texto listo para mostrar.
+     pub mensaje: String,
+diff --git a/api/crates/contratos/src/stock.rs b/api/crates/contratos/src/stock.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..253d06bc8fd79ccfb16b41f70dabf79c06e481d8
+--- /dev/null
++++ b/api/crates/contratos/src/stock.rs
+@@ -0,0 +1,89 @@
++//! Stock y costo. `Costo`, `pagado` y `proveedor` solo pueden salir en las rutas `/v1/dueno/`.
++
++use serde::{Deserialize, Serialize};
++use utoipa::ToSchema;
++use uuid::Uuid;
++
++use crate::{Centimos, DatosProducto, Producto, SeVendePor};
++
++/// Lo que se pagó y lo que llegó, sin dividir: el costo de cada uno sale de aquí sin perder
++/// céntimos.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct Costo {
++    #[schema(example = 1000)]
++    pub pagado: Centimos,
++    /// Unidades, o gramos si el producto es por kilo.
++    #[schema(minimum = 1, example = 3)]
++    pub cantidad: i64,
++}
++
++/// Un producto como lo ve el dueño.
++#[derive(Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct ProductoDueno {
++    pub producto: Producto,
++    /// El que vale ahora. Sin él, todavía no se sabe.
++    pub costo: Option<Costo>,
++}
++
++/// Cuerpo de `PUT /v1/dueno/productos/{producto_id}`.
++#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
++#[serde(deny_unknown_fields)]
++pub struct DatosProductoDueno {
++    pub datos: DatosProducto,
++    /// Lo que cuesta cada unidad o cada kilo. Sin él, el costo queda como estaba.
++    pub costo: Option<Centimos>,
++}
++
++/// Cuerpo de `PUT /v1/llegadas/{llegada_id}`: lo que puede anotar un vendedor.
++#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
++#[serde(deny_unknown_fields)]
++pub struct DatosLlegada {
++    pub producto_id: Uuid,
++    /// Como lo veía quien escribió la cantidad.
++    pub se_vende_por: SeVendePor,
++    /// Hasta 9 999 unidades o 999 999 gramos.
++    #[schema(minimum = 1, example = 50)]
++    pub cantidad: i64,
++    /// El precio de venta nuevo. Sin él, sigue el de ahora.
++    pub precio: Option<Centimos>,
++}
++
++/// Cuerpo de `PUT /v1/dueno/llegadas/{llegada_id}`.
++#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
++#[serde(deny_unknown_fields)]
++pub struct DatosLlegadaDueno {
++    pub llegada: DatosLlegada,
++    /// Lo pagado por todo. Sin él, el costo queda como estaba.
++    pub pagado: Option<Centimos>,
++    /// A quién se le compró, de 1 a 60 caracteres.
++    #[schema(example = "Distribuidora de ejemplo")]
++    pub proveedor: Option<String>,
++}
++
++/// Por qué se corrige el stock.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++#[serde(rename_all = "snake_case")]
++pub enum MotivoCorreccion {
++    Conteo,
++    SeMalogro,
++    SePerdio,
++    UsoPropio,
++    MalAnotado,
++}
++
++/// Cuerpo de `PUT /v1/correcciones/{correccion_id}`.
++#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
++#[serde(deny_unknown_fields)]
++pub struct DatosCorreccion {
++    pub producto_id: Uuid,
++    /// Como lo veía quien contó.
++    pub se_vende_por: SeVendePor,
++    /// El stock que mostraba la app al contar. Si ya es otro, no se guarda.
++    #[schema(example = 46)]
++    pub habia: i64,
++    /// Lo que hay de verdad: hasta 99 999 unidades o 9 999 999 gramos.
++    #[schema(minimum = 0, example = 40)]
++    pub hay: i64,
++    /// Sin él, es la primera vez que se cuenta. Si el producto ya estaba contado, no se guarda.
++    pub motivo: Option<MotivoCorreccion>,
++}
+diff --git a/api/crates/datos/migrations/0005_stock.sql b/api/crates/datos/migrations/0005_stock.sql
+new file mode 100644
+index 0000000000000000000000000000000000000000..259420acd25227e7603f5350b52e6cd9ca2a1f9f
+--- /dev/null
++++ b/api/crates/datos/migrations/0005_stock.sql
+@@ -0,0 +1,119 @@
++-- Stock, costo y compras (spec 005, ADR 0002, 0005 y 0007).
++
++-- Unidades o gramos, según `se_vende_por`. Puede ser negativo: falta registrar mercadería.
++-- `contado` dice si alguien ya dijo cuánto hay: un 0 sin contar no es «Agotado».
++-- Nadie los escribe: los mueve el libro de abajo.
++ALTER TABLE productos
++    ADD COLUMN stock bigint NOT NULL DEFAULT 0,
++    ADD COLUMN contado boolean NOT NULL DEFAULT false;
++
++-- Hasta aquí el permiso de agregar era sobre la tabla entera, y ahora incluiría esas dos.
++REVOKE INSERT ON productos FROM mb_tienda;
++GRANT INSERT (bodega_id, id, codigo, nombre, se_vende_por, precio, version)
++    ON productos TO mb_tienda;
++
++-- El libro: solo se agrega. `id` nace en el celular en una llegada o una corrección, y repetirlo
++-- no mueve nada. El conteo con el que se crea un producto lleva el `id` del producto.
++CREATE TABLE movimientos_stock (
++    -- La referencia directa hace que, al borrar la bodega, esto se vaya antes que las personas.
++    bodega_id uuid NOT NULL REFERENCES bodegas ON DELETE CASCADE,
++    id uuid NOT NULL DEFAULT gen_random_uuid(),
++    producto_id uuid NOT NULL,
++    tipo text NOT NULL CHECK (tipo IN ('llegada', 'correccion', 'venta', 'anulacion')),
++    -- Por qué se corrigió.
++    motivo text CHECK (motivo ~ '^[a-z_]{3,40}$'),
++    -- En qué se cuenta `cambio`: gramos si es por kilo.
++    por_kilo boolean NOT NULL,
++    cambio bigint NOT NULL,
++    -- La de la bodega en esa escritura: ordena los movimientos.
++    version bigint NOT NULL,
++    usuario_id uuid NOT NULL,
++    en timestamptz NOT NULL DEFAULT now(),
++    PRIMARY KEY (bodega_id, id),
++    FOREIGN KEY (bodega_id, producto_id) REFERENCES productos ON DELETE CASCADE,
++    FOREIGN KEY (bodega_id, usuario_id) REFERENCES usuarios,
++    CHECK ((tipo = 'correccion') = (motivo IS NOT NULL))
++);
++CREATE INDEX movimientos_stock_producto ON movimientos_stock (bodega_id, producto_id, version);
++
++-- Lo pagado y lo que llegó, sin dividir: así no se pierde ningún céntimo. Solo se agrega; vale la
++-- fila de mayor `version` que se cuente como hoy se vende el producto. Solo la leen las rutas
++-- `/v1/dueno/`.
++CREATE TABLE costos (
++    bodega_id uuid NOT NULL REFERENCES bodegas ON DELETE CASCADE,
++    id uuid NOT NULL DEFAULT gen_random_uuid(),
++    producto_id uuid NOT NULL,
++    pagado bigint NOT NULL CHECK (pagado BETWEEN 1 AND 9999999),
++    cantidad bigint NOT NULL CHECK (cantidad BETWEEN 1 AND 999999),
++    por_kilo boolean NOT NULL,
++    version bigint NOT NULL,
++    usuario_id uuid NOT NULL,
++    en timestamptz NOT NULL DEFAULT now(),
++    PRIMARY KEY (bodega_id, id),
++    FOREIGN KEY (bodega_id, producto_id) REFERENCES productos ON DELETE CASCADE,
++    FOREIGN KEY (bodega_id, usuario_id) REFERENCES usuarios
++);
++CREATE INDEX costos_producto ON costos (bodega_id, producto_id, version);
++
++-- Lo que solo el dueño sabe de una llegada. Si la anota un vendedor, no hay fila (S8).
++CREATE TABLE compras (
++    bodega_id uuid NOT NULL,
++    -- El movimiento de la llegada.
++    id uuid NOT NULL,
++    proveedor text,
++    pagado bigint CHECK (pagado BETWEEN 1 AND 9999999),
++    PRIMARY KEY (bodega_id, id),
++    FOREIGN KEY (bodega_id, id) REFERENCES movimientos_stock ON DELETE CASCADE
++);
++
++DO $$
++DECLARE
++    tabla text;
++BEGIN
++    FOREACH tabla IN ARRAY ARRAY['movimientos_stock', 'costos', 'compras'] LOOP
++        EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', tabla);
++        EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', tabla);
++        EXECUTE format(
++            $p$CREATE POLICY bodega_fijada ON %I TO mb_tienda
++                USING (bodega_id = nullif(current_setting('app.bodega_id', true), '')::uuid)
++                WITH CHECK (bodega_id = nullif(current_setting('app.bodega_id', true), '')::uuid)$p$,
++            tabla);
++    END LOOP;
++END
++$$;
++
++-- Sin permiso para cambiar ni borrar. La hora la pone la base.
++GRANT SELECT, INSERT (bodega_id, id, producto_id, tipo, motivo, por_kilo, cambio, version, usuario_id)
++    ON movimientos_stock TO mb_tienda;
++GRANT SELECT, INSERT (bodega_id, producto_id, pagado, cantidad, por_kilo, version, usuario_id)
++    ON costos TO mb_tienda;
++GRANT SELECT, INSERT ON compras TO mb_tienda;
++
++-- `productos.stock` es la suma de su libro porque solo se mueve aquí: `mb_tienda` no tiene permiso
++-- para escribirlo, ni `contado`. Una llegada o una corrección lo cuentan; pasar de unidad a kilo lo
++-- deja sin contar; vender y anular no dicen nada de eso. Después de agregar la fila y no antes: así una fila repetida no lo mueve, y dos
++-- del mismo producto en una orden suman bien. La versión sube para que el cambio llegue a los
++-- celulares.
++CREATE FUNCTION mover_stock() RETURNS trigger LANGUAGE plpgsql
++    SECURITY DEFINER SET search_path = '' AS $$
++BEGIN
++    UPDATE public.productos
++       SET stock = stock + NEW.cambio, version = NEW.version,
++           contado = CASE WHEN NEW.tipo IN ('llegada', 'correccion')
++                          THEN NEW.motivo IS DISTINCT FROM 'cambio_de_forma'
++                          ELSE contado END
++     WHERE bodega_id = NEW.bodega_id AND id = NEW.producto_id
++       AND (se_vende_por = 'kilo') = NEW.por_kilo;
++    IF NOT FOUND THEN
++        RAISE EXCEPTION 'el movimiento no se cuenta como se vende el producto';
++    END IF;
++    RETURN NULL;
++END
++$$;
++CREATE TRIGGER mover_stock AFTER INSERT ON movimientos_stock
++    FOR EACH ROW EXECUTE FUNCTION mover_stock();
++
++-- La función corre como el dueño de las tablas, que tampoco se salta la seguridad por fila si no
++-- es superusuario: ve solo la bodega fijada.
++CREATE POLICY libro_de_stock ON productos TO CURRENT_USER
++    USING (bodega_id = nullif(current_setting('app.bodega_id', true), '')::uuid);
+diff --git a/api/crates/datos/src/bitacora.rs b/api/crates/datos/src/bitacora.rs
+index 75a59d6f2ffd465c9290b78e4a20519df9ce6c39..9ba03b2638bb063d4fd5e0d5e8a3cd00bb316842 100644
+--- a/api/crates/datos/src/bitacora.rs
++++ b/api/crates/datos/src/bitacora.rs
+@@ -25,6 +25,12 @@ pub enum Accion {
+     NombreCambiado,
+     /// `antes` y `despues`: 0 por unidad, 1 por kilo.
+     FormaDeVentaCambiada,
++    /// `objeto`: el producto. `antes` y `despues`: el stock, o nada si está sin contar.
++    MercaderiaRecibida,
++    /// Igual. El motivo está en `movimientos_stock`.
++    StockCorregido,
++    /// El monto no se escribe aquí: está en `costos`, que solo lee el dueño.
++    CostoCambiado,
+ }
+ 
+ impl Accion {
+@@ -41,6 +47,9 @@ impl Accion {
+             Accion::CodigoCambiado => "codigo_cambiado",
+             Accion::NombreCambiado => "nombre_cambiado",
+             Accion::FormaDeVentaCambiada => "forma_de_venta_cambiada",
++            Accion::MercaderiaRecibida => "mercaderia_recibida",
++            Accion::StockCorregido => "stock_corregido",
++            Accion::CostoCambiado => "costo_cambiado",
+         }
+     }
+ }
+diff --git a/api/crates/datos/src/lib.rs b/api/crates/datos/src/lib.rs
+index 227a7a9ffb517991cb2c358926a4ebd0a03fb1ca..ef00ac35a75082d662459ee19b624fb7df61d85f 100644
+--- a/api/crates/datos/src/lib.rs
++++ b/api/crates/datos/src/lib.rs
+@@ -12,13 +12,16 @@ use uuid::Uuid;
+ mod acceso;
+ mod bitacora;
+ mod intentos;
++mod permisos;
+ mod productos;
++mod stock;
+ 
+ pub use acceso::{Alta, Cuenta, Huella, NuevoPin, Persona, Quien, ResultadoAlta};
+ pub use bitacora::{Accion, Detalle};
+ pub use intentos::{Conteo, Tope};
+ pub use productos::{DatosProducto, Guardado, PAGINA, Producto};
+ pub use sqlx::Error;
++pub use stock::{Correccion, DeCompra, Llegada, Motivo, Movido};
+ 
+ /// Espera máxima para conseguir una conexión o saber si la base responde.
+ const ESPERA: Duration = Duration::from_secs(2);
+diff --git a/api/crates/datos/src/permisos.rs b/api/crates/datos/src/permisos.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..601ccdd6f5fa303f582bc0c1937e31dc3054e3f0
+--- /dev/null
++++ b/api/crates/datos/src/permisos.rs
+@@ -0,0 +1,10 @@
++//! Qué puede hacer cada persona de una bodega (RF-061, ADR 0008).
++
++use crate::{Base, Quien};
++
++impl Base {
++    /// `true` si es el dueño y sigue activo.
++    pub async fn es_dueno(&self, _quien: Quien) -> Result<bool, sqlx::Error> {
++        todo!("spec 005")
++    }
++}
+diff --git a/api/crates/datos/src/productos.rs b/api/crates/datos/src/productos.rs
+index e8bbddeec71c209192a172de4b53f2fc87d362af..58f8f4a3a0819166d74ca997f1c20b568af76f3e 100644
+--- a/api/crates/datos/src/productos.rs
++++ b/api/crates/datos/src/productos.rs
+@@ -1,7 +1,7 @@
+ //! Productos de una bodega: lo que cambió y guardar uno (ADR 0006 y 0007).
+ 
+-use dominio::Dinero;
+ use dominio::productos::{Codigo, NombreProducto};
++use dominio::{Costo, Dinero};
+ use uuid::Uuid;
+ 
+ use crate::{Accion, Detalle, Escritura, Lectura, Quien};
+@@ -9,7 +9,7 @@ use crate::{Accion, Detalle, Escritura, Lectura, Quien};
+ /// Cuántos productos lleva cada respuesta de [`Lectura::productos_desde`], salvo empates.
+ pub const PAGINA: i64 = 200;
+ 
+-/// Fila de `productos`. `precio` va en céntimos.
++/// Fila de `productos`, sin costos. `precio` va en céntimos.
+ #[derive(Clone, Debug, PartialEq, Eq)]
+ pub struct Producto {
+     pub id: Uuid,
+@@ -17,6 +17,10 @@ pub struct Producto {
+     pub nombre: String,
+     pub por_kilo: bool,
+     pub precio: i64,
++    /// Unidades, o gramos si es por kilo.
++    pub stock: i64,
++    /// Si alguien ya dijo cuánto hay. Lo mueve la base, igual que `stock`.
++    pub contado: bool,
+     pub version: i64,
+     pub edicion: i32,
+ }
+@@ -32,6 +36,10 @@ pub struct DatosProducto<'a> {
+     pub precio: Dinero,
+     /// La edición que se estaba viendo; `None` si es nuevo.
+     pub edicion: Option<i32>,
++    /// Cuánto hay al crearlo; `None` lo deja sin contar. Al editar no se mira.
++    pub stock: Option<i64>,
++    /// Lo que cuesta uno, o un kilo. `None` si lo guarda un vendedor o si no se escribió.
++    pub costo: Option<Costo>,
+ }
+ 
+ /// Qué pasó al guardar. Solo con `Creado` y `Editado` hay cambios que confirmar.
+@@ -63,7 +71,7 @@ impl Lectura {
+         let productos = sqlx::query_as!(
+             Producto,
+             r#"SELECT id, codigo, nombre, se_vende_por = 'kilo' AS "por_kilo!", precio,
+-                      version, edicion
++                      stock, contado, version, edicion
+                  FROM productos WHERE bodega_id = $1 AND version > $2
+                 ORDER BY version FETCH FIRST $3 ROWS WITH TIES"#,
+             self.bodega,
+@@ -76,11 +84,11 @@ impl Lectura {
+         Ok((productos, hay_mas))
+     }
+ 
+-    async fn producto(&mut self, id: Uuid) -> Result<Option<Producto>, sqlx::Error> {
++    pub(crate) async fn producto(&mut self, id: Uuid) -> Result<Option<Producto>, sqlx::Error> {
+         sqlx::query_as!(
+             Producto,
+             r#"SELECT id, codigo, nombre, se_vende_por = 'kilo' AS "por_kilo!", precio,
+-                      version, edicion
++                      stock, contado, version, edicion
+                  FROM productos WHERE bodega_id = $1 AND id = $2"#,
+             self.bodega,
+             id
+@@ -93,7 +101,7 @@ impl Lectura {
+         sqlx::query_as!(
+             Producto,
+             r#"SELECT id, codigo, nombre, se_vende_por = 'kilo' AS "por_kilo!", precio,
+-                      version, edicion
++                      stock, contado, version, edicion
+                  FROM productos WHERE bodega_id = $1 AND codigo = $2"#,
+             self.bodega,
+             codigo
+@@ -110,6 +118,9 @@ impl Escritura {
+         quien: Quien,
+         datos: DatosProducto<'_>,
+     ) -> Result<Guardado, sqlx::Error> {
++        if datos.stock.is_some() || datos.costo.is_some() {
++            todo!("spec 005");
++        }
+         let antes = self.0.producto(datos.id).await?;
+         let codigo = datos.codigo.map(Codigo::cifras);
+         let nombre = datos.nombre.texto();
+@@ -160,7 +171,7 @@ impl Escritura {
+                  SET codigo = excluded.codigo, nombre = excluded.nombre,
+                      se_vende_por = excluded.se_vende_por, precio = excluded.precio,
+                      version = excluded.version, edicion = productos.edicion + 1
+-             RETURNING version, edicion",
++             RETURNING stock, contado, version, edicion",
+             self.0.bodega,
+             datos.id,
+             codigo,
+@@ -176,6 +187,8 @@ impl Escritura {
+             nombre: nombre.to_owned(),
+             por_kilo: datos.por_kilo,
+             precio,
++            stock: fila.stock,
++            contado: fila.contado,
+             version: fila.version,
+             edicion: fila.edicion,
+         };
+diff --git a/api/crates/datos/src/stock.rs b/api/crates/datos/src/stock.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..561b50ee91d4f1a1ebdb1de33ce973036e751709
+--- /dev/null
++++ b/api/crates/datos/src/stock.rs
+@@ -0,0 +1,127 @@
++//! Llegadas, correcciones y costo (ADR 0007). `productos.stock` y `contado` los mueve la base al
++//! agregar una fila a `movimientos_stock`: aquí nunca se escriben.
++
++use dominio::stock::{Compra, Proveedor};
++use dominio::{Costo, Dinero};
++use uuid::Uuid;
++
++use crate::{Escritura, Lectura, Producto, Quien};
++
++/// Mercadería que llega de un producto.
++#[derive(Clone, Copy, Debug)]
++pub struct Llegada<'a> {
++    /// Lo crea el celular: repetirlo no suma otra vez.
++    pub id: Uuid,
++    pub producto: Uuid,
++    /// Cómo se vende, según quien escribió la cantidad.
++    pub por_kilo: bool,
++    pub cantidad: i64,
++    pub precio: Option<Dinero>,
++    /// `None` si la anota un vendedor.
++    pub compra: Option<DeCompra<'a>>,
++}
++
++/// Lo que solo el dueño escribe de una llegada; los dos datos son opcionales.
++#[derive(Clone, Copy, Debug, Default)]
++pub struct DeCompra<'a> {
++    pub pagado: Option<Costo>,
++    pub proveedor: Option<&'a Proveedor>,
++}
++
++/// Alguien contó y dice cuánto hay.
++#[derive(Clone, Copy, Debug)]
++pub struct Correccion {
++    /// Lo crea el celular: repetirlo no corrige otra vez.
++    pub id: Uuid,
++    pub producto: Uuid,
++    pub por_kilo: bool,
++    /// El stock que veía.
++    pub habia: i64,
++    pub hay: i64,
++    pub motivo: Motivo,
++}
++
++/// Por qué se corrige. Los tres últimos los pone el servidor.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum Motivo {
++    Conteo,
++    SeMalogro,
++    SePerdio,
++    UsoPropio,
++    MalAnotado,
++    /// Nadie lo había contado: quien corrige no dice por qué.
++    PrimerConteo,
++    /// El conteo con el que se creó el producto.
++    AlCrear,
++    /// Pasó de unidad a kilo, o al revés, y lo contado antes ya no sirve.
++    CambioDeForma,
++}
++
++impl Motivo {
++    /// Como se guarda.
++    pub fn nombre(self) -> &'static str {
++        match self {
++            Motivo::Conteo => "conteo",
++            Motivo::SeMalogro => "se_malogro",
++            Motivo::SePerdio => "se_perdio",
++            Motivo::UsoPropio => "uso_propio",
++            Motivo::MalAnotado => "mal_anotado",
++            Motivo::PrimerConteo => "primer_conteo",
++            Motivo::AlCrear => "al_crear",
++            Motivo::CambioDeForma => "cambio_de_forma",
++        }
++    }
++}
++
++/// Qué pasó al mover el stock. Solo con `Nuevo` hay cambios que confirmar.
++#[derive(Debug, PartialEq, Eq)]
++pub enum Movido {
++    Nuevo(Producto),
++    /// El mismo pedido otra vez. Va el producto de ahora.
++    Repetido(Producto),
++    /// Ese identificador ya se guardó, con otros datos.
++    YaGuardado(Producto),
++    NoExiste,
++    /// Ahora se vende de la otra forma.
++    FormaCambiada(Producto),
++    /// Ya no hay lo que veía quien contó, o alguien lo contó antes que él.
++    StockCambiado(Producto),
++}
++
++impl Lectura {
++    /// Un producto con el costo que vale ahora. Solo para el dueño.
++    pub async fn producto_con_costo(
++        &mut self,
++        _producto: Uuid,
++    ) -> Result<Option<(Producto, Option<Compra>)>, sqlx::Error> {
++        todo!("spec 005")
++    }
++}
++
++impl Escritura {
++    /// Como [`Lectura::producto_con_costo`], con lo que esta transacción ya cambió.
++    pub async fn producto_con_costo(
++        &mut self,
++        producto: Uuid,
++    ) -> Result<Option<(Producto, Option<Compra>)>, sqlx::Error> {
++        self.0.producto_con_costo(producto).await
++    }
++
++    /// Suma lo que llegó y lo anota (`valores.md`, «Al recibir»).
++    pub async fn recibir(
++        &mut self,
++        _quien: Quien,
++        _llegada: Llegada<'_>,
++    ) -> Result<Movido, sqlx::Error> {
++        todo!("spec 005")
++    }
++
++    /// Deja el stock en lo que se contó y lo anota (`valores.md`, «Al corregir»).
++    pub async fn corregir_stock(
++        &mut self,
++        _quien: Quien,
++        _correccion: Correccion,
++    ) -> Result<Movido, sqlx::Error> {
++        todo!("spec 005")
++    }
++}
+diff --git a/api/crates/dominio/src/lib.rs b/api/crates/dominio/src/lib.rs
+index 9c648ebbfa1c227e944807631f6785031bf860b4..04edc14cb9d8802f7d78756d22fb82c393828857 100644
+--- a/api/crates/dominio/src/lib.rs
++++ b/api/crates/dominio/src/lib.rs
+@@ -12,6 +12,7 @@
+ 
+ pub mod acceso;
+ pub mod productos;
++pub mod stock;
+ 
+ /// Dinero que se cobra o se paga, en céntimos.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+diff --git a/api/crates/dominio/src/stock.rs b/api/crates/dominio/src/stock.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..d95b391dd0389867850f7e8b2dd2a99100439720
+--- /dev/null
++++ b/api/crates/dominio/src/stock.rs
+@@ -0,0 +1,53 @@
++//! Cantidades, lo pagado y el costo (RF-016, RF-017, RF-095 y regla 6).
++//!
++//! Una cantidad son unidades, o gramos si el producto es por kilo.
++
++use crate::Costo;
++
++/// Lo que se pagó y lo que llegó, sin dividir (regla 6).
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct Compra {
++    pub pagado: Costo,
++    pub cantidad: i64,
++}
++
++/// A quién se le compra: de 1 a 60 caracteres, limpio como el nombre de un producto.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct Proveedor(String);
++
++impl Proveedor {
++    pub fn leer(_texto: &str) -> Option<Self> {
++        todo!("spec 005")
++    }
++
++    pub fn texto(&self) -> &str {
++        &self.0
++    }
++}
++
++/// Costo de `cantidad`: cantidad × lo pagado ÷ lo que llegó, redondeado al céntimo (regla 6).
++///
++/// `None` si `cantidad` o lo pagado son negativos, si no llegó nada o si no cabe.
++pub fn costo_de(_cantidad: i64, _compra: Compra) -> Option<Costo> {
++    todo!("spec 005")
++}
++
++/// Lo que se compra o se muestra de a uno: 1 unidad, o 1 000 gramos si es por kilo.
++pub fn uno(_por_kilo: bool) -> i64 {
++    todo!("spec 005")
++}
++
++/// Lo que llega de una vez: de 1 a 9 999 unidades, o a 999 999 gramos (RF-095).
++pub fn cantidad_que_llega(_cantidad: i64, _por_kilo: bool) -> Option<i64> {
++    todo!("spec 005")
++}
++
++/// Lo que hay al contar: de 0 a 99 999 unidades, o a 9 999 999 gramos.
++pub fn cantidad_contada(_cantidad: i64, _por_kilo: bool) -> Option<i64> {
++    todo!("spec 005")
++}
++
++/// Lo que se pagó, de S/ 0.01 a S/ 99 999.99.
++pub fn lo_pagado(_centimos: i64) -> Option<Costo> {
++    todo!("spec 005")
++}
+diff --git a/api/crates/dominio/tests/comun/vectores.rs b/api/crates/dominio/tests/comun/vectores.rs
+index fb684fbf2c155c689a98c19385b5f0667d806344..e4ff1b3e60ee8edafef81ac51acabbbb3e2c4351 100644
+--- a/api/crates/dominio/tests/comun/vectores.rs
++++ b/api/crates/dominio/tests/comun/vectores.rs
+@@ -1,7 +1,8 @@
+ //! Casos de `vectores/calculo.json`. Lo incluyen el ejemplo que lo escribe y la
+ //! prueba que lo vigila, para que no puedan armar listas distintas.
+ 
+-use dominio::{Dinero, Gramos, por_monto, por_peso, redondeo_efectivo};
++use dominio::stock::{Compra, costo_de};
++use dominio::{Costo, Dinero, Gramos, por_monto, por_peso, redondeo_efectivo};
+ 
+ /// Casos al azar por cada regla.
+ const AL_AZAR: usize = 200;
+@@ -9,9 +10,22 @@ const SEMILLA: u64 = 0x4D69_426F_6465_6761;
+ 
+ #[derive(Clone, Copy)]
+ enum Regla {
+-    PorPeso { gramos: i64, precio_kilo: i64 },
+-    PorMonto { monto: i64, precio_kilo: i64 },
+-    RedondeoEfectivo { monto_exacto: i64 },
++    PorPeso {
++        gramos: i64,
++        precio_kilo: i64,
++    },
++    PorMonto {
++        monto: i64,
++        precio_kilo: i64,
++    },
++    RedondeoEfectivo {
++        monto_exacto: i64,
++    },
++    Costo {
++        cantidad: i64,
++        pagado: i64,
++        llego: i64,
++    },
+ }
+ 
+ /// Los casos de la muestra del contrato, con sus identificadores.
+@@ -27,6 +41,17 @@ const FIJOS: &[(&str, Regla)] = &[
+     ("redondeo_efectivo-co-03", redondeo(106)),
+     ("redondeo_efectivo-co-01-ya-exacto", redondeo(1700)),
+     ("redondeo_efectivo-menos-de-diez", redondeo(9)),
++    ("costo-regla-6", costo(5, 1000, 12)),
++    ("costo-tres-por-diez-soles-una", costo(1, 1000, 3)),
++    ("costo-tres-por-diez-soles-las-tres", costo(3, 1000, 3)),
++    ("costo-co-02", costo(677, 250, 1000)),
++    ("costo-co-05-antes", costo(1, 380, 1)),
++    ("costo-co-05-despues", costo(3, 4200, 10)),
++    ("costo-un-kilo", costo(1000, 4500, 20_000)),
++    ("costo-mitad-justa-sube", costo(1, 1, 2)),
++    ("costo-bajo-la-mitad", costo(1, 1, 3)),
++    ("costo-de-nada", costo(0, 1000, 3)),
++    ("costo-topes", costo(999_999, 9_999_999, 1)),
+ ];
+ 
+ const fn peso(gramos: i64, precio_kilo: i64) -> Regla {
+@@ -44,6 +69,14 @@ const fn redondeo(monto_exacto: i64) -> Regla {
+     Regla::RedondeoEfectivo { monto_exacto }
+ }
+ 
++const fn costo(cantidad: i64, pagado: i64, llego: i64) -> Regla {
++    Regla::Costo {
++        cantidad,
++        pagado,
++        llego,
++    }
++}
++
+ /// Generador SplitMix64: la misma semilla da siempre los mismos casos.
+ struct Azar(u64);
+ 
+@@ -87,6 +120,21 @@ fn linea(id: &str, regla: Regla) -> String {
+                 Some(format!(r#""total": {}"#, total.en_centimos())),
+             )
+         }
++        Regla::Costo {
++            cantidad,
++            pagado,
++            llego,
++        } => {
++            let compra = Compra {
++                pagado: Costo::centimos(pagado),
++                cantidad: llego,
++            };
++            (
++                "costo",
++                format!(r#""cantidad": {cantidad}, "pagado": {pagado}, "llego": {llego}"#),
++                costo_de(cantidad, compra).map(|c| format!(r#""costo": {}"#, c.en_centimos())),
++            )
++        }
+     };
+     let Some(esperado) = esperado else {
+         panic!("el caso {id} no tiene resultado");
+@@ -113,6 +161,14 @@ pub fn generar() -> String {
+         let caso = redondeo(azar.entre(0, 10_000_000));
+         lineas.push(linea(&format!("redondeo_efectivo-azar-{n:03}"), caso));
+     }
++    for n in 1..=AL_AZAR {
++        let caso = costo(
++            azar.entre(1, 100_000),
++            azar.entre(1, 100_000),
++            azar.entre(1, 100_000),
++        );
++        lineas.push(linea(&format!("costo-azar-{n:03}"), caso));
++    }
+ 
+     format!(
+         "{{\n  \"formato\": 1,\n  \"casos\": [\n{}\n  ]\n}}\n",
+diff --git a/api/crates/servidor/src/fallo.rs b/api/crates/servidor/src/fallo.rs
+index 7b7e9ef62ff6610211eee3452f96e35ff64aebe7..f50e9ec9e10b745218273cbb9808a9d3570b6651 100644
+--- a/api/crates/servidor/src/fallo.rs
++++ b/api/crates/servidor/src/fallo.rs
+@@ -184,6 +184,31 @@ impl IntoResponse for Fallo {
+                 StatusCode::CONFLICT,
+                 "Este producto cambió mientras lo escribías. Si guardas otra vez, queda lo que escribiste.",
+             ),
++            C::CantidadInvalida => (
++                StatusCode::UNPROCESSABLE_ENTITY,
++                "Esa cantidad no sirve o es muy grande. Revísala.",
++            ),
++            C::CostoInvalido => (
++                StatusCode::UNPROCESSABLE_ENTITY,
++                "Lo que pagaste va de S/ 0.01 a S/ 99999.99. Si no lo sabes, déjalo vacío.",
++            ),
++            C::ProveedorInvalido => (
++                StatusCode::UNPROCESSABLE_ENTITY,
++                "Escribe el proveedor con letras o números, 60 como máximo, o déjalo vacío.",
++            ),
++            C::SoloDueno => (StatusCode::FORBIDDEN, "Eso solo lo puede ver el dueño."),
++            C::StockCambiado => (
++                StatusCode::CONFLICT,
++                "El stock cambió mientras contabas. Revisa tu cuenta y guarda otra vez.",
++            ),
++            C::FormaCambiada => (
++                StatusCode::CONFLICT,
++                "Este producto ahora se vende de otra forma. Escribe la cantidad otra vez.",
++            ),
++            C::YaGuardado => (
++                StatusCode::CONFLICT,
++                "Esto ya se había guardado antes de que lo cambiaras. Si está mal, toca «Corregir».",
++            ),
+             C::NoDisponible => (
+                 StatusCode::SERVICE_UNAVAILABLE,
+                 "El servidor no responde. Prueba de nuevo en un minuto.",
+diff --git a/api/crates/servidor/src/lib.rs b/api/crates/servidor/src/lib.rs
+index a4493db71c77a092840e6f76abe8b0b979c498c7..6951f2426122d2d7adb141e3d9c7efb56169937d 100644
+--- a/api/crates/servidor/src/lib.rs
++++ b/api/crates/servidor/src/lib.rs
+@@ -31,6 +31,7 @@ mod intentos;
+ mod pines;
+ mod productos;
+ mod sesion;
++mod stock;
+ 
+ /// Ningún pedido de esta API se acerca a este tamaño.
+ const CUERPO_MAXIMO: usize = 16 * 1024;
+@@ -113,7 +114,12 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
+         acceso::salir,
+         acceso::cambiar_pin,
+         productos::listar,
+-        productos::guardar
++        productos::guardar,
++        stock::ver_como_dueno,
++        stock::guardar_como_dueno,
++        stock::recibir,
++        stock::recibir_como_dueno,
++        stock::corregir
+     ),
+     modifiers(&Seguridad)
+ )]
+@@ -166,6 +172,16 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
+         .route("/v1/pin", put(acceso::cambiar_pin))
+         .route("/v1/productos", get(productos::listar))
+         .route("/v1/productos/{producto_id}", put(productos::guardar))
++        .route(
++            "/v1/dueno/productos/{producto_id}",
++            get(stock::ver_como_dueno).put(stock::guardar_como_dueno),
++        )
++        .route("/v1/llegadas/{llegada_id}", put(stock::recibir))
++        .route(
++            "/v1/dueno/llegadas/{llegada_id}",
++            put(stock::recibir_como_dueno),
++        )
++        .route("/v1/correcciones/{correccion_id}", put(stock::corregir))
+         .layer(middleware::from_fn(recibir_cuerpo))
+         .with_state(estado))
+ }
+diff --git a/api/crates/servidor/src/productos.rs b/api/crates/servidor/src/productos.rs
+index 993f4ccd3ff6f2f3894589822c9148b2b3323aa8..ef345db2863fe36480674f28e34068e376e480b3 100644
+--- a/api/crates/servidor/src/productos.rs
++++ b/api/crates/servidor/src/productos.rs
+@@ -16,7 +16,7 @@ use crate::Estado;
+ use crate::fallo::{Fallo, a_tiempo};
+ use crate::sesion::Sesion;
+ 
+-fn para_la_app(producto: datos::Producto) -> Producto {
++pub(crate) fn para_la_app(producto: datos::Producto) -> Producto {
+     Producto {
+         id: producto.id,
+         codigo: producto.codigo,
+@@ -27,6 +27,8 @@ fn para_la_app(producto: datos::Producto) -> Producto {
+             SeVendePor::Unidad
+         },
+         precio: Centimos(producto.precio),
++        stock: producto.stock,
++        contado: producto.contado,
+         version: producto.version,
+         edicion: producto.edicion,
+     }
+@@ -87,7 +89,7 @@ pub async fn listar(
+         (status = 401, description = "sesion_cerrada", body = ErrorApi),
+         (status = 404, description = "producto_no_existe", body = ErrorApi),
+         (status = 409, description = "codigo_repetido o producto_cambiado", body = ChoqueProducto),
+-        (status = 422, description = "codigo_invalido, codigo_de_otra_tienda, nombre_de_producto_invalido o precio_invalido", body = ErrorApi),
++        (status = 422, description = "codigo_invalido, codigo_de_otra_tienda, nombre_de_producto_invalido, precio_invalido o cantidad_invalida", body = ErrorApi),
+         (status = 503, description = "no_disponible", body = ErrorApi)
+     )
+ )]
+@@ -113,6 +115,8 @@ pub async fn guardar(
+         por_kilo: pedido.se_vende_por == SeVendePor::Kilo,
+         precio: precio_de_venta(pedido.precio.0).ok_or(CodigoError::PrecioInvalido)?,
+         edicion: pedido.edicion,
++        stock: pedido.stock,
++        costo: None,
+     };
+     // Un solo plazo para toda la transacción: al vencer, o sin confirmar, se deshace.
+     let guardado = a_tiempo(async {
+diff --git a/api/crates/servidor/src/sesion.rs b/api/crates/servidor/src/sesion.rs
+index a1600b009a44791b288b64baeb1e14e3e029b7fc..514fd62927b0c59da37b44eb39bbd1e59d62604b 100644
+--- a/api/crates/servidor/src/sesion.rs
++++ b/api/crates/servidor/src/sesion.rs
+@@ -16,6 +16,10 @@ pub(crate) struct Sesion {
+     pub(crate) huella: Huella,
+ }
+ 
++/// La sesión abierta de un dueño: la piden las rutas `/v1/dueno/`. Con la de un vendedor da 403
++/// `solo_dueno`, antes de mirar nada más.
++pub(crate) struct Dueno(pub(crate) Quien);
++
+ /// Lo que guarda la base en lugar del token.
+ pub(crate) fn huella_de(token: &str) -> Huella {
+     Sha256::digest(token).into()
+@@ -53,3 +57,11 @@ impl FromRequestParts<Estado> for Sesion {
+         Ok(Self { quien, huella })
+     }
+ }
++
++impl FromRequestParts<Estado> for Dueno {
++    type Rejection = Fallo;
++
++    async fn from_request_parts(_pedido: &mut Parts, _estado: &Estado) -> Result<Self, Fallo> {
++        todo!("spec 005")
++    }
++}
+diff --git a/api/crates/servidor/src/stock.rs b/api/crates/servidor/src/stock.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..b51f8a1872823c602da3791d432e01819c69c49f
+--- /dev/null
++++ b/api/crates/servidor/src/stock.rs
+@@ -0,0 +1,159 @@
++//! Stock y costo. Las rutas `/v1/dueno/` son las únicas que devuelven un `Costo`.
++
++use axum::Json;
++use axum::extract::rejection::{JsonRejection, PathRejection};
++use axum::extract::{Path, State};
++use axum::http::StatusCode;
++use contratos::{
++    ChoqueProducto, DatosCorreccion, DatosLlegada, DatosLlegadaDueno, DatosProductoDueno, ErrorApi,
++    Producto, ProductoDueno,
++};
++use uuid::Uuid;
++
++use crate::Estado;
++use crate::fallo::Fallo;
++use crate::sesion::{Dueno, Sesion};
++
++/// Un producto con lo que cuesta. Solo para el dueño.
++#[utoipa::path(
++    get,
++    path = "/v1/dueno/productos/{producto_id}",
++    operation_id = "ver_producto_dueno",
++    tag = "dueno",
++    security(("sesion" = [])),
++    params(("producto_id" = uuid::Uuid, Path)),
++    responses(
++        (status = 200, body = ProductoDueno),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 403, description = "solo_dueno", body = ErrorApi),
++        (status = 404, description = "producto_no_existe", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn ver_como_dueno(
++    State(_estado): State<Estado>,
++    _dueno: Result<Dueno, Fallo>,
++    _producto: Result<Path<Uuid>, PathRejection>,
++) -> Result<Json<ProductoDueno>, Fallo> {
++    todo!("spec 005")
++}
++
++/// Crea o edita un producto, con lo que cuesta. Repetir el mismo pedido no cambia nada.
++#[utoipa::path(
++    put,
++    path = "/v1/dueno/productos/{producto_id}",
++    operation_id = "guardar_producto_dueno",
++    tag = "dueno",
++    security(("sesion" = [])),
++    params(("producto_id" = uuid::Uuid, Path, description = "Lo crea la app")),
++    request_body = DatosProductoDueno,
++    responses(
++        (status = 200, description = "Editado, o ya estaba guardado así", body = ProductoDueno),
++        (status = 201, description = "Creado", body = ProductoDueno),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 403, description = "solo_dueno", body = ErrorApi),
++        (status = 404, description = "producto_no_existe", body = ErrorApi),
++        (status = 409, description = "codigo_repetido o producto_cambiado", body = ChoqueProducto),
++        (status = 422, description = "Los de guardar_producto, o costo_invalido", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn guardar_como_dueno(
++    State(_estado): State<Estado>,
++    _dueno: Result<Dueno, Fallo>,
++    _producto: Result<Path<Uuid>, PathRejection>,
++    _cuerpo: Result<Json<DatosProductoDueno>, JsonRejection>,
++) -> Result<(StatusCode, Json<ProductoDueno>), Fallo> {
++    todo!("spec 005")
++}
++
++/// Suma mercadería que llegó. Repetir el mismo pedido no suma otra vez.
++#[utoipa::path(
++    put,
++    path = "/v1/llegadas/{llegada_id}",
++    operation_id = "recibir_mercaderia",
++    tag = "stock",
++    security(("sesion" = [])),
++    params(("llegada_id" = uuid::Uuid, Path, description = "Lo crea la app")),
++    request_body = DatosLlegada,
++    responses(
++        (status = 200, description = "Ya estaba guardado así", body = Producto),
++        (status = 201, description = "Sumado", body = Producto),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 404, description = "producto_no_existe", body = ErrorApi),
++        (status = 409, description = "forma_cambiada o ya_guardado", body = ChoqueProducto),
++        (status = 422, description = "cantidad_invalida o precio_invalido", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn recibir(
++    State(_estado): State<Estado>,
++    _sesion: Result<Sesion, Fallo>,
++    _llegada: Result<Path<Uuid>, PathRejection>,
++    _cuerpo: Result<Json<DatosLlegada>, JsonRejection>,
++) -> Result<(StatusCode, Json<Producto>), Fallo> {
++    todo!("spec 005")
++}
++
++/// Suma mercadería que llegó, con lo pagado y el proveedor. Repetir el mismo pedido no suma otra
++/// vez.
++#[utoipa::path(
++    put,
++    path = "/v1/dueno/llegadas/{llegada_id}",
++    operation_id = "recibir_mercaderia_dueno",
++    tag = "dueno",
++    security(("sesion" = [])),
++    params(("llegada_id" = uuid::Uuid, Path, description = "Lo crea la app")),
++    request_body = DatosLlegadaDueno,
++    responses(
++        (status = 200, description = "Ya estaba guardado así", body = ProductoDueno),
++        (status = 201, description = "Sumado", body = ProductoDueno),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 403, description = "solo_dueno", body = ErrorApi),
++        (status = 404, description = "producto_no_existe", body = ErrorApi),
++        (status = 409, description = "forma_cambiada o ya_guardado", body = ChoqueProducto),
++        (status = 422, description = "cantidad_invalida, precio_invalido, costo_invalido o proveedor_invalido", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn recibir_como_dueno(
++    State(_estado): State<Estado>,
++    _dueno: Result<Dueno, Fallo>,
++    _llegada: Result<Path<Uuid>, PathRejection>,
++    _cuerpo: Result<Json<DatosLlegadaDueno>, JsonRejection>,
++) -> Result<(StatusCode, Json<ProductoDueno>), Fallo> {
++    todo!("spec 005")
++}
++
++/// Deja el stock en lo que se contó. Repetir el mismo pedido no corrige otra vez.
++#[utoipa::path(
++    put,
++    path = "/v1/correcciones/{correccion_id}",
++    operation_id = "corregir_stock",
++    tag = "stock",
++    security(("sesion" = [])),
++    params(("correccion_id" = uuid::Uuid, Path, description = "Lo crea la app")),
++    request_body = DatosCorreccion,
++    responses(
++        (status = 200, description = "Ya estaba guardado así", body = Producto),
++        (status = 201, description = "Corregido", body = Producto),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 404, description = "producto_no_existe", body = ErrorApi),
++        (status = 409, description = "stock_cambiado, forma_cambiada o ya_guardado", body = ChoqueProducto),
++        (status = 422, description = "cantidad_invalida", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn corregir(
++    State(_estado): State<Estado>,
++    _sesion: Result<Sesion, Fallo>,
++    _correccion: Result<Path<Uuid>, PathRejection>,
++    _cuerpo: Result<Json<DatosCorreccion>, JsonRejection>,
++) -> Result<(StatusCode, Json<Producto>), Fallo> {
++    todo!("spec 005")
++}
+diff --git a/vectores/calculo.json b/vectores/calculo.json
+index 17d5ec99bed584ff91183e86778c4240ad68990a..b133e9ea08bbeee9c4bc441cdbd7c73d941bf255 100644
+--- a/vectores/calculo.json
++++ b/vectores/calculo.json
+@@ -12,6 +12,17 @@
+     {"id": "redondeo_efectivo-co-03", "regla": "redondeo_efectivo", "entrada": {"monto_exacto": 106}, "esperado": {"total": 100}},
+     {"id": "redondeo_efectivo-co-01-ya-exacto", "regla": "redondeo_efectivo", "entrada": {"monto_exacto": 1700}, "esperado": {"total": 1700}},
+     {"id": "redondeo_efectivo-menos-de-diez", "regla": "redondeo_efectivo", "entrada": {"monto_exacto": 9}, "esperado": {"total": 0}},
++    {"id": "costo-regla-6", "regla": "costo", "entrada": {"cantidad": 5, "pagado": 1000, "llego": 12}, "esperado": {"costo": 417}},
++    {"id": "costo-tres-por-diez-soles-una", "regla": "costo", "entrada": {"cantidad": 1, "pagado": 1000, "llego": 3}, "esperado": {"costo": 333}},
++    {"id": "costo-tres-por-diez-soles-las-tres", "regla": "costo", "entrada": {"cantidad": 3, "pagado": 1000, "llego": 3}, "esperado": {"costo": 1000}},
++    {"id": "costo-co-02", "regla": "costo", "entrada": {"cantidad": 677, "pagado": 250, "llego": 1000}, "esperado": {"costo": 169}},
++    {"id": "costo-co-05-antes", "regla": "costo", "entrada": {"cantidad": 1, "pagado": 380, "llego": 1}, "esperado": {"costo": 380}},
++    {"id": "costo-co-05-despues", "regla": "costo", "entrada": {"cantidad": 3, "pagado": 4200, "llego": 10}, "esperado": {"costo": 1260}},
++    {"id": "costo-un-kilo", "regla": "costo", "entrada": {"cantidad": 1000, "pagado": 4500, "llego": 20000}, "esperado": {"costo": 225}},
++    {"id": "costo-mitad-justa-sube", "regla": "costo", "entrada": {"cantidad": 1, "pagado": 1, "llego": 2}, "esperado": {"costo": 1}},
++    {"id": "costo-bajo-la-mitad", "regla": "costo", "entrada": {"cantidad": 1, "pagado": 1, "llego": 3}, "esperado": {"costo": 0}},
++    {"id": "costo-de-nada", "regla": "costo", "entrada": {"cantidad": 0, "pagado": 1000, "llego": 3}, "esperado": {"costo": 0}},
++    {"id": "costo-topes", "regla": "costo", "entrada": {"cantidad": 999999, "pagado": 9999999, "llego": 1}, "esperado": {"costo": 9999989000001}},
+     {"id": "por_peso-azar-001", "regla": "por_peso", "entrada": {"gramos": 13070, "precio_kilo": 98597}, "esperado": {"importe": 1288663}},
+     {"id": "por_peso-azar-002", "regla": "por_peso", "entrada": {"gramos": 47496, "precio_kilo": 22839}, "esperado": {"importe": 1084761}},
+     {"id": "por_peso-azar-003", "regla": "por_peso", "entrada": {"gramos": 80936, "precio_kilo": 86401}, "esperado": {"importe": 6992951}},
+@@ -611,6 +622,206 @@
+     {"id": "redondeo_efectivo-azar-197", "regla": "redondeo_efectivo", "entrada": {"monto_exacto": 7542852}, "esperado": {"total": 7542850}},
+     {"id": "redondeo_efectivo-azar-198", "regla": "redondeo_efectivo", "entrada": {"monto_exacto": 942194}, "esperado": {"total": 942190}},
+     {"id": "redondeo_efectivo-azar-199", "regla": "redondeo_efectivo", "entrada": {"monto_exacto": 5913548}, "esperado": {"total": 5913540}},
+-    {"id": "redondeo_efectivo-azar-200", "regla": "redondeo_efectivo", "entrada": {"monto_exacto": 8595341}, "esperado": {"total": 8595340}}
++    {"id": "redondeo_efectivo-azar-200", "regla": "redondeo_efectivo", "entrada": {"monto_exacto": 8595341}, "esperado": {"total": 8595340}},
++    {"id": "costo-azar-001", "regla": "costo", "entrada": {"cantidad": 42761, "pagado": 30665, "llego": 26603}, "esperado": {"costo": 49290}},
++    {"id": "costo-azar-002", "regla": "costo", "entrada": {"cantidad": 38729, "pagado": 93182, "llego": 28920}, "esperado": {"costo": 124787}},
++    {"id": "costo-azar-003", "regla": "costo", "entrada": {"cantidad": 4267, "pagado": 4240, "llego": 18631}, "esperado": {"costo": 971}},
++    {"id": "costo-azar-004", "regla": "costo", "entrada": {"cantidad": 96021, "pagado": 17055, "llego": 4252}, "esperado": {"costo": 385145}},
++    {"id": "costo-azar-005", "regla": "costo", "entrada": {"cantidad": 85454, "pagado": 39209, "llego": 4350}, "esperado": {"costo": 770245}},
++    {"id": "costo-azar-006", "regla": "costo", "entrada": {"cantidad": 6869, "pagado": 86198, "llego": 46988}, "esperado": {"costo": 12601}},
++    {"id": "costo-azar-007", "regla": "costo", "entrada": {"cantidad": 68411, "pagado": 3713, "llego": 30868}, "esperado": {"costo": 8229}},
++    {"id": "costo-azar-008", "regla": "costo", "entrada": {"cantidad": 71480, "pagado": 70981, "llego": 48603}, "esperado": {"costo": 104391}},
++    {"id": "costo-azar-009", "regla": "costo", "entrada": {"cantidad": 73367, "pagado": 95103, "llego": 25044}, "esperado": {"costo": 278607}},
++    {"id": "costo-azar-010", "regla": "costo", "entrada": {"cantidad": 14141, "pagado": 18571, "llego": 28643}, "esperado": {"costo": 9168}},
++    {"id": "costo-azar-011", "regla": "costo", "entrada": {"cantidad": 92725, "pagado": 52929, "llego": 51303}, "esperado": {"costo": 95664}},
++    {"id": "costo-azar-012", "regla": "costo", "entrada": {"cantidad": 83927, "pagado": 37340, "llego": 11160}, "esperado": {"costo": 280810}},
++    {"id": "costo-azar-013", "regla": "costo", "entrada": {"cantidad": 4449, "pagado": 58086, "llego": 18962}, "esperado": {"costo": 13629}},
++    {"id": "costo-azar-014", "regla": "costo", "entrada": {"cantidad": 78051, "pagado": 44635, "llego": 17605}, "esperado": {"costo": 197887}},
++    {"id": "costo-azar-015", "regla": "costo", "entrada": {"cantidad": 71727, "pagado": 80037, "llego": 13668}, "esperado": {"costo": 420019}},
++    {"id": "costo-azar-016", "regla": "costo", "entrada": {"cantidad": 47483, "pagado": 77425, "llego": 30427}, "esperado": {"costo": 120826}},
++    {"id": "costo-azar-017", "regla": "costo", "entrada": {"cantidad": 97487, "pagado": 84108, "llego": 62748}, "esperado": {"costo": 130672}},
++    {"id": "costo-azar-018", "regla": "costo", "entrada": {"cantidad": 64862, "pagado": 98990, "llego": 32979}, "esperado": {"costo": 194690}},
++    {"id": "costo-azar-019", "regla": "costo", "entrada": {"cantidad": 81333, "pagado": 17362, "llego": 24984}, "esperado": {"costo": 56520}},
++    {"id": "costo-azar-020", "regla": "costo", "entrada": {"cantidad": 90467, "pagado": 97749, "llego": 10926}, "esperado": {"costo": 809359}},
++    {"id": "costo-azar-021", "regla": "costo", "entrada": {"cantidad": 35122, "pagado": 55605, "llego": 38001}, "esperado": {"costo": 51392}},
++    {"id": "costo-azar-022", "regla": "costo", "entrada": {"cantidad": 76211, "pagado": 92463, "llego": 2406}, "esperado": {"costo": 2928802}},
++    {"id": "costo-azar-023", "regla": "costo", "entrada": {"cantidad": 37599, "pagado": 20900, "llego": 44662}, "esperado": {"costo": 17595}},
++    {"id": "costo-azar-024", "regla": "costo", "entrada": {"cantidad": 31943, "pagado": 90674, "llego": 1155}, "esperado": {"costo": 2507705}},
++    {"id": "costo-azar-025", "regla": "costo", "entrada": {"cantidad": 5101, "pagado": 36138, "llego": 44264}, "esperado": {"costo": 4165}},
++    {"id": "costo-azar-026", "regla": "costo", "entrada": {"cantidad": 3670, "pagado": 7604, "llego": 6302}, "esperado": {"costo": 4428}},
++    {"id": "costo-azar-027", "regla": "costo", "entrada": {"cantidad": 4274, "pagado": 12601, "llego": 29974}, "esperado": {"costo": 1797}},
++    {"id": "costo-azar-028", "regla": "costo", "entrada": {"cantidad": 22537, "pagado": 40682, "llego": 76279}, "esperado": {"costo": 12020}},
++    {"id": "costo-azar-029", "regla": "costo", "entrada": {"cantidad": 90328, "pagado": 71890, "llego": 62292}, "esperado": {"costo": 104246}},
++    {"id": "costo-azar-030", "regla": "costo", "entrada": {"cantidad": 12515, "pagado": 54492, "llego": 62180}, "esperado": {"costo": 10968}},
++    {"id": "costo-azar-031", "regla": "costo", "entrada": {"cantidad": 2507, "pagado": 79570, "llego": 65973}, "esperado": {"costo": 3024}},
++    {"id": "costo-azar-032", "regla": "costo", "entrada": {"cantidad": 53852, "pagado": 62055, "llego": 7181}, "esperado": {"costo": 465365}},
++    {"id": "costo-azar-033", "regla": "costo", "entrada": {"cantidad": 79174, "pagado": 10460, "llego": 24071}, "esperado": {"costo": 34405}},
++    {"id": "costo-azar-034", "regla": "costo", "entrada": {"cantidad": 18197, "pagado": 97150, "llego": 62422}, "esperado": {"costo": 28321}},
++    {"id": "costo-azar-035", "regla": "costo", "entrada": {"cantidad": 60186, "pagado": 44451, "llego": 33223}, "esperado": {"costo": 80526}},
++    {"id": "costo-azar-036", "regla": "costo", "entrada": {"cantidad": 59254, "pagado": 1194, "llego": 83193}, "esperado": {"costo": 850}},
++    {"id": "costo-azar-037", "regla": "costo", "entrada": {"cantidad": 92006, "pagado": 79819, "llego": 4928}, "esperado": {"costo": 1490225}},
++    {"id": "costo-azar-038", "regla": "costo", "entrada": {"cantidad": 8935, "pagado": 96939, "llego": 69123}, "esperado": {"costo": 12531}},
++    {"id": "costo-azar-039", "regla": "costo", "entrada": {"cantidad": 45148, "pagado": 30754, "llego": 37016}, "esperado": {"costo": 37510}},
++    {"id": "costo-azar-040", "regla": "costo", "entrada": {"cantidad": 62927, "pagado": 71738, "llego": 83248}, "esperado": {"costo": 54227}},
++    {"id": "costo-azar-041", "regla": "costo", "entrada": {"cantidad": 12366, "pagado": 46227, "llego": 56828}, "esperado": {"costo": 10059}},
++    {"id": "costo-azar-042", "regla": "costo", "entrada": {"cantidad": 81211, "pagado": 30819, "llego": 53378}, "esperado": {"costo": 46889}},
++    {"id": "costo-azar-043", "regla": "costo", "entrada": {"cantidad": 35346, "pagado": 9457, "llego": 61020}, "esperado": {"costo": 5478}},
++    {"id": "costo-azar-044", "regla": "costo", "entrada": {"cantidad": 75703, "pagado": 27801, "llego": 31239}, "esperado": {"costo": 67372}},
++    {"id": "costo-azar-045", "regla": "costo", "entrada": {"cantidad": 46235, "pagado": 97997, "llego": 20941}, "esperado": {"costo": 216365}},
++    {"id": "costo-azar-046", "regla": "costo", "entrada": {"cantidad": 91170, "pagado": 83620, "llego": 14512}, "esperado": {"costo": 525333}},
++    {"id": "costo-azar-047", "regla": "costo", "entrada": {"cantidad": 34183, "pagado": 96402, "llego": 22316}, "esperado": {"costo": 147666}},
++    {"id": "costo-azar-048", "regla": "costo", "entrada": {"cantidad": 47690, "pagado": 12999, "llego": 77304}, "esperado": {"costo": 8019}},
++    {"id": "costo-azar-049", "regla": "costo", "entrada": {"cantidad": 805, "pagado": 78989, "llego": 45481}, "esperado": {"costo": 1398}},
++    {"id": "costo-azar-050", "regla": "costo", "entrada": {"cantidad": 58954, "pagado": 55477, "llego": 54201}, "esperado": {"costo": 60342}},
++    {"id": "costo-azar-051", "regla": "costo", "entrada": {"cantidad": 1278, "pagado": 8214, "llego": 37026}, "esperado": {"costo": 284}},
++    {"id": "costo-azar-052", "regla": "costo", "entrada": {"cantidad": 11320, "pagado": 55762, "llego": 77870}, "esperado": {"costo": 8106}},
++    {"id": "costo-azar-053", "regla": "costo", "entrada": {"cantidad": 85578, "pagado": 26081, "llego": 37284}, "esperado": {"costo": 59864}},
++    {"id": "costo-azar-054", "regla": "costo", "entrada": {"cantidad": 53621, "pagado": 3595, "llego": 72830}, "esperado": {"costo": 2647}},
++    {"id": "costo-azar-055", "regla": "costo", "entrada": {"cantidad": 8592, "pagado": 14391, "llego": 58015}, "esperado": {"costo": 2131}},
++    {"id": "costo-azar-056", "regla": "costo", "entrada": {"cantidad": 43784, "pagado": 29975, "llego": 38488}, "esperado": {"costo": 34100}},
++    {"id": "costo-azar-057", "regla": "costo", "entrada": {"cantidad": 11103, "pagado": 78285, "llego": 38407}, "esperado": {"costo": 22631}},
++    {"id": "costo-azar-058", "regla": "costo", "entrada": {"cantidad": 81922, "pagado": 77517, "llego": 32709}, "esperado": {"costo": 194147}},
++    {"id": "costo-azar-059", "regla": "costo", "entrada": {"cantidad": 1308, "pagado": 25718, "llego": 42487}, "esperado": {"costo": 792}},
++    {"id": "costo-azar-060", "regla": "costo", "entrada": {"cantidad": 22633, "pagado": 88573, "llego": 93944}, "esperado": {"costo": 21339}},
++    {"id": "costo-azar-061", "regla": "costo", "entrada": {"cantidad": 23746, "pagado": 63702, "llego": 2504}, "esperado": {"costo": 604101}},
++    {"id": "costo-azar-062", "regla": "costo", "entrada": {"cantidad": 34736, "pagado": 5751, "llego": 32450}, "esperado": {"costo": 6156}},
++    {"id": "costo-azar-063", "regla": "costo", "entrada": {"cantidad": 275, "pagado": 76448, "llego": 18007}, "esperado": {"costo": 1168}},
++    {"id": "costo-azar-064", "regla": "costo", "entrada": {"cantidad": 39007, "pagado": 18082, "llego": 61409}, "esperado": {"costo": 11486}},
++    {"id": "costo-azar-065", "regla": "costo", "entrada": {"cantidad": 39541, "pagado": 39968, "llego": 91776}, "esperado": {"costo": 17220}},
++    {"id": "costo-azar-066", "regla": "costo", "entrada": {"cantidad": 76147, "pagado": 63010, "llego": 39902}, "esperado": {"costo": 120245}},
++    {"id": "costo-azar-067", "regla": "costo", "entrada": {"cantidad": 94321, "pagado": 5316, "llego": 99322}, "esperado": {"costo": 5048}},
++    {"id": "costo-azar-068", "regla": "costo", "entrada": {"cantidad": 81252, "pagado": 62607, "llego": 45796}, "esperado": {"costo": 111078}},
++    {"id": "costo-azar-069", "regla": "costo", "entrada": {"cantidad": 73032, "pagado": 86700, "llego": 58377}, "esperado": {"costo": 108465}},
++    {"id": "costo-azar-070", "regla": "costo", "entrada": {"cantidad": 13314, "pagado": 51909, "llego": 4}, "esperado": {"costo": 172779107}},
++    {"id": "costo-azar-071", "regla": "costo", "entrada": {"cantidad": 71386, "pagado": 93253, "llego": 2822}, "esperado": {"costo": 2358951}},
++    {"id": "costo-azar-072", "regla": "costo", "entrada": {"cantidad": 30831, "pagado": 40315, "llego": 11976}, "esperado": {"costo": 103787}},
++    {"id": "costo-azar-073", "regla": "costo", "entrada": {"cantidad": 73892, "pagado": 63190, "llego": 15400}, "esperado": {"costo": 303197}},
++    {"id": "costo-azar-074", "regla": "costo", "entrada": {"cantidad": 39832, "pagado": 73022, "llego": 36200}, "esperado": {"costo": 80348}},
++    {"id": "costo-azar-075", "regla": "costo", "entrada": {"cantidad": 13033, "pagado": 86377, "llego": 65280}, "esperado": {"costo": 17245}},
++    {"id": "costo-azar-076", "regla": "costo", "entrada": {"cantidad": 46698, "pagado": 21915, "llego": 47581}, "esperado": {"costo": 21508}},
++    {"id": "costo-azar-077", "regla": "costo", "entrada": {"cantidad": 73330, "pagado": 64338, "llego": 87015}, "esperado": {"costo": 54219}},
++    {"id": "costo-azar-078", "regla": "costo", "entrada": {"cantidad": 47323, "pagado": 69903, "llego": 25555}, "esperado": {"costo": 129447}},
++    {"id": "costo-azar-079", "regla": "costo", "entrada": {"cantidad": 30356, "pagado": 12682, "llego": 23473}, "esperado": {"costo": 16401}},
++    {"id": "costo-azar-080", "regla": "costo", "entrada": {"cantidad": 45618, "pagado": 34969, "llego": 26633}, "esperado": {"costo": 59896}},
++    {"id": "costo-azar-081", "regla": "costo", "entrada": {"cantidad": 21885, "pagado": 34485, "llego": 96056}, "esperado": {"costo": 7857}},
++    {"id": "costo-azar-082", "regla": "costo", "entrada": {"cantidad": 40428, "pagado": 35585, "llego": 45443}, "esperado": {"costo": 31658}},
++    {"id": "costo-azar-083", "regla": "costo", "entrada": {"cantidad": 79493, "pagado": 27406, "llego": 13489}, "esperado": {"costo": 161508}},
++    {"id": "costo-azar-084", "regla": "costo", "entrada": {"cantidad": 74784, "pagado": 47364, "llego": 70787}, "esperado": {"costo": 50038}},
++    {"id": "costo-azar-085", "regla": "costo", "entrada": {"cantidad": 11161, "pagado": 38148, "llego": 75910}, "esperado": {"costo": 5609}},
++    {"id": "costo-azar-086", "regla": "costo", "entrada": {"cantidad": 67626, "pagado": 86578, "llego": 8459}, "esperado": {"costo": 692153}},
++    {"id": "costo-azar-087", "regla": "costo", "entrada": {"cantidad": 72739, "pagado": 73370, "llego": 2038}, "esperado": {"costo": 2618675}},
++    {"id": "costo-azar-088", "regla": "costo", "entrada": {"cantidad": 30913, "pagado": 33615, "llego": 60404}, "esperado": {"costo": 17203}},
++    {"id": "costo-azar-089", "regla": "costo", "entrada": {"cantidad": 80327, "pagado": 88197, "llego": 54620}, "esperado": {"costo": 129707}},
++    {"id": "costo-azar-090", "regla": "costo", "entrada": {"cantidad": 85432, "pagado": 30775, "llego": 31671}, "esperado": {"costo": 83015}},
++    {"id": "costo-azar-091", "regla": "costo", "entrada": {"cantidad": 11092, "pagado": 9079, "llego": 83712}, "esperado": {"costo": 1203}},
++    {"id": "costo-azar-092", "regla": "costo", "entrada": {"cantidad": 13964, "pagado": 43027, "llego": 82012}, "esperado": {"costo": 7326}},
++    {"id": "costo-azar-093", "regla": "costo", "entrada": {"cantidad": 62106, "pagado": 16633, "llego": 39960}, "esperado": {"costo": 25851}},
++    {"id": "costo-azar-094", "regla": "costo", "entrada": {"cantidad": 39253, "pagado": 90301, "llego": 49112}, "esperado": {"costo": 72174}},
++    {"id": "costo-azar-095", "regla": "costo", "entrada": {"cantidad": 59540, "pagado": 88830, "llego": 77758}, "esperado": {"costo": 68018}},
++    {"id": "costo-azar-096", "regla": "costo", "entrada": {"cantidad": 71905, "pagado": 73460, "llego": 84550}, "esperado": {"costo": 62474}},
++    {"id": "costo-azar-097", "regla": "costo", "entrada": {"cantidad": 85822, "pagado": 96661, "llego": 42149}, "esperado": {"costo": 196817}},
++    {"id": "costo-azar-098", "regla": "costo", "entrada": {"cantidad": 36235, "pagado": 10367, "llego": 99178}, "esperado": {"costo": 3788}},
++    {"id": "costo-azar-099", "regla": "costo", "entrada": {"cantidad": 73570, "pagado": 71456, "llego": 70130}, "esperado": {"costo": 74961}},
++    {"id": "costo-azar-100", "regla": "costo", "entrada": {"cantidad": 4742, "pagado": 48870, "llego": 24447}, "esperado": {"costo": 9479}},
++    {"id": "costo-azar-101", "regla": "costo", "entrada": {"cantidad": 36099, "pagado": 29373, "llego": 93645}, "esperado": {"costo": 11323}},
++    {"id": "costo-azar-102", "regla": "costo", "entrada": {"cantidad": 33607, "pagado": 94273, "llego": 89371}, "esperado": {"costo": 35450}},
++    {"id": "costo-azar-103", "regla": "costo", "entrada": {"cantidad": 38679, "pagado": 16661, "llego": 6717}, "esperado": {"costo": 95940}},
++    {"id": "costo-azar-104", "regla": "costo", "entrada": {"cantidad": 53607, "pagado": 89126, "llego": 71438}, "esperado": {"costo": 66880}},
++    {"id": "costo-azar-105", "regla": "costo", "entrada": {"cantidad": 10613, "pagado": 94816, "llego": 13708}, "esperado": {"costo": 73408}},
++    {"id": "costo-azar-106", "regla": "costo", "entrada": {"cantidad": 11208, "pagado": 98888, "llego": 87233}, "esperado": {"costo": 12705}},
++    {"id": "costo-azar-107", "regla": "costo", "entrada": {"cantidad": 84371, "pagado": 87925, "llego": 32325}, "esperado": {"costo": 229492}},
++    {"id": "costo-azar-108", "regla": "costo", "entrada": {"cantidad": 18106, "pagado": 34307, "llego": 47525}, "esperado": {"costo": 13070}},
++    {"id": "costo-azar-109", "regla": "costo", "entrada": {"cantidad": 56813, "pagado": 66675, "llego": 23184}, "esperado": {"costo": 163389}},
++    {"id": "costo-azar-110", "regla": "costo", "entrada": {"cantidad": 9853, "pagado": 29780, "llego": 27891}, "esperado": {"costo": 10520}},
++    {"id": "costo-azar-111", "regla": "costo", "entrada": {"cantidad": 49466, "pagado": 72153, "llego": 1988}, "esperado": {"costo": 1795332}},
++    {"id": "costo-azar-112", "regla": "costo", "entrada": {"cantidad": 69450, "pagado": 84325, "llego": 63330}, "esperado": {"costo": 92474}},
++    {"id": "costo-azar-113", "regla": "costo", "entrada": {"cantidad": 87785, "pagado": 5553, "llego": 94700}, "esperado": {"costo": 5148}},
++    {"id": "costo-azar-114", "regla": "costo", "entrada": {"cantidad": 36301, "pagado": 88299, "llego": 36594}, "esperado": {"costo": 87592}},
++    {"id": "costo-azar-115", "regla": "costo", "entrada": {"cantidad": 51335, "pagado": 65867, "llego": 38928}, "esperado": {"costo": 86860}},
++    {"id": "costo-azar-116", "regla": "costo", "entrada": {"cantidad": 43159, "pagado": 37035, "llego": 99448}, "esperado": {"costo": 16073}},
++    {"id": "costo-azar-117", "regla": "costo", "entrada": {"cantidad": 40006, "pagado": 14226, "llego": 82062}, "esperado": {"costo": 6935}},
++    {"id": "costo-azar-118", "regla": "costo", "entrada": {"cantidad": 4982, "pagado": 97579, "llego": 12241}, "esperado": {"costo": 39714}},
++    {"id": "costo-azar-119", "regla": "costo", "entrada": {"cantidad": 80514, "pagado": 23283, "llego": 18745}, "esperado": {"costo": 100006}},
++    {"id": "costo-azar-120", "regla": "costo", "entrada": {"cantidad": 56300, "pagado": 88021, "llego": 28185}, "esperado": {"costo": 175823}},
++    {"id": "costo-azar-121", "regla": "costo", "entrada": {"cantidad": 82275, "pagado": 22199, "llego": 12043}, "esperado": {"costo": 151658}},
++    {"id": "costo-azar-122", "regla": "costo", "entrada": {"cantidad": 88145, "pagado": 91509, "llego": 94209}, "esperado": {"costo": 85619}},
++    {"id": "costo-azar-123", "regla": "costo", "entrada": {"cantidad": 58571, "pagado": 77909, "llego": 73527}, "esperado": {"costo": 62062}},
++    {"id": "costo-azar-124", "regla": "costo", "entrada": {"cantidad": 59899, "pagado": 75403, "llego": 33317}, "esperado": {"costo": 135563}},
++    {"id": "costo-azar-125", "regla": "costo", "entrada": {"cantidad": 87963, "pagado": 96419, "llego": 58375}, "esperado": {"costo": 145290}},
++    {"id": "costo-azar-126", "regla": "costo", "entrada": {"cantidad": 95778, "pagado": 35237, "llego": 49944}, "esperado": {"costo": 67574}},
++    {"id": "costo-azar-127", "regla": "costo", "entrada": {"cantidad": 50769, "pagado": 31097, "llego": 74143}, "esperado": {"costo": 21293}},
++    {"id": "costo-azar-128", "regla": "costo", "entrada": {"cantidad": 77283, "pagado": 64942, "llego": 92769}, "esperado": {"costo": 54101}},
++    {"id": "costo-azar-129", "regla": "costo", "entrada": {"cantidad": 95308, "pagado": 25972, "llego": 12265}, "esperado": {"costo": 201821}},
++    {"id": "costo-azar-130", "regla": "costo", "entrada": {"cantidad": 12855, "pagado": 28831, "llego": 24056}, "esperado": {"costo": 15407}},
++    {"id": "costo-azar-131", "regla": "costo", "entrada": {"cantidad": 12165, "pagado": 19353, "llego": 69999}, "esperado": {"costo": 3363}},
++    {"id": "costo-azar-132", "regla": "costo", "entrada": {"cantidad": 75888, "pagado": 9482, "llego": 20919}, "esperado": {"costo": 34398}},
++    {"id": "costo-azar-133", "regla": "costo", "entrada": {"cantidad": 51078, "pagado": 41732, "llego": 21879}, "esperado": {"costo": 97426}},
++    {"id": "costo-azar-134", "regla": "costo", "entrada": {"cantidad": 45352, "pagado": 54521, "llego": 86315}, "esperado": {"costo": 28647}},
++    {"id": "costo-azar-135", "regla": "costo", "entrada": {"cantidad": 9599, "pagado": 93520, "llego": 76857}, "esperado": {"costo": 11680}},
++    {"id": "costo-azar-136", "regla": "costo", "entrada": {"cantidad": 72197, "pagado": 34690, "llego": 28225}, "esperado": {"costo": 88734}},
++    {"id": "costo-azar-137", "regla": "costo", "entrada": {"cantidad": 51985, "pagado": 29572, "llego": 63683}, "esperado": {"costo": 24140}},
++    {"id": "costo-azar-138", "regla": "costo", "entrada": {"cantidad": 31158, "pagado": 17415, "llego": 19276}, "esperado": {"costo": 28150}},
++    {"id": "costo-azar-139", "regla": "costo", "entrada": {"cantidad": 85819, "pagado": 42691, "llego": 43968}, "esperado": {"costo": 83326}},
++    {"id": "costo-azar-140", "regla": "costo", "entrada": {"cantidad": 59065, "pagado": 3324, "llego": 92933}, "esperado": {"costo": 2113}},
++    {"id": "costo-azar-141", "regla": "costo", "entrada": {"cantidad": 6156, "pagado": 60805, "llego": 18694}, "esperado": {"costo": 20023}},
++    {"id": "costo-azar-142", "regla": "costo", "entrada": {"cantidad": 73086, "pagado": 1173, "llego": 59617}, "esperado": {"costo": 1438}},
++    {"id": "costo-azar-143", "regla": "costo", "entrada": {"cantidad": 91032, "pagado": 54366, "llego": 90149}, "esperado": {"costo": 54899}},
++    {"id": "costo-azar-144", "regla": "costo", "entrada": {"cantidad": 17640, "pagado": 53852, "llego": 15194}, "esperado": {"costo": 62521}},
++    {"id": "costo-azar-145", "regla": "costo", "entrada": {"cantidad": 44340, "pagado": 42419, "llego": 91499}, "esperado": {"costo": 20556}},
++    {"id": "costo-azar-146", "regla": "costo", "entrada": {"cantidad": 60037, "pagado": 23859, "llego": 47060}, "esperado": {"costo": 30438}},
++    {"id": "costo-azar-147", "regla": "costo", "entrada": {"cantidad": 93241, "pagado": 69623, "llego": 97087}, "esperado": {"costo": 66865}},
++    {"id": "costo-azar-148", "regla": "costo", "entrada": {"cantidad": 87924, "pagado": 81898, "llego": 89372}, "esperado": {"costo": 80571}},
++    {"id": "costo-azar-149", "regla": "costo", "entrada": {"cantidad": 58011, "pagado": 44109, "llego": 28368}, "esperado": {"costo": 90200}},
++    {"id": "costo-azar-150", "regla": "costo", "entrada": {"cantidad": 3994, "pagado": 71777, "llego": 20532}, "esperado": {"costo": 13962}},
++    {"id": "costo-azar-151", "regla": "costo", "entrada": {"cantidad": 76707, "pagado": 21011, "llego": 41812}, "esperado": {"costo": 38546}},
++    {"id": "costo-azar-152", "regla": "costo", "entrada": {"cantidad": 94085, "pagado": 78572, "llego": 88747}, "esperado": {"costo": 83298}},
++    {"id": "costo-azar-153", "regla": "costo", "entrada": {"cantidad": 55569, "pagado": 36641, "llego": 21382}, "esperado": {"costo": 95225}},
++    {"id": "costo-azar-154", "regla": "costo", "entrada": {"cantidad": 26318, "pagado": 47537, "llego": 65877}, "esperado": {"costo": 18991}},
++    {"id": "costo-azar-155", "regla": "costo", "entrada": {"cantidad": 64335, "pagado": 49796, "llego": 19045}, "esperado": {"costo": 168213}},
++    {"id": "costo-azar-156", "regla": "costo", "entrada": {"cantidad": 29616, "pagado": 25534, "llego": 45419}, "esperado": {"costo": 16650}},
++    {"id": "costo-azar-157", "regla": "costo", "entrada": {"cantidad": 27394, "pagado": 588, "llego": 51978}, "esperado": {"costo": 310}},
++    {"id": "costo-azar-158", "regla": "costo", "entrada": {"cantidad": 58114, "pagado": 47738, "llego": 47906}, "esperado": {"costo": 57910}},
++    {"id": "costo-azar-159", "regla": "costo", "entrada": {"cantidad": 99047, "pagado": 35494, "llego": 82912}, "esperado": {"costo": 42401}},
++    {"id": "costo-azar-160", "regla": "costo", "entrada": {"cantidad": 94207, "pagado": 58692, "llego": 40126}, "esperado": {"costo": 137796}},
++    {"id": "costo-azar-161", "regla": "costo", "entrada": {"cantidad": 41543, "pagado": 71292, "llego": 16454}, "esperado": {"costo": 179998}},
++    {"id": "costo-azar-162", "regla": "costo", "entrada": {"cantidad": 11104, "pagado": 40785, "llego": 26976}, "esperado": {"costo": 16788}},
++    {"id": "costo-azar-163", "regla": "costo", "entrada": {"cantidad": 35506, "pagado": 75166, "llego": 4599}, "esperado": {"costo": 580310}},
++    {"id": "costo-azar-164", "regla": "costo", "entrada": {"cantidad": 48760, "pagado": 80249, "llego": 53950}, "esperado": {"costo": 72529}},
++    {"id": "costo-azar-165", "regla": "costo", "entrada": {"cantidad": 50715, "pagado": 78436, "llego": 5635}, "esperado": {"costo": 705924}},
++    {"id": "costo-azar-166", "regla": "costo", "entrada": {"cantidad": 79119, "pagado": 13200, "llego": 72163}, "esperado": {"costo": 14472}},
++    {"id": "costo-azar-167", "regla": "costo", "entrada": {"cantidad": 8728, "pagado": 70567, "llego": 26363}, "esperado": {"costo": 23363}},
++    {"id": "costo-azar-168", "regla": "costo", "entrada": {"cantidad": 3135, "pagado": 82739, "llego": 84752}, "esperado": {"costo": 3061}},
++    {"id": "costo-azar-169", "regla": "costo", "entrada": {"cantidad": 91964, "pagado": 89969, "llego": 75974}, "esperado": {"costo": 108904}},
++    {"id": "costo-azar-170", "regla": "costo", "entrada": {"cantidad": 28526, "pagado": 96576, "llego": 72706}, "esperado": {"costo": 37891}},
++    {"id": "costo-azar-171", "regla": "costo", "entrada": {"cantidad": 29720, "pagado": 98659, "llego": 83689}, "esperado": {"costo": 35036}},
++    {"id": "costo-azar-172", "regla": "costo", "entrada": {"cantidad": 8180, "pagado": 53264, "llego": 69884}, "esperado": {"costo": 6235}},
++    {"id": "costo-azar-173", "regla": "costo", "entrada": {"cantidad": 73046, "pagado": 18214, "llego": 17226}, "esperado": {"costo": 77236}},
++    {"id": "costo-azar-174", "regla": "costo", "entrada": {"cantidad": 83623, "pagado": 56651, "llego": 32921}, "esperado": {"costo": 143900}},
++    {"id": "costo-azar-175", "regla": "costo", "entrada": {"cantidad": 70628, "pagado": 70923, "llego": 38303}, "esperado": {"costo": 130777}},
++    {"id": "costo-azar-176", "regla": "costo", "entrada": {"cantidad": 76169, "pagado": 82250, "llego": 56412}, "esperado": {"costo": 111056}},
++    {"id": "costo-azar-177", "regla": "costo", "entrada": {"cantidad": 16047, "pagado": 92938, "llego": 2578}, "esperado": {"costo": 578501}},
++    {"id": "costo-azar-178", "regla": "costo", "entrada": {"cantidad": 75726, "pagado": 64065, "llego": 28091}, "esperado": {"costo": 172703}},
++    {"id": "costo-azar-179", "regla": "costo", "entrada": {"cantidad": 95337, "pagado": 25153, "llego": 35515}, "esperado": {"costo": 67521}},
++    {"id": "costo-azar-180", "regla": "costo", "entrada": {"cantidad": 16051, "pagado": 139, "llego": 30933}, "esperado": {"costo": 72}},
++    {"id": "costo-azar-181", "regla": "costo", "entrada": {"cantidad": 48850, "pagado": 29434, "llego": 26801}, "esperado": {"costo": 53649}},
++    {"id": "costo-azar-182", "regla": "costo", "entrada": {"cantidad": 84624, "pagado": 14837, "llego": 31545}, "esperado": {"costo": 39802}},
++    {"id": "costo-azar-183", "regla": "costo", "entrada": {"cantidad": 39405, "pagado": 56517, "llego": 13359}, "esperado": {"costo": 166708}},
++    {"id": "costo-azar-184", "regla": "costo", "entrada": {"cantidad": 33888, "pagado": 21087, "llego": 4854}, "esperado": {"costo": 147218}},
++    {"id": "costo-azar-185", "regla": "costo", "entrada": {"cantidad": 18056, "pagado": 42856, "llego": 11800}, "esperado": {"costo": 65577}},
++    {"id": "costo-azar-186", "regla": "costo", "entrada": {"cantidad": 13518, "pagado": 87698, "llego": 12371}, "esperado": {"costo": 95829}},
++    {"id": "costo-azar-187", "regla": "costo", "entrada": {"cantidad": 80460, "pagado": 39359, "llego": 73534}, "esperado": {"costo": 43066}},
++    {"id": "costo-azar-188", "regla": "costo", "entrada": {"cantidad": 73675, "pagado": 43427, "llego": 50767}, "esperado": {"costo": 63023}},
++    {"id": "costo-azar-189", "regla": "costo", "entrada": {"cantidad": 55891, "pagado": 66411, "llego": 47929}, "esperado": {"costo": 77443}},
++    {"id": "costo-azar-190", "regla": "costo", "entrada": {"cantidad": 19915, "pagado": 80663, "llego": 89257}, "esperado": {"costo": 17998}},
++    {"id": "costo-azar-191", "regla": "costo", "entrada": {"cantidad": 89615, "pagado": 15619, "llego": 96727}, "esperado": {"costo": 14471}},
++    {"id": "costo-azar-192", "regla": "costo", "entrada": {"cantidad": 74708, "pagado": 48844, "llego": 99900}, "esperado": {"costo": 36527}},
++    {"id": "costo-azar-193", "regla": "costo", "entrada": {"cantidad": 5718, "pagado": 2462, "llego": 66948}, "esperado": {"costo": 210}},
++    {"id": "costo-azar-194", "regla": "costo", "entrada": {"cantidad": 43194, "pagado": 81645, "llego": 41401}, "esperado": {"costo": 85181}},
++    {"id": "costo-azar-195", "regla": "costo", "entrada": {"cantidad": 25542, "pagado": 48433, "llego": 97879}, "esperado": {"costo": 12639}},
++    {"id": "costo-azar-196", "regla": "costo", "entrada": {"cantidad": 84979, "pagado": 22034, "llego": 98307}, "esperado": {"costo": 19047}},
++    {"id": "costo-azar-197", "regla": "costo", "entrada": {"cantidad": 81313, "pagado": 88703, "llego": 97573}, "esperado": {"costo": 73921}},
++    {"id": "costo-azar-198", "regla": "costo", "entrada": {"cantidad": 87383, "pagado": 79165, "llego": 29020}, "esperado": {"costo": 238376}},
++    {"id": "costo-azar-199", "regla": "costo", "entrada": {"cantidad": 28273, "pagado": 63104, "llego": 13642}, "esperado": {"costo": 130783}},
++    {"id": "costo-azar-200", "regla": "costo", "entrada": {"cantidad": 47078, "pagado": 8327, "llego": 5696}, "esperado": {"costo": 68823}}
+   ]
+ }

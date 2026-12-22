@@ -1,0 +1,1694 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Mi Bodega",
+    "description": "API de Mi Bodega",
+    "license": {
+      "name": ""
+    },
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/v1/bodegas/{bodega_id}": {
+      "put": {
+        "tags": [
+          "acceso"
+        ],
+        "summary": "Registra una bodega con su dueño y abre su primera sesión.",
+        "description": "Repetir el mismo pedido no crea otra bodega: abre una sesión de la que ya existe.",
+        "operationId": "registrar_bodega",
+        "parameters": [
+          {
+            "name": "bodega_id",
+            "in": "path",
+            "description": "Lo crea la app",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Registro"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Ya estaba registrada con estos datos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SesionAbierta"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Bodega creada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SesionAbierta"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "celular_registrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "nombre_invalido, celular_invalido, pin_invalido o pin_facil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "demasiados_intentos, demasiados_ingresos, conexion_frenada o registros_frenados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/correcciones/{correccion_id}": {
+      "put": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "Deja el stock en lo que se contó. Repetir el mismo pedido no corrige otra vez.",
+        "operationId": "corregir_stock",
+        "parameters": [
+          {
+            "name": "correccion_id",
+            "in": "path",
+            "description": "Lo crea la app",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosCorreccion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Ya estaba guardado así",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Producto"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Corregido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Producto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "producto_no_existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "stock_cambiado, forma_cambiada o ya_guardado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChoqueProducto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "cantidad_invalida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/v1/dueno/llegadas/{llegada_id}": {
+      "put": {
+        "tags": [
+          "dueno"
+        ],
+        "summary": "Suma mercadería que llegó, con lo pagado y el proveedor. Repetir el mismo pedido no suma otra\nvez.",
+        "operationId": "recibir_mercaderia_dueno",
+        "parameters": [
+          {
+            "name": "llegada_id",
+            "in": "path",
+            "description": "Lo crea la app",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosLlegadaDueno"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Ya estaba guardado así",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductoDueno"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Sumado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductoDueno"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "solo_dueno",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "producto_no_existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "forma_cambiada o ya_guardado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChoqueProducto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "cantidad_invalida, precio_invalido, costo_invalido o proveedor_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/v1/dueno/productos/{producto_id}": {
+      "get": {
+        "tags": [
+          "dueno"
+        ],
+        "summary": "Un producto con lo que cuesta. Solo para el dueño.",
+        "operationId": "ver_producto_dueno",
+        "parameters": [
+          {
+            "name": "producto_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductoDueno"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "solo_dueno",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "producto_no_existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "dueno"
+        ],
+        "summary": "Crea o edita un producto, con lo que cuesta. Repetir el mismo pedido no cambia nada.",
+        "operationId": "guardar_producto_dueno",
+        "parameters": [
+          {
+            "name": "producto_id",
+            "in": "path",
+            "description": "Lo crea la app",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosProductoDueno"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Editado, o ya estaba guardado así",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductoDueno"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Creado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductoDueno"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "solo_dueno",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "producto_no_existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "codigo_repetido o producto_cambiado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChoqueProducto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Los de guardar_producto, o costo_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/v1/llegadas/{llegada_id}": {
+      "put": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "Suma mercadería que llegó. Repetir el mismo pedido no suma otra vez.",
+        "operationId": "recibir_mercaderia",
+        "parameters": [
+          {
+            "name": "llegada_id",
+            "in": "path",
+            "description": "Lo crea la app",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosLlegada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Ya estaba guardado así",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Producto"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Sumado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Producto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "producto_no_existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "forma_cambiada o ya_guardado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChoqueProducto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "cantidad_invalida o precio_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/v1/pin": {
+      "put": {
+        "tags": [
+          "acceso"
+        ],
+        "summary": "Cambia el PIN de quien hace el pedido y cierra sus otras sesiones.",
+        "operationId": "cambiar_pin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CambioPin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "PIN cambiado; esta sesión sigue abierta"
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "pin_actual_errado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "pin_invalido, pin_facil o pin_igual",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "demasiados_intentos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/v1/productos": {
+      "get": {
+        "tags": [
+          "productos"
+        ],
+        "summary": "Los productos que cambiaron en la bodega que hace el pedido, del cambio más antiguo al más\nreciente.",
+        "operationId": "listar_productos",
+        "parameters": [
+          {
+            "name": "desde",
+            "in": "query",
+            "description": "La `version` más alta que ya se bajó. Sin ella, todos",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Hasta 200, y los que empaten con el último",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaProductos"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/v1/productos/{producto_id}": {
+      "put": {
+        "tags": [
+          "productos"
+        ],
+        "summary": "Crea o edita un producto. Repetir el mismo pedido no cambia nada.",
+        "operationId": "guardar_producto",
+        "parameters": [
+          {
+            "name": "producto_id",
+            "in": "path",
+            "description": "Lo crea la app",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosProducto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Editado, o ya estaba guardado así",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Producto"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Creado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Producto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "producto_no_existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "codigo_repetido o producto_cambiado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChoqueProducto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "codigo_invalido, codigo_de_otra_tienda, nombre_de_producto_invalido, precio_invalido o cantidad_invalida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/v1/salud": {
+      "get": {
+        "tags": [
+          "sistema"
+        ],
+        "summary": "Dice si el servidor está vivo y si la base de datos responde.",
+        "operationId": "salud",
+        "responses": {
+          "200": {
+            "description": "El servidor y la base responden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Salud"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "El servidor vive, pero la base no responde",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Salud"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sesiones": {
+      "post": {
+        "tags": [
+          "acceso"
+        ],
+        "summary": "Entra con celular y PIN.",
+        "operationId": "ingresar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Ingreso"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Sesión abierta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SesionAbierta"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "credenciales_invalidas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "celular_invalido o pin_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "demasiados_intentos, demasiados_ingresos o conexion_frenada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sesiones/actual": {
+      "delete": {
+        "tags": [
+          "acceso"
+        ],
+        "summary": "Cierra la sesión que hace el pedido.",
+        "operationId": "salir",
+        "responses": {
+          "204": {
+            "description": "Sesión cerrada"
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "BodegaPropia": {
+        "type": "object",
+        "description": "Lo que ve cada persona de su bodega.",
+        "required": [
+          "id",
+          "nombre"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Bodega de ejemplo"
+          }
+        }
+      },
+      "CambioPin": {
+        "type": "object",
+        "description": "Cuerpo de `PUT /v1/pin`.",
+        "required": [
+          "actual",
+          "nuevo"
+        ],
+        "properties": {
+          "actual": {
+            "$ref": "#/components/schemas/Pin"
+          },
+          "nuevo": {
+            "$ref": "#/components/schemas/Pin"
+          }
+        }
+      },
+      "Centimos": {
+        "type": "integer",
+        "format": "int64",
+        "description": "Dinero en céntimos enteros.",
+        "example": 450,
+        "minimum": 0
+      },
+      "ChoqueProducto": {
+        "type": "object",
+        "description": "Cuerpo de los 409 al guardar un producto o mover su stock: un error con el producto que choca.",
+        "required": [
+          "codigo",
+          "mensaje",
+          "producto"
+        ],
+        "properties": {
+          "codigo": {
+            "$ref": "#/components/schemas/CodigoError",
+            "description": "`codigo_repetido`, `producto_cambiado`, `stock_cambiado`, `forma_cambiada` o `ya_guardado`."
+          },
+          "mensaje": {
+            "type": "string",
+            "description": "Texto listo para mostrar."
+          },
+          "producto": {
+            "$ref": "#/components/schemas/Producto",
+            "description": "El que ya tiene ese código, o este mismo producto como está ahora."
+          }
+        }
+      },
+      "CodigoError": {
+        "type": "string",
+        "description": "Qué salió mal. La app decide con esto; el texto es para la persona.",
+        "enum": [
+          "pedido_invalido",
+          "credenciales_invalidas",
+          "sesion_cerrada",
+          "pin_actual_errado",
+          "celular_registrado",
+          "nombre_invalido",
+          "celular_invalido",
+          "pin_invalido",
+          "pin_facil",
+          "pin_igual",
+          "nombre_de_producto_invalido",
+          "codigo_invalido",
+          "codigo_de_otra_tienda",
+          "precio_invalido",
+          "producto_no_existe",
+          "codigo_repetido",
+          "producto_cambiado",
+          "cantidad_invalida",
+          "costo_invalido",
+          "proveedor_invalido",
+          "solo_dueno",
+          "stock_cambiado",
+          "forma_cambiada",
+          "ya_guardado",
+          "demasiados_intentos",
+          "demasiados_ingresos",
+          "conexion_frenada",
+          "registros_frenados",
+          "no_disponible"
+        ]
+      },
+      "Costo": {
+        "type": "object",
+        "description": "Lo que se pagó y lo que llegó, sin dividir: el costo de cada uno sale de aquí sin perder\ncéntimos.",
+        "required": [
+          "pagado",
+          "cantidad"
+        ],
+        "properties": {
+          "cantidad": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unidades, o gramos si el producto es por kilo.",
+            "example": 3,
+            "minimum": 1
+          },
+          "pagado": {
+            "$ref": "#/components/schemas/Centimos"
+          }
+        }
+      },
+      "DatosCorreccion": {
+        "type": "object",
+        "description": "Cuerpo de `PUT /v1/correcciones/{correccion_id}`.",
+        "required": [
+          "producto_id",
+          "se_vende_por",
+          "habia",
+          "hay"
+        ],
+        "properties": {
+          "habia": {
+            "type": "integer",
+            "format": "int64",
+            "description": "El stock que mostraba la app al contar. Si ya es otro, no se guarda.",
+            "example": 46
+          },
+          "hay": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Lo que hay de verdad: hasta 99 999 unidades o 9 999 999 gramos.",
+            "example": 40,
+            "minimum": 0
+          },
+          "motivo": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MotivoCorreccion",
+                "description": "Sin él, es la primera vez que se cuenta. Si el producto ya estaba contado, no se guarda."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "producto_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "se_vende_por": {
+            "$ref": "#/components/schemas/SeVendePor",
+            "description": "Como lo veía quien contó."
+          }
+        },
+        "additionalProperties": false
+      },
+      "DatosLlegada": {
+        "type": "object",
+        "description": "Cuerpo de `PUT /v1/llegadas/{llegada_id}`: lo que puede anotar un vendedor.",
+        "required": [
+          "producto_id",
+          "se_vende_por",
+          "cantidad"
+        ],
+        "properties": {
+          "cantidad": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Hasta 9 999 unidades o 999 999 gramos.",
+            "example": 50,
+            "minimum": 1
+          },
+          "precio": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Centimos",
+                "description": "El precio de venta nuevo. Sin él, sigue el de ahora."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "producto_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "se_vende_por": {
+            "$ref": "#/components/schemas/SeVendePor",
+            "description": "Como lo veía quien escribió la cantidad."
+          }
+        },
+        "additionalProperties": false
+      },
+      "DatosLlegadaDueno": {
+        "type": "object",
+        "description": "Cuerpo de `PUT /v1/dueno/llegadas/{llegada_id}`.",
+        "required": [
+          "llegada"
+        ],
+        "properties": {
+          "llegada": {
+            "$ref": "#/components/schemas/DatosLlegada"
+          },
+          "pagado": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Centimos",
+                "description": "Lo pagado por todo. Sin él, el costo queda como estaba."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "proveedor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A quién se le compró, de 1 a 60 caracteres.",
+            "example": "Distribuidora de ejemplo"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DatosProducto": {
+        "type": "object",
+        "description": "Cuerpo de `PUT /v1/productos/{producto_id}`. Un campo que no está aquí se rechaza: un vendedor\nno puede enviar un costo.",
+        "required": [
+          "nombre",
+          "se_vende_por",
+          "precio"
+        ],
+        "properties": {
+          "codigo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Escaneado o escrito, de 8, 12 o 13 cifras. Sin él, la app crea uno propio.",
+            "example": "7751271021975"
+          },
+          "edicion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "La `edicion` que se estaba viendo. Sin ella, el producto es nuevo."
+          },
+          "nombre": {
+            "type": "string",
+            "description": "De 1 a 60 caracteres.",
+            "example": "Leche de ejemplo 400 g"
+          },
+          "precio": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "De 1 a 9 999 999."
+          },
+          "se_vende_por": {
+            "$ref": "#/components/schemas/SeVendePor"
+          },
+          "stock": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Cuánto hay al crearlo, en unidades o gramos. Sin él, queda sin contar; 0 es que no hay. No\nva junto con `edicion`: después, el stock se corrige aparte.",
+            "example": 60,
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "DatosProductoDueno": {
+        "type": "object",
+        "description": "Cuerpo de `PUT /v1/dueno/productos/{producto_id}`.",
+        "required": [
+          "datos"
+        ],
+        "properties": {
+          "costo": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Centimos",
+                "description": "Lo que cuesta cada unidad o cada kilo. Sin él, el costo queda como estaba."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "datos": {
+            "$ref": "#/components/schemas/DatosProducto"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ErrorApi": {
+        "type": "object",
+        "description": "Cuerpo de toda respuesta de error.",
+        "required": [
+          "codigo",
+          "mensaje"
+        ],
+        "properties": {
+          "codigo": {
+            "$ref": "#/components/schemas/CodigoError"
+          },
+          "espera_segundos": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Cuánto falta para poder probar otra vez. Solo en los 429.",
+            "minimum": 1
+          },
+          "mensaje": {
+            "type": "string",
+            "description": "Texto listo para mostrar."
+          }
+        }
+      },
+      "EstadoBase": {
+        "type": "string",
+        "description": "Si la base de datos contesta.",
+        "enum": [
+          "responde",
+          "no_responde"
+        ]
+      },
+      "Ingreso": {
+        "type": "object",
+        "description": "Cuerpo de `POST /v1/sesiones`.",
+        "required": [
+          "celular",
+          "pin",
+          "dispositivo"
+        ],
+        "properties": {
+          "celular": {
+            "type": "string",
+            "example": "900 000 001"
+          },
+          "dispositivo": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identificador del celular físico; lo crea la app una sola vez."
+          },
+          "pase": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Token",
+                "description": "Token de la última sesión de este celular, aunque ya esté cerrada. Prueba que el celular\nya entró a esa cuenta. Si no sirve se pasa por alto."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pin": {
+            "$ref": "#/components/schemas/Pin"
+          }
+        }
+      },
+      "ListaProductos": {
+        "type": "object",
+        "description": "Respuesta de `GET /v1/productos`: lo que cambió, de lo más antiguo a lo más reciente.",
+        "required": [
+          "productos",
+          "hay_mas"
+        ],
+        "properties": {
+          "hay_mas": {
+            "type": "boolean",
+            "description": "Falta más: hay que pedir otra vez desde la `version` del último."
+          },
+          "productos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Producto"
+            }
+          }
+        }
+      },
+      "MotivoCorreccion": {
+        "type": "string",
+        "description": "Por qué se corrige el stock.",
+        "enum": [
+          "conteo",
+          "se_malogro",
+          "se_perdio",
+          "uso_propio",
+          "mal_anotado"
+        ]
+      },
+      "Pin": {
+        "type": "string",
+        "description": "PIN que escribe la persona. Sin `Debug` ni `Serialize`: no se muestra ni se devuelve.",
+        "pattern": "^[0-9]{6}$"
+      },
+      "Producto": {
+        "type": "object",
+        "required": [
+          "id",
+          "codigo",
+          "nombre",
+          "se_vende_por",
+          "precio",
+          "stock",
+          "contado",
+          "version",
+          "edicion"
+        ],
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "description": "13 u 8 cifras con su dígito de control. Si empieza en 2, lo creó la app.",
+            "example": "7751271021975",
+            "pattern": "^([0-9]{8}|[0-9]{13})$"
+          },
+          "contado": {
+            "type": "boolean",
+            "description": "Si alguien ya dijo cuánto hay, al crearlo, al recibir o al corregir. Si no, un `stock` de 0\nno significa «Agotado»."
+          },
+          "edicion": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Sube cada vez que alguien guarda estos datos. Se envía al editar."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "precio": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "Por unidad o por kilo, según `se_vende_por`."
+          },
+          "se_vende_por": {
+            "$ref": "#/components/schemas/SeVendePor"
+          },
+          "stock": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Lo que queda: unidades, o gramos si es por kilo. Bajo cero, falta registrar mercadería.",
+            "example": 24
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sube con cualquier cambio. De dos copias vale la mayor, y la más alta que se haya bajado\nva en `desde`."
+          }
+        }
+      },
+      "ProductoDueno": {
+        "type": "object",
+        "description": "Un producto como lo ve el dueño.",
+        "required": [
+          "producto"
+        ],
+        "properties": {
+          "costo": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Costo",
+                "description": "El que vale ahora. Sin él, todavía no se sabe."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "producto": {
+            "$ref": "#/components/schemas/Producto"
+          }
+        }
+      },
+      "Registro": {
+        "type": "object",
+        "description": "Cuerpo de `PUT /v1/bodegas/{bodega_id}`.",
+        "required": [
+          "nombre",
+          "celular",
+          "pin",
+          "dispositivo"
+        ],
+        "properties": {
+          "celular": {
+            "type": "string",
+            "description": "Celular del dueño, con o sin +51 y espacios.",
+            "example": "900 000 001"
+          },
+          "dispositivo": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identificador del celular físico; lo crea la app una sola vez."
+          },
+          "nombre": {
+            "type": "string",
+            "description": "Nombre de la bodega, de 1 a 40 caracteres.",
+            "example": "Bodega de ejemplo"
+          },
+          "pin": {
+            "$ref": "#/components/schemas/Pin"
+          }
+        }
+      },
+      "Salud": {
+        "type": "object",
+        "description": "Respuesta de `GET /v1/salud`.",
+        "required": [
+          "base",
+          "version"
+        ],
+        "properties": {
+          "base": {
+            "$ref": "#/components/schemas/EstadoBase"
+          },
+          "version": {
+            "type": "string",
+            "example": "0.1.0"
+          }
+        }
+      },
+      "SeVendePor": {
+        "type": "string",
+        "enum": [
+          "unidad",
+          "kilo"
+        ]
+      },
+      "SesionAbierta": {
+        "type": "object",
+        "description": "Respuesta del registro y del ingreso.",
+        "required": [
+          "token",
+          "bodega"
+        ],
+        "properties": {
+          "bodega": {
+            "$ref": "#/components/schemas/BodegaPropia"
+          },
+          "token": {
+            "$ref": "#/components/schemas/Token",
+            "description": "Va en `Authorization: Bearer …`. Solo se entrega aquí."
+          }
+        }
+      },
+      "Token": {
+        "type": "string",
+        "description": "Token de una sesión: 64 cifras hexadecimales. Sin `Debug`.",
+        "pattern": "^[0-9a-f]{64}$"
+      }
+    },
+    "securitySchemes": {
+      "sesion": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
+}

@@ -91,6 +91,26 @@ fn ca_02_nombres_rechazados() {
     }
 }
 
+/// Spec 004, CA-6: las marcas invisibles ya no rechazan el nombre de la bodega; se quitan.
+#[test]
+fn ca_06_004_el_nombre_de_la_bodega_pierde_las_marcas_invisibles() {
+    let cuarenta = "ñ".repeat(40);
+    let con_marcas = format!("\u{202e}{}\u{200b}{} ", "ñ".repeat(20), "ñ".repeat(20));
+    for (texto, esperado) in [
+        ("Bodega\u{200b} Rosa", "Bodega Rosa"),
+        ("\u{202e}Bodega\u{feff}", "Bodega"),
+        ("Bodega\u{3164}Rosa", "Bodega Rosa"),
+        (" \u{ffa0}Bodega \u{115f} \u{1160}Rosa ", "Bodega Rosa"),
+        (con_marcas.as_str(), cuarenta.as_str()),
+    ] {
+        assert_eq!(nombre(texto).as_deref(), Some(esperado), "{texto:?}");
+    }
+    let largo = format!("\u{200b}{}", "ñ".repeat(41));
+    for texto in ["\u{200b}", "\u{3164}\u{3164}", "¡\u{200d}!", largo.as_str()] {
+        assert_eq!(nombre(texto), None, "{texto:?}");
+    }
+}
+
 #[test]
 fn ca_02_un_pin_son_seis_cifras_ascii() {
     // Un PIN fácil también tiene forma de PIN: el ingreso no mira la lista.

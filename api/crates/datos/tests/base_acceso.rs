@@ -1,4 +1,4 @@
-//! Cuentas, sesiones y productos contra PostgreSQL (spec 002, CA-1 a CA-10 y CA-12).
+//! Cuentas, sesiones y productos contra PostgreSQL (spec 002, CA-1 a CA-10).
 //!
 //! Lo que se siembra y lo que se comprueba va con `mb_migra`, que ve todo; lo que se
 //! prueba va con los dos roles del servidor.
@@ -25,8 +25,8 @@ async fn insertar_producto(tienda: &PgPool, fijada: Uuid, bodega: Uuid) -> Resul
         .execute(&mut *tx)
         .await?;
     sqlx::query(
-        "INSERT INTO productos (bodega_id, nombre, se_vende_por, precio)
-         VALUES ($1, 'Producto colado', 'unidad', 100)",
+        "INSERT INTO productos (bodega_id, nombre, se_vende_por, precio, codigo, version)
+         VALUES ($1, 'Producto colado', 'unidad', 100, '0000000000100', 100)",
     )
     .bind(bodega)
     .execute(&mut *tx)
@@ -307,8 +307,9 @@ async fn ca_09_cada_rol_solo_toca_sus_tablas(_: PgPoolOptions, conexion: PgConne
         (&prueba.plataforma, "SELECT 1 FROM productos"),
         (
             &prueba.plataforma,
-            "INSERT INTO productos (bodega_id, nombre, se_vende_por, precio)
-             VALUES ('00000000-0000-0000-0000-00000000000a', 'Colado', 'unidad', 100)",
+            "INSERT INTO productos (bodega_id, nombre, se_vende_por, precio, codigo, version)
+             VALUES ('00000000-0000-0000-0000-00000000000a', 'Colado', 'unidad', 100,
+                     '0000000000100', 100)",
         ),
     ] {
         let resultado = sqlx::query(consulta).fetch_all(grupo).await;
@@ -322,35 +323,43 @@ async fn ca_09_cada_rol_solo_toca_sus_tablas(_: PgPoolOptions, conexion: PgConne
     assert_eq!(cuentas.len(), 2);
 }
 
+/// Spec 004, CA-7: cada bodega baja solo lo suyo, por versión y con todos sus datos.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
-async fn ca_09_los_productos_de_una_bodega_van_por_nombre(
+async fn ca_09_los_productos_de_una_bodega_van_por_version(
     _: PgPoolOptions,
     conexion: PgConnectOptions,
 ) {
     let prueba = preparar(conexion);
     prueba.sembrar().await;
+    // Se guardan en un orden que no es ni el de la versión ni el del nombre.
     for (bodega, id, nombre, vende) in [
-        (A, 3, "Pan inventado", "unidad"),
-        (A, 1, "Arroz inventado", "kilo"),
-        (A, 2, "Leche inventada", "unidad"),
+        (A, 3, "Leche inventada", "unidad"),
+        (A, 1, "Pan inventado", "unidad"),
+        (A, 2, "Arroz inventado", "kilo"),
         (B, 4, "Yuca inventada", "kilo"),
     ] {
         prueba.sembrar_producto(bodega, id, nombre, vende).await;
     }
-    let producto = |id, nombre: &str, por_kilo| Producto {
-        id: Uuid::from_u128(id),
+    let producto = |id: u32, nombre: &str, por_kilo| Producto {
+        id: Uuid::from_u128(u128::from(id)),
+        codigo: format!("{id:013}"),
         nombre: nombre.to_owned(),
         por_kilo,
         precio: 380,
+        version: i64::from(id),
+        edicion: 1,
     };
     let mut lectura = prueba.base.leer(A).await.unwrap();
     assert_eq!(
-        lectura.productos().await.unwrap(),
-        [
-            producto(1, "Arroz inventado", true),
-            producto(2, "Leche inventada", false),
-            producto(3, "Pan inventado", false),
-        ]
+        lectura.productos_desde(0).await.unwrap(),
+        (
+            vec![
+                producto(1, "Pan inventado", false),
+                producto(2, "Arroz inventado", true),
+                producto(3, "Leche inventada", false),
+            ],
+            false
+        )
     );
 }
 
@@ -393,30 +402,4 @@ async fn ca_10_el_motivo_no_trae_el_celular(_: PgPoolOptions, conexion: PgConnec
         assert!(texto.contains(codigo), "falta {codigo}: {texto}");
     }
     assert!(!motivo(&datos::Error::PoolTimedOut).trim().is_empty());
-}
-
-// --- Producto de ejemplo ---
-
-#[sqlx::test(migrator = "datos::MIGRADOR")]
-async fn ca_12_el_producto_de_ejemplo_se_pone_una_vez(
-    _: PgPoolOptions,
-    conexion: PgConnectOptions,
-) {
-    let prueba = preparar(conexion);
-    prueba.sembrar().await;
-    prueba
-        .sembrar_producto(B, 2, "Yuca inventada", "kilo")
-        .await;
-    for bodega in [A, A, B] {
-        let mut escritura = prueba.base.escribir(bodega).await.unwrap();
-        escritura.poner_producto_de_ejemplo().await.unwrap();
-        escritura.confirmar().await.unwrap();
-    }
-    let productos = "SELECT string_agg(concat_ws('|', right(bodega_id::text, 1), nombre,
-                                                 se_vende_por, precio), ';' ORDER BY bodega_id)
-                       FROM productos";
-    assert_eq!(
-        prueba.texto(productos).await,
-        "a|Leche de ejemplo|unidad|450;b|Yuca inventada|kilo|380"
-    );
 }

@@ -17,8 +17,8 @@ async fn sembrar(admin: &PgPool) {
              VALUES ('{bodega}', '{bodega}', '{celular}', 'dueno', 'hash-secreto');
              INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella)
              VALUES ('{bodega}', '{bodega}', '{bodega}', '\\x{huella}');
-             INSERT INTO productos (bodega_id, nombre, se_vende_por, precio)
-             VALUES ('{bodega}', 'Producto de {bodega}', 'unidad', 450);
+             INSERT INTO productos (bodega_id, nombre, se_vende_por, precio, codigo, version)
+             VALUES ('{bodega}', 'Producto de {bodega}', 'unidad', 450, '96385074', 1);
              INSERT INTO bitacora (bodega_id, usuario_id, dispositivo, accion)
              VALUES ('{bodega}', '{bodega}', '{bodega}', 'ingreso');
              INSERT INTO intentos_ingreso (clave, fallos) VALUES ('\\x{huella}', '{{now}}');"
@@ -96,7 +96,8 @@ async fn ningun_rol_escapa_con_sql_directo(_: PgPoolOptions, conexion: PgConnect
             "UPDATE bodegas SET pago_hasta = now() + interval '9 years'",
             "UPDATE bodegas SET plan = 'basico'",
             "UPDATE bodegas SET id = id",
-            "UPDATE productos SET precio = 1",
+            "UPDATE productos SET id = id",
+            "UPDATE productos SET bodega_id = bodega_id",
             "UPDATE bitacora SET accion = accion",
             "UPDATE bitacora SET en = now()",
             "ALTER TABLE bitacora DISABLE TRIGGER ALL",
@@ -105,7 +106,7 @@ async fn ningun_rol_escapa_con_sql_directo(_: PgPoolOptions, conexion: PgConnect
         .map(str::to_owned)
         .to_vec();
         ordenes.push(format!("SET ROLE {}", otro(rol)));
-        // Lo que desde la spec 003 puede uno de los dos, y el otro no.
+        // Lo que desde las specs 003 y 004 puede uno de los dos, y el otro no.
         let ajenas: &[&str] = if rol == "mb_tienda" {
             &[
                 "UPDATE usuarios SET pin_hash = 'x'",
@@ -114,7 +115,17 @@ async fn ningun_rol_escapa_con_sql_directo(_: PgPoolOptions, conexion: PgConnect
                 "UPDATE intentos_ingreso SET fallos = '{}'",
             ]
         } else {
-            &["SELECT * FROM bitacora"]
+            &[
+                "SELECT * FROM bitacora",
+                "SELECT * FROM productos",
+                "UPDATE productos SET precio = 1",
+                "UPDATE productos SET codigo = codigo",
+                "UPDATE productos SET nombre = nombre",
+                "UPDATE productos SET se_vende_por = se_vende_por",
+                "UPDATE productos SET version = version",
+                "UPDATE productos SET edicion = edicion",
+                "UPDATE bodegas SET codigos_propios = 0",
+            ]
         };
         ordenes.extend(ajenas.iter().map(|orden| (*orden).to_owned()));
         for tabla in [
@@ -244,7 +255,7 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
             "mb_plataforma usuarios: INSERT,SELECT,UPDATE",
             "mb_tienda bitacora: INSERT,SELECT",
             "mb_tienda bodegas: SELECT,UPDATE",
-            "mb_tienda productos: INSERT,SELECT",
+            "mb_tienda productos: INSERT,SELECT,UPDATE",
         ]
     );
     let columnas = textos(
@@ -267,7 +278,14 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
             "mb_plataforma sesiones.motivo_cierre",
             "mb_plataforma sesiones.usada_en",
             "mb_plataforma usuarios.pin_hash",
+            "mb_tienda bodegas.codigos_propios",
             "mb_tienda bodegas.version",
+            "mb_tienda productos.codigo",
+            "mb_tienda productos.edicion",
+            "mb_tienda productos.nombre",
+            "mb_tienda productos.precio",
+            "mb_tienda productos.se_vende_por",
+            "mb_tienda productos.version",
         ]
     );
     let roles = textos(
@@ -288,4 +306,58 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
     )
     .await;
     assert!(ajenas.is_empty(), "{ajenas:?}");
+}
+
+/// Spec 004: `mb_tienda` ya puede cambiar productos y su cuenta de códigos, solo en la bodega
+/// fijada.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn mb_tienda_no_cambia_productos_ni_codigos_de_otra(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let admin = PgPoolOptions::new()
+        .max_connections(1)
+        .connect_lazy_with(conexion.clone());
+    sembrar(&admin).await;
+    let de_b = format!(
+        "SELECT p::text FROM productos p WHERE bodega_id = '{B}'
+         UNION ALL SELECT b::text FROM bodegas b WHERE id = '{B}' ORDER BY 1"
+    );
+    let antes = textos(&admin, &de_b).await;
+    let tienda = como_tienda(&conexion).await;
+    for (fijada, orden, filas) in [
+        (
+            Some(A),
+            "UPDATE productos SET precio = 1, codigo = '20000004'",
+            1,
+        ),
+        (Some(A), "UPDATE bodegas SET codigos_propios = 9", 1),
+        (None, "UPDATE productos SET precio = 1", 0),
+        (None, "UPDATE bodegas SET codigos_propios = 9", 0),
+    ] {
+        let mut tx = tienda.begin().await.unwrap();
+        if let Some(bodega) = fijada {
+            let fijar = format!("SELECT set_config('app.bodega_id', '{bodega}', true)");
+            sqlx::raw_sql(AssertSqlSafe(fijar))
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+        }
+        let cambiadas = sqlx::raw_sql(AssertSqlSafe(orden))
+            .execute(&mut *tx)
+            .await
+            .unwrap()
+            .rows_affected();
+        assert_eq!(cambiadas, filas, "{fijada:?} {orden}");
+        tx.commit().await.unwrap();
+    }
+    assert_eq!(textos(&admin, &de_b).await, antes);
+}
+
+async fn como_tienda(conexion: &PgConnectOptions) -> PgPool {
+    PgPoolOptions::new()
+        .max_connections(1)
+        .connect_with(conexion.clone().username("mb_tienda"))
+        .await
+        .unwrap()
 }

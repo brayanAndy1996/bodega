@@ -135,15 +135,18 @@ impl Prueba {
         .unwrap();
     }
 
+    /// Un producto a 380 céntimos. Su código son 13 cifras con `id`, y su versión es `id`.
     pub async fn sembrar_producto(&self, bodega: Uuid, id: u128, nombre: &str, vende: &str) {
         sqlx::query(
-            "INSERT INTO productos (bodega_id, id, nombre, se_vende_por, precio)
-             VALUES ($1, $2, $3, $4, 380)",
+            "INSERT INTO productos (bodega_id, id, nombre, se_vende_por, precio, codigo, version)
+             VALUES ($1, $2, $3, $4, 380, $5, $6)",
         )
         .bind(bodega)
         .bind(Uuid::from_u128(id))
         .bind(nombre)
         .bind(vende)
+        .bind(format!("{id:013}"))
+        .bind(i64::try_from(id).unwrap())
         .execute(&self.admin)
         .await
         .unwrap();
@@ -192,6 +195,14 @@ impl Prueba {
             "SELECT encode(substr(huella, 1, 1), 'hex') FROM sesiones WHERE {condicion} ORDER BY 1"
         ))
         .await
+    }
+
+    /// Otra [`Base`] con sitio para `cuantas` transacciones de tienda abiertas a la vez.
+    pub fn base_ancha(&self, cuantas: u32) -> Base {
+        let tienda = PgPoolOptions::new()
+            .max_connections(cuantas)
+            .connect_lazy_with(self.conexion.clone().username("mb_tienda"));
+        Base::desde_grupos(tienda, self.plataforma.clone())
     }
 
     /// Una conexión aparte, para dejar algo bloqueado mientras corre lo que se prueba.

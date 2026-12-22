@@ -9,7 +9,10 @@ use comun::{
     A, B, CELULAR_A, CELULAR_B, DISPOSITIVO, DUENO_A, DUENO_B, HUELLA_A, HUELLA_B,
     OTRO_DISPOSITIVO, PIN_HASH, PIN_NUEVO, Prueba, QUIEN_A, alta, celular, preparar, sin_permiso,
 };
-use datos::{Accion, Detalle, NuevoPin, Quien, ResultadoAlta, Tope};
+use datos::{
+    Accion, DatosProducto, Detalle, Escritura, Guardado, NuevoPin, Quien, ResultadoAlta, Tope,
+};
+use dominio::productos::{NombreProducto, precio_de_venta};
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
 use sqlx::{AssertSqlSafe, Row};
 use tokio::task::JoinSet;
@@ -50,6 +53,21 @@ impl Prueba {
     }
 }
 
+/// Un cambio de tienda, para que la transacción haga algo más que anotar. Deja su propia fila:
+/// `producto_creado`.
+async fn poner_producto(escritura: &mut Escritura) {
+    let datos = DatosProducto {
+        id: Uuid::from_u128(0x99),
+        codigo: None,
+        nombre: &NombreProducto::leer("Leche inventada").unwrap(),
+        por_kilo: false,
+        precio: precio_de_venta(450).unwrap(),
+        edicion: None,
+    };
+    let guardado = escritura.guardar_producto(QUIEN_A, datos).await.unwrap();
+    assert!(matches!(guardado, Guardado::Creado(_)), "{guardado:?}");
+}
+
 /// Corre una orden con un rol del servidor y una bodega fijada, y la deshace.
 async fn probar(
     grupo: &PgPool,
@@ -80,6 +98,11 @@ fn ca_14_cada_accion_tiene_su_nombre() {
         (Accion::IngresoBloqueado, "ingreso_bloqueado"),
         (Accion::PinCambiado, "pin_cambiado"),
         (Accion::Salida, "salida"),
+        (Accion::ProductoCreado, "producto_creado"),
+        (Accion::PrecioCambiado, "precio_cambiado"),
+        (Accion::CodigoCambiado, "codigo_cambiado"),
+        (Accion::NombreCambiado, "nombre_cambiado"),
+        (Accion::FormaDeVentaCambiada, "forma_de_venta_cambiada"),
     ] {
         assert_eq!(accion.nombre(), nombre);
     }
@@ -256,7 +279,7 @@ async fn ca_14_anotar_guarda_objeto_antes_y_despues(_: PgPoolOptions, conexion: 
     // Lo que no se confirma no queda; lo que sí, queda junto con el producto.
     for confirma in [false, true] {
         let mut escritura = prueba.base.escribir(A).await.unwrap();
-        escritura.poner_producto_de_ejemplo().await.unwrap();
+        poner_producto(&mut escritura).await;
         for detalle in detalles {
             let anotada = escritura.anotar(QUIEN_A, Accion::Salida, detalle).await;
             anotada.unwrap();
@@ -271,6 +294,7 @@ async fn ca_14_anotar_guarda_objeto_antes_y_despues(_: PgPoolOptions, conexion: 
     assert_eq!(
         prueba.bitacora().await,
         [
+            "a|a1|d|producto_creado|99|-|450",
             "a|a1|d|salida|-|-|-",
             "a|a1|d|salida|-|0|-3",
             "a|a1|d|salida|77|380|450",
@@ -296,13 +320,15 @@ async fn ca_14_anotar_rechaza_otra_bodega(_: PgPoolOptions, conexion: PgConnectO
         ("el dueño de B, como si fuera de A", quien(A, DUENO_B)),
     ] {
         let mut escritura = prueba.base.escribir(A).await.unwrap();
-        escritura.poner_producto_de_ejemplo().await.unwrap();
+        poner_producto(&mut escritura).await;
         let anotada = escritura
             .anotar(quien, Accion::PinCambiado, Detalle::default())
             .await;
         assert!(anotada.is_err(), "{caso}");
         drop(escritura);
         assert_eq!(prueba.bitacora().await, Vec::<String>::new(), "{caso}");
+        let productos = "SELECT count(*)::text FROM productos";
+        assert_eq!(prueba.texto(productos).await, "0", "{caso}");
     }
     // Y la de A sí se acepta: el rechazo no es por otra cosa.
     let mut escritura = prueba.base.escribir(A).await.unwrap();

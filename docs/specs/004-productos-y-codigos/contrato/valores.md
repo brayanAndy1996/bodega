@@ -18,11 +18,11 @@ Los dos 409 llevan además `producto` (`ChoqueProducto`): el que ya tiene el có
 
 ## Código
 
-Se quitan espacios, guiones y marcas invisibles, como en el celular (002). Deben quedar 8, 12 o 13 cifras ASCII. Con 12 se agrega un cero delante. La última es el dígito de control: contando desde la derecha y sin ella, se suman las cifras multiplicadas por 3, 1, 3, 1…; el dígito es lo que falta para la decena. Casos: `vectores/codigos.json`, los mismos para Rust y TypeScript. Ese archivo no se genera: se escribe a mano.
+Se quitan espacios, guiones y marcas invisibles, como en el celular (002). Los puntos y paréntesis no: aquí no se usan. Deben quedar 8, 12 o 13 cifras ASCII. Con 12 se agrega un cero delante. La última es el dígito de control: contando desde la derecha y sin ella, se suman las cifras multiplicadas por 3, 1, 3, 1…; el dígito es lo que falta para la decena. Casos: `vectores/codigos.json`, los mismos para Rust y TypeScript. Ese archivo no se genera: se escribe a mano.
 
 La cámara busca `ean13`, `ean8` y `upc_a`, nada más. Un UPC-A llega con 12 cifras en Android y en iPhone, y con 13 en el navegador.
 
-**Propio**: `2`, las 5 últimas cifras del identificador de la bodega leído como número decimal, un número de 6 cifras que empieza en 000001 y el dígito de control. Lo asigna el servidor con el candado de la bodega (`bodegas.codigos_propios`), que nunca baja. En la bodega `0b0de6a0-0000-4000-8000-00000000000a`: `2413860000017` y luego `2413860000024`.
+**Propio**: `2`, las 5 últimas cifras del identificador de la bodega leído como número decimal, un número de 6 cifras que empieza en 000001 y el dígito de control. Lo asigna el servidor con el candado de la bodega (`bodegas.codigos_propios`), que nunca baja. Si se agotaran los 999 999, no se guarda nada y da 503. En la bodega `0b0de6a0-0000-4000-8000-00000000000a`: `2413860000017` y luego `2413860000024`.
 
 **De otra tienda**: empieza en 2 y no lo tiene ningún producto de la bodega.
 
@@ -45,7 +45,7 @@ Sin `codigo`, uno que ya tiene código propio lo conserva; los demás reciben un
 
 ## Nombre del producto
 
-Las marcas invisibles (categoría Cf) se quitan y los rellenos coreanos pasan a espacio. Los espacios de los extremos se quitan y los repetidos quedan en uno. Quedan de 1 a 60 caracteres, con una letra o cifra al menos. Un carácter de control se rechaza. **Vale también para el nombre de la bodega**, con 40: deja de rechazar las marcas y las quita.
+Las marcas invisibles (categoría Cf) se quitan y los rellenos coreanos pasan a espacio. Los espacios de los extremos se quitan y los repetidos quedan en uno. Quedan de 1 a 60 caracteres, con una letra o cifra al menos. El tabulador y el salto de línea cuentan como espacios; los demás caracteres de control se rechazan. **Vale también para el nombre de la bodega**, con 40: deja de rechazar las marcas y las quita.
 
 | Entrada | Queda |
 | --- | --- |

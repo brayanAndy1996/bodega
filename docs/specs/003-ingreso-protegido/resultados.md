@@ -47,6 +47,10 @@ Las cuatro últimas son guiones temporales de esta verificación: no quedan en e
 | CA-21 Ingresos | Punta a punta: 30 entre ingresos y repetidos; el siguiente da `demasiados_ingresos` por las tres vías, sin sesión ni fila de más. 60 a la vez, abren 30. Quien estaba adentro sigue y cambia su PIN en 53 ms. A las 24 horas vuelve a entrar. Pruebas `cuarenta_aciertos_*`, `muchas_sesiones_*` | Cumplido |
 | Mutantes, 80 % | Los corre GitHub; los anota el orquestador | Pendiente |
 
+## Mutantes
+
+En GitHub, sobre `bd18cca`: 143 mutantes, 67 no compilan, mueren 72 de 76 (94 %). Tardó 53 minutos. Sobreviven cuatro: el orden al informar entre dos topes llenos, esperar a que se devuelva un intento antes de responder, borrar de la memoria una fila vacía (comprobado aparte con una sonda) y poner en cero el tope de un conocido en vez de restarle uno.
+
 ## Quien tenía la versión anterior
 
 Base con las dos primeras migraciones, y una bodega, dos sesiones abiertas y una cerrada hechas con el programa de `16fc020`. Tras migrar, las filas son idénticas salvo la columna nueva. Las dos sesiones sirven y ven su producto. Con el número bloqueado para desconocidos, los tres tokens de antes entran: esos celulares cuentan como conocidos, también el que había salido. Desde una sesión de antes se cambia el PIN. Una app sin actualizar, que no envía `pase`, también entra.

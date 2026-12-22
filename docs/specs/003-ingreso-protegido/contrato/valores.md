@@ -94,4 +94,11 @@ En un aviso, la app une el mensaje del servidor y ese texto con un espacio y pun
 
 `expo-secure-store`, además de `dispositivo` y `sesion`:
 
-- `pases`: `{"900480317":"<token>"}`, con los 5 números más recientes. El número son las últimas 9 cifras de lo escrito. Se guarda junto con `sesion` al registrarse o ingresar y no se borra al salir ni con `sesion_cerrada`. Si no se puede leer, se ingresa sin `pase`.
+- `pases`: `[["900480317","<token>"]]`, lista del más reciente al más antiguo, con 5 números como máximo. El número son las últimas 9 cifras de lo escrito. Se guarda junto con `sesion` al registrarse o ingresar y no se borra al salir ni con `sesion_cerrada`. Si no se puede leer, se ingresa sin `pase`; si no se puede guardar, se entra igual.
+
+## Casos raros en la app
+
+- `sesion_cerrada` que llega tarde, cuando ya hay otra sesión guardada: no borra nada ni cambia de pantalla.
+- El celular no puede borrar la sesión: «Tu celular no pudo cerrar la sesión. Prueba de nuevo.» En la lista, con el botón «Probar de nuevo».
+- `/ajustes` o `/cambiar-pin` sin sesión guardada: va a la bienvenida, como la lista.
+- Un 429 sin `espera_segundos`: solo el mensaje, como aviso.

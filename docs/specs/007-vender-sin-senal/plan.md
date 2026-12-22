@@ -39,7 +39,7 @@ type PorEnviar = { id: string; lineas: Linea[]; pago: Pago; total: Centimos; hor
 type NoAceptada = Omit<PorEnviar, 'trabada'> & { mensaje: string; anotada: boolean }
 // en Ventas: permiso: Permiso; porEnviar: PorEnviar[]; noAceptadas: NoAceptada[]
 agregar(producto): … | 'sin_permiso'                       // solo con la venta vacía
-probarOtraVez(id: string): Promise<void>                   // nunca lanza
+probarOtraVez(id: string): Promise<void>                   // nunca lanza. Con un envío en curso puede salir en ese o en el siguiente; termina cuando ya se probó
 yaLaAnote(id: string): Promise<'listo' | 'fallo'>
 ```
 
@@ -140,7 +140,7 @@ Con el estilo de 02b, 08b, 09b y 18b. Las dibuja otra persona antes de F2, «por
 
 ## Decisiones y alternativas descartadas
 
-- **`fallo` se quita con la primera respuesta.** Hoy se quita al terminar la cola: con 500 ventas la app diría «Sin internet» dos minutos mientras las envía, y seguiría bloqueada. Los productos bajados sí esperan al final, como en la 006.
+- **`fallo` se quita con la primera respuesta.** Hoy se quita al terminar la cola: con 500 ventas la app diría «Sin internet» dos minutos mientras las envía, y seguiría bloqueada. Los productos bajados sí esperan al final, como en la 006, salvo la primera lista (CA-24). Por lo mismo, el contacto se guarda con esa primera respuesta: si la app muere mientras envía, vale.
 - **La cuenta de 3 días va en `catalogo.db`.** Es «desde cuándo tengo esta lista»; sin lista no hay qué vender. En `ventas.db` sobreviviría a la sesión, y el almacén seguro es lento para escribirlo cada 30 segundos.
 - **Se guarda la mayor hora vista, no cuánto lleva prendido el celular**: eso pide un paquete nuevo y se pierde al reiniciar.
 - **Un reloj del servidor en la respuesta**: descartado. Cambiaría el contrato para algo que el celular ya resuelve.

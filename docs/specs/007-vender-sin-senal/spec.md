@@ -72,7 +72,7 @@ Solo la app. **El servidor y el contrato no cambian**, y por eso no hay `contrat
 
 **Lo que dejó la revisión de la 006**
 
-- CA-24: Salir con 500 ventas por enviar y volver a entrar: los productos salen con la primera bajada y se puede vender enseguida. Solo la primera lista se muestra sin esperar al envío; las demás siguen esperando, y el stock que se ve no resta dos veces una venta que ya entró en la lista.
+- CA-24: Salir con 500 ventas por enviar y volver a entrar: los productos salen con la primera bajada y se puede vender enseguida. Solo la primera lista, con todas sus páginas, se muestra sin esperar al envío; las bajadas siguientes esperan, como en la 006. Mientras sale esa primera lista, una venta que ya entró y cuya respuesta no llegó puede restarse dos veces hasta que su envío conteste: es lo que ya acepta la 006.
 - CA-25: Escanear, sin tocar nada más, un producto recién creado en otro celular cuya bajada tarda 5 segundos: entra a la venta al aparecer, vibra y lo dice. Si la persona ya escaneó otro, tocó «Crear producto» o salió de la pantalla, no entra solo.
 - CA-26: Tocar «Salir» mientras se envían ventas y que una reciba `sesion_cerrada` antes que «Salir»: la venta a medias se borra igual y las ventas por enviar quedan. Si no se tocó «Salir», la venta a medias sigue, como hoy.
 

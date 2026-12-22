@@ -12,7 +12,7 @@ Empieza cuando la 005 esté cerrada. Cada agente **escribe solo en las carpetas 
 | T3 | tester | Opus · high | K2 | rojo | — | ∥ T1, T2, T5 | en curso |
 | T4 | tester | Sonnet · high | T3 | rojo | — | ∥ B1, B2, F1 | pendiente |
 | T5 | tester | Opus · high | K1 | ocultos | — | ∥ T1, T2, T3 | hecha |
-| B1 | backend | Opus · medium | T1 | verde | — | ∥ F1, F2, T4 | en curso |
+| B1 | backend | Opus · medium | T1 | verde | — | ∥ F1, F2, T4 | hecha |
 | B2 | backend | Sonnet · high | T2, B1 | verde | — | ∥ F1, F2, F3 | pendiente |
 | F1 | frontend | Opus · high | T3 | verde | — | ∥ B1, B2, T4 | pendiente |
 | F2 | frontend | Sonnet · high | F1, T4, P1 | verde | — | ∥ B1, B2 | pendiente |

@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH lineas AS MATERIALIZED (\n                 SELECT l.*, b.version, p.nombre,\n                        CASE p.se_vende_por WHEN 'unidad' THEN p.precio END AS precio_catalogo,\n                        CASE p.se_vende_por WHEN 'unidad' THEN gen_random_uuid() END\n                            AS movimiento_id\n                   FROM unnest($3::uuid[], $4::bigint[], $5::bigint[], $6::bigint[], $7::bigint[])\n                            WITH ORDINALITY\n                            AS l (producto_id, cantidad, precio, importe, costo, numero)\n                   JOIN bodegas b ON b.id = $1\n                   JOIN productos p ON p.bodega_id = b.id AND p.id = l.producto_id\n             ), movimientos AS (\n                 INSERT INTO movimientos_stock\n                     (bodega_id, id, producto_id, tipo, por_kilo, cambio, version, usuario_id)\n                 SELECT $1, movimiento_id, producto_id, 'venta', false, -cantidad, version, $8\n                   FROM lineas WHERE movimiento_id IS NOT NULL\n             )\n             INSERT INTO venta_lineas\n                 (bodega_id, venta_id, numero, producto_id, nombre, modo, cantidad, precio,\n                  precio_catalogo, importe, costo, movimiento_id)\n             SELECT $1, $2, numero, producto_id, nombre, 'unidad', cantidad, precio,\n                    precio_catalogo, importe, costo, movimiento_id\n               FROM lineas",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "UuidArray",
+        "Int8Array",
+        "Int8Array",
+        "Int8Array",
+        "Int8Array",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dc371287c1802341d3975eb8463ee2e4af2c6aa46bf9019c60e5a53660408177"
+}

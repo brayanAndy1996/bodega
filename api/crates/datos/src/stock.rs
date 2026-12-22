@@ -241,6 +241,17 @@ impl Escritura {
             return Ok(Movido::FormaCambiada(antes));
         }
 
+        // Nadie lo contó y ya se vendió: lo que llega es todo lo que hay.
+        if !antes.contado && antes.stock < 0 {
+            let a_cero = Movimiento {
+                id: None,
+                producto: antes.id,
+                por_kilo: antes.por_kilo,
+                cambio: -antes.stock,
+                motivo: Some(Motivo::AlRecibir),
+            };
+            self.agregar_al_libro(quien, a_cero).await?;
+        }
         let movimiento = Movimiento {
             id: Some(llegada.id),
             producto: antes.id,

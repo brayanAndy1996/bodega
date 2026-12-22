@@ -1,10 +1,13 @@
 //! Ventas: el libro, sus líneas y lo que mueven en el stock (ADR 0005, 0006 y 0007).
 
-use dominio::Dinero;
+use std::collections::HashMap;
+
+use dominio::stock::{Compra, costo_de};
 use dominio::ventas::{Cuenta, Medio};
+use dominio::{Costo, Dinero};
 use uuid::Uuid;
 
-use crate::{Escritura, Producto, Quien};
+use crate::{Escritura, Lectura, Producto, Quien};
 
 /// Una venta que ya ocurrió.
 #[derive(Clone, Copy, Debug)]
@@ -47,6 +50,22 @@ impl Pago {
             Pago::Tarjeta => Medio::Tarjeta,
         }
     }
+
+    /// El medio, como se guarda.
+    fn nombre(self) -> &'static str {
+        match self {
+            Pago::Efectivo { .. } => "efectivo",
+            Pago::YapePlin => "yape_plin",
+            Pago::Tarjeta => "tarjeta",
+        }
+    }
+
+    fn paga_con(self) -> Option<i64> {
+        match self {
+            Pago::Efectivo { paga_con } => Some(paga_con.en_centimos()),
+            Pago::YapePlin | Pago::Tarjeta => None,
+        }
+    }
 }
 
 /// Qué pasó al guardar una venta. Solo con `Nueva` hay cambios que confirmar.
@@ -66,9 +85,241 @@ pub enum Vendido {
     NoExiste,
 }
 
+/// Una venta ya guardada, con lo que se compara al repetirla.
+struct Guardada {
+    medio: String,
+    paga_con: Option<i64>,
+    total: i64,
+    total_declarado: i64,
+    hora_celular: i64,
+}
+
+impl Guardada {
+    /// Sin mirar `reloj`, que cambia en cada intento. Las líneas se comparan aparte.
+    fn es(&self, venta: &Venta<'_>) -> bool {
+        self.medio == venta.pago.nombre()
+            && self.paga_con == venta.pago.paga_con()
+            && self.total_declarado == venta.total_declarado.en_centimos()
+            && self.hora_celular == venta.hora
+    }
+}
+
+impl Lectura {
+    async fn venta_guardada(&mut self, id: Uuid) -> Result<Option<Guardada>, sqlx::Error> {
+        sqlx::query_as!(
+            Guardada,
+            r#"SELECT medio, paga_con, total, total_declarado,
+                      round(extract(epoch FROM hora_celular) * 1000)::bigint AS "hora_celular!"
+                 FROM ventas WHERE bodega_id = $1 AND id = $2"#,
+            self.bodega,
+            id
+        )
+        .fetch_optional(&mut *self.tx)
+        .await
+    }
+
+    async fn lineas_guardadas(&mut self, venta: Uuid) -> Result<Vec<LineaVendida>, sqlx::Error> {
+        let filas = sqlx::query!(
+            "SELECT producto_id, cantidad, precio, importe FROM venta_lineas
+              WHERE bodega_id = $1 AND venta_id = $2 ORDER BY numero",
+            self.bodega,
+            venta
+        )
+        .fetch_all(&mut *self.tx)
+        .await?;
+        Ok(filas
+            .into_iter()
+            .map(|fila| LineaVendida {
+                producto: fila.producto_id,
+                cantidad: fila.cantidad,
+                precio: Dinero::centimos(fila.precio),
+                importe: Dinero::centimos(fila.importe),
+            })
+            .collect())
+    }
+
+    /// Lo último que se pagó por cada producto, contado por unidad. Sin costo conocido, no va.
+    async fn costos_por_unidad(
+        &mut self,
+        productos: &[Uuid],
+    ) -> Result<HashMap<Uuid, Compra>, sqlx::Error> {
+        let filas = sqlx::query!(
+            r#"SELECT p.id AS "producto!", c.pagado, c.cantidad
+                 FROM unnest($2::uuid[]) AS p (id),
+                      LATERAL (SELECT pagado, cantidad FROM costos
+                                WHERE bodega_id = $1 AND producto_id = p.id AND NOT por_kilo
+                                ORDER BY version DESC LIMIT 1) AS c"#,
+            self.bodega,
+            productos
+        )
+        .fetch_all(&mut *self.tx)
+        .await?;
+        Ok(filas
+            .into_iter()
+            .map(|fila| {
+                let compra = Compra {
+                    pagado: Costo::centimos(fila.pagado),
+                    cantidad: fila.cantidad,
+                };
+                (fila.producto, compra)
+            })
+            .collect())
+    }
+}
+
+/// Por qué tiene que mirarla el dueño, menos la hora: esa la mira la base, que tiene el reloj.
+fn marcas(venta: &Venta<'_>, productos: &[Producto]) -> Vec<String> {
+    let otro_total = venta.total_declarado != venta.cuenta.total;
+    let otra_forma = productos.iter().any(|p| p.por_kilo);
+    // El precio de un kilo no se compara con el de una unidad.
+    let por_unidad: HashMap<Uuid, i64> = productos
+        .iter()
+        .filter(|p| !p.por_kilo)
+        .map(|p| (p.id, p.precio))
+        .collect();
+    let otro_precio = venta.lineas.iter().any(|linea| {
+        por_unidad
+            .get(&linea.producto)
+            .is_some_and(|&precio| precio != linea.precio.en_centimos())
+    });
+    [
+        (otro_total, "total_distinto"),
+        (otro_precio, "precio_distinto"),
+        (otra_forma, "forma_cambiada"),
+    ]
+    .into_iter()
+    .filter(|(pasa, _)| *pasa)
+    .map(|(_, marca)| marca.to_owned())
+    .collect()
+}
+
 impl Escritura {
     /// Guarda la venta, sus líneas y lo que mueven en el stock (`valores.md`, «Al llegar»).
     pub async fn vender(&mut self, quien: Quien, venta: Venta<'_>) -> Result<Vendido, sqlx::Error> {
-        todo!()
+        let ids: Vec<Uuid> = venta.lineas.iter().map(|linea| linea.producto).collect();
+        if let Some(guardada) = self.0.venta_guardada(venta.id).await? {
+            let igual =
+                guardada.es(&venta) && self.0.lineas_guardadas(venta.id).await? == venta.lineas;
+            return Ok(if igual {
+                Vendido::Repetida {
+                    total: Dinero::centimos(guardada.total),
+                    productos: self.0.productos_de(&ids).await?,
+                }
+            } else {
+                Vendido::YaGuardada
+            });
+        }
+        let productos = self.0.productos_de(&ids).await?;
+        if !ids.iter().all(|id| productos.iter().any(|p| p.id == *id)) {
+            return Ok(Vendido::NoExiste);
+        }
+
+        self.agregar_venta(quien, &venta, &marcas(&venta, &productos))
+            .await?;
+        self.agregar_lineas(quien, &venta, &ids).await?;
+        // El stock lo movió la base: se lee como quedó.
+        Ok(Vendido::Nueva(self.0.productos_de(&ids).await?))
+    }
+
+    /// La hora que vale es ahora menos lo que pasó entre vender y enviar, según el celular. Ese
+    /// tiempo se compara antes de restarlo: puede ser tan largo que no haya fecha para el resultado.
+    async fn agregar_venta(
+        &mut self,
+        quien: Quien,
+        venta: &Venta<'_>,
+        marcas: &[String],
+    ) -> Result<(), sqlx::Error> {
+        sqlx::query!(
+            "INSERT INTO ventas
+                 (bodega_id, id, usuario_id, dispositivo, medio, monto_exacto, redondeo, total,
+                  total_declarado, paga_con, hora_celular, reloj_celular, hora, marcas, version)
+             SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, c.hora, c.reloj, h.hora,
+                    $11::text[] || CASE WHEN c.hora BETWEEN h.hora - interval '5 minutes'
+                                                        AND h.hora + interval '5 minutes'
+                                        THEN '{}' ELSE ARRAY['hora_corregida'] END,
+                    b.version
+               FROM bodegas b,
+                    LATERAL (SELECT
+                        timestamptz 'epoch' + $12::bigint * interval '1 millisecond' AS hora,
+                        timestamptz 'epoch' + $13::bigint * interval '1 millisecond' AS reloj,
+                        ($13::bigint - $12::bigint) * interval '1 millisecond' AS hace) AS c,
+                    LATERAL (SELECT least(now(), CASE WHEN c.hace < now() - b.creada_en
+                                                      THEN now() - c.hace
+                                                      ELSE b.creada_en END) AS hora) AS h
+              WHERE b.id = $1",
+            self.0.bodega,
+            venta.id,
+            quien.usuario,
+            quien.dispositivo,
+            venta.pago.nombre(),
+            venta.cuenta.monto_exacto.en_centimos(),
+            venta.cuenta.redondeo.en_centimos(),
+            venta.cuenta.total.en_centimos(),
+            venta.total_declarado.en_centimos(),
+            venta.pago.paga_con(),
+            marcas,
+            venta.hora,
+            venta.reloj
+        )
+        .execute(&mut *self.0.tx)
+        .await?;
+        Ok(())
+    }
+
+    /// Las líneas y sus filas del libro, en una sola orden. Lo que ya se vende por kilo no mueve
+    /// stock ni tiene precio con qué compararse.
+    async fn agregar_lineas(
+        &mut self,
+        quien: Quien,
+        venta: &Venta<'_>,
+        productos: &[Uuid],
+    ) -> Result<(), sqlx::Error> {
+        let compras = self.0.costos_por_unidad(productos).await?;
+        let costos: Vec<Option<i64>> = venta
+            .lineas
+            .iter()
+            .map(|linea| {
+                let compra = compras.get(&linea.producto)?;
+                costo_de(linea.cantidad, *compra).map(Costo::en_centimos)
+            })
+            .collect();
+        let columna = |dato: fn(&LineaVendida) -> i64| -> Vec<i64> {
+            venta.lineas.iter().map(dato).collect()
+        };
+        sqlx::query!(
+            "WITH lineas AS MATERIALIZED (
+                 SELECT l.*, b.version, p.nombre,
+                        CASE p.se_vende_por WHEN 'unidad' THEN p.precio END AS precio_catalogo,
+                        CASE p.se_vende_por WHEN 'unidad' THEN gen_random_uuid() END
+                            AS movimiento_id
+                   FROM unnest($3::uuid[], $4::bigint[], $5::bigint[], $6::bigint[], $7::bigint[])
+                            WITH ORDINALITY
+                            AS l (producto_id, cantidad, precio, importe, costo, numero)
+                   JOIN bodegas b ON b.id = $1
+                   JOIN productos p ON p.bodega_id = b.id AND p.id = l.producto_id
+             ), movimientos AS (
+                 INSERT INTO movimientos_stock
+                     (bodega_id, id, producto_id, tipo, por_kilo, cambio, version, usuario_id)
+                 SELECT $1, movimiento_id, producto_id, 'venta', false, -cantidad, version, $8
+                   FROM lineas WHERE movimiento_id IS NOT NULL
+             )
+             INSERT INTO venta_lineas
+                 (bodega_id, venta_id, numero, producto_id, nombre, modo, cantidad, precio,
+                  precio_catalogo, importe, costo, movimiento_id)
+             SELECT $1, $2, numero, producto_id, nombre, 'unidad', cantidad, precio,
+                    precio_catalogo, importe, costo, movimiento_id
+               FROM lineas",
+            self.0.bodega,
+            venta.id,
+            productos,
+            &columna(|linea| linea.cantidad),
+            &columna(|linea| linea.precio.en_centimos()),
+            &columna(|linea| linea.importe.en_centimos()),
+            &costos as &[Option<i64>],
+            quien.usuario
+        )
+        .execute(&mut *self.0.tx)
+        .await?;
+        Ok(())
     }
 }

@@ -1,0 +1,48 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id AS \"producto!\", c.pagado, c.cantidad\n                 FROM unnest($2::uuid[]) AS p (id),\n                      LATERAL (SELECT pagado, cantidad FROM costos\n                                WHERE bodega_id = $1 AND producto_id = p.id AND NOT por_kilo\n                                ORDER BY version DESC LIMIT 1) AS c",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "producto!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "pagado",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "costos",
+            "name": "pagado"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "cantidad",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "costos",
+            "name": "cantidad"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      false
+    ]
+  },
+  "hash": "ac4479e04072159e7e1f1e6010e038be7535db59fc19919623576e3f8fdfe5c4"
+}

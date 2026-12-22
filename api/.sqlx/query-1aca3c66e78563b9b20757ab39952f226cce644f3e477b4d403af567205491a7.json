@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ventas\n                 (bodega_id, id, usuario_id, dispositivo, medio, monto_exacto, redondeo, total,\n                  total_declarado, paga_con, hora_celular, reloj_celular, hora, marcas, version)\n             SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, c.hora, c.reloj, h.hora,\n                    $11::text[] || CASE WHEN c.hora BETWEEN h.hora - interval '5 minutes'\n                                                        AND h.hora + interval '5 minutes'\n                                        THEN '{}' ELSE ARRAY['hora_corregida'] END,\n                    b.version\n               FROM bodegas b,\n                    LATERAL (SELECT\n                        timestamptz 'epoch' + $12::bigint * interval '1 millisecond' AS hora,\n                        timestamptz 'epoch' + $13::bigint * interval '1 millisecond' AS reloj,\n                        ($13::bigint - $12::bigint) * interval '1 millisecond' AS hace) AS c,\n                    LATERAL (SELECT least(now(), CASE WHEN c.hace < now() - b.creada_en\n                                                      THEN now() - c.hace\n                                                      ELSE b.creada_en END) AS hora) AS h\n              WHERE b.id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "TextArray",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1aca3c66e78563b9b20757ab39952f226cce644f3e477b4d403af567205491a7"
+}

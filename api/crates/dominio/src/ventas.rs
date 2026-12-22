@@ -1,9 +1,15 @@
 //! Lo que se cobra por una venta (reglas 1, 4 y 5, RF-024, RF-094 y RF-095).
 
-use crate::Dinero;
+use crate::{Dinero, redondeo_efectivo};
 
 /// Lo más que cabe en una venta.
 pub const LINEAS_MAXIMAS: usize = 200;
+
+/// Lo más que se vende de un producto en una línea.
+const CANTIDAD_MAXIMA: i64 = 9_999;
+
+/// Lo más que puede sumar una venta: S/ 999 999.99.
+const MONTO_MAXIMO: Dinero = Dinero(99_999_999);
 
 /// Cómo paga el cliente: uno por venta.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,7 +32,10 @@ pub struct Cuenta {
 ///
 /// `None` si la cantidad no va de 1 a 9 999, el precio es negativo o el resultado no cabe.
 pub fn por_unidad(cantidad: i64, precio: Dinero) -> Option<Dinero> {
-    todo!()
+    if !(1..=CANTIDAD_MAXIMA).contains(&cantidad) || precio.0 < 0 {
+        return None;
+    }
+    cantidad.checked_mul(precio.0).map(Dinero)
 }
 
 /// Suma los importes y, en efectivo, redondea una sola vez (reglas 4 y 5).
@@ -34,5 +43,24 @@ pub fn por_unidad(cantidad: i64, precio: Dinero) -> Option<Dinero> {
 /// `None` si no hay líneas o pasan de 200, si algún importe es negativo, si se cobraría S/ 0.00 o
 /// si el monto pasa de S/ 999 999.99.
 pub fn cuenta(importes: &[Dinero], medio: Medio) -> Option<Cuenta> {
-    todo!()
+    if importes.len() > LINEAS_MAXIMAS || importes.iter().any(|importe| importe.0 < 0) {
+        return None;
+    }
+    let monto_exacto = importes
+        .iter()
+        .try_fold(0_i64, |suma, importe| suma.checked_add(importe.0))
+        .map(Dinero)?;
+    let total = match medio {
+        Medio::Efectivo => redondeo_efectivo(monto_exacto),
+        Medio::YapePlin | Medio::Tarjeta => monto_exacto,
+    };
+    // Sin líneas, el total también es 0.
+    if monto_exacto > MONTO_MAXIMO || total.0 == 0 {
+        return None;
+    }
+    Some(Cuenta {
+        monto_exacto,
+        redondeo: Dinero(monto_exacto.0 - total.0),
+        total,
+    })
 }

@@ -101,6 +101,25 @@ impl Lectura {
         .await
     }
 
+    /// Los productos de esos identificadores, una vez cada uno y en el orden en que aparecen. Los
+    /// que la bodega no tiene no van.
+    pub(crate) async fn productos_de(
+        &mut self,
+        ids: &[Uuid],
+    ) -> Result<Vec<Producto>, sqlx::Error> {
+        sqlx::query_as!(
+            Producto,
+            r#"SELECT id, codigo, nombre, se_vende_por = 'kilo' AS "por_kilo!", precio,
+                      stock, contado, version, edicion
+                 FROM productos WHERE bodega_id = $1 AND id = ANY ($2)
+                ORDER BY array_position($2, id)"#,
+            self.bodega,
+            ids
+        )
+        .fetch_all(&mut *self.tx)
+        .await
+    }
+
     /// El producto como quedó, leído de la base después de escribirlo.
     pub(crate) async fn producto_guardado(&mut self, id: Uuid) -> Result<Producto, sqlx::Error> {
         self.producto(id).await?.ok_or(sqlx::Error::RowNotFound)

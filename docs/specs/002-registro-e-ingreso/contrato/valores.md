@@ -27,7 +27,7 @@ Solo de la app, sin llamar al servidor o sin respuesta:
 
 ## Celular
 
-Se quitan espacios de cualquier tipo, guiones, puntos y paréntesis. Luego se quita `+51`, o `51` si quedan 11 caracteres. Debe quedar `9` y 8 cifras ASCII más; eso se guarda.
+Se quitan espacios de cualquier tipo, guiones de cualquier tipo (`-`, U+2010 a U+2015, U+2212), puntos, paréntesis y marcas invisibles (categoría Cf de Unicode, como U+200E o U+202A, que aparecen al pegar un número). Luego se quita `+51`, o `51` si quedan 11 caracteres. Debe quedar `9` y 8 cifras ASCII más; eso se guarda.
 
 | Entrada | Resultado |
 | --- | --- |
@@ -36,7 +36,7 @@ Se quitan espacios de cualquier tipo, guiones, puntos y paréntesis. Luego se qu
 
 ## Nombre de la bodega
 
-Se quitan los espacios de los extremos y los repetidos quedan en uno. De 1 a 40 caracteres, al menos una letra o cifra, ningún carácter de control. `ñ` × 40 sirve; × 41, no. `¡!` no sirve.
+Se quitan los espacios de los extremos y los repetidos quedan en uno. De 1 a 40 caracteres, al menos una letra o cifra visible, ningún carácter de control ni invisible: categorías Cc y Cf de Unicode (U+200B, U+202E, U+2066…) y los rellenos coreanos U+115F, U+1160, U+3164 y U+FFA0. `ñ` × 40 sirve; × 41, no. `¡!` no sirve.
 
 ## PIN fáciles (RF-083)
 

@@ -51,7 +51,7 @@ Mensajes, listas y formatos exactos: `contrato/valores.md`. Rutas y tipos: `cont
 
 **Fallas**
 
-- CA-10: Un cuerpo mal hecho, de más de 16 KiB o con un identificador inválido da 400 sin repetir lo enviado. Con la base caída da 503 en 3 segundos o menos. El texto que va al registro no contiene el celular, ni cuando la base rechaza un celular repetido.
+- CA-10: Un cuerpo mal hecho, de más de 16 KiB o con un identificador inválido da 400 sin repetir lo enviado. Con la base caída, o congelada a mitad de una consulta, da 503 en 3 segundos o menos. Un pedido que no termina de llegar en 10 segundos se corta, sea en la cabecera o en el cuerpo, y el servidor se apaga en 10 segundos o menos aunque queden pedidos a medias. El texto que va al registro no contiene el celular, ni cuando la base rechaza un celular repetido.
 - CA-11: Sin `CLAVE_PIN_ARCHIVO`, o con una clave de menos de 32 caracteres, el servidor no arranca y dice por qué, sin mostrarla.
 
 **App**
@@ -83,3 +83,4 @@ Ninguno.
 - En el nombre, un tabulador o un salto de línea cuenta como espacio: se junta con los demás en uno solo.
 - Un cuerpo sin `Content-Type: application/json` da 400. Un PIN fácil al ingresar da 401, no 422. Repetir un registro que quedó sin producto de ejemplo lo agrega.
 - La letra mínima de 14 vale también para la tarjeta de productos, que en el diseño tenía 13. «Salir» avisa y no sale con cualquier falla del servidor, no solo sin conexión.
+- Tras el ataque (A1): límites de tiempo para pedidos a medias y consultas congeladas; se rechazan los nombres con caracteres invisibles o que cambian la dirección del texto.

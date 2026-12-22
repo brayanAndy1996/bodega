@@ -11,3 +11,9 @@ Severidad: baja, media o alta. Uno medio o alto no se cierra sin su commit de aj
 | 001 | Con monto 0, `por_monto` da «sin resultado» en Rust y 1 g en TypeScript | baja | Falta en el plan | arquitecto | Pendiente: la spec de vender agrega datos inválidos a los vectores |
 | 001 | `npm audit` marca 16 avisos en herramientas de compilación de Expo; no viajan en la app | baja | Dependencia externa | devops | Pendiente: revisar con cada versión de Expo |
 | 001 | Sobreviven 3 mutantes en `por_peso`: ninguna prueba usa 0 gramos ni precio negativo o 0 | baja | Prueba débil | tester | Pendiente: la 008 agrega esos casos a los vectores. `infra/ci/mutantes.sh` ya lo mide en cada cambio |
+| 002 | Un pedido a medias se esperaba para siempre: 1100 conexiones dejaban sin respuesta al servidor y no lo dejaban apagarse | media | Falta en el plan | arquitecto | Límite de 10 s en CA-10, pregunta nueva en la plantilla de `plan.md` y ataque en el catálogo |
+| 002 | Con la base congelada a mitad de una consulta, el pedido quedaba colgado | baja | Prueba débil | tester | CA-10 lo exige y hay prueba adversarial |
+| 002 | El nombre de la bodega aceptaba caracteres invisibles o que dan vuelta al texto | baja | Falta en el plan | arquitecto | `valores.md` los rechaza; vale para todo nombre que escriba una persona |
+| 002 | Sospecha: un ingreso en espera mientras se cambia el PIN abriría una sesión con el PIN viejo | por confirmar | Falta en el plan | arquitecto | Pendiente: la 003 abre la sesión solo si el PIN y la persona siguen iguales |
+| 002 | Sospecha: al reactivar a una persona, sus sesiones viejas revivirían | por confirmar | Falta en el plan | arquitecto | Pendiente: la 023 cierra las sesiones al retirar |
+| 002 | Sospecha: la espera de turno de Argon2 no tiene tope | por confirmar | Falta en el plan | arquitecto | Pendiente: en la 003 el límite de intentos va antes de la espera |

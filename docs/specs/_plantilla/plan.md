@@ -15,4 +15,6 @@
 - [ ] ¿Crea un acceso nuevo a datos de bodegas? → nivel A y su prueba de aislamiento
 - [ ] ¿Funciona sin internet, o dice claramente que necesita conexión?
 - [ ] ¿Toca dinero o cálculos legales? → tipo correcto y casos de oro
+- [ ] ¿Espera algo de afuera (pedido, base, servicio)? → límite de tiempo y su prueba
+- [ ] ¿Guarda un texto que escribe una persona? → largo máximo y sin caracteres invisibles
 - [ ] ¿Toca secretos? → nunca en registros ni respuestas

@@ -16,6 +16,11 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Acceso y sesiones | Con la sesión de la bodega A, poner el identificador de un producto, venta, cliente o foto de la bodega B en la dirección y en el cuerpo → responde «no existe» y B no cambia | catálogo inicial |
 | Acceso y sesiones | Plan Básico: dos celulares entran en el mismo segundo → queda exactamente una sesión activa | catálogo inicial |
 | Acceso y sesiones | Plan Básico: el celular anterior, ya cerrado, tiene 6 ventas en cola → entran las 6 una sola vez; ese celular no puede leer datos ni vender más | catálogo inicial |
+| Acceso y sesiones | 1100 conexiones que envían el pedido a medias → las bodegas siguen entrando y el servidor se apaga en 10 s | 002 |
+| Acceso y sesiones | La base se congela a mitad de una consulta → 503 en 3 s | 002 |
+| Acceso y sesiones | Nombre de bodega, producto o cliente invisible (U+3164) o con texto al revés (U+202E) → se rechaza | 002 |
+| Acceso y sesiones | Ingreso con el PIN viejo en espera mientras se cambia el PIN o se retira a la persona → no queda ninguna sesión que sirva | 002 |
+| Acceso y sesiones | Retirar y reactivar a un vendedor → sus sesiones de antes no reviven | 002 |
 | Vendedores y permisos | El vendedor llama directo a gastos, compras, descarga y vendedores → todo rechazado; el resumen responde sin ganancia ni costos (RF-099) | catálogo inicial |
 | Vendedores y permisos | Revisar todo lo que recibe y guarda el celular del vendedor, catálogo incluido → no hay costo ni ganancia, ni como campo vacío | catálogo inicial |
 | Vendedores y permisos | El dueño sale y el vendedor entra en el mismo celular → no queda ningún costo guardado | catálogo inicial |

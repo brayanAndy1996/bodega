@@ -10,9 +10,13 @@ use sqlx::{Connection, Postgres, Transaction};
 use uuid::Uuid;
 
 mod acceso;
+mod bitacora;
+mod intentos;
 mod productos;
 
-pub use acceso::{Alta, Cuenta, Huella, Quien, ResultadoAlta};
+pub use acceso::{Alta, Cuenta, Huella, NuevoPin, Persona, Quien, ResultadoAlta};
+pub use bitacora::{Accion, Detalle};
+pub use intentos::{Conteo, Tope};
 pub use productos::Producto;
 pub use sqlx::Error;
 

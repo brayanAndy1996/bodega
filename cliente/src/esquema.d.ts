@@ -24,6 +24,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Cambia el PIN de quien hace el pedido y cierra sus otras sesiones. */
+        put: operations["cambiar_pin"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/productos": {
         parameters: {
             query?: never;
@@ -103,6 +120,11 @@ export interface components {
             /** @example Bodega de ejemplo */
             nombre: string;
         };
+        /** @description Cuerpo de `PUT /v1/pin`. */
+        CambioPin: {
+            actual: components["schemas"]["Pin"];
+            nuevo: components["schemas"]["Pin"];
+        };
         /**
          * Format: int64
          * @description Dinero en céntimos enteros.
@@ -113,10 +135,15 @@ export interface components {
          * @description Qué salió mal. La app decide con esto; el texto es para la persona.
          * @enum {string}
          */
-        CodigoError: "pedido_invalido" | "credenciales_invalidas" | "sesion_cerrada" | "celular_registrado" | "nombre_invalido" | "celular_invalido" | "pin_invalido" | "pin_facil" | "no_disponible";
+        CodigoError: "pedido_invalido" | "credenciales_invalidas" | "sesion_cerrada" | "pin_actual_errado" | "celular_registrado" | "nombre_invalido" | "celular_invalido" | "pin_invalido" | "pin_facil" | "pin_igual" | "demasiados_intentos" | "conexion_frenada" | "registros_frenados" | "no_disponible";
         /** @description Cuerpo de toda respuesta de error. */
         ErrorApi: {
             codigo: components["schemas"]["CodigoError"];
+            /**
+             * Format: int32
+             * @description Cuánto falta para poder probar otra vez. Solo en los 429.
+             */
+            espera_segundos?: number;
             /** @description Texto listo para mostrar. */
             mensaje: string;
         };
@@ -134,6 +161,7 @@ export interface components {
              * @description Identificador del celular físico; lo crea la app una sola vez.
              */
             dispositivo: string;
+            pase?: components["schemas"]["Token"] | null;
             pin: components["schemas"]["Pin"];
         };
         /** @description Respuesta de `GET /v1/productos`, ordenada por nombre. */
@@ -248,6 +276,91 @@ export interface operations {
             };
             /** @description nombre_invalido, celular_invalido, pin_invalido o pin_facil */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description demasiados_intentos, conexion_frenada o registros_frenados */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    cambiar_pin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CambioPin"];
+            };
+        };
+        responses: {
+            /** @description PIN cambiado; esta sesión sigue abierta */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description pin_actual_errado */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description pin_invalido, pin_facil o pin_igual */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description demasiados_intentos */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -375,6 +488,15 @@ export interface operations {
             };
             /** @description celular_invalido o pin_invalido */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description demasiados_intentos o conexion_frenada */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -90,6 +90,16 @@
               }
             }
           },
+          "429": {
+            "description": "demasiados_intentos, conexion_frenada o registros_frenados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
           "503": {
             "description": "no_disponible",
             "content": {
@@ -101,6 +111,95 @@
             }
           }
         }
+      }
+    },
+    "/v1/pin": {
+      "put": {
+        "tags": [
+          "acceso"
+        ],
+        "summary": "Cambia el PIN de quien hace el pedido y cierra sus otras sesiones.",
+        "operationId": "cambiar_pin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CambioPin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "PIN cambiado; esta sesión sigue abierta"
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "pin_actual_errado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "pin_invalido, pin_facil o pin_igual",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "demasiados_intentos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
       }
     },
     "/v1/productos": {
@@ -238,6 +337,16 @@
               }
             }
           },
+          "429": {
+            "description": "demasiados_intentos o conexion_frenada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
           "503": {
             "description": "no_disponible",
             "content": {
@@ -311,6 +420,22 @@
           }
         }
       },
+      "CambioPin": {
+        "type": "object",
+        "description": "Cuerpo de `PUT /v1/pin`.",
+        "required": [
+          "actual",
+          "nuevo"
+        ],
+        "properties": {
+          "actual": {
+            "$ref": "#/components/schemas/Pin"
+          },
+          "nuevo": {
+            "$ref": "#/components/schemas/Pin"
+          }
+        }
+      },
       "Centimos": {
         "type": "integer",
         "format": "int64",
@@ -325,11 +450,16 @@
           "pedido_invalido",
           "credenciales_invalidas",
           "sesion_cerrada",
+          "pin_actual_errado",
           "celular_registrado",
           "nombre_invalido",
           "celular_invalido",
           "pin_invalido",
           "pin_facil",
+          "pin_igual",
+          "demasiados_intentos",
+          "conexion_frenada",
+          "registros_frenados",
           "no_disponible"
         ]
       },
@@ -343,6 +473,12 @@
         "properties": {
           "codigo": {
             "$ref": "#/components/schemas/CodigoError"
+          },
+          "espera_segundos": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Cuánto falta para poder probar otra vez. Solo en los 429.",
+            "minimum": 1
           },
           "mensaje": {
             "type": "string",
@@ -375,6 +511,17 @@
             "type": "string",
             "format": "uuid",
             "description": "Identificador del celular físico; lo crea la app una sola vez."
+          },
+          "pase": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Token",
+                "description": "Token de la última sesión de este celular, aunque ya esté cerrada. Prueba que el celular\nya entró a esa cuenta. Si no sirve se pasa por alto."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "pin": {
             "$ref": "#/components/schemas/Pin"

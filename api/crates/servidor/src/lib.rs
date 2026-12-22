@@ -1,5 +1,6 @@
 //! Rutas de la API de Mi Bodega.
 
+use std::net::IpAddr;
 use std::time::Duration;
 
 use axum::body::{Body, to_bytes};
@@ -36,12 +37,20 @@ pub const PLAZO_DE_LLEGADA: Duration = Duration::from_secs(10);
 #[derive(Clone, Copy)]
 pub struct Limite(pub Instant);
 
+/// Con quién habla el servidor: el celular o, si lo hay, el proxy de delante. Lo pone `main`,
+/// que acepta la conexión. Los pedidos sin este dato comparten una sola cuenta de intentos.
+#[derive(Clone, Copy)]
+pub struct Extremo(pub IpAddr);
+
 /// Lo que cambia entre desarrollo, pruebas y producción.
 pub struct Ajustes {
     /// Clave que se mezcla con cada PIN. No está en la base: si se pierde, ningún PIN sirve.
     pub clave_pin: SecretString,
     /// Pone un producto de ejemplo a cada bodega nueva. Solo para desarrollo.
     pub datos_de_ejemplo: bool,
+    /// Dirección del único proxy al que se le cree `X-Forwarded-For`. Sin proxy, esa cabecera
+    /// no se mira.
+    pub proxy: Option<IpAddr>,
 }
 
 /// La clave de los PIN tiene menos de 32 bytes.
@@ -91,7 +100,14 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
         description = "API de Mi Bodega",
         version = "0.1.0"
     ),
-    paths(salud, acceso::registrar, acceso::ingresar, acceso::salir, productos::listar),
+    paths(
+        salud,
+        acceso::registrar,
+        acceso::ingresar,
+        acceso::salir,
+        acceso::cambiar_pin,
+        productos::listar
+    ),
     modifiers(&Seguridad)
 )]
 struct Api;
@@ -137,6 +153,7 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
         .route("/v1/bodegas/{bodega_id}", put(acceso::registrar))
         .route("/v1/sesiones", post(acceso::ingresar))
         .route("/v1/sesiones/actual", delete(acceso::salir))
+        .route("/v1/pin", put(acceso::cambiar_pin))
         .route("/v1/productos", get(productos::listar))
         .layer(middleware::from_fn(recibir_cuerpo))
         .with_state(estado))

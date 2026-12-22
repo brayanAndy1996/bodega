@@ -70,6 +70,10 @@ impl IntoResponse for Fallo {
                 StatusCode::UNAUTHORIZED,
                 "Vuelve a entrar con tu celular y tu PIN.",
             ),
+            C::PinActualErrado => (
+                StatusCode::FORBIDDEN,
+                "Ese no es tu PIN de ahora. Prueba otra vez.",
+            ),
             C::CelularRegistrado => (
                 StatusCode::CONFLICT,
                 "Ese celular ya tiene una cuenta. Toca «Ya tengo cuenta».",
@@ -87,6 +91,22 @@ impl IntoResponse for Fallo {
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "Ese PIN es fácil de adivinar. Elige otro.",
             ),
+            C::PinIgual => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "El PIN nuevo es igual al de ahora. Elige otro.",
+            ),
+            C::DemasiadosIntentos => (
+                StatusCode::TOO_MANY_REQUESTS,
+                "El PIN se escribió mal varias veces. Por seguridad, hay que esperar.",
+            ),
+            C::ConexionFrenada => (
+                StatusCode::TOO_MANY_REQUESTS,
+                "Hay muchos errores desde tu internet. Cambia de wifi a datos, o de datos a wifi, y prueba de nuevo.",
+            ),
+            C::RegistrosFrenados => (
+                StatusCode::TOO_MANY_REQUESTS,
+                "Hoy se crearon muchas bodegas desde tu internet. Cambia de wifi a datos, o de datos a wifi, y prueba de nuevo.",
+            ),
             C::NoDisponible => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 "El servidor no responde. Prueba de nuevo en un minuto.",
@@ -95,6 +115,7 @@ impl IntoResponse for Fallo {
         let cuerpo = ErrorApi {
             codigo: self.0,
             mensaje: mensaje.to_owned(),
+            espera_segundos: None,
         };
         (estado, Json(cuerpo)).into_response()
     }

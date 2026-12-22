@@ -2,7 +2,9 @@ use axum::Json;
 use axum::extract::rejection::{JsonRejection, PathRejection};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use contratos::{BodegaPropia, CodigoError, ErrorApi, Ingreso, Registro, SesionAbierta, Token};
+use contratos::{
+    BodegaPropia, CambioPin, CodigoError, ErrorApi, Ingreso, Registro, SesionAbierta, Token,
+};
 use datos::{Alta, Quien, ResultadoAlta};
 use dominio::acceso::{Celular, NombreBodega, PinRechazado, revisar_pin_nuevo, tiene_forma_de_pin};
 use uuid::Uuid;
@@ -36,6 +38,7 @@ fn abierta(token: Token, id: Uuid, nombre: String) -> Json<SesionAbierta> {
         (status = 400, description = "pedido_invalido", body = ErrorApi),
         (status = 409, description = "celular_registrado", body = ErrorApi),
         (status = 422, description = "nombre_invalido, celular_invalido, pin_invalido o pin_facil", body = ErrorApi),
+        (status = 429, description = "demasiados_intentos, conexion_frenada o registros_frenados", body = ErrorApi),
         (status = 503, description = "no_disponible", body = ErrorApi)
     )
 )]
@@ -81,8 +84,11 @@ pub async fn registrar(
             let quien = Quien {
                 bodega,
                 usuario: cuenta.usuario,
+                dispositivo: pedido.dispositivo,
             };
-            a_tiempo(estado.base.abrir_sesion(quien, pedido.dispositivo, &huella)).await?;
+            if !a_tiempo(estado.base.abrir_sesion(quien, &cuenta.pin_hash, &huella)).await? {
+                return Err(ocupado());
+            }
             (StatusCode::OK, cuenta.nombre_bodega)
         }
     };
@@ -109,6 +115,7 @@ pub async fn registrar(
         (status = 400, description = "pedido_invalido", body = ErrorApi),
         (status = 401, description = "credenciales_invalidas", body = ErrorApi),
         (status = 422, description = "celular_invalido o pin_invalido", body = ErrorApi),
+        (status = 429, description = "demasiados_intentos o conexion_frenada", body = ErrorApi),
         (status = 503, description = "no_disponible", body = ErrorApi)
     )
 )]
@@ -133,8 +140,11 @@ pub async fn ingresar(
     let quien = Quien {
         bodega: cuenta.bodega,
         usuario: cuenta.usuario,
+        dispositivo: pedido.dispositivo,
     };
-    a_tiempo(estado.base.abrir_sesion(quien, pedido.dispositivo, &huella)).await?;
+    if !a_tiempo(estado.base.abrir_sesion(quien, &cuenta.pin_hash, &huella)).await? {
+        return Err(Fallo(CodigoError::CredencialesInvalidas));
+    }
     let respuesta = abierta(token, cuenta.bodega, cuenta.nombre_bodega);
     Ok((StatusCode::CREATED, respuesta))
 }
@@ -155,4 +165,26 @@ pub async fn ingresar(
 pub async fn salir(State(estado): State<Estado>, sesion: Sesion) -> Result<StatusCode, Fallo> {
     a_tiempo(estado.base.cerrar_sesion(&sesion.huella, "salir")).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Cambia el PIN de quien hace el pedido y cierra sus otras sesiones.
+#[utoipa::path(
+    put,
+    path = "/v1/pin",
+    operation_id = "cambiar_pin",
+    tag = "acceso",
+    security(("sesion" = [])),
+    request_body = CambioPin,
+    responses(
+        (status = 204, description = "PIN cambiado; esta sesión sigue abierta"),
+        (status = 400, description = "pedido_invalido", body = ErrorApi),
+        (status = 401, description = "sesion_cerrada", body = ErrorApi),
+        (status = 403, description = "pin_actual_errado", body = ErrorApi),
+        (status = 422, description = "pin_invalido, pin_facil o pin_igual", body = ErrorApi),
+        (status = 429, description = "demasiados_intentos", body = ErrorApi),
+        (status = 503, description = "no_disponible", body = ErrorApi)
+    )
+)]
+pub async fn cambiar_pin() -> StatusCode {
+    todo!()
 }

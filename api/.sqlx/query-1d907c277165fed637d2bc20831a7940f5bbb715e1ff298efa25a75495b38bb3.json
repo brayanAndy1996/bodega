@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.bodega_id, s.usuario_id,\n                      s.usada_en < now() - interval '1 day' AS \"por_anotar!\"\n                 FROM sesiones s\n                 JOIN usuarios u ON u.bodega_id = s.bodega_id AND u.id = s.usuario_id\n                WHERE s.huella = $1 AND s.cerrada_en IS NULL AND u.activo\n                  AND s.usada_en > now() - interval '90 days'",
+  "query": "SELECT s.bodega_id, s.usuario_id, s.dispositivo,\n                      s.usada_en < now() - interval '1 day' AS \"por_anotar!\"\n                 FROM sesiones s\n                 JOIN usuarios u ON u.bodega_id = s.bodega_id AND u.id = s.usuario_id\n                WHERE s.huella = $1 AND s.cerrada_en IS NULL AND u.activo\n                  AND s.usada_en > now() - interval '90 days'",
   "describe": {
     "columns": [
       {
@@ -27,6 +27,17 @@
       },
       {
         "ordinal": 2,
+        "name": "dispositivo",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "sesiones",
+            "name": "dispositivo"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
         "name": "por_anotar!",
         "type_info": "Bool",
         "origin": "Expression"
@@ -40,8 +51,9 @@
     "nullable": [
       false,
       false,
+      false,
       null
     ]
   },
-  "hash": "8ad3bc3e152c02090147f8814a581ab02bfbd9e7c1bf158a0fae6a4493aa840b"
+  "hash": "1d907c277165fed637d2bc20831a7940f5bbb715e1ff298efa25a75495b38bb3"
 }

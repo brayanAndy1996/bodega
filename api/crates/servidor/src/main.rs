@@ -1,7 +1,7 @@
 //! `servidor` sirve la API; `servidor migrar` y `servidor openapi` son de mantenimiento.
 
 use std::io::ErrorKind::{ConnectionAborted, ConnectionReset};
-use std::net::Ipv4Addr;
+use std::net::{IpAddr, Ipv4Addr};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
@@ -13,7 +13,7 @@ use hyper_util::rt::{TokioIo, TokioTimer};
 use hyper_util::server::graceful::GracefulShutdown;
 use hyper_util::service::TowerToHyperService;
 use secrecy::SecretString;
-use servidor::{Ajustes, Limite, PLAZO_DE_LLEGADA};
+use servidor::{Ajustes, Extremo, Limite, PLAZO_DE_LLEGADA};
 use tokio::net::TcpListener;
 use tokio::time::Instant;
 
@@ -60,6 +60,17 @@ fn clave_de_los_pin() -> Result<SecretString, String> {
     Ok(SecretString::from(clave.trim().to_owned()))
 }
 
+/// Sin la variable no hay proxy. Mal escrita, no se arranca: todos parecerían un solo celular.
+fn proxy_de_confianza() -> Result<Option<IpAddr>, String> {
+    match std::env::var("PROXY_DE_CONFIANZA") {
+        Ok(texto) => texto
+            .parse()
+            .map(Some)
+            .map_err(|_| "PROXY_DE_CONFIANZA no es una dirección".to_owned()),
+        Err(_) => Ok(None),
+    }
+}
+
 async fn servir() -> Resultado {
     let puerto: u16 = match std::env::var("PUERTO") {
         Ok(texto) => texto.parse().map_err(|_| "PUERTO no es un puerto")?,
@@ -74,6 +85,7 @@ async fn servir() -> Resultado {
     let ajustes = Ajustes {
         clave_pin: clave_de_los_pin()?,
         datos_de_ejemplo: std::env::var("DATOS_DE_EJEMPLO").is_ok_and(|v| v == "si"),
+        proxy: proxy_de_confianza()?,
     };
     let rutas = servidor::rutas(base, ajustes)?;
 
@@ -100,9 +112,11 @@ async fn atender(escucha: TcpListener, rutas: Router, apagado: impl Future<Outpu
             () = &mut apagado => break,
         };
         match aceptada {
-            Ok((conexion, _)) => {
+            Ok((conexion, desde)) => {
                 let limite = Limite(Instant::now() + PLAZO_DE_LLEGADA);
-                let servicio = TowerToHyperService::new(rutas.clone().layer(Extension(limite)));
+                let extremo = Extremo(desde.ip());
+                let rutas = rutas.clone().layer(Extension(limite));
+                let servicio = TowerToHyperService::new(rutas.layer(Extension(extremo)));
                 let conexion = http.serve_connection(TokioIo::new(conexion), servicio);
                 // Un error aquí es de esa conexión: el cliente cortó o no llegó a tiempo.
                 tokio::spawn(abiertas.watch(conexion));

@@ -34,11 +34,28 @@ pub struct Cuenta {
     pub pin_hash: String,
 }
 
-/// Quién hace un pedido.
+/// Quién hace un pedido, y desde qué celular.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Quien {
     pub bodega: Uuid,
     pub usuario: Uuid,
+    pub dispositivo: Uuid,
+}
+
+/// Con qué entra una persona activa. Sin `Debug`: lleva el PIN cifrado.
+pub struct Persona {
+    pub celular: String,
+    pub pin_hash: String,
+}
+
+/// Lo que hace falta para cambiar un PIN. Sin `Debug`: lleva los PIN cifrados.
+pub struct NuevoPin<'a> {
+    pub quien: Quien,
+    /// La sesión que lo pide: es la única que sigue abierta.
+    pub sesion: &'a Huella,
+    /// El PIN cifrado contra el que se comparó.
+    pub anterior: &'a str,
+    pub nuevo: &'a str,
 }
 
 impl Base {
@@ -97,30 +114,46 @@ impl Base {
         .await
     }
 
-    /// Abre una sesión más. No cierra ninguna.
+    /// Desde qué celular se abrió la sesión de `pase`, si es de la cuenta activa de ese celular
+    /// y sigue siendo conocida. Que esté cerrada no importa.
+    pub async fn celular_conocido(
+        &self,
+        celular: &Celular,
+        pase: &Huella,
+    ) -> Result<Option<Uuid>, sqlx::Error> {
+        todo!()
+    }
+
+    /// Abre una sesión más y lo anota. No cierra ninguna.
+    ///
+    /// Da `false`, sin guardar nada, si la persona ya no está activa o su PIN ya no es
+    /// `pin_hash`, el que se comparó.
     pub async fn abrir_sesion(
         &self,
         quien: Quien,
-        dispositivo: Uuid,
+        pin_hash: &str,
         huella: &Huella,
-    ) -> Result<(), sqlx::Error> {
-        sqlx::query!(
-            "INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella)
-             VALUES ($1, $2, $3, $4)",
-            quien.bodega,
-            quien.usuario,
-            dispositivo,
-            &huella[..]
-        )
-        .execute(&self.plataforma)
-        .await?;
-        Ok(())
+    ) -> Result<bool, sqlx::Error> {
+        todo!()
+    }
+
+    /// La persona que hace el pedido, si sigue activa.
+    pub async fn persona(&self, quien: Quien) -> Result<Option<Persona>, sqlx::Error> {
+        todo!()
+    }
+
+    /// Cambia el PIN, cierra las demás sesiones de la persona, hace que sus otros celulares
+    /// dejen de ser conocidos y lo anota; todo o nada.
+    ///
+    /// Da `false`, sin cambiar nada, si el PIN ya no es `anterior` o la sesión ya se cerró.
+    pub async fn cambiar_pin(&self, cambio: NuevoPin<'_>) -> Result<bool, sqlx::Error> {
+        todo!()
     }
 
     /// De quién es una sesión que sigue abierta. Anota el uso como máximo una vez al día.
     pub async fn sesion(&self, huella: &Huella) -> Result<Option<Quien>, sqlx::Error> {
         let abierta = sqlx::query!(
-            r#"SELECT s.bodega_id, s.usuario_id,
+            r#"SELECT s.bodega_id, s.usuario_id, s.dispositivo,
                       s.usada_en < now() - interval '1 day' AS "por_anotar!"
                  FROM sesiones s
                  JOIN usuarios u ON u.bodega_id = s.bodega_id AND u.id = s.usuario_id
@@ -144,10 +177,11 @@ impl Base {
         Ok(Some(Quien {
             bodega: sesion.bodega_id,
             usuario: sesion.usuario_id,
+            dispositivo: sesion.dispositivo,
         }))
     }
 
-    /// Cierra una sesión abierta. Cerrarla otra vez no cambia nada.
+    /// Cierra una sesión abierta y lo anota. Cerrarla otra vez no cambia nada.
     pub async fn cerrar_sesion(&self, huella: &Huella, motivo: &str) -> Result<(), sqlx::Error> {
         sqlx::query!(
             "UPDATE sesiones SET cerrada_en = now(), motivo_cierre = $2

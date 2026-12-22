@@ -50,6 +50,16 @@ pub struct Ingreso {
     pub pin: Pin,
     /// Identificador del celular físico; lo crea la app una sola vez.
     pub dispositivo: Uuid,
+    /// Token de la última sesión de este celular, aunque ya esté cerrada. Prueba que el celular
+    /// ya entró a esa cuenta. Si no sirve se pasa por alto.
+    pub pase: Option<Token>,
+}
+
+/// Cuerpo de `PUT /v1/pin`.
+#[derive(Deserialize, ToSchema)]
+pub struct CambioPin {
+    pub actual: Pin,
+    pub nuevo: Pin,
 }
 
 /// Lo que ve cada persona de su bodega.

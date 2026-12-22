@@ -2,11 +2,23 @@
 //! por fila y con `bodega_id` en su clave y en sus referencias (CA-9 de la spec 002).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+mod comun;
+
+use comun::Saldos;
 use sqlx::Row;
 use sqlx::postgres::PgPool;
 
 /// Tablas con datos de una bodega.
-const TIENDA: &[&str] = &["bitacora", "bodegas", "productos", "sesiones", "usuarios"];
+const TIENDA: &[&str] = &[
+    "bitacora",
+    "bodegas",
+    "compras",
+    "costos",
+    "movimientos_stock",
+    "productos",
+    "sesiones",
+    "usuarios",
+];
 /// Tablas sin dueño de bodega, solo para `mb_plataforma`.
 const PLATAFORMA: &[&str] = &["intentos_ingreso"];
 
@@ -109,11 +121,13 @@ async fn denuncias(base: &PgPool, tienda: &[&str]) -> Vec<String> {
 
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn el_catalogo_cumple_las_reglas(base: PgPool) {
+    let _saldos = Saldos::de(&base.connect_options());
     assert_eq!(denuncias(&base, TIENDA).await, Vec::<String>::new());
 }
 
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn una_tabla_suelta_se_denuncia(base: PgPool) {
+    let _saldos = Saldos::de(&base.connect_options());
     sqlx::query("CREATE TABLE suelta (id uuid PRIMARY KEY)")
         .execute(&base)
         .await
@@ -124,6 +138,7 @@ async fn una_tabla_suelta_se_denuncia(base: PgPool) {
 /// CA-9: comprueba que la revisión de claves y referencias sí denuncia.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_09_una_clave_o_referencia_sin_bodega_se_denuncia(base: PgPool) {
+    let _saldos = Saldos::de(&base.connect_options());
     sqlx::raw_sql(
         "CREATE TABLE buena (bodega_id uuid REFERENCES bodegas, id uuid, usuario_id uuid,
                              PRIMARY KEY (bodega_id, id),

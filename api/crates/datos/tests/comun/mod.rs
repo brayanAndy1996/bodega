@@ -1,6 +1,10 @@
 //! Lo que comparten las pruebas de `datos` que necesitan PostgreSQL: dos bodegas inventadas,
-//! los dos roles del servidor y `mb_migra`, que ve todo.
+//! los dos roles del servidor y `mb_migra`, que ve todo. Al terminar cada una, [`Saldos`]
+//! comprueba que el stock es la suma de su libro.
 #![allow(dead_code)]
+
+pub mod productos;
+pub mod stock;
 
 use std::time::Duration;
 
@@ -31,12 +35,90 @@ pub const QUIEN_A: Quien = Quien {
     dispositivo: DISPOSITIVO,
 };
 
+/// El dueño de A desde otro celular.
+pub const DESDE_OTRO: Quien = Quien {
+    dispositivo: OTRO_DISPOSITIVO,
+    ..QUIEN_A
+};
+
+pub const QUIEN_B: Quien = Quien {
+    bodega: B,
+    usuario: DUENO_B,
+    dispositivo: DISPOSITIVO,
+};
+
+/// Al soltarla comprueba, en todas las bodegas, que el stock de cada producto es la suma de su
+/// libro y que `contado` es lo que ese libro dice (ADR 0007). Va dentro de [`Prueba`]; una prueba
+/// que no la usa la crea al empezar.
+pub struct Saldos(PgConnectOptions);
+
+/// Los productos que no cuadran. Del libro solo valen las filas en la forma en que se vende hoy.
+const DESCUADRES: &str = "
+    SELECT format('%s|%s: hay %s, contado %s; su libro dice %s, contado %s',
+                  right(p.bodega_id::text, 1), right(p.id::text, 2),
+                  p.stock, p.contado, libro.stock, libro.contado)
+      FROM productos p,
+           LATERAL (
+               SELECT coalesce(sum(m.cambio), 0) AS stock,
+                      coalesce((array_agg(m.motivo IS DISTINCT FROM 'cambio_de_forma'
+                                          ORDER BY m.version DESC)
+                                FILTER (WHERE m.tipo IN ('llegada', 'correccion')))[1],
+                               false) AS contado
+                 FROM movimientos_stock m
+                WHERE m.bodega_id = p.bodega_id AND m.producto_id = p.id
+                  AND m.por_kilo = (p.se_vende_por = 'kilo')) AS libro
+     WHERE p.stock <> libro.stock OR p.contado <> libro.contado
+     ORDER BY 1";
+
+impl Saldos {
+    pub fn de(conexion: &PgConnectOptions) -> Self {
+        Self(conexion.clone())
+    }
+
+    async fn descuadres(conexion: &PgConnectOptions) -> Result<Vec<String>, sqlx::Error> {
+        let mut directa = PgConnection::connect_with(conexion).await?;
+        let filas = sqlx::query(DESCUADRES).fetch_all(&mut directa).await?;
+        directa.close().await?;
+        Ok(filas.iter().map(|fila| fila.get(0)).collect())
+    }
+}
+
+impl Drop for Saldos {
+    fn drop(&mut self) {
+        // Si la prueba ya falló, lo que hay que leer es ese fallo.
+        if std::thread::panicking() {
+            return;
+        }
+        let conexion = self.0.clone();
+        // En un hilo aparte: aquí se está dentro de un runtime, y no se puede esperar a otro.
+        let resultado = std::thread::spawn(move || {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap()
+                .block_on(async {
+                    let consulta = Self::descuadres(&conexion);
+                    tokio::time::timeout(Duration::from_secs(5), consulta).await
+                })
+        })
+        .join();
+        match resultado {
+            Ok(Ok(Ok(descuadres))) => assert!(
+                descuadres.is_empty(),
+                "el stock no cuadra con su libro: {descuadres:#?}"
+            ),
+            otro => panic!("no se pudo comprobar el stock con su libro: {otro:?}"),
+        }
+    }
+}
+
 pub struct Prueba {
     pub base: Base,
     pub tienda: PgPool,
     pub plataforma: PgPool,
     pub admin: PgPool,
     conexion: PgConnectOptions,
+    _saldos: Saldos,
 }
 
 pub fn preparar(conexion: PgConnectOptions) -> Prueba {
@@ -52,6 +134,7 @@ pub fn preparar(conexion: PgConnectOptions) -> Prueba {
         tienda,
         plataforma,
         admin: grupo(1, conexion.clone()),
+        _saldos: Saldos::de(&conexion),
         conexion,
     }
 }
@@ -159,6 +242,9 @@ impl Prueba {
              UNION ALL SELECT 'usuarios' || t::text FROM usuarios t
              UNION ALL SELECT 'sesiones' || t::text FROM sesiones t
              UNION ALL SELECT 'productos' || t::text FROM productos t
+             UNION ALL SELECT 'movimientos' || t::text FROM movimientos_stock t
+             UNION ALL SELECT 'costos' || t::text FROM costos t
+             UNION ALL SELECT 'compras' || t::text FROM compras t
              UNION ALL SELECT 'bitacora' || t::text FROM bitacora t
              UNION ALL SELECT 'intentos' || t::text FROM intentos_ingreso t
              ORDER BY 1",
@@ -186,6 +272,14 @@ impl Prueba {
                               coalesce(antes::text, '-'), coalesce(despues::text, '-'))
                FROM bitacora ORDER BY 1",
         )
+        .await
+    }
+
+    /// `versión códigos_propios` de una bodega.
+    pub async fn contadores(&self, bodega: Uuid) -> String {
+        self.texto(&format!(
+            "SELECT version || ' ' || codigos_propios FROM bodegas WHERE id = '{bodega}'"
+        ))
         .await
     }
 
@@ -229,6 +323,44 @@ impl Prueba {
         }
         panic!("en 30 segundos ni terminó ni se quedó esperando");
     }
+}
+
+/// Lanza un pedido por cada elemento con la bodega tomada desde fuera, y no la suelta hasta que
+/// todos están esperando: así se cruzan siempre. Devuelve las respuestas en el mismo orden.
+pub async fn a_la_vez<P, R, F>(
+    prueba: &Prueba,
+    bodega: Uuid,
+    pedidos: Vec<P>,
+    hacer: impl Fn(Base, P) -> F,
+) -> Vec<R>
+where
+    R: Send + 'static,
+    F: Future<Output = R> + Send + 'static,
+{
+    let cuantos = pedidos.len();
+    let base = prueba.base_ancha(u32::try_from(cuantos).unwrap());
+    let mut candado = prueba.directa("mb_migra").await;
+    sqlx::query("BEGIN").execute(&mut candado).await.unwrap();
+    sqlx::query("SELECT id FROM bodegas WHERE id = $1 FOR UPDATE")
+        .bind(bodega)
+        .execute(&mut candado)
+        .await
+        .unwrap();
+    let tareas: Vec<_> = pedidos
+        .into_iter()
+        .map(|pedido| tokio::spawn(hacer(base.clone(), pedido)))
+        .collect();
+    prueba
+        .hasta_que_espere(&tareas[0], i64::try_from(cuantos).unwrap())
+        .await;
+    let adelantadas = tareas.iter().filter(|t| t.is_finished()).count();
+    sqlx::query("COMMIT").execute(&mut candado).await.unwrap();
+    let mut respuestas = Vec::new();
+    for tarea in tareas {
+        respuestas.push(tarea.await.unwrap());
+    }
+    assert_eq!(adelantadas, 0, "alguna no esperó a las demás");
+    respuestas
 }
 
 pub fn celular(texto: &str) -> Celular {

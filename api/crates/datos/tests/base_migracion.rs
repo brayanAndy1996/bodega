@@ -1,10 +1,13 @@
-//! Spec 004, CA-9: la cuarta migración sobre una base con las tres primeras y datos.
+//! La cuarta migración sobre una base con las tres primeras y datos (spec 004, CA-9), y la quinta
+//! sobre una con las cuatro primeras (spec 005, CA-17).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod comun;
 
+use comun::productos::{PAN, bajar, creado};
+use comun::stock::{Cuenta, Llego, contado, corregir, costo_de_ahora, recibir};
 use comun::{A, B, HUELLA_A, HUELLA_B, Prueba, QUIEN_A, preparar};
-use datos::{DatosProducto, Guardado, MIGRADOR};
+use datos::{DatosProducto, Guardado, MIGRADOR, Motivo, Movido, Producto};
 use dominio::productos::{NombreProducto, precio_de_venta};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use uuid::Uuid;
@@ -68,6 +71,8 @@ async fn ca_09_migrar_conserva_todo_menos_la_leche_y_la_sesion_sigue_sirviendo(
         por_kilo: false,
         precio: precio_de_venta(450).unwrap(),
         edicion: None,
+        stock: None,
+        costo: None,
     };
     let guardado = escritura.guardar_producto(QUIEN_A, datos).await.unwrap();
     escritura.confirmar().await.unwrap();
@@ -83,4 +88,111 @@ async fn ca_09_migrar_conserva_todo_menos_la_leche_y_la_sesion_sigue_sirviendo(
         lectura.productos_desde(0).await.unwrap(),
         (vec![producto], false)
     );
+}
+
+/// Todo lo que había con la 004. Las dos columnas nuevas de `productos` se dejan fuera.
+async fn lo_de_la_004(prueba: &Prueba) -> Vec<String> {
+    let mut todo = lo_que_se_conserva(prueba).await;
+    let productos = "SELECT 'productos' || (to_jsonb(t) - 'stock' - 'contado')::text
+                       FROM productos t ORDER BY 1";
+    todo.extend(prueba.textos(productos).await);
+    todo.extend(
+        prueba
+            .textos("SELECT id || ' ' || codigos_propios FROM bodegas ORDER BY 1")
+            .await,
+    );
+    todo
+}
+
+#[sqlx::test(migrations = false)]
+async fn ca_17_migrar_deja_los_productos_igual_sin_contar_y_sin_costo(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = preparar(conexion);
+    MIGRADOR.run_to(4, &prueba.admin).await.unwrap();
+    prueba.sembrar().await;
+    // Las dos bodegas venían trabajando: productos editados, por unidad y por kilo.
+    prueba
+        .sql(
+            "UPDATE bodegas SET version = 9, codigos_propios = 3;
+             INSERT INTO productos
+                 (bodega_id, id, nombre, se_vende_por, precio, codigo, version, edicion)
+             SELECT b.id, p.id, p.nombre, p.forma, p.precio, p.codigo, p.version, p.edicion
+               FROM bodegas b,
+                    (VALUES (uuid '00000000-0000-0000-0000-000000000011', 'Leche inventada',
+                             'unidad', 450, '7751271021975', 4, 1),
+                            (uuid '00000000-0000-0000-0000-000000000012', 'Papa inventada',
+                             'kilo', 350, '96385074', 9, 3))
+                        AS p (id, nombre, forma, precio, codigo, version, edicion);
+             INSERT INTO bitacora (bodega_id, usuario_id, accion, objeto, despues)
+             SELECT bodega_id, id, 'producto_creado', gen_random_uuid(), 450 FROM usuarios;
+             INSERT INTO intentos_ingreso (clave, fallos) VALUES (sha256('x'), ARRAY[now()])",
+        )
+        .await;
+    let nuevas = "SELECT count(*)::text FROM information_schema.tables
+                   WHERE table_name IN ('movimientos_stock', 'costos', 'compras')";
+    assert_eq!(prueba.texto(nuevas).await, "0", "ya estaba la quinta");
+    let antes = lo_de_la_004(&prueba).await;
+    // Las 9 de las otras tablas, 4 productos y las 2 cuentas de códigos.
+    assert_eq!(antes.len(), 15);
+
+    MIGRADOR.run(&prueba.admin).await.unwrap();
+
+    assert_eq!(prueba.texto(nuevas).await, "3");
+    assert_eq!(lo_de_la_004(&prueba).await, antes);
+    let quedan = "SELECT string_agg(DISTINCT stock || ' ' || contado, ',') FROM productos";
+    assert_eq!(prueba.texto(quedan).await, "0 false");
+    for tabla in ["movimientos_stock", "costos", "compras"] {
+        let filas = format!("SELECT count(*)::text FROM {tabla}");
+        assert_eq!(prueba.texto(&filas).await, "0", "{tabla}");
+    }
+    assert_eq!(prueba.base.sesion(&HUELLA_A).await.unwrap(), Some(QUIEN_A));
+    let de_b = prueba.base.sesion(&HUELLA_B).await.unwrap().unwrap();
+    assert_eq!(de_b.bodega, B);
+
+    // Los de antes se bajan sin contar, y ya se pueden contar y recibir. Crear también sirve.
+    let papa = Producto {
+        id: Uuid::from_u128(0x12),
+        codigo: "96385074".to_owned(),
+        nombre: "Papa inventada".to_owned(),
+        por_kilo: true,
+        precio: 350,
+        stock: 0,
+        contado: false,
+        version: 9,
+        edicion: 3,
+    };
+    let base = &prueba.base;
+    assert_eq!(bajar(base, A, 4).await, (vec![papa.clone()], false));
+    creado(base, QUIEN_A, PAN).await;
+    assert_eq!(costo_de_ahora(base, A, 0x12).await, None);
+    let cuenta = Cuenta {
+        id: 0x81,
+        producto: 0x12,
+        por_kilo: true,
+        habia: 0,
+        hay: 2500,
+        motivo: Motivo::PrimerConteo,
+    };
+    let papa = |stock, version| {
+        let papa = Producto {
+            version,
+            ..papa.clone()
+        };
+        contado(papa, stock)
+    };
+    let respuesta = corregir(base, QUIEN_A, cuenta).await;
+    assert_eq!(respuesta, Movido::Nuevo(papa(2500, 11)));
+    let llego = Llego {
+        id: 0x71,
+        producto: 0x12,
+        por_kilo: true,
+        cantidad: 20_000,
+        precio: None,
+        compra: Some((Some(4500), None)),
+    };
+    let respuesta = recibir(base, QUIEN_A, llego).await;
+    assert_eq!(respuesta, Movido::Nuevo(papa(22_500, 12)));
+    assert_eq!(costo_de_ahora(base, A, 0x12).await, Some((4500, 20_000)));
 }

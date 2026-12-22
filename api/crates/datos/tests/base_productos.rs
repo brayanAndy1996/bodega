@@ -9,26 +9,15 @@ mod comun;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
+use comun::productos::{LECHE, PAN, PINA, Pedido, bajar, creado, guardar, intentar, queda};
 use comun::{
-    A, B, CELULAR_A, DISPOSITIVO, DUENO_A, DUENO_B, HUELLA_A, OTRO_DISPOSITIVO, Prueba, QUIEN_A,
+    A, CELULAR_A, DESDE_OTRO, DISPOSITIVO, DUENO_A, DUENO_B, HUELLA_A, Prueba, QUIEN_A, QUIEN_B,
     alta, preparar,
 };
-use datos::{Base, DatosProducto, Guardado, PAGINA, Producto, Quien};
-use dominio::productos::{Codigo, NombreProducto, precio_de_venta};
+use datos::{DatosProducto, Guardado, PAGINA, Producto, Quien};
+use dominio::productos::{NombreProducto, precio_de_venta};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use uuid::Uuid;
-
-const QUIEN_B: Quien = Quien {
-    bodega: B,
-    usuario: DUENO_B,
-    dispositivo: DISPOSITIVO,
-};
-
-/// El dueño de A desde otro celular.
-const DESDE_OTRO: Quien = Quien {
-    dispositivo: OTRO_DISPOSITIVO,
-    ..QUIEN_A
-};
 
 /// La bodega de `valores.md`, «Código», y otra que solo se distingue en la última cifra.
 const ROSA: Uuid = Uuid::from_u128(0x0b0d_e6a0_0000_4000_8000_0000_0000_000a);
@@ -45,120 +34,16 @@ const DE_LA_VECINA: Quien = Quien {
     dispositivo: DISPOSITIVO,
 };
 
-/// Lo que escribe una persona. El código va como se escanea o se escribe.
-#[derive(Clone, Copy, Debug)]
-struct Pedido {
-    id: u128,
-    codigo: Option<&'static str>,
-    nombre: &'static str,
-    por_kilo: bool,
-    precio: i64,
-    edicion: Option<i32>,
-}
-
-const LECHE: Pedido = Pedido {
-    id: 0x11,
-    codigo: Some("7751271021975"),
-    nombre: "Leche Gloria 400 g",
-    por_kilo: false,
-    precio: 450,
-    edicion: None,
-};
-
-/// Sin código: la app le pone uno.
-const PAN: Pedido = Pedido {
-    id: 0x22,
-    codigo: None,
-    nombre: "Pan francés",
-    por_kilo: false,
-    precio: 30,
-    edicion: None,
-};
-
-const PINA: Pedido = Pedido {
-    id: 0x33,
-    codigo: Some("036000291452"),
-    nombre: "Piña en almíbar",
-    por_kilo: false,
-    precio: 980,
-    edicion: None,
-};
-
-/// Cómo tiene que quedar `pedido`.
-fn queda(pedido: Pedido, codigo: &str, version: i64, edicion: i32) -> Producto {
-    Producto {
-        id: Uuid::from_u128(pedido.id),
-        codigo: codigo.to_owned(),
-        nombre: pedido.nombre.to_owned(),
-        por_kilo: pedido.por_kilo,
-        precio: pedido.precio,
-        version,
-        edicion,
-    }
-}
-
-/// Como el servidor: una escritura por pedido, que solo se confirma si cambió algo.
-async fn intentar(base: &Base, quien: Quien, pedido: Pedido) -> Result<Guardado, datos::Error> {
-    let codigo = pedido.codigo.map(|texto| Codigo::leer(texto).unwrap());
-    let nombre = NombreProducto::leer(pedido.nombre).unwrap();
-    let datos = DatosProducto {
-        id: Uuid::from_u128(pedido.id),
-        codigo: codigo.as_ref(),
-        nombre: &nombre,
-        por_kilo: pedido.por_kilo,
-        precio: precio_de_venta(pedido.precio).unwrap(),
-        edicion: pedido.edicion,
-    };
-    let mut escritura = base.escribir(quien.bodega).await?;
-    let guardado = escritura.guardar_producto(quien, datos).await?;
-    if matches!(guardado, Guardado::Creado(_) | Guardado::Editado(_)) {
-        escritura.confirmar().await?;
-    }
-    Ok(guardado)
-}
-
-async fn guardar(base: &Base, quien: Quien, pedido: Pedido) -> Guardado {
-    intentar(base, quien, pedido).await.unwrap()
-}
-
-async fn creado(base: &Base, quien: Quien, pedido: Pedido) -> Producto {
-    match guardar(base, quien, pedido).await {
-        Guardado::Creado(producto) => producto,
-        otro => panic!("no se creó {}: {otro:?}", pedido.nombre),
-    }
-}
-
-/// Lanza los pedidos con la bodega tomada desde fuera y no la suelta hasta que todos están
-/// esperando: así se cruzan siempre. Devuelve las respuestas en el orden de los pedidos.
+/// Varios guardados que se cruzan siempre, en la bodega del primero.
 async fn a_la_vez(prueba: &Prueba, pedidos: Vec<(Quien, Pedido)>) -> Vec<Guardado> {
-    let cuantos = pedidos.len();
     let bodega = pedidos[0].0.bodega;
-    let base = prueba.base_ancha(u32::try_from(cuantos).unwrap());
-    let mut candado = prueba.directa("mb_migra").await;
-    sqlx::query("BEGIN").execute(&mut candado).await.unwrap();
-    sqlx::query("SELECT id FROM bodegas WHERE id = $1 FOR UPDATE")
-        .bind(bodega)
-        .execute(&mut candado)
-        .await
-        .unwrap();
-    let tareas: Vec<_> = pedidos
-        .into_iter()
-        .map(|(quien, pedido)| {
-            let base = base.clone();
-            tokio::spawn(async move { guardar(&base, quien, pedido).await })
-        })
-        .collect();
-    prueba
-        .hasta_que_espere(&tareas[0], i64::try_from(cuantos).unwrap())
-        .await;
-    let adelantadas = tareas.iter().filter(|t| t.is_finished()).count();
-    sqlx::query("COMMIT").execute(&mut candado).await.unwrap();
-    let mut respuestas = Vec::new();
-    for tarea in tareas {
-        respuestas.push(tarea.await.unwrap());
-    }
-    assert_eq!(adelantadas, 0, "alguna no esperó a las demás");
-    respuestas
+    comun::a_la_vez(
+        prueba,
+        bodega,
+        pedidos,
+        |base, (quien, pedido)| async move { guardar(&base, quien, pedido).await },
+    )
+    .await
 }
 
 impl Prueba {
@@ -170,14 +55,6 @@ impl Prueba {
                               nombre, se_vende_por, precio, version, edicion)
                FROM productos ORDER BY 1",
         )
-        .await
-    }
-
-    /// `versión códigos_propios` de una bodega.
-    async fn contadores(&self, bodega: Uuid) -> String {
-        self.texto(&format!(
-            "SELECT version || ' ' || codigos_propios FROM bodegas WHERE id = '{bodega}'"
-        ))
         .await
     }
 
@@ -756,12 +633,6 @@ async fn ca_06_editar_uno_que_no_es_de_la_bodega_no_guarda_nada(
 
 // --- CA-7: lo que cambió ---
 
-/// Lo que responde `productos_desde` a la bodega `bodega`.
-async fn bajar(base: &Base, bodega: Uuid, desde: i64) -> (Vec<Producto>, bool) {
-    let mut lectura = base.leer(bodega).await.unwrap();
-    lectura.productos_desde(desde).await.unwrap()
-}
-
 fn nombres_y_versiones(productos: &[Producto]) -> Vec<(&str, i64)> {
     productos
         .iter()
@@ -888,6 +759,8 @@ async fn ca_07_con_3000_y_otro_celular_creando_no_falta_ninguno(
                 por_kilo: false,
                 precio: precio_de_venta(1).unwrap(),
                 edicion: None,
+                stock: None,
+                costo: None,
             };
             escritura.guardar_producto(DESDE_OTRO, datos).await.unwrap();
             abierta = Some(escritura);
@@ -1118,6 +991,8 @@ async fn ca_04_ca_08_sin_confirmar_no_queda_nada_ni_se_gasta_un_codigo(
         por_kilo: PAN.por_kilo,
         precio: precio_de_venta(PAN.precio).unwrap(),
         edicion: None,
+        stock: None,
+        costo: None,
     };
     let respuesta = escritura.guardar_producto(QUIEN_A, datos).await.unwrap();
     assert_eq!(

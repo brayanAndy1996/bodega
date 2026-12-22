@@ -1,12 +1,12 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+mod comun;
+
+use comun::{A, B, Saldos, sin_permiso};
 use datos::Base;
 use sqlx::Row;
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
 use uuid::Uuid;
-
-const A: Uuid = Uuid::from_u128(0xA);
-const B: Uuid = Uuid::from_u128(0xB);
 
 /// Grupo de una sola conexión, para ver qué queda en ella entre transacciones.
 async fn como(rol: &str, conexion: &PgConnectOptions) -> PgPool {
@@ -21,6 +21,7 @@ struct Prueba {
     base: Base,
     tienda: PgPool,
     plataforma: PgPool,
+    _saldos: Saldos,
 }
 
 async fn preparar(conexion: PgConnectOptions) -> Prueba {
@@ -38,6 +39,7 @@ async fn preparar(conexion: PgConnectOptions) -> Prueba {
         base: Base::desde_grupos(tienda.clone(), plataforma.clone()),
         tienda,
         plataforma,
+        _saldos: Saldos::de(&conexion),
     }
 }
 
@@ -56,10 +58,6 @@ async fn version(prueba: &Prueba, bodega: Uuid) -> i64 {
         .await
         .unwrap()
         .get(0)
-}
-
-fn sin_permiso<T>(resultado: Result<T, sqlx::Error>) -> bool {
-    matches!(resultado, Err(sqlx::Error::Database(e)) if e.code().as_deref() == Some("42501"))
 }
 
 #[sqlx::test(migrator = "datos::MIGRADOR")]

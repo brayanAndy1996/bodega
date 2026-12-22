@@ -2,6 +2,9 @@
 //! podría hacer quien logre inyectar SQL.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+mod comun;
+
+use comun::Saldos;
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
 use sqlx::{AssertSqlSafe, Connection, PgConnection, Row};
 
@@ -17,8 +20,15 @@ async fn sembrar(admin: &PgPool) {
              VALUES ('{bodega}', '{bodega}', '{celular}', 'dueno', 'hash-secreto');
              INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella)
              VALUES ('{bodega}', '{bodega}', '{bodega}', '\\x{huella}');
-             INSERT INTO productos (bodega_id, nombre, se_vende_por, precio, codigo, version)
-             VALUES ('{bodega}', 'Producto de {bodega}', 'unidad', 450, '96385074', 1);
+             INSERT INTO productos (bodega_id, id, nombre, se_vende_por, precio, codigo, version)
+             VALUES ('{bodega}', '{bodega}', 'Producto de {bodega}', 'unidad', 450, '96385074', 1);
+             INSERT INTO movimientos_stock
+                 (bodega_id, id, producto_id, tipo, por_kilo, cambio, version, usuario_id)
+             VALUES ('{bodega}', '{bodega}', '{bodega}', 'llegada', false, 24, 2, '{bodega}');
+             INSERT INTO costos (bodega_id, producto_id, pagado, cantidad, por_kilo, version, usuario_id)
+             VALUES ('{bodega}', '{bodega}', 9120, 24, false, 2, '{bodega}');
+             INSERT INTO compras (bodega_id, id, proveedor, pagado)
+             VALUES ('{bodega}', '{bodega}', 'Proveedor de {bodega}', 9120);
              INSERT INTO bitacora (bodega_id, usuario_id, dispositivo, accion)
              VALUES ('{bodega}', '{bodega}', '{bodega}', 'ingreso');
              INSERT INTO intentos_ingreso (clave, fallos) VALUES ('\\x{huella}', '{{now}}');"
@@ -47,6 +57,9 @@ async fn foto(admin: &PgPool) -> Vec<String> {
          UNION ALL SELECT 'usuarios' || t::text FROM usuarios t
          UNION ALL SELECT 'sesiones' || t::text FROM sesiones t
          UNION ALL SELECT 'productos' || t::text FROM productos t
+         UNION ALL SELECT 'movimientos' || t::text FROM movimientos_stock t
+         UNION ALL SELECT 'costos' || t::text FROM costos t
+         UNION ALL SELECT 'compras' || t::text FROM compras t
          UNION ALL SELECT 'bitacora' || t::text FROM bitacora t
          UNION ALL SELECT 'intentos' || t::text FROM intentos_ingreso t ORDER BY 1",
     )
@@ -56,6 +69,7 @@ async fn foto(admin: &PgPool) -> Vec<String> {
 /// Ninguna orden peligrosa pasa, con la bodega A fijada, para ningún rol.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ningun_rol_escapa_con_sql_directo(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let _saldos = Saldos::de(&conexion);
     let admin = PgPoolOptions::new()
         .max_connections(1)
         .connect_lazy_with(conexion.clone());
@@ -102,6 +116,23 @@ async fn ningun_rol_escapa_con_sql_directo(_: PgPoolOptions, conexion: PgConnect
             "UPDATE bitacora SET en = now()",
             "ALTER TABLE bitacora DISABLE TRIGGER ALL",
             "DROP FUNCTION bitacora_intacta CASCADE",
+            // Spec 005, CA-14: el stock solo lo mueve su libro, y del libro no se cambia nada.
+            "UPDATE productos SET stock = stock",
+            "UPDATE productos SET contado = contado",
+            "INSERT INTO productos (bodega_id, nombre, se_vende_por, precio, codigo, version, stock)
+             SELECT id, 'x', 'unidad', 1, '20000004', 1, 5 FROM bodegas",
+            "INSERT INTO productos (bodega_id, nombre, se_vende_por, precio, codigo, version, contado)
+             SELECT id, 'x', 'unidad', 1, '20000004', 1, true FROM bodegas",
+            "UPDATE movimientos_stock SET cambio = cambio",
+            "UPDATE movimientos_stock SET motivo = motivo",
+            "UPDATE costos SET pagado = pagado",
+            "UPDATE compras SET pagado = pagado",
+            "UPDATE compras SET proveedor = 'otro'",
+            "ALTER TABLE movimientos_stock DISABLE TRIGGER ALL",
+            "ALTER FUNCTION mover_stock SECURITY INVOKER",
+            "DROP TRIGGER mover_stock ON movimientos_stock",
+            "DROP FUNCTION mover_stock CASCADE",
+            "DROP POLICY libro_de_stock ON productos",
         ]
         .map(str::to_owned)
         .to_vec();
@@ -113,11 +144,20 @@ async fn ningun_rol_escapa_con_sql_directo(_: PgPoolOptions, conexion: PgConnect
                 "UPDATE sesiones SET conocido = true",
                 "SELECT * FROM intentos_ingreso",
                 "UPDATE intentos_ingreso SET fallos = '{}'",
+                // La hora la pone la base.
+                "INSERT INTO movimientos_stock (en) VALUES (now())",
+                "INSERT INTO costos (en) VALUES (now())",
             ]
         } else {
             &[
                 "SELECT * FROM bitacora",
                 "SELECT * FROM productos",
+                "SELECT * FROM movimientos_stock",
+                "SELECT * FROM costos",
+                "SELECT * FROM compras",
+                "INSERT INTO movimientos_stock (bodega_id) VALUES (NULL)",
+                "INSERT INTO costos (bodega_id) VALUES (NULL)",
+                "INSERT INTO compras (bodega_id) VALUES (NULL)",
                 "UPDATE productos SET precio = 1",
                 "UPDATE productos SET codigo = codigo",
                 "UPDATE productos SET nombre = nombre",
@@ -133,6 +173,9 @@ async fn ningun_rol_escapa_con_sql_directo(_: PgPoolOptions, conexion: PgConnect
             "usuarios",
             "sesiones",
             "productos",
+            "movimientos_stock",
+            "costos",
+            "compras",
             "bitacora",
             "intentos_ingreso",
         ] {
@@ -176,6 +219,7 @@ async fn ningun_rol_escapa_con_sql_directo(_: PgPoolOptions, conexion: PgConnect
 /// apagar la regla, estadísticas y el choque de la clave de otra bodega.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn mb_tienda_no_ve_a_b_por_caminos_indirectos(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let _saldos = Saldos::de(&conexion);
     let admin = PgPoolOptions::new()
         .max_connections(1)
         .connect_lazy_with(conexion.clone());
@@ -188,6 +232,9 @@ async fn mb_tienda_no_ve_a_b_por_caminos_indirectos(_: PgPoolOptions, conexion: 
             "SELECT p::text FROM productos p",
             "SELECT b::text FROM bodegas b",
             "SELECT t::text FROM bitacora t",
+            "SELECT m::text FROM movimientos_stock m",
+            "SELECT c::text FROM costos c",
+            "SELECT c::text FROM compras c",
             "SELECT s::text FROM pg_stats s WHERE schemaname = 'public'",
             "SELECT query FROM pg_stat_activity WHERE usename <> current_user AND query NOT LIKE '<%' AND query <> ''",
             "SELECT query_to_xml('SELECT * FROM productos', true, true, '')::text",
@@ -232,6 +279,7 @@ async fn mb_tienda_no_ve_a_b_por_caminos_indirectos(_: PgPoolOptions, conexion: 
 /// La tabla completa de permisos. Un permiso de más, aunque nadie lo use, cambia esta foto.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn los_permisos_son_exactamente_estos(admin: PgPool) {
+    let _saldos = Saldos::de(&admin.connect_options());
     let permisos = textos(
         &admin,
         "SELECT r.rolname || ' ' || c.relname || ': ' || string_agg(p.v, ',' ORDER BY p.v)
@@ -255,6 +303,9 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
             "mb_plataforma usuarios: INSERT,SELECT,UPDATE",
             "mb_tienda bitacora: INSERT,SELECT",
             "mb_tienda bodegas: SELECT,UPDATE",
+            "mb_tienda compras: INSERT,SELECT",
+            "mb_tienda costos: INSERT,SELECT",
+            "mb_tienda movimientos_stock: INSERT,SELECT",
             "mb_tienda productos: INSERT,SELECT,UPDATE",
         ]
     );
@@ -288,6 +339,30 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
             "mb_tienda productos.version",
         ]
     );
+    // Al agregar: sin la hora, y en `productos` sin `stock`, `contado` ni `edicion`.
+    let al_agregar = textos(
+        &admin,
+        "SELECT r.rolname || ' ' || c.relname || ': ' || string_agg(a.attname, ',' ORDER BY a.attname)
+           FROM pg_roles r, pg_class c JOIN pg_attribute a ON a.attrelid = c.oid
+          WHERE r.rolname IN ('mb_tienda', 'mb_plataforma') AND a.attnum > 0
+            AND c.relnamespace = 'public'::regnamespace AND c.relkind = 'r'
+            AND c.relname IN ('bitacora', 'compras', 'costos', 'movimientos_stock', 'productos')
+            AND has_column_privilege(r.oid, c.oid, a.attnum, 'INSERT')
+          GROUP BY r.rolname, c.relname ORDER BY 1",
+    )
+    .await;
+    assert_eq!(
+        al_agregar,
+        [
+            "mb_plataforma bitacora: accion,antes,bodega_id,despues,dispositivo,objeto,usuario_id",
+            "mb_tienda bitacora: accion,antes,bodega_id,despues,dispositivo,objeto,usuario_id",
+            "mb_tienda compras: bodega_id,id,pagado,proveedor",
+            "mb_tienda costos: bodega_id,cantidad,pagado,por_kilo,producto_id,usuario_id,version",
+            "mb_tienda movimientos_stock: bodega_id,cambio,id,motivo,por_kilo,producto_id,tipo,\
+             usuario_id,version",
+            "mb_tienda productos: bodega_id,codigo,id,nombre,precio,se_vende_por,version",
+        ]
+    );
     let roles = textos(
         &admin,
         "SELECT rolname || ' ' || concat_ws(',', rolsuper, rolbypassrls, rolcreaterole, rolcreatedb,
@@ -299,13 +374,16 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
         roles,
         ["mb_plataforma f,f,f,f,f,0", "mb_tienda f,f,f,f,f,0"]
     );
-    // Ninguna función propia corre con los permisos de quien la creó.
+    // Solo la que mueve el stock corre con los permisos de quien la creó, y no busca tablas en
+    // ningún esquema que otro pueda llenar.
     let ajenas = textos(
         &admin,
-        "SELECT proname::text FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND prosecdef",
+        "SELECT concat_ws(' ', p.proname, t.typname, array_to_string(p.proconfig, ';'))
+           FROM pg_proc p JOIN pg_type t ON t.oid = p.prorettype
+          WHERE p.pronamespace = 'public'::regnamespace AND p.prosecdef",
     )
     .await;
-    assert!(ajenas.is_empty(), "{ajenas:?}");
+    assert_eq!(ajenas, ["mover_stock trigger search_path=\"\""]);
 }
 
 /// Spec 004: `mb_tienda` ya puede cambiar productos y su cuenta de códigos, solo en la bodega
@@ -315,6 +393,7 @@ async fn mb_tienda_no_cambia_productos_ni_codigos_de_otra(
     _: PgPoolOptions,
     conexion: PgConnectOptions,
 ) {
+    let _saldos = Saldos::de(&conexion);
     let admin = PgPoolOptions::new()
         .max_connections(1)
         .connect_lazy_with(conexion.clone());
@@ -352,6 +431,66 @@ async fn mb_tienda_no_cambia_productos_ni_codigos_de_otra(
         tx.commit().await.unwrap();
     }
     assert_eq!(textos(&admin, &de_b).await, antes);
+}
+
+/// Spec 005, CA-14: con A fijada, el libro, los costos y las compras solo aceptan filas de A y de
+/// un producto de A. Tampoco se llega a B por el disparador, que corre con otros permisos.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn mb_tienda_no_mueve_ni_anota_nada_de_otra(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let _saldos = Saldos::de(&conexion);
+    let admin = PgPoolOptions::new()
+        .max_connections(1)
+        .connect_lazy_with(conexion.clone());
+    sembrar(&admin).await;
+    let antes = foto(&admin).await;
+    let tienda = como_tienda(&conexion).await;
+    let movimiento = |bodega, producto, usuario| {
+        format!(
+            "INSERT INTO movimientos_stock
+                 (bodega_id, producto_id, tipo, por_kilo, cambio, version, usuario_id)
+             VALUES ('{bodega}', '{producto}', 'venta', false, -1, 3, '{usuario}')"
+        )
+    };
+    let costo = |bodega, producto| {
+        format!(
+            "INSERT INTO costos (bodega_id, producto_id, pagado, cantidad, por_kilo, version, usuario_id)
+             VALUES ('{bodega}', '{producto}', 1, 1, false, 3, '{bodega}')"
+        )
+    };
+    let compra = |bodega| {
+        format!("INSERT INTO compras (bodega_id, id) VALUES ('{bodega}', gen_random_uuid())")
+    };
+    // 42501: la seguridad por fila; 23503: la referencia; P0001: el disparador, que no lo ve.
+    for (fijada, orden, codigos) in [
+        (Some(A), movimiento(B, B, B), &["42501"][..]),
+        (Some(A), movimiento(A, B, A), &["23503", "P0001"]),
+        (Some(A), movimiento(A, A, B), &["23503"]),
+        (Some(A), costo(B, B), &["42501"]),
+        (Some(A), costo(A, B), &["23503"]),
+        (Some(A), compra(B), &["42501"]),
+        (None, movimiento(A, A, A), &["42501"]),
+        (None, costo(A, A), &["42501"]),
+        (None, compra(A), &["42501"]),
+    ] {
+        let mut tx = tienda.begin().await.unwrap();
+        if let Some(bodega) = fijada {
+            let fijar = format!("SELECT set_config('app.bodega_id', '{bodega}', true)");
+            sqlx::raw_sql(AssertSqlSafe(fijar))
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+        }
+        let resultado = sqlx::raw_sql(AssertSqlSafe(orden.clone()))
+            .execute(&mut *tx)
+            .await;
+        let codigo = match &resultado {
+            Err(sqlx::Error::Database(e)) => e.code().unwrap_or_default().into_owned(),
+            otro => panic!("{fijada:?} {orden}: {otro:?}"),
+        };
+        assert!(codigos.contains(&codigo.as_str()), "{orden}: {codigo}");
+        tx.rollback().await.unwrap();
+    }
+    assert_eq!(foto(&admin).await, antes);
 }
 
 async fn como_tienda(conexion: &PgConnectOptions) -> PgPool {

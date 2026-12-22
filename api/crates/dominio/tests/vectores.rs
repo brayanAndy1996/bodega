@@ -40,7 +40,7 @@ fn contiene_todos_los_casos_de_la_muestra() {
 #[test]
 fn hay_200_casos_al_azar_por_regla_dentro_de_los_rangos() {
     let generados = casos(&vectores::generar());
-    for regla in ["por_peso", "por_monto", "redondeo_efectivo"] {
+    for regla in ["por_peso", "por_monto", "redondeo_efectivo", "costo"] {
         let prefijo = format!("{regla}-azar-");
         let al_azar: Vec<&Value> = generados
             .iter()

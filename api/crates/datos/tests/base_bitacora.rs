@@ -63,6 +63,8 @@ async fn poner_producto(escritura: &mut Escritura) {
         por_kilo: false,
         precio: precio_de_venta(450).unwrap(),
         edicion: None,
+        stock: None,
+        costo: None,
     };
     let guardado = escritura.guardar_producto(QUIEN_A, datos).await.unwrap();
     assert!(matches!(guardado, Guardado::Creado(_)), "{guardado:?}");
@@ -103,6 +105,9 @@ fn ca_14_cada_accion_tiene_su_nombre() {
         (Accion::CodigoCambiado, "codigo_cambiado"),
         (Accion::NombreCambiado, "nombre_cambiado"),
         (Accion::FormaDeVentaCambiada, "forma_de_venta_cambiada"),
+        (Accion::MercaderiaRecibida, "mercaderia_recibida"),
+        (Accion::StockCorregido, "stock_corregido"),
+        (Accion::CostoCambiado, "costo_cambiado"),
     ] {
         assert_eq!(accion.nombre(), nombre);
     }

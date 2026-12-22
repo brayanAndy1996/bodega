@@ -36,6 +36,8 @@ async fn guardar(
         por_kilo,
         precio: precio_de_venta(precio).unwrap(),
         edicion: None,
+        stock: None,
+        costo: None,
     };
     let guardado = escritura.guardar_producto(quien, datos).await?;
     if matches!(guardado, Guardado::Creado(_) | Guardado::Editado(_)) {
@@ -98,6 +100,8 @@ async fn fallas_a_medias(_: PgPoolOptions, conexion: PgConnectOptions) -> R {
         por_kilo: leche.2,
         precio: precio_de_venta(leche.3).ok_or("precio")?,
         edicion: None,
+        stock: None,
+        costo: None,
     };
     let sin_confirmar = soltada.guardar_producto(rosa_dueno, datos).await?;
     assert!(matches!(sin_confirmar, Guardado::Creado(_)));

@@ -1613,7 +1613,7 @@ async fn ca_31_lo_que_llega_a_uno_sin_contar_parte_de_0(
         let filas = 1 + usize::from(vendidas > 0);
         assert_eq!(en_el_libro(vistas).await.len(), filas, "{n}");
     }
-    // Por kilo todavía no se vende: lo que falta va en el libro.
+    // Por kilo, también: se vendió medio kilo sin haberlo contado.
     prueba
         .producto(
             BODEGA,
@@ -1624,7 +1624,13 @@ async fn ca_31_lo_que_llega_a_uno_sin_contar_parte_de_0(
             350,
         )
         .await;
-    prueba.mover(BODEGA, &id(6), "anulacion", "", -500).await;
+    let medio_kilo = venta(&[por_peso(6, 500, 350)], yape(), 175);
+    let guardada = vender(&app, &token, 6, medio_kilo).await.json(201);
+    let papa = &guardada["productos"][0];
+    assert_eq!(
+        (&papa["stock"], &papa["contado"]),
+        (&json!(-500), &json!(false))
+    );
     let vistas = prueba.libro().await.len();
     let en_kilos = con(llegada(6, 2_000), "se_vende_por", "kilo");
     let queda = recibir(&app, &token, 6, en_kilos).await.json(201);
@@ -1633,6 +1639,7 @@ async fn ca_31_lo_que_llega_a_uno_sin_contar_parte_de_0(
         (&json!(2_000), &json!(true))
     );
     let libro = en_el_libro(vistas).await;
+    assert_eq!(libro.len(), 2);
     assert!(
         libro[0].starts_with("correccion|al_recibir|06|kilo|500|"),
         "{libro:?}"

@@ -298,18 +298,24 @@ fn caso(operacion: &str) -> Option<Caso> {
         }
         // Como el de una llegada, el identificador de una venta es de cada bodega.
         "vender" => {
+            let vender_lineas = |id: &str, lineas: &[Value]| {
+                let total = 200 * i64::try_from(lineas.len()).unwrap();
+                Pedido {
+                    metodo: "PUT",
+                    ruta: format!("/v1/ventas/{id}?bodega_id={}", B.id),
+                    cuerpo: Some(venta(lineas, efectivo(1_000), total)),
+                }
+            };
             let vender = |id: &str, productos: &[&str]| {
                 let lineas: Vec<Value> = productos
                     .iter()
                     .map(|producto| con(linea(1, 2, 100), "producto_id", *producto))
                     .collect();
-                let total = 200 * i64::try_from(lineas.len()).unwrap();
-                Pedido {
-                    metodo: "PUT",
-                    ruta: format!("/v1/ventas/{id}?bodega_id={}", B.id),
-                    cuerpo: Some(venta(&lineas, efectivo(1_000), total)),
-                }
+                vender_lineas(id, &lineas)
             };
+            // S/ 2.00 de cada uno, por peso y por monto: los dos van por kilo.
+            let peso = |producto: &str| con(por_peso(1, 526, 380), "producto_id", producto);
+            let monto = |producto: &str| con(por_monto(1, 200, 380), "producto_id", producto);
             let mut con_bodega = vender(OTRA_VENTA_DE_A, &[A.producto]);
             con_bodega.cuerpo = con_bodega.cuerpo.map(|c| con(c, "bodega_id", B.id));
             Caso {
@@ -323,6 +329,23 @@ fn caso(operacion: &str) -> Option<Caso> {
                         "producto_id",
                         vender(OTRA_VENTA_DE_A, &[A.producto, B.producto]),
                     ),
+                    (
+                        "producto_id",
+                        vender_lineas(OTRA_VENTA_DE_A, &[peso(B.producto)]),
+                    ),
+                    (
+                        "producto_id",
+                        vender_lineas(OTRA_VENTA_DE_A, &[monto(B.producto)]),
+                    ),
+                    (
+                        "producto_id",
+                        vender_lineas(
+                            OTRA_VENTA_DE_A,
+                            &[otro_monto(200), monto(A.producto), peso(B.producto)],
+                        ),
+                    ),
+                    // Con el identificador de la venta de B, tampoco.
+                    ("venta_id", vender_lineas(B.venta, &[peso(B.producto)])),
                     ("bodega_id", con_bodega),
                 ],
             }

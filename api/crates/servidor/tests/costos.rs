@@ -202,7 +202,8 @@ fn ca_15_un_costo_sembrado_se_denuncia() {
 }
 
 /// Vender es de todos: ni lo que pide, ni lo que responde, ni sus errores tienen dónde llevar un
-/// costo, y ningún vendedor recibe «solo el dueño» (spec 006, CA-10).
+/// costo, y ningún vendedor recibe «solo el dueño» (spec 006, CA-10). Tampoco los modos de la spec
+/// 008 (CA-11).
 #[test]
 fn ca_10_vender_no_lleva_costos_ni_es_solo_del_dueno() {
     let contrato = contrato();
@@ -219,7 +220,37 @@ fn ca_10_vender_no_lleva_costos_ni_es_solo_del_dueno() {
         .collect();
     // Tampoco las marcas, que son para el dueño.
     assert_eq!(campos, ["id", "productos", "total"]);
-    for donde in ["LineaDeVenta/oneOf/0", "Pago/oneOf/0", "VentaGuardada"] {
+    // Los cuatro modos, cada uno solo con lo que pasó en el mostrador.
+    let modos: Vec<(&Value, Vec<&String>)> =
+        contrato["components"]["schemas"]["LineaDeVenta"]["oneOf"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|modo| {
+                let campos = modo["properties"].as_object().unwrap().keys().collect();
+                (&modo["properties"]["modo"]["enum"][0], campos)
+            })
+            .collect();
+    let con_producto = |cuanto: &'static str| ["modo", "precio", "producto_id", cuanto];
+    for (modo, mut esperados) in [
+        ("unidad", con_producto("cantidad").to_vec()),
+        ("peso", con_producto("gramos").to_vec()),
+        ("monto", con_producto("monto").to_vec()),
+        ("otro", vec!["modo", "monto"]),
+    ] {
+        esperados.sort_unstable();
+        let (_, campos) = modos.iter().find(|(nombre, _)| *nombre == modo).unwrap();
+        assert_eq!(*campos, esperados, "{modo}");
+    }
+    assert_eq!(modos.len(), 4);
+    for donde in [
+        "LineaDeVenta/oneOf/0",
+        "LineaDeVenta/oneOf/1",
+        "LineaDeVenta/oneOf/2",
+        "LineaDeVenta/oneOf/3",
+        "Pago/oneOf/0",
+        "VentaGuardada",
+    ] {
         let mut contrato = contrato.clone();
         let esquema = format!("/components/schemas/{donde}/properties");
         contrato.pointer_mut(&esquema).unwrap()["costo"] = json!({ "type": "integer" });
@@ -229,6 +260,12 @@ fn ca_10_vender_no_lleva_costos_ni_es_solo_del_dueno() {
             "{donde}"
         );
     }
+    // Uno puesto en los errores, que comparten todas las rutas, también se nota en esta.
+    let mut contrato = contrato.clone();
+    let error = contrato.pointer_mut("/components/schemas/ErrorApi/properties");
+    error.unwrap()["costo"] = json!({ "type": "integer" });
+    let en_vender = "PUT /v1/ventas/{venta_id}: costo".to_owned();
+    assert!(fugas(&contrato).contains(&en_vender));
 }
 
 /// La app sabe por el contrato qué rutas pueden dar «solo el dueño».

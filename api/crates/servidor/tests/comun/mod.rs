@@ -446,6 +446,21 @@ pub fn linea(n: u32, cantidad: i64, precio: i64) -> Value {
     json!({ "modo": "unidad", "producto_id": id(n), "cantidad": cantidad, "precio": precio })
 }
 
+/// «677 g de papa»: una pesada del producto `n`, a ese precio el kilo.
+pub fn por_peso(n: u32, gramos: i64, precio: i64) -> Value {
+    json!({ "modo": "peso", "producto_id": id(n), "gramos": gramos, "precio": precio })
+}
+
+/// «2 soles de papa»: ese monto del producto `n`, a ese precio el kilo.
+pub fn por_monto(n: u32, monto: i64, precio: i64) -> Value {
+    json!({ "modo": "monto", "producto_id": id(n), "monto": monto, "precio": precio })
+}
+
+/// «Otro monto»: un importe sin producto.
+pub fn otro_monto(monto: i64) -> Value {
+    json!({ "modo": "otro", "monto": monto })
+}
+
 pub fn efectivo(paga_con: i64) -> Value {
     json!({ "medio": "efectivo", "paga_con": paga_con })
 }
@@ -677,6 +692,28 @@ impl Prueba {
         .await
     }
 
+    /// Las líneas con todo lo que se guarda, por venta: `venta.número|modo|producto|cantidad|precio|
+    /// el del catálogo|importe|costo|movimiento|nombre`. Lo vacío va como `-`, y el movimiento es
+    /// `cambio@versión`, con `kg` si va en gramos.
+    pub async fn lineas_enteras(&self) -> Vec<String> {
+        self.filas(
+            "SELECT concat_ws('|', right(l.venta_id::text, 2) || '.' || l.numero, l.modo,
+                              coalesce(right(l.producto_id::text, 2), '-'),
+                              coalesce(l.cantidad::text, '-'), coalesce(l.precio::text, '-'),
+                              coalesce(l.precio_catalogo::text, '-'), l.importe,
+                              coalesce(l.costo::text, '-'),
+                              coalesce(m.cambio || CASE WHEN m.por_kilo THEN 'kg' ELSE '' END
+                                       || '@' || m.version, '-'),
+                              l.nombre)
+               FROM venta_lineas l
+               JOIN ventas v ON v.bodega_id = l.bodega_id AND v.id = l.venta_id
+               LEFT JOIN movimientos_stock m
+                      ON m.bodega_id = l.bodega_id AND m.id = l.movimiento_id
+              ORDER BY v.version, v.id, l.numero",
+        )
+        .await
+    }
+
     /// La bitácora: `acción|celular|producto|antes|después`, por hora y sin las `vistas` primeras
     /// filas.
     pub async fn anotado(&self, vistas: usize) -> Vec<String> {
@@ -818,8 +855,9 @@ const DESCUADRES: &str = "
      WHERE p.stock <> l.suma OR p.contado <> l.contado
      ORDER BY 1";
 
-/// Lo que no cuadra de las ventas (spec 006, `contrato/valores.md`, «Siempre cuadra»). Cada marca
-/// se vuelve a sacar de las columnas de la venta y de sus líneas.
+/// Lo que no cuadra de las ventas (specs 006 y 008, `contrato/valores.md`, «Siempre cuadra»). Cada
+/// marca se vuelve a sacar de las columnas de la venta y de sus líneas: «Otro monto» no tiene
+/// producto y por eso nunca marca, y lo que va por peso o por monto mueve gramos.
 const VENTAS_QUE_NO_CUADRAN: &str = "
     WITH cada AS (
         SELECT right(v.id::text, 2) AS id, v.monto_exacto,
@@ -829,7 +867,8 @@ const VENTAS_QUE_NO_CUADRAN: &str = "
                ARRAY(SELECT marca FROM (VALUES
                          ('total_distinto', v.total_declarado <> v.total),
                          ('precio_distinto', bool_or(l.precio_catalogo <> l.precio)),
-                         ('forma_cambiada', bool_or(l.movimiento_id IS NULL)),
+                         ('forma_cambiada', bool_or(l.producto_id IS NOT NULL
+                                                    AND l.movimiento_id IS NULL)),
                          ('hora_corregida',
                           abs(extract(epoch FROM v.hora - v.hora_celular)) > 300)
                      ) AS tabla (marca, le_toca) WHERE le_toca ORDER BY 1) AS le_tocan
@@ -852,8 +891,8 @@ const VENTAS_QUE_NO_CUADRAN: &str = "
                      CASE WHEN m.por_kilo THEN 'por kilo' ELSE 'por unidad' END)
       FROM venta_lineas l
       JOIN movimientos_stock m ON m.bodega_id = l.bodega_id AND m.id = l.movimiento_id
-     WHERE m.tipo <> 'venta' OR m.producto_id <> l.producto_id OR m.por_kilo
-        OR m.cambio <> -l.cantidad
+     WHERE m.tipo <> 'venta' OR m.producto_id <> l.producto_id
+        OR m.por_kilo <> (l.modo IN ('peso', 'monto')) OR m.cambio <> -l.cantidad
     UNION ALL
     SELECT concat_ws(' ', 'venta', right(venta_id::text, 2) || ',', 'línea', numero || ':',
                      'el precio del catálogo y el movimiento van los dos o ninguno')
@@ -889,8 +928,8 @@ fn descuadres(conexion: &PgConnectOptions) -> Result<[Vec<String>; 2], String> {
         .map_err(|error| error.to_string())
 }
 
-/// Al terminar cada prueba se comprueban los saldos (spec 005, CA-14) y las ventas (spec 006, CA-9). Va en otro hilo porque
-/// `drop` no puede esperar a la base dentro del reactor de la prueba.
+/// Al terminar cada prueba se comprueban los saldos (spec 005, CA-14) y las ventas (specs 006 y 008,
+/// CA-9). Va en otro hilo porque `drop` no puede esperar a la base dentro del reactor de la prueba.
 impl Drop for Prueba {
     fn drop(&mut self) {
         // La prueba ya falló: otro pánico taparía el motivo.

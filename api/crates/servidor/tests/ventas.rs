@@ -1,5 +1,4 @@
-//! Lo que no cumple el contrato de vender (spec 006, CA-6; `contrato/valores.md`, «Errores
-//! nuevos»). Corre sin base: el 400 va antes que mirar la sesión, y el 401 antes que los topes. Los
+//! Lo que no cumple el contrato de vender (spec 006, CA-6, y spec 008, CA-7; `contrato/valores.md`). Corre sin base: el 400 va antes que mirar la sesión, y el 401 antes que los topes. Los
 //! tamaños del cuerpo están en `cuerpos.rs`.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -114,11 +113,83 @@ async fn ca_06_lo_que_no_se_entiende_da_400() {
     }
 }
 
+/// Los tres modos de la spec 008. Viaja lo que pasó y nada de lo que se calcula: un campo de más, uno
+/// que falta o uno de otro modo dan 400, aunque las cuentas cuadren.
+#[tokio::test]
+async fn ca_07_por_kilo_y_por_monto_lo_que_no_se_entiende_da_400() {
+    let app = sin_base();
+    let modos = [
+        por_peso(8, 677, 350),
+        por_monto(8, 200, 350),
+        otro_monto(150),
+    ];
+    let todos = ["producto_id", "cantidad", "gramos", "monto", "precio"];
+    let mut casos = Vec::new();
+    for bien in &modos {
+        // Lo suyo: si falta, si va vacío o si no es un entero.
+        for (campo, valor) in bien.as_object().unwrap() {
+            casos.push(sin(bien, campo));
+            casos.push(con(bien.clone(), campo, Value::Null));
+            if valor.is_number() {
+                let enorme = json!(9_223_372_036_854_775_808_u64);
+                for raro in [
+                    json!(0.677),
+                    json!(677.0),
+                    json!("677"),
+                    json!(true),
+                    enorme,
+                ] {
+                    casos.push(con(bien.clone(), campo, raro));
+                }
+            }
+        }
+        // Lo de otro modo, con un valor que serviría allí, o vacío; y lo que nadie debe mandar.
+        for campo in todos {
+            if bien[campo].is_null() {
+                let suyo = if campo == "producto_id" {
+                    json!(id(8))
+                } else {
+                    json!(571)
+                };
+                casos.push(con(bien.clone(), campo, suyo));
+                casos.push(con(bien.clone(), campo, Value::Null));
+            }
+        }
+        for campo in ["importe", "costo", "nombre", "clave", "se_vende_por"] {
+            casos.push(con(bien.clone(), campo, 571));
+        }
+        // El modo de otro, con los campos de este.
+        for modo in ["unidad", "peso", "monto", "otro", "kilo", "Peso", ""] {
+            if bien["modo"] != modo {
+                casos.push(con(bien.clone(), "modo", modo));
+            }
+        }
+    }
+    casos.push(con(modos[0].clone(), "producto_id", "2413860000017"));
+
+    assert!(casos.len() > 80, "solo hay {}", casos.len());
+    for mala in casos {
+        // Sola y entre buenas.
+        let lineas = json!([modos[0], mala, modos[2]]);
+        for lineas in [json!([mala]), lineas] {
+            let cuerpo = con(venta(&[], yape(), 200), "lineas", lineas);
+            let respuesta = pedir(&app, "PUT", &ruta_venta(1), None, Some(cuerpo)).await;
+            assert_eq!(respuesta.par(), PEDIDO_INVALIDO, "{mala}");
+        }
+    }
+}
+
 /// Lo que sí cumple el contrato pasa a la siguiente revisión: sin sesión, 401 y no 422.
 #[tokio::test]
 async fn ca_06_sin_sesion_da_401_antes_que_los_topes() {
     let app = sin_base();
     let mut casos = vec![mala(), con(mala(), "lineas", json!([]))];
+    // Los otros tres modos, bien y fuera de tope.
+    for n in [0, 200, i64::MIN, i64::MAX] {
+        for linea in [por_peso(8, n, n), por_monto(8, n, n), otro_monto(n)] {
+            casos.push(con(mala(), "lineas", json!([linea])));
+        }
+    }
     for hora in [0, ULTIMO_MILISEGUNDO] {
         for reloj in [0, ULTIMO_MILISEGUNDO] {
             casos.push(con(con(mala(), "hora", hora), "reloj", reloj));

@@ -356,7 +356,7 @@ impl Tienda {
     /// Lo que siempre debe cumplirse: el stock es la suma de su libro en la forma de hoy, la otra
     /// forma suma 0, `contado` es lo que dice el libro, y el celular que baja solo lo que cambió
     /// tiene lo mismo que la base. Y cada venta cumple «Siempre cuadra», con el costo de cada línea
-    /// sacado aparte de la última compra por unidad anterior a ella.
+    /// sacado aparte de la última compra anterior a ella contada como se vendió.
     async fn cuadra(&self) {
         let descuadres = filas(
             &self.admin,
@@ -440,15 +440,15 @@ impl Tienda {
                         SELECT (2 * l.cantidad * c.pagado + c.cantidad) / (2 * c.cantidad) AS costo
                           FROM costos c
                          WHERE c.bodega_id = l.bodega_id AND c.producto_id = l.producto_id
-                           AND NOT c.por_kilo AND c.version < v.version
+                           AND c.por_kilo = (l.modo IN ('peso', 'monto')) AND c.version < v.version
                          ORDER BY c.version DESC LIMIT 1) c ON true
                   WHERE l.bodega_id = '{bodega}'
                     AND (l.costo IS DISTINCT FROM c.costo
                          OR (l.movimiento_id IS NULL) <> (l.precio_catalogo IS NULL)
                          OR (l.movimiento_id IS NOT NULL
                              AND (m.tipo, m.producto_id, m.por_kilo, m.cambio, m.version, m.usuario_id)
-                                 IS DISTINCT FROM ('venta', l.producto_id, false, -l.cantidad,
-                                                   v.version, v.usuario_id)))
+                                 IS DISTINCT FROM ('venta', l.producto_id, l.modo IN ('peso', 'monto'),
+                                                   -l.cantidad, v.version, v.usuario_id)))
                  UNION ALL
                  SELECT 'movimiento de ninguna venta ' || m.cambio FROM movimientos_stock m
                   WHERE m.bodega_id = '{bodega}' AND m.tipo = 'venta'
@@ -860,6 +860,18 @@ async fn el_frejol_pasa_a_kilo_y_vuelve(_: PgPoolOptions, conexion: PgConnectOpt
     }
     let cuenta = conteo(&frejol, "kilo", 5000, 4200, Some("conteo"));
     t.pone("correcciones", 301, cuenta).await.es(201);
+
+    // Y se vende por kilo: 1.2 kg y «5 soles», que son 400 g. Un kilo cuesta 0.86.
+    let mut por_kilo = venta(&[], efectivo(2000), 2000);
+    por_kilo["lineas"] = json!([
+        { "modo": "peso", "producto_id": frejol, "gramos": 1200, "precio": 1250 },
+        { "modo": "monto", "producto_id": frejol, "monto": 500, "precio": 1250 },
+    ]);
+    let r = t.vende(&vendedor, 105, por_kilo.clone()).await.es(201);
+    responde(&r, 105, 2000, &[(1, 2600, true)]);
+    let en_gramos = ["1 1200x1250(1250) 1032", "1 400x1250(1250) 344"];
+    assert_eq!(t.lineas(105).await, en_gramos);
+    assert_eq!(t.ganancia(105).await, "624");
     t.cuadra().await;
 
     // Vuelve a unidad, sin contar. Repetir la venta que no movió stock sigue sin moverlo.
@@ -868,6 +880,9 @@ async fn el_frejol_pasa_a_kilo_y_vuelve(_: PgPoolOptions, conexion: PgConnectOpt
     assert_eq!(resumen(&r), (0, false, 660, 3));
     let r = sin_cambios!(t, t.vende(&vendedor, 102, mas_tarde(&en_camino, 900))).es(200);
     responde(&r, 102, 2620, &[(1, 0, false), (2, 2, true)]);
+
+    let r = sin_cambios!(t, t.vende(&dueno, 105, mas_tarde(&por_kilo, 900))).es(200);
+    responde(&r, 105, 2000, &[(1, 0, false)]);
 
     // Vale otra vez el último costo por unidad, no el del kilo.
     let r = t
@@ -906,7 +921,9 @@ async fn el_frejol_pasa_a_kilo_y_vuelve(_: PgPoolOptions, conexion: PgConnectOpt
             "dueno correccion:cambio_de_forma unidad -7",
             "dueno llegada kilo 5000",
             "vendedor correccion:conteo kilo -800",
-            "vendedor correccion:cambio_de_forma kilo -4200",
+            "vendedor venta kilo -1200",
+            "vendedor venta kilo -400",
+            "vendedor correccion:cambio_de_forma kilo -2600",
             "vendedor venta unidad -4",
             "dueno correccion:al_recibir unidad 4",
             "dueno llegada unidad 10",

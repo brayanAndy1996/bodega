@@ -19,6 +19,7 @@ Las 18 pantallas que aprobó el usuario el 2026-12-22. «P5» en los requerimien
 | 02b Inicio (4), 03d Escanear vendiendo (4), 05b Venta actual (2), 06b Cobrar (3), 08b Venta lista (2); barra nueva en 09d Productos y 10d Detalle | 006 |
 | 24 Ventas por enviar (3), 02c Inicio (con ventas por enviar, 2 días, 3 días y reloj), 03e Escanear, 08c Venta lista, 09e Productos, 11d Producto nuevo, 18c Ajustes y 22b Cambiar PIN, sin internet | 007 |
 | 04b Por kilo o monto (5), 04c Otro monto, 02d Inicio, 03f Escanear y 05c Venta actual, con lo que va por kilo | 008 |
+| 25 Ventas (4), 26 Venta (6), 08d Venta lista con «Anular venta» y 02e Inicio con «Ver ventas» | 009 |
 
 ## Cambios aprobados que aún no están dibujados
 
@@ -33,4 +34,4 @@ Se dibujan y se aprueban con la spec que los use. El detalle está en `docs/02-r
 
 ## Pantallas que faltan
 
-Suscripción, ventas marcadas, lista de ventas, pago de un fiado, vendedores, celulares con sesión, gastos y proveedores, datos personales y borrar cuenta, y el panel del administrador.
+Suscripción, ventas marcadas, pago de un fiado, vendedores, celulares con sesión, gastos y proveedores, datos personales y borrar cuenta, y el panel del administrador.

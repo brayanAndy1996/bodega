@@ -67,7 +67,7 @@ Con el estilo de 02b, 08b, 09b y 24. Las dibuja otra persona antes de F2, «por 
 
 **Ventas** (nueva, `/ventas`)
 - «Volver» y «Ventas».
-- Selector de día: «‹», «Hoy» y «›», de 48 o más. Con lector: «Día anterior con ventas» y «Día siguiente». Dice «Hoy», «Ayer» o «20 de diciembre»; de otro año, «20 de diciembre de 2025». Sin nada a un lado, ese botón se apaga.
+- Selector de día: «‹», «Hoy» y «›», de 48 o más. Va en una sola pieza al centro: si no, «‹» se confunde con «Volver». Con lector: «Día anterior con ventas» y «Día siguiente». Dice «Hoy», «Ayer» o «20 de diciembre»; de otro año, «20 de diciembre de 2025». Sin nada a un lado, ese botón se apaga.
 - Tarjeta de la suma: «Vendiste», «S/ 18.50» grande y «2 ventas». Con anuladas, en gris: «1 anulada de S/ 2.30, no suma» o «3 anuladas, S/ 40.00, no suman».
 - Con ventas por enviar de este celular, nota verde: «Falta enviar 1 venta. No está en esta suma.» o «Faltan enviar 3 ventas. No están en esta suma.» Se toca y abre «Ventas por enviar».
 - Filas, de la más nueva a la más antigua: «Leche Gloria 400 g y 3 más» en un renglón que se corta; debajo, «10:42 a. m. · Efectivo»; a la derecha, «S/ 17.00» y «›». Medios: «Efectivo», «Yape / Plin», «Tarjeta». Tocar abre «Venta».

@@ -1,0 +1,54 @@
+"""Spec 009: la lista de ventas, una venta y anularla. Por revisar por el usuario."""
+from kit import *
+from aprobadas import hint, line
+from spec_006 import abajo, barra, claro, dale, filas, listo, nota, saludo, suelto, sueltos, ver
+from spec_007 import que_abre
+rojo_texto=lambda t,href,st='': f'<a href="{href}" style="min-height: 48px; color: {RED}; font-size: 16px; font-weight: 600; text-decoration: none; display: flex; align-items: center; justify-content: center; {st}">{t}</a>'
+
+# 25 Ventas
+def dia(texto,antes=True,despues=False):
+    # Una sola pieza al centro: si no, «‹» se confunde con «Volver».
+    def b(icono,nombre,on): return f'<button type="button" aria-label="{nombre}"{"" if on else " disabled"} style="width: 52px; height: 48px; border: 0; padding: 0; background: transparent; opacity: {1 if on else 0.3}; display: flex; align-items: center; justify-content: center">{ic(icono,20,GRN,2.4)}</button>'
+    return f'<div style="{CARD}; border-radius: 26px; align-self: center; min-width: 240px; display: flex; align-items: center; justify-content: space-between">{b("back","Día anterior con ventas",antes)}<strong style="font-size: 17px; font-weight: 600">{texto}</strong>{b("next","Día siguiente",despues)}</div>'
+def suma(total,cuantas,anuladas=''): return f'<section style="padding: 16px 18px; border-radius: 22px; background: linear-gradient(115deg, #cdeadf 0%, #e6f2ea 55%, #fbe3d2 100%); border: 1px solid #ffffff; box-shadow: 0 8px 22px rgba(31,84,68,0.08)"><span style="font-size: 15px">Vendiste</span><div style="display: flex; align-items: baseline; justify-content: space-between; gap: 10px"><strong style="font-size: 34px; line-height: 1.25; font-weight: 700">{total}</strong><span style="font-size: 16px; font-weight: 500">{cuantas}</span></div>{f"""<span style="font-size: 14px; color: {MUT}">{anuladas}</span>""" if anuladas else ""}</section>'
+def fila(que,hora,monto,anulada=False):
+    c=MUT if anulada else INK
+    derecha=f'<span style="text-align: right"><span style="display: block; font-size: 16px; font-weight: 600; color: {MUT}; text-decoration: line-through">{monto}</span><span style="font-size: 14px; color: {MUT}">Anulada</span></span>' if anulada else f'<strong style="font-size: 16px; font-weight: 600; white-space: nowrap">{monto}</strong>'
+    return f'<a href="Venta.dc.html" style="{CARD}; padding: 12px 12px 12px 16px; min-height: 66px; display: flex; align-items: center; gap: 10px; color: {c}; text-decoration: none">{f"""<span style="flex: 1; min-width: 0"><strong style="display: block; font-size: 15px; line-height: 1.4; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{que}</strong><span style="font-size: 14px; color: {MUT}">{hora}</span></span>"""}{derecha}{ic("next",18,MUT)}</a>'
+cabeza=top("Ventas","InicioE.dc.html")
+de_hoy=fila("Leche Gloria 400 g y 3 más","10:42 a. m. · Efectivo","S/ 17.00")+fila("Papa amarilla","10:40 a. m. · Efectivo","S/ 2.30",True)+fila("Otro monto","10:31 a. m. · Yape / Plin","S/ 1.50")+fila("Arroz Costeño 1 kg y 1 más","9:58 a. m. · Tarjeta","S/ 8.60")
+screen('Ventas','Ventas',cabeza+dia("Hoy")+suma("S/ 27.10","3 ventas","1 anulada de S/ 2.30, no suma")+de_hoy,gap=12)
+screen('VentasAyer','Ventas',cabeza+dia("Ayer",True,True)+suma("S/ 186.40","21 ventas")+que_abre("<strong style='font-weight: 600'>Faltan enviar 3 ventas.</strong> No están en esta suma.","save")+fila("Gaseosa 500 ml y 2 más","9:12 p. m. · Efectivo","S/ 14.50")+fila("Pan francés","8:55 p. m. · Efectivo","S/ 1.50")+fila("Queso fresco","8:40 p. m. · Yape / Plin","S/ 5.00")+fila("Huevo y 4 más","8:22 p. m. · Efectivo","S/ 23.80")+fila("Leche Gloria 400 g","8:10 p. m. · Efectivo","S/ 4.50")+fila("Papel higiénico y 1 más","7:48 p. m. · Tarjeta","S/ 11.00"),gap=12)
+vacio=lambda imagen,texto,extra='': f'<div style="padding: 60px 10px 0; display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center">{im(imagen,150,"filter: drop-shadow(0 16px 16px rgba(60,50,30,0.2))")}<p role="status" style="margin: 0; font-size: 20px; line-height: 1.4; font-weight: 600">{texto}</p>{extra}</div>'
+screen('VentasSinInternet','Ventas',cabeza+vacio("celular","Para ver tus ventas necesitas internet.",btn("Probar de nuevo","Ventas.dc.html",st="align-self: stretch")),gap=12)
+screen('VentasVacia','Ventas',cabeza+dia("Hoy")+vacio("canasta","Hoy todavía no hay ventas."),gap=12)
+
+# 26 Venta
+def lineas(*l): return f'<div style="{CARD}; padding: 14px 18px; display: flex; flex-direction: column; gap: 9px">'+''.join(f'<div style="display: flex; justify-content: space-between; gap: 10px; font-size: 15px"><span>{a}</span><span style="white-space: nowrap">{b}</span></div>' for a,b in l)+'</div>'
+def cobraste(monto,tachado=False): return f'<div style="{CARD}; border-radius: 24px; padding: 14px 20px; display: flex; flex-direction: column; align-items: center"><span style="font-size: 16px; color: {MUT}">Cobraste</span><strong style="font-size: 44px; line-height: 1.2; font-weight: 700; {f"color: {MUT}; text-decoration: line-through" if tachado else ""}">{monto}</strong></div>'
+cuando=lambda t: f'<p style="margin: -8px 0 0; font-size: 15px; text-align: center; color: {MUT}">{t}</p>'
+arriba=top("Venta","Ventas.dc.html")
+papa=lineas(("0.677 kg · Papa amarilla","S/ 2.37"))+filas(("Suma","S/ 2.37"),("Redondeo","− S/ 0.07"),("Pagó en efectivo","S/ 5.00"),("Vuelto","S/ 2.70"))
+co01=lineas(("1 × Leche Gloria 400 g","S/ 4.50"),("3 × Gaseosa 500 ml","S/ 9.00"),("5 × Pan francés","S/ 1.50"),("0.571 kg · Papa amarilla","S/ 2.00"))
+screen('Venta','Venta',arriba+cuando("hoy, 10:40 a. m.")+cobraste("S/ 2.30")+papa,gap=14,over=foot(rojo_texto("Anular venta","VentaPregunta.dc.html")))
+def pregunta(dinero,*avisos):
+    # «No» queda donde estaba «Anular venta»: dos toques rápidos no anulan.
+    si=f'<button type="button" style="min-height: 56px; border-radius: 28px; border: 1.5px solid {RED}; background: #ffffff; color: {RED}; font: inherit; font-size: 17px; font-weight: 600">Sí, anular</button>'
+    return f'<div aria-hidden="true" style="position: absolute; inset: 0; background: rgba(14,42,34,0.35)"></div><section role="alertdialog" aria-label="¿Anular esta venta?" style="position: absolute; left: 0; right: 0; bottom: 0; box-sizing: border-box; padding: 24px 20px 20px; border-radius: 30px 30px 0 0; background: linear-gradient(160deg, #e3f3ec, #fbf0e5); display: flex; flex-direction: column; gap: 12px"><h2 style="margin: 0; font-size: 22px; line-height: 1.3; font-weight: 700; text-align: center">¿Anular esta venta?</h2><div style="{CARD}; background: #ffffff; padding: 14px 18px; text-align: center; font-size: 17px; line-height: 1.45">{dinero}</div><div style="padding: 0 4px; display: flex; flex-direction: column; gap: 8px; font-size: 15px; line-height: 1.45">{"".join(f"<span>{a}</span>" for a in avisos)}</div>{si}{btn("No","Venta.dc.html",False)}</section>'
+grande=lambda t: f'<strong style="display: block; font-size: 34px; line-height: 1.25; font-weight: 700; color: {GRN}">{t}</strong>'
+no_deshace="No se puede deshacer. Si te equivocas, tendrás que vender otra vez."
+screen('VentaPregunta','Venta',arriba+cuando("hoy, 10:40 a. m.")+cobraste("S/ 2.30")+papa,gap=14,over=pregunta(f'Devuelve{grande("S/ 2.30")}en efectivo.',"Los productos vuelven al stock.",no_deshace))
+screen('VentaPreguntaAyer','Venta',arriba+cuando("ayer, 6:40 p. m.")+cobraste("S/ 17.00")+co01,gap=14,over=pregunta(f'Devuelve{grande("S/ 17.00")}con tu Yape o Plin. La app no lo hace sola.',"Los productos vuelven al stock.","Se contó Leche Gloria 400 g después de esta venta. Cuando anules, revisa cuánto queda.","Se restará de lo que vendiste ayer.",no_deshace))
+hecho=f'<div role="status" style="padding: 18px; border-radius: 24px; background: {GB}; color: #ffffff; box-shadow: 0 10px 22px rgba(10,100,73,0.25); display: flex; flex-direction: column; align-items: center; gap: 2px"><span style="display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 600">{ic("check",22,"#ffffff",2.8)}Venta anulada</span><span style="padding-top: 6px; font-size: 16px">Devuelve</span><strong style="font-size: 44px; line-height: 1.2; font-weight: 700">S/ 2.30</strong><span style="font-size: 16px">en efectivo.</span></div>'
+screen('VentaAnulada','Venta',arriba+cuando("hoy, 10:40 a. m.")+hecho+cobraste("S/ 2.30",True)+papa,gap=14,over=foot(btn("Listo","Ventas.dc.html")))
+antes=f'<div role="status" style="padding: 14px 18px; border-radius: 20px; background: rgba(21,51,43,0.08); font-size: 16px; line-height: 1.5"><strong style="display: block; font-weight: 600">Anulada hoy, 11:05 a. m.</strong>Había que devolver S/&nbsp;2.30 en efectivo.</div>'
+screen('VentaAnuladaAntes','Venta',arriba+cuando("hoy, 10:40 a. m.")+antes+cobraste("S/ 2.30",True)+papa,gap=14)
+screen('VentaPorEnviar','Venta',arriba+cuando("hoy, 10:42 a. m.")+cobraste("S/ 17.00")+co01,gap=14,over=foot(nota("Esta venta todavía no llegó a internet. La podrás anular cuando llegue. Si ya devolviste el dinero, acuérdate de anularla: la verás en «Ventas».","offline")+ghost("Ver ventas por enviar","PorEnviar.dc.html")))
+
+# 08d Venta lista · 02e Inicio
+screen('ListoD','Venta lista',listo+dale("S/ 5.00")+filas(("3 productos","S/ 15.00"),("Pagó en efectivo","S/ 20.00"),("Hora","10:42 a. m.")),gap=16,over=foot(abajo+rojo_texto("Anular venta","VentaPregunta.dc.html","margin: -2px 0 -10px")))
+ultima=f'''<a href="Ventas.dc.html" aria-label="Última venta, S/ 17.00. Ver ventas" style="position: relative; display: block; height: 148px; box-sizing: border-box; padding: 16px 18px; border-radius: 22px; overflow: hidden; color: {INK}; text-decoration: none; background: linear-gradient(115deg, #cdeadf 0%, #e6f2ea 55%, #fbe3d2 100%); border: 1px solid rgba(255,255,255,0.9); box-shadow: 0 8px 22px rgba(31,84,68,0.08)"><p style="margin: 0; font-size: 14px">Última venta · 10:42 a. m.</p><p style="margin: 0; font-size: 31px; line-height: 1.25; font-weight: 700">S/ 17.00</p><p style="margin: 2px 0 0; font-size: 15px; color: {MUT}">Vuelto <strong style="font-weight: 600; color: {GRN}">S/ 3.00</strong></p><p style="margin: 6px 0 0; font-size: 15px; font-weight: 600; color: {GRN}; display: flex; align-items: center; gap: 4px">Ver ventas {ic("next",17,GRN,2.4)}</p>
+<span aria-hidden="true">{im("lechuga",62,"position: absolute; right: 74px; top: 20px; transform: rotate(-12deg)")}{im("baguette",70,"position: absolute; right: 4px; top: 14px; transform: rotate(-28deg)")}{im("canasta",112,"position: absolute; right: 16px; top: 34px")}</span></a>'''
+screen('InicioE','Inicio',f'''{saludo}{search("Buscar por nombre o código")}{ultima}
+{h2("Sin código de barras",f'<span style="font-size: 14px; color: {MUT}">Toca para agregar</span>')}
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 8px">{"".join(suelto(*p) for p in sueltos)}</div>''',gap=16,over=foot(ver,74)+barra("Inicio"))

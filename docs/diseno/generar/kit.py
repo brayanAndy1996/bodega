@@ -129,6 +129,18 @@ NOMBRES={
     'OtroMonto': '04c-otro-monto',
     'EscanearF': '03f-escanear-por-kilo',
     'VentaC': '05c-venta-actual',
+    'Ventas': '25-ventas',
+    'VentasAyer': '25-ventas-ayer',
+    'VentasSinInternet': '25-ventas-sin-internet',
+    'VentasVacia': '25-ventas-vacia',
+    'Venta': '26-venta',
+    'VentaPregunta': '26-venta-pregunta',
+    'VentaPreguntaAyer': '26-venta-pregunta-de-ayer',
+    'VentaAnulada': '26-venta-recien-anulada',
+    'VentaAnuladaAntes': '26-venta-anulada-antes',
+    'VentaPorEnviar': '26-venta-por-enviar',
+    'ListoD': '08d-venta-lista',
+    'InicioE': '02e-inicio',
 }
 def screen(file,title,body,active=None,gap=16,over=''):
     S[file]=title

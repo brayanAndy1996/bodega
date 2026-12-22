@@ -1,7 +1,8 @@
 //! Casos de `vectores/calculo.json`. Lo incluyen el ejemplo que lo escribe y la
 //! prueba que lo vigila, para que no puedan armar listas distintas.
 
-use dominio::{Dinero, Gramos, por_monto, por_peso, redondeo_efectivo};
+use dominio::stock::{Compra, costo_de};
+use dominio::{Costo, Dinero, Gramos, por_monto, por_peso, redondeo_efectivo};
 
 /// Casos al azar por cada regla.
 const AL_AZAR: usize = 200;
@@ -9,9 +10,22 @@ const SEMILLA: u64 = 0x4D69_426F_6465_6761;
 
 #[derive(Clone, Copy)]
 enum Regla {
-    PorPeso { gramos: i64, precio_kilo: i64 },
-    PorMonto { monto: i64, precio_kilo: i64 },
-    RedondeoEfectivo { monto_exacto: i64 },
+    PorPeso {
+        gramos: i64,
+        precio_kilo: i64,
+    },
+    PorMonto {
+        monto: i64,
+        precio_kilo: i64,
+    },
+    RedondeoEfectivo {
+        monto_exacto: i64,
+    },
+    Costo {
+        cantidad: i64,
+        pagado: i64,
+        llego: i64,
+    },
 }
 
 /// Los casos de la muestra del contrato, con sus identificadores.
@@ -27,6 +41,17 @@ const FIJOS: &[(&str, Regla)] = &[
     ("redondeo_efectivo-co-03", redondeo(106)),
     ("redondeo_efectivo-co-01-ya-exacto", redondeo(1700)),
     ("redondeo_efectivo-menos-de-diez", redondeo(9)),
+    ("costo-regla-6", costo(5, 1000, 12)),
+    ("costo-tres-por-diez-soles-una", costo(1, 1000, 3)),
+    ("costo-tres-por-diez-soles-las-tres", costo(3, 1000, 3)),
+    ("costo-co-02", costo(677, 250, 1000)),
+    ("costo-co-05-antes", costo(1, 380, 1)),
+    ("costo-co-05-despues", costo(3, 4200, 10)),
+    ("costo-un-kilo", costo(1000, 4500, 20_000)),
+    ("costo-mitad-justa-sube", costo(1, 1, 2)),
+    ("costo-bajo-la-mitad", costo(1, 1, 3)),
+    ("costo-de-nada", costo(0, 1000, 3)),
+    ("costo-topes", costo(999_999, 9_999_999, 1)),
 ];
 
 const fn peso(gramos: i64, precio_kilo: i64) -> Regla {
@@ -42,6 +67,14 @@ const fn monto(monto: i64, precio_kilo: i64) -> Regla {
 
 const fn redondeo(monto_exacto: i64) -> Regla {
     Regla::RedondeoEfectivo { monto_exacto }
+}
+
+const fn costo(cantidad: i64, pagado: i64, llego: i64) -> Regla {
+    Regla::Costo {
+        cantidad,
+        pagado,
+        llego,
+    }
 }
 
 /// Generador SplitMix64: la misma semilla da siempre los mismos casos.
@@ -87,6 +120,21 @@ fn linea(id: &str, regla: Regla) -> String {
                 Some(format!(r#""total": {}"#, total.en_centimos())),
             )
         }
+        Regla::Costo {
+            cantidad,
+            pagado,
+            llego,
+        } => {
+            let compra = Compra {
+                pagado: Costo::centimos(pagado),
+                cantidad: llego,
+            };
+            (
+                "costo",
+                format!(r#""cantidad": {cantidad}, "pagado": {pagado}, "llego": {llego}"#),
+                costo_de(cantidad, compra).map(|c| format!(r#""costo": {}"#, c.en_centimos())),
+            )
+        }
     };
     let Some(esperado) = esperado else {
         panic!("el caso {id} no tiene resultado");
@@ -112,6 +160,14 @@ pub fn generar() -> String {
     for n in 1..=AL_AZAR {
         let caso = redondeo(azar.entre(0, 10_000_000));
         lineas.push(linea(&format!("redondeo_efectivo-azar-{n:03}"), caso));
+    }
+    for n in 1..=AL_AZAR {
+        let caso = costo(
+            azar.entre(1, 100_000),
+            azar.entre(1, 100_000),
+            azar.entre(1, 100_000),
+        );
+        lineas.push(linea(&format!("costo-azar-{n:03}"), caso));
     }
 
     format!(

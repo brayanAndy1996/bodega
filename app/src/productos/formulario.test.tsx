@@ -466,6 +466,13 @@ describe('CA-19 · sin internet', () => {
     await verLoEscrito();
   });
 
+  it('con internet no pregunta cada 5 segundos: no gasta datos sin motivo', async () => {
+    await abrirNuevo(servidor);
+    const antes = servidor.de('listar_productos').length;
+    await avanzar(25_000);
+    expect(servidor.de('listar_productos')).toHaveLength(antes);
+  });
+
   it('se habilita solo al volver internet', async () => {
     await sinInternet();
     await llenar();

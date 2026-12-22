@@ -11,6 +11,7 @@ use contratos::CodigoError;
 use dominio::acceso::Celular;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio::time::{Instant, timeout_at};
+use uuid::Uuid;
 
 use crate::conexion::Conexion;
 use crate::fallo::Fallo;
@@ -18,8 +19,16 @@ use crate::fallo::Fallo;
 /// De quién es la fila. Los celulares conocidos hacen una aparte de los demás.
 #[derive(Clone, PartialEq, Eq, Hash)]
 enum Nombre {
-    Conexion { direccion: String, conocido: bool },
-    Numero { cifras: String, conocido: bool },
+    Conexion {
+        direccion: String,
+        conocido: bool,
+    },
+    Numero {
+        cifras: String,
+        conocido: bool,
+    },
+    /// Sus ventas, que si no ocuparían todas las conexiones esperando el mismo candado.
+    Bodega(Uuid),
 }
 
 /// Solo están las filas con algún pedido en curso.
@@ -58,6 +67,10 @@ impl Filas {
         let cifras = celular.cifras().to_owned();
         self.tomar(Nombre::Numero { cifras, conocido }, limite)
             .await
+    }
+
+    pub(crate) async fn de_bodega(&self, bodega: Uuid, limite: Instant) -> Result<Fila, Fallo> {
+        self.tomar(Nombre::Bodega(bodega), limite).await
     }
 
     pub(crate) async fn tomar_las_dos(

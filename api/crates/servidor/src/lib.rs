@@ -37,6 +37,9 @@ mod ventas;
 /// Ningún pedido de esta API se acerca a este tamaño.
 const CUERPO_MAXIMO: usize = 16 * 1024;
 
+/// Salvo el de vender: una venta de 200 líneas pasa de 20 KB.
+const CUERPO_MAXIMO_DE_VENTA: usize = 32 * 1024;
+
 /// Lo que se espera a que un pedido termine de llegar, con cabecera y cuerpo.
 pub const PLAZO_DE_LLEGADA: Duration = Duration::from_secs(10);
 
@@ -146,11 +149,16 @@ impl Modify for Seguridad {
 async fn recibir_cuerpo(pedido: Request, siguiente: Next) -> Response {
     let (cabecera, cuerpo) = pedido.into_parts();
     let lleva_cuerpo = matches!(cabecera.method, Method::POST | Method::PUT);
+    let tope = if cabecera.uri.path().starts_with("/v1/ventas/") {
+        CUERPO_MAXIMO_DE_VENTA
+    } else {
+        CUERPO_MAXIMO
+    };
     let limite = cabecera
         .extensions
         .get::<Limite>()
         .map_or_else(|| Instant::now() + PLAZO_DE_LLEGADA, |limite| limite.0);
-    match tokio::time::timeout_at(limite, to_bytes(cuerpo, CUERPO_MAXIMO)).await {
+    match tokio::time::timeout_at(limite, to_bytes(cuerpo, tope)).await {
         Ok(Ok(cuerpo)) if lleva_cuerpo && !cuerpo.trim_ascii_start().starts_with(b"{") => {
             Fallo::from(CodigoError::PedidoInvalido).into_response()
         }

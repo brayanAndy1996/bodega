@@ -83,9 +83,10 @@ export function Formulario({
   // Sin internet se comprueba cada 5 segundos, para habilitar el botón solo.
   useFocusEffect(
     useCallback(() => {
+      if (!sinInternet) return;
       const reloj = setInterval(() => void actualizarCatalogo(), 5000);
       return () => clearInterval(reloj);
-    }, []),
+    }, [sinInternet]),
   );
 
   /** El otro producto que el celular sabe que tiene ese código. */

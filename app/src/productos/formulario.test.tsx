@@ -200,6 +200,24 @@ describe('CA-19 · guardar un producto nuevo', () => {
     expect(guardados()).toEqual([]);
   });
 
+  it('al corregir la casilla, el aviso se va sin tener que guardar', async () => {
+    await abrirNuevo(servidor);
+    await llenar({ precio: '4.505' });
+    await guardar();
+    expect(avisos()).toEqual(['Escribe el precio así: 4.50']);
+    await llenar({ precio: '4.50' });
+    expect(avisos()).toEqual([]);
+
+    servidor.responder(
+      'guardar_producto',
+      error(422, 'nombre_de_producto_invalido', MENSAJE.nombreDeProductoInvalido),
+    );
+    await guardar();
+    await screen.findByText(MENSAJE.nombreDeProductoInvalido);
+    await llenar({ nombre: 'Huevo suelto' });
+    expect(avisos()).toEqual([]);
+  });
+
   it.each<[string, Respuesta, string, Llenado]>([
     ['sin conexión', 'sin_conexion', TEXTO.sinRespuesta, {}],
     ['con una respuesta rara', { status: 200, texto: '<html></html>' }, TEXTO.sinRespuesta, {}],

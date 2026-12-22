@@ -1,0 +1,113 @@
+# 04 · Backlog
+
+Estado: **vigente** · 2026-12-22. Revisado por el orquestador: los 79 RF y los 11 RNF tienen spec.
+
+## Qué verás y cuándo
+
+La app crece en seis etapas. Cada una termina en algo que abres en tu celular, conectado al servidor de tu computadora. Hasta la publicación, todo se prueba con datos inventados.
+
+| Etapa | Al terminar, en tu celular |
+| --- | --- |
+| 1 · Tu bodega y tus productos | Registras tu bodega, escaneas un producto y ves su precio, cuánto queda y cuánto ganas |
+| 2 · Vender y cobrar | Vendes por unidad, por kilo o «2 soles de papa», cobras y anulas, también en modo avión |
+| 3 · Fiados | Le fías a una clienta, recibes parte del pago y le recuerdas el resto por WhatsApp |
+| 4 · Tu negocio al día | Ves cuánto ganaste hoy, qué se acaba y qué vence; imprimes etiquetas y usas dos celulares |
+| 5 · Alquiler y vendedores | Activas una bodega desde tu panel web, y un vendedor vende sin ver tus ganancias |
+| 6 · Tus datos | Descargas todo en Excel y puedes borrar tu cuenta |
+
+Pruebas cada etapa cuando quieras: el desarrollo no espera por ti.
+
+## Specs
+
+`*` = la spec cubre solo una parte; el resto está en otra. «P5» = pantalla aprobada 5. ✎ = falta diseñar algo (ver «Pantallas por diseñar»).
+
+| Spec | Etapa | Nivel | Qué entrega | RF | RNF | Depende de | Pantallas |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 002 Registro e ingreso | 1 | A | Una bodega se registra, entra y ve un producto de ejemplo que viene del servidor | 001, 002, 083 | 05, 07*, 09 | 001 | P1, P9 ✎ |
+| 003 Ingreso protegido | 1 | A | Bloqueo por PIN errado, cambio de PIN y registro de acciones | 080, 081, 082, 084 | 07*, 11* | 002 | P18 ✎ |
+| 004 Productos y códigos | 1 | B | Crear, buscar y escanear; el catálogo queda guardado en el celular | 010, 011*, 012*, 013, 014, 050*, 098 | 01 | 003 | P3, P9, P10, P11 |
+| 005 Stock y costo | 1 | A | Llega mercadería, se corrige el stock y se ve la ganancia por unidad | 012*, 016, 017, 044* | — | 004 | P10, P11, P12 ✎ |
+| 006 Vender y cobrar | 2 | A | Vender por unidad en efectivo, Yape/Plin o tarjeta | 020, 023*, 024, 025, 051*, 053, 090 | 02, 03, 10* | 005 | P2, P3, P5, P6, P8 ✎ |
+| 007 Vender sin señal | 2 | A | Vender sin internet hasta 3 días y ver cuántas ventas faltan enviar | 050*, 051*, 052, 089, 092 | 04 | 006 | ✎ |
+| 008 Por kilo y por monto | 2 | A | «2 soles de papa», otro monto y topes | 021, 022, 094, 095 | — | 006 | P2, P4 ✎ |
+| 009 Lista y anulación | 2 | A | Ver las ventas y anular una | 026*, 027 | — | 006 | P8 ✎ |
+| 010 Fiar | 3 | A | Crear clientes, fiarles y ver cuánto deben | 023*, 030, 031 | — | 007 | P7, P14, P15 ✎ |
+| 011 Pagos de fiados | 3 | A | Recibir y anular pagos; anular una venta fiada | 026*, 032, 093, 096, 097 | — | 009, 010 | P15 ✎ |
+| 012 Mensajes por WhatsApp | 3 | C | Enviar el detalle de una venta y recordar una deuda | 028, 033, 113 | — | 011 | P8, P15 ✎ |
+| 013 Varios celulares | 4 | A | Uno en Básico, cinco en Negocio; ver y cerrar cualquiera | 085, 086 | — | 003 | ✎ |
+| 014 Ventas marcadas | 4 | A | Corrige horas, recibe ventas atrasadas y avisa al dueño de lo raro | 006, 087, 088, 091 | — | 007, 013 | ✎ |
+| 015 Resumen y ganancia | 4 | B | Vendido, ganancia, efectivo y más vendidos | 043 | 10* | 011, 014 | P2, P16 |
+| 016 Gastos | 4 | C | Anotar gastos y verlos junto al resumen | 044* | — | 015 | P16 ✎ |
+| 017 Avisos y compras | 4 | C | Lo que se acaba, lo que vence y la lista de compras | 011*, 040, 041, 042 | — | 005 | P9, P11, P12, P17 ✎ |
+| 018 Etiquetas y nombres | 4 | C | PDF de etiquetas y nombres automáticos | 015, 018 | — | 004 | P11, P13, P18 |
+| 019 Fotos | 4 | A | Foto del producto, visible solo para su bodega | 012* | — | 004 | P11 |
+| 020 Panel: activar bodegas | 5 | A | Entras a tu panel, ves las bodegas y las activas | 070, 071, 104, 105 | 11* | 003 | ✎ |
+| 021 PIN olvidado | 5 | A | Restableces un PIN y liberas un número ajeno | 003, 072, 073, 106 | — | 020 | ✎ |
+| 022 Suscripción | 5 | B | El dueño ve su plan; sin pago, solo ve sus datos | 004, 005* | — | 014, 020 | ✎ |
+| 023 Vendedores | 5 | A | Crear y quitar vendedores, que nunca reciben costos | 060, 061, 099, 100, 101, 102 | 06, 08 | 013, 015, 020 | P2, P10, P11, P12, P16 ✎ |
+| 024 Quién hizo qué | 5 | A | Historial y aviso de anulaciones y bajas de precio | 062, 103 | — | 009, 023 | ✎ |
+| 025 Descargar mis datos | 6 | A | Excel con productos, ventas, fiados y gastos | 005*, 007 | — | 011, 016, 022 | P18 ✎ |
+| 026 Ocultar y corregir | 6 | A | Ocultar productos y clientes; corregir, anonimizar o entregar los datos de un cliente | 107, 108, 109, 110 | — | 011, 025 | P10, P15 ✎ |
+| 027 Privacidad y borrar cuenta | 6 | A | Aviso de privacidad y borrado de cuenta desde la app o la web | 111, 112 | — | 019, 022 | P18 ✎ |
+
+**Casos de oro**: 005, 008 y 009 en la spec 006; 010 en la 007; 001 a 004 en la 008; 006 y 007 en la 011.
+
+### Por qué este orden
+
+- **El esqueleto se partió en 002 y 003.** Juntos no caben en una spec A. El aislamiento y las sesiones nacen en la 002; el registro de acciones, en la 003, antes de la primera escritura de productos. Cada spec anota ahí lo suyo y la 024 solo lo muestra.
+- **Vender y la cola se separan, pero no por la señal.** La 006 ya guarda cada venta en el celular, la envía y la acepta una sola vez. Su contrato incluye desde el inicio la hora, el reloj del celular, el total declarado y las marcas. La 007 agrega reintentos, límite de 3 días y cortes; la 014, las ventas atrasadas. Nada se rehace.
+- **Stock antes que vender**: cada venta guarda su costo y mueve stock.
+- **013 y 014 antes del resumen**: una hora sin corregir pone la venta en otro día.
+- **Panel antes que vendedores**: bajar de plan desactiva vendedores.
+- **Fotos aparte**, no en la 002 como pedía el ADR 0010: su ruta es nivel A y primero debe haber productos.
+
+### Hallazgos y controles pendientes
+
+- `por_monto` con monto 0 (Rust y TypeScript difieren) → 008.
+- Avisos de `npm audit` → 002, al confirmar Expo SDK 58.
+- Controles que la 001 dejó pendientes: rutas con identificadores ajenos y mutantes → 002; `Costo` fuera de `/dueno/` y saldos iguales a su libro → 005.
+- ¿Pide el PIN al abrirse? → 003. Etiquetera real → 018. Consulta legal sobre el borrado → 027.
+
+## Qué puede ir en paralelo
+
+Dos a la vez como máximo, con el contrato de ambas ya subido:
+
+- 007 con 008.
+- 012 con 013.
+- 016 con 017, 018 o 019. Estas tres, entre sí no: cambian «Producto nuevo».
+- 021 con 022.
+- 024 con 025.
+
+## Pantallas por diseñar
+
+Se diseñan dentro de cada spec, con el estilo aprobado, y quedan marcadas para que el usuario las revise.
+
+| Spec | Pantallas |
+| --- | --- |
+| 002 | Registro, ingreso; P1 corregida |
+| 003 | Celular bloqueado, cambiar PIN; P18 corregida |
+| 005 | Corregir stock con motivo; proveedor en P12 |
+| 006 | Redondeo y «Otro» en P6 y P8; aviso de stock; «Faltan registrar 2» en P3 y P9 |
+| 007 | Ventas por enviar, «Necesita internet», «Conéctate para seguir vendiendo» |
+| 008 | Otro monto |
+| 009 | Lista de ventas, confirmar anulación |
+| 010 | Formulario «Cliente nuevo» |
+| 011 | Registrar pago, anular pago, saldo a favor |
+| 012 | Aviso de horario restringido |
+| 013 | Celulares con sesión, tope alcanzado |
+| 014 | Ventas marcadas, ventas no aceptadas |
+| 016 | Gastos |
+| 017 | Vencimiento y mínimo en P11 y P12 |
+| 020, 021 | Panel: ingreso, bodegas, activar, restablecer PIN, liberar número. App: crear PIN nuevo |
+| 022 | Mi plan, modo solo ver |
+| 023 | Vendedores; P2, P10, P11, P12 y P16 sin costos |
+| 024 | Historial, aviso al abrir |
+| 025 | Descargar mis datos |
+| 026 | Editar, ocultar y anonimizar cliente; ocultar producto |
+| 027 | Aviso de privacidad y borrar cuenta, en app y web |
+
+## Para el final o fuera
+
+- **Publicación**, con specs propias al cerrar la 027: VPS, HTTPS, respaldos, versiones viejas de la app, Google Play, trámites de datos personales, borrado programado a los 30 días, medir de nuevo RNF-03 en el VPS y piloto en bodegas reales.
+- **Versión 2.0**: facturación electrónica SUNAT.
+- **Después**: iPhone y cobro automático de la suscripción.

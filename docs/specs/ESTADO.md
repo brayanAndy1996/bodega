@@ -10,8 +10,40 @@
 | 0.3 Arquitectura y stack | hecho | Rust y VPS ya decididos. Revisar la norma peruana de datos personales (deudas y celulares de clientes) |
 | Puerta 2: arquitectura | **aprobada** 2026-12-22 | `03-arquitectura.md`, 10 ADR y los agregados RF-080 a RF-113 |
 | 0.4 Montaje de la fábrica (spec 001) | en verificación | CI en verde. Falta CA-2 (el usuario, en su celular) y CA-7 (un subagente `backend` en una sesión nueva) |
-| 0.5 Backlog | en curso | |
-| Puerta 3: backlog | pendiente | |
+| 0.5 Backlog | hecho | `docs/04-backlog.md`: 26 specs en 6 etapas |
+| Puerta 3: backlog | revisada por el orquestador 2026-12-22 | El usuario pidió desarrollo autónomo |
 
 Metodología: `.claude/skills/metodologia-fabrica/SKILL.md`
 Diseño aprobado: https://claude.ai/artifact/4aa92CcHJRR7EXTK9J7Jr9 (privado del usuario; se exporta a `docs/diseno/` en el paso 0.4)
+
+## Specs
+
+| Spec | Nivel | Estado | Tarea actual | Nota |
+| --- | --- | --- | --- | --- |
+| 001 Montaje de la fábrica | D | verificada | I2 | Falta CA-7 en una sesión nueva; lo del celular, en `POR-PROBAR.md` |
+| 002 Registro e ingreso | A | en curso | Especificar | Etapa 1 |
+| 003 Ingreso protegido | A | pendiente | — | Etapa 1 |
+| 004 Productos y códigos | B | pendiente | — | Etapa 1 |
+| 005 Stock y costo | A | pendiente | — | Etapa 1 |
+| 006 Vender y cobrar | A | pendiente | — | Etapa 2 |
+| 007 Vender sin señal | A | pendiente | — | Etapa 2 |
+| 008 Por kilo y por monto | A | pendiente | — | Etapa 2 |
+| 009 Lista y anulación | A | pendiente | — | Etapa 2 |
+| 010 Fiar | A | pendiente | — | Etapa 3 |
+| 011 Pagos de fiados | A | pendiente | — | Etapa 3 |
+| 012 Mensajes por WhatsApp | C | pendiente | — | Etapa 3 |
+| 013 Varios celulares | A | pendiente | — | Etapa 4 |
+| 014 Ventas marcadas | A | pendiente | — | Etapa 4 |
+| 015 Resumen y ganancia | B | pendiente | — | Etapa 4 |
+| 016 Gastos | C | pendiente | — | Etapa 4 |
+| 017 Avisos y compras | C | pendiente | — | Etapa 4 |
+| 018 Etiquetas y nombres | C | pendiente | — | Etapa 4 |
+| 019 Fotos | A | pendiente | — | Etapa 4 |
+| 020 Panel: activar bodegas | A | pendiente | — | Etapa 5 |
+| 021 PIN olvidado | A | pendiente | — | Etapa 5 |
+| 022 Suscripción | B | pendiente | — | Etapa 5 |
+| 023 Vendedores | A | pendiente | — | Etapa 5 |
+| 024 Quién hizo qué | A | pendiente | — | Etapa 5 |
+| 025 Descargar mis datos | A | pendiente | — | Etapa 6 |
+| 026 Ocultar y corregir | A | pendiente | — | Etapa 6 |
+| 027 Privacidad y borrar cuenta | A | pendiente | — | Etapa 6 |

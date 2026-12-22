@@ -63,7 +63,11 @@ fn programa(prueba: &Prueba, nombre: &str) -> Programa {
         nombre,
         &prueba.url("mb_tienda"),
         &prueba.url("mb_plataforma"),
-        &[("CLAVE_PIN_ARCHIVO", &clave), ("DATOS_DE_EJEMPLO", "si")],
+        &[
+            ("CLAVE_PIN_ARCHIVO", &clave),
+            ("DATOS_DE_EJEMPLO", "si"),
+            ("PROXY_DE_CONFIANZA", "127.0.0.1"),
+        ],
     );
     programa.esperar_que_escuche();
     programa
@@ -100,7 +104,9 @@ async fn registros_cruzados_a_la_vez_no_mezclan_bodegas(
         let mut pedidos = JoinSet::new();
         for n in 0..18 {
             let (b, c) = (n % 3, (n / 3) % 3);
-            let (app, bodega, celular) = (app.clone(), bodega(b), celular(c));
+            // Cada pedido con su dirección: aquí no se prueban los topes por conexión.
+            let app = desde(&app, &format!("198.51.{ronda}.{n}"));
+            let (bodega, celular) = (bodega(b), celular(c));
             pedidos.spawn(async move {
                 if n % 6 == 5 {
                     let r = ingresar(&app, &celular, PIN).await;
@@ -641,6 +647,7 @@ async fn ni_el_tiempo_ni_las_cabeceras_delatan_una_cuenta(
     _: PgPoolOptions,
     conexion: PgConnectOptions,
 ) {
+    let _turno = sin_vecinos();
     let prueba = Prueba::nueva(conexion);
     let app = prueba.servidor(CLAVE, false);
     let retirada = "900480319";
@@ -667,6 +674,8 @@ async fn ni_el_tiempo_ni_las_cabeceras_delatan_una_cuenta(
     let mut vistas = BTreeSet::new();
     let mut del_registro = BTreeSet::new();
     for vuelta in 0..=20 {
+        // Cada vuelta empieza de cero: aquí se comparan errores, no bloqueos.
+        prueba.olvidar_intentos().await;
         for (n, (caso, bodega, celular, pin)) in casos.iter().enumerate() {
             let (metodo, ruta, cuerpo) = if bodega.is_empty() {
                 ("POST", "/v1/sesiones".to_owned(), ingreso(celular, pin))
@@ -713,28 +722,35 @@ async fn ni_el_tiempo_ni_las_cabeceras_delatan_una_cuenta(
 // --- Agotamiento ---
 
 /// 300 ingresos y registros a la vez contra el programa: quien ya tiene su sesión abierta
-/// sigue viendo sus productos en menos de un segundo, y nadie recibe un 5xx.
+/// sigue viendo sus productos en menos de un segundo, y nadie recibe un 5xx. Desde la 003 hay
+/// una excepción: quien ya esperó 5 segundos por un turno recibe 503.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn una_avalancha_de_ingresos_no_deja_fuera_a_quien_vende(
     _: PgPoolOptions,
     conexion: PgConnectOptions,
 ) {
+    let _turno = sin_vecinos();
     let prueba = Prueba::nueva(conexion);
     let programa = programa(&prueba, "adv_avalancha");
     sembrar_dos(&prueba).await;
-    let (peor, estados) = std::thread::scope(|hilos| {
+    let (peor, respuestas) = std::thread::scope(|hilos| {
         let programa = &programa;
         let avalancha: Vec<_> = (0..300)
             .map(|n| {
                 hilos.spawn(move || {
                     let celular = format!("9111{n:05}");
-                    if n % 3 == 0 {
+                    // Cada uno desde su conexión, contada por el proxy: si no, los topes de la
+                    // 003 frenarían la avalancha.
+                    let desde = format!("X-Forwarded-For: 198.51.{}.{}\r\n", n / 200, n % 200);
+                    let (metodo, ruta, cuerpo) = if n % 3 == 0 {
                         let ruta = format!("/v1/bodegas/0b0de6a0-0000-4000-8000-1000000{n:05}");
-                        programa.pedir("PUT", &ruta, None, Some(registro("Nueva", &celular, PIN)))
+                        ("PUT", ruta, registro("Nueva", &celular, PIN))
                     } else {
-                        programa.pedir("POST", "/v1/sesiones", None, Some(ingreso(&celular, PIN)))
-                    }
-                    .estado
+                        ("POST", "/v1/sesiones".to_owned(), ingreso(&celular, PIN))
+                    };
+                    let inicio = Instant::now();
+                    let r = programa.pedir_con(metodo, &ruta, None, &desde, Some(cuerpo));
+                    (metodo, r.estado, inicio.elapsed())
                 })
             })
             .collect();
@@ -749,15 +765,20 @@ async fn una_avalancha_de_ingresos_no_deja_fuera_a_quien_vende(
             vueltas += 1;
             std::thread::sleep(Duration::from_millis(20));
         }
-        let estados: Vec<u16> = avalancha.into_iter().map(|h| h.join().unwrap()).collect();
-        (peor, estados)
+        let respuestas: Vec<_> = avalancha.into_iter().map(|h| h.join().unwrap()).collect();
+        (peor, respuestas)
     });
     assert!(peor < Duration::from_secs(1), "tardó {peor:?}");
-    let mut cuenta: BTreeMap<u16, usize> = BTreeMap::new();
-    for estado in estados {
-        *cuenta.entry(estado).or_default() += 1;
-    }
-    assert_eq!(cuenta, BTreeMap::from([(201, 100), (401, 200)]));
+    assert_eq!(respuestas.len(), 300);
+    let malas: Vec<_> = respuestas
+        .into_iter()
+        .filter(|respuesta| match respuesta {
+            ("PUT", 201, _) | ("POST", 401, _) => false,
+            (_, 503, tardo) => *tardo < Duration::from_secs(5),
+            _ => true,
+        })
+        .collect();
+    assert!(malas.is_empty(), "{malas:?}");
 }
 
 const PLAZO: Duration = Duration::from_secs(15);
@@ -908,6 +929,7 @@ fn paso_congelable(destino: u16) -> (u16, Arc<AtomicBool>) {
 async fn la_base_se_congela_con_conexiones_abiertas(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion.clone());
     sembrar_dos(&prueba).await;
+    let token_c = prueba.sesion(CELULAR, DISPOSITIVO, 3).await;
     let (puerto, congelado) = paso_congelable(conexion.get_port());
     let url = |rol| {
         let base = conexion.get_database().unwrap();
@@ -924,9 +946,17 @@ async fn la_base_se_congela_con_conexiones_abiertas(_: PgPoolOptions, conexion: 
     assert_eq!(calentar.join_all().await, [200; 6]);
 
     let pedidos = |app: &axum::Router| {
+        let token_c = token_c.clone();
         let mut pedidos = JoinSet::new();
-        for caso in ["listar", "salir", "ingresar", "registrar"] {
-            let app = app.clone();
+        for caso in [
+            "listar",
+            "salir",
+            "ingresar",
+            "ingresar conocido",
+            "cambiar el PIN",
+            "registrar",
+        ] {
+            let (app, token_c) = (app.clone(), token_c.clone());
             pedidos.spawn(async move {
                 let inicio = Instant::now();
                 let pedido = async {
@@ -934,6 +964,10 @@ async fn la_base_se_congela_con_conexiones_abiertas(_: PgPoolOptions, conexion: 
                         "listar" => listar(&app, TOKEN).await,
                         "salir" => salir(&app, TOKEN_B).await,
                         "ingresar" => ingresar(&app, CELULAR, PIN).await,
+                        "ingresar conocido" => {
+                            ingresar_con_pase(&app, CELULAR, PIN, &token_c).await
+                        }
+                        "cambiar el PIN" => cambiar_pin(&app, &token_c, PIN, "480219").await,
                         _ => {
                             let id = "0b0de6a0-0000-4000-8000-00000000000c";
                             registrar(&app, id, registro("Nueva", "900480319", PIN)).await
@@ -962,10 +996,13 @@ async fn la_base_se_congela_con_conexiones_abiertas(_: PgPoolOptions, conexion: 
 
     // Un candado los deja a mitad de la consulta; ahí se congela.
     let mut candado = prueba.admin.begin().await.unwrap();
-    sqlx::raw_sql("LOCK TABLE bodegas, usuarios, sesiones, productos IN ACCESS EXCLUSIVE MODE")
-        .execute(&mut *candado)
-        .await
-        .unwrap();
+    sqlx::raw_sql(
+        "LOCK TABLE bodegas, usuarios, sesiones, productos, intentos_ingreso, bitacora
+           IN ACCESS EXCLUSIVE MODE",
+    )
+    .execute(&mut *candado)
+    .await
+    .unwrap();
     let en_curso = pedidos(&app);
     tokio::time::sleep(Duration::from_millis(500)).await;
     congelado.store(true, Ordering::SeqCst);
@@ -988,6 +1025,8 @@ async fn cortar_el_registro_a_la_mitad_no_deja_media_bodega(
     for n in 0..40u64 {
         let bodega = format!("0b0de6a0-0000-4000-8000-0000000001{n:02}");
         let celular = format!("9004803{n:02}");
+        // Cada registro con su dirección: son más de los 10 que se aceptan de una.
+        let app = desde(&app, &format!("198.51.100.{n}"));
         let pedido = registrar(&app, &bodega, registro("Bodega", &celular, PIN));
         let _ = tokio::time::timeout(Duration::from_millis(15 + n), pedido).await;
         let r = registrar(&app, &bodega, registro("Bodega", &celular, PIN)).await;
@@ -1051,7 +1090,8 @@ async fn un_celular_pegado_de_los_contactos_sirve(_: PgPoolOptions, conexion: Pg
     .into_iter()
     .enumerate()
     {
-        prueba.sql("TRUNCATE bodegas CASCADE").await;
+        // La bitácora no deja vaciar, pero se va con su bodega.
+        prueba.sql("DELETE FROM bodegas").await;
         let bodega = format!("0b0de6a0-0000-4000-8000-00000000010{n}");
         let alta = registrar(&app, &bodega, registro("Bodega", celular, PIN)).await;
         let guardado = prueba.filas("SELECT celular FROM usuarios").await;

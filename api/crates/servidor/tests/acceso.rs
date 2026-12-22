@@ -135,7 +135,7 @@ async fn ca_10_el_cuerpo_puede_medir_16_kib_y_ni_un_byte_mas() {
     }
 }
 
-/// Las cuatro rutas a la vez, para que la espera sea una sola.
+/// Las cinco rutas a la vez, para que la espera sea una sola.
 async fn comprobar_503(puerto: u16) {
     let app = con_base_en(puerto);
     let token = "a".repeat(64);
@@ -151,6 +151,12 @@ async fn comprobar_503(puerto: u16) {
         ("POST", "/v1/sesiones", None, Some(ingreso(CELULAR, PIN))),
         ("DELETE", "/v1/sesiones/actual", Some(&token), None),
         ("GET", "/v1/productos", Some(&token), None),
+        (
+            "PUT",
+            "/v1/pin",
+            Some(&token),
+            Some(json!({ "actual": PIN, "nuevo": "480217" })),
+        ),
     ] {
         let (app, ruta, token) = (app.clone(), ruta.to_owned(), token.cloned());
         pedidos.spawn(async move {
@@ -241,4 +247,84 @@ fn ca_11_con_una_clave_de_32_el_programa_arranca() {
     let mut programa = Programa::arrancar("ca11-justa", TIENDA, PLATAFORMA, &extra);
     programa.esperar_que_escuche();
     assert!(!programa.registro().contains(CLAVE_DE_32));
+}
+
+// --- Spec 003 ---
+
+/// En `PUT /v1/pin` el cuerpo mal hecho va antes que la sesión, y la sesión antes que los PIN.
+#[tokio::test]
+async fn ca_12_cambiar_el_pin_pide_un_cuerpo_y_una_sesion() {
+    let app = sin_base();
+    let falso = "a".repeat(63);
+    for cuerpo in [
+        String::new(),
+        "{".to_owned(),
+        "null".to_owned(),
+        json!({ "actual": PIN }).to_string(),
+        json!({ "nuevo": PIN }).to_string(),
+        json!({ "actual": PIN, "nuevo": 480219 }).to_string(),
+        json!({ "actual": PIN, "nuevo": null }).to_string(),
+        format!(
+            "{:<16385}",
+            json!({ "actual": PIN, "nuevo": "480219" }).to_string()
+        ),
+    ] {
+        let mut pedido = con_cuerpo("PUT", "/v1/pin", cuerpo.clone());
+        let valor = format!("Bearer {falso}").parse().unwrap();
+        pedido.headers_mut().insert(header::AUTHORIZATION, valor);
+        for pedido in [con_cuerpo("PUT", "/v1/pin", cuerpo.clone()), pedido] {
+            let respuesta = enviar(&app, pedido).await;
+            assert_eq!(respuesta.par(), PEDIDO_INVALIDO, "{cuerpo:.80}");
+        }
+    }
+    for (actual, nuevo) in [(PIN, "480219"), ("1", "1"), (PIN, PIN), (PIN, "123456")] {
+        let cuerpo = json!({ "actual": actual, "nuevo": nuevo });
+        let pedido = con_cuerpo("PUT", "/v1/pin", cuerpo.to_string());
+        let respuesta = enviar(&app, pedido).await;
+        assert_eq!(respuesta.par(), SESION_CERRADA, "sin token: {cuerpo}");
+        let respuesta = cambiar_pin(&app, &falso, actual, nuevo).await;
+        assert_eq!(respuesta.par(), SESION_CERRADA, "token cortado: {cuerpo}");
+    }
+}
+
+/// Con el proxy mal escrito todos los celulares parecerían uno solo: es mejor no arrancar.
+#[test]
+fn ca_09_con_el_proxy_mal_escrito_el_programa_no_arranca() {
+    let clave = archivo_de_clave("ca09-mal.clave", CLAVE);
+    for (n, proxy) in [
+        "proxy.interno",
+        "192.0.2.1:443",
+        "192.0.2.0/24",
+        "192.0.2.1,192.0.2.2",
+        "*",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let extra = [
+            ("CLAVE_PIN_ARCHIVO", clave.as_str()),
+            ("PROXY_DE_CONFIANZA", proxy),
+        ];
+        let nombre = format!("ca09-mal-{n}");
+        let mut programa = Programa::arrancar(&nombre, TIENDA, PLATAFORMA, &extra);
+        let estado = programa.esperar_que_termine();
+        let registro = programa.registro();
+        assert!(
+            estado.is_some_and(|e| !e.success()),
+            "«{proxy}» debía terminar con error: {registro}"
+        );
+        assert!(
+            registro.contains("PROXY_DE_CONFIANZA no es una dirección"),
+            "«{proxy}»: {registro}"
+        );
+    }
+    for (n, proxy) in ["192.0.2.1", "2001:db8::1"].into_iter().enumerate() {
+        let extra = [
+            ("CLAVE_PIN_ARCHIVO", clave.as_str()),
+            ("PROXY_DE_CONFIANZA", proxy),
+        ];
+        let nombre = format!("ca09-bien-{n}");
+        let mut programa = Programa::arrancar(&nombre, TIENDA, PLATAFORMA, &extra);
+        programa.esperar_que_escuche();
+    }
 }

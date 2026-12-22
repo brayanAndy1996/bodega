@@ -122,6 +122,31 @@ fn caso(operacion: &str) -> Option<Caso> {
             ),
             ajenos: vec![],
         },
+        "cambiar_pin" => Caso {
+            // Los datos de B sobran: solo cambia el PIN de quien trae la sesión.
+            propio: (
+                Pedido {
+                    metodo: "PUT",
+                    ruta: format!("/v1/pin?bodega_id={}", B.id),
+                    cuerpo: Some(json!({
+                        "actual": A.pin, "nuevo": "480219", "bodega_id": B.id,
+                        "celular": B.celular, "dispositivo": B.dispositivo,
+                    })),
+                },
+                204,
+            ),
+            ajenos: vec![(
+                "actual",
+                Pedido {
+                    metodo: "PUT",
+                    ruta: format!("/v1/pin?bodega_id={}", B.id),
+                    cuerpo: Some(json!({
+                        "actual": B.pin, "nuevo": "480219", "bodega_id": B.id,
+                        "celular": B.celular, "dispositivo": B.dispositivo,
+                    })),
+                },
+            )],
+        },
         "listar_productos" => Caso {
             propio: (
                 Pedido {
@@ -313,6 +338,7 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
             ))
             .await;
     }
+    let mut token_de_a = tokens[0].clone();
     let consulta = format!("SELECT id::text FROM usuarios WHERE bodega_id = '{}'", B.id);
     let dueno_b = prueba.filas(&consulta).await.remove(0);
     let de_b = [
@@ -326,10 +352,18 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
         &tokens[1],
     ];
     let filas_de_b = prueba.foto(Some(B.id)).await;
-    assert_eq!(filas_de_b.len(), 4, "bodega, dueño, sesión y producto");
+    assert_eq!(
+        filas_de_b.len(),
+        5,
+        "bodega, dueño, sesión, producto y bitácora"
+    );
 
     let contrato = contrato();
-    for (n, (metodo, ruta, operacion)) in operaciones(&contrato).into_iter().enumerate() {
+    // Cambiar el PIN de A va al final: cierra sus otras sesiones, y las demás rutas usan el PIN
+    // de siempre.
+    let mut operaciones = operaciones(&contrato);
+    operaciones.sort_by_key(|(_, _, operacion)| operacion["operationId"] == "cambiar_pin");
+    for (n, (metodo, ruta, operacion)) in operaciones.into_iter().enumerate() {
         let nombre = operacion["operationId"].as_str().unwrap();
         let caso = caso(nombre).unwrap();
         // Una sesión de A por ruta: «Salir» cierra la suya.
@@ -370,10 +404,14 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
             }
             assert_eq!(prueba.foto(Some(B.id)).await, filas_de_b, "{titulo}");
         }
+        if nombre == "cambiar_pin" {
+            // La única sesión de A que sigue abierta.
+            token_de_a = token;
+        }
     }
 
     // Cada una ve lo suyo, y B sigue con su sesión.
-    for (token, bodega) in tokens.iter().zip([&A, &B]) {
+    for (token, bodega) in [&token_de_a, &tokens[1]].into_iter().zip([&A, &B]) {
         assert_eq!(
             listar(&app, token).await.json(200),
             json!({ "productos": [{

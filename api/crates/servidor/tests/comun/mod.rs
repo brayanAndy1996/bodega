@@ -1,20 +1,21 @@
-//! Montaje de las pruebas del servidor: base, pedidos y errores esperados.
+//! Montaje de las pruebas del servidor: base, pedidos, conexiones fingidas y errores esperados.
 // Cada archivo de pruebas usa solo una parte.
 #![allow(dead_code)]
 
+use std::fs::File;
 use std::io::{Read, Write};
-use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::process::{Child, Command, ExitStatus};
 use std::time::{Duration, Instant};
 
-use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, header};
+use axum::{Extension, Router};
 use datos::Base;
 use secrecy::SecretString;
 use serde_json::{Value, json};
-use servidor::Ajustes;
+use servidor::{Ajustes, Extremo};
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
 use sqlx::{AssertSqlSafe, Row};
 use tower::ServiceExt;
@@ -25,6 +26,9 @@ pub const BODEGA: &str = "0b0de6a0-0000-4000-8000-00000000000a";
 pub const DISPOSITIVO: &str = "d1590517-0000-4000-8000-000000000001";
 pub const CELULAR: &str = "900480317";
 pub const PIN: &str = "480216";
+
+/// [`PIN`] cifrado con [`CLAVE`]: sembrar una cuenta con él no cuesta un cálculo.
+pub const HASH_DE_PIN: &str = "$argon2id$v=19$m=19456,t=2,p=1$Nsf8PBs/9mYlRc2FupSEyw$MlH/o3GlcGChUCIawB0DQrljJs3cmHzftRs1pXG4J1I";
 
 /// Estado y cuerpo de los errores, copiados de `contrato/valores.md`.
 pub type Fallo = (u16, &'static str);
@@ -65,6 +69,30 @@ pub const NO_DISPONIBLE: Fallo = (
     r#"{"codigo":"no_disponible","mensaje":"El servidor no responde. Prueba de nuevo en un minuto."}"#,
 );
 
+pub const PIN_ACTUAL_ERRADO: Fallo = (
+    403,
+    r#"{"codigo":"pin_actual_errado","mensaje":"Ese no es tu PIN de ahora. Prueba otra vez."}"#,
+);
+pub const PIN_IGUAL: Fallo = (
+    422,
+    r#"{"codigo":"pin_igual","mensaje":"El PIN nuevo es igual al de ahora. Elige otro."}"#,
+);
+
+/// Los 429: código y mensaje. Su cuerpo lleva además la espera.
+pub type Freno = (&'static str, &'static str);
+pub const DEMASIADOS_INTENTOS: Freno = (
+    "demasiados_intentos",
+    "El PIN se escribió mal varias veces. Por seguridad, hay que esperar.",
+);
+pub const CONEXION_FRENADA: Freno = (
+    "conexion_frenada",
+    "Hay muchos errores desde tu internet. Cambia de wifi a datos, o de datos a wifi, y prueba de nuevo.",
+);
+pub const REGISTROS_FRENADOS: Freno = (
+    "registros_frenados",
+    "Hoy se crearon muchas bodegas desde tu internet. Cambia de wifi a datos, o de datos a wifi, y prueba de nuevo.",
+);
+
 pub struct Respuesta {
     pub estado: u16,
     pub texto: String,
@@ -86,6 +114,19 @@ impl Respuesta {
     pub fn token(&self, estado: u16) -> String {
         self.json(estado)["token"].as_str().unwrap().to_owned()
     }
+
+    /// Comprueba que sea ese 429, con tres campos y ninguno más, y da los segundos de espera.
+    #[track_caller]
+    pub fn espera(&self, (codigo, mensaje): Freno) -> u64 {
+        let cuerpo = self.json(429);
+        let espera = cuerpo["espera_segundos"].as_u64().unwrap_or_default();
+        assert!(espera >= 1, "{}", self.texto);
+        assert_eq!(
+            cuerpo,
+            json!({ "codigo": codigo, "mensaje": mensaje, "espera_segundos": espera })
+        );
+        espera
+    }
 }
 
 // --- Pedidos dentro del proceso ---
@@ -94,7 +135,14 @@ pub fn ajustes(clave: &str, datos_de_ejemplo: bool) -> Ajustes {
     Ajustes {
         clave_pin: SecretString::from(clave.to_owned()),
         datos_de_ejemplo,
+        proxy: None,
     }
+}
+
+/// El mismo servidor, visto desde otra conexión: como lo haría `main` con esa dirección.
+pub fn desde(app: &Router, direccion: &str) -> Router {
+    let direccion: IpAddr = direccion.parse().unwrap();
+    app.clone().layer(Extension(Extremo(direccion)))
 }
 
 /// Servidor con una base que rechaza la conexión: en el puerto 1 no escucha nadie.
@@ -145,7 +193,12 @@ pub fn ingreso(celular: &str, pin: &str) -> Value {
     json!({ "celular": celular, "pin": pin, "dispositivo": DISPOSITIVO })
 }
 
-/// El pedido de CA-1.
+/// Un ingreso desde un celular que trae el token de una sesión anterior.
+pub fn ingreso_con_pase(celular: &str, pin: &str, pase: &str) -> Value {
+    json!({ "celular": celular, "pin": pin, "dispositivo": DISPOSITIVO, "pase": pase })
+}
+
+/// El pedido de CA-1 de la spec 002.
 pub fn registro_ca_01() -> Value {
     registro("  Bodega   inventada  ", "+51 900 480 317", PIN)
 }
@@ -164,6 +217,16 @@ pub async fn ingresar(app: &Router, celular: &str, pin: &str) -> Respuesta {
         Some(ingreso(celular, pin)),
     )
     .await
+}
+
+pub async fn ingresar_con_pase(app: &Router, celular: &str, pin: &str, pase: &str) -> Respuesta {
+    let cuerpo = ingreso_con_pase(celular, pin, pase);
+    pedir(app, "POST", "/v1/sesiones", None, Some(cuerpo)).await
+}
+
+pub async fn cambiar_pin(app: &Router, token: &str, actual: &str, nuevo: &str) -> Respuesta {
+    let cuerpo = json!({ "actual": actual, "nuevo": nuevo });
+    pedir(app, "PUT", "/v1/pin", Some(token), Some(cuerpo)).await
 }
 
 pub async fn listar(app: &Router, token: &str) -> Respuesta {
@@ -191,13 +254,17 @@ impl Prueba {
     }
 
     pub fn servidor(&self, clave: &str, datos_de_ejemplo: bool) -> Router {
+        self.servidor_con(ajustes(clave, datos_de_ejemplo))
+    }
+
+    pub fn servidor_con(&self, ajustes: Ajustes) -> Router {
         let grupo = |rol, maximo| {
             PgPoolOptions::new()
                 .max_connections(maximo)
                 .connect_lazy_with(self.conexion.clone().username(rol))
         };
         let base = Base::desde_grupos(grupo("mb_tienda", 4), grupo("mb_plataforma", 8));
-        servidor::rutas(base, ajustes(clave, datos_de_ejemplo)).unwrap()
+        servidor::rutas(base, ajustes).unwrap()
     }
 
     /// La dirección que usaría el programa con ese rol.
@@ -228,6 +295,58 @@ impl Prueba {
             .collect()
     }
 
+    /// Una bodega con su dueño, cuyo PIN es [`PIN`]. No calcula nada ni gasta topes.
+    pub async fn cuenta(&self, bodega: &str, celular: &str) {
+        self.sql(&format!(
+            "INSERT INTO bodegas (id, nombre) VALUES ('{bodega}', 'Bodega inventada');
+             INSERT INTO usuarios (bodega_id, celular, rol, pin_hash)
+             VALUES ('{bodega}', '{celular}', 'dueno', '{HASH_DE_PIN}');"
+        ))
+        .await;
+    }
+
+    /// Una sesión abierta de esa cuenta. Da su token, que es `n` en hexadecimal.
+    pub async fn sesion(&self, celular: &str, dispositivo: &str, n: u32) -> String {
+        let token = format!("{n:064x}");
+        self.sql(&format!(
+            "INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella)
+             SELECT bodega_id, id, '{dispositivo}', sha256('{token}')
+               FROM usuarios WHERE celular = '{celular}' AND activo"
+        ))
+        .await;
+        token
+    }
+
+    /// Deja todos los topes en cero.
+    pub async fn olvidar_intentos(&self) {
+        self.sql("DELETE FROM intentos_ingreso").await;
+    }
+
+    /// Los intentos contados, sumando todos los topes, llegan a ser esos. Devolver uno puede
+    /// tardar un poco más que la respuesta.
+    pub async fn quedan_contados(&self, esperados: usize) {
+        let suma = "SELECT coalesce(sum(cardinality(fallos)), 0)::text FROM intentos_ingreso";
+        let mut hay = Vec::new();
+        for _ in 0..60 {
+            hay = self.filas(suma).await;
+            if hay == [esperados.to_string()] {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("quedaron contados {hay:?} y no {esperados}");
+    }
+
+    /// Hace como si pasara ese tiempo para los topes.
+    pub async fn pasan(&self, tiempo: &str) {
+        self.sql(&format!(
+            "UPDATE intentos_ingreso SET
+                 fallos = ARRAY(SELECT f - interval '{tiempo}' FROM unnest(fallos) f ORDER BY f),
+                 bloqueado_hasta = bloqueado_hasta - interval '{tiempo}'"
+        ))
+        .await;
+    }
+
     /// Cuántas bodegas, usuarios y sesiones hay.
     pub async fn cuentas(&self) -> [i64; 3] {
         let fila = sqlx::query(
@@ -243,6 +362,16 @@ impl Prueba {
     /// Todas las filas de todas las tablas, como texto; o solo las de una bodega.
     /// Lee el catálogo: una tabla nueva entra sola.
     pub async fn foto(&self, bodega: Option<&str>) -> Vec<String> {
+        self.foto_sin("", bodega).await
+    }
+
+    /// La foto de todo menos `intentos_ingreso`: un pedido rechazado sí cambia su cuenta de
+    /// intentos, y nada más.
+    pub async fn foto_sin_intentos(&self) -> Vec<String> {
+        self.foto_sin("intentos_ingreso", None).await
+    }
+
+    async fn foto_sin(&self, omitida: &str, bodega: Option<&str>) -> Vec<String> {
         let tablas = sqlx::query(
             "SELECT t.table_name::text,
                     (SELECT c.column_name::text FROM information_schema.columns c
@@ -259,6 +388,9 @@ impl Prueba {
         let mut foto = Vec::new();
         for fila in tablas {
             let tabla: String = fila.get(0);
+            if tabla == omitida {
+                continue;
+            }
             let columna: Option<String> = fila.get(1);
             let filtro = match (bodega, columna) {
                 (None, _) => String::new(),
@@ -304,6 +436,7 @@ impl Programa {
         orden
             .env_remove("CLAVE_PIN_ARCHIVO")
             .env_remove("DATOS_DE_EJEMPLO")
+            .env_remove("PROXY_DE_CONFIANZA")
             .env("PUERTO", puerto.to_string())
             .env("DATABASE_URL_TIENDA", tienda)
             .env("DATABASE_URL_PLATAFORMA", plataforma)
@@ -352,12 +485,24 @@ impl Programa {
         token: Option<&str>,
         cuerpo: Option<Value>,
     ) -> Respuesta {
+        self.pedir_con(metodo, ruta, token, "", cuerpo)
+    }
+
+    /// Como [`Programa::pedir`], con líneas de cabecera de más, cada una con su `\r\n`.
+    pub fn pedir_con(
+        &self,
+        metodo: &str,
+        ruta: &str,
+        token: Option<&str>,
+        cabeceras: &str,
+        cuerpo: Option<Value>,
+    ) -> Respuesta {
         let cuerpo = cuerpo.map(|json| json.to_string()).unwrap_or_default();
         let sesion = token
             .map(|token| format!("Authorization: Bearer {token}\r\n"))
             .unwrap_or_default();
         let pedido = format!(
-            "{metodo} {ruta} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n{sesion}\
+            "{metodo} {ruta} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n{sesion}{cabeceras}\
              Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{cuerpo}",
             cuerpo.len()
         );
@@ -390,4 +535,19 @@ pub fn archivo_de_clave(nombre: &str, clave: &str) -> String {
     let ruta = archivo(nombre);
     std::fs::write(&ruta, clave).unwrap();
     ruta.to_str().unwrap().to_owned()
+}
+
+/// Turno para las pruebas que miden tiempos o llenan los procesadores: corren de una en una,
+/// también con nextest, que usa un proceso por prueba. Se suelta al terminar.
+#[must_use]
+pub fn sin_vecinos() -> File {
+    let turno = File::create(archivo("sin-vecinos.lock")).unwrap();
+    turno.lock().unwrap();
+    turno
+}
+
+pub fn mediana(mut tiempos: Vec<Duration>) -> Duration {
+    tiempos.sort();
+    let mitad = tiempos.len() / 2;
+    (tiempos[(tiempos.len() - 1) / 2] + tiempos[mitad]) / 2
 }

@@ -5,7 +5,7 @@
 
 mod comun;
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use argon2::password_hash::PasswordVerifier;
 use argon2::password_hash::phc::PasswordHash;
@@ -145,7 +145,7 @@ async fn ca_04_un_choque_da_409_y_no_cambia_nada(_: PgPoolOptions, conexion: PgC
     let ajena = registro("Bodega ajena", OTRO_CELULAR, "480217");
     registrar(&app, OTRA_BODEGA, ajena).await.token(201);
 
-    let antes = prueba.foto(None).await;
+    let antes = prueba.foto_sin_intentos().await;
     let nueva = "0b0de6a0-0000-4000-8000-00000000000c";
     for (caso, bodega, celular, pin) in [
         ("la misma bodega con otro PIN", BODEGA, CELULAR, "480219"),
@@ -155,16 +155,16 @@ async fn ca_04_un_choque_da_409_y_no_cambia_nada(_: PgPoolOptions, conexion: PgC
     ] {
         let respuesta = registrar(&app, bodega, registro("Bodega inventada", celular, pin)).await;
         assert_eq!(respuesta.par(), CELULAR_REGISTRADO, "{caso}");
-        assert_eq!(prueba.foto(None).await, antes, "{caso}");
+        assert_eq!(prueba.foto_sin_intentos().await, antes, "{caso}");
     }
 
     // Una persona retirada no vuelve a entrar repitiendo su registro.
     let retirar = format!("UPDATE usuarios SET activo = false WHERE celular = '{CELULAR}'");
     prueba.sql(&retirar).await;
-    let antes = prueba.foto(None).await;
+    let antes = prueba.foto_sin_intentos().await;
     let respuesta = registrar(&app, BODEGA, registro_ca_01()).await;
     assert_eq!(respuesta.par(), CELULAR_REGISTRADO, "persona inactiva");
-    assert_eq!(prueba.foto(None).await, antes, "persona inactiva");
+    assert_eq!(prueba.foto_sin_intentos().await, antes, "persona inactiva");
 }
 
 #[sqlx::test(migrator = "datos::MIGRADOR")]
@@ -214,17 +214,12 @@ async fn ca_05_ingresar_abre_otra_sesion(_: PgPoolOptions, conexion: PgConnectOp
     assert_eq!(prueba.cuentas().await, [1, 1, 2]);
 }
 
-fn mediana(mut tiempos: Vec<Duration>) -> Duration {
-    tiempos.sort();
-    let mitad = tiempos.len() / 2;
-    (tiempos[mitad - 1] + tiempos[mitad]) / 2
-}
-
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_05_pin_errado_y_celular_sin_cuenta_no_se_distinguen(
     _: PgPoolOptions,
     conexion: PgConnectOptions,
 ) {
+    let _turno = sin_vecinos();
     let prueba = Prueba::nueva(conexion);
     let app = prueba.servidor(CLAVE, false);
     registrar(&app, BODEGA, registro_ca_01()).await.token(201);
@@ -233,6 +228,8 @@ async fn ca_05_pin_errado_y_celular_sin_cuenta_no_se_distinguen(
     // El primer par solo calienta conexiones y memoria. Los intentos van alternados: si la
     // máquina se pone lenta, les toca a los dos.
     for vuelta in 0..=20 {
+        // Sin esto, desde la sexta vuelta los topes de la 003 no dejarían comparar el PIN.
+        prueba.olvidar_intentos().await;
         for (tipo, celular) in [CELULAR, OTRO_CELULAR].into_iter().enumerate() {
             let inicio = Instant::now();
             let respuesta = ingresar(&app, celular, "480219").await;

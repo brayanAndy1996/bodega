@@ -41,7 +41,7 @@ jobs:
       - name: Pruebas de base de datos
         env:
           PG_MODO: docker
-        run: scripts/con-postgres.sh cargo nextest run --workspace --locked -E 'binary(/^base_/)'
+        run: scripts/con-postgres.sh cargo nextest run --workspace --locked -E 'binary(/^(base|adversarial)_/)'
       - run: scripts/preparar-sql.sh --check
 
   mutantes:

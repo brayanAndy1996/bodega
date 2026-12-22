@@ -47,7 +47,7 @@ yaLaAnote(id: string): Promise<'listo' | 'fallo'>
 
 ## Valores exactos
 
-**`catalogo.db`** suma `conexion (bodega TEXT PRIMARY KEY, lista INTEGER, contacto INTEGER NOT NULL, visto INTEGER NOT NULL)`, con `CREATE TABLE IF NOT EXISTS`: no hay que migrar. Se va con el catálogo, al salir o al cambiar de bodega. Se escribe una vez por intento de bajada; si no se puede, vale lo que hay en memoria.
+**`catalogo.db`** suma `conexion (bodega TEXT PRIMARY KEY, lista INTEGER, contacto INTEGER NOT NULL, visto INTEGER NOT NULL)`, con `CREATE TABLE IF NOT EXISTS`: no hay que migrar. Se va con el catálogo, al salir o al cambiar de bodega. Se escribe una vez por intento de bajada, o dos si sale bien: `contacto` y `visto` al llegar la primera respuesta, `lista` cuando lo bajado ya se ve. Si no se puede escribir, vale lo que hay en memoria.
 
 | Termina un intento de bajada | `lista` | `contacto` | `visto` |
 | --- | --- | --- | --- |

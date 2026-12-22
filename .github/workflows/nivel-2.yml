@@ -62,7 +62,7 @@ jobs:
       - name: Detener la base y exigir 503 en 3 segundos o menos
         run: |
           docker compose -f infra/docker-compose.yml stop db
-          read -r codigo tiempo < <(curl -s -o /dev/null -w '%{http_code} %{time_total}' --max-time 5 http://127.0.0.1:8080/v1/salud)
+          read -r codigo tiempo < <(curl -s -o /dev/null -w '%{http_code} %{time_total}\n' --max-time 5 http://127.0.0.1:8080/v1/salud)
           echo "Código $codigo en $tiempo s"
           test "$codigo" = "503"
           awk "BEGIN { exit !($tiempo <= 3) }"

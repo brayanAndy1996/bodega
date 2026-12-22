@@ -29,6 +29,7 @@ Para retomar: lee `docs/specs/ESTADO.md` y usa la skill `metodologia-fabrica`.
 | Tras cambiar una consulta SQL (en `api/`) | `scripts/preparar-sql.sh` |
 | Revisar y probar TypeScript | `npm run lint && npm run tipos && npm test` |
 | Tras cambiar el contrato o un cálculo | `infra/ci/generados.sh` |
+| Subir la rama (nunca `git push` directo) | `infra/ci/subir.sh` |
 
 ## Convenciones que ninguna máquina comprueba
 

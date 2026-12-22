@@ -5,6 +5,14 @@
 import { execFileSync } from 'node:child_process';
 import { esPrueba } from '../../.claude/hooks/reglas.mjs';
 
+// Commits con excepción documentada. Su SHA completo → motivo. No se reescribe historial.
+const EXCEPCIONES = new Map([
+  [
+    'a6ceda3f95d2a00731e5dd235c139a46fa97727b',
+    'spec 001: el backend escribió sus propias pruebas (excepción de tasks.md) y el orquestador no separó los commits',
+  ],
+]);
+
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 const hayRef = (ref) => {
   try {
@@ -25,6 +33,10 @@ const commits = git('rev-list', '--no-merges', ...rango).split('\n').filter(Bool
 
 const incumplidos = [];
 for (const sha of commits) {
+  if (EXCEPCIONES.has(sha)) {
+    console.log(`Excepción: ${sha} ${EXCEPCIONES.get(sha)}`);
+    continue;
+  }
   const archivos = git('diff-tree', '--root', '--no-commit-id', '--name-only', '-r', sha)
     .split('\n').filter(Boolean);
   if (!archivos.some(esPrueba)) continue;

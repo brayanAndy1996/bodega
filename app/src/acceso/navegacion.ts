@@ -20,7 +20,7 @@ export function irSinVuelta(router: Router, destino: Href) {
 
 /** El servidor dio `sesion_cerrada` a ese token. Solo si era la sesión guardada se va al ingreso. */
 export async function cerradaPorElServidor(router: Router, token: string) {
-  const resultado = await olvidarSesion(token);
+  const resultado = await olvidarSesion(token, 'servidor');
   if (resultado === 'borrada') {
     irSinVuelta(router, { pathname: '/ingreso', params: { cerrada: 'si' } });
   }

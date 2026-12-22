@@ -80,14 +80,17 @@ const CODIGOS: Record<CodigoError, true> = {
 
 type Respuesta = { data?: unknown; error?: unknown; response: Response };
 
+/** Contestó algo que no está en el contrato. */
+type Inesperada = { estado: 'inesperada' };
+
 /** Nunca lanza, ni deja en el resultado nada de lo que se envió. */
-async function pedir<T>(
+async function pedirAlServidor<T>(
   enviar: (signal: AbortSignal) => Promise<Respuesta>,
   exitos: number[],
   leer: (cuerpo: unknown) => T | undefined,
   /** El 200 quiere decir «ya estaba». Al guardar un producto no: ahí también es haberlo cambiado. */
   repite = false,
-): Promise<Resultado<T>> {
+): Promise<Resultado<T> | Inesperada> {
   const corte = new AbortController();
   const reloj = setTimeout(() => corte.abort(), ESPERA_MAXIMA_MS);
   try {
@@ -111,12 +114,22 @@ async function pedir<T>(
         };
       }
     }
-    return { estado: 'sin_conexion' };
-  } catch {
-    return { estado: 'sin_conexion' };
+    return { estado: 'inesperada' };
+  } catch (error) {
+    // Llegó una respuesta, pero no era JSON: una página web, por ejemplo.
+    const otroFormato = esObjeto(error) && error.name === 'SyntaxError';
+    return { estado: otroFormato ? 'inesperada' : 'sin_conexion' };
   } finally {
     clearTimeout(reloj);
   }
+}
+
+/** Para la persona, una respuesta inesperada es lo mismo que no tener conexión. */
+async function pedir<T>(
+  ...pedido: Parameters<typeof pedirAlServidor<T>>
+): Promise<Resultado<T>> {
+  const resultado = await pedirAlServidor(...pedido);
+  return resultado.estado === 'inesperada' ? { estado: 'sin_conexion' } : resultado;
 }
 
 const esObjeto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
@@ -174,6 +187,12 @@ function leerProductoDueno(cuerpo: unknown): ProductoDueno | undefined {
   // Sin `costo`, o en `null`, todavía no se sabe.
   if (cuerpo.costo != null && !esCosto(cuerpo.costo)) return undefined;
   return cuerpo as ProductoDueno;
+}
+
+function leerVenta(cuerpo: unknown): VentaGuardada | undefined {
+  if (!esObjeto(cuerpo) || typeof cuerpo.id !== 'string') return undefined;
+  if (!Number.isSafeInteger(cuerpo.total) || !Array.isArray(cuerpo.productos)) return undefined;
+  return cuerpo.productos.every(esProducto) ? (cuerpo as VentaGuardada) : undefined;
 }
 
 const conSesion = (token: string) => ({ authorization: `Bearer ${token}` });
@@ -350,5 +369,25 @@ export function corregirStock(
     [200, 201],
     leerProducto,
     true,
+  );
+}
+
+/** `id` es el de la venta: repetirla no la guarda otra vez. */
+export function vender(
+  url: string,
+  token: string,
+  id: string,
+  datos: DatosVenta,
+): Promise<Resultado<VentaGuardada> | Inesperada> {
+  return pedirAlServidor(
+    (signal) =>
+      crearCliente(url).PUT('/v1/ventas/{venta_id}', {
+        headers: conSesion(token),
+        params: { path: { venta_id: id } },
+        body: datos,
+        signal,
+      }),
+    [200, 201],
+    leerVenta,
   );
 }

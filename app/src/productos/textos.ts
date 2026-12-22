@@ -3,17 +3,19 @@ import type { Producto } from '@mi-bodega/cliente';
 
 import { centimos, escribirCantidad, escribirSoles, textoDeStock, type Centimos } from '../calculo';
 
+const soles = (monto: number) => escribirSoles(centimos(monto));
+
 export const AVISO_DE_PRECIO = {
   vacio: 'Escribe el precio.',
-  cero: 'El precio debe ser de S/ 0.01 o más.',
-  alto: 'El precio más alto es S/ 99999.99.',
+  cero: `El precio debe ser de ${soles(1)} o más.`,
+  alto: `El precio más alto es ${soles(9_999_999)}.`,
   forma: 'Escribe el precio así: 4.50',
 };
 
 /** Lo pagado y «Te costó». */
 export const AVISO_DE_COSTO = {
   cero: 'Escribe cuánto pagaste, o déjalo vacío.',
-  alto: 'Lo más que puedes anotar es S/ 99999.99.',
+  alto: `Lo más que puedes anotar es ${soles(9_999_999)}.`,
   forma: 'Escribe el monto así: 10.50',
 };
 
@@ -41,11 +43,11 @@ export function avisoDeCantidad(
 }
 
 /** El monto como va en una casilla, que ya tiene el «S/». */
-export const enCasilla = (monto: number) => escribirSoles(centimos(monto)).slice(3);
+export const enCasilla = (monto: number) => soles(monto).slice(3);
 
 /** Lo que cuesta uno puede ser menos de un céntimo. */
 export const escribirCosto = (costo: Centimos) =>
-  costo === 0 ? 'menos de S/ 0.01' : escribirSoles(costo);
+  costo === 0 ? `menos de ${soles(1)}` : escribirSoles(costo);
 
 /** El stock en medio de una frase: «hay 46», «sin contar», «faltan registrar 2». */
 export function resumenDeStock(

@@ -1,9 +1,9 @@
 import { centimos, type Centimos } from './tipos';
 
-/** `450` se escribe «S/ 4.50». */
+/** `450` se escribe «S/ 4.50», con un espacio que no corta la línea. */
 export function escribirSoles(monto: Centimos): string {
   const resto = monto % 100;
-  return `S/ ${(monto - resto) / 100}.${String(resto).padStart(2, '0')}`;
+  return `S/\u00a0${(monto - resto) / 100}.${String(resto).padStart(2, '0')}`;
 }
 
 /** El precio que escribe la persona, o por qué no sirve. Se arma juntando cifras, sin decimales. */

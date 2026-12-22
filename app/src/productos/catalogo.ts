@@ -10,6 +10,7 @@ import { deleteDatabaseAsync, openDatabaseAsync, type SQLiteDatabase } from 'exp
 import { AppState } from 'react-native';
 
 import { direccionDelServidor } from '../conexion/direccion';
+import { crearFila } from './fila';
 
 export type Catalogo = {
   productos: Producto[];
@@ -29,7 +30,7 @@ type Abierto = {
   /** La `version` más alta que ya se bajó. */
   desde: number;
   /** Termina cuando ya se leyó el archivo. */
-  lectura: Promise<void>;
+  lectura: Promise<unknown>;
   bajada: Promise<void> | null;
   dejarDeSeguir: () => void;
 };
@@ -47,6 +48,7 @@ let visto = VACIO;
 // Todo lo que llega tarde compara el suyo con este: si ya es otro, se descarta.
 let abierto: Abierto | null = null;
 const suscritos = new Set<() => void>();
+let alBajar = () => {};
 
 export const verCatalogo = (): Catalogo => visto;
 
@@ -57,13 +59,24 @@ export function suscribirCatalogo(avisar: () => void): () => void {
   };
 }
 
+/** Qué hacer después de cada bajada que sale bien. */
+export function trasCadaBajada(hacer: () => void) {
+  alBajar = hacer;
+}
+
 function publicar(cambios: Partial<Catalogo>) {
   visto = { ...visto, ...cambios };
   suscritos.forEach((avisar) => avisar());
 }
 
-/** Lee lo guardado, baja lo que cambió y sigue cada 30 segundos y al volver a la app. */
-export function abrirCatalogo(sesion: SesionAbierta): Promise<void> {
+/**
+ * Lee lo guardado, baja lo que cambió y sigue cada 30 segundos y al volver a la app. La lista no
+ * sale hasta que termine `antes`.
+ */
+export function abrirCatalogo(
+  sesion: SesionAbierta,
+  antes: Promise<unknown> = Promise.resolve(),
+): Promise<void> {
   if (abierto?.sesion.token !== sesion.token) {
     cerrarCatalogo();
     const mio: Abierto = {
@@ -75,7 +88,7 @@ export function abrirCatalogo(sesion: SesionAbierta): Promise<void> {
       dejarDeSeguir: () => {},
     };
     abierto = mio;
-    mio.lectura = leerLoGuardado(mio);
+    mio.lectura = leerLoGuardado(mio, antes);
     mio.dejarDeSeguir = seguir(mio);
   }
   return actualizarCatalogo();
@@ -92,13 +105,20 @@ export function actualizarCatalogo(): Promise<void> {
 }
 
 /** Lo que devolvió un `PUT`. Termina cuando está en el celular, sin esperar a la bajada. */
-export async function guardarEnCatalogo(token: string, producto: Producto): Promise<void> {
+export async function guardarEnCatalogo(token: string, ...productos: Producto[]): Promise<void> {
   const mio = abierto;
   if (mio?.sesion.token !== token) return;
-  publicar({ productos: juntar(mio, [producto]) });
-  const escritura = escribir(mio, [producto]);
+  publicar({ productos: juntar(mio, productos) });
+  const escritura = escribir(mio, productos);
   void actualizarCatalogo();
   await escritura;
+}
+
+/** El servidor cerró esa sesión: se borra el catálogo y la pantalla a la vista va al ingreso. */
+export async function perderSesion(token: string, fallo: Catalogo['fallo']): Promise<void> {
+  if (abierto?.sesion.token !== token) return;
+  cerrar(fallo);
+  await enFila(borrarArchivo);
 }
 
 /** Deja de bajar y olvida la lista; el archivo queda. */
@@ -144,8 +164,7 @@ async function bajar(mio: Abierto): Promise<void> {
     if (mio !== abierto) return;
     if (resultado.estado !== 'listo') {
       if (resultado.estado === 'rechazado' && resultado.codigo === 'sesion_cerrada') {
-        cerrar(resultado);
-        await enFila(borrarArchivo);
+        await perderSesion(mio.sesion.token, resultado);
       } else {
         publicar({ bajando: false, fallo: resultado });
       }
@@ -169,6 +188,7 @@ async function bajar(mio: Abierto): Promise<void> {
       await escribir(mio, productos, { desde, hasta, completo });
     }
   }
+  if (mio === abierto) alBajar();
 }
 
 /** De dos copias queda la de mayor `version`. Si nada cambia, devuelve la misma lista. */
@@ -188,20 +208,12 @@ const TABLAS = `
 type Estado = { bodega: string; desde: number; completo: number };
 
 let base: SQLiteDatabase | null = null;
-let fila: Promise<unknown> = Promise.resolve();
+// Todo lo que toca el archivo pasa por aquí. Si falla, se sigue con la lista en memoria.
+const enFila = crearFila();
 
-/**
- * Todo lo que toca el archivo pasa por aquí, de a uno: `withTransactionAsync` no aparta lo que
- * otra escritura haga a la vez. Si falla, se sigue con la lista en memoria.
- */
-function enFila(tarea: () => Promise<void>): Promise<void> {
-  const turno = fila.then(tarea).catch(() => {});
-  fila = turno;
-  return turno;
-}
-
-function leerLoGuardado(mio: Abierto): Promise<void> {
+function leerLoGuardado(mio: Abierto, antes: Promise<unknown>): Promise<unknown> {
   return enFila(async () => {
+    await antes;
     if (mio !== abierto) return;
     let perdido = false;
     try {
@@ -245,7 +257,7 @@ function escribir(
   mio: Abierto,
   productos: Producto[],
   avance?: { desde: number; hasta: number; completo: boolean },
-): Promise<void> {
+): Promise<unknown> {
   return enFila(async () => {
     const db = base;
     if (mio !== abierto || !db) return;

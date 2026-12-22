@@ -1,0 +1,476 @@
+// La venta a medias y las que faltan enviar (spec 006; contrato/valores.md, «En el celular» y
+// «Envío»). Se ven desde la memoria y `ventas.db` las conserva.
+import {
+  type CodigoError,
+  type DatosVenta,
+  type Pago,
+  type Producto,
+  type SesionAbierta,
+  vender,
+} from '@mi-bodega/cliente';
+import { randomUUID } from 'expo-crypto';
+import type { SQLiteDatabase } from 'expo-sqlite';
+import { AppState } from 'react-native';
+
+import {
+  centimos,
+  cuentaDe,
+  MONTO_MAXIMO,
+  porUnidad,
+  vuelto,
+  type Centimos,
+} from '../calculo';
+import { direccionDelServidor } from '../conexion/direccion';
+import { guardarEnCatalogo, perderSesion, trasCadaBajada } from '../productos/catalogo';
+import { crearFila } from '../productos/fila';
+import { abrirArchivo, type Archivo } from './archivo';
+
+export type Linea = { producto_id: string; nombre: string; precio: Centimos; cantidad: number };
+
+export type Ventas = {
+  /** La venta a medias. */
+  lineas: Linea[];
+  ultima: { total: Centimos; vuelto: Centimos; hora: number } | null;
+  /** La venta a medias es de hace rato: hay que preguntar antes de seguir. */
+  olvidada: { desde: number; productos: number; total: Centimos } | null;
+  porEnviar: { id: string; lineas: Linea[] }[];
+  noAceptadas: { id: string; mensaje: string }[];
+  /** Un archivo no se pudo leer y podía tener ventas por enviar. */
+  ilegible: boolean;
+};
+
+/** La venta a medias como se guarda. `cambio` es la hora del último. */
+type Actual = { id: string; lineas: Linea[]; cambio: number };
+
+/** Lo que se envía de una venta confirmada, menos `reloj`, y los nombres de sus productos. */
+type Confirmada = { lineas: Linea[]; pago: Pago; total: Centimos; hora: number };
+type EnCola = Confirmada & {
+  id: string;
+  /** Por qué no la aceptó el servidor. `null`: falta enviarla. */
+  rechazo: string | null;
+};
+
+/** Las ventas de una sesión. Al salir o cambiar de cuenta se crea otro. */
+type Abierto = {
+  sesion: SesionAbierta;
+  actual: Actual;
+  /** Mientras se confirma, la venta está aquí y no en `actual`. */
+  confirmando: { venta: Actual; resultado: Promise<{ id: string } | 'fallo'> } | null;
+  /** De la más antigua a la más nueva. */
+  cola: EnCola[];
+  /** Los identificadores de las que no se pudieron enviar; al final, la que falló hace menos. */
+  fallaron: string[];
+  /** Ya se leyó el archivo. */
+  leido: boolean;
+  recorrido: Promise<void> | null;
+  dejarDeSeguir: () => void;
+};
+
+const CANTIDAD_MAXIMA = 9999;
+const LINEAS_MAXIMAS = 200;
+const HACE_RATO_MS = 3 * 60 * 60 * 1000;
+/** Con estos códigos el servidor no la aceptará nunca. */
+const DEFINITIVOS: CodigoError[] = [
+  'pedido_invalido',
+  'producto_no_existe',
+  'venta_invalida',
+  'venta_ya_guardada',
+];
+
+const NINGUNA: Actual = { id: '', lineas: [], cambio: 0 };
+const VACIO: Ventas = {
+  lineas: [],
+  ultima: null,
+  olvidada: null,
+  porEnviar: [],
+  noAceptadas: [],
+  ilegible: false,
+};
+
+let visto = VACIO;
+// Todo lo que llega tarde compara el suyo con este: si ya es otro, se descarta.
+let abierto: Abierto | null = null;
+const suscritos = new Set<() => void>();
+
+export const verVentas = (): Ventas => visto;
+
+export function suscribirVentas(avisar: () => void): () => void {
+  suscritos.add(avisar);
+  return () => {
+    suscritos.delete(avisar);
+  };
+}
+
+function publicar(mio: Abierto, cambios: Partial<Ventas>) {
+  if (mio !== abierto) return;
+  visto = { ...visto, ...cambios };
+  suscritos.forEach((avisar) => avisar());
+}
+
+const comoSeVe = ({ actual }: Abierto) => ({
+  lineas: actual.lineas,
+  olvidada: olvidadaDe(actual),
+});
+
+const colaQueSeVe = ({ cola }: Abierto) => ({
+  porEnviar: cola.filter((venta) => venta.rechazo === null),
+  noAceptadas: cola.flatMap(({ id, rechazo }) =>
+    rechazo === null ? [] : [{ id, mensaje: rechazo }],
+  ),
+});
+
+/** Termina al leer lo guardado; lo que falta enviar sale después. */
+export async function abrirVentas(sesion: SesionAbierta): Promise<void> {
+  if (abierto?.sesion.token !== sesion.token) {
+    cerrarVentas();
+    const oyente = AppState.addEventListener('change', (estado) => {
+      if (estado === 'active') revisarVenta();
+    });
+    abierto = {
+      sesion,
+      actual: NINGUNA,
+      confirmando: null,
+      cola: [],
+      fallaron: [],
+      leido: false,
+      recorrido: null,
+      dejarDeSeguir: () => oyente.remove(),
+    };
+  }
+  await leer(abierto);
+}
+
+/** Sin sesión: deja de enviar y olvida lo que hay en memoria. El archivo queda. */
+export function cerrarVentas(): void {
+  abierto?.dejarDeSeguir();
+  abierto = null;
+  visto = VACIO;
+  suscritos.forEach((avisar) => avisar());
+  void enFila(async () => {
+    await archivo?.db.closeAsync();
+    archivo = null;
+  });
+}
+
+/** Al salir de la cuenta: se borran la venta a medias y la última. Las que faltan enviar quedan. */
+export async function olvidarVentaActual(): Promise<void> {
+  const mio = abierto;
+  await enFila(async () => {
+    archivo ??= await abrirArchivo();
+    await archivo.db.execAsync('DELETE FROM actual; DELETE FROM ultima');
+  });
+  if (!mio) return;
+  mio.actual = NINGUNA;
+  publicar(mio, { ...comoSeVe(mio), ultima: null });
+}
+
+// ---------------------------------------------------------------- la venta a medias
+
+/** Los importes de esas líneas, para `cuentaDe`. */
+export const importesDe = (lineas: Linea[]): Centimos[] =>
+  lineas.map(({ cantidad, precio }) => porUnidad(cantidad, precio));
+
+const montoExacto = (lineas: Linea[]) => cuentaDe(importesDe(lineas), 'tarjeta').montoExacto;
+
+function olvidadaDe({ lineas, cambio }: Actual): Ventas['olvidada'] {
+  if (lineas.length === 0 || Math.abs(Date.now() - cambio) < HACE_RATO_MS) return null;
+  return { desde: cambio, productos: lineas.length, total: montoExacto(lineas) };
+}
+
+function sumar(lineas: Linea[], nueva: Linea): Linea[] {
+  if (!lineas.some((l) => l.producto_id === nueva.producto_id)) return [...lineas, nueva];
+  // Sigue con el precio que tenía: es el que ya se le dijo al cliente.
+  return lineas.map((l) =>
+    l.producto_id === nueva.producto_id ? { ...l, cantidad: l.cantidad + nueva.cantidad } : l,
+  );
+}
+
+/** Lo guardado y lo que se agregó sin haberlo leído. Si lo guardado es de hace rato, se pregunta. */
+function juntar(guardada: Actual, nueva: Actual): Actual {
+  if (guardada.lineas.length === 0) return nueva;
+  if (nueva.lineas.length === 0) return guardada;
+  return {
+    id: guardada.id,
+    lineas: nueva.lineas.reduce(sumar, guardada.lineas),
+    cambio: olvidadaDe(guardada) ? guardada.cambio : nueva.cambio,
+  };
+}
+
+/** La venta queda con esas líneas, se ve enseguida y se guarda. */
+function cambiar(mio: Abierto, lineas: Linea[]) {
+  mio.actual =
+    lineas.length > 0
+      ? { id: mio.actual.id || randomUUID(), lineas, cambio: Date.now() }
+      : NINGUNA;
+  publicar(mio, comoSeVe(mio));
+  guardarActual(mio);
+}
+
+function cambiarSiCabe(mio: Abierto, lineas: Linea[]): 'listo' | 'tope_cantidad' | 'tope_total' {
+  if (lineas.some((l) => l.cantidad > CANTIDAD_MAXIMA)) return 'tope_cantidad';
+  if (montoExacto(lineas) > MONTO_MAXIMO) return 'tope_total';
+  cambiar(mio, lineas);
+  return 'listo';
+}
+
+/** Suma 1. Si no contesta «listo», la venta no cambió. */
+export function agregar(
+  producto: Producto,
+): 'listo' | 'por_kilo' | 'olvidada' | 'tope_cantidad' | 'tope_lineas' | 'tope_total' {
+  revisarVenta();
+  // Sin sesión no hay a quién venderle: la pantalla ya está yendo al ingreso.
+  if (!abierto || visto.olvidada) return 'olvidada';
+  if (producto.se_vende_por === 'kilo') return 'por_kilo';
+  const lineas = sumar(abierto.actual.lineas, {
+    producto_id: producto.id,
+    nombre: producto.nombre,
+    precio: centimos(producto.precio),
+    cantidad: 1,
+  });
+  return lineas.length > LINEAS_MAXIMAS ? 'tope_lineas' : cambiarSiCabe(abierto, lineas);
+}
+
+/** Mira si la venta a medias ya es de hace rato. */
+export function revisarVenta(): void {
+  if (!abierto) return;
+  const olvidada = olvidadaDe(abierto.actual);
+  if (!olvidada !== !visto.olvidada) publicar(abierto, { olvidada });
+}
+
+/** «Seguir con esta venta»: cuenta como un cambio. */
+export function seguirConLaVenta(): void {
+  if (abierto) cambiar(abierto, abierto.actual.lineas);
+}
+
+/** Con 0 se quita la línea. */
+export function cambiarCantidad(
+  productoId: string,
+  cantidad: number,
+): 'listo' | 'tope_cantidad' | 'tope_total' {
+  if (!abierto) return 'listo';
+  const lineas = abierto.actual.lineas
+    .map((l) => (l.producto_id === productoId ? { ...l, cantidad } : l))
+    .filter((l) => l.cantidad > 0);
+  return cambiarSiCabe(abierto, lineas);
+}
+
+/** La línea de ese producto pasa a su precio de ahora. */
+export function usarPrecio({ id, precio }: Producto): void {
+  if (!abierto) return;
+  const lineas = abierto.actual.lineas.map((l) =>
+    l.producto_id === id ? { ...l, precio: centimos(precio) } : l,
+  );
+  cambiarSiCabe(abierto, lineas);
+}
+
+export function vaciar(): void {
+  if (abierto) cambiar(abierto, []);
+}
+
+/** Guarda la venta para enviarla. No espera al servidor. Dos toques seguidos guardan una. */
+export function confirmar(pago: DatosVenta['pago']): Promise<{ id: string } | 'fallo'> {
+  const mio = abierto;
+  if (mio?.confirmando) return mio.confirmando.resultado;
+  if (!mio || mio.actual.lineas.length === 0) return Promise.resolve('fallo');
+  const venta = mio.actual;
+  mio.actual = NINGUNA;
+  const resultado = guardarConfirmada(mio, venta, pago);
+  mio.confirmando = { venta, resultado };
+  return resultado;
+}
+
+async function guardarConfirmada(
+  mio: Abierto,
+  venta: Actual,
+  pago: Pago,
+): Promise<{ id: string } | 'fallo'> {
+  const { id, lineas } = venta;
+  const { total } = cuentaDe(importesDe(lineas), pago.medio);
+  const datos: Confirmada = { lineas, pago, total, hora: Date.now() };
+  const ultima = {
+    total,
+    vuelto:
+      pago.medio === 'efectivo' ? vuelto(total, centimos(pago.paga_con)).monto : centimos(0),
+    hora: datos.hora,
+  };
+  const guardada = await enFila(async () => {
+    try {
+      const { db } = await leerArchivo(mio);
+      const bodega = mio.sesion.bodega.id;
+      // Todo o nada: si la app muere aquí, la venta sigue a medias o ya está confirmada.
+      await db.withTransactionAsync(async () => {
+        await db.runAsync(
+          'INSERT OR REPLACE INTO cola VALUES (?, ?, ?, NULL)',
+          id,
+          bodega,
+          JSON.stringify(datos),
+        );
+        await db.runAsync(
+          'INSERT OR REPLACE INTO ultima VALUES (?, ?)',
+          bodega,
+          JSON.stringify(ultima),
+        );
+        await escribirActual(db, bodega, mio.actual);
+      });
+    } finally {
+      mio.confirmando = null;
+    }
+  });
+  if (!guardada) {
+    mio.actual = juntar(venta, mio.actual);
+    publicar(mio, comoSeVe(mio));
+    return 'fallo';
+  }
+  mio.cola = [...mio.cola, { ...datos, id, rechazo: null }];
+  publicar(mio, { ...comoSeVe(mio), ...colaQueSeVe(mio), ultima });
+  void enviarPendientes();
+  return { id };
+}
+
+// ---------------------------------------------------------------- el envío
+
+trasCadaBajada(() => void enviarPendientes());
+
+/** Envía lo que falta, o espera al recorrido que ya está en curso. Nunca lanza. */
+export function enviarPendientes(): Promise<void> {
+  const mio = abierto;
+  if (!mio) return Promise.resolve();
+  mio.recorrido ??= recorrer(mio).finally(() => {
+    mio.recorrido = null;
+  });
+  return mio.recorrido;
+}
+
+/** Una venta por pedido, y cada una una sola vez. Dos fallos seguidos del servidor lo terminan. */
+async function recorrer(mio: Abierto): Promise<void> {
+  await leer(mio);
+  const probadas = new Set<string>();
+  let fallosSeguidos = 0;
+  while (mio === abierto && fallosSeguidos < 2) {
+    const venta = siguiente(mio, probadas);
+    if (!venta) return;
+    probadas.add(venta.id);
+    const { token } = mio.sesion;
+    const resultado = await vender(direccionDelServidor(), token, venta.id, paraEnviar(venta));
+    if (mio !== abierto) return;
+
+    if (resultado.estado === 'listo') {
+      fallosSeguidos = 0;
+      // Las dos cosas en el mismo instante: así el stock que se ve no salta.
+      mio.cola = mio.cola.filter((v) => v.id !== venta.id);
+      publicar(mio, colaQueSeVe(mio));
+      void guardarEnCatalogo(token, ...resultado.datos.productos);
+      // Si no se puede borrar, se enviará otra vez y el servidor dirá que ya la tiene.
+      await enFila(async () => {
+        const { db } = await leerArchivo(mio);
+        await db.runAsync('DELETE FROM cola WHERE id = ?', venta.id);
+      });
+    } else if (resultado.estado === 'rechazado' && DEFINITIVOS.includes(resultado.codigo)) {
+      fallosSeguidos = 0;
+      const rechazo = resultado.mensaje;
+      mio.cola = mio.cola.map((v) => (v.id === venta.id ? { ...v, rechazo } : v));
+      publicar(mio, colaQueSeVe(mio));
+      await enFila(async () => {
+        const { db } = await leerArchivo(mio);
+        await db.runAsync('UPDATE cola SET rechazo = ? WHERE id = ?', rechazo, venta.id);
+      });
+    } else if (resultado.estado === 'rechazado' && resultado.codigo === 'sesion_cerrada') {
+      return perderSesion(token, resultado);
+    } else {
+      mio.fallaron = [...mio.fallaron.filter((id) => id !== venta.id), venta.id];
+      if (resultado.estado === 'sin_conexion') return;
+      fallosSeguidos += 1;
+    }
+  }
+}
+
+/** Primero la más antigua de las que nunca fallaron; si no hay, la que falló hace más. */
+function siguiente({ cola, fallaron }: Abierto, probadas: Set<string>): EnCola | undefined {
+  return cola
+    .filter((venta) => venta.rechazo === null && !probadas.has(venta.id))
+    .sort((a, b) => fallaron.indexOf(a.id) - fallaron.indexOf(b.id))[0];
+}
+
+const paraEnviar = ({ lineas, pago, total, hora }: EnCola): DatosVenta => ({
+  lineas: lineas.map(({ producto_id, cantidad, precio }) => ({
+    modo: 'unidad',
+    producto_id,
+    cantidad,
+    precio,
+  })),
+  pago,
+  total,
+  hora,
+  reloj: Date.now(),
+});
+
+// ---------------------------------------------------------------- el archivo
+
+let archivo: Archivo | null = null;
+// Todo lo que toca el archivo pasa por aquí. Si falla, se sigue con lo que hay en memoria.
+const enFila = crearFila();
+
+const leer = (mio: Abierto) => enFila(async () => void (await leerArchivo(mio)));
+
+/**
+ * El archivo, con lo suyo ya en memoria. Si antes no se pudo leer, prueba otra vez. Solo se llama
+ * desde la fila.
+ */
+async function leerArchivo(mio: Abierto): Promise<Archivo> {
+  try {
+    archivo ??= await abrirArchivo();
+  } catch (error) {
+    publicar(mio, { ilegible: true });
+    throw error;
+  }
+  if (mio.leido) return archivo;
+  const { db, ilegible } = archivo;
+  const bodega = mio.sesion.bodega.id;
+  // Lo de otra bodega se borra. Si no se puede, igual no se muestra.
+  for (const tabla of ['actual', 'ultima']) {
+    await db.runAsync(`DELETE FROM ${tabla} WHERE bodega <> ?`, bodega).catch(() => {});
+  }
+  type Fila = { datos: string };
+  const actual = await db.getFirstAsync<Fila>('SELECT datos FROM actual WHERE bodega = ?', bodega);
+  const ultima = await db.getFirstAsync<Fila>('SELECT datos FROM ultima WHERE bodega = ?', bodega);
+  const cola = await db.getAllAsync<Fila & Pick<EnCola, 'id' | 'rechazo'>>(
+    'SELECT id, datos, rechazo FROM cola WHERE bodega = ? ORDER BY rowid',
+    bodega,
+  );
+
+  const sinGuardar = mio.actual.lineas.length > 0;
+  mio.actual = juntar(actual ? (JSON.parse(actual.datos) as Actual) : NINGUNA, mio.actual);
+  mio.cola = cola
+    .map(({ id, datos, rechazo }) => ({ ...(JSON.parse(datos) as Confirmada), id, rechazo }))
+    .sort((a, b) => a.hora - b.hora);
+  mio.leido = true;
+  publicar(mio, {
+    ...comoSeVe(mio),
+    ...colaQueSeVe(mio),
+    ultima: ultima ? (JSON.parse(ultima.datos) as Ventas['ultima']) : null,
+    ilegible,
+  });
+  if (sinGuardar) guardarActual(mio);
+  void enviarPendientes();
+  return archivo;
+}
+
+/** Guarda la venta a medias como esté cuando le toque su turno. */
+function guardarActual(mio: Abierto) {
+  void enFila(async () => {
+    const { db } = await leerArchivo(mio);
+    await escribirActual(db, mio.sesion.bodega.id, mio.confirmando?.venta ?? mio.actual);
+  });
+}
+
+async function escribirActual(db: SQLiteDatabase, bodega: string, actual: Actual) {
+  if (actual.lineas.length > 0) {
+    await db.runAsync(
+      'INSERT OR REPLACE INTO actual VALUES (?, ?)',
+      bodega,
+      JSON.stringify(actual),
+    );
+  } else {
+    await db.runAsync('DELETE FROM actual WHERE bodega = ?', bodega);
+  }
+}

@@ -51,7 +51,7 @@ export function enPalabras(gramos: number): string {
     .join(' y ');
 }
 
-/** El stock como se dice en la lista. Bajo cero se avisa, contado o no. */
+/** El stock como se dice en la lista. Sin contar no se avisa nada, tampoco bajo cero. */
 export function textoDeStock({
   stock,
   contado,
@@ -60,12 +60,12 @@ export function textoDeStock({
   texto: string;
   tono: 'normal' | 'alerta' | 'gris';
 } {
+  if (!contado) return { texto: 'Sin contar', tono: 'gris' };
   if (stock < 0) {
     const falta = -stock;
     const verbo = falta === uno(forma) ? 'Falta' : 'Faltan';
     return { texto: `${verbo} registrar ${escribirCantidad(falta, forma)}`, tono: 'alerta' };
   }
-  if (!contado) return { texto: 'Sin contar', tono: 'gris' };
   if (stock === 0) return { texto: 'Agotado', tono: 'alerta' };
   const verbo = stock === uno(forma) ? 'Queda' : 'Quedan';
   return { texto: `${verbo} ${escribirCantidad(stock, forma)}`, tono: 'normal' };

@@ -4,6 +4,7 @@ import { randomUUID } from 'expo-crypto';
 import { deleteItemAsync, getItemAsync, setItemAsync } from 'expo-secure-store';
 
 import { borrarCatalogo } from '../productos/catalogo';
+import { cerrarVentas, olvidarVentaActual } from '../ventas/ventas';
 
 const SESION = 'sesion';
 const DISPOSITIVO = 'dispositivo';
@@ -58,10 +59,12 @@ const esPase = (v: unknown): v is [string, string] =>
 
 /**
  * Borra la sesión guardada solo si es la de ese token: una respuesta atrasada no toca una más
- * nueva. Con ella se va el catálogo. `fallo`: el celular no pudo leerla o borrarla.
+ * nueva. Con ella se va el catálogo y, si es la persona quien sale, también la venta a medias. Las
+ * ventas por enviar quedan. `fallo`: el celular no pudo leerla o borrarla.
  */
 export async function olvidarSesion(
   token: string,
+  quien: 'persona' | 'servidor' = 'persona',
 ): Promise<'borrada' | 'ninguna' | 'otra' | 'fallo'> {
   try {
     const texto = await getItemAsync(SESION);
@@ -69,6 +72,8 @@ export async function olvidarSesion(
     if ((JSON.parse(texto) as Partial<SesionAbierta>).token !== token) return 'otra';
     await deleteItemAsync(SESION);
     await borrarCatalogo();
+    if (quien === 'persona') await olvidarVentaActual();
+    cerrarVentas();
     return 'borrada';
   } catch {
     return 'fallo';

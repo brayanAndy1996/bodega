@@ -11,10 +11,11 @@ import { Encabezado } from '../acceso/Encabezado';
 import { Fondo } from '../acceso/Fondo';
 import { Icono } from '../acceso/Iconos';
 import {
+  type AvisoDelPin,
   cerradaPorElServidor,
   irSinVuelta,
   NO_PUDO_CERRAR,
-  tomarPinCambiado,
+  recibirAvisoDelPin,
   useSesion,
 } from '../acceso/navegacion';
 import { olvidarSesion } from '../acceso/sesion';
@@ -25,15 +26,11 @@ import { color, degradado, letra, lineal, tamanos } from '../diseno';
 export default function Ajustes() {
   const router = useRouter();
   const sesion = useSesion();
-  const [aviso, setAviso] = useState<{ texto: string; bueno?: boolean } | null>(null);
+  const [aviso, setAviso] = useState<AvisoDelPin | null>(null);
   const [saliendo, setSaliendo] = useState(false);
   const ocupado = useRef(false);
 
-  useFocusEffect(
-    useCallback(() => {
-      setAviso(tomarPinCambiado() ? { texto: 'Listo. Tu PIN cambió.', bueno: true } : null);
-    }, []),
-  );
+  useFocusEffect(useCallback(() => recibirAvisoDelPin(setAviso), []));
 
   async function cerrar(token: string) {
     if (ocupado.current) return;

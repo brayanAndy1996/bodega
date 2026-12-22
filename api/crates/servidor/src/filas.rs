@@ -139,5 +139,7 @@ impl Drop for Fila {
         if Arc::strong_count(&self.puerta) == 2 {
             self.borrar(&mut filas);
         }
+        // Se suelta con el mapa todavía tomado: si dos lo hacen a la vez, la última se ve sola.
+        self.puerta = Arc::new(Semaphore::const_new(0));
     }
 }

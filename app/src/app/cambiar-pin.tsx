@@ -12,7 +12,7 @@ import { avisoDe } from '../acceso/espera';
 import { Fondo } from '../acceso/Fondo';
 import {
   cerradaPorElServidor,
-  marcarPinCambiado,
+  dejarAvisoDelPin,
   NO_PUDO_CERRAR,
   useSesion,
 } from '../acceso/navegacion';
@@ -55,6 +55,8 @@ export default function CambiarPin() {
     setEnviando(true);
     setAviso(null);
     const fallar = (mensaje: string | null) => {
+      // Si la persona ya volvió atrás, se lo dice Ajustes.
+      if (mensaje && !navegacion.isFocused()) return dejarAvisoDelPin({ texto: mensaje });
       ocupado.current = false;
       setEnviando(false);
       setAviso(mensaje);
@@ -69,11 +71,12 @@ export default function CambiarPin() {
         return;
       }
       if (resultado.codigo === 'pin_actual_errado') setActual('');
-      return fallar(avisoDe(resultado));
+      // La base pudo guardar el cambio sin alcanzar a responder.
+      return fallar(resultado.codigo === 'no_disponible' ? SIN_RESPUESTA : avisoDe(resultado));
     }
+    dejarAvisoDelPin({ texto: 'Listo. Tu PIN cambió.', bueno: true });
     // Si la persona ya volvió atrás, no se le cambia de pantalla.
     if (!navegacion.isFocused()) return;
-    marcarPinCambiado();
     if (router.canGoBack()) router.back();
     else router.replace('/ajustes');
   }

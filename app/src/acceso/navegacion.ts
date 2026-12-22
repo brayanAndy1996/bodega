@@ -10,6 +10,8 @@ export const NO_PUDO_CERRAR = 'Tu celular no pudo cerrar la sesión. Prueba de n
 
 /** Cambia de pantalla sin dejar ninguna atrás: tras entrar o salir no se puede volver. */
 export function irSinVuelta(router: Router, destino: Href) {
+  // Lo que quedó sin decir era de quien estaba antes.
+  sinDecir = null;
   if (router.canDismiss()) router.dismissAll();
   router.replace(destino);
 }
@@ -38,16 +40,24 @@ export function useSesion(): SesionAbierta | null {
   return sesion;
 }
 
-// Marca de «el PIN cambió», de una pantalla a otra. No viaja en la dirección: un enlace ajeno
-// podría ponerla.
-let pinCambiado = false;
+export type AvisoDelPin = { texto: string; bueno?: boolean };
 
-export function marcarPinCambiado() {
-  pinCambiado = true;
+// En qué quedó el cambio de PIN, para que lo diga Ajustes: quien vuelve atrás sin esperar la
+// respuesta también tiene que saberlo. No viaja en la dirección: un enlace ajeno podría ponerlo.
+let sinDecir: AvisoDelPin | null = null;
+let decir: ((aviso: AvisoDelPin) => void) | null = null;
+
+export function dejarAvisoDelPin(aviso: AvisoDelPin) {
+  if (decir) decir(aviso);
+  else sinDecir = aviso;
 }
 
-export function tomarPinCambiado(): boolean {
-  const marca = pinCambiado;
-  pinCambiado = false;
-  return marca;
+/** Entrega lo que haya sin decir y, hasta que se llame a la función devuelta, lo que llegue. */
+export function recibirAvisoDelPin(alLlegar: (aviso: AvisoDelPin | null) => void) {
+  alLlegar(sinDecir);
+  sinDecir = null;
+  decir = alLlegar;
+  return () => {
+    decir = null;
+  };
 }

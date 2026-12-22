@@ -20,6 +20,12 @@ impl Conexion {
     }
 }
 
+/// Se busca en los bytes: lo de delante puede no ser texto.
+fn ultimo_valor(linea: &[u8]) -> Option<IpAddr> {
+    let ultimo = linea.rsplit(|byte| *byte == b',').next()?;
+    std::str::from_utf8(ultimo).ok()?.trim().parse().ok()
+}
+
 impl FromRequestParts<Estado> for Conexion {
     type Rejection = Infallible;
 
@@ -36,8 +42,8 @@ impl FromRequestParts<Estado> for Conexion {
                 .get_all(REENVIADO_POR)
                 .iter()
                 .next_back()
-                .and_then(|linea| linea.to_str().ok()?.rsplit(',').next()?.trim().parse().ok())
-                .map_or(direccion, |cliente: IpAddr| cliente.to_canonical());
+                .and_then(|linea| ultimo_valor(linea.as_bytes()))
+                .map_or(direccion, |cliente| cliente.to_canonical());
         }
         if let IpAddr::V6(ipv6) = direccion {
             direccion = Ipv6Addr::from_bits(ipv6.to_bits() & PRIMEROS_64_BITS).into();

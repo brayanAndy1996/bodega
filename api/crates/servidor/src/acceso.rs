@@ -14,6 +14,7 @@ use uuid::Uuid;
 use crate::Estado;
 use crate::conexion::Conexion;
 use crate::fallo::{Fallo, PLAZO_BASE, a_tiempo};
+use crate::filas::con_filas;
 use crate::intentos::{Contador, Prueba};
 use crate::pines::{Espera, limite_de_espera};
 use crate::sesion::{Sesion, huella_de, token_nuevo};
@@ -36,7 +37,7 @@ fn pin_rechazado(rechazo: PinRechazado) -> Fallo {
 }
 
 /// Abre la sesión de quien acertó su PIN, mientras se devuelve su intento. Da `false` si el PIN
-/// cambió en medio.
+/// cambió en medio, y un 429 si ya abrió demasiadas.
 async fn abrir(
     estado: &Estado,
     cuenta: &Cuenta,
@@ -49,8 +50,21 @@ async fn abrir(
         usuario: cuenta.usuario,
         dispositivo,
     };
-    let sesion = estado.base.abrir_sesion(quien, &cuenta.pin_hash, huella);
-    let abierta = a_tiempo(sesion).await?;
+    let (base, intentos) = (estado.base.clone(), estado.intentos.clone());
+    let (pin_hash, huella) = (cuenta.pin_hash.clone(), *huella);
+    // En una tarea aparte: si el pedido se corta, no queda contada una sesión que no se abrió.
+    let sesion = tokio::spawn(async move {
+        let ingresos = [intentos.de_ingresos(quien.usuario)];
+        intentos.contar(&ingresos).await?;
+        let abierta = a_tiempo(base.abrir_sesion(quien, &pin_hash, &huella)).await;
+        if !matches!(abierta, Ok(true)) {
+            intentos.devolver(&ingresos, vec![]);
+        }
+        abierta
+    });
+    let abierta = sesion
+        .await
+        .map_err(|_| Fallo::interno("se interrumpió abrir una sesión"))??;
     terminar(devuelto).await;
     Ok(abierta)
 }
@@ -101,8 +115,14 @@ pub async fn registrar(
         intentos.de_conexion(&conexion),
     ];
     let [de_registros, de_conexion] = cupos;
-    intentos.contar(&cupos).await?;
-    let alta = PorCrear {
+    let espera = Espera {
+        reservado: false,
+        limite: limite_de_espera(),
+    };
+    let fila = estado.filas.de_conexion(&conexion, false, espera.limite);
+    let fila = [fila.await?];
+    con_filas(&fila, intentos.contar(&cupos)).await?;
+    let pedido_de_alta = PorCrear {
         bodega,
         nombre: &nombre,
         celular: &celular,
@@ -110,9 +130,10 @@ pub async fn registrar(
         dispositivo: pedido.dispositivo,
         huella: &huella,
     };
-    let (codigo, nombre) = match crear_o_comparar(&estado, alta, &cupos).await {
+    let alta = crear_o_comparar(&estado, pedido_de_alta, &cupos, espera);
+    let (codigo, nombre) = match con_filas(&fila, alta).await {
         Ok(Registrado::Creada) => {
-            terminar(intentos.devolver(&[de_conexion])).await;
+            terminar(intentos.devolver(&[de_conexion], fila.into())).await;
             (StatusCode::CREATED, nombre.texto().to_owned())
         }
         Ok(Registrado::Repetida(cuenta, devuelto)) => {
@@ -122,13 +143,13 @@ pub async fn registrar(
             (StatusCode::OK, cuenta.nombre_bodega)
         }
         Ok(Registrado::Ajena(anotado)) => {
-            terminar(intentos.devolver(&[de_registros])).await;
+            terminar(intentos.devolver(&[de_registros], fila.into())).await;
             anotado?;
             return Err(CodigoError::CelularRegistrado.into());
         }
         Err(fallo) => {
             // No se espera: puede que lo que falle sea la base.
-            intentos.devolver(&cupos);
+            intentos.devolver(&cupos, fila.into());
             return Err(fallo);
         }
     };
@@ -166,11 +187,8 @@ async fn crear_o_comparar(
     estado: &Estado,
     pedido: PorCrear<'_>,
     cupos: &[Contador],
+    espera: Espera,
 ) -> Result<Registrado, Fallo> {
-    let espera = Espera {
-        reservado: false,
-        limite: limite_de_espera(),
-    };
     let alta = Alta {
         bodega: pedido.bodega,
         nombre: pedido.nombre,
@@ -187,10 +205,10 @@ async fn crear_o_comparar(
     let Some(cuenta) = cuenta.filter(|cuenta| cuenta.bodega == pedido.bodega) else {
         return Ok(Registrado::Ajena(Ok(())));
     };
-    let fila = estado.filas.tomar(pedido.celular, false, espera.limite);
+    let fila = estado.filas.de_numero(pedido.celular, false, espera.limite);
     let contadores = estado.intentos.de_numero(pedido.celular);
     let prueba = estado.intentos.probar(
-        fila.await?,
+        vec![fila.await?],
         (pedido.celular, None),
         &contadores,
         cupos,
@@ -241,10 +259,12 @@ pub async fn ingresar(
         }
         None => None,
     };
-    let fila = estado.filas.tomar(&celular, conocido.is_some(), limite);
-    let fila = fila.await?;
-    // Después de la fila: mientras se esperaba, el PIN pudo cambiar.
-    let cuenta = a_tiempo(estado.base.cuenta(&celular)).await?;
+    let filas = estado
+        .filas
+        .tomar_las_dos(&conexion, &celular, conocido.is_some(), limite)
+        .await?;
+    // Después de las filas: mientras se esperaba, el PIN pudo cambiar.
+    let cuenta = con_filas(&filas, a_tiempo(estado.base.cuenta(&celular))).await?;
     let conocido = cuenta.as_ref().zip(conocido);
     let intentos = &estado.intentos;
     let contadores = match conocido {
@@ -260,7 +280,7 @@ pub async fn ingresar(
     };
     let guardado = cuenta.as_ref().map(|cuenta| cuenta.pin_hash.as_str());
     let prueba = intentos.probar(
-        fila,
+        filas,
         (&celular, conocido.map(|(_, dispositivo)| dispositivo)),
         &contadores,
         &[],
@@ -319,6 +339,7 @@ pub async fn salir(State(estado): State<Estado>, sesion: Sesion) -> Result<Statu
 )]
 pub async fn cambiar_pin(
     State(estado): State<Estado>,
+    conexion: Conexion,
     sesion: Result<Sesion, Fallo>,
     cuerpo: Result<Json<CambioPin>, JsonRejection>,
 ) -> Result<StatusCode, Fallo> {
@@ -341,12 +362,15 @@ pub async fn cambiar_pin(
         reservado: true,
         limite: limite_de_espera(),
     };
-    let fila = estado.filas.tomar(&celular, true, espera.limite);
+    let filas = estado
+        .filas
+        .tomar_las_dos(&conexion, &celular, true, espera.limite)
+        .await?;
     let contadores = [estado
         .intentos
         .de_conocido(quien.usuario, quien.dispositivo)];
     let prueba = estado.intentos.probar(
-        fila.await?,
+        filas,
         (&celular, Some(quien.dispositivo)),
         &contadores,
         &[],

@@ -15,7 +15,7 @@ use uuid::Uuid;
 
 use crate::conexion::Conexion;
 use crate::fallo::{Fallo, a_tiempo};
-use crate::filas::Fila;
+use crate::filas::{Fila, con_filas};
 
 const MINUTO: Duration = Duration::from_secs(60);
 const DIA: Duration = Duration::from_secs(24 * 60 * 60);
@@ -27,6 +27,7 @@ enum Tipo {
     Conocido,
     NumeroLargo,
     NumeroCorto,
+    Ingresos,
     Registros,
     Conexion,
 }
@@ -43,6 +44,7 @@ impl Contador {
         let (maximo, ventana, bloqueo) = match self.tipo {
             Tipo::Conocido | Tipo::NumeroCorto => (5, DIA, Some(15 * MINUTO)),
             Tipo::NumeroLargo => (10, DIA, Some(DIA)),
+            Tipo::Ingresos => (30, DIA, None),
             Tipo::Registros => (10, DIA, None),
             Tipo::Conexion => (30, 60 * MINUTO, None),
         };
@@ -59,6 +61,7 @@ impl Contador {
             Tipo::Conocido | Tipo::NumeroLargo | Tipo::NumeroCorto => {
                 CodigoError::DemasiadosIntentos
             }
+            Tipo::Ingresos => CodigoError::DemasiadosIngresos,
             Tipo::Registros => CodigoError::RegistrosFrenados,
             Tipo::Conexion => CodigoError::ConexionFrenada,
         }
@@ -89,6 +92,7 @@ impl Intentos {
             Tipo::Conocido => "conocido",
             Tipo::NumeroLargo => "numero_largo",
             Tipo::NumeroCorto => "numero_corto",
+            Tipo::Ingresos => "ingresos",
             Tipo::Registros => "registros",
             Tipo::Conexion => "conexion",
         };
@@ -108,6 +112,11 @@ impl Intentos {
     /// Primero el largo: si los dos están llenos, se informa ese.
     pub(crate) fn de_numero(&self, celular: &Celular) -> [Contador; 2] {
         [Tipo::NumeroLargo, Tipo::NumeroCorto].map(|tipo| self.contador(tipo, celular.cifras()))
+    }
+
+    /// Los aciertos de una persona: cada sesión que abre con su PIN.
+    pub(crate) fn de_ingresos(&self, usuario: Uuid) -> Contador {
+        self.contador(Tipo::Ingresos, &usuario.to_string())
     }
 
     pub(crate) fn de_registros(&self, conexion: &Conexion) -> Contador {
@@ -130,17 +139,17 @@ impl Intentos {
         }
     }
 
-    /// Quita el intento de esos contadores. Sigue aunque el pedido se corte.
-    pub(crate) fn devolver(&self, contadores: &[Contador]) -> JoinHandle<()> {
-        self.quitar(contadores, false, None)
+    /// Quita el intento de esos contadores. Sigue aunque el pedido se corte. Las `filas` se
+    /// sueltan al terminar: el siguiente ya no ve este intento.
+    pub(crate) fn devolver(&self, contadores: &[Contador], filas: Vec<Fila>) -> JoinHandle<()> {
+        self.quitar(contadores, false, filas)
     }
 
-    /// `fila` se suelta al terminar: el siguiente ya no ve este intento.
-    fn quitar(&self, contadores: &[Contador], acierto: bool, fila: Option<Fila>) -> JoinHandle<()> {
+    fn quitar(&self, contadores: &[Contador], acierto: bool, filas: Vec<Fila>) -> JoinHandle<()> {
         let base = self.base.clone();
         let contadores = contadores.to_vec();
         tokio::spawn(async move {
-            let _fila = fila;
+            let mut filas = filas;
             for _ in 0..VECES {
                 let hecho = a_tiempo(async {
                     match contadores[..] {
@@ -157,11 +166,33 @@ impl Intentos {
                         }
                     }
                 });
-                if hecho.await.is_ok() {
+                if con_filas(&filas, hecho).await.is_ok() {
                     return;
                 }
+                // Con la base caída no se hace esperar a nadie por esto.
+                filas.clear();
                 sleep(Duration::from_secs(1)).await;
             }
+        })
+    }
+
+    /// Cuenta en una tarea aparte. Si el pedido se corta cuando la base ya guardó pero todavía no
+    /// responde, la tarea termina y suelta el [`Bloqueo`], que igual se anota.
+    fn contar_aparte(
+        &self,
+        contadores: Vec<Contador>,
+        filas: Vec<Fila>,
+        celular: Celular,
+        desde: Option<Uuid>,
+    ) -> JoinHandle<Result<(Bloqueo, Vec<Fila>), Fallo>> {
+        let intentos = self.clone();
+        tokio::spawn(async move {
+            let bloquea = con_filas(&filas, intentos.contar(&contadores)).await?;
+            let bloqueo = Bloqueo {
+                base: intentos.base,
+                por_anotar: bloquea.then_some((celular, desde)),
+            };
+            Ok((bloqueo, filas))
         })
     }
 
@@ -173,22 +204,21 @@ impl Intentos {
     /// corta antes de terminar de comparar, el intento queda contado.
     pub(crate) async fn probar(
         &self,
-        fila: Fila,
+        filas: Vec<Fila>,
         (celular, desde): (&Celular, Option<Uuid>),
         contadores: &[Contador],
         cupos: &[Contador],
         comparar: impl Future<Output = Result<bool, Fallo>>,
     ) -> Result<Prueba, Fallo> {
-        let bloquea = self.contar(contadores).await?;
-        let mut bloqueo = Bloqueo {
-            base: self.base.clone(),
-            por_anotar: bloquea.then(|| (celular.clone(), desde)),
-        };
+        let (mut bloqueo, filas) = self
+            .contar_aparte(contadores.to_vec(), filas, celular.clone(), desde)
+            .await
+            .map_err(|_| Fallo::interno("se interrumpió contar un intento"))??;
         match comparar.await {
             Ok(true) => {
                 bloqueo.por_anotar = None;
                 let contadores = [contadores, cupos].concat();
-                Ok(Prueba::Acierto(self.quitar(&contadores, true, Some(fila))))
+                Ok(Prueba::Acierto(self.quitar(&contadores, true, filas)))
             }
             Ok(false) => Ok(Prueba::Error(match bloqueo.anotar() {
                 Some(anotado) => anotado
@@ -198,7 +228,7 @@ impl Intentos {
             })),
             Err(fallo) => {
                 bloqueo.por_anotar = None;
-                self.quitar(contadores, false, Some(fila));
+                self.quitar(contadores, false, filas);
                 Err(fallo)
             }
         }

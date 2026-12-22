@@ -16,6 +16,8 @@ pub(crate) const PLAZO_BASE: Duration = Duration::from_millis(2500);
 pub(crate) struct Fallo {
     codigo: CodigoError,
     espera_segundos: Option<u32>,
+    /// La base no respondió o algo falló por dentro; no es que se agotara la espera.
+    pub(crate) interno: bool,
 }
 
 impl From<CodigoError> for Fallo {
@@ -23,6 +25,7 @@ impl From<CodigoError> for Fallo {
         Self {
             codigo,
             espera_segundos: None,
+            interno: false,
         }
     }
 }
@@ -31,7 +34,16 @@ impl Fallo {
     /// Algo falló por dentro. `que` va al registro y no lleva datos de nadie.
     pub(crate) fn interno(que: &str) -> Self {
         eprintln!("Fallo: {que}");
-        CodigoError::NoDisponible.into()
+        Self::ya_anotado()
+    }
+
+    /// Como [`Fallo::interno`], cuando otro pedido ya lo escribió en el registro.
+    pub(crate) fn ya_anotado() -> Self {
+        Self {
+            codigo: CodigoError::NoDisponible,
+            espera_segundos: None,
+            interno: true,
+        }
     }
 
     /// Un 429: hay que esperar. Los segundos van hacia arriba, para que al cumplirse ya se pueda.
@@ -39,6 +51,7 @@ impl Fallo {
         Self {
             codigo,
             espera_segundos: Some((espera.as_secs_f64().ceil() as u32).max(1)),
+            interno: false,
         }
     }
 }

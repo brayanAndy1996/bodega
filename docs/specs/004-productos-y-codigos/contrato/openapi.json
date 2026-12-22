@@ -176,7 +176,6 @@
           },
           "429": {
             "description": "demasiados_intentos",
-            "description": "demasiados_ingresos",
             "content": {
               "application/json": {
                 "schema": {
@@ -630,6 +629,7 @@
           "codigo_repetido",
           "producto_cambiado",
           "demasiados_intentos",
+          "demasiados_ingresos",
           "conexion_frenada",
           "registros_frenados",
           "no_disponible"

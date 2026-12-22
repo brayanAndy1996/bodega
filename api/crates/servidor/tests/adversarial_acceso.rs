@@ -760,51 +760,113 @@ async fn una_avalancha_de_ingresos_no_deja_fuera_a_quien_vende(
     assert_eq!(cuenta, BTreeMap::from([(201, 100), (401, 200)]));
 }
 
-/// Un pedido que no termina de llegar (mala señal o mala intención) se corta. Si no, unas
-/// mil conexiones a medias dejan sin servidor a todas las bodegas.
+const PLAZO: Duration = Duration::from_secs(15);
+
+/// Envía un pedido a medias y da cuánto tardó el servidor en cortar, o `None` si a los 15 s
+/// sigue abierto. Con `goteo` manda una letra más por segundo, sin terminar nunca.
+fn hasta_que_corte(puerto: u16, pedido: &str, goteo: bool) -> Option<Duration> {
+    let inicio = Instant::now();
+    let mut conexion = TcpStream::connect((Ipv4Addr::LOCALHOST, puerto)).unwrap();
+    conexion
+        .set_read_timeout(Some(Duration::from_secs(1)))
+        .unwrap();
+    conexion.write_all(pedido.as_bytes()).unwrap();
+    while inicio.elapsed() < PLAZO {
+        match conexion.read(&mut [0; 512]) {
+            // Respondió: falta que cierre.
+            Ok(1..) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                if goteo {
+                    // Si ya cortó, lo dice la lectura siguiente.
+                    let _ = conexion.write_all(b"a");
+                }
+            }
+            Ok(0) | Err(_) => return Some(inicio.elapsed()),
+        }
+    }
+    None
+}
+
+/// SIGTERM, como lo manda Docker, al programa que escucha en ese puerto.
+fn pedir_que_se_apague(puerto: u16) {
+    let puerto = format!("PUERTO={puerto}");
+    let pid = std::fs::read_dir("/proc")
+        .unwrap()
+        .filter_map(|entrada| entrada.unwrap().file_name().into_string().ok())
+        .find(|pid| {
+            let de = |archivo| std::fs::read(format!("/proc/{pid}/{archivo}")).unwrap_or_default();
+            de("comm") == b"servidor\n"
+                && de("environ")
+                    .split(|b| *b == 0)
+                    .any(|v| v == puerto.as_bytes())
+        })
+        .unwrap();
+    let mandado = std::process::Command::new("kill")
+        .args(["-TERM", &pid])
+        .status()
+        .unwrap();
+    assert!(mandado.success());
+}
+
+/// Un pedido que no termina de llegar (mala señal o mala intención) se corta a los 10 s, y
+/// tampoco impide apagar el servidor (CA-10). Si no, unas mil conexiones a medias dejan sin
+/// servidor a todas las bodegas. Todo corre a la vez: la prueba dura 20 s como máximo.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn un_pedido_a_medias_no_se_espera_para_siempre(
     _: PgPoolOptions,
     conexion: PgConnectOptions,
 ) {
     let prueba = Prueba::nueva(conexion);
-    let programa = programa(&prueba, "adv_a_medias");
-    let puerto = programa.puerto;
+    let abierto = programa(&prueba, "adv_a_medias");
+    let mut por_apagar = programa(&prueba, "adv_apagado");
     let cabeza = "POST /v1/sesiones HTTP/1.1\r\nHost: localhost\r\n";
-    let json = "Content-Type: application/json\r\n";
-    let casos = [
-        ("cabecera a medias", cabeza.to_owned()),
-        (
-            "cuerpo a medias",
-            format!("{cabeza}{json}Content-Length: 90\r\n\r\n{{"),
-        ),
-        // Ya se sabe que pasa de 16 KiB: no hace falta esperar el cuerpo.
-        (
-            "cuerpo de 2 GiB",
-            format!("{cabeza}{json}Content-Length: 2147483648\r\n\r\n{{"),
-        ),
-    ]
-    .map(|(caso, pedido)| {
-        std::thread::spawn(move || {
-            let mut conexion = TcpStream::connect((Ipv4Addr::LOCALHOST, puerto)).unwrap();
-            conexion
-                .set_read_timeout(Some(Duration::from_secs(40)))
-                .unwrap();
+    let con_cuerpo = |largo: u32| {
+        format!("{cabeza}Content-Type: application/json\r\nContent-Length: {largo}\r\n\r\n{{")
+    };
+    let cuerpo = con_cuerpo(90);
+    let gigante = con_cuerpo(2_147_483_648);
+
+    let (abiertos, apagado) = std::thread::scope(|hilos| {
+        let casos = [
+            ("cabecera a medias", cabeza, false),
+            ("cuerpo a medias", &cuerpo, false),
+            ("cuerpo de 2 GiB", &gigante, false),
+            // El plazo es para el pedido entero: mandar de a poco no lo alarga.
+            ("cabecera a gotas", cabeza, true),
+            ("cuerpo a gotas", &cuerpo, true),
+        ]
+        .map(|(caso, pedido, goteo)| {
+            let puerto = abierto.puerto;
+            let hilo = hilos.spawn(move || hasta_que_corte(puerto, pedido, goteo));
+            (caso, hilo)
+        });
+        // Siguen abiertas hasta después de esperar: si las soltara el celular, taparían la falla.
+        let colgadas = [cabeza, &cuerpo].map(|pedido| {
+            let destino = (Ipv4Addr::LOCALHOST, por_apagar.puerto);
+            let mut conexion = TcpStream::connect(destino).unwrap();
             conexion.write_all(pedido.as_bytes()).unwrap();
-            // Responder o cortar vale; seguir esperando, no.
-            match conexion.read(&mut [0; 64]) {
-                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => Some(caso),
-                _ => None,
-            }
-        })
+            conexion
+        });
+        // Que los pedidos a medias ya estén adentro.
+        std::thread::sleep(Duration::from_millis(500));
+        pedir_que_se_apague(por_apagar.puerto);
+        let inicio = Instant::now();
+        // La ayuda espera 10 s; la segunda vuelta completa el plazo.
+        let termino = por_apagar
+            .esperar_que_termine()
+            .or_else(|| por_apagar.esperar_que_termine());
+        let apagado = termino.map(|estado| (estado.success(), inicio.elapsed()));
+        drop(colgadas);
+        let abiertos: Vec<_> = casos
+            .into_iter()
+            .filter_map(|(caso, hilo)| hilo.join().unwrap().is_none().then_some(caso))
+            .collect();
+        (abiertos, apagado)
     });
-    let esperando: Vec<_> = casos
-        .into_iter()
-        .filter_map(|h| h.join().unwrap())
-        .collect();
+    let a_tiempo = matches!(apagado, Some((true, tardo)) if tardo <= PLAZO);
     assert!(
-        esperando.is_empty(),
-        "siguen abiertos a los 40 s: {esperando:?}"
+        abiertos.is_empty() && a_tiempo,
+        "a los 15 s siguen abiertos {abiertos:?}; apagado: {apagado:?}"
     );
 }
 
@@ -941,28 +1003,64 @@ async fn cortar_el_registro_a_la_mitad_no_deja_media_bodega(
     }
 }
 
-/// Nombres que pasan por letras y no se ven, o que dan vuelta a lo que sigue: el dueño, el
-/// panel y la etiqueta mostrarían un nombre vacío o uno distinto del guardado.
+/// Caracteres que no se ven, o que dan vuelta a lo que sigue: el dueño, el panel y la etiqueta
+/// mostrarían un nombre vacío o uno distinto del guardado.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn un_nombre_invisible_o_dado_vuelta_no_sirve(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
     let app = prueba.servidor(CLAVE, false);
-    let mut aceptados = Vec::new();
-    for (n, nombre) in [
-        "\u{3164}",
-        "\u{115f}\u{1160}",
-        "Bodega \u{202e}asoR",
-        "Bodega \u{2066}Rosa",
-        "Bodega\u{200b} Rosa",
+    let mut mal = Vec::new();
+    for c in [
+        '\u{115f}', '\u{1160}', '\u{3164}', '\u{ffa0}', '\u{200b}', '\u{202e}', '\u{2066}',
+    ] {
+        for nombre in [
+            c.to_string(),
+            format!("Bodega {c}Rosa"),
+            format!("Bodega{c}"),
+        ] {
+            // Cada uno con su bodega y su celular: un 409 no taparía que se aceptó.
+            let n = mal.len();
+            let bodega = format!("0b0de6a0-0000-4000-8000-0000000001{n:02}");
+            let cuerpo = registro(&nombre, &format!("9004804{n:02}"), PIN);
+            let r = registrar(&app, &bodega, cuerpo).await;
+            if r.par() != NOMBRE_INVALIDO {
+                mal.push((nombre, r.estado));
+            }
+        }
+    }
+    assert!(mal.is_empty(), "no dieron 422: {mal:?}");
+    assert_eq!(prueba.cuentas().await, [0, 0, 0]);
+}
+
+/// Un número copiado de los contactos trae marcas invisibles y guiones que no son `-`: es el
+/// mismo celular al registrarse y al ingresar, y se guardan solo sus 9 cifras.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn un_celular_pegado_de_los_contactos_sirve(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let prueba = Prueba::nueva(conexion);
+    let app = prueba.servidor(CLAVE, false);
+    let mut mal = Vec::new();
+    for (n, celular) in [
+        "\u{202a}+51 900 480 317\u{202c}",
+        "\u{202b}900480317\u{202c}",
+        "\u{200e}900480317",
+        "+51\u{200e} 900480317\u{200e}",
+        "900\u{2011}480\u{2011}317",
+        "900–480–317",
+        "\u{202a}51900\u{2011}480–317\u{202c}",
     ]
     .into_iter()
     .enumerate()
     {
+        prueba.sql("TRUNCATE bodegas CASCADE").await;
         let bodega = format!("0b0de6a0-0000-4000-8000-00000000010{n}");
-        let cuerpo = registro(nombre, &format!("90048040{n}"), PIN);
-        if registrar(&app, &bodega, cuerpo).await.par() != NOMBRE_INVALIDO {
-            aceptados.push(nombre);
+        let alta = registrar(&app, &bodega, registro("Bodega", celular, PIN)).await;
+        let guardado = prueba.filas("SELECT celular FROM usuarios").await;
+        let pegado = ingresar(&app, celular, PIN).await;
+        let escrito = ingresar(&app, CELULAR, PIN).await;
+        let estados = [alta.estado, pegado.estado, escrito.estado];
+        if estados != [201; 3] || guardado != [CELULAR] {
+            mal.push((celular, estados, guardado));
         }
     }
-    assert!(aceptados.is_empty(), "se aceptaron {aceptados:?}");
+    assert!(mal.is_empty(), "{mal:#?}");
 }

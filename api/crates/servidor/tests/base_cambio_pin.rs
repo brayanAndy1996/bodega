@@ -6,6 +6,7 @@ mod comun;
 use std::time::Duration;
 
 use comun::*;
+use sqlx::PgConnection;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use tokio::task::JoinSet;
 
@@ -249,6 +250,33 @@ async fn ca_12_ca_04_veinte_cambios_errados_a_la_vez(_: PgPoolOptions, conexion:
 
 // --- CA-13 ---
 
+/// Espera a que haya `cuantas` consultas detenidas por el candado que tiene `candado`.
+async fn detenidas(candado: &mut PgConnection, cuantas: i64) {
+    let mut hay = 0;
+    for _ in 0..400 {
+        // Sin esto, dentro de una transacción se vería siempre lo mismo.
+        sqlx::query("SELECT pg_stat_clear_snapshot()")
+            .execute(&mut *candado)
+            .await
+            .unwrap();
+        hay = sqlx::query_scalar(
+            "SELECT count(*) FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock'",
+        )
+        .fetch_one(&mut *candado)
+        .await
+        .unwrap();
+        if hay == cuantas {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    panic!("hay {hay} consultas detenidas y no {cuantas}");
+}
+
+/// Con la fila de la persona retenida, un ingreso y el cambio de PIN llegan los dos hasta el
+/// último paso: ya compararon el PIN viejo y solo les falta guardar. Al soltarla pasan en el
+/// orden en que llegaron, que se alterna. Detrás van otros seis pedidos, sin orden.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_13_un_ingreso_con_el_pin_viejo_no_sobrevive_al_cambio(
     _: PgPoolOptions,
@@ -259,8 +287,8 @@ async fn ca_13_un_ingreso_con_el_pin_viejo_no_sobrevive_al_cambio(
     prueba.cuenta(BODEGA, CELULAR).await;
     let mia = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
     let otra = prueba.sesion(CELULAR, OTRO_DISPOSITIVO, 2).await;
-    let mut cruzados = 0;
-    for ronda in 0..20u64 {
+    const CAMBIO: usize = 7;
+    for ronda in 0..20 {
         prueba.olvidar_intentos().await;
         prueba
             .sql(&format!(
@@ -271,38 +299,56 @@ async fn ca_13_un_ingreso_con_el_pin_viejo_no_sobrevive_al_cambio(
             .await;
         // Pocos de cada tipo, para no llegar a ningún tope con los que lleguen tarde.
         let mut pedidos = JoinSet::new();
-        for n in 0..8 {
-            let (app, mia, otra) = (app.clone(), mia.clone(), otra.clone());
+        let mut enviar = |n: usize| {
+            let app = desde(&app, &format!("198.51.100.{n}"));
+            let (mia, otra) = (mia.clone(), otra.clone());
             pedidos.spawn(async move {
                 let r = match n {
                     0 | 1 => ingresar(&app, CELULAR, PIN).await,
-                    2 | 3 => ingresar_con_pase(&app, CELULAR, PIN, &otra).await,
-                    4 => ingresar_con_pase(&app, CELULAR, PIN, &mia).await,
-                    5 | 6 => registrar(&app, BODEGA, registro_ca_01()).await,
-                    _ => {
-                        // En cada ronda el cambio cae en otro momento de los ingresos.
-                        tokio::time::sleep(Duration::from_millis(ronda * 6)).await;
-                        cambiar_pin(&app, &mia, PIN, NUEVO).await
-                    }
+                    2 | 3 => registrar(&app, BODEGA, registro_ca_01()).await,
+                    4 | 5 => ingresar_con_pase(&app, CELULAR, PIN, &otra).await,
+                    6 => ingresar_con_pase(&app, CELULAR, PIN, &mia).await,
+                    _ => cambiar_pin(&app, &mia, PIN, NUEVO).await,
                 };
                 (n, r)
             });
+        };
+        // Un ingreso o un registro repetido, antes o después del cambio.
+        let cruzado = if ronda % 4 < 2 { 0 } else { 2 };
+        let entra_antes = ronda % 2 == 0;
+        let orden = if entra_antes {
+            [cruzado, CAMBIO]
+        } else {
+            [CAMBIO, cruzado]
+        };
+        let mut candado = prueba.admin.begin().await.unwrap();
+        sqlx::query("SELECT id FROM usuarios FOR UPDATE")
+            .execute(&mut *candado)
+            .await
+            .unwrap();
+        for (n, cuantas) in orden.into_iter().zip(1..) {
+            enviar(n);
+            detenidas(&mut candado, cuantas).await;
         }
-        let mut antes_del_cambio = 0;
+        for n in (0..CAMBIO).filter(|n| *n != cruzado) {
+            enviar(n);
+        }
+        candado.rollback().await.unwrap();
+
         for (n, r) in pedidos.join_all().await {
             let sirve = match n {
-                0..=4 => matches!(r.estado, 201 | 401),
-                5 | 6 => matches!(r.estado, 200 | 409),
+                0 if n == cruzado => r.estado == if entra_antes { 201 } else { 401 },
+                2 if n == cruzado => r.estado == if entra_antes { 200 } else { 409 },
+                0 | 1 | 4..=6 => matches!(r.estado, 201 | 401),
+                2 | 3 => matches!(r.estado, 200 | 409),
                 _ => r.estado == 204,
             };
             assert!(sirve, "ronda {ronda}, pedido {n}: {} {}", r.estado, r.texto);
-            if n < 7 && r.estado < 300 {
-                antes_del_cambio += 1;
+            if n != CAMBIO && r.estado < 300 {
                 let token = r.token(r.estado);
                 assert_eq!(listar(&app, &token).await.par(), SESION_CERRADA);
             }
         }
-        cruzados += usize::from((1..7).contains(&antes_del_cambio));
         let abiertas = prueba
             .filas("SELECT encode(huella, 'hex') FROM sesiones WHERE cerrada_en IS NULL")
             .await;
@@ -313,8 +359,6 @@ async fn ca_13_un_ingreso_con_el_pin_viejo_no_sobrevive_al_cambio(
         let conocidas = "SELECT count(*)::text FROM sesiones WHERE conocido";
         assert_eq!(prueba.filas(conocidas).await, ["1"], "ronda {ronda}");
     }
-    // Si nunca se cruzaron, lo de arriba no probó nada.
-    assert!(cruzados > 0, "el cambio siempre cayó fuera de los ingresos");
 }
 
 #[sqlx::test(migrator = "datos::MIGRADOR")]

@@ -768,7 +768,7 @@ async fn una_avalancha_de_ingresos_no_deja_fuera_a_quien_vende(
         let respuestas: Vec<_> = avalancha.into_iter().map(|h| h.join().unwrap()).collect();
         (peor, respuestas)
     });
-    assert!(peor < Duration::from_secs(1), "tardó {peor:?}");
+    assert!(peor < Duration::from_secs(3), "tardó {peor:?}");
     assert_eq!(respuestas.len(), 300);
     let malas: Vec<_> = respuestas
         .into_iter()

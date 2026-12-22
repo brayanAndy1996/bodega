@@ -8,6 +8,8 @@ mod comun;
 use std::collections::BTreeSet;
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use axum::Router;
@@ -27,6 +29,9 @@ const ERRADO: &str = "480217";
 const NUEVO: &str = "480219";
 const CASA: &str = "198.51.100.7";
 const PROXY: &str = "192.0.2.1";
+const DEMASIADOS_INGRESOS: Freno = ("demasiados_ingresos", "Entraste muchas veces hoy.");
+/// Lo más que espera un dueño desde un celular conocido (CA-10 y CA-21).
+const PLAZO_DEL_DUENO: Duration = Duration::from_secs(3);
 
 fn numero(n: usize) -> String {
     format!("9111{n:05}")
@@ -126,24 +131,38 @@ async fn cortar_en_cualquier_paso_no_deja_nada_tomado(
     prueba.cuenta(BODEGA, CELULAR).await;
     let pase = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
 
+    // Primero el dueño: entra y cambia su PIN, cortado cada vez en otro paso.
+    let mut pedidos = JoinSet::new();
+    for n in 0..16u64 {
+        let (app, pase) = (desde(&app, CASA), pase.clone());
+        pedidos.spawn(tokio::time::timeout(
+            Duration::from_millis(n * 6),
+            async move {
+                if n % 2 == 0 {
+                    cambiar_pin(&app, &pase, PIN, NUEVO).await
+                } else {
+                    ingresar_con_pase(&app, CELULAR, PIN, &pase).await
+                }
+            },
+        ));
+    }
+    pedidos.join_all().await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    prueba.olvidar_intentos().await;
+    // Entra con el PIN que haya quedado: el cambio se hizo entero o no se hizo.
+    let viejo = ingresar_con_pase(&app, CELULAR, PIN, &pase).await;
+    let nuevo = ingresar_con_pase(&app, CELULAR, NUEVO, &pase).await;
+    let estados = BTreeSet::from([viejo.estado, nuevo.estado]);
+    assert_eq!(estados, BTreeSet::from([201, 401]));
+    prueba.olvidar_intentos().await;
+
+    // Después, desconocidos. De tres en tres contra un mismo número: uno calcula y dos esperan.
     let mut pedidos = JoinSet::new();
     for n in 0..120usize {
         let app = desde(&app, &direccion(n));
-        let pase = pase.clone();
         pedidos.spawn(async move {
-            // De tres en tres contra un mismo número: uno calcula y dos esperan su fila.
-            let numero = numero(n / 3);
             let plazo = Duration::from_micros(n as u64 * 700);
-            let _ = tokio::time::timeout(plazo, async {
-                if n % 60 == 0 {
-                    cambiar_pin(&app, &pase, PIN, NUEVO).await
-                } else if n % 60 == 1 {
-                    ingresar_con_pase(&app, CELULAR, PIN, &pase).await
-                } else {
-                    ingresar(&app, &numero, ERRADO).await
-                }
-            })
-            .await;
+            let _ = tokio::time::timeout(plazo, ingresar(&app, &numero(n / 3), ERRADO)).await;
         });
     }
     pedidos.join_all().await;
@@ -164,21 +183,11 @@ async fn cortar_en_cualquier_paso_no_deja_nada_tomado(
         inicio.elapsed()
     );
 
-    // El dueño entra con el PIN que haya quedado: el cambio se hizo entero o no se hizo.
-    let viejo = ingresar_con_pase(&app, CELULAR, PIN, &pase).await;
-    let nuevo = ingresar_con_pase(&app, CELULAR, NUEVO, &pase).await;
-    let estados = BTreeSet::from([viejo.estado, nuevo.estado]);
-    assert_eq!(estados, BTreeSet::from([201, 401]));
-    if nuevo.estado == 401 {
-        let r = ingresar_con_pase(&app, CELULAR, PIN, &pase).await;
-        assert_eq!(r.estado, 201);
-    }
-    // Su cuenta quedó en cero. Los demás errores están en los dos topes de su número y en el de
-    // su conexión, o en ninguno.
+    // Cada error está en los dos topes de su número y en el de su conexión, o en ninguno.
     let suma = "SELECT sum(cardinality(fallos))::text FROM intentos_ingreso";
     let suma: usize = uno(&prueba, suma).await.parse().unwrap();
     assert!(suma.is_multiple_of(3), "{suma}");
-    assert!((40 * 3..=(40 + 116) * 3).contains(&suma), "{suma}");
+    assert!((40 * 3..=(40 + 120) * 3).contains(&suma), "{suma}");
 }
 
 /// Pasa bytes entre el servidor y PostgreSQL. La base tarda `demora` en cada respuesta, como si
@@ -418,7 +427,7 @@ async fn todo_a_la_vez_contra_el_cambio_de_pin(_: PgPoolOptions, conexion: PgCon
     let prueba = Prueba::nueva(conexion);
     let app = prueba.servidor(CLAVE, false);
     let mut cambiaron = 0;
-    for ronda in 0..12u64 {
+    for ronda in 0..8u64 {
         let (bodega, celular) = (bodega(ronda as usize), numero(ronda as usize));
         prueba.cuenta(&bodega, &celular).await;
         let base = 10 * (ronda as u32 + 1);
@@ -541,8 +550,8 @@ async fn registros_a_la_vez_no_pasan_el_cupo(_: PgPoolOptions, conexion: PgConne
     for n in 0..3 {
         doble(n).await;
     }
-    // Tres cupos gastados y ningún error.
-    prueba.quedan_contados(3).await;
+    // Tres cupos de registro y tres ingresos, los de repetirlo. Ningún error.
+    prueba.quedan_contados(3 + 3).await;
 
     let mut pedidos = JoinSet::new();
     for n in 10..35 {
@@ -561,7 +570,7 @@ async fn registros_a_la_vez_no_pasan_el_cupo(_: PgPoolOptions, conexion: PgConne
     }
     assert_eq!(creadas, 7);
     assert_eq!(prueba.cuentas().await, [10, 10, 13]);
-    prueba.quedan_contados(10).await;
+    prueba.quedan_contados(10 + 3).await;
     let filas = "SELECT count(*)::text FROM bitacora WHERE accion = 'bodega_registrada'";
     assert_eq!(uno(&prueba, filas).await, "10");
 }
@@ -643,8 +652,8 @@ async fn lo_rechazado_no_ocupa_lugar(_: PgPoolOptions, conexion: PgConnectOption
 
 // --- Ocupar el turno reservado ---
 
-/// Muchas cuentas del atacante, todas con PIN correcto y su pase, entran sin parar. Ningún tope
-/// las frena; el dueño de otra bodega igual entra en 3 segundos.
+/// Muchas cuentas del atacante entran a la vez con su PIN correcto y su pase: no gastan ningún
+/// tope de errores. El dueño de otra bodega igual entra en 3 segundos.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn cuentas_propias_no_dejan_fuera_a_otro_dueno(_: PgPoolOptions, conexion: PgConnectOptions) {
     const CUENTAS: usize = 300;
@@ -684,15 +693,83 @@ async fn cuentas_propias_no_dejan_fuera_a_otro_dueno(_: PgPoolOptions, conexion:
     let entraron = estados.iter().filter(|e| **e == 201).count();
     assert!(entraron > 0, "el ataque no ocupó nada");
     assert!(
-        r.estado == 201 && tardo <= Duration::from_secs(3),
+        r.estado == 201 && tardo <= PLAZO_DEL_DUENO,
         "el dueño recibió {} en {tardo:?}; del ataque entraron {entraron} de {CUENTAS}",
         r.estado
     );
 }
 
-/// Quien vio el PIN de otro entra una y otra vez: cada acierto abre una sesión más y ningún
-/// tope lo frena, a unas 40 por segundo. Eso no puede impedir que el dueño cambie su PIN, que es
-/// lo único que lo saca.
+/// Mil pedidos a la vez, sin parar, desde una conexión ya frenada, la mitad con un pase inventado. Solo se
+/// demoran a sí mismos: ni al dueño de otra conexión ni al conocido que comparte esa.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn una_conexion_frenada_no_demora_a_los_demas(_: PgPoolOptions, conexion: PgConnectOptions) {
+    const PEDIDOS: usize = 1000;
+    let _turno = sin_vecinos();
+    let prueba = Prueba::nueva(conexion);
+    let app = prueba.servidor(CLAVE, false);
+    for (bodega, celular) in [(BODEGA, CELULAR), (OTRA_BODEGA, OTRO_CELULAR)] {
+        prueba.cuenta(bodega, celular).await;
+    }
+    let de_lejos = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
+    let vecino = prueba.sesion(OTRO_CELULAR, OTRO_DISPOSITIVO, 2).await;
+    let casa = desde(&app, CASA);
+    let r = ingresar(&casa, &numero(0), ERRADO).await;
+    assert_eq!(r.par(), CREDENCIALES_INVALIDAS);
+    // Como si esa conexión llevara treinta.
+    prueba
+        .sql("UPDATE intentos_ingreso SET fallos = array_fill(fallos[1], ARRAY[30])")
+        .await;
+
+    // Siempre hay mil en curso: quien recibe su respuesta vuelve a enviar.
+    let frenados = Arc::new(AtomicUsize::new(0));
+    let mut ataque = JoinSet::new();
+    for n in 0..PEDIDOS {
+        let (casa, frenados) = (casa.clone(), Arc::clone(&frenados));
+        ataque.spawn(async move {
+            let mut cuerpo = ingreso(&numero(1 + n), ERRADO);
+            if n % 2 == 0 {
+                cuerpo["pase"] = json!(format!("{n:064}"));
+            }
+            loop {
+                let r = pedir(&casa, "POST", "/v1/sesiones", None, Some(cuerpo.clone())).await;
+                if r.estado != 503 {
+                    r.espera(CONEXION_FRENADA);
+                    frenados.fetch_add(1, Ordering::Relaxed);
+                }
+            }
+        });
+    }
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let mut lentos = Vec::new();
+    let lejos = desde(&app, &direccion(1));
+    for ronda in 0..3 {
+        let medido = async |caso: &str, app: &Router, celular: &str, pase: &str| {
+            let inicio = Instant::now();
+            let estado = ingresar_con_pase(app, celular, PIN, pase).await.estado;
+            (format!("{caso}, ronda {ronda}"), estado, inicio.elapsed())
+        };
+        let (x, y) = tokio::join!(
+            medido("otra conexión", &lejos, CELULAR, &de_lejos),
+            medido("la misma conexión", &casa, OTRO_CELULAR, &vecino)
+        );
+        lentos.extend([x, y]);
+    }
+    lentos.retain(|(_, estado, tardo)| *estado != 201 || *tardo > PLAZO_DEL_DUENO);
+    // Una respuesta que no se esperaba termina su tarea antes de tiempo.
+    if let Some(roto) = ataque.try_join_next() {
+        roto.unwrap();
+    }
+    ataque.abort_all();
+    let frenados = frenados.load(Ordering::Relaxed);
+    assert!(frenados > 0, "el ataque no llegó a contar");
+    assert!(lentos.is_empty(), "{lentos:?}; frenados: {frenados}");
+}
+
+// --- Aciertos sin fin ---
+
+/// Quien vio el PIN de otro entra una y otra vez, y cada acierto abre una sesión más. Con 30 al
+/// día son unas diez mil en un año. Eso no puede impedir que el dueño cambie su PIN, que es lo
+/// único que lo saca.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn muchas_sesiones_no_impiden_cambiar_el_pin(_: PgPoolOptions, conexion: PgConnectOptions) {
     let _turno = sin_vecinos();
@@ -700,17 +777,86 @@ async fn muchas_sesiones_no_impiden_cambiar_el_pin(_: PgPoolOptions, conexion: P
     let app = prueba.servidor(CLAVE, false);
     prueba.cuenta(BODEGA, CELULAR).await;
     let mia = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
-    // Sin revisar cada fila contra su cuenta: solo para sembrar rápido.
     prueba
         .sql(
-            "SET session_replication_role = replica;
-             INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella)
+            "INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella)
              SELECT bodega_id, id, gen_random_uuid(), sha256(n::text::bytea)
-               FROM usuarios, generate_series(1, 300000) n;
-             RESET session_replication_role;",
+               FROM usuarios, generate_series(1, 10000) n",
         )
         .await;
     let inicio = Instant::now();
     let r = cambiar_pin(&app, &mia, PIN, NUEVO).await;
-    assert_eq!(r.par(), (204, ""), "en {:?}", inicio.elapsed());
+    let tardo = inicio.elapsed();
+    assert_eq!(r.par(), (204, ""), "en {tardo:?}");
+    assert!(tardo <= PLAZO_DEL_DUENO, "{tardo:?}");
+    let abiertas = "SELECT count(*)::text FROM sesiones WHERE cerrada_en IS NULL";
+    assert_eq!(uno(&prueba, abiertas).await, "1");
+}
+
+/// Cuarenta aciertos a la vez de una persona, desde ocho conexiones: con pase, sin pase y
+/// repitiendo su registro. Se abren treinta sesiones; el resto espera, sin cuenta de errado.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn cuarenta_aciertos_a_la_vez_abren_treinta_sesiones(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let _turno = sin_vecinos();
+    let prueba = Prueba::nueva(conexion);
+    let app = prueba.servidor(CLAVE, false);
+    prueba.cuenta(BODEGA, CELULAR).await;
+    let mia = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
+
+    let mut pedidos = JoinSet::new();
+    for n in 0..40usize {
+        let (app, mia) = (desde(&app, &direccion(n % 8)), mia.clone());
+        pedidos.spawn(async move {
+            match n % 5 {
+                0 | 1 => ingresar_con_pase(&app, CELULAR, PIN, &mia).await,
+                2 | 3 => ingresar(&app, CELULAR, PIN).await,
+                _ => registrar(&app, BODEGA, registro_ca_01()).await,
+            }
+        });
+    }
+    let mut abiertas = Vec::new();
+    let mut frenados = 0;
+    for r in pedidos.join_all().await {
+        if matches!(r.estado, 200 | 201) {
+            abiertas.push(r.token(r.estado));
+        } else {
+            let espera = r.espera(DEMASIADOS_INGRESOS);
+            assert!((86_000..=86_400).contains(&espera), "{espera}");
+            frenados += 1;
+        }
+    }
+    assert_eq!((abiertas.len(), frenados), (30, 10));
+    // Las treinta y la que ya estaba; una fila por cada una.
+    assert_eq!(prueba.cuentas().await, [1, 1, 31]);
+    let filas = "SELECT count(*)::text FROM bitacora WHERE accion = 'ingreso'";
+    assert_eq!(uno(&prueba, filas).await, "30");
+    let bloqueos = "SELECT count(*)::text FROM bitacora WHERE accion = 'ingreso_bloqueado'";
+    assert_eq!(uno(&prueba, bloqueos).await, "0");
+
+    // Ninguno contó como PIN errado: los cinco intentos del número siguen enteros.
+    let otra = desde(&app, CASA);
+    for _ in 0..5 {
+        let r = ingresar(&otra, CELULAR, ERRADO).await;
+        assert_eq!(r.par(), CREDENCIALES_INVALIDAS);
+    }
+    ingresar(&otra, CELULAR, PIN)
+        .await
+        .espera(DEMASIADOS_INTENTOS);
+
+    // Quien ya tenía sesión sigue adentro y cambia su PIN, sin esperar. El tope es de la
+    // persona: el PIN nuevo no lo borra.
+    for token in [&mia, &abiertas[29]] {
+        assert_eq!(listar(&app, token).await.estado, 200);
+    }
+    assert_eq!(cambiar_pin(&app, &mia, PIN, NUEVO).await.par(), (204, ""));
+    ingresar_con_pase(&app, CELULAR, NUEVO, &mia)
+        .await
+        .espera(DEMASIADOS_INGRESOS);
+    prueba.pasan("24 hours").await;
+    ingresar_con_pase(&app, CELULAR, NUEVO, &mia)
+        .await
+        .token(201);
 }

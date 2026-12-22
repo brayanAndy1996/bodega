@@ -24,6 +24,9 @@ const PLAZO_DEL_DUENO: Duration = Duration::from_secs(3);
 const LO_MAS_QUE_TARDA: Duration = Duration::from_secs(9);
 /// Para llenar los turnos sin llenar antes la base: cien pedidos cada vez.
 const TANDA: Duration = Duration::from_millis(200);
+/// El dueño prueba menos veces que las 30 sesiones que se le aceptan al día.
+const VECES_DEL_DUENO: usize = 25;
+const DEMASIADOS_INGRESOS: Freno = ("demasiados_ingresos", "Entraste muchas veces hoy.");
 
 fn numero(n: usize) -> String {
     format!("9111{n:05}")
@@ -76,7 +79,7 @@ async fn el_dueno_entra(
     tokio::time::sleep(Duration::from_millis(50)).await;
     // Comparte la conexión de un atacante, como quien usa el mismo wifi.
     let app = desde(app, "198.51.100.0");
-    while !avalancha.is_empty() || veces == 0 {
+    while veces == 0 || (!avalancha.is_empty() && veces < VECES_DEL_DUENO) {
         let inicio = Instant::now();
         let r = ingresar_con_pase(&app, CELULAR, PIN, pase).await;
         let tardo = inicio.elapsed();
@@ -86,7 +89,10 @@ async fn el_dueno_entra(
         while let Some(terminado) = avalancha.try_join_next() {
             respuestas.push(terminado.unwrap());
         }
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+    while let Some(terminado) = avalancha.join_next().await {
+        respuestas.push(terminado.unwrap());
     }
     (veces, respuestas)
 }
@@ -145,8 +151,9 @@ async fn ca_10_trescientos_errores_contra_trescientos_numeros(
     let errados = cuenta[&401];
     let sin_turno = cuenta.get(&503).copied().unwrap_or_default();
     assert_eq!(errados + sin_turno, 300, "{cuenta:?}");
-    // Quien no llegó a comparar no quedó contado en ninguno de sus tres topes.
-    prueba.quedan_contados(errados * 3).await;
+    // Quien no llegó a comparar no quedó contado en ninguno de sus tres topes. Del dueño solo
+    // se cuentan sus ingresos.
+    prueba.quedan_contados(errados * 3 + veces).await;
 }
 
 /// Quien está bloqueado no hace trabajar al servidor: se nota en que responde mucho antes.
@@ -196,7 +203,8 @@ async fn ca_10_un_bloqueado_no_gasta_un_calculo(_: PgPoolOptions, conexion: PgCo
 }
 
 /// 600 aciertos a la vez en un mismo número pasan de uno en uno, y no caben en 5 segundos. A
-/// los que no llegan se les responde a tiempo, y no les queda un error que no cometieron.
+/// los que no llegan se les responde a tiempo, y no les queda un error que no cometieron. De los
+/// que llegan se abren 30 sesiones; al resto se le compara el PIN igual.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_10_esperar_turno_en_un_numero_tiene_limite(
     _: PgPoolOptions,
@@ -217,12 +225,22 @@ async fn ca_10_esperar_turno_en_un_numero_tiene_limite(
             )
         }),
     );
-    let cuenta = contar(&avalancha.join_all().await);
+    let respuestas = avalancha.join_all().await;
+    let cuenta = contar(&respuestas);
     let (entraron, sin_turno) = (cuenta[&201], cuenta[&503]);
-    assert_eq!(entraron + sin_turno, 600, "{cuenta:?}");
+    let de_mas = cuenta.get(&429).copied().unwrap_or_default();
+    assert_eq!(entraron + de_mas + sin_turno, 600, "{cuenta:?}");
+    assert!(
+        entraron == 30 || (entraron < 30 && de_mas == 0),
+        "{cuenta:?}"
+    );
+    for (r, _) in respuestas.iter().filter(|(r, _)| r.estado == 429) {
+        r.espera(DEMASIADOS_INGRESOS);
+    }
     assert_eq!(prueba.cuentas().await[2], i64::try_from(entraron).unwrap());
 
-    prueba.quedan_contados(0).await;
+    // Quedan contados los ingresos que se hicieron, y ningún error.
+    prueba.quedan_contados(entraron).await;
     for _ in 0..5 {
         let r = ingresar(&app, OTRO_CELULAR, ERRADO).await;
         assert_eq!(r.par(), CREDENCIALES_INVALIDAS);
@@ -253,11 +271,11 @@ async fn ca_10_esperar_turno_para_calcular_tiene_limite(
             )
         }),
     );
-    let (_, respuestas) = el_dueno_entra(&app, &pase, &mut avalancha).await;
+    let (veces, respuestas) = el_dueno_entra(&app, &pase, &mut avalancha).await;
     let cuenta = contar(&respuestas);
     let errados = cuenta[&401];
     // En una máquina muy rápida alcanzan los turnos para todos.
     let sin_turno = cuenta.get(&503).copied().unwrap_or_default();
     assert_eq!(errados + sin_turno, 1500, "{cuenta:?}");
-    prueba.quedan_contados(errados * 3).await;
+    prueba.quedan_contados(errados * 3 + veces).await;
 }

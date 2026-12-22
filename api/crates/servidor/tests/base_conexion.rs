@@ -26,21 +26,24 @@ fn bodega(n: usize) -> String {
     format!("0b0de6a0-0000-4000-8000-0000001{n:05}")
 }
 
-/// Un PIN muy usado contra los números de ese rango, todos a la vez. Da cuántos fueron 401 y
+/// Un PIN muy usado contra los números de ese rango, de a 25 a la vez: los de una conexión
+/// pasan de uno en uno, y todos juntos podrían agotar su espera en una máquina lenta. Da cuántos fueron 401 y
 /// la espera de los demás, que deben ser `conexion_frenada`.
 async fn barrer(app: &Router, numeros: std::ops::Range<usize>) -> (usize, Vec<u64>) {
-    let mut pedidos = JoinSet::new();
-    for n in numeros {
-        let app = app.clone();
-        pedidos.spawn(async move { ingresar(&app, &numero(n), PIN_COMUN).await });
-    }
     let (mut errados, mut esperas) = (0, Vec::new());
-    for r in pedidos.join_all().await {
-        if r.estado == 401 {
-            assert_eq!(r.par(), CREDENCIALES_INVALIDAS);
-            errados += 1;
-        } else {
-            esperas.push(r.espera(CONEXION_FRENADA));
+    for tanda in numeros.collect::<Vec<_>>().chunks(25) {
+        let mut pedidos = JoinSet::new();
+        for &n in tanda {
+            let app = app.clone();
+            pedidos.spawn(async move { ingresar(&app, &numero(n), PIN_COMUN).await });
+        }
+        for r in pedidos.join_all().await {
+            if r.estado == 401 {
+                assert_eq!(r.par(), CREDENCIALES_INVALIDAS);
+                errados += 1;
+            } else {
+                esperas.push(r.espera(CONEXION_FRENADA));
+            }
         }
     }
     (errados, esperas)

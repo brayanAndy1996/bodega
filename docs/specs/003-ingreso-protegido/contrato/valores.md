@@ -72,7 +72,7 @@ En el registro: con 201 se devuelve Conexión; con 409, Registros; con 200, ambo
 | `ingreso` | Ingreso con 201 o registro repetido con 200 | el del pedido |
 | `ingreso_bloqueado` | El error que causa un bloqueo de una cuenta que existe; una fila aunque llene dos topes | el conocido, o vacío |
 | `pin_cambiado` | Cambio con 204 | el de la sesión |
-| `salida` | La sesión estaba abierta y se cerró con «Salir» | el de la sesión |
+| `salida` | La sesión estaba abierta y se cerró con «Salir»; con otro motivo de cierre no se anota | el de la sesión |
 
 `objeto`, `antes` y `despues` van vacíos en todas. Los topes de conexión no se anotan: no son de una bodega. Motivo de cierre al cambiar el PIN: `pin_cambiado`.
 

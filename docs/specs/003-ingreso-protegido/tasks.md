@@ -7,11 +7,11 @@ Empieza cuando la 002 esté cerrada. Cada agente **escribe solo en las carpetas 
 | K1 | orquestador | — | 002 cerrada | — | — | ∥ P1 | hecha |
 | P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F1 | hecha |
 | K2 | frontend | Sonnet · medium | K1 | — | — | ∥ T1, T2, P1 | hecha |
-| T1 | tester | Opus · high | K1 | rojo | — | ∥ T2, T3 | en curso |
+| T1 | tester | Opus · high | K1 | rojo | — | ∥ T2, T3 | hecha |
 | T2 | tester | Opus · high | K1 | rojo | — | ∥ T1, T3 | en curso |
 | T3 | tester | Sonnet · high | K2 | rojo | — | ∥ T1, T2 | hecha |
 | T4 | tester | Opus · high | K1 | ocultos | — | ∥ T1, T2, T3 | hecha |
-| B1 | backend | Sonnet · high | T1 | verde | — | ∥ F1, F2 | pendiente |
+| B1 | backend | Sonnet · high | T1 | verde | — | ∥ F1, F2 | en curso |
 | B2 | backend | Opus · medium | T2, B1 | verde | — | ∥ F1, F2 | pendiente |
 | F1 | frontend | Sonnet · medium | T3, P1 | verde | — | ∥ B1, B2 | en curso |
 | F2 | frontend | Sonnet · medium | F1 | verde | — | ∥ B1, B2 | en curso |

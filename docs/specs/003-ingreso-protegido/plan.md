@@ -72,7 +72,7 @@ Con el estilo de P18, 19 y 20. Las dibuja otra persona antes de F1, marcadas «p
 - Un solo `INSERT … ON CONFLICT DO UPDATE … WHERE … RETURNING` cuenta bien: 50 a la vez, 5 aceptados. Sin fila devuelta, está lleno.
 - Cambio e ingreso cruzados, en los dos órdenes: 0 sesiones abiertas con el PIN viejo.
 - Borrar una bodega se lleva su bitácora pese al disparador; `TRUNCATE` en cascada falla.
-- Con varios topes, contarlos en una transacción y siempre en el mismo orden: evita interbloqueos.
+- Con varios topes, contarlos en una transacción y siempre en el mismo orden: evita interbloqueos. `datos` ordena las claves por dentro, venga como venga la lista.
 
 ## Listo para lo que sigue
 

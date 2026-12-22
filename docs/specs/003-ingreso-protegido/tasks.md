@@ -59,7 +59,7 @@ Hecho cuando: todo compila, cada prueba nueva falla por lo que falta e informas 
 ### T3 · App y cliente
 Contexto: `plan.md` («Contratos» y «Pantallas»), `app/src/acceso/`
 Escribe en: `app/src/acceso/*.test.ts`, `*.test.tsx` y `app/src/acceso/tests/`
-Hacer: CA-16 a CA-19 y los textos de las tres pantallas. «Salir» se prueba ahora desde Ajustes. Reloj simulado para la espera.
+Hacer: CA-16 a CA-20 y los textos de las tres pantallas. «Salir» se prueba ahora desde Ajustes. Reloj simulado para la espera.
 Hecho cuando: cada prueba nueva falla porque falta su pantalla o función.
 
 ### T4 · Escenarios ocultos

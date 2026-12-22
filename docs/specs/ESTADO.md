@@ -9,8 +9,8 @@
 | 0.2 Riesgo del dominio | hecho | Hay un mapa tentativo. Revisar: bloqueo por PIN errado usado para molestar a otro, registro con número ajeno |
 | 0.3 Arquitectura y stack | hecho | Rust y VPS ya decididos. Revisar la norma peruana de datos personales (deudas y celulares de clientes) |
 | Puerta 2: arquitectura | **aprobada** 2026-12-22 | `03-arquitectura.md`, 10 ADR y los agregados RF-080 a RF-113 |
-| 0.4 Montaje de la fábrica (spec 001) | en curso | El usuario tiene computadora con Docker para ver la app |
-| 0.5 Backlog | pendiente | |
+| 0.4 Montaje de la fábrica (spec 001) | en verificación | CI en verde. Falta CA-2 (el usuario, en su celular) y CA-7 (un subagente `backend` en una sesión nueva) |
+| 0.5 Backlog | en curso | |
 | Puerta 3: backlog | pendiente | |
 
 Metodología: `.claude/skills/metodologia-fabrica/SKILL.md`

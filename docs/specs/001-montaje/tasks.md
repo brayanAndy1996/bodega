@@ -18,8 +18,8 @@ Reglas para todos: lee solo el Contexto de tu tarea, más `spec.md` (Contrato en
 | D2 | devops | Haiku · medium | — | — | — | ∥ con B y F | hecha |
 | D3 | devops | Haiku · medium | D1 | — | — | ∥ con B y F | hecha |
 | D4 | devops | Haiku · medium | D2 | — | — | ∥ con B y F | hecha |
-| I1 | devops | Haiku · medium | todas | — | — | no | en curso |
-| I2 | tester | Sonnet · medium | I1 | — | — | no | pendiente |
+| I1 | devops | Haiku · medium | todas | — | — | no | hecha |
+| I2 | tester | Sonnet · medium | I1 | — | — | no | en curso |
 
 **Dueños mientras corren en paralelo**
 

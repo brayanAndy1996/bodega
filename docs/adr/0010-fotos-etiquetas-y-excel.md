@@ -16,7 +16,7 @@ Foto opcional por producto (RF-012), etiquetas en tres tamaños (RF-018) y desca
 
 - **Fotos**: el celular las reduce a JPEG pequeño. El servidor comprueba tamaño y tipo, y las guarda en disco, en la carpeta de la bodega, detrás de un puerto `Archivos`. Las entrega una ruta que verifica la bodega. Una foto no cambia: el celular la guarda una vez.
 - **Etiquetas**: PDF hecho en el servidor con `printpdf`, al pedirlo. No se guarda.
-- **Código propio**: 12 cifras que empiezan en 2, más el dígito de control EAN-13. Sin ese dígito un lector no lo acepta.
+- **Código propio**: 2, cinco cifras de la bodega, seis de un contador que nunca baja, y el dígito de control EAN-13. Sin ese dígito un lector no lo acepta; sin las cifras de la bodega, la etiqueta de otra tienda abriría un producto de aquí. Lo asigna el servidor (spec 004).
 - **Excel**: `.xlsx` con `rust_xlsxwriter`, una hoja por tema, con celdas de texto o número, nunca fórmulas. Se genera al pedirlo y no se guarda.
 
 ## Consecuencias

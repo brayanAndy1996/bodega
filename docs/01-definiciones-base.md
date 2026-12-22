@@ -59,7 +59,7 @@ El administrador ve el nombre, el celular, el plan y el estado de cada bodega. N
 - **Movimiento de stock**: cada cambio del stock, con fecha y motivo: venta, anulación, llegada o corrección.
 - **Compra**: mercadería que llega de un proveedor. Suma stock y puede cambiar el costo.
 - **Gasto**: dinero que sale y no es mercadería, como luz o alquiler.
-- **Código propio**: código de barras de 13 cifras, empieza en 2, que la app crea para un producto sin código. No se repite dentro de la bodega.
+- **Código propio**: código de barras de 13 cifras, empieza en 2, que la app crea para un producto sin código. No se repite dentro de la bodega, y lleva cifras propias de ella. Un código en 2 hecho por otra tienda no se acepta.
 
 **Fiados**
 

@@ -18,9 +18,9 @@ Empieza cuando la 003 esté cerrada. Cada agente **escribe solo en las carpetas 
 | F2 | frontend | Sonnet · high | F1, T4, P1 | verde | — | ∥ B3 | hecha |
 | F3 | frontend | Sonnet · high | F2 | verde | — | ∥ B3, D1 | hecha |
 | D1 | devops | Haiku · medium | B3 | — | — | ∥ F2, F3 | hecha |
-| V1 | tester | Sonnet · high | D1, F3 | — | — | no | en curso |
-| E1 | arquitecto | Sonnet · medium | V1 | — | — | no | pendiente |
-| D2 | devops | Haiku · medium | E1 | — | — | no | pendiente |
+| V1 | tester | Sonnet · high | D1, F3 | — | — | no | hecha |
+| E1 | arquitecto | Sonnet · medium | V1 | — | — | no | hecha |
+| D2 | devops | Haiku · medium | E1 | — | — | no | hecha |
 
 ## Preparación
 
@@ -131,18 +131,3 @@ Contexto: `docs/specs/_plantilla/cierre.md`
 Escribe en: `docs/specs/`
 Hacer: `cierre.md`, fila en `METRICAS.md` y subir con `infra/ci/subir.sh`.
 Hecho cuando: los dos niveles del CI en verde.
-
-## Para `POR-PROBAR.md`
-
-| Qué probar | Pasos |
-| --- | --- |
-| La cámara lee rápido (RNF-01) | 20 productos reales, de frente e inclinados: 1 segundo o menos en 19 |
-| Códigos difíciles | Lata curva, bolsa arrugada, brillo y poca luz, con el rayo y sin él |
-| Permiso de cámara | Negarlo, permitirlo, negarlo dos veces y volver desde los ajustes del celular |
-| La cámara se apaga | Salir de «Escanear» o bloquear el celular: la luz y el aviso de cámara desaparecen |
-| Sin internet | Con productos ya bajados, modo avión: abrir la app, buscar, escanear y tocar «+» |
-| Cerrar de golpe | Apagar el celular mientras baja la lista; al abrir, está completa |
-| Precio | El teclado de números deja escribir coma o punto |
-| Buscar | Con tildes y sin ellas; la lista sube y baja sin trabarse |
-| Dos celulares | Crear en uno: aparece en el otro en 30 segundos |
-| Código de la app | Escanear las barras de «Detalle» desde otro celular |

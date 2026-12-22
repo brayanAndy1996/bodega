@@ -1,6 +1,6 @@
 # 004 · Productos y códigos
 
-Nivel: B · Estado: aprobada (2026-12-22, por el orquestador; ver «Autonomía» en la skill) · Requerimientos: RF-010 (sin stock), RF-011 (buscar), RF-012 (código, nombre, forma de venta y precio), RF-013, RF-014, RF-050 (ver sin internet; lo demás avisa), RF-062 (anotar), RF-095 (precio), RF-098, RNF-01; ADR 0002, 0003, 0006, 0007, 0010
+Nivel: B · Estado: hecha (2026-12-22) · Requerimientos: RF-010 (sin stock), RF-011 (buscar), RF-012 (código, nombre, forma de venta y precio), RF-013, RF-014, RF-050 (ver sin internet; lo demás avisa), RF-062 (anotar), RF-095 (precio), RF-098, RNF-01; ADR 0002, 0003, 0006, 0007, 0010
 
 ## Objetivo
 

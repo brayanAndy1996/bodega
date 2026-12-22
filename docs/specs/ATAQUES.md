@@ -18,7 +18,7 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Acceso y sesiones | Plan Básico: el celular anterior, ya cerrado, tiene 6 ventas en cola → entran las 6 una sola vez; ese celular no puede leer datos ni vender más | catálogo inicial |
 | Acceso y sesiones | 1100 conexiones que envían el pedido a medias → las bodegas siguen entrando y el servidor se apaga en 10 s | 002 |
 | Acceso y sesiones | La base se congela a mitad de una consulta → 503 en 3 s | 002 |
-| Acceso y sesiones | Nombre de bodega, producto o cliente invisible (U+3164) o con texto al revés (U+202E) → se rechaza | 002 |
+| Acceso y sesiones | Nombre de bodega, producto o cliente con marcas invisibles o texto al revés (U+202E) → se guarda sin ellas; si no queda ninguna letra ni cifra, se rechaza | 002 |
 | Acceso y sesiones | Ingreso con el PIN viejo en espera mientras se cambia el PIN o se retira a la persona → no queda ninguna sesión que sirva | 002 |
 | Acceso y sesiones | Retirar y reactivar a un vendedor → sus sesiones de antes no reviven | 002 |
 | Acceso y sesiones | Un enlace `mibodega://` hacia cualquier pantalla, con un texto o un dato puesto por otro → la app no muestra ese texto ni hace nada con él | 002 |

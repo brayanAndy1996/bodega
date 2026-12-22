@@ -18,3 +18,13 @@ Lo que ninguna máquina comprueba. El usuario lo prueba cuando quiere; nada espe
 | 003 | «Cambiar mi PIN» en un celular chico | El teclado y el aviso no tapan el botón | |
 | 003 | El lector de pantalla | Con TalkBack: lee el aviso, la espera y las tres filas de Ajustes, y no repite la espera cada segundo | |
 | 003 | Letra grande | Letra al máximo: Ajustes, cambiar PIN y bloqueo se leen completos | |
+| 004 | La cámara lee rápido (RNF-01) | 20 productos reales, de frente e inclinados: 1 segundo o menos en 19 | |
+| 004 | Códigos difíciles | Lata curva, bolsa arrugada, brillo y poca luz, con el rayo y sin él | |
+| 004 | Permiso de cámara | Negarlo, permitirlo, negarlo dos veces y volver desde los ajustes del celular | |
+| 004 | La cámara se apaga | Salir de «Escanear» o bloquear el celular: la luz y el aviso de cámara desaparecen | |
+| 004 | Sin internet | Con productos ya bajados, modo avión: abrir la app, buscar, escanear y tocar «+» | |
+| 004 | Cerrar de golpe | Apagar el celular mientras baja la lista; al abrir, está completa | |
+| 004 | Precio | El teclado de números deja escribir coma o punto | |
+| 004 | Buscar | Con tildes y sin ellas; la lista sube y baja sin trabarse | |
+| 004 | Dos celulares | Crear en uno: aparece en el otro en 30 segundos | |
+| 004 | Código de la app | Escanear las barras de «Detalle» desde otro celular | |

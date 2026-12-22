@@ -192,7 +192,7 @@ Cubren los huecos que halló el paso 0.2. «Origen» dice de dónde sale cada un
 - RF-095 Topes: precio y «otro monto» hasta S/ 99 999.99; hasta 9 999 unidades o 999 999 g por línea; 200 líneas y S/ 999 999.99 por venta. Fuera de tope, un mensaje claro y nada se guarda. Origen: ATAQUES.
 - RF-096 Quien debe S/ 8.57 y entrega S/ 8.50 en efectivo hace un pago total: la deuda queda en S/ 0.00 con redondeo de S/ 0.07. Con Yape sigue debiendo S/ 0.07. Origen: S5, ATAQUES. Vuelve verificable lo que S5 ya decía.
 - RF-097 El redondeo de un pago no crea saldo a favor: un fiado de S/ 8.57 pagado con S/ 8.50 y luego anulado deja S/ 8.50 a favor, no S/ 8.57. Origen: ATAQUES. **Ojo: precisa la definición de «Deuda» en `01`.**
-- RF-098 El código propio es un EAN-13 válido: 12 cifras que empiezan en 2 más el dígito de control. Origen: ADR 0010. **Ojo: precisa RF-014 y el glosario**; siguen siendo 13 cifras.
+- RF-098 El código propio es un EAN-13 válido: 12 cifras que empiezan en 2 más el dígito de control. Precisado en la spec 004: cinco de esas cifras son de la bodega y un código usado no se reutiliza. Origen: ADR 0010. **Ojo: precisa RF-014 y el glosario**; siguen siendo 13 cifras.
 
 **Vendedores**
 

@@ -196,8 +196,39 @@ fn ca_15_un_costo_sembrado_se_denuncia() {
             "PUT /v1/llegadas/{llegada_id}: costo",
             "GET /v1/productos: costo",
             "PUT /v1/productos/{producto_id}: costo",
+            "PUT /v1/ventas/{venta_id}: costo",
         ]
     );
+}
+
+/// Vender es de todos: ni lo que pide, ni lo que responde, ni sus errores tienen dónde llevar un
+/// costo, y ningún vendedor recibe «solo el dueño» (spec 006, CA-10).
+#[test]
+fn ca_10_vender_no_lleva_costos_ni_es_solo_del_dueno() {
+    let contrato = contrato();
+    let vender = &contrato["paths"]["/v1/ventas/{venta_id}"]["put"];
+    let estados: Vec<&String> = vender["responses"].as_object().unwrap().keys().collect();
+    assert_eq!(
+        estados,
+        ["200", "201", "400", "401", "404", "409", "422", "503"]
+    );
+    let campos: Vec<&String> = contrato["components"]["schemas"]["VentaGuardada"]["properties"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .collect();
+    // Tampoco las marcas, que son para el dueño.
+    assert_eq!(campos, ["id", "productos", "total"]);
+    for donde in ["LineaDeVenta/oneOf/0", "Pago/oneOf/0", "VentaGuardada"] {
+        let mut contrato = contrato.clone();
+        let esquema = format!("/components/schemas/{donde}/properties");
+        contrato.pointer_mut(&esquema).unwrap()["costo"] = json!({ "type": "integer" });
+        assert_eq!(
+            fugas(&contrato),
+            ["PUT /v1/ventas/{venta_id}: costo"],
+            "{donde}"
+        );
+    }
 }
 
 /// La app sabe por el contrato qué rutas pueden dar «solo el dueño».

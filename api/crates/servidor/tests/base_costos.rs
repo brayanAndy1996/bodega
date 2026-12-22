@@ -43,18 +43,6 @@ async fn costo_de(app: &Router, token: &str, n: u32) -> Value {
     ver_con_costo(app, token, n).await.json(200)["costo"].clone()
 }
 
-/// Hace que la base rechace toda fila nueva de esa tabla.
-async fn romper(prueba: &Prueba, tabla: &str) {
-    prueba
-        .sql(&format!(
-            "CREATE OR REPLACE FUNCTION rechazar() RETURNS trigger LANGUAGE plpgsql AS $$
-             BEGIN RAISE EXCEPTION 'no cabe %', NEW USING DETAIL = NEW::text; END $$;
-             CREATE TRIGGER rechazar BEFORE INSERT ON {tabla}
-                 FOR EACH ROW EXECUTE FUNCTION rechazar()"
-        ))
-        .await;
-}
-
 // --- CA-2 y CA-3 ---
 
 #[sqlx::test(migrator = "datos::MIGRADOR")]

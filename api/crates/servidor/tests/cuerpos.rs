@@ -1,6 +1,7 @@
 //! Todo cuerpo de la API es un objeto con sus nombres (spec 005, CA-13; `contrato/valores.md`,
 //! «Errores nuevos»). Recorre el contrato: una ruta nueva entra sola. Corre sin base, porque el 400
-//! va antes que todo.
+//! va antes que todo. También el tope de cada ruta: 32 KB para vender y 16 KB para las demás (spec
+//! 006, `contrato/valores.md`, «Topes»).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod comun;
@@ -97,6 +98,31 @@ async fn ca_13_un_cuerpo_que_no_es_un_objeto_da_400() {
             }
         }
     }
-    assert!(con_cuerpo >= 8, "solo encontró {con_cuerpo}");
+    assert!(con_cuerpo >= 9, "solo encontró {con_cuerpo}");
     assert!(aceptados.is_empty(), "{aceptados:#?}");
+}
+
+#[tokio::test]
+async fn topes_solo_vender_llega_a_32_kb() {
+    let app = sin_base();
+    let contrato = contrato();
+    let mut medidas = Vec::new();
+    for (metodo, ruta, operacion) in operaciones(&contrato) {
+        let esquema = &operacion["requestBody"]["content"]["application/json"]["schema"];
+        if esquema.is_null() {
+            continue;
+        }
+        let vende = operacion["operationId"] == "vender";
+        let tope = if vende { 32_768 } else { 16_384 };
+        let cuerpo = Value::from(cuerpo_de(&contrato, esquema)).to_string();
+        // Rellenado con espacios. El que cabe se entiende, y se rechaza por otra razón.
+        let justo = mandar(&app, &metodo, &ruta, format!("{cuerpo:<tope$}")).await;
+        let otra = matches!(justo.estado, 401 | 422);
+        assert!(otra, "{metodo} {ruta} de {tope}: {}", justo.texto);
+        let de_mas = mandar(&app, &metodo, &ruta, format!("{cuerpo:<0$}", tope + 1)).await;
+        assert_eq!(de_mas.par(), PEDIDO_INVALIDO, "{metodo} {ruta}");
+        medidas.push(tope);
+    }
+    assert!(medidas.len() >= 9, "solo encontró {medidas:?}");
+    assert_eq!(medidas.iter().filter(|tope| **tope == 32_768).count(), 1);
 }

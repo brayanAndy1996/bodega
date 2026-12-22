@@ -5,7 +5,6 @@
 mod comun;
 
 use std::collections::BTreeMap;
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -330,7 +329,8 @@ async fn ca_06_dos_celulares_reciben_a_la_vez(_: PgPoolOptions, conexion: PgConn
     assert_eq!(ver_con_costo(&app, &token, 1).await.json(200), queda);
 }
 
-/// CO-08: se vendieron 2 sin tenerlos anotados. Contado o no, llegan 10 y quedan 8.
+/// CO-08: se vendieron 2 sin tenerlos anotados y llegan 10. Contado, quedan 8; sin contar parte de
+/// 0 y quedan los 10 que se anotaron (spec 006, CA-31).
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_06_co_08_con_menos_2_llegan_10(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
@@ -345,10 +345,11 @@ async fn ca_06_co_08_con_menos_2_llegan_10(_: PgPoolOptions, conexion: PgConnect
             100,
         )
         .await;
-    for n in [1, 2] {
-        prueba.mover(BODEGA, &id(n), "venta", "", -2).await;
+    for (n, precio) in [(1, 30), (2, 100)] {
+        let dos = venta(&[linea(n, 2, precio)], yape(), 2 * precio);
+        vender(&app, &token, n, dos).await.json(201);
     }
-    for (n, antes, anotado) in [(1, true, "-2|8"), (2, false, "-|8")] {
+    for (n, antes, hay, anotado) in [(1, true, 8, "-2|8"), (2, false, 10, "-|10")] {
         let lista = listar(&app, &token).await.json(200);
         let visto = &lista["productos"][0];
         assert_eq!(
@@ -358,7 +359,7 @@ async fn ca_06_co_08_con_menos_2_llegan_10(_: PgPoolOptions, conexion: PgConnect
         let queda = recibir(&app, &token, n, llegada(n, 10)).await.json(201);
         assert_eq!(
             (&queda["stock"], &queda["contado"]),
-            (&json!(8), &json!(true))
+            (&json!(hay), &json!(true))
         );
         let fila = format!("mercaderia_recibida|900480317|0{n}|{anotado}");
         assert_eq!(prueba.anotado(n as usize - 1).await, [fila]);
@@ -1022,12 +1023,6 @@ async fn ca_13_un_producto_ajeno_da_404(_: PgPoolOptions, conexion: PgConnectOpt
 
 // --- CA-14 ---
 
-/// Lo que dice el fallo al soltar `prueba`, o `None` si no falla.
-fn al_soltar(prueba: Prueba) -> Option<String> {
-    let fallo = catch_unwind(AssertUnwindSafe(|| drop(prueba))).err()?;
-    Some(fallo.downcast_ref::<String>().unwrap().clone())
-}
-
 /// La comprobación que corre al terminar cada prueba, con cada descuadre sembrado.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_14_un_descuadre_hace_fallar_la_prueba(_: PgPoolOptions, conexion: PgConnectOptions) {
@@ -1328,7 +1323,8 @@ async fn ca_17_lo_rechazado_no_anota_nada(_: PgPoolOptions, conexion: PgConnectO
 
 // --- CA-25 ---
 
-/// La tabla «Sin contar», paso a paso. Vender y anular todavía no tienen ruta: van en el libro.
+/// La tabla «Sin contar», paso a paso. Se vende por la ruta; anular todavía no tiene la suya y va en
+/// el libro.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_25_sin_contar(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
@@ -1336,8 +1332,15 @@ async fn ca_25_sin_contar(_: PgPoolOptions, conexion: PgConnectOptions) {
     let cola = datos(Some("7750000000014"), "Pan francés", 30);
     let respuesta = guardar(&app, &token, &id(1), cola).await;
     assert_eq!(respuesta.json(201), pan(Value::Null, 1));
-    let mover = async |tipo: &str, cambio: i64| {
-        prueba.mover(BODEGA, &id(1), tipo, "", cambio).await;
+    let mut ventas = 0;
+    let mut mover = async |tipo: &str, cambio: i64| {
+        if tipo == "venta" {
+            ventas += 1;
+            let suya = venta(&[linea(1, -cambio, 30)], yape(), -cambio * 30);
+            vender(&app, &token, ventas, suya).await.json(201);
+        } else {
+            prueba.mover(BODEGA, &id(1), tipo, "", cambio).await;
+        }
         let visto = ahora(&app, &token).await;
         (visto["stock"].as_i64().unwrap(), visto["contado"] == true)
     };

@@ -1,14 +1,15 @@
 //! Montaje de las pruebas del servidor: base, pedidos, conexiones fingidas, errores esperados y
-//! la comprobación de saldos que corre al terminar cada prueba con base.
+//! la comprobación de saldos y ventas que corre al terminar cada prueba con base.
 // Cada archivo de pruebas usa solo una parte.
 #![allow(dead_code)]
 
 use std::fs::File;
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::process::{Child, Command, ExitStatus};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, header};
@@ -138,6 +139,15 @@ pub const COSTO_INVALIDO: Fallo = (
 pub const PROVEEDOR_INVALIDO: Fallo = (
     422,
     r#"{"codigo":"proveedor_invalido","mensaje":"Escribe el proveedor con letras o números, 60 como máximo, o déjalo vacío."}"#,
+);
+
+pub const VENTA_INVALIDA: Fallo = (
+    422,
+    r#"{"codigo":"venta_invalida","mensaje":"Esta venta está vacía, es muy grande o quedaría en S/ 0.00."}"#,
+);
+pub const VENTA_YA_GUARDADA: Fallo = (
+    409,
+    r#"{"codigo":"venta_ya_guardada","mensaje":"Esta venta ya se había guardado con otros datos. Vale la primera."}"#,
 );
 
 /// Los 429: código y mensaje. Su cuerpo lleva además la espera.
@@ -417,6 +427,46 @@ pub fn ruta_dueno(n: u32) -> String {
     format!("/v1/dueno/productos/{}", id(n))
 }
 
+pub fn venta_id(n: u32) -> String {
+    format!("7e47a000-0000-4000-8000-{n:012}")
+}
+
+pub fn ruta_venta(v: u32) -> String {
+    format!("/v1/ventas/{}", venta_id(v))
+}
+
+/// Lo que marca un celular bien puesto: milisegundos desde 1970.
+pub fn reloj() -> i64 {
+    let desde_1970 = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    i64::try_from(desde_1970.as_millis()).unwrap()
+}
+
+/// Una línea de venta del producto `n`, cobrado a ese precio.
+pub fn linea(n: u32, cantidad: i64, precio: i64) -> Value {
+    json!({ "modo": "unidad", "producto_id": id(n), "cantidad": cantidad, "precio": precio })
+}
+
+pub fn efectivo(paga_con: i64) -> Value {
+    json!({ "medio": "efectivo", "paga_con": paga_con })
+}
+
+pub fn yape() -> Value {
+    json!({ "medio": "yape_plin" })
+}
+
+/// El cuerpo de `PUT /v1/ventas/{id}`: confirmada hace un segundo en un celular con buena hora.
+/// `total` es el que declara el celular.
+pub fn venta(lineas: &[Value], pago: Value, total: i64) -> Value {
+    let reloj = reloj();
+    json!({
+        "lineas": lineas, "pago": pago, "total": total, "hora": reloj - 1_000, "reloj": reloj,
+    })
+}
+
+pub async fn vender(app: &Router, token: &str, v: u32, cuerpo: Value) -> Respuesta {
+    poner(app, token, &ruta_venta(v), cuerpo).await
+}
+
 /// La lista de una bodega sin productos.
 pub const SIN_PRODUCTOS: (u16, &str) = (200, r#"{"productos":[],"hay_mas":false}"#);
 
@@ -595,6 +645,38 @@ impl Prueba {
         .await
     }
 
+    /// Las ventas, por versión: `venta|medio|exacto|redondeo|total|declarado|paga con|marcas|
+    /// versión|quién`. Las marcas van en orden alfabético.
+    pub async fn ventas(&self) -> Vec<String> {
+        self.filas(
+            "SELECT concat_ws('|', right(v.id::text, 2), v.medio, v.monto_exacto, v.redondeo,
+                              v.total, v.total_declarado, coalesce(v.paga_con::text, '-'),
+                              ARRAY(SELECT unnest(v.marcas) ORDER BY 1)::text, v.version,
+                              u.celular)
+               FROM ventas v JOIN usuarios u ON u.bodega_id = v.bodega_id AND u.id = v.usuario_id
+              ORDER BY v.version, v.id",
+        )
+        .await
+    }
+
+    /// Las líneas, por venta: `venta.número|producto|cantidad|precio|el del catálogo|importe|
+    /// costo|movimiento`. El movimiento es `cambio@versión`.
+    pub async fn lineas(&self) -> Vec<String> {
+        self.filas(
+            "SELECT concat_ws('|', right(l.venta_id::text, 2) || '.' || l.numero,
+                              right(l.producto_id::text, 2), l.cantidad, l.precio,
+                              coalesce(l.precio_catalogo::text, '-'), l.importe,
+                              coalesce(l.costo::text, '-'),
+                              coalesce(m.cambio || '@' || m.version, '-'))
+               FROM venta_lineas l
+               JOIN ventas v ON v.bodega_id = l.bodega_id AND v.id = l.venta_id
+               LEFT JOIN movimientos_stock m
+                      ON m.bodega_id = l.bodega_id AND m.id = l.movimiento_id
+              ORDER BY v.version, v.id, l.numero",
+        )
+        .await
+    }
+
     /// La bitácora: `acción|celular|producto|antes|después`, por hora y sin las `vistas` primeras
     /// filas.
     pub async fn anotado(&self, vistas: usize) -> Vec<String> {
@@ -698,6 +780,18 @@ impl Prueba {
     }
 }
 
+/// Hace que la base rechace toda fila nueva de esa tabla, con un error que trae la fila entera.
+pub async fn romper(prueba: &Prueba, tabla: &str) {
+    prueba
+        .sql(&format!(
+            "CREATE OR REPLACE FUNCTION rechazar() RETURNS trigger LANGUAGE plpgsql AS $$
+             BEGIN RAISE EXCEPTION 'no cabe %', NEW USING DETAIL = NEW::text; END $$;
+             CREATE TRIGGER rechazar BEFORE INSERT ON {tabla}
+                 FOR EACH ROW EXECUTE FUNCTION rechazar()"
+        ))
+        .await;
+}
+
 /// Una bodega con su dueño y su sesión, sin calcular ningún PIN.
 pub async fn tienda(prueba: &Prueba) -> (Router, String) {
     prueba.cuenta(BODEGA, CELULAR).await;
@@ -724,13 +818,67 @@ const DESCUADRES: &str = "
      WHERE p.stock <> l.suma OR p.contado <> l.contado
      ORDER BY 1";
 
-/// Se conecta por su cuenta: la prueba puede haber dejado ocupada su única conexión.
-fn descuadres(conexion: &PgConnectOptions) -> Result<Vec<String>, String> {
+/// Lo que no cuadra de las ventas (spec 006, `contrato/valores.md`, «Siempre cuadra»). Cada marca
+/// se vuelve a sacar de las columnas de la venta y de sus líneas.
+const VENTAS_QUE_NO_CUADRAN: &str = "
+    WITH cada AS (
+        SELECT right(v.id::text, 2) AS id, v.monto_exacto,
+               count(l.numero) AS lineas, coalesce(max(l.numero), 0) AS ultima,
+               coalesce(sum(l.importe), 0) AS suma,
+               ARRAY(SELECT unnest(v.marcas) ORDER BY 1) AS marcas,
+               ARRAY(SELECT marca FROM (VALUES
+                         ('total_distinto', v.total_declarado <> v.total),
+                         ('precio_distinto', bool_or(l.precio_catalogo <> l.precio)),
+                         ('forma_cambiada', bool_or(l.movimiento_id IS NULL)),
+                         ('hora_corregida',
+                          abs(extract(epoch FROM v.hora - v.hora_celular)) > 300)
+                     ) AS tabla (marca, le_toca) WHERE le_toca ORDER BY 1) AS le_tocan
+          FROM ventas v
+          LEFT JOIN venta_lineas l ON l.bodega_id = v.bodega_id AND l.venta_id = v.id
+         GROUP BY v.bodega_id, v.id
+    )
+    SELECT 'venta ' || id || ': tiene ' || lineas || ' líneas y la última es la ' || ultima
+      FROM cada WHERE lineas = 0 OR lineas <> ultima
+    UNION ALL
+    SELECT 'venta ' || id || ': cobra ' || monto_exacto || ' y sus líneas suman ' || suma
+      FROM cada WHERE suma <> monto_exacto
+    UNION ALL
+    SELECT 'venta ' || id || ': lleva ' || marcas::text || ' y le tocan ' || le_tocan::text
+      FROM cada WHERE marcas <> le_tocan
+    UNION ALL
+    SELECT concat_ws(' ', 'venta', right(l.venta_id::text, 2) || ',', 'línea', l.numero || ':',
+                     l.cantidad, 'de', right(l.producto_id::text, 2), 'y en el libro', m.tipo,
+                     m.cambio, 'de', right(m.producto_id::text, 2),
+                     CASE WHEN m.por_kilo THEN 'por kilo' ELSE 'por unidad' END)
+      FROM venta_lineas l
+      JOIN movimientos_stock m ON m.bodega_id = l.bodega_id AND m.id = l.movimiento_id
+     WHERE m.tipo <> 'venta' OR m.producto_id <> l.producto_id OR m.por_kilo
+        OR m.cambio <> -l.cantidad
+    UNION ALL
+    SELECT concat_ws(' ', 'venta', right(venta_id::text, 2) || ',', 'línea', numero || ':',
+                     'el precio del catálogo y el movimiento van los dos o ninguno')
+      FROM venta_lineas WHERE (precio_catalogo IS NULL) <> (movimiento_id IS NULL)
+    UNION ALL
+    SELECT concat_ws(' ', 'el libro vende', m.cambio, 'de', right(m.producto_id::text, 2),
+                     'sin ninguna venta')
+      FROM movimientos_stock m
+     WHERE m.tipo = 'venta'
+       AND NOT EXISTS (SELECT FROM venta_lineas l
+                        WHERE l.bodega_id = m.bodega_id AND l.movimiento_id = m.id)
+     ORDER BY 1";
+
+/// Lo que no cuadra del stock y de las ventas. Se conecta por su cuenta: la prueba puede haber
+/// dejado ocupada su única conexión.
+fn descuadres(conexion: &PgConnectOptions) -> Result<[Vec<String>; 2], String> {
     let consultar = async {
         let mut base = conexion.connect().await?;
-        let filas = sqlx::query(DESCUADRES).fetch_all(&mut base).await?;
+        let mut hallados = [vec![], vec![]];
+        for (que, consulta) in hallados.iter_mut().zip([DESCUADRES, VENTAS_QUE_NO_CUADRAN]) {
+            let filas = sqlx::query(consulta).fetch_all(&mut base).await?;
+            *que = filas.iter().map(|fila| fila.get(0)).collect();
+        }
         base.close().await?;
-        Ok::<_, sqlx::Error>(filas.iter().map(|fila| fila.get(0)).collect())
+        Ok::<_, sqlx::Error>(hallados)
     };
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -741,7 +889,7 @@ fn descuadres(conexion: &PgConnectOptions) -> Result<Vec<String>, String> {
         .map_err(|error| error.to_string())
 }
 
-/// Al terminar cada prueba se comprueban los saldos (spec 005, CA-14). Va en otro hilo porque
+/// Al terminar cada prueba se comprueban los saldos (spec 005, CA-14) y las ventas (spec 006, CA-9). Va en otro hilo porque
 /// `drop` no puede esperar a la base dentro del reactor de la prueba.
 impl Drop for Prueba {
     fn drop(&mut self) {
@@ -753,8 +901,17 @@ impl Drop for Prueba {
             let hilo = hilos.spawn(|| descuadres(&self.conexion));
             hilo.join().unwrap()
         });
-        assert_eq!(hay, Ok(vec![]), "el stock no cuadra con su libro");
+        let [stock, ventas] = hay.unwrap_or_else(|motivo| panic!("sin comprobar: {motivo}"));
+        let nada = Vec::<String>::new();
+        assert_eq!(stock, nada, "el stock no cuadra con su libro");
+        assert_eq!(ventas, nada, "las ventas no cuadran");
     }
+}
+
+/// Lo que dice el fallo al soltar `prueba`, o `None` si no falla.
+pub fn al_soltar(prueba: Prueba) -> Option<String> {
+    let fallo = catch_unwind(AssertUnwindSafe(|| drop(prueba))).err()?;
+    Some(fallo.downcast_ref::<String>().unwrap().clone())
 }
 
 // --- Cruces ---
@@ -788,6 +945,72 @@ pub async fn detenidos<T>(prueba: &Prueba, cuantos: usize, pedidos: &[JoinHandle
 /// Un `PUT` por mandar: token, ruta y cuerpo.
 pub type Envio<'a> = (&'a str, String, Value);
 
+/// Toma desde fuera el candado de todas las bodegas: quien escriba en una se detiene en él.
+pub async fn con_candado(prueba: &Prueba) -> sqlx::Transaction<'static, sqlx::Postgres> {
+    let mut candado = desde_fuera(prueba).await;
+    sqlx::raw_sql("SELECT id FROM bodegas FOR UPDATE")
+        .execute(&mut *candado)
+        .await
+        .unwrap();
+    candado
+}
+
+/// Manda dos pedidos para que el primero entre primero: el segundo sale cuando el otro ya está
+/// detenido en el candado de la bodega. Con más de dos, PostgreSQL no asegura el orden del resto.
+/// Una venta como mucho: otra esperaría en su fila, antes de la base.
+pub async fn poner_en_orden(
+    prueba: &Prueba,
+    app: &Router,
+    envios: [Envio<'_>; 2],
+) -> Vec<Respuesta> {
+    let candado = con_candado(prueba).await;
+    let mut juntos = Vec::new();
+    let mut cruzados = true;
+    for (token, ruta, cuerpo) in envios {
+        let (app, token) = (app.clone(), token.to_owned());
+        juntos.push(tokio::spawn(async move {
+            poner(&app, &token, &ruta, cuerpo).await
+        }));
+        cruzados = cruzados && detenidos(prueba, juntos.len(), &juntos).await;
+    }
+    candado.rollback().await.unwrap();
+    let mut respuestas = Vec::new();
+    for pedido in juntos {
+        respuestas.push(pedido.await.unwrap());
+    }
+    assert!(cruzados, "los pedidos no llegaron a cruzarse");
+    respuestas
+}
+
+/// La misma venta u otras, todas a la vez y repartidas entre `servidores`, que comparten la base y
+/// no la fila de cada bodega. Asegura el cruce: suelta el candado cuando la primera de cada
+/// servidor ya está detenida en él y las demás tuvieron tiempo de hacer fila detrás.
+pub async fn vender_a_la_vez(
+    prueba: &Prueba,
+    servidores: &[Router],
+    ventas: Vec<(&str, u32, Value)>,
+) -> Vec<Respuesta> {
+    let candado = con_candado(prueba).await;
+    let juntas: Vec<_> = ventas
+        .into_iter()
+        .zip(servidores.iter().cycle())
+        .map(|((token, v, cuerpo), app)| {
+            let (app, token) = (app.clone(), token.to_owned());
+            tokio::spawn(async move { vender(&app, &token, v, cuerpo).await })
+        })
+        .collect();
+    let mut cruzadas = detenidos(prueba, servidores.len(), &juntas).await;
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    cruzadas = cruzadas && !juntas.iter().any(JoinHandle::is_finished);
+    candado.rollback().await.unwrap();
+    let mut respuestas = Vec::new();
+    for venta in juntas {
+        respuestas.push(venta.await.unwrap());
+    }
+    assert!(cruzadas, "las ventas no llegaron a cruzarse");
+    respuestas
+}
+
 /// Manda todos a la vez, y asegura el cruce: toma desde fuera el candado de la bodega y solo lo
 /// suelta cuando ya hay tantos detenidos en él como conexiones tiene `mb_tienda`.
 pub async fn poner_a_la_vez(
@@ -795,11 +1018,7 @@ pub async fn poner_a_la_vez(
     app: &Router,
     envios: Vec<Envio<'_>>,
 ) -> Vec<Respuesta> {
-    let mut candado = desde_fuera(prueba).await;
-    sqlx::raw_sql("SELECT id FROM bodegas FOR UPDATE")
-        .execute(&mut *candado)
-        .await
-        .unwrap();
+    let candado = con_candado(prueba).await;
     let cuantos = envios.len().min(4);
     let juntos: Vec<_> = envios
         .into_iter()

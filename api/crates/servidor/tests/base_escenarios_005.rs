@@ -1,12 +1,14 @@
 //! Escenarios de la spec 005: cada uno junta varios criterios, como en un día real.
 //!
 //! No usa `comun/`: así no depende de lo que cambien otras pruebas. Todos los datos son inventados
-//! y los montos esperados están calculados a mano. La venta, que llega con la 006, se simula con su
-//! fila en el libro, que es lo único que esa spec agregará al stock.
+//! y los montos esperados están calculados a mano. Lo que va por unidad se vende por su ruta. Por kilo
+//! todavía no se puede (spec 008): lo que falta se simula con una fila suelta en el libro.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::Router;
 use axum::body::{Body, to_bytes};
@@ -42,6 +44,8 @@ struct Tienda {
     dueno: String,
     vendedor: String,
     copia: Arc<Mutex<BTreeMap<String, Value>>>,
+    /// El número de la siguiente venta.
+    ventas: Arc<AtomicU32>,
 }
 
 struct Respuesta {
@@ -165,6 +169,7 @@ impl Mundo {
             dueno,
             vendedor,
             copia: Arc::default(),
+            ventas: Arc::new(AtomicU32::new(1_000)),
         }
     }
 }
@@ -218,8 +223,41 @@ impl Tienda {
         self.pedir(&self.dueno, "GET", &ruta, None).await.es(200)
     }
 
-    /// Lo que hará la 006: una fila en el libro, con el candado de la bodega.
+    /// Vende por la ruta, como el vendedor, al precio de ahora y con Yape. Lo que no cabe en una
+    /// línea va en varias.
     async fn vende(&self, n: u32, cantidad: i64) {
+        let consulta = format!(
+            "SELECT precio::text FROM productos WHERE bodega_id = '{}' AND id = '{}'",
+            self.bodega,
+            id(n)
+        );
+        let precio: i64 = filas(&self.admin, consulta).await[0].parse().unwrap();
+        let mut lineas = Vec::new();
+        let mut falta = cantidad;
+        while falta > 0 {
+            let van = falta.min(9_999);
+            lineas.push(json!({
+                "modo": "unidad", "producto_id": id(n), "cantidad": van, "precio": precio,
+            }));
+            falta -= van;
+        }
+        let venta = self.ventas.fetch_add(1, Ordering::SeqCst);
+        let reloj = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+        let reloj = i64::try_from(reloj.as_millis()).unwrap();
+        let cuerpo = json!({
+            "lineas": lineas, "pago": { "medio": "yape_plin" }, "total": cantidad * precio,
+            "hora": reloj, "reloj": reloj,
+        });
+        let r = self.pone("ventas", venta, cuerpo).await.es(201);
+        assert_eq!(r["id"], id(venta));
+        assert_eq!(r["total"], cantidad * precio);
+        assert_eq!(r["productos"].as_array().unwrap().len(), 1);
+        assert_eq!(r["productos"][0]["id"], id(n));
+    }
+
+    /// Se fueron `gramos` de uno por kilo. Como todavía no hay venta que lo diga, y toda fila
+    /// `venta` es de una, va con el otro tipo que tampoco cambia `contado`.
+    async fn se_va_por_kilo(&self, n: u32, gramos: i64) {
         let (bodega, producto) = (self.bodega, id(n));
         sql(
             &self.admin,
@@ -228,7 +266,7 @@ impl Tienda {
                             RETURNING version)
                  INSERT INTO movimientos_stock
                      (bodega_id, producto_id, tipo, por_kilo, cambio, version, usuario_id)
-                 SELECT '{bodega}', p.id, 'venta', p.se_vende_por = 'kilo', -{cantidad}, v.version, u.id
+                 SELECT '{bodega}', p.id, 'anulacion', true, -{gramos}, v.version, u.id
                    FROM v, productos p, usuarios u
                   WHERE p.bodega_id = '{bodega}' AND p.id = '{producto}'
                     AND u.bodega_id = '{bodega}' AND u.rol = 'vendedor'"
@@ -247,6 +285,8 @@ impl Tienda {
             ("costos", "bodega_id"),
             ("compras", "bodega_id"),
             ("bitacora", "bodega_id"),
+            ("ventas", "bodega_id"),
+            ("venta_lineas", "bodega_id"),
         ] {
             let consulta = format!(
                 "SELECT '{tabla} ' || t::text FROM {tabla} t WHERE {columna} = '{}' ORDER BY 1",
@@ -357,6 +397,21 @@ impl Tienda {
         )
         .await;
         assert_eq!(descuadres, [""; 0], "el stock no cuadra con su libro");
+        // Cada venta del libro es de su línea, y ninguna quedó marcada: aquí nada sale raro.
+        let sueltas = filas(
+            &self.admin,
+            format!(
+                "SELECT m.id::text FROM movimientos_stock m
+                   LEFT JOIN venta_lineas l ON l.bodega_id = m.bodega_id AND l.movimiento_id = m.id
+                        AND l.producto_id = m.producto_id AND l.cantidad = -m.cambio
+                  WHERE m.bodega_id = '{0}' AND m.tipo = 'venta' AND l.numero IS NULL
+                 UNION ALL
+                 SELECT id::text FROM ventas WHERE bodega_id = '{0}' AND marcas <> '{{}}'",
+                self.bodega
+            ),
+        )
+        .await;
+        assert_eq!(sueltas, [""; 0], "las ventas no cuadran");
 
         while self.baja_una_pagina().await {}
         let hay: Vec<Value> = filas(
@@ -599,7 +654,7 @@ async fn el_queso_pasa_a_kilo_y_vuelve(_: PgPoolOptions, conexion: PgConnectOpti
         .await
         .es(200);
     assert_eq!(r["costo"], costo(12550, 5400));
-    t.vende(1, 9000).await;
+    t.se_va_por_kilo(1, 9000).await;
     t.cuadra().await;
 
     // El vendedor lo vuelve a poner por molde. Faltaban registrar 350 g, que también se dejan en
@@ -632,7 +687,7 @@ async fn el_queso_pasa_a_kilo_y_vuelve(_: PgPoolOptions, conexion: PgConnectOpti
             "dueno correccion:cambio_de_forma unidad -12",
             "vendedor correccion:primer_conteo kilo 3250",
             "dueno llegada kilo 5400",
-            "vendedor venta kilo -9000",
+            "vendedor anulacion kilo -9000",
             "vendedor correccion:cambio_de_forma kilo 350",
             "vendedor llegada unidad 7",
         ]
@@ -842,7 +897,11 @@ async fn el_inventario_del_domingo(_: PgPoolOptions, conexion: PgConnectOptions)
         assert_eq!(resumen(&r), (tope, true, 480, 1));
 
         // Se acaba todo: 0 y contado. Un primer conteo ya no corresponde.
-        t.vende(n, tope).await;
+        if forma == "kilo" {
+            t.se_va_por_kilo(n, tope).await;
+        } else {
+            t.vende(n, tope).await;
+        }
         let sin_motivo = conteo(&producto, forma, 0, 3, None);
         let choque = sin_cambios!(t, t.pone("correcciones", 70 + n, sin_motivo));
         let ahora = choque.falla(409, "stock_cambiado");

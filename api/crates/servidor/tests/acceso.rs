@@ -176,6 +176,12 @@ async fn comprobar_503(puerto: u16) {
         ),
         (
             "PUT",
+            &ruta_venta(1),
+            Some(&token),
+            Some(venta(&[linea(1, 1, 450)], yape(), 450)),
+        ),
+        (
+            "PUT",
             "/v1/pin",
             Some(&token),
             Some(json!({ "actual": PIN, "nuevo": "480217" })),

@@ -488,8 +488,7 @@ describe('guardar un producto', () => {
       listo(
         guardar({
           datos: { ...DATOS, nombre, edicion },
-          costo,
-          costo_visto: { pagado: 1000, cantidad: 12 },
+          ...(costo ? { costo, costo_visto: { pagado: 1000, cantidad: 12 } } : {}),
         }),
       );
     expect((await editar('Uno', 1, 83)).costo).toEqual({ pagado: 1000, cantidad: 12 });

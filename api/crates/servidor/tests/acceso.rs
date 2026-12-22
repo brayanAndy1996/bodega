@@ -135,11 +135,12 @@ async fn ca_10_el_cuerpo_puede_medir_16_kib_y_ni_un_byte_mas() {
     }
 }
 
-/// Las cinco rutas a la vez, para que la espera sea una sola.
+/// Las siete rutas a la vez, para que la espera sea una sola.
 async fn comprobar_503(puerto: u16) {
     let app = con_base_en(puerto);
     let token = "a".repeat(64);
     let registro_bodega = format!("/v1/bodegas/{BODEGA}");
+    let ruta_producto = "/v1/productos/94094c70-0000-4000-8000-000000000001";
     let mut pedidos = JoinSet::new();
     for (metodo, ruta, token, cuerpo) in [
         (
@@ -151,6 +152,8 @@ async fn comprobar_503(puerto: u16) {
         ("POST", "/v1/sesiones", None, Some(ingreso(CELULAR, PIN))),
         ("DELETE", "/v1/sesiones/actual", Some(&token), None),
         ("GET", "/v1/productos", Some(&token), None),
+        ("GET", "/v1/productos?desde=5", Some(&token), None),
+        ("PUT", ruta_producto, Some(&token), Some(leche())),
         (
             "PUT",
             "/v1/pin",
@@ -192,7 +195,7 @@ fn ca_11_la_clave_mide_32_bytes_o_mas() {
     let rutas = |clave: &str| {
         let url = |texto: &str| secrecy::SecretString::from(texto.to_owned());
         let base = datos::Base::perezosa(&url(TIENDA), &url(PLATAFORMA)).unwrap();
-        servidor::rutas(base, ajustes(clave, false))
+        servidor::rutas(base, ajustes(clave))
     };
     // Los grupos de conexiones necesitan un reactor, aunque no se conecten.
     let _reactor = tokio::runtime::Runtime::new().unwrap();

@@ -131,10 +131,9 @@ impl Respuesta {
 
 // --- Pedidos dentro del proceso ---
 
-pub fn ajustes(clave: &str, datos_de_ejemplo: bool) -> Ajustes {
+pub fn ajustes(clave: &str) -> Ajustes {
     Ajustes {
         clave_pin: SecretString::from(clave.to_owned()),
-        datos_de_ejemplo,
         proxy: None,
     }
 }
@@ -153,7 +152,7 @@ pub fn sin_base() -> Router {
 pub fn con_base_en(puerto: u16) -> Router {
     let url = |rol| SecretString::from(format!("postgres://{rol}@127.0.0.1:{puerto}/mi_bodega"));
     let base = Base::perezosa(&url("mb_tienda"), &url("mb_plataforma")).unwrap();
-    servidor::rutas(base, ajustes(CLAVE, false)).unwrap()
+    servidor::rutas(base, ajustes(CLAVE)).unwrap()
 }
 
 pub async fn enviar(app: &Router, pedido: Request<Body>) -> Respuesta {
@@ -233,6 +232,25 @@ pub async fn listar(app: &Router, token: &str) -> Respuesta {
     pedir(app, "GET", "/v1/productos", Some(token), None).await
 }
 
+/// El cuerpo de `PUT /v1/productos/{id}` para uno que se vende por unidad. Sin `codigo` ni
+/// `edicion`: es nuevo y la app le pone uno.
+pub fn datos(codigo: Option<&str>, nombre: &str, precio: i64) -> Value {
+    json!({ "codigo": codigo, "nombre": nombre, "se_vende_por": "unidad", "precio": precio })
+}
+
+/// El producto de los ejemplos de la spec 004.
+pub fn leche() -> Value {
+    datos(Some("7751271021975"), "Leche Gloria 400 g", 450)
+}
+
+pub async fn guardar(app: &Router, token: &str, id: &str, cuerpo: Value) -> Respuesta {
+    let ruta = format!("/v1/productos/{id}");
+    pedir(app, "PUT", &ruta, Some(token), Some(cuerpo)).await
+}
+
+/// La lista de una bodega sin productos.
+pub const SIN_PRODUCTOS: (u16, &str) = (200, r#"{"productos":[],"hay_mas":false}"#);
+
 pub async fn salir(app: &Router, token: &str) -> Respuesta {
     pedir(app, "DELETE", "/v1/sesiones/actual", Some(token), None).await
 }
@@ -253,8 +271,8 @@ impl Prueba {
         Self { admin, conexion }
     }
 
-    pub fn servidor(&self, clave: &str, datos_de_ejemplo: bool) -> Router {
-        self.servidor_con(ajustes(clave, datos_de_ejemplo))
+    pub fn servidor(&self, clave: &str) -> Router {
+        self.servidor_con(ajustes(clave))
     }
 
     pub fn servidor_con(&self, ajustes: Ajustes) -> Router {
@@ -315,6 +333,26 @@ impl Prueba {
         ))
         .await;
         token
+    }
+
+    /// Un producto puesto en la base, como lo dejaría un guardado: sube la versión de la bodega.
+    pub async fn producto(
+        &self,
+        bodega: &str,
+        id: &str,
+        codigo: &str,
+        nombre: &str,
+        se_vende_por: &str,
+        precio: i64,
+    ) {
+        self.sql(&format!(
+            "WITH v AS (UPDATE bodegas SET version = version + 1 WHERE id = '{bodega}'
+                        RETURNING version)
+             INSERT INTO productos (bodega_id, id, codigo, nombre, se_vende_por, precio, version)
+             SELECT '{bodega}', '{id}', '{codigo}', '{nombre}', '{se_vende_por}', {precio}, version
+               FROM v"
+        ))
+        .await;
     }
 
     /// Deja todos los topes en cero.

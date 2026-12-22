@@ -54,7 +54,7 @@ async fn barrer(app: &Router, numeros: std::ops::Range<usize>) -> (usize, Vec<u6
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_07_un_pin_contra_mil_numeros(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     // La víctima está entre los números del final: con el freno puesto no se prueba.
     prueba.cuenta(BODEGA, &numero(999)).await;
     let conocido = prueba.sesion(&numero(999), DISPOSITIVO, 1).await;
@@ -91,7 +91,7 @@ async fn ca_07_la_hora_corre_desde_el_error_mas_viejo(
     conexion: PgConnectOptions,
 ) {
     let prueba = Prueba::nueva(conexion);
-    let app = desde(&prueba.servidor(CLAVE, false), CASA);
+    let app = desde(&prueba.servidor(CLAVE), CASA);
     prueba.cuenta(BODEGA, CELULAR).await;
     let conocido = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
 
@@ -128,7 +128,7 @@ async fn ca_07_un_pedido_frenado_no_cuenta_en_ningun_tope(
     conexion: PgConnectOptions,
 ) {
     let prueba = Prueba::nueva(conexion);
-    let app = desde(&prueba.servidor(CLAVE, false), CASA);
+    let app = desde(&prueba.servidor(CLAVE), CASA);
     prueba.cuenta(BODEGA, CELULAR).await;
     for _ in 0..5 {
         let r = ingresar(&app, CELULAR, PIN_COMUN).await;
@@ -149,7 +149,7 @@ async fn ca_07_un_pedido_frenado_no_cuenta_en_ningun_tope(
         let r = ingresar(&app, "900480318", PIN_COMUN).await;
         r.espera(CONEXION_FRENADA);
     }
-    let otra = desde(&prueba.servidor(CLAVE, false), VECINO);
+    let otra = desde(&prueba.servidor(CLAVE), VECINO);
     let r = ingresar(&otra, "900480318", PIN_COMUN).await;
     assert_eq!(r.par(), CREDENCIALES_INVALIDAS);
 }
@@ -161,7 +161,7 @@ async fn ca_07_con_un_pase_ajeno_la_conexion_sigue_contando(
     conexion: PgConnectOptions,
 ) {
     let prueba = Prueba::nueva(conexion);
-    let app = desde(&prueba.servidor(CLAVE, false), CASA);
+    let app = desde(&prueba.servidor(CLAVE), CASA);
     prueba.cuenta(BODEGA, CELULAR).await;
     let ajeno = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
     for n in 0..31 {
@@ -179,7 +179,7 @@ async fn ca_07_con_un_pase_ajeno_la_conexion_sigue_contando(
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_08_diez_bodegas_al_dia_por_conexion(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     let casa = desde(&app, CASA);
     // Dieciséis a la vez: entran diez, ni una más.
     let mut pedidos = JoinSet::new();
@@ -245,7 +245,7 @@ async fn ca_08_un_409_cuenta_como_error_y_no_como_registro(
     conexion: PgConnectOptions,
 ) {
     let prueba = Prueba::nueva(conexion);
-    let app = desde(&prueba.servidor(CLAVE, false), CASA);
+    let app = desde(&prueba.servidor(CLAVE), CASA);
     prueba.cuenta(BODEGA, CELULAR).await;
     let choca = async || registrar(&app, &bodega(0), registro("Bodega", CELULAR, PIN)).await;
 
@@ -271,7 +271,7 @@ async fn ca_08_un_409_cuenta_como_error_y_no_como_registro(
 fn detras_de(prueba: &Prueba, proxy: &str) -> Router {
     prueba.servidor_con(servidor::Ajustes {
         proxy: Some(proxy.parse().unwrap()),
-        ..ajustes(CLAVE, false)
+        ..ajustes(CLAVE)
     })
 }
 
@@ -291,7 +291,7 @@ async fn reenviado(app: &Router, n: usize, lineas: &[&str]) -> Respuesta {
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_09_sin_proxy_la_cabecera_no_cambia_nada(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     let casa = desde(&app, CASA);
     for n in 0..30 {
         let r = reenviado(&casa, n, &[&format!("203.0.113.{n}")]).await;
@@ -398,7 +398,7 @@ async fn ca_09_una_ipv6_vale_por_sus_primeros_64_bits(
     conexion: PgConnectOptions,
 ) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     for n in 0..30 {
         let app = desde(&app, &format!("2001:db8:0:7:{n:x}::{n:x}"));
         let r = ingresar(&app, &numero(n), PIN_COMUN).await;

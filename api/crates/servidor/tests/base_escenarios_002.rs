@@ -6,6 +6,7 @@ mod comun;
 
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpStream};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use axum::Router;
@@ -63,7 +64,7 @@ impl Comprobar for Respuesta {
 }
 
 /// Como `Prueba::servidor`, pero eligiendo cuántas conexiones tiene `mb_tienda`.
-fn montar(admin: &PgPool, conexiones_tienda: u32, datos_de_ejemplo: bool) -> R<Montaje> {
+fn montar(admin: &PgPool, conexiones_tienda: u32) -> R<Montaje> {
     let opciones = admin.connect_options();
     let grupo = |rol: &str, conexiones| {
         PgPoolOptions::new()
@@ -74,7 +75,7 @@ fn montar(admin: &PgPool, conexiones_tienda: u32, datos_de_ejemplo: bool) -> R<M
     let plataforma = grupo("mb_plataforma", 8);
     let base = Base::desde_grupos(tienda.clone(), plataforma.clone());
     Ok(Montaje {
-        rutas: servidor::rutas(base, ajustes(CLAVE, datos_de_ejemplo))?,
+        rutas: servidor::rutas(base, ajustes(CLAVE))?,
         prueba: Prueba::nueva(opciones.as_ref().clone()),
         grupos: [tienda, plataforma],
     })
@@ -119,17 +120,14 @@ impl Montaje {
             .collect())
     }
 
-    async fn producto(&self, bodega: Uuid, nombre: &str, por: &str, precio: i64) -> R {
-        sqlx::query(
-            "INSERT INTO productos (bodega_id, nombre, se_vende_por, precio) VALUES ($1, $2, $3, $4)",
-        )
-        .bind(bodega)
-        .bind(nombre)
-        .bind(por)
-        .bind(precio)
-        .execute(&self.prueba.admin)
-        .await?;
-        Ok(())
+    /// Un producto puesto en la base, con un código de fábrica inventado.
+    async fn producto(&self, bodega: Uuid, codigo: &str, nombre: &str, por: &str, precio: i64) {
+        static SIGUIENTE: AtomicU32 = AtomicU32::new(0);
+        let numero = 10_000 + u128::from(SIGUIENTE.fetch_add(1, Ordering::Relaxed));
+        let (bodega, id) = (bodega.to_string(), id(numero).to_string());
+        self.prueba
+            .producto(&bodega, &id, codigo, nombre, por, precio)
+            .await;
     }
 
     /// Cuántas filas hay de bodegas, usuarios, sesiones y productos.
@@ -152,7 +150,7 @@ impl Montaje {
 /// CA-1, CA-2, CA-3, CA-4, CA-6, CA-10 y CA-12, en el orden en que le pasan a una persona.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn formulario_corregido_y_mala_senal(admin: PgPool) -> R {
-    let m = montar(&admin, 4, true)?;
+    let m = montar(&admin, 4)?;
     let (vecina, mia, otra) = (id(1), id(2), id(3));
     let (equipo, tableta) = (id(101), id(102));
     m.registrar(
@@ -161,6 +159,8 @@ async fn formulario_corregido_y_mala_senal(admin: PgPool) -> R {
     )
     .await
     .abierta(201, vecina, "Bodega vecina", "vecina");
+    m.producto(vecina, "96385074", "Galleta vecina", "unidad", 100)
+        .await;
     let antes = m.filas().await?;
     assert_eq!(antes, (1, 1, 1, 1));
 
@@ -288,13 +288,14 @@ async fn formulario_corregido_y_mala_senal(admin: PgPool) -> R {
     unicos.dedup();
     assert_eq!(unicos.len(), 6, "cada sesión tiene su token");
 
-    let leche: Uuid = sqlx::query_scalar("SELECT id FROM productos WHERE bodega_id = $1")
-        .bind(mia)
-        .fetch_one(&m.prueba.admin)
-        .await?;
+    // Ya adentro, crea su primer producto.
+    let id_leche = id(800).to_string();
+    let creado = guardar(&m.rutas, &tokens[0], &id_leche, leche()).await;
+    assert_eq!(creado.estado, 201, "{}", creado.texto);
     let lista = json!({"productos": [{
-        "id": leche.to_string(), "nombre": "Leche de ejemplo", "se_vende_por": "unidad", "precio": 450
-    }]});
+        "id": id_leche, "codigo": "7751271021975", "nombre": "Leche Gloria 400 g",
+        "se_vende_por": "unidad", "precio": 450, "version": 1, "edicion": 1
+    }], "hay_mas": false});
     for token in &tokens {
         let respuesta = m.listar(token).await;
         assert_eq!(
@@ -317,7 +318,7 @@ async fn formulario_corregido_y_mala_senal(admin: PgPool) -> R {
         .await
         .es_error(SESION_CERRADA, "la sesión cerrada no revive");
     for token in &tokens[1..] {
-        assert_eq!(m.nombres(token, "las demás").await?, ["Leche de ejemplo"]);
+        assert_eq!(m.nombres(token, "las demás").await?, ["Leche Gloria 400 g"]);
     }
     let abiertas: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM sesiones WHERE bodega_id = $1 AND cerrada_en IS NULL",
@@ -336,7 +337,7 @@ async fn formulario_corregido_y_mala_senal(admin: PgPool) -> R {
 async fn el_vecino_que_intenta_colarse(admin: PgPool) -> R {
     let _turno = sin_vecinos();
     // Una sola conexión para todas las bodegas: lo que quede fijado en ella se notaría.
-    let m = montar(&admin, 1, false)?;
+    let m = montar(&admin, 1)?;
     let (rosa, vecino) = (id(1), id(2));
     let (equipo_rosa, equipo_vecino) = (id(101), id(102));
     let de_rosa = m
@@ -353,10 +354,12 @@ async fn el_vecino_que_intenta_colarse(admin: PgPool) -> R {
         )
         .await
         .abierta(201, vecino, "Bodega del vecino", "vecino");
-    m.producto(rosa, "Papa de Rosa", "kilo", 350).await?;
-    m.producto(rosa, "Arroz de Rosa", "unidad", 9_999_999)
-        .await?;
-    m.producto(vecino, "Galleta ajena", "unidad", 1).await?;
+    m.producto(rosa, "96385074", "Papa de Rosa", "kilo", 350)
+        .await;
+    m.producto(rosa, "4006381333931", "Arroz de Rosa", "unidad", 9_999_999)
+        .await;
+    m.producto(vecino, "01234565", "Galleta ajena", "unidad", 1)
+        .await;
     let foto = m.foto(rosa).await;
     let filas = m.filas().await?;
 
@@ -471,8 +474,8 @@ async fn el_vecino_que_intenta_colarse(admin: PgPool) -> R {
             .collect();
         let esperados = if es_rosa {
             vec![
-                json!(["Arroz de Rosa", "unidad", 9_999_999]),
                 json!(["Papa de Rosa", "kilo", 350]),
+                json!(["Arroz de Rosa", "unidad", 9_999_999]),
             ]
         } else {
             vec![json!(["Galleta ajena", "unidad", 1])]
@@ -495,7 +498,7 @@ async fn el_vecino_que_intenta_colarse(admin: PgPool) -> R {
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn registros_cruzados_en_el_mismo_segundo(admin: PgPool) -> R {
     let _turno = sin_vecinos();
-    let m = montar(&admin, 8, true)?;
+    let m = montar(&admin, 8)?;
     const RONDAS: usize = 5;
     for ronda in 0..RONDAS {
         let base = 10 * (ronda as u128 + 1);
@@ -530,7 +533,17 @@ async fn registros_cruzados_en_el_mismo_segundo(admin: PgPool) -> R {
             }
             let estado = if respuesta.estado == 201 { 201 } else { 200 };
             let token = respuesta.abierta(estado, bodegas[bodega], &nombre, "pareja que ganó");
-            assert_eq!(m.nombres(&token, &nombre).await?, ["Leche de ejemplo"]);
+            // La que ganó estrena su producto; la repetida manda lo mismo y ve ese y ninguno más.
+            let suyo = format!("Producto de {nombre}");
+            let cuerpo = datos(None, &suyo, 450);
+            let id_producto = id(800 + bodega as u128).to_string();
+            let guardado = guardar(&m.rutas, &token, &id_producto, cuerpo).await;
+            assert!(
+                matches!(guardado.estado, 200 | 201),
+                "{nombre}: {}",
+                guardado.texto
+            );
+            assert_eq!(m.nombres(&token, &nombre).await?, [suyo]);
             let lista = if estado == 201 {
                 &mut creadas
             } else {
@@ -619,7 +632,7 @@ async fn registros_cruzados_en_el_mismo_segundo(admin: PgPool) -> R {
 /// CA-3 a CA-6 y CA-8: sesiones que envejecen y un número que pasa a otra persona.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn el_numero_que_cambio_de_duena(admin: PgPool) -> R {
-    let m = montar(&admin, 4, false)?;
+    let m = montar(&admin, 4)?;
     let (rosa, nueva) = (id(1), id(2));
     let alta = registro("Bodega de Rosa", "900480317", "480216", id(101));
     let diario = m
@@ -636,7 +649,8 @@ async fn el_numero_que_cambio_de_duena(admin: PgPool) -> R {
         ));
     }
     let (cajon, reciente) = (sesiones[0].clone(), sesiones[1].clone());
-    m.producto(rosa, "Fideos de Rosa", "unidad", 280).await?;
+    m.producto(rosa, "96385074", "Fideos de Rosa", "unidad", 280)
+        .await;
 
     let envejecer = async |equipo: u128, tiempo: &str| -> R {
         sqlx::query(
@@ -737,7 +751,8 @@ async fn el_numero_que_cambio_de_duena(admin: PgPool) -> R {
         .await
         .abierta(201, nueva, "Bodega nueva", "el número quedó libre");
     assert!(m.nombres(&de_nueva, "empieza vacía").await?.is_empty());
-    m.producto(nueva, "Jabón nuevo", "unidad", 320).await?;
+    m.producto(nueva, "96385074", "Jabón nuevo", "unidad", 320)
+        .await;
     let entrada = m.ingresar("900480317", "480216", id(101)).await.abierta(
         201,
         nueva,
@@ -807,14 +822,14 @@ fn ingresar_con_cuerpo(servidor: &Programa, cuerpo: &str) -> Respuesta {
     }
 }
 
-/// La sesión ve el producto de ejemplo y nada más.
+/// La sesión ve su leche y nada más.
 #[track_caller]
-fn ve_la_leche(servidor: &Programa, token: &str, caso: &str) {
+fn ve_su_leche(servidor: &Programa, token: &str, caso: &str) {
     let lista = servidor.pedir("GET", "/v1/productos", Some(token), None);
     assert_eq!(lista.estado, 200, "{caso}: {}", lista.texto);
     let productos = &lista.json(200)["productos"];
     assert_eq!(productos.as_array().unwrap().len(), 1, "{caso}");
-    assert_eq!(productos[0]["nombre"], "Leche de ejemplo", "{caso}");
+    assert_eq!(productos[0]["nombre"], "Leche Gloria 400 g", "{caso}");
     assert_eq!(productos[0]["precio"], 450, "{caso}");
 }
 
@@ -833,7 +848,7 @@ async fn se_cae_la_base_y_cambia_la_clave(admin: PgPool) -> R {
             nombre,
             &prueba.url("mb_tienda"),
             &prueba.url("mb_plataforma"),
-            &[("CLAVE_PIN_ARCHIVO", &archivo), ("DATOS_DE_EJEMPLO", "si")],
+            &[("CLAVE_PIN_ARCHIVO", &archivo)],
         )
     };
     let registrar = |servidor: &Programa, bodega: Uuid, celular: &str, pin: &str| {
@@ -845,10 +860,16 @@ async fn se_cae_la_base_y_cambia_la_clave(admin: PgPool) -> R {
         servidor.pedir("POST", "/v1/sesiones", None, Some(cuerpo))
     };
 
+    let ruta_producto = format!("/v1/productos/{}", id(800));
+    let crear_leche = |servidor: &Programa, token: &str| {
+        servidor.pedir("PUT", &ruta_producto, Some(token), Some(leche()))
+    };
+
     let mut servidor = lanzar("un-mal-dia-1", CLAVE);
     esperar_salud(&mut servidor);
     let rosa = registrar(&servidor, de_rosa, "+51 900 480 317", "480216").token(201);
-    ve_la_leche(&servidor, &rosa, "recién registrada");
+    crear_leche(&servidor, &rosa).json(201);
+    ve_su_leche(&servidor, &rosa, "recién creada");
     registrar(&servidor, de_otra, "900480317", "480216").es_error(CELULAR_REGISTRADO, "ocupado");
     for cuerpo in [
         r#"{"celular":"900480317","pin":"480216""#,
@@ -860,7 +881,7 @@ async fn se_cae_la_base_y_cambia_la_clave(admin: PgPool) -> R {
 
     // Se cae la base a mitad del día: cinco pedidos a la vez, todos responden a tiempo.
     base_disponible(&admin, false).await?;
-    let pedidos: [(&str, &(dyn Fn() -> Respuesta + Sync)); 5] = [
+    let pedidos: [(&str, &(dyn Fn() -> Respuesta + Sync)); 6] = [
         ("registro", &|| {
             registrar(&servidor, de_otra, "987654321", "135790")
         }),
@@ -873,6 +894,12 @@ async fn se_cae_la_base_y_cambia_la_clave(admin: PgPool) -> R {
         }),
         ("lista", &|| {
             servidor.pedir("GET", "/v1/productos", Some(&rosa), None)
+        }),
+        ("guardar un producto", &|| {
+            let mut cambio = leche();
+            cambio["precio"] = json!(999);
+            cambio["edicion"] = json!(1);
+            servidor.pedir("PUT", &ruta_producto, Some(&rosa), Some(cambio))
         }),
     ];
     let caidos = std::thread::scope(|hilos| {
@@ -892,17 +919,18 @@ async fn se_cae_la_base_y_cambia_la_clave(admin: PgPool) -> R {
 
     // Vuelve la base: nada quedó a medias, y la salida que falló no cerró la sesión.
     esperar_salud(&mut servidor);
-    ve_la_leche(&servidor, &rosa, "la salida fallida no cerró nada");
+    ve_su_leche(&servidor, &rosa, "la salida fallida no cerró nada");
     // El registro que falló se puede repetir.
     let vecino = registrar(&servidor, de_otra, "987654321", "135790").token(201);
-    ve_la_leche(&servidor, &vecino, "vecino");
+    crear_leche(&servidor, &vecino).json(201);
+    ve_su_leche(&servidor, &vecino, "vecino");
     let mut registros = servidor.registro();
     drop(servidor);
 
     // Arranca con otra clave: ningún PIN sirve, pero las sesiones abiertas siguen.
     let mut servidor = lanzar("un-mal-dia-2", OTRA_CLAVE);
     esperar_salud(&mut servidor);
-    ve_la_leche(&servidor, &rosa, "la sesión no depende de la clave");
+    ve_su_leche(&servidor, &rosa, "la sesión no depende de la clave");
     ingresar(&servidor, "900480317", "480216").es_error(CREDENCIALES_INVALIDAS, "otra clave");
     registrar(&servidor, de_rosa, "900480317", "480216").es_error(CELULAR_REGISTRADO, "otra clave");
     registros += &servidor.registro();
@@ -914,7 +942,7 @@ async fn se_cae_la_base_y_cambia_la_clave(admin: PgPool) -> R {
     let ingreso = ingresar(&servidor, "900 480 317", "480216").token(201);
     let repetido = registrar(&servidor, de_rosa, "900480317", "480216").token(200);
     for sesion in [&rosa, &ingreso, &repetido] {
-        ve_la_leche(&servidor, sesion, "clave de siempre");
+        ve_su_leche(&servidor, sesion, "clave de siempre");
     }
     registros += &servidor.registro();
     drop(servidor);

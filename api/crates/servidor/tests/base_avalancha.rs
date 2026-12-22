@@ -104,7 +104,7 @@ async fn ca_10_quinientos_errores_contra_el_numero_del_dueno(
 ) {
     let _turno = sin_vecinos();
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     prueba.cuenta(BODEGA, CELULAR).await;
     let pase = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
 
@@ -130,7 +130,7 @@ async fn ca_10_trescientos_errores_contra_trescientos_numeros(
 ) {
     let _turno = sin_vecinos();
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     prueba.cuenta(BODEGA, CELULAR).await;
     let pase = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
 
@@ -161,7 +161,7 @@ async fn ca_10_trescientos_errores_contra_trescientos_numeros(
 async fn ca_10_un_bloqueado_no_gasta_un_calculo(_: PgPoolOptions, conexion: PgConnectOptions) {
     let _turno = sin_vecinos();
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     prueba.cuenta(BODEGA, CELULAR).await;
     let pase = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
     for _ in 0..5 {
@@ -212,7 +212,7 @@ async fn ca_10_esperar_turno_en_un_numero_tiene_limite(
 ) {
     let _turno = sin_vecinos();
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     prueba.cuenta(BODEGA, OTRO_CELULAR).await;
 
     let avalancha = lanzar(
@@ -257,7 +257,7 @@ async fn ca_10_esperar_turno_para_calcular_tiene_limite(
 ) {
     let _turno = sin_vecinos();
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     prueba.cuenta(BODEGA, CELULAR).await;
     let pase = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
 

@@ -100,7 +100,7 @@ async fn mezclar_rutas_no_da_mas_intentos_ni_al_vencer_el_bloqueo(
     conexion: PgConnectOptions,
 ) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     prueba.cuenta(BODEGA, CELULAR).await;
     let pase = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
 
@@ -127,7 +127,7 @@ async fn cortar_en_cualquier_paso_no_deja_nada_tomado(
 ) {
     let _turno = sin_vecinos();
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     prueba.cuenta(BODEGA, CELULAR).await;
     let pase = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
 
@@ -238,7 +238,7 @@ async fn cortar_el_error_que_bloquea_no_borra_el_rastro(
         SecretString::from(format!("postgres://{rol}@127.0.0.1:{puerto}/{base}"))
     };
     let base = Base::perezosa(&url("mb_tienda"), &url("mb_plataforma")).unwrap();
-    let app = servidor::rutas(base, ajustes(CLAVE, false)).unwrap();
+    let app = servidor::rutas(base, ajustes(CLAVE)).unwrap();
     let mut primeros = JoinSet::new();
     for n in 0..CUENTAS {
         prueba.cuenta(&bodega(n), &numero(n)).await;
@@ -309,10 +309,10 @@ async fn lo_escrito_delante_no_cambia_de_quien_es_la_conexion(
     conexion: PgConnectOptions,
 ) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     let detras = prueba.servidor_con(servidor::Ajustes {
         proxy: Some(PROXY.parse().unwrap()),
-        ..ajustes(CLAVE, false)
+        ..ajustes(CLAVE)
     });
     let proxy = desde(&detras, PROXY);
     let casos: &[(&str, &[&[u8]], &str)] = &[
@@ -356,7 +356,7 @@ async fn lo_escrito_delante_no_cambia_de_quien_es_la_conexion(
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn solo_el_pase_propio_y_vigente_hace_conocido(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     prueba.cuenta(BODEGA, CELULAR).await;
     let propio = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
     // Un vendedor de la misma bodega, y quien tuvo antes ese mismo número.
@@ -425,7 +425,7 @@ async fn solo_el_pase_propio_y_vigente_hace_conocido(_: PgPoolOptions, conexion:
 async fn todo_a_la_vez_contra_el_cambio_de_pin(_: PgPoolOptions, conexion: PgConnectOptions) {
     const NUEVOS: [&str; 3] = ["480219", "480221", "480223"];
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     let mut cambiaron = 0;
     for ronda in 0..8u64 {
         let (bodega, celular) = (bodega(ronda as usize), numero(ronda as usize));
@@ -533,7 +533,7 @@ async fn todo_a_la_vez_contra_el_cambio_de_pin(_: PgPoolOptions, conexion: PgCon
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn registros_a_la_vez_no_pasan_el_cupo(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     let casa = desde(&app, CASA);
     let doble = async |n: usize| {
         let (una, otra) = (casa.clone(), casa.clone());
@@ -583,7 +583,7 @@ async fn quemar_un_numero_sin_cuenta_no_impide_registrarlo(
     conexion: PgConnectOptions,
 ) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     for vuelta in 0..2 {
         for n in 0..5 {
             let r = ingresar(&desde(&app, &direccion(n)), CELULAR, ERRADO).await;
@@ -612,7 +612,7 @@ async fn quemar_un_numero_sin_cuenta_no_impide_registrarlo(
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn lo_rechazado_no_ocupa_lugar(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     let casa = desde(&app, CASA);
     prueba.cuenta(BODEGA, CELULAR).await;
     for _ in 0..5 {
@@ -659,7 +659,7 @@ async fn cuentas_propias_no_dejan_fuera_a_otro_dueno(_: PgPoolOptions, conexion:
     const CUENTAS: usize = 300;
     let _turno = sin_vecinos();
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     prueba.cuenta(BODEGA, CELULAR).await;
     let pase = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
     prueba
@@ -706,7 +706,7 @@ async fn una_conexion_frenada_no_demora_a_los_demas(_: PgPoolOptions, conexion: 
     const PEDIDOS: usize = 1000;
     let _turno = sin_vecinos();
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     for (bodega, celular) in [(BODEGA, CELULAR), (OTRA_BODEGA, OTRO_CELULAR)] {
         prueba.cuenta(bodega, celular).await;
     }
@@ -774,7 +774,7 @@ async fn una_conexion_frenada_no_demora_a_los_demas(_: PgPoolOptions, conexion: 
 async fn muchas_sesiones_no_impiden_cambiar_el_pin(_: PgPoolOptions, conexion: PgConnectOptions) {
     let _turno = sin_vecinos();
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     prueba.cuenta(BODEGA, CELULAR).await;
     let mia = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
     prueba
@@ -802,7 +802,7 @@ async fn cuarenta_aciertos_a_la_vez_abren_treinta_sesiones(
 ) {
     let _turno = sin_vecinos();
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     prueba.cuenta(BODEGA, CELULAR).await;
     let mia = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
 

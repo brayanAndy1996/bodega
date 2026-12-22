@@ -72,7 +72,7 @@ async fn ca_01_cinco_errores_bloquean_solo_ese_celular(
     conexion: PgConnectOptions,
 ) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     prueba.cuenta(BODEGA, CELULAR).await;
     prueba.cuenta(OTRA_BODEGA, OTRO_CELULAR).await;
     let mio = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
@@ -118,7 +118,7 @@ async fn ca_01_cinco_errores_bloquean_solo_ese_celular(
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_01_un_acierto_deja_la_cuenta_en_cero(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     prueba.cuenta(BODEGA, CELULAR).await;
     let mio = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
 
@@ -140,7 +140,7 @@ async fn ca_01_el_dispositivo_del_pedido_no_decide_a_quien_se_cuenta(
     conexion: PgConnectOptions,
 ) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     prueba.cuenta(BODEGA, CELULAR).await;
     let mio = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
     let otro = prueba.sesion(CELULAR, OTRO_DISPOSITIVO, 2).await;
@@ -172,7 +172,7 @@ async fn ca_01_el_dispositivo_del_pedido_no_decide_a_quien_se_cuenta(
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_01_ca_02_los_errores_de_ayer_se_olvidan(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     prueba.cuenta(BODEGA, CELULAR).await;
     let mio = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
 
@@ -199,7 +199,7 @@ async fn ca_02_el_tope_de_los_desconocidos_es_por_numero(
     conexion: PgConnectOptions,
 ) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     prueba.cuenta(BODEGA, CELULAR).await;
     let conocido = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
     // El mismo número escrito de cinco formas, desde cinco celulares y cinco conexiones.
@@ -259,7 +259,7 @@ async fn ca_02_un_acierto_no_borra_los_errores_del_numero(
     conexion: PgConnectOptions,
 ) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     prueba.cuenta(BODEGA, CELULAR).await;
 
     errores(&app, CELULAR, 4).await;
@@ -279,7 +279,7 @@ async fn ca_03_un_pase_que_no_sirve_es_de_un_desconocido(
     conexion: PgConnectOptions,
 ) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     // El número fue antes de otra persona, ya retirada.
     prueba.cuenta(OTRA_BODEGA, CELULAR).await;
     let de_antes = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
@@ -356,7 +356,7 @@ async fn ca_04_cincuenta_errores_a_la_vez_son_cinco_comprobados(
     conexion: PgConnectOptions,
 ) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     prueba.cuenta(BODEGA, CELULAR).await;
     let conocido = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
     let formas = ["900480317", "+51 900 480 317", "900-480-317"];
@@ -379,7 +379,7 @@ async fn ca_04_cincuenta_errores_a_la_vez_son_cinco_comprobados(
     }
 
     // Un servidor recién arrancado no sabe nada de antes: lo lee de la base.
-    let reiniciado = prueba.servidor(CLAVE, false);
+    let reiniciado = prueba.servidor(CLAVE);
     let r = ingresar(&reiniciado, CELULAR, PIN).await;
     r.espera(DEMASIADOS_INTENTOS);
     let r = ingresar_con_pase(&reiniciado, CELULAR, PIN, &conocido).await;
@@ -391,7 +391,7 @@ async fn ca_04_cincuenta_errores_a_la_vez_son_cinco_comprobados(
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_04_ocho_ingresos_correctos_a_la_vez(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     prueba.cuenta(BODEGA, CELULAR).await;
     let conocido = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
     errores(&app, CELULAR, 4).await;
@@ -425,7 +425,7 @@ async fn ca_05_la_serie_no_dice_si_el_numero_tiene_cuenta(
     conexion: PgConnectOptions,
 ) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     prueba.cuenta(BODEGA, CELULAR).await;
     let ajeno = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
     // Cada respuesta sin sus segundos, y con ellos en minutos: bloqueo corto o largo.
@@ -471,7 +471,7 @@ async fn ca_05_la_serie_no_dice_si_el_numero_tiene_cuenta(
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_06_repetir_un_registro_no_evita_el_tope(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     prueba.cuenta(BODEGA, CELULAR).await;
     let conocido = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
     let antes = prueba.foto_sin_intentos().await;
@@ -510,7 +510,7 @@ async fn ca_06_repetir_con_el_pin_correcto_no_gasta_nada(
     conexion: PgConnectOptions,
 ) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     registrar(&app, BODEGA, registro_ca_01()).await.token(201);
     errores(&app, CELULAR, 4).await;
 
@@ -542,7 +542,7 @@ async fn ca_06_un_registro_que_no_compara_el_pin_no_usa_los_topes_del_numero(
     conexion: PgConnectOptions,
 ) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     prueba.cuenta(BODEGA, CELULAR).await;
     for _ in 0..6 {
         let r = registrar(&app, BODEGA_NUEVA, registro("Otra", CELULAR, PIN)).await;

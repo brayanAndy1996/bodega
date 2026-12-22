@@ -21,7 +21,7 @@ use tokio::task::JoinSet;
 
 const OTRA_BODEGA: &str = "0b0de6a0-0000-4000-8000-00000000000b";
 const OTRO_CELULAR: &str = "900480318";
-const SIN_PRODUCTOS: (u16, &str) = (200, r#"{"productos":[]}"#);
+const PRODUCTO: &str = "94094c70-0000-4000-8000-000000000001";
 
 fn es_token(texto: &str) -> bool {
     texto.len() == 64
@@ -54,7 +54,7 @@ async fn ca_01_registrarse_crea_la_bodega_y_abre_la_sesion(
     conexion: PgConnectOptions,
 ) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
 
     let respuesta = registrar(&app, BODEGA, registro_ca_01()).await;
     let token = respuesta.token(201);
@@ -92,7 +92,7 @@ async fn ca_01_registrarse_crea_la_bodega_y_abre_la_sesion(
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_03_repetir_el_registro_abre_otra_sesion(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     let primera = registrar(&app, BODEGA, registro_ca_01()).await;
     let bodega = prueba
         .filas("SELECT t::text FROM bodegas t UNION ALL SELECT t::text FROM usuarios t")
@@ -121,29 +121,43 @@ async fn ca_03_repetir_el_registro_abre_otra_sesion(_: PgPoolOptions, conexion: 
 }
 
 #[sqlx::test(migrator = "datos::MIGRADOR")]
-async fn ca_03_ca_12_ocho_registros_iguales_a_la_vez(_: PgPoolOptions, conexion: PgConnectOptions) {
+async fn ca_03_ocho_registros_iguales_a_la_vez(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, true);
+    let app = prueba.servidor(CLAVE);
 
     let respuestas = ocho_a_la_vez(&app, |_| BODEGA.to_owned()).await;
     let estados: Vec<u16> = respuestas.iter().map(|r| r.estado).collect();
     assert_eq!(estados, [201, 200, 200, 200, 200, 200, 200, 200]);
 
     assert_eq!(prueba.cuentas().await, [1, 1, 8]);
-    for respuesta in &respuestas {
-        let token = respuesta.token(respuesta.estado);
-        let lista = listar(&app, &token).await.json(200);
+    // Las ocho sesiones ven la misma bodega: la que está vacía y la que ya tiene un producto.
+    let tokens: Vec<String> = respuestas.iter().map(|r| r.token(r.estado)).collect();
+    for token in &tokens {
+        assert_eq!(listar(&app, token).await.par(), SIN_PRODUCTOS);
+    }
+    prueba
+        .producto(BODEGA, PRODUCTO, "96385074", "Arroz inventado", "kilo", 380)
+        .await;
+    for token in &tokens {
+        let lista = listar(&app, token).await.json(200);
         assert_eq!(lista["productos"].as_array().unwrap().len(), 1);
+        assert_eq!(lista["productos"][0]["id"], PRODUCTO);
     }
 }
 
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_04_un_choque_da_409_y_no_cambia_nada(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, true);
+    let app = prueba.servidor(CLAVE);
     registrar(&app, BODEGA, registro_ca_01()).await.token(201);
     let ajena = registro("Bodega ajena", OTRO_CELULAR, "480217");
     registrar(&app, OTRA_BODEGA, ajena).await.token(201);
+    // Con un producto en cada una, «no cambia nada» también los mira.
+    for bodega in [BODEGA, OTRA_BODEGA] {
+        prueba
+            .producto(bodega, PRODUCTO, "96385074", "Arroz inventado", "kilo", 380)
+            .await;
+    }
 
     let antes = prueba.foto_sin_intentos().await;
     let nueva = "0b0de6a0-0000-4000-8000-00000000000c";
@@ -170,7 +184,7 @@ async fn ca_04_un_choque_da_409_y_no_cambia_nada(_: PgPoolOptions, conexion: PgC
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_04_ocho_bodegas_a_la_vez_con_un_celular(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     let respuestas = ocho_a_la_vez(&app, |n| {
         format!("0b0de6a0-0000-4000-8000-0000000001{n:02}")
     })
@@ -189,7 +203,7 @@ async fn ca_04_ocho_bodegas_a_la_vez_con_un_celular(_: PgPoolOptions, conexion: 
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_05_ingresar_abre_otra_sesion(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     let primera = registrar(&app, BODEGA, registro_ca_01()).await.token(201);
 
     let respuesta = ingresar(&app, "(+51) 900.480.317", PIN).await;
@@ -221,7 +235,7 @@ async fn ca_05_pin_errado_y_celular_sin_cuenta_no_se_distinguen(
 ) {
     let _turno = sin_vecinos();
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     registrar(&app, BODEGA, registro_ca_01()).await.token(201);
 
     let mut tiempos = [Vec::new(), Vec::new()];
@@ -287,7 +301,7 @@ async fn comprobar_cerrada(app: &Router, autorizacion: Option<&str>, caso: &str)
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_06_sin_token_o_con_uno_alterado(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     sembrar(&prueba).await;
     assert_eq!(listar(&app, TOKEN).await.par(), SIN_PRODUCTOS);
     let antes = prueba.foto(None).await;
@@ -320,7 +334,7 @@ async fn ca_06_sin_token_o_con_uno_alterado(_: PgPoolOptions, conexion: PgConnec
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_06_salir_cierra_solo_esa_sesion(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     sembrar(&prueba).await;
 
     assert_eq!(salir(&app, TOKEN).await.par(), (204, ""));
@@ -334,7 +348,7 @@ async fn ca_06_noventa_dias_sin_uso_o_persona_inactiva(
     conexion: PgConnectOptions,
 ) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     sembrar(&prueba).await;
     let sin_uso = async |tiempo: &str| {
         let orden = format!("UPDATE sesiones SET usada_en = now() - interval '{tiempo}'");
@@ -367,7 +381,7 @@ async fn ca_06_noventa_dias_sin_uso_o_persona_inactiva(
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_07_el_pin_y_el_token_no_se_guardan(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, true);
+    let app = prueba.servidor(CLAVE);
     let a = registrar(&app, BODEGA, registro_ca_01()).await.token(201);
     let b = registro("Bodega ajena", OTRO_CELULAR, PIN);
     let b = registrar(&app, OTRA_BODEGA, b).await.token(201);
@@ -404,7 +418,7 @@ async fn ca_07_el_pin_y_el_token_no_se_guardan(_: PgPoolOptions, conexion: PgCon
     }
 
     // Con otra clave, el PIN correcto no sirve; con la misma, sí.
-    let otra_clave = prueba.servidor("otra-clave-inventada-para-pruebas", true);
+    let otra_clave = prueba.servidor("otra-clave-inventada-para-pruebas");
     let respuesta = ingresar(&otra_clave, CELULAR, PIN).await;
     assert_eq!(respuesta.par(), CREDENCIALES_INVALIDAS);
     ingresar(&app, CELULAR, PIN).await.token(201);
@@ -453,71 +467,5 @@ async fn ca_10_el_registro_del_programa_no_tiene_datos_de_nadie(
     assert_ne!(registro, al_arrancar, "el fallo no quedó registrado");
     for dato in [CELULAR, "900 480 317", PIN, TOKEN, "inventada"] {
         assert!(!registro.contains(dato), "{dato}: {registro}");
-    }
-}
-
-// --- Productos de ejemplo ---
-
-const UNA_LECHE: [&str; 1] = ["Leche de ejemplo|unidad|450"];
-
-/// Lo que ve la app, sin los identificadores.
-fn productos(respuesta: &Respuesta) -> Vec<String> {
-    respuesta.json(200)["productos"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|p| {
-            let texto = |campo: &str| p[campo].as_str().unwrap().to_owned();
-            format!(
-                "{}|{}|{}",
-                texto("nombre"),
-                texto("se_vende_por"),
-                p["precio"]
-            )
-        })
-        .collect()
-}
-
-#[sqlx::test(migrator = "datos::MIGRADOR")]
-async fn ca_12_con_datos_de_ejemplo_hay_una_leche(_: PgPoolOptions, conexion: PgConnectOptions) {
-    let prueba = Prueba::nueva(conexion);
-    // Un registro que se cortó antes de poner el producto: al repetirlo, aparece.
-    let sin_ejemplo = prueba.servidor(CLAVE, false);
-    let token = registrar(&sin_ejemplo, BODEGA, registro_ca_01())
-        .await
-        .token(201);
-    assert_eq!(listar(&sin_ejemplo, &token).await.par(), SIN_PRODUCTOS);
-
-    let app = prueba.servidor(CLAVE, true);
-    for _ in 0..2 {
-        let token = registrar(&app, BODEGA, registro_ca_01()).await.token(200);
-        assert_eq!(productos(&listar(&app, &token).await), UNA_LECHE);
-    }
-}
-
-/// `DATOS_DE_EJEMPLO` se lee en el programa, no en `servidor::rutas`.
-#[sqlx::test(migrator = "datos::MIGRADOR")]
-async fn ca_12_el_programa_lee_datos_de_ejemplo(_: PgPoolOptions, conexion: PgConnectOptions) {
-    let prueba = Prueba::nueva(conexion);
-    let clave = archivo_de_clave("ca12.clave", CLAVE);
-    let bodegas = [(BODEGA, CELULAR), (OTRA_BODEGA, OTRO_CELULAR)];
-    for ((bodega, celular), con_ejemplo) in bodegas.into_iter().zip([true, false]) {
-        let mut extra = vec![("CLAVE_PIN_ARCHIVO", clave.as_str())];
-        if con_ejemplo {
-            extra.push(("DATOS_DE_EJEMPLO", "si"));
-        }
-        let mut programa = Programa::arrancar(
-            &format!("ca12-{con_ejemplo}"),
-            &prueba.url("mb_tienda"),
-            &prueba.url("mb_plataforma"),
-            &extra,
-        );
-        programa.esperar_que_escuche();
-        let ruta = format!("/v1/bodegas/{bodega}");
-        let cuerpo = registro("Bodega inventada", celular, PIN);
-        let token = programa.pedir("PUT", &ruta, None, Some(cuerpo)).token(201);
-        let lista = programa.pedir("GET", "/v1/productos", Some(&token), None);
-        let esperado: &[&str] = if con_ejemplo { &UNA_LECHE } else { &[] };
-        assert_eq!(productos(&lista), esperado);
     }
 }

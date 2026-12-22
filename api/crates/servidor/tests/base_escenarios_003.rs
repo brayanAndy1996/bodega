@@ -150,7 +150,6 @@ impl Mundo {
     fn arrancar(base: &Base, proxy: Option<IpAddr>) -> Router {
         let ajustes = Ajustes {
             clave_pin: SecretString::from(CLAVE.to_owned()),
-            datos_de_ejemplo: false,
             proxy,
         };
         servidor::rutas(base.clone(), ajustes).unwrap()

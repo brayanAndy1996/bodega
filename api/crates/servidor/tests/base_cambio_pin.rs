@@ -35,7 +35,7 @@ async fn ca_11_cambiar_el_pin_deja_solo_la_sesion_que_lo_cambio(
     conexion: PgConnectOptions,
 ) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     prueba.cuenta(BODEGA, CELULAR).await;
     let mia = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
     let mia_de_antes = prueba.sesion(CELULAR, DISPOSITIVO, 2).await;
@@ -120,7 +120,7 @@ async fn ca_12_un_pin_nuevo_que_no_sirve_da_422_sin_gastar_intentos(
     conexion: PgConnectOptions,
 ) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     prueba.cuenta(BODEGA, CELULAR).await;
     let token = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
     let casos = [
@@ -174,7 +174,7 @@ async fn ca_12_el_pin_actual_errado_suma_con_los_ingresos(
     conexion: PgConnectOptions,
 ) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     prueba.cuenta(BODEGA, CELULAR).await;
     let mia = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
     let otra = prueba.sesion(CELULAR, OTRO_DISPOSITIVO, 2).await;
@@ -219,7 +219,7 @@ async fn ca_12_el_pin_actual_errado_suma_con_los_ingresos(
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_12_ca_04_veinte_cambios_errados_a_la_vez(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     prueba.cuenta(BODEGA, CELULAR).await;
     let mia = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
     let mut pedidos = JoinSet::new();
@@ -283,7 +283,7 @@ async fn ca_13_un_ingreso_con_el_pin_viejo_no_sobrevive_al_cambio(
     conexion: PgConnectOptions,
 ) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     prueba.cuenta(BODEGA, CELULAR).await;
     let mia = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
     let otra = prueba.sesion(CELULAR, OTRO_DISPOSITIVO, 2).await;
@@ -367,7 +367,7 @@ async fn ca_13_dos_cambios_a_la_vez_desde_dos_celulares(
     conexion: PgConnectOptions,
 ) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     prueba.cuenta(BODEGA, CELULAR).await;
     let sesiones = [
         (prueba.sesion(CELULAR, DISPOSITIVO, 1).await, "480221"),

@@ -42,6 +42,7 @@ struct Bodega {
     dispositivo: &'static str,
     producto: &'static str,
     nombre_producto: &'static str,
+    codigo: &'static str,
 }
 
 const A: Bodega = Bodega {
@@ -52,6 +53,7 @@ const A: Bodega = Bodega {
     dispositivo: "d1590517-0000-4000-8000-00000000000a",
     producto: "94094c70-0000-4000-8000-00000000000a",
     nombre_producto: "Arroz inventado",
+    codigo: "96385074",
 };
 const B: Bodega = Bodega {
     id: "0b0de6a0-0000-4000-8000-00000000000b",
@@ -61,7 +63,12 @@ const B: Bodega = Bodega {
     dispositivo: "d1590517-0000-4000-8000-00000000000b",
     producto: "94094c70-0000-4000-8000-00000000000b",
     nombre_producto: "Yuca ajena",
+    codigo: "2413870000014",
 };
+
+/// El que crea A en la prueba, y otro que intenta crear con el código de B.
+const NUEVO_DE_A: &str = "94094c70-0000-4000-8000-00000000000c";
+const OTRO_DE_A: &str = "94094c70-0000-4000-8000-00000000000d";
 
 fn registrar_como(bodega: &str, celular: &str, pin: &str) -> Pedido {
     Pedido {
@@ -158,6 +165,23 @@ fn caso(operacion: &str) -> Option<Caso> {
             ),
             ajenos: vec![],
         },
+        "guardar_producto" => {
+            let guardar = |producto: &str, codigo: Value, edicion: Value| Pedido {
+                metodo: "PUT",
+                ruta: format!("/v1/productos/{producto}?bodega_id={}", B.id),
+                cuerpo: Some(json!({
+                    "codigo": codigo, "nombre": "Producto inventado", "se_vende_por": "unidad",
+                    "precio": 100, "edicion": edicion, "bodega_id": B.id,
+                })),
+            };
+            Caso {
+                propio: (guardar(NUEVO_DE_A, Value::Null, Value::Null), 201),
+                ajenos: vec![
+                    ("producto_id", guardar(B.producto, Value::Null, json!(1))),
+                    ("codigo", guardar(OTRO_DE_A, json!(B.codigo), Value::Null)),
+                ],
+            }
+        }
         _ => return None,
     };
     Some(caso)
@@ -300,7 +324,7 @@ fn ca_08_una_ruta_o_un_identificador_nuevos_se_denuncian() {
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_08_sin_token_solo_hay_tres_rutas(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     let contrato = contrato();
     for (metodo, ruta, operacion) in operaciones(&contrato) {
         let nombre = operacion["operationId"].as_str().unwrap();
@@ -322,7 +346,7 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
     conexion: PgConnectOptions,
 ) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     let mut tokens = Vec::new();
     for bodega in [&A, &B] {
         let cuerpo = json!({
@@ -331,11 +355,14 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
         });
         tokens.push(registrar(&app, bodega.id, cuerpo).await.token(201));
         prueba
-            .sql(&format!(
-                "INSERT INTO productos (bodega_id, id, nombre, se_vende_por, precio)
-                 VALUES ('{}', '{}', '{}', 'kilo', 380)",
-                bodega.id, bodega.producto, bodega.nombre_producto
-            ))
+            .producto(
+                bodega.id,
+                bodega.producto,
+                bodega.codigo,
+                bodega.nombre_producto,
+                "kilo",
+                380,
+            )
             .await;
     }
     let mut token_de_a = tokens[0].clone();
@@ -348,6 +375,7 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
         B.dispositivo,
         B.producto,
         B.nombre_producto,
+        B.codigo,
         &dueno_b,
         &tokens[1],
     ];
@@ -410,14 +438,45 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
         }
     }
 
-    // Cada una ve lo suyo, y B sigue con su sesión.
-    for (token, bodega) in [&token_de_a, &tokens[1]].into_iter().zip([&A, &B]) {
-        assert_eq!(
-            listar(&app, token).await.json(200),
-            json!({ "productos": [{
-                "id": bodega.producto, "nombre": bodega.nombre_producto,
-                "se_vende_por": "kilo", "precio": 380,
-            }] })
+    // Sin `edicion`, el identificador de un producto de B es en A uno nuevo, y B no cambia.
+    let cuerpo = datos(None, "Fideo inventado", 280);
+    let respuesta = guardar(&app, &token_de_a, B.producto, cuerpo).await;
+    let creado = respuesta.json(201);
+    assert_eq!(creado["id"], B.producto);
+    assert_eq!(creado["nombre"], "Fideo inventado");
+    for dato in de_b {
+        assert!(
+            dato == B.producto || !respuesta.texto.contains(dato),
+            "{dato}: {}",
+            respuesta.texto
         );
     }
+    assert_eq!(prueba.foto(Some(B.id)).await, filas_de_b);
+
+    // Cada una ve lo suyo, y B sigue con su sesión.
+    let sembrado = |bodega: &Bodega| {
+        json!({
+            "id": bodega.producto, "codigo": bodega.codigo, "nombre": bodega.nombre_producto,
+            "se_vende_por": "kilo", "precio": 380, "version": 1, "edicion": 1,
+        })
+    };
+    let de_a = [
+        sembrado(&A),
+        json!({
+            "id": NUEVO_DE_A, "codigo": "2413860000017", "nombre": "Producto inventado",
+            "se_vende_por": "unidad", "precio": 100, "version": 2, "edicion": 1,
+        }),
+        json!({
+            "id": B.producto, "codigo": "2413860000024", "nombre": "Fideo inventado",
+            "se_vende_por": "unidad", "precio": 280, "version": 3, "edicion": 1,
+        }),
+    ];
+    assert_eq!(
+        listar(&app, &token_de_a).await.json(200),
+        json!({ "productos": de_a, "hay_mas": false })
+    );
+    assert_eq!(
+        listar(&app, &tokens[1]).await.json(200),
+        json!({ "productos": [sembrado(&B)], "hay_mas": false })
+    );
 }

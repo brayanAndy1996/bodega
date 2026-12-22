@@ -12,7 +12,7 @@ use tower::ServiceExt;
 
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn da_200_si_la_base_responde(_: PgPoolOptions, conexion: PgConnectOptions) {
-    let servidor = Prueba::nueva(conexion).servidor(CLAVE, false);
+    let servidor = Prueba::nueva(conexion).servidor(CLAVE);
     let pedido = Request::get("/v1/salud").body(Body::empty()).unwrap();
 
     let respuesta = servidor.oneshot(pedido).await.unwrap();

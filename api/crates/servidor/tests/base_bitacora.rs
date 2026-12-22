@@ -44,7 +44,7 @@ const NADA: [&str; 0] = [];
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_14_cada_accion_deja_una_fila(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, true);
+    let app = prueba.servidor(CLAVE);
     preparar(&prueba).await;
 
     // Registrar una bodega no anota además un ingreso. Repetirlo, sí.
@@ -96,7 +96,7 @@ async fn ca_14_cada_accion_deja_una_fila(_: PgPoolOptions, conexion: PgConnectOp
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_14_el_error_que_bloquea_se_anota_una_vez(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     preparar(&prueba).await;
     prueba.cuenta(BODEGA, CELULAR).await;
     let conocido = prueba.sesion(CELULAR, OTRO_DISPOSITIVO, 1).await;
@@ -167,7 +167,7 @@ async fn ca_14_el_error_que_bloquea_se_anota_una_vez(_: PgPoolOptions, conexion:
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_14_a_la_vez_tampoco_se_repite(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     preparar(&prueba).await;
     prueba.cuenta(BODEGA, CELULAR).await;
     let token = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
@@ -198,7 +198,7 @@ async fn ca_14_a_la_vez_tampoco_se_repite(_: PgPoolOptions, conexion: PgConnectO
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_14_sin_su_fila_la_accion_no_ocurre(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     prueba.cuenta(BODEGA, CELULAR).await;
     let mia = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
     prueba.sesion(CELULAR, OTRO_DISPOSITIVO, 2).await;
@@ -260,7 +260,7 @@ async fn ca_15_ni_la_bitacora_ni_los_intentos_dicen_de_quien_son(
 ) {
     let prueba = Prueba::nueva(conexion);
     let direccion = "203.0.113.77";
-    let casa = desde(&prueba.servidor(CLAVE, false), direccion);
+    let casa = desde(&prueba.servidor(CLAVE), direccion);
     let token = registrar(&casa, BODEGA, registro_ca_01()).await.token(201);
     let r = ingresar(&casa, OTRO_CELULAR, ERRADO).await;
     assert_eq!(r.par(), CREDENCIALES_INVALIDAS);
@@ -297,7 +297,7 @@ async fn ca_15_ni_la_bitacora_ni_los_intentos_dicen_de_quien_son(
     prueba.olvidar_intentos().await;
     let mut claves = Vec::new();
     for clave in [CLAVE, "otra-clave-inventada-para-pruebas"] {
-        let casa = desde(&prueba.servidor(clave, false), direccion);
+        let casa = desde(&prueba.servidor(clave), direccion);
         let r = ingresar(&casa, OTRO_CELULAR, ERRADO).await;
         assert_eq!(r.par(), CREDENCIALES_INVALIDAS);
         claves.push(

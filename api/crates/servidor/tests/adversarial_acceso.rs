@@ -28,6 +28,8 @@ const OTRO_CELULAR: &str = "900480318";
 const TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const TOKEN_B: &str = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
 
+const PRODUCTO: &str = "94094c70-0000-4000-8000-000000000001";
+
 fn huella(token: &str) -> String {
     Sha256::digest(token)
         .iter()
@@ -49,10 +51,11 @@ async fn sembrar_dos(prueba: &Prueba) {
                  VALUES ('{bodega}', '{celular}', 'dueno', 'no se usa');
                  INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella)
                  SELECT bodega_id, id, '{DISPOSITIVO}', '\\x{huella}'
-                   FROM usuarios WHERE bodega_id = '{bodega}';
-                 INSERT INTO productos (bodega_id, nombre, se_vende_por, precio)
-                 VALUES ('{bodega}', '{producto}', 'kilo', 380);"
+                   FROM usuarios WHERE bodega_id = '{bodega}';"
             ))
+            .await;
+        prueba
+            .producto(bodega, PRODUCTO, "96385074", producto, "kilo", 380)
             .await;
     }
 }
@@ -65,7 +68,6 @@ fn programa(prueba: &Prueba, nombre: &str) -> Programa {
         &prueba.url("mb_plataforma"),
         &[
             ("CLAVE_PIN_ARCHIVO", &clave),
-            ("DATOS_DE_EJEMPLO", "si"),
             ("PROXY_DE_CONFIANZA", "127.0.0.1"),
         ],
     );
@@ -97,7 +99,7 @@ async fn registros_cruzados_a_la_vez_no_mezclan_bodegas(
     conexion: PgConnectOptions,
 ) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, true);
+    let app = prueba.servidor(CLAVE);
     for ronda in 0..6 {
         let bodega = |n: usize| format!("0b0de6a0-0000-4000-8000-0000000{ronda}000{n}");
         let celular = |n: usize| format!("90048{ronda}31{n}");
@@ -147,7 +149,14 @@ async fn registros_cruzados_a_la_vez_no_mezclan_bodegas(
                     ))
                     .await;
                 assert_eq!(de_quien, [format!("{celular} {id}")]);
-                assert_eq!(listar(&app, token).await.estado, 200);
+                // Con su token guarda el producto de su bodega y ve ese, ninguno más.
+                let suyo = format!("Producto de {id}");
+                let guardado = guardar(&app, token, PRODUCTO, datos(None, &suyo, 450)).await;
+                assert!(matches!(guardado.estado, 200 | 201), "{}", guardado.texto);
+                let lista = listar(&app, token).await.json(200);
+                let productos = lista["productos"].as_array().unwrap();
+                assert_eq!(productos.len(), 1, "{}", lista);
+                assert_eq!(productos[0]["nombre"], suyo.as_str());
             }
         }
         let bodegas = prueba
@@ -172,7 +181,7 @@ async fn un_celular_liberado_no_abre_la_bodega_anterior(
     conexion: PgConnectOptions,
 ) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     let vieja = registrar(&app, BODEGA, registro_ca_01()).await.token(201);
     prueba.sql("UPDATE usuarios SET activo = false").await;
 
@@ -200,7 +209,7 @@ async fn un_celular_liberado_no_abre_la_bodega_anterior(
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn identificadores_raros_y_datos_de_mas(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     let mut cuerpo = registro_ca_01();
     for (campo, valor) in [
         ("plan", json!("basico")),
@@ -270,7 +279,7 @@ async fn identificadores_raros_y_datos_de_mas(_: PgPoolOptions, conexion: PgConn
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn textos_raros_no_llegan_a_la_base(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     let ruta = format!("/v1/bodegas/{BODEGA}");
 
     // Nulos y demás caracteres de control, en cualquier lugar.
@@ -372,7 +381,7 @@ async fn textos_raros_no_llegan_a_la_base(_: PgPoolOptions, conexion: PgConnectO
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn un_nombre_no_queda_vacio_a_la_vista(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     for nombre in [
         "\u{200b}",
         "\u{202e}\u{202c}",
@@ -450,6 +459,10 @@ async fn cuerpos_en_trozos_y_fugas_del_programa(_: PgPoolOptions, conexion: PgCo
         .await;
     let r = programa.pedir("GET", "/v1/productos", Some(&token), None);
     assert_eq!(r.par(), NO_DISPONIBLE);
+    let ruta_producto = format!("/v1/productos/{PRODUCTO}");
+    let r = programa.pedir("PUT", &ruta_producto, Some(&token), Some(leche()));
+    assert_eq!(r.par(), NO_DISPONIBLE);
+    vistas.push(r.texto);
     // El celular en la dirección, donde muchos programas lo anotan.
     programa.pedir(
         "PUT",
@@ -487,7 +500,7 @@ async fn cuerpos_en_trozos_y_fugas_del_programa(_: PgPoolOptions, conexion: PgCo
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn formas_raras_de_mandar_el_token(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     sembrar_dos(&prueba).await;
     let enviar_con = async |metodo: &str, ruta: &str, valores: &[&[u8]]| {
         let mut pedido = Request::builder().method(metodo).uri(ruta);
@@ -568,7 +581,7 @@ async fn formas_raras_de_mandar_el_token(_: PgPoolOptions, conexion: PgConnectOp
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn salir_gana_a_los_pedidos_en_curso(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     sembrar_dos(&prueba).await;
     for ronda in 0..25 {
         prueba
@@ -606,7 +619,7 @@ async fn salir_gana_a_los_pedidos_en_curso(_: PgPoolOptions, conexion: PgConnect
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn el_borde_de_los_90_dias(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     sembrar_dos(&prueba).await;
     let usada = async |hace: &str| {
         let orden = format!("UPDATE sesiones SET usada_en = now() - interval '{hace}'");
@@ -649,7 +662,7 @@ async fn ni_el_tiempo_ni_las_cabeceras_delatan_una_cuenta(
 ) {
     let _turno = sin_vecinos();
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     let retirada = "900480319";
     registrar(&app, BODEGA, registro_ca_01()).await.token(201);
     registrar(&app, OTRA_BODEGA, registro("Otra", retirada, PIN))
@@ -936,7 +949,7 @@ async fn la_base_se_congela_con_conexiones_abiertas(_: PgPoolOptions, conexion: 
         SecretString::from(format!("postgres://{rol}@127.0.0.1:{puerto}/{base}"))
     };
     let base = Base::perezosa(&url("mb_tienda"), &url("mb_plataforma")).unwrap();
-    let app = servidor::rutas(base, ajustes(CLAVE, false)).unwrap();
+    let app = servidor::rutas(base, ajustes(CLAVE)).unwrap();
     // Abre varias conexiones de cada grupo.
     let mut calentar = JoinSet::new();
     for _ in 0..6 {
@@ -955,6 +968,8 @@ async fn la_base_se_congela_con_conexiones_abiertas(_: PgPoolOptions, conexion: 
             "ingresar conocido",
             "cambiar el PIN",
             "registrar",
+            "bajar productos",
+            "guardar un producto",
         ] {
             let (app, token_c) = (app.clone(), token_c.clone());
             pedidos.spawn(async move {
@@ -968,6 +983,11 @@ async fn la_base_se_congela_con_conexiones_abiertas(_: PgPoolOptions, conexion: 
                             ingresar_con_pase(&app, CELULAR, PIN, &token_c).await
                         }
                         "cambiar el PIN" => cambiar_pin(&app, &token_c, PIN, "480219").await,
+                        "bajar productos" => {
+                            let ruta = "/v1/productos?desde=0";
+                            pedir(&app, "GET", ruta, Some(TOKEN), None).await
+                        }
+                        "guardar un producto" => guardar(&app, TOKEN, PRODUCTO, leche()).await,
                         _ => {
                             let id = "0b0de6a0-0000-4000-8000-00000000000c";
                             registrar(&app, id, registro("Nueva", "900480319", PIN)).await
@@ -1013,15 +1033,15 @@ async fn la_base_se_congela_con_conexiones_abiertas(_: PgPoolOptions, conexion: 
     assert!(fallas.is_empty(), "{fallas:#?}");
 }
 
-/// El teléfono corta la conexión en cualquier punto del registro: repetirlo siempre entra, y
-/// queda una bodega entera con su producto.
+/// El teléfono corta la conexión en cualquier punto del registro, o al guardar un producto:
+/// repetirlo siempre entra, y queda una bodega entera con un solo producto y su anotación.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn cortar_el_registro_a_la_mitad_no_deja_media_bodega(
     _: PgPoolOptions,
     conexion: PgConnectOptions,
 ) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, true);
+    let app = prueba.servidor(CLAVE);
     for n in 0..40u64 {
         let bodega = format!("0b0de6a0-0000-4000-8000-0000000001{n:02}");
         let celular = format!("9004803{n:02}");
@@ -1031,44 +1051,72 @@ async fn cortar_el_registro_a_la_mitad_no_deja_media_bodega(
         let _ = tokio::time::timeout(Duration::from_millis(15 + n), pedido).await;
         let r = registrar(&app, &bodega, registro("Bodega", &celular, PIN)).await;
         assert!(matches!(r.estado, 200 | 201), "{n}: {}", r.texto);
+        let token = r.token(r.estado);
+        let cortado = guardar(&app, &token, PRODUCTO, datos(None, "Pan inventado", 30));
+        let _ = tokio::time::timeout(Duration::from_micros(250 * n), cortado).await;
+        let r = guardar(&app, &token, PRODUCTO, datos(None, "Pan inventado", 30)).await;
+        assert!(matches!(r.estado, 200 | 201), "{n}: {}", r.texto);
         let hay = prueba
             .filas(&format!(
                 "SELECT concat_ws('/', (SELECT count(*) FROM usuarios WHERE bodega_id = b.id),
-                                  (SELECT count(*) FROM productos WHERE bodega_id = b.id))
+                                  (SELECT count(*) FROM productos WHERE bodega_id = b.id),
+                                  (SELECT count(*) FROM bitacora WHERE bodega_id = b.id
+                                      AND accion = 'producto_creado'),
+                                  b.version, b.codigos_propios)
                    FROM bodegas b WHERE id = '{bodega}'"
             ))
             .await;
-        assert_eq!(hay, ["1/1"], "{n}");
+        assert_eq!(hay, ["1/1/1/1/1"], "{n}");
     }
 }
 
-/// Caracteres que no se ven, o que dan vuelta a lo que sigue: el dueño, el panel y la etiqueta
-/// mostrarían un nombre vacío o uno distinto del guardado.
+/// Caracteres que no se ven, o que dan vuelta a lo que sigue: desde la 004 las marcas se quitan
+/// y los rellenos coreanos pasan a espacio (`valores.md`, «Nombre del producto»). Lo guardado
+/// nunca los lleva, y un nombre que queda vacío no sirve.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
-async fn un_nombre_invisible_o_dado_vuelta_no_sirve(_: PgPoolOptions, conexion: PgConnectOptions) {
+async fn un_nombre_invisible_o_dado_vuelta_queda_limpio(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
+    let cuarenta = "n".repeat(40);
+    let mut casos = vec![(format!("\u{200b}{cuarenta}\u{202e}"), cuarenta)];
     let mut mal = Vec::new();
-    for c in [
-        '\u{115f}', '\u{1160}', '\u{3164}', '\u{ffa0}', '\u{200b}', '\u{202e}', '\u{2066}',
+    for (c, en_medio) in [
+        ('\u{115f}', "Bodega Rosa"),
+        ('\u{1160}', "Bodega Rosa"),
+        ('\u{3164}', "Bodega Rosa"),
+        ('\u{ffa0}', "Bodega Rosa"),
+        ('\u{200b}', "Bodega Rosa"),
+        ('\u{202e}', "Bodega Rosa"),
+        ('\u{2066}', "Bodega Rosa"),
     ] {
-        for nombre in [
-            c.to_string(),
-            format!("Bodega {c}Rosa"),
-            format!("Bodega{c}"),
-        ] {
-            // Cada uno con su bodega y su celular: un 409 no taparía que se aceptó.
-            let n = mal.len();
-            let bodega = format!("0b0de6a0-0000-4000-8000-0000000001{n:02}");
-            let cuerpo = registro(&nombre, &format!("9004804{n:02}"), PIN);
-            let r = registrar(&app, &bodega, cuerpo).await;
-            if r.par() != NOMBRE_INVALIDO {
-                mal.push((nombre, r.estado));
-            }
+        let solo = registrar(&app, BODEGA, registro(&c.to_string(), CELULAR, PIN)).await;
+        if solo.par() != NOMBRE_INVALIDO {
+            mal.push((c.to_string(), solo.estado, solo.texto));
+        }
+        casos.push((format!("Bodega {c}Rosa"), en_medio.to_owned()));
+        casos.push((format!("Bodega{c}"), "Bodega".to_owned()));
+    }
+    assert_eq!(prueba.cuentas().await, [0, 0, 0]);
+    for (n, (nombre, queda)) in casos.iter().enumerate() {
+        // Cada uno con su bodega, su celular y su conexión: aquí no se prueban los topes.
+        let app = desde(&app, &format!("198.51.100.{n}"));
+        let bodega = format!("0b0de6a0-0000-4000-8000-0000000001{n:02}");
+        let cuerpo = registro(nombre, &format!("9004804{n:02}"), PIN);
+        let r = registrar(&app, &bodega, cuerpo).await;
+        let guardado = prueba
+            .filas(&format!("SELECT nombre FROM bodegas WHERE id = '{bodega}'"))
+            .await;
+        if r.estado != 201
+            || r.json(201)["bodega"]["nombre"] != **queda
+            || guardado != [queda.as_str()]
+        {
+            mal.push((nombre.clone(), r.estado, r.texto));
         }
     }
-    assert!(mal.is_empty(), "no dieron 422: {mal:?}");
-    assert_eq!(prueba.cuentas().await, [0, 0, 0]);
+    assert!(mal.is_empty(), "{mal:#?}");
 }
 
 /// Un número copiado de los contactos trae marcas invisibles y guiones que no son `-`: es el
@@ -1076,7 +1124,7 @@ async fn un_nombre_invisible_o_dado_vuelta_no_sirve(_: PgPoolOptions, conexion: 
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn un_celular_pegado_de_los_contactos_sirve(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE, false);
+    let app = prueba.servidor(CLAVE);
     let mut mal = Vec::new();
     for (n, celular) in [
         "\u{202a}+51 900 480 317\u{202c}",

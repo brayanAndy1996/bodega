@@ -23,11 +23,13 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 # cargo-mutants copia api/ a una carpeta dentro de TMPDIR. Las pruebas de dominio leen
-# ../../../vectores y ../../../docs desde esa copia: los enlaces hacen que existan ahí.
+# ../../../vectores, ../../../docs y ../../../cliente desde esa copia (el servidor lee
+# ../cliente/openapi.json): los enlaces hacen que existan ahí.
 enlaces="$tmp/enlaces"
 mkdir "$enlaces"
 ln -s "$raiz/vectores" "$enlaces/vectores"
 ln -s "$raiz/docs" "$enlaces/docs"
+ln -s "$raiz/cliente" "$enlaces/cliente"
 
 cambios="$tmp/cambios.diff"
 git diff --relative=api "$base" -- ':(glob)api/crates/*/src/**/*.rs' > "$cambios"

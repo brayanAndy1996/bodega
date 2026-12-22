@@ -7,6 +7,10 @@
 # Muertos = (caught + timeout) / (caught + timeout + missed). Los códigos 2 (hay mutantes
 # sin matar) y 3 (hay timeouts) de cargo-mutants no son falla: el porcentaje decide.
 # Cualquier otro código de cargo-mutants sí es falla.
+#
+# Las pruebas de infra/ci/pruebas-lentas.txt se saltan, salvo que el cambio toque un archivo
+# acceso.rs, intentos.rs, pines.rs, filas.rs, conexion.rs o main.rs de crates/*/src.
+# Si una de la lista ya no existe en api/crates, el script falla.
 set -euo pipefail
 
 minimo=80
@@ -16,6 +20,21 @@ cd "$raiz"
 base="$(tr -d '[:space:]' < infra/ci/base-mutantes)"
 if [ -z "$base" ]; then
   echo "infra/ci/base-mutantes está vacío." >&2
+  exit 1
+fi
+
+# La lista se revisa siempre, se salte o no: una lista vieja no pasa callada.
+lentas=()
+viejas=()
+while read -r prueba || [ -n "$prueba" ]; do
+  case "$prueba" in '' | '#'*) continue ;; esac
+  lentas+=("$prueba")
+  grep -rqE --include='*.rs' "^[[:space:]]*(pub )?(async )?fn ${prueba}[[:space:]]*\(" api/crates ||
+    viejas+=("$prueba")
+done < infra/ci/pruebas-lentas.txt
+if [ "${#viejas[@]}" -gt 0 ]; then
+  echo "infra/ci/pruebas-lentas.txt nombra pruebas que ya no existen en api/crates:" >&2
+  printf '  %s\n' "${viejas[@]}" >&2
   exit 1
 fi
 
@@ -38,12 +57,28 @@ if [ ! -s "$cambios" ]; then
   exit 0
 fi
 
+# --no-renames: un archivo renombrado cuenta también con su nombre anterior.
+sensibles="$(git diff --no-renames --name-only "$base" -- ':(glob)api/crates/*/src/**/*.rs' |
+  grep -E '/(acceso|intentos|pines|filas|conexion|main)\.rs$' || true)"
+saltar=()
+if [ -n "$sensibles" ]; then
+  echo "Pruebas lentas saltadas: 0 de ${#lentas[@]}, porque el cambio toca:"
+  sed 's/^/  /' <<< "$sensibles"
+else
+  # --exact: se salta esa prueba y no otra cuyo nombre la contenga.
+  saltar=(-- -- --exact)
+  for prueba in "${lentas[@]}"; do
+    saltar+=(--skip "$prueba")
+  done
+  echo "Pruebas lentas saltadas: ${#lentas[@]} de ${#lentas[@]} (infra/ci/pruebas-lentas.txt), porque el cambio no toca acceso, intentos, pines, filas, conexion ni main."
+fi
+
 cd "$raiz/api"
 salida="$tmp/salida"
 mkdir "$salida"
 
 codigo=0
-TMPDIR="$enlaces" scripts/con-postgres.sh cargo mutants --in-diff "$cambios" -o "$salida" || codigo=$?
+TMPDIR="$enlaces" scripts/con-postgres.sh cargo mutants --in-diff "$cambios" -o "$salida" "${saltar[@]}" || codigo=$?
 
 case "$codigo" in
   0 | 2 | 3) ;;

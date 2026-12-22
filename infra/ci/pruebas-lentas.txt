@@ -1,0 +1,20 @@
+# Pruebas que infra/ci/mutantes.sh no repite con cada mutante: las 14 que tardaron más de
+# 4.3 s en el trabajo `base` de GitHub (corrida 51035252975). Son de ingreso, registro y
+# avalancha. El script las corre igual si el cambio toca un archivo acceso.rs, intentos.rs,
+# pines.rs, filas.rs, conexion.rs o main.rs de crates/*/src.
+# Una por línea, con el nombre de la función. Se actualiza cuando una se renombra o se borra
+# (el script falla), o cuando se vuelven a medir los tiempos de `base`.
+ca_10_trescientos_errores_contra_trescientos_numeros
+ca_10_quinientos_errores_contra_el_numero_del_dueno
+ca_10_esperar_turno_en_un_numero_tiene_limite
+cortar_el_error_que_bloquea_no_borra_el_rastro
+ca_10_un_bloqueado_no_gasta_un_calculo
+un_pedido_a_medias_no_se_espera_para_siempre
+la_base_se_congela_con_conexiones_abiertas
+ca_10_esperar_turno_para_calcular_tiene_limite
+cuentas_propias_no_dejan_fuera_a_otro_dueno
+cuarenta_aciertos_a_la_vez_abren_treinta_sesiones
+ca_13_un_ingreso_con_el_pin_viejo_no_sobrevive_al_cambio
+cortar_en_cualquier_paso_no_deja_nada_tomado
+cortar_el_registro_a_la_mitad_no_deja_media_bodega
+ni_el_tiempo_ni_las_cabeceras_delatan_una_cuenta

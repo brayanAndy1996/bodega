@@ -10,16 +10,36 @@ use contratos::{CodigoError, ErrorApi};
 
 /// Plazo para cada paso con la base. Se cuenta aquí: una base congelada no cumple
 /// `statement_timeout`.
-const PLAZO_BASE: Duration = Duration::from_millis(2500);
+pub(crate) const PLAZO_BASE: Duration = Duration::from_millis(2500);
 
 /// Lo que se le responde a la app cuando un pedido no sale bien.
-pub(crate) struct Fallo(pub(crate) CodigoError);
+pub(crate) struct Fallo {
+    codigo: CodigoError,
+    espera_segundos: Option<u32>,
+}
+
+impl From<CodigoError> for Fallo {
+    fn from(codigo: CodigoError) -> Self {
+        Self {
+            codigo,
+            espera_segundos: None,
+        }
+    }
+}
 
 impl Fallo {
     /// Algo falló por dentro. `que` va al registro y no lleva datos de nadie.
     pub(crate) fn interno(que: &str) -> Self {
         eprintln!("Fallo: {que}");
-        Self(CodigoError::NoDisponible)
+        CodigoError::NoDisponible.into()
+    }
+
+    /// Un 429: hay que esperar. Los segundos van hacia arriba, para que al cumplirse ya se pueda.
+    pub(crate) fn freno(codigo: CodigoError, espera: Duration) -> Self {
+        Self {
+            codigo,
+            espera_segundos: Some((espera.as_secs_f64().ceil() as u32).max(1)),
+        }
     }
 }
 
@@ -43,13 +63,13 @@ pub(crate) async fn a_tiempo<T>(
 // Los rechazos de axum repiten parte de lo enviado: se descartan.
 impl From<JsonRejection> for Fallo {
     fn from(_: JsonRejection) -> Self {
-        Self(CodigoError::PedidoInvalido)
+        CodigoError::PedidoInvalido.into()
     }
 }
 
 impl From<PathRejection> for Fallo {
     fn from(_: PathRejection) -> Self {
-        Self(CodigoError::PedidoInvalido)
+        CodigoError::PedidoInvalido.into()
     }
 }
 
@@ -57,7 +77,7 @@ impl IntoResponse for Fallo {
     fn into_response(self) -> Response {
         use CodigoError as C;
 
-        let (estado, mensaje) = match self.0 {
+        let (estado, mensaje) = match self.codigo {
             C::PedidoInvalido => (
                 StatusCode::BAD_REQUEST,
                 "La app envió algo que el servidor no entiende. Actualiza la app.",
@@ -113,9 +133,9 @@ impl IntoResponse for Fallo {
             ),
         };
         let cuerpo = ErrorApi {
-            codigo: self.0,
+            codigo: self.codigo,
             mensaje: mensaje.to_owned(),
-            espera_segundos: None,
+            espera_segundos: self.espera_segundos,
         };
         (estado, Json(cuerpo)).into_response()
     }

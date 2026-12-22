@@ -17,7 +17,7 @@ pub(crate) struct Sesion {
 }
 
 /// Lo que guarda la base en lugar del token.
-fn huella_de(token: &str) -> Huella {
+pub(crate) fn huella_de(token: &str) -> Huella {
     Sha256::digest(token).into()
 }
 
@@ -38,7 +38,7 @@ impl FromRequestParts<Estado> for Sesion {
     type Rejection = Fallo;
 
     async fn from_request_parts(pedido: &mut Parts, estado: &Estado) -> Result<Self, Fallo> {
-        let cerrada = || Fallo(CodigoError::SesionCerrada);
+        let cerrada = || Fallo::from(CodigoError::SesionCerrada);
         let token = pedido
             .headers
             .get(header::AUTHORIZATION)

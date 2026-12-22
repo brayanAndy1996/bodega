@@ -5,13 +5,18 @@ use axum::http::StatusCode;
 use contratos::{
     BodegaPropia, CambioPin, CodigoError, ErrorApi, Ingreso, Registro, SesionAbierta, Token,
 };
-use datos::{Alta, Quien, ResultadoAlta};
+use datos::{Alta, Cuenta, Huella, NuevoPin, Quien, ResultadoAlta};
 use dominio::acceso::{Celular, NombreBodega, PinRechazado, revisar_pin_nuevo, tiene_forma_de_pin};
+use tokio::task::JoinHandle;
+use tokio::time::timeout;
 use uuid::Uuid;
 
 use crate::Estado;
-use crate::fallo::{Fallo, a_tiempo};
-use crate::sesion::{Sesion, token_nuevo};
+use crate::conexion::Conexion;
+use crate::fallo::{Fallo, PLAZO_BASE, a_tiempo};
+use crate::intentos::{Contador, Prueba};
+use crate::pines::{Espera, limite_de_espera};
+use crate::sesion::{Sesion, huella_de, token_nuevo};
 
 type Abierta = Result<(StatusCode, Json<SesionAbierta>), Fallo>;
 
@@ -20,6 +25,40 @@ fn abierta(token: Token, id: Uuid, nombre: String) -> Json<SesionAbierta> {
         token,
         bodega: BodegaPropia { id, nombre },
     })
+}
+
+fn pin_rechazado(rechazo: PinRechazado) -> Fallo {
+    match rechazo {
+        PinRechazado::Invalido => CodigoError::PinInvalido,
+        PinRechazado::Facil => CodigoError::PinFacil,
+    }
+    .into()
+}
+
+/// Abre la sesión de quien acertó su PIN, mientras se devuelve su intento. Da `false` si el PIN
+/// cambió en medio.
+async fn abrir(
+    estado: &Estado,
+    cuenta: &Cuenta,
+    dispositivo: Uuid,
+    huella: &Huella,
+    devuelto: JoinHandle<()>,
+) -> Result<bool, Fallo> {
+    let quien = Quien {
+        bodega: cuenta.bodega,
+        usuario: cuenta.usuario,
+        dispositivo,
+    };
+    let sesion = estado.base.abrir_sesion(quien, &cuenta.pin_hash, huella);
+    let abierta = a_tiempo(sesion).await?;
+    terminar(devuelto).await;
+    Ok(abierta)
+}
+
+/// Responder antes dejaría que el pedido siguiente todavía viera contado este intento. Si la base
+/// se demora, se responde igual: la devolución sigue sola.
+async fn terminar(devuelto: JoinHandle<()>) {
+    let _ = timeout(PLAZO_BASE, devuelto).await;
 }
 
 /// Registra una bodega con su dueño y abre su primera sesión.
@@ -44,52 +83,53 @@ fn abierta(token: Token, id: Uuid, nombre: String) -> Json<SesionAbierta> {
 )]
 pub async fn registrar(
     State(estado): State<Estado>,
+    conexion: Conexion,
     bodega: Result<Path<Uuid>, PathRejection>,
     cuerpo: Result<Json<Registro>, JsonRejection>,
 ) -> Abierta {
     let Path(bodega) = bodega?;
     let Json(pedido) = cuerpo?;
-    let nombre = NombreBodega::leer(&pedido.nombre).ok_or(Fallo(CodigoError::NombreInvalido))?;
-    let celular = Celular::leer(&pedido.celular).ok_or(Fallo(CodigoError::CelularInvalido))?;
+    let nombre = NombreBodega::leer(&pedido.nombre).ok_or(CodigoError::NombreInvalido)?;
+    let celular = Celular::leer(&pedido.celular).ok_or(CodigoError::CelularInvalido)?;
     let pin = pedido.pin.texto();
-    revisar_pin_nuevo(pin, &celular).map_err(|rechazo| {
-        Fallo(match rechazo {
-            PinRechazado::Invalido => CodigoError::PinInvalido,
-            PinRechazado::Facil => CodigoError::PinFacil,
-        })
-    })?;
-
-    let pin_hash = estado.pines.cifrar(pin).await?;
+    revisar_pin_nuevo(pin, &celular).map_err(pin_rechazado)?;
     let (token, huella) = token_nuevo()?;
-    let alta = Alta {
+
+    let intentos = &estado.intentos;
+    let cupos = [
+        intentos.de_registros(&conexion),
+        intentos.de_conexion(&conexion),
+    ];
+    let [de_registros, de_conexion] = cupos;
+    intentos.contar(&cupos).await?;
+    let alta = PorCrear {
         bodega,
         nombre: &nombre,
         celular: &celular,
-        pin_hash: &pin_hash,
+        pin,
         dispositivo: pedido.dispositivo,
         huella: &huella,
     };
-    let (codigo, nombre) = match a_tiempo(estado.base.dar_de_alta(alta)).await? {
-        ResultadoAlta::Creada => (StatusCode::CREATED, nombre.texto().to_owned()),
-        // Es el mismo pedido otra vez solo si el celular es de esta bodega y el PIN coincide.
-        ResultadoAlta::YaExiste => {
-            let ocupado = || Fallo(CodigoError::CelularRegistrado);
-            let cuenta = a_tiempo(estado.base.cuenta(&celular))
-                .await?
-                .filter(|cuenta| cuenta.bodega == bodega)
-                .ok_or_else(ocupado)?;
-            if !estado.pines.coincide(pin, Some(&cuenta.pin_hash)).await? {
-                return Err(ocupado());
-            }
-            let quien = Quien {
-                bodega,
-                usuario: cuenta.usuario,
-                dispositivo: pedido.dispositivo,
-            };
-            if !a_tiempo(estado.base.abrir_sesion(quien, &cuenta.pin_hash, &huella)).await? {
-                return Err(ocupado());
+    let (codigo, nombre) = match crear_o_comparar(&estado, alta, &cupos).await {
+        Ok(Registrado::Creada) => {
+            terminar(intentos.devolver(&[de_conexion])).await;
+            (StatusCode::CREATED, nombre.texto().to_owned())
+        }
+        Ok(Registrado::Repetida(cuenta, devuelto)) => {
+            if !abrir(&estado, &cuenta, pedido.dispositivo, &huella, devuelto).await? {
+                return Err(CodigoError::CelularRegistrado.into());
             }
             (StatusCode::OK, cuenta.nombre_bodega)
+        }
+        Ok(Registrado::Ajena(anotado)) => {
+            terminar(intentos.devolver(&[de_registros])).await;
+            anotado?;
+            return Err(CodigoError::CelularRegistrado.into());
+        }
+        Err(fallo) => {
+            // No se espera: puede que lo que falle sea la base.
+            intentos.devolver(&cupos);
+            return Err(fallo);
         }
     };
     if estado.datos_de_ejemplo {
@@ -101,6 +141,67 @@ pub async fn registrar(
         .await?;
     }
     Ok((codigo, abierta(token, bodega, nombre)))
+}
+
+struct PorCrear<'a> {
+    bodega: Uuid,
+    nombre: &'a NombreBodega,
+    celular: &'a Celular,
+    pin: &'a str,
+    dispositivo: Uuid,
+    huella: &'a Huella,
+}
+
+enum Registrado {
+    Creada,
+    /// Es el mismo pedido otra vez: falta abrir la sesión. Todo lo contado se está devolviendo.
+    Repetida(Cuenta, JoinHandle<()>),
+    /// La bodega o el celular ya son de otro registro, o el PIN no es ese. Lleva un fallo si
+    /// hubo un bloqueo y no se pudo anotar.
+    Ajena(Result<(), Fallo>),
+}
+
+/// El registro, con sus `cupos` ya contados. Con un fallo, quien llama los devuelve.
+async fn crear_o_comparar(
+    estado: &Estado,
+    pedido: PorCrear<'_>,
+    cupos: &[Contador],
+) -> Result<Registrado, Fallo> {
+    let espera = Espera {
+        reservado: false,
+        limite: limite_de_espera(),
+    };
+    let alta = Alta {
+        bodega: pedido.bodega,
+        nombre: pedido.nombre,
+        celular: pedido.celular,
+        pin_hash: &estado.pines.cifrar(pedido.pin, espera).await?,
+        dispositivo: pedido.dispositivo,
+        huella: pedido.huella,
+    };
+    if a_tiempo(estado.base.dar_de_alta(alta)).await? == ResultadoAlta::Creada {
+        return Ok(Registrado::Creada);
+    }
+    // Es el mismo pedido otra vez solo si el celular es de esta bodega y el PIN coincide.
+    let cuenta = a_tiempo(estado.base.cuenta(pedido.celular)).await?;
+    let Some(cuenta) = cuenta.filter(|cuenta| cuenta.bodega == pedido.bodega) else {
+        return Ok(Registrado::Ajena(Ok(())));
+    };
+    let fila = estado.filas.tomar(pedido.celular, false, espera.limite);
+    let contadores = estado.intentos.de_numero(pedido.celular);
+    let prueba = estado.intentos.probar(
+        fila.await?,
+        (pedido.celular, None),
+        &contadores,
+        cupos,
+        estado
+            .pines
+            .coincide(pedido.pin, Some(&cuenta.pin_hash), espera),
+    );
+    Ok(match prueba.await? {
+        Prueba::Acierto(devuelto) => Registrado::Repetida(cuenta, devuelto),
+        Prueba::Error(anotado) => Registrado::Ajena(anotado),
+    })
 }
 
 /// Entra con celular y PIN.
@@ -121,29 +222,60 @@ pub async fn registrar(
 )]
 pub async fn ingresar(
     State(estado): State<Estado>,
+    conexion: Conexion,
     cuerpo: Result<Json<Ingreso>, JsonRejection>,
 ) -> Abierta {
     let Json(pedido) = cuerpo?;
-    let celular = Celular::leer(&pedido.celular).ok_or(Fallo(CodigoError::CelularInvalido))?;
+    let celular = Celular::leer(&pedido.celular).ok_or(CodigoError::CelularInvalido)?;
     let pin = pedido.pin.texto();
     if !tiene_forma_de_pin(pin) {
-        return Err(Fallo(CodigoError::PinInvalido));
+        return Err(CodigoError::PinInvalido.into());
     }
-
-    let cuenta = a_tiempo(estado.base.cuenta(&celular)).await?;
-    let guardado = cuenta.as_ref().map(|cuenta| cuenta.pin_hash.as_str());
-    let coincide = estado.pines.coincide(pin, guardado).await?;
-    let Some(cuenta) = cuenta.filter(|_| coincide) else {
-        return Err(Fallo(CodigoError::CredencialesInvalidas));
-    };
     let (token, huella) = token_nuevo()?;
-    let quien = Quien {
-        bodega: cuenta.bodega,
-        usuario: cuenta.usuario,
-        dispositivo: pedido.dispositivo,
+
+    let limite = limite_de_espera();
+    let conocido = match &pedido.pase {
+        Some(pase) => {
+            let pase = huella_de(pase.texto());
+            a_tiempo(estado.base.celular_conocido(&celular, &pase)).await?
+        }
+        None => None,
     };
-    if !a_tiempo(estado.base.abrir_sesion(quien, &cuenta.pin_hash, &huella)).await? {
-        return Err(Fallo(CodigoError::CredencialesInvalidas));
+    let fila = estado.filas.tomar(&celular, conocido.is_some(), limite);
+    let fila = fila.await?;
+    // Después de la fila: mientras se esperaba, el PIN pudo cambiar.
+    let cuenta = a_tiempo(estado.base.cuenta(&celular)).await?;
+    let conocido = cuenta.as_ref().zip(conocido);
+    let intentos = &estado.intentos;
+    let contadores = match conocido {
+        Some((cuenta, dispositivo)) => vec![intentos.de_conocido(cuenta.usuario, dispositivo)],
+        None => {
+            let [largo, corto] = intentos.de_numero(&celular);
+            vec![largo, corto, intentos.de_conexion(&conexion)]
+        }
+    };
+    let espera = Espera {
+        reservado: conocido.is_some(),
+        limite,
+    };
+    let guardado = cuenta.as_ref().map(|cuenta| cuenta.pin_hash.as_str());
+    let prueba = intentos.probar(
+        fila,
+        (&celular, conocido.map(|(_, dispositivo)| dispositivo)),
+        &contadores,
+        &[],
+        estado.pines.coincide(pin, guardado, espera),
+    );
+    let devuelto = match prueba.await? {
+        Prueba::Acierto(devuelto) => devuelto,
+        Prueba::Error(anotado) => {
+            anotado?;
+            return Err(CodigoError::CredencialesInvalidas.into());
+        }
+    };
+    let cuenta = cuenta.ok_or(CodigoError::CredencialesInvalidas)?;
+    if !abrir(&estado, &cuenta, pedido.dispositivo, &huella, devuelto).await? {
+        return Err(CodigoError::CredencialesInvalidas.into());
     }
     let respuesta = abierta(token, cuenta.bodega, cuenta.nombre_bodega);
     Ok((StatusCode::CREATED, respuesta))
@@ -185,6 +317,62 @@ pub async fn salir(State(estado): State<Estado>, sesion: Sesion) -> Result<Statu
         (status = 503, description = "no_disponible", body = ErrorApi)
     )
 )]
-pub async fn cambiar_pin() -> StatusCode {
-    todo!()
+pub async fn cambiar_pin(
+    State(estado): State<Estado>,
+    sesion: Result<Sesion, Fallo>,
+    cuerpo: Result<Json<CambioPin>, JsonRejection>,
+) -> Result<StatusCode, Fallo> {
+    let Json(cambio) = cuerpo?;
+    let Sesion { quien, huella } = sesion?;
+    let (actual, nuevo) = (cambio.actual.texto(), cambio.nuevo.texto());
+    if !tiene_forma_de_pin(actual) || !tiene_forma_de_pin(nuevo) {
+        return Err(CodigoError::PinInvalido.into());
+    }
+    if actual == nuevo {
+        return Err(CodigoError::PinIgual.into());
+    }
+    let persona = a_tiempo(estado.base.persona(quien)).await?;
+    let persona = persona.ok_or(CodigoError::SesionCerrada)?;
+    let celular = Celular::leer(&persona.celular)
+        .ok_or_else(|| Fallo::interno("un celular guardado no tiene su forma"))?;
+    revisar_pin_nuevo(nuevo, &celular).map_err(pin_rechazado)?;
+
+    let espera = Espera {
+        reservado: true,
+        limite: limite_de_espera(),
+    };
+    let fila = estado.filas.tomar(&celular, true, espera.limite);
+    let contadores = [estado
+        .intentos
+        .de_conocido(quien.usuario, quien.dispositivo)];
+    let prueba = estado.intentos.probar(
+        fila.await?,
+        (&celular, Some(quien.dispositivo)),
+        &contadores,
+        &[],
+        estado
+            .pines
+            .coincide(actual, Some(&persona.pin_hash), espera),
+    );
+    let devuelto = match prueba.await? {
+        Prueba::Acierto(devuelto) => devuelto,
+        Prueba::Error(anotado) => {
+            anotado?;
+            return Err(CodigoError::PinActualErrado.into());
+        }
+    };
+    let nuevo = estado.pines.cifrar(nuevo, espera).await?;
+    let nuevo = NuevoPin {
+        quien,
+        sesion: &huella,
+        anterior: &persona.pin_hash,
+        nuevo: &nuevo,
+    };
+    let cambiado = a_tiempo(estado.base.cambiar_pin(nuevo)).await?;
+    terminar(devuelto).await;
+    if !cambiado {
+        // Otro pedido cambió el PIN o cerró esta sesión mientras tanto.
+        return Err(CodigoError::PinActualErrado.into());
+    }
+    Ok(StatusCode::NO_CONTENT)
 }

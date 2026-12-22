@@ -1,6 +1,7 @@
 //! Rutas de la API de Mi Bodega.
 
 use std::net::IpAddr;
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::body::{Body, to_bytes};
@@ -18,10 +19,15 @@ use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 
 use crate::fallo::Fallo;
+use crate::filas::Filas;
+use crate::intentos::Intentos;
 use crate::pines::Pines;
 
 mod acceso;
+mod conexion;
 mod fallo;
+mod filas;
+mod intentos;
 mod pines;
 mod productos;
 mod sesion;
@@ -69,7 +75,10 @@ impl std::error::Error for ClaveCorta {}
 struct Estado {
     base: Base,
     datos_de_ejemplo: bool,
+    filas: Filas,
+    intentos: Intentos,
     pines: Pines,
+    proxy: Option<IpAddr>,
 }
 
 /// Dice si el servidor está vivo y si la base de datos responde.
@@ -136,17 +145,21 @@ async fn recibir_cuerpo(pedido: Request, siguiente: Next) -> Response {
             let pedido = Request::from_parts(cabecera, Body::from(cuerpo));
             siguiente.run(pedido).await
         }
-        Ok(Err(_)) => Fallo(CodigoError::PedidoInvalido).into_response(),
-        Err(_) => Fallo(CodigoError::NoDisponible).into_response(),
+        Ok(Err(_)) => Fallo::from(CodigoError::PedidoInvalido).into_response(),
+        Err(_) => Fallo::from(CodigoError::NoDisponible).into_response(),
     }
 }
 
 /// Todas las rutas del servidor.
 pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
+    let clave = Arc::new(ajustes.clave_pin);
     let estado = Estado {
+        intentos: Intentos::nuevo(base.clone(), Arc::clone(&clave)),
         base,
         datos_de_ejemplo: ajustes.datos_de_ejemplo,
-        pines: Pines::nuevo(ajustes.clave_pin)?,
+        filas: Filas::default(),
+        pines: Pines::nuevo(clave)?,
+        proxy: ajustes.proxy,
     };
     Ok(Router::new()
         .route("/v1/salud", get(salud))

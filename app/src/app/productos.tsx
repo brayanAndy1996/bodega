@@ -2,48 +2,36 @@
 import {
   listarProductos,
   type Producto,
-  salir,
   type SesionAbierta,
   SIN_CONEXION,
 } from '@mi-bodega/cliente';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import canasta from '../../../docs/diseno/iconos/canasta.webp';
 import { Aviso } from '../acceso/Aviso';
 import { Boton } from '../acceso/Boton';
 import { Fondo } from '../acceso/Fondo';
-import { irSinVuelta } from '../acceso/navegacion';
-import { borrarSesion, leerSesion } from '../acceso/sesion';
+import { Icono } from '../acceso/Iconos';
+import { cerradaPorElServidor, irSinVuelta, NO_PUDO_CERRAR } from '../acceso/navegacion';
+import { leerSesion } from '../acceso/sesion';
+import { estiloTarjeta, Marco } from '../acceso/Tarjeta';
 import { centimos, escribirSoles } from '../calculo';
 import { direccionDelServidor } from '../conexion/direccion';
-import { color, conAlfa, degradado, letra, lineal, radio, tactil, tamanos } from '../diseno';
+import { color, letra, radio, tactil, tamanos } from '../diseno';
 
 type Lista =
   | { estado: 'cargando' }
   | { estado: 'listo'; productos: Producto[] }
   | { estado: 'fallo'; mensaje: string };
 
-const FONDO_IMAGEN = {
-  angulo: 145,
-  colores: [color.blanco, degradado.fondo.colores[2]!],
-  posiciones: [0, 1],
-};
-
 export default function Productos() {
   const router = useRouter();
   const [sesion, setSesion] = useState<SesionAbierta | null>(null);
   const [lista, setLista] = useState<Lista>({ estado: 'cargando' });
-  const [avisoSalir, setAvisoSalir] = useState<string | null>(null);
-  const [saliendo, setSaliendo] = useState(false);
-  const ocupado = useRef(false);
-
-  const sesionCerrada = useCallback(async () => {
-    await borrarSesion();
-    irSinVuelta(router, { pathname: '/ingreso', params: { cerrada: 'si' } });
-  }, [router]);
+  // Cambia para volver a pedir la lista.
+  const [intento, setIntento] = useState(0);
 
   const cargar = useCallback(async () => {
     const guardada = await leerSesion();
@@ -55,41 +43,23 @@ export default function Productos() {
     } else if (resultado.estado === 'sin_conexion') {
       setLista({ estado: 'fallo', mensaje: SIN_CONEXION });
     } else if (resultado.codigo === 'sesion_cerrada') {
-      await sesionCerrada();
+      const cierre = await cerradaPorElServidor(router, guardada.token);
+      // Si ya hay otra sesión, la lista se pide con esa.
+      if (cierre === 'otra') setIntento((n) => n + 1);
+      if (cierre === 'fallo') setLista({ estado: 'fallo', mensaje: NO_PUDO_CERRAR });
     } else {
       setLista({ estado: 'fallo', mensaje: resultado.mensaje });
     }
-  }, [router, sesionCerrada]);
+  }, [router]);
 
   useEffect(() => {
     void cargar();
-  }, [cargar]);
+  }, [cargar, intento]);
 
   const reintentar = () => {
-    setAvisoSalir(null);
     setLista({ estado: 'cargando' });
-    void cargar();
+    setIntento((n) => n + 1);
   };
-
-  async function cerrar() {
-    if (ocupado.current || !sesion) return;
-    ocupado.current = true;
-    setSaliendo(true);
-    setAvisoSalir(null);
-    const resultado = await salir(direccionDelServidor(), sesion.token);
-    if (resultado.estado === 'listo') {
-      await borrarSesion();
-      return irSinVuelta(router, '/');
-    }
-    if (resultado.estado === 'rechazado' && resultado.codigo === 'sesion_cerrada') {
-      return sesionCerrada();
-    }
-    ocupado.current = false;
-    setSaliendo(false);
-    setAvisoSalir(resultado.estado === 'rechazado' ? resultado.mensaje : SIN_CONEXION);
-  }
-
-  const aviso = avisoSalir ?? (lista.estado === 'fallo' ? lista.mensaje : null);
 
   return (
     <Fondo>
@@ -102,18 +72,17 @@ export default function Productos() {
             <Text style={estilos.bodega}>{sesion?.bodega.nombre}</Text>
           </View>
           <Pressable
-            onPress={() => void cerrar()}
-            disabled={saliendo}
+            onPress={() => router.push('/ajustes')}
             accessibilityRole="button"
-            accessibilityLabel="Salir"
-            accessibilityState={{ disabled: saliendo, busy: saliendo }}
-            style={({ pressed }) => [estilos.salir, (pressed || saliendo) && estilos.apagado]}
+            accessibilityLabel="Ajustes"
+            style={({ pressed }) => [estilos.ajustes, pressed && estilos.apagado]}
           >
-            <Text style={estilos.textoSalir}>Salir</Text>
+            <Icono nombre="ajustes" tamano={20} color={color.tinta} grosor={1.9} />
+            <Text style={estilos.textoAjustes}>Ajustes</Text>
           </Pressable>
         </View>
 
-        {aviso ? <Aviso texto={aviso} /> : null}
+        {lista.estado === 'fallo' ? <Aviso texto={lista.mensaje} /> : null}
 
         {lista.estado === 'cargando' ? (
           <View style={estilos.cargando}>
@@ -139,9 +108,9 @@ export default function Productos() {
 function Tarjeta({ producto }: { producto: Producto }) {
   return (
     <View style={estilos.tarjeta} accessible>
-      <LinearGradient {...lineal(FONDO_IMAGEN, 56, 56)} style={estilos.marco}>
+      <Marco lado={56}>
         <Image source={canasta} resizeMode="contain" style={estilos.imagen} />
-      </LinearGradient>
+      </Marco>
       <View style={estilos.datos}>
         <Text style={estilos.nombre}>{producto.nombre}</Text>
         <Text style={estilos.forma}>
@@ -159,16 +128,16 @@ const estilos = StyleSheet.create({
   titulos: { flex: 1 },
   titulo: { fontFamily: letra.negrita, fontSize: tamanos.titulo, color: color.tinta },
   bodega: { fontFamily: letra.normal, fontSize: tamanos.detalle, color: color.tintaSuave },
-  salir: {
+  ajustes: {
     minHeight: tactil.minimo,
-    minWidth: 72,
     paddingHorizontal: 18,
     borderRadius: radio.boton,
     backgroundColor: color.tarjeta,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 8,
   },
-  textoSalir: { fontFamily: letra.semi, fontSize: tamanos.cuerpo, color: color.tinta },
+  textoAjustes: { fontFamily: letra.semi, fontSize: tamanos.cuerpo, color: color.tinta },
   apagado: { opacity: 0.7 },
   cargando: { alignItems: 'center', gap: 12, paddingTop: 48 },
   nota: { fontFamily: letra.normal, fontSize: tamanos.cuerpo, color: color.tintaSuave },
@@ -180,18 +149,7 @@ const estilos = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    borderRadius: radio.tarjeta,
-    borderWidth: 1,
-    borderColor: color.tarjetaBorde,
-    backgroundColor: color.tarjeta,
-    boxShadow: `0px 8px 22px ${conAlfa(color.tinta, 0.08)}`,
-  },
-  marco: {
-    width: 56,
-    height: 56,
-    borderRadius: radio.imagen,
-    alignItems: 'center',
-    justifyContent: 'center',
+    ...estiloTarjeta,
   },
   imagen: { width: 42, height: 42 },
   datos: { flex: 1, minWidth: 0 },

@@ -27,6 +27,35 @@ export function Campo({
   );
 }
 
+/** «987654321» se ve «987 654 321». Lo que no son 9 cifras queda como está. */
+function agrupar(celular: string): string {
+  const cifras = celular.replace(/[ -]/g, '');
+  return /^[0-9]{9}$/.test(cifras) ? cifras.replace(/(...)(?=.)/g, '$1 ') : celular;
+}
+
+/** El celular se agrupa al salir del campo, no mientras se escribe. */
+export function CampoCelular({
+  valor,
+  alCambiar,
+  ref,
+}: {
+  valor: string;
+  alCambiar: (celular: string) => void;
+  ref?: Ref<ComponentRef<typeof TextInput>>;
+}) {
+  return (
+    <Campo
+      ref={ref}
+      rotulo="Tu celular"
+      prefijo="+51"
+      value={valor}
+      onChangeText={alCambiar}
+      onBlur={() => alCambiar(agrupar(valor))}
+      keyboardType="phone-pad"
+    />
+  );
+}
+
 export const estilosDeCampo = StyleSheet.create({
   campo: { gap: 6 },
   rotulo: { fontFamily: letra.media, fontSize: tamanos.detalle, color: color.tinta },

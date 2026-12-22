@@ -55,7 +55,13 @@ async function pedir<T>(
     } else if (!response.ok && esObjeto(error)) {
       const { codigo, mensaje } = error;
       if (esCodigo(codigo) && typeof mensaje === 'string') {
-        return { estado: 'rechazado', codigo, mensaje };
+        const espera = error.espera_segundos;
+        return {
+          estado: 'rechazado',
+          codigo,
+          mensaje,
+          ...(esEspera(espera) ? { esperaSegundos: espera } : {}),
+        };
       }
     }
     return { estado: 'sin_conexion' };
@@ -67,6 +73,8 @@ async function pedir<T>(
 }
 
 const esObjeto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+
+const esEspera = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) > 0;
 
 const esCodigo = (v: unknown): v is CodigoError =>
   typeof v === 'string' && Object.hasOwn(CODIGOS, v);
@@ -127,6 +135,19 @@ export function salir(url: string, token: string): Promise<Resultado<null>> {
   return pedir(
     (signal) =>
       crearCliente(url).DELETE('/v1/sesiones/actual', { headers: conSesion(token), signal }),
+    [204],
+    () => null,
+  );
+}
+
+export function cambiarPin(
+  url: string,
+  token: string,
+  cambio: CambioPin,
+): Promise<Resultado<null>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).PUT('/v1/pin', { headers: conSesion(token), body: cambio, signal }),
     [204],
     () => null,
   );

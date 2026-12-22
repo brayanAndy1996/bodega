@@ -5,6 +5,8 @@ import { deleteItemAsync, getItemAsync, setItemAsync } from 'expo-secure-store';
 
 const SESION = 'sesion';
 const DISPOSITIVO = 'dispositivo';
+const PASES = 'pases';
+const NUMEROS_CON_PASE = 5;
 
 /** `null` si no hay sesión o lo guardado no se puede leer. */
 export async function leerSesion(): Promise<SesionAbierta | null> {
@@ -18,12 +20,56 @@ export async function leerSesion(): Promise<SesionAbierta | null> {
   }
 }
 
-export function guardarSesion({ token, bodega }: SesionAbierta): Promise<void> {
-  return setItemAsync(SESION, JSON.stringify({ token, bodega }));
+/** Guarda la sesión y, si se puede, el pase de ese número. */
+export async function guardarSesion({ token, bodega }: SesionAbierta, celular: string) {
+  await setItemAsync(SESION, JSON.stringify({ token, bodega }));
+  const numero = ultimasNueve(celular);
+  try {
+    const otros = (await leerPases()).filter(([n]) => n !== numero);
+    const pases = [[numero, token], ...otros].slice(0, NUMEROS_CON_PASE);
+    await setItemAsync(PASES, JSON.stringify(pases));
+  } catch {
+    // Sin pase se entra igual.
+  }
 }
 
-export function borrarSesion(): Promise<void> {
-  return deleteItemAsync(SESION);
+/** El token de la última sesión de ese número en este celular, si se puede leer. */
+export async function leerPase(celular: string): Promise<string | undefined> {
+  const numero = ultimasNueve(celular);
+  return (await leerPases()).find(([n]) => n === numero)?.[1];
+}
+
+const ultimasNueve = (celular: string) => celular.replace(/[^0-9]/g, '').slice(-9);
+
+/** `[número, token]`, del más reciente al más antiguo. */
+async function leerPases(): Promise<[string, string][]> {
+  try {
+    const lista: unknown = JSON.parse((await getItemAsync(PASES)) ?? '[]');
+    return Array.isArray(lista) ? lista.filter(esPase) : [];
+  } catch {
+    return [];
+  }
+}
+
+const esPase = (v: unknown): v is [string, string] =>
+  Array.isArray(v) && typeof v[0] === 'string' && /^[0-9a-f]{64}$/.test(String(v[1]));
+
+/**
+ * Borra la sesión guardada solo si es la de ese token: una respuesta atrasada no toca una más
+ * nueva. `fallo`: el celular no pudo leerla o borrarla.
+ */
+export async function olvidarSesion(
+  token: string,
+): Promise<'borrada' | 'ninguna' | 'otra' | 'fallo'> {
+  try {
+    const texto = await getItemAsync(SESION);
+    if (!texto) return 'ninguna';
+    if ((JSON.parse(texto) as Partial<SesionAbierta>).token !== token) return 'otra';
+    await deleteItemAsync(SESION);
+    return 'borrada';
+  } catch {
+    return 'fallo';
+  }
 }
 
 /** Identificador de este celular: se crea una vez y no se borra al salir. */

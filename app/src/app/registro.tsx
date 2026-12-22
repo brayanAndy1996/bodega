@@ -9,9 +9,10 @@ import { Image, StyleSheet, Text, type TextInput, View } from 'react-native';
 import tienda from '../../../docs/diseno/iconos/tienda.webp';
 import { Aviso } from '../acceso/Aviso';
 import { Boton, Enlace } from '../acceso/Boton';
-import { Campo } from '../acceso/Campo';
+import { Campo, CampoCelular } from '../acceso/Campo';
 import { CampoPin, LARGO_PIN } from '../acceso/CampoPin';
 import { Encabezado } from '../acceso/Encabezado';
+import { avisoDe } from '../acceso/espera';
 import { Fondo } from '../acceso/Fondo';
 import { irSinVuelta } from '../acceso/navegacion';
 import { guardarSesion, leerDispositivo } from '../acceso/sesion';
@@ -60,7 +61,8 @@ export default function Registro() {
     };
     try {
       const dispositivo = await leerDispositivo();
-      const datos = JSON.stringify([nombre, celular, pin]);
+      // El mismo número, agrupado o no, es el mismo intento.
+      const datos = JSON.stringify([nombre, celular.replace(/[ -]/g, ''), pin]);
       if (intento.current?.datos !== datos) intento.current = { datos, bodegaId: randomUUID() };
 
       const resultado = await registrarBodega(direccionDelServidor(), intento.current.bodegaId, {
@@ -70,8 +72,8 @@ export default function Registro() {
         dispositivo,
       });
       if (resultado.estado === 'sin_conexion') return fallar(SIN_CONEXION);
-      if (resultado.estado === 'rechazado') return fallar(resultado.mensaje);
-      await guardarSesion(resultado.datos);
+      if (resultado.estado === 'rechazado') return fallar(avisoDe(resultado));
+      await guardarSesion(resultado.datos, celular);
       irSinVuelta(router, '/productos');
     } catch {
       fallar('Tu celular no pudo guardar los datos. Prueba de nuevo.');
@@ -96,14 +98,7 @@ export default function Registro() {
           onChangeText={setNombre}
           autoCapitalize="words"
         />
-        <Campo
-          ref={campoCelular}
-          rotulo="Tu celular"
-          prefijo="+51"
-          value={celular}
-          onChangeText={setCelular}
-          keyboardType="phone-pad"
-        />
+        <CampoCelular ref={campoCelular} valor={celular} alCambiar={setCelular} />
         <Text style={[estilos.ayuda, estilos.pegada]}>Con este número entrarás a la app.</Text>
         <CampoPin
           ref={campoPin}

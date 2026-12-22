@@ -319,7 +319,7 @@ describe('CA-6 · «Probar otra vez»', () => {
     app = await encender();
     expect(ver().noAceptadas).toHaveLength(1);
     await avanzar(5000);
-    expect(await terminar(app.ventas.probarOtraVez(mala.id))).toBeUndefined();
+    expect(await terminar(app.ventas.probarOtraVez(mala.id))).toBe('listo');
     expect(ver()).toMatchObject({ porEnviar: [], noAceptadas: [] });
     expect(guardadas()).toEqual([mala.id]);
     const [primero, segundo, ...mas] = cuerposDe(mala.id);
@@ -340,7 +340,7 @@ describe('CA-6 · «Probar otra vez»', () => {
   it('si no entra, vuelve a su lugar con el motivo de ahora, también tras cerrar la app', async () => {
     await con([MALA, OTRA_MALA], false);
     servidor.responder('vender', NO_EXISTE);
-    expect(await terminar(app.ventas.probarOtraVez(MALA.id))).toBeUndefined();
+    expect(await terminar(app.ventas.probarOtraVez(MALA.id))).toBe('listo');
     const esperadas = [
       { ...noAceptada(MALA), mensaje: MENSAJE.productoNoExiste },
       noAceptada(OTRA_MALA),
@@ -354,7 +354,7 @@ describe('CA-6 · «Probar otra vez»', () => {
 
   it('sin red queda por enviar, también tras cerrar la app, y llega cuando vuelve', async () => {
     await con([MALA]);
-    expect(await terminar(app.ventas.probarOtraVez(MALA.id))).toBeUndefined();
+    expect(await terminar(app.ventas.probarOtraVez(MALA.id))).toBe('listo');
     expect(ver()).toMatchObject({ porEnviar: [comoSeVe(MALA)], noAceptadas: [] });
     app = await reencender(app);
     expect(ver()).toMatchObject({ porEnviar: [comoSeVe(MALA)], noAceptadas: [] });
@@ -401,7 +401,7 @@ describe('CA-6 · «Probar otra vez»', () => {
     await con([MALA], false);
     servidor.cortado = true;
     falla.error = new Error('disk I/O error');
-    expect(await terminar(app.ventas.probarOtraVez(MALA.id))).toBeUndefined();
+    expect(await terminar(app.ventas.probarOtraVez(MALA.id))).toBe('fallo');
     expect([...pendientes(), ...ver().noAceptadas.map((v) => v.id)]).toEqual([MALA.id]);
     falla.error = null;
     app = await reencender(app);
@@ -410,11 +410,11 @@ describe('CA-6 · «Probar otra vez»', () => {
 
   it('nunca lanza: una que ya no está, o sin sesión', async () => {
     await con([MALA], false);
-    expect(await terminar(app.ventas.probarOtraVez(idDeVenta(77)))).toBeUndefined();
+    expect(await terminar(app.ventas.probarOtraVez(idDeVenta(77)))).toBe('fallo');
     expect(servidor.enviadas()).toEqual([]);
     expect(ver().noAceptadas).toMatchObject([noAceptada(MALA)]);
     await sesionCerrada(app);
-    expect(await terminar(app.ventas.probarOtraVez(MALA.id))).toBeUndefined();
+    expect(await terminar(app.ventas.probarOtraVez(MALA.id))).toBe('fallo');
     expect(servidor.enviadas()).toEqual([]);
   });
 });

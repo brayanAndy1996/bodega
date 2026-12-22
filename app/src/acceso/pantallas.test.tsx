@@ -171,7 +171,7 @@ const PANTALLAS: Pantalla[] = [
       await abrirApp();
       await screen.findByText('Leche inventada');
     },
-    textos: ['Productos', 'Bodega inventada', 'Ajustes', 'Leche inventada', 'Por unidad', 'S/ 4.50'],
+    textos: ['Productos', 'Bodega inventada', 'Ajustes', 'Leche inventada', 'Sin contar', 'S/ 4.50'],
     // 004: «Ajustes» pasó del encabezado a la barra de abajo.
     tocables: ['Ajustes', 'Productos', 'Escanear', 'Producto nuevo'],
   },

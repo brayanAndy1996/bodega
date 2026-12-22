@@ -55,6 +55,8 @@ describe('CA-20 · el detalle', () => {
 
   it('por kilo: «Se vende por kilo» y el precio dice «el kilo»', async () => {
     await abrirDetalle(servidor, PAPA);
+    // Sin costo (005): así «el kilo» es solo el del precio.
+    await screen.findByText('Falta lo que te costó');
     expect(screen.getByText('Se vende por kilo')).toBeOnTheScreen();
     expect(screen.getByText(/S\/ 3\.50/)).toBeOnTheScreen();
     expect(screen.getByText(/el kilo/)).toBeOnTheScreen();
@@ -80,11 +82,25 @@ describe('CA-20 · el detalle', () => {
     expect(dibujosALaVista().filter((d) => d !== 'hoja')).toEqual([dibujo]);
   });
 
-  it('no tiene stock, costo, ganancia ni botones de lo que viene después', async () => {
+  // Desde la 005 ya hay stock, costo y sus botones (`stock-detalle.test.tsx`).
+  it('no tiene botones de lo que viene después', async () => {
     await abrirDetalle(servidor, GLORIA);
-    expect(screen.queryByText(/stock|te costó|costo|ganancia|llegó más|corregir|imprimir/i)).toBeNull();
-    expect(nombresTocables().sort()).toEqual(
-      ['Ajustes', 'Editar producto', 'Escanear', 'Productos', 'Volver'].sort(),
+    await screen.findByText('Falta lo que te costó');
+    expect(screen.queryByText(/imprimir|etiqueta|vencimiento|mínimo|historial/i)).toBeNull();
+    const nombres = nombresTocables().map((n) =>
+      n.includes('Falta lo que te costó') ? 'Falta lo que te costó' : n,
+    );
+    expect(nombres.sort()).toEqual(
+      [
+        'Ajustes',
+        'Contar',
+        'Editar producto',
+        'Escanear',
+        'Falta lo que te costó',
+        'Llegó más',
+        'Productos',
+        'Volver',
+      ].sort(),
     );
   });
 

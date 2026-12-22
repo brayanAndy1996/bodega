@@ -54,13 +54,20 @@ const nombresALaVista = () =>
     .map((e) => e.children.filter((h) => typeof h === 'string').join(''));
 
 describe('CA-20 · la lista', () => {
-  it('cada tarjeta se lee con nombre, forma de venta y precio', async () => {
+  // Desde la 005 el stock reemplaza a «Por unidad» y «Por kilo»; en kilos se sigue distinguiendo.
+  it('cada tarjeta se lee con nombre, stock y precio', async () => {
     await abrirLista(servidor, [
-      GLORIA,
-      unProducto(9, { nombre: 'PAPAS amarillas', se_vende_por: 'kilo', precio: 350 }),
+      { ...GLORIA, stock: 24, contado: true },
+      unProducto(9, {
+        nombre: 'PAPAS amarillas',
+        se_vende_por: 'kilo',
+        precio: 350,
+        stock: 2500,
+        contado: true,
+      }),
     ]);
-    expect(await tarjeta(GLORIA.nombre)).toHaveTextContent(/Por unidad.*S\/ 4\.50/);
-    expect(await tarjeta('PAPAS amarillas')).toHaveTextContent(/Por kilo.*S\/ 3\.50/);
+    expect(await tarjeta(GLORIA.nombre)).toHaveTextContent(/Quedan 24.*S\/ 4\.50/);
+    expect(await tarjeta('PAPAS amarillas')).toHaveTextContent(/Quedan 2\.5 kg.*S\/ 3\.50/);
     // El lector de pantalla también oye el precio.
     const name = /Leche Gloria 400 g.*S\/ 4\.50/;
     expect(
@@ -239,7 +246,7 @@ describe('CA-12 · sin internet', () => {
     await tocable('Escribir el número');
     expect(camaraEncendida()).toBe(true);
     await enfocar(GLORIA.codigo);
-    expect(await tarjeta(GLORIA.nombre)).toHaveTextContent(/S\/ 4\.50 · por unidad/);
+    expect(await tarjeta(GLORIA.nombre)).toHaveTextContent(/S\/ 4\.50 · sin contar/);
   });
 
   it('la nota se va cuando vuelve internet', async () => {

@@ -1,5 +1,7 @@
 // 11b Producto nuevo y Editar producto (spec 004): CA-19, CA-17 (formulario) y CA-20. Textos:
-// plan.md, «Pantallas»; precios y avisos: valores.md.
+// plan.md, «Pantallas»; precios y avisos: valores.md. Desde la 005 la app guarda por la ruta del
+// dueño, con el producto dentro de `datos`; lo propio del costo y del stock está en
+// `stock-formulario.test.tsx`.
 import { fireEvent, screen } from 'expo-router/testing-library';
 import { BackHandler } from 'react-native';
 
@@ -36,6 +38,7 @@ import {
   tarjeta,
   TEXTO,
 } from './tests/pantallas';
+import { sinNulos } from './tests/stock';
 
 jest.mock('expo-secure-store', () =>
   jest.requireActual<typeof import('../acceso/tests/apoyo')>('../acceso/tests/apoyo')
@@ -51,6 +54,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   expect(servidor.violaciones).toEqual([]);
+  expect(servidor.de('guardar_producto')).toEqual([]);
   jest.restoreAllMocks();
 });
 
@@ -63,13 +67,21 @@ async function llenar({ codigo, nombre = 'Huevo suelto', precio = '4.50', forma 
   if (codigo !== undefined) await escribir('Código de barras', codigo);
   await escribir('Nombre', nombre);
   if (forma) await elegir(forma);
-  await escribir('Precio de venta', precio);
+  await escribir(rotuloDelPrecio(forma), precio);
 }
 
-async function verLoEscrito({ codigo = '', nombre = 'Huevo suelto', precio = '4.50' } = {}) {
+const rotuloDelPrecio = (forma?: string) =>
+  forma === 'Por kilo' ? 'Precio del kilo' : 'Precio de venta';
+
+async function verLoEscrito({
+  codigo = '',
+  nombre = 'Huevo suelto',
+  precio = '4.50',
+  forma,
+}: Llenado = {}) {
   expect(await escrito('Código de barras')).toBe(codigo);
   expect(await escrito('Nombre')).toBe(nombre);
-  expect(await escrito('Precio de venta')).toBe(precio);
+  expect(await escrito(rotuloDelPrecio(forma))).toBe(precio);
 }
 
 async function guardar() {
@@ -77,11 +89,14 @@ async function guardar() {
   await avanzar(300);
 }
 
-const guardados = () => servidor.de('guardar_producto');
+const guardados = () => servidor.de('guardar_producto_dueno');
 const idDe = (ruta: string) => ruta.split('/').pop()!;
 /** El cuerpo sin los opcionales en `null`, que valen lo mismo que no ir. */
-const cuerpo = (n: number) =>
-  Object.fromEntries(Object.entries(guardados()[n]!.cuerpo!).filter(([, v]) => v !== null));
+const cuerpo = (n: number) => sinNulos(guardados()[n]!.cuerpo) as { datos: object };
+/** El producto que va dentro. */
+const datos = (n: number) => cuerpo(n).datos as Record<string, unknown>;
+/** Lo que responde el dueño cuando sale bien. */
+const comoDueno = (producto: unknown) => ({ producto, costo: null });
 const boton = () => tocable('Guardar producto');
 
 /** El detalle, al llegar de guardar. */
@@ -94,24 +109,23 @@ async function verGuardado(app: { getPathname(): string }, id: string) {
 const otroAviso = /ya es de/;
 
 describe('CA-20 · el formulario nuevo', () => {
-  it('empieza vacío, por unidad y «cada uno»', async () => {
+  it('empieza vacío y por unidad', async () => {
     await abrirNuevo(servidor);
     expect(screen.getByText('Producto nuevo')).toBeOnTheScreen();
     await verLoEscrito({ nombre: '', precio: '' });
     expect(await elegida('Por unidad')).toBe(true);
     expect(await elegida('Por kilo')).toBe(false);
-    expect(screen.getByText('cada uno')).toBeOnTheScreen();
-    expect(screen.queryByText('el kilo')).toBeNull();
+    expect(screen.queryByLabelText('Precio del kilo')).toBeNull();
     expect(avisos()).toEqual([]);
   });
 
-  it('«Por kilo» queda elegido y el precio dice «el kilo»', async () => {
+  it('«Por kilo» queda elegido y pide «Precio del kilo»', async () => {
     await abrirNuevo(servidor);
     await elegir('Por kilo');
     expect(await elegida('Por kilo')).toBe(true);
     expect(await elegida('Por unidad')).toBe(false);
-    expect(screen.getByText('el kilo')).toBeOnTheScreen();
-    expect(screen.queryByText('cada uno')).toBeNull();
+    expect(await escrito('Precio del kilo')).toBe('');
+    expect(screen.queryByLabelText('Precio de venta')).toBeNull();
   });
 
   it('el precio pide un teclado que deje escribir punto o coma', async () => {
@@ -138,7 +152,9 @@ describe('CA-19 · guardar un producto nuevo', () => {
     expect(guardados()).toHaveLength(1);
     const id = idDe(guardados()[0]!.ruta);
     expect(id).toMatch(UUID);
-    expect(cuerpo(0)).toStrictEqual({ nombre: 'Huevo suelto', se_vende_por: 'unidad', precio: 450 });
+    expect(cuerpo(0)).toStrictEqual({
+      datos: { nombre: 'Huevo suelto', se_vende_por: 'unidad', precio: 450 },
+    });
     await verGuardado(app, id);
     expect(screen.getByText('Huevo suelto')).toBeOnTheScreen();
     expect(screen.getByText('Código creado por la app')).toBeOnTheScreen();
@@ -163,8 +179,8 @@ describe('CA-19 · guardar un producto nuevo', () => {
     const app = await abrirNuevo(servidor, [PAPA]);
     await llenar({ codigo: '775 1271-021975', nombre: 'Camote', forma: 'Por kilo', precio: '2,8' });
     await guardar();
-    expect(String(guardados()[0]!.cuerpo!.codigo).replace(/[ -]/g, '')).toBe('7751271021975');
-    expect(cuerpo(0)).toMatchObject({ nombre: 'Camote', se_vende_por: 'kilo', precio: 280 });
+    expect(String(datos(0).codigo).replace(/[ -]/g, '')).toBe('7751271021975');
+    expect(datos(0)).toMatchObject({ nombre: 'Camote', se_vende_por: 'kilo', precio: 280 });
     await verGuardado(app, idDe(guardados()[0]!.ruta));
     expect(screen.getByText('Se vende por kilo')).toBeOnTheScreen();
     expect(screen.getByText('7751271021975')).toBeOnTheScreen();
@@ -180,7 +196,7 @@ describe('CA-19 · guardar un producto nuevo', () => {
     await abrirNuevo(servidor);
     await llenar({ precio });
     await guardar();
-    expect(guardados()[0]!.cuerpo!.precio).toBe(centimos);
+    expect(datos(0).precio).toBe(centimos);
   });
 
   it.each([
@@ -210,7 +226,7 @@ describe('CA-19 · guardar un producto nuevo', () => {
     const app = await abrirNuevo(servidor);
     await llenar();
     const antes = oyentes.size;
-    const soltar = servidor.retener('guardar_producto');
+    const soltar = servidor.retener('guardar_producto_dueno');
     await guardar();
     // La última en suscribirse contesta primero: `true` es «ya la atendí, no salgas».
     expect(([...oyentes].at(-1) as () => boolean)()).toBe(true);
@@ -231,7 +247,7 @@ describe('CA-19 · guardar un producto nuevo', () => {
     expect(avisos()).toEqual([]);
 
     servidor.responder(
-      'guardar_producto',
+      'guardar_producto_dueno',
       error(422, 'nombre_de_producto_invalido', MENSAJE.nombreDeProductoInvalido),
     );
     await guardar();
@@ -270,12 +286,12 @@ describe('CA-19 · guardar un producto nuevo', () => {
     ],
   ])('%s: avisa y conserva lo escrito', async (_, respuesta, aviso, llenado) => {
     await abrirNuevo(servidor);
-    servidor.responder('guardar_producto', respuesta);
+    servidor.responder('guardar_producto_dueno', respuesta);
     await llenar({ ...llenado, forma: 'Por kilo' });
     await guardar();
     expect(await screen.findByText(aviso)).toBeOnTheScreen();
     expect(avisos()).toContain(aviso);
-    await verLoEscrito(llenado);
+    await verLoEscrito({ ...llenado, forma: 'Por kilo' });
     expect(await elegida('Por kilo')).toBe(true);
     expect(await boton()).toBeEnabled();
     expect(screen.queryByText(TEXTO.guardado)).toBeNull();
@@ -286,7 +302,7 @@ describe('CA-19 · guardar un producto nuevo', () => {
     ['un 503', error(503, 'no_disponible', MENSAJE.noDisponible)],
   ])('tras %s, reintentar usa el mismo identificador', async (_, respuesta) => {
     const app = await abrirNuevo(servidor);
-    servidor.responder('guardar_producto', respuesta);
+    servidor.responder('guardar_producto_dueno', respuesta);
     await llenar();
     await guardar();
     await guardar();
@@ -298,7 +314,7 @@ describe('CA-19 · guardar un producto nuevo', () => {
 
   it('si no contesta en 10 segundos lo dice, y reintenta igual', async () => {
     await abrirNuevo(servidor);
-    servidor.responder('guardar_producto', 'colgado');
+    servidor.responder('guardar_producto_dueno', 'colgado');
     await llenar();
     await guardar();
     await avanzar(9000);
@@ -326,7 +342,7 @@ describe('CA-19 · guardar un producto nuevo', () => {
 
   it('tocar dos veces envía uno solo', async () => {
     await abrirNuevo(servidor);
-    const soltar = servidor.retener('guardar_producto');
+    const soltar = servidor.retener('guardar_producto_dueno');
     await llenar();
     const el = await boton();
     await fireEvent.press(el);
@@ -343,7 +359,7 @@ describe('CA-19 · guardar un producto nuevo', () => {
   // La respuesta se perdió, pero el servidor sí guardó.
   async function guardadoSinRespuesta() {
     const app = await abrirNuevo(servidor);
-    servidor.responder('guardar_producto', 'sin_conexion');
+    servidor.responder('guardar_producto_dueno', 'sin_conexion');
     await llenar({ codigo: NUEVO });
     await guardar();
     const id = idDe(guardados()[0]!.ruta);
@@ -374,12 +390,12 @@ describe('CA-19 · guardar un producto nuevo', () => {
     await guardar();
     expect(await screen.findByText(MENSAJE.productoCambiado)).toBeOnTheScreen();
     expect(
-      screen.getByText('Ahora está así: Huevo suelto, por unidad, S/ 4.50.'),
+      screen.getByText('Ahora está así: Huevo suelto, por unidad, S/ 4.50, sin contar.'),
     ).toBeOnTheScreen();
     await guardar();
     expect(guardados()).toHaveLength(3);
     expect(new Set(guardados().map((p) => p.ruta)).size).toBe(1);
-    expect(cuerpo(2)).toMatchObject({ precio: 480, edicion: 1 });
+    expect(datos(2)).toMatchObject({ precio: 480, edicion: 1 });
     await verGuardado(app, id);
     expect(screen.getByText(/S\/ 4\.80/)).toBeOnTheScreen();
   });
@@ -434,7 +450,7 @@ describe('CA-19 · código repetido', () => {
   it('con un 409 se muestra el producto que manda el servidor', async () => {
     await abrirNuevo(servidor, [PAPA]);
     servidor.responder(
-      'guardar_producto',
+      'guardar_producto_dueno',
       choque('codigo_repetido', { ...GLORIA, nombre: 'Leche de otro celular' }),
     );
     await llenar(LLENO);
@@ -518,22 +534,24 @@ describe('CA-19 · editar', () => {
 
   it('uno por kilo empieza por kilo', async () => {
     await abrirEdicion(servidor, PAPA);
-    expect(await escrito('Precio de venta')).toBe('3.50');
+    expect(await escrito('Precio del kilo')).toBe('3.50');
     expect(await elegida('Por kilo')).toBe(true);
-    expect(screen.getByText('el kilo')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Precio de venta')).toBeNull();
   });
 
   it('guarda con su `edicion`, lo dice en el detalle y la lista queda al día', async () => {
     const app = await abrirEdicion(servidor, GLORIA);
     await escribir('Precio de venta', '4.80');
     await guardar();
-    expect(guardados()[0]!.ruta).toBe(`/v1/productos/${GLORIA.id}`);
+    expect(guardados()[0]!.ruta).toBe(`/v1/dueno/productos/${GLORIA.id}`);
     expect(cuerpo(0)).toStrictEqual({
-      codigo: GLORIA.codigo,
-      nombre: GLORIA.nombre,
-      se_vende_por: 'unidad',
-      precio: 480,
-      edicion: 1,
+      datos: {
+        codigo: GLORIA.codigo,
+        nombre: GLORIA.nombre,
+        se_vende_por: 'unidad',
+        precio: 480,
+        edicion: 1,
+      },
     });
     await verGuardado(app, GLORIA.id);
     expect(screen.getByText(/S\/ 4\.80/)).toBeOnTheScreen();
@@ -555,7 +573,7 @@ describe('CA-19 · editar', () => {
     expect(screen.queryByText(otroAviso)).toBeNull();
     await escribir('Nombre', 'Pan de molde');
     await guardar();
-    expect(cuerpo(0)).toMatchObject({ nombre: 'Pan de molde', edicion: 1 });
+    expect(datos(0)).toMatchObject({ nombre: 'Pan de molde', edicion: 1 });
     await screen.findByText(TEXTO.guardado);
   });
 
@@ -578,10 +596,10 @@ describe('CA-19 · editar', () => {
     expect(
       screen.getByText('Ahora está así: Leche Gloria 400 g, por unidad, S/ 4.80.'),
     ).toBeOnTheScreen();
-    expect(cuerpo(0)).toMatchObject({ precio: 500, edicion: 1 });
+    expect(datos(0)).toMatchObject({ precio: 500, edicion: 1 });
     await verLoEscrito({ ...PUESTO, precio: '5.00' });
     await guardar();
-    expect(cuerpo(1)).toMatchObject({ precio: 500, edicion: 2 });
+    expect(datos(1)).toMatchObject({ precio: 500, edicion: 2 });
     await verGuardado(app, GLORIA.id);
     expect(screen.getByText(/S\/ 5\.00/)).toBeOnTheScreen();
   });
@@ -589,7 +607,7 @@ describe('CA-19 · editar', () => {
   it('si ya no existe lo dice y conserva lo escrito', async () => {
     await abrirEdicion(servidor, GLORIA);
     servidor.responder(
-      'guardar_producto',
+      'guardar_producto_dueno',
       error(404, 'producto_no_existe', MENSAJE.productoNoExiste),
     );
     await escribir('Nombre', 'Leche corregida');
@@ -600,7 +618,10 @@ describe('CA-19 · editar', () => {
 
   it('con la sesión cerrada va al ingreso', async () => {
     await abrirEdicion(servidor, GLORIA);
-    servidor.responder('guardar_producto', error(401, 'sesion_cerrada', MENSAJE.sesionCerrada));
+    servidor.responder(
+      'guardar_producto_dueno',
+      error(401, 'sesion_cerrada', MENSAJE.sesionCerrada),
+    );
     await guardar();
     expect(await screen.findByText(MENSAJE.sesionCerrada)).toBeOnTheScreen();
     await campo('Tu PIN');
@@ -630,7 +651,7 @@ describe('CA-19 · «Escanear código»', () => {
     await avanzar(300);
     expect(camaraEncendida()).toBe(true);
     await enfocar(NUEVO, 'ean13', 50);
-    await volvioCon(NUEVO, LLENO);
+    await volvioCon(NUEVO, { ...LLENO, forma: 'Por kilo' });
     expect(app.getPathname()).toBe('/producto/nuevo');
     expect(await elegida('Por kilo')).toBe(true);
     await tocar('Volver');
@@ -683,7 +704,7 @@ describe('CA-19 · «Escanear código»', () => {
     await volvioCon(NUEVO, { nombre: GLORIA.nombre, precio: '4.50' });
     expect(app.getPathname()).toBe(`/editar/${GLORIA.id}`);
     await guardar();
-    expect(cuerpo(0)).toMatchObject({ codigo: NUEVO, edicion: 1 });
+    expect(datos(0)).toMatchObject({ codigo: NUEVO, edicion: 1 });
   });
 
   it.each(['con lectura', 'sin lectura'])(
@@ -709,7 +730,7 @@ describe('CA-19 · «Escanear código»', () => {
 describe('CA-19 · volver atrás a mitad de un envío', () => {
   // Quien guarda tiene que saber si se guardó: o la app no lo deja irse, o se lo dice donde esté.
   async function enviarYVolver(app: { getPathname(): string }) {
-    const soltar = servidor.retener('guardar_producto');
+    const soltar = servidor.retener('guardar_producto_dueno');
     await guardar();
     await tocar('Volver');
     await avanzar(300);
@@ -728,13 +749,15 @@ describe('CA-19 · volver atrás a mitad de un envío', () => {
   /** El servidor guarda y contesta lo guardado. */
   const guardo = (id: string, precio = 450): Respuesta => ({
     status: 201,
-    cuerpo: servidor.otroCelular({
-      id,
-      codigo: conControl('200000000001'),
-      nombre: 'Huevo suelto',
-      se_vende_por: 'unidad',
-      precio,
-    }),
+    cuerpo: comoDueno(
+      servidor.otroCelular({
+        id,
+        codigo: conControl('200000000001'),
+        nombre: 'Huevo suelto',
+        se_vende_por: 'unidad',
+        precio,
+      }),
+    ),
   });
 
   it('nuevo: si se guardó, lo dice y está en la lista', async () => {
@@ -769,7 +792,7 @@ describe('CA-19 · volver atrás a mitad de un envío', () => {
     await escribir('Precio de venta', '4.80');
     const envio = await enviarYVolver(app);
     const quedo = servidor.otroCelular({ id: GLORIA.id, precio: 480 });
-    await envio.responder({ status: 200, cuerpo: quedo });
+    await envio.responder({ status: 200, cuerpo: comoDueno(quedo) });
     expect(await screen.findByText(TEXTO.guardado)).toBeOnTheScreen();
     expect(screen.getByText(/S\/ 4\.80/)).toBeOnTheScreen();
   });
@@ -799,7 +822,10 @@ describe('CA-19 · volver atrás a mitad de un envío', () => {
     await tocar('Ajustes');
     await tocar('Salir');
     await tocable('Empezar');
-    await envio.responder({ status: 201, cuerpo: unProducto(9, { id: envio.id, nombre: 'Ajeno' }) });
+    await envio.responder({
+      status: 201,
+      cuerpo: comoDueno(unProducto(9, { id: envio.id, nombre: 'Ajeno' })),
+    });
     servidor.productos = [PAPA];
     await screen.unmount();
     await abrirApp();

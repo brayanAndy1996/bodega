@@ -251,6 +251,19 @@ const MONTO_MAXIMO = 9_999_999;
 const tope = (forma: unknown, llega: boolean) =>
   forma === 'kilo' ? (llega ? 999_999 : 9_999_999) : llega ? 9_999 : 99_999;
 
+/** `costo_visto`: el par `Costo` que se mostraba, y solo junto a un `costo` (005). */
+function revisarCostoVisto(nombre: string, costo: unknown, visto: unknown): string[] {
+  if (visto == null) return [];
+  if (costo == null) return [`${nombre}: costo_visto sin costo`];
+  const par = visto as Record<string, unknown>;
+  return [
+    ...revisarCampos(`${nombre}: costo_visto`, 'Costo', par),
+    ...(entre(par.pagado, 1, MONTO_MAXIMO) && entre(par.cantidad, 1, 9_999_999)
+      ? []
+      : [`${nombre}: costo_visto fuera de su tope`]),
+  ];
+}
+
 /** Que estén los obligatorios del contrato y que no sobre ninguno. */
 function revisarCampos(nombre: string, esquema: string, objeto: unknown): string[] {
   const enviados = Object.keys(objeto ?? {}).sort();
@@ -306,6 +319,7 @@ const REVISORES: Record<string, (nombre: string, d: Record<string, unknown>) => 
     ...revisarCampos(nombre, 'DatosProducto', d.datos),
     ...revisarProducto(nombre, d.datos),
     ...(opcionalEntre(d.costo, 1, MONTO_MAXIMO) ? [] : [`${nombre}: costo`]),
+    ...revisarCostoVisto(nombre, d.costo, d.costo_visto),
   ],
   DatosLlegada: revisarLlegada,
   DatosLlegadaDueno: (nombre, d) => [
@@ -511,7 +525,12 @@ export function instalarServidor() {
   }
 
   /** valores.md, «Al guardar», sin los 422 de forma: la app no debe llegar a enviar esos. */
-  function guardar(id: string, datos: DatosProducto, costo: number | null = null): Respuesta {
+  function guardar(
+    id: string,
+    datos: DatosProducto,
+    costo: number | null = null,
+    costoVisto: DatosProductoDueno['costo_visto'] = null,
+  ): Respuesta {
     const actual = lista().find((p) => p.id === id);
     if (datos.edicion != null && !actual) {
       return error(404, 'producto_no_existe', MENSAJE.productoNoExiste);
@@ -522,16 +541,32 @@ export function instalarServidor() {
       const vigente = libro.vigente(id, forma);
       return vigente && costoMostrado(vigente, forma);
     };
-    const igual =
+    const mismoProducto =
       actual &&
-      (costo === null || costo === mostrado(actual.se_vende_por)) &&
-      (datos.edicion != null || (datos.stock ?? null) === libro.stockAlCrear(id)) &&
       actual.nombre === datos.nombre &&
       actual.se_vende_por === datos.se_vende_por &&
       actual.precio === datos.precio &&
       (codigo ? codigo === actual.codigo : actual.codigo.startsWith('2'));
+    const otroCosto = actual && costo !== null && costo !== mostrado(actual.se_vende_por);
+    const igual =
+      mismoProducto &&
+      !otroCosto &&
+      (datos.edicion != null || (datos.stock ?? null) === libro.stockAlCrear(id));
     if (igual) return { status: 200, cuerpo: actual };
     if (actual && datos.edicion !== actual.edicion) return choque('producto_cambiado', actual);
+    // Al editar sin cambiar de forma, quien escribe un costo tiene que haber visto el de ahora.
+    if (otroCosto && actual.se_vende_por === datos.se_vende_por) {
+      const vigente = libro.vigente(id, actual.se_vende_por);
+      const loVio =
+        costoVisto?.pagado === vigente?.pagado && costoVisto?.cantidad === vigente?.cantidad;
+      if (!loVio) return choque('producto_cambiado', actual);
+      // Cambiar solo el costo no sube `edicion` ni `version`.
+      if (mismoProducto) {
+        const uno = unoDe(actual.se_vende_por);
+        libro.anotarCosto(id, { pagado: costo, cantidad: uno }, actual.se_vende_por);
+        return { status: 200, cuerpo: actual };
+      }
+    }
     const otro = lista().find((p) => p.id !== id && p.codigo === codigo);
     if (otro) return choque('codigo_repetido', otro);
     if (codigo?.startsWith('2') && codigo !== actual?.codigo) {
@@ -593,8 +628,9 @@ export function instalarServidor() {
           : error(404, 'producto_no_existe', MENSAJE.productoNoExiste);
       }
       case 'guardar_producto_dueno': {
-        const { datos, costo } = pedido.cuerpo as unknown as DatosProductoDueno;
-        return paraElDueno(guardar(pedido.ruta.split('/').pop()!, datos, costo ?? null));
+        const { datos, costo, costo_visto } = pedido.cuerpo as unknown as DatosProductoDueno;
+        const id = pedido.ruta.split('/').pop()!;
+        return paraElDueno(guardar(id, datos, costo ?? null, costo_visto ?? null));
       }
       case 'recibir_mercaderia_dueno':
         return paraElDueno(

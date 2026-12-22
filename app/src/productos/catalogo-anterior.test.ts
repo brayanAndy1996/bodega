@@ -173,6 +173,7 @@ describe('CA-23 · lo del dueño no se guarda en el celular', () => {
           edicion: 1,
         },
         costo: COSTO,
+        costo_visto: tras.costo,
       }),
     );
     void guardarEnCatalogo(TOKEN, editado.producto);

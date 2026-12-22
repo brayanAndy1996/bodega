@@ -48,7 +48,7 @@ async function verSoloLaLeche() {
   expect(screen.getByRole('header', { name: 'Productos' })).toBeOnTheScreen();
   expect(screen.getByText('Bodega inventada')).toBeOnTheScreen();
   expect(screen.getAllByText('Leche inventada')).toHaveLength(1);
-  expect(screen.getByText('Por unidad')).toBeOnTheScreen();
+  expect(screen.getByText('Sin contar')).toBeOnTheScreen();
   expect(screen.getByText('S/ 4.50')).toBeOnTheScreen();
   expect(screen.getAllByText(/S\/ /)).toHaveLength(1);
   expect(screen.queryByText('Todavía no tienes productos.')).toBeNull();
@@ -112,19 +112,21 @@ describe('CA-12 · la lista tras registrarse', () => {
     expect(screen.queryByText(/S\/ /)).toBeNull();
   });
 
-  it('escribe los precios como «S/ 0.05» y distingue «Por kilo» de «Por unidad»', async () => {
-    const producto = (n: number, se_vende_por: string, precio: number) => ({
+  it('escribe los precios como «S/ 0.05» y dice el stock en kilos o en unidades', async () => {
+    const producto = (n: number, se_vende_por: string, precio: number, stock: number) => ({
       ...LECHE,
       id: uuid(600000 + n),
       nombre: `Producto inventado ${n}`,
       se_vende_por,
       precio,
+      stock,
+      contado: true,
     });
     servidor.productos = [
-      producto(1, 'kilo', 350),
-      producto(2, 'unidad', 5),
-      producto(3, 'unidad', 100),
-      producto(4, 'unidad', 1230),
+      producto(1, 'kilo', 350, 2500),
+      producto(2, 'unidad', 5, 2500),
+      producto(3, 'unidad', 100, 1),
+      producto(4, 'unidad', 1230, 0),
     ];
     await irARegistro();
     await llenarRegistro();
@@ -132,8 +134,9 @@ describe('CA-12 · la lista tras registrarse', () => {
     for (const precio of ['S/ 3.50', 'S/ 0.05', 'S/ 1.00', 'S/ 12.30']) {
       expect(await screen.findByText(precio)).toBeOnTheScreen();
     }
-    expect(screen.getAllByText('Por kilo')).toHaveLength(1);
-    expect(screen.getAllByText('Por unidad')).toHaveLength(3);
+    for (const stock of ['Quedan 2.5 kg', 'Quedan 2500', 'Queda 1', 'Agotado']) {
+      expect(screen.getAllByText(stock)).toHaveLength(1);
+    }
   });
 });
 

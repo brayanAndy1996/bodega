@@ -74,21 +74,21 @@ async function verTarjeta(nombre: string, detalle: string) {
 }
 
 describe('CA-16 · un producto guardado', () => {
-  it('muestra una tarjeta con nombre, precio, forma y su dibujo', async () => {
+  it('muestra una tarjeta con nombre, precio, stock y su dibujo', async () => {
     await abrirEscaner(servidor);
     expect(screen.getByText(TEXTO.apunta)).toBeOnTheScreen();
     await leer(GLORIA.codigo);
-    await verTarjeta(GLORIA.nombre, 'S/ 4.50 · por unidad');
-    expect(screen.getByText('S/ 4.50 · por unidad')).toBeOnTheScreen();
+    await verTarjeta(GLORIA.nombre, 'S/ 4.50 · sin contar');
+    expect(screen.getByText('S/ 4.50 · sin contar')).toBeOnTheScreen();
     expect(dibujosDe(await tarjeta(GLORIA.nombre))).toEqual(['leche']);
     expect(crear()).toBeNull();
   });
 
-  it('por kilo dice «por kilo»', async () => {
+  it('por kilo dice «el kilo»', async () => {
     const papa = unProducto(9, { nombre: 'Papa amarilla', se_vende_por: 'kilo', precio: 350 });
     await abrirEscaner(servidor, [papa]);
     await leer(papa.codigo);
-    await verTarjeta('Papa amarilla', 'S/ 3.50 · por kilo');
+    await verTarjeta('Papa amarilla', 'S/ 3.50 el kilo · sin contar');
   });
 
   it('tocar la tarjeta abre el producto y apaga la cámara', async () => {

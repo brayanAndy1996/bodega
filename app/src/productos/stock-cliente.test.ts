@@ -485,12 +485,19 @@ describe('guardar un producto', () => {
   it('CA-11 · editar el nombre no toca el costo exacto, aunque se envíe 0.83', async () => {
     servidor.ponerCosto(PAN.id, 1000, 12);
     const editar = (nombre: string, edicion: number, costo?: number) =>
-      listo(guardar({ datos: { ...DATOS, nombre, edicion }, costo }));
+      listo(
+        guardar({
+          datos: { ...DATOS, nombre, edicion },
+          costo,
+          costo_visto: { pagado: 1000, cantidad: 12 },
+        }),
+      );
     expect((await editar('Uno', 1, 83)).costo).toEqual({ pagado: 1000, cantidad: 12 });
     expect((await editar('Dos', 2)).costo).toEqual({ pagado: 1000, cantidad: 12 });
     const cambiado = await editar('Dos', 3, 84);
     expect(cambiado.costo).toEqual({ pagado: 84, cantidad: 1 });
-    expect(cambiado.producto.edicion).toBe(4);
+    // Cambiar solo el costo no sube la edición: un vendedor no se entera.
+    expect(cambiado.producto.edicion).toBe(3);
   });
 
   it('CA-12 · de unidad a kilo queda sin contar y sin costo; al volver, solo vuelve el costo', async () => {

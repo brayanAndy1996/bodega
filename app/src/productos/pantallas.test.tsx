@@ -74,8 +74,11 @@ const FORMULARIO = [
   'Por unidad',
   'Por kilo',
   'Precio de venta',
+  'Te costó',
   'Guardar producto',
 ];
+/** Solo al crear. */
+const NUEVO = [...FORMULARIO, '¿Cuántos tienes ahora?'];
 const textosFormulario = [
   'Código de barras',
   TEXTO.ayudaCodigo,
@@ -84,8 +87,14 @@ const textosFormulario = [
   'Por kilo',
   'Precio de venta',
   'S/',
-  'cada uno',
+  'Te costó',
   'Guardar producto',
+];
+const textosNuevo = [
+  ...textosFormulario,
+  '¿Cuántos tienes ahora?',
+  'unidades',
+  'Si no lo sabes, déjalo vacío y cuéntalo después. Si no queda nada, escribe 0.',
 ];
 
 async function escanear(codigo: string) {
@@ -107,7 +116,7 @@ const PANTALLAS: Pantalla[] = [
   {
     nombre: '09b con productos',
     abrir: () => abrirLista(servidor, DOS),
-    textos: ['Productos', 'Bodega inventada', 'Por unidad', 'S/ 4.50', 'Ajustes'],
+    textos: ['Productos', 'Bodega inventada', 'Sin contar', 'S/ 4.50', 'Ajustes'],
     tocables: ['Producto nuevo', BUSCAR, ...TARJETAS, ...BARRA],
   },
   {
@@ -169,7 +178,7 @@ const PANTALLAS: Pantalla[] = [
   {
     nombre: '03b encontrado',
     abrir: () => escanear(GLORIA.codigo),
-    textos: ['Escanear', GLORIA.nombre, 'S/ 4.50 · por unidad'],
+    textos: ['Escanear', GLORIA.nombre, 'S/ 4.50 · sin contar'],
     tocables: [...CON_LUZ, tarjetaDe(GLORIA.nombre)],
   },
   {
@@ -235,14 +244,32 @@ const PANTALLAS: Pantalla[] = [
   {
     nombre: '10b detalle',
     abrir: () => abrirDetalle(servidor, FRANCES),
-    textos: [FRANCES.nombre, 'Se vende por unidad', FRANCES.codigo, 'Código creado por la app'],
-    tocables: ['Volver', 'Editar producto', ...BARRA],
+    textos: [
+      FRANCES.nombre,
+      'Se vende por unidad',
+      FRANCES.codigo,
+      'Código creado por la app',
+      '—',
+      'sin contar',
+      'Falta lo que te costó',
+      'Escríbelo y verás cuánto ganas.',
+      'Llegó más',
+      'Contar',
+    ],
+    tocables: [
+      'Volver',
+      'Editar producto',
+      /Falta lo que te costó/,
+      'Llegó más',
+      'Contar',
+      ...BARRA,
+    ],
   },
   {
     nombre: '11b producto nuevo',
     abrir: () => abrirNuevo(servidor),
-    textos: ['Producto nuevo', ...textosFormulario],
-    tocables: FORMULARIO,
+    textos: ['Producto nuevo', ...textosNuevo],
+    tocables: NUEVO,
   },
   {
     nombre: '11b editar producto',
@@ -259,7 +286,7 @@ const PANTALLAS: Pantalla[] = [
       await screen.findByText('Ese código ya es de «Leche Gloria 400 g».');
     },
     textos: ['Ese código ya es de «Leche Gloria 400 g».', 'Ver ese producto'],
-    tocables: [...FORMULARIO, 'Ver ese producto'],
+    tocables: [...NUEVO, 'Ver ese producto'],
   },
   {
     nombre: '11b sin internet',
@@ -271,14 +298,14 @@ const PANTALLAS: Pantalla[] = [
       await avanzar(500);
     },
     textos: [TEXTO.necesitaInternet, 'Guardar producto'],
-    tocables: FORMULARIO,
+    tocables: NUEVO,
   },
   {
     nombre: '11b con el producto cambiado',
     abrir: async () => {
       await abrirEdicion(servidor, GLORIA);
       servidor.responder(
-        'guardar_producto',
+        'guardar_producto_dueno',
         choque('producto_cambiado', { ...GLORIA, precio: 480, edicion: 2 }),
       );
       await tocar('Guardar producto');

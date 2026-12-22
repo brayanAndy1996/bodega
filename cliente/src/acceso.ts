@@ -3,13 +3,14 @@ import { crearCliente } from './index';
 
 export type Registro = components['schemas']['Registro'];
 export type Ingreso = components['schemas']['Ingreso'];
+export type CambioPin = components['schemas']['CambioPin'];
 export type SesionAbierta = components['schemas']['SesionAbierta'];
 export type Producto = components['schemas']['Producto'];
 export type CodigoError = components['schemas']['CodigoError'];
 
 export type Resultado<T> =
   | { estado: 'listo'; datos: T }
-  | { estado: 'rechazado'; codigo: CodigoError; mensaje: string }
+  | { estado: 'rechazado'; codigo: CodigoError; mensaje: string; esperaSegundos?: number }
   | { estado: 'sin_conexion' };
 
 /** Lo que se le dice a la persona sin respuesta, o con una que no cumple el contrato. */
@@ -28,6 +29,11 @@ const CODIGOS: Record<CodigoError, true> = {
   celular_invalido: true,
   pin_invalido: true,
   pin_facil: true,
+  pin_actual_errado: true,
+  pin_igual: true,
+  demasiados_intentos: true,
+  conexion_frenada: true,
+  registros_frenados: true,
   no_disponible: true,
 };
 

@@ -1,10 +1,12 @@
 //! Productos de una bodega: lo que cambió y guardar uno (ADR 0006 y 0007).
 
 use dominio::productos::{Codigo, NombreProducto};
+use dominio::stock::{Compra, costo_de, uno};
 use dominio::{Costo, Dinero};
 use uuid::Uuid;
 
-use crate::{Accion, Detalle, Escritura, Lectura, Quien};
+use crate::stock::Movimiento;
+use crate::{Accion, Detalle, Escritura, Lectura, Motivo, Quien};
 
 /// Cuántos productos lleva cada respuesta de [`Lectura::productos_desde`], salvo empates.
 pub const PAGINA: i64 = 200;
@@ -97,6 +99,11 @@ impl Lectura {
         .await
     }
 
+    /// El producto como quedó, leído de la base después de escribirlo.
+    pub(crate) async fn producto_guardado(&mut self, id: Uuid) -> Result<Producto, sqlx::Error> {
+        self.producto(id).await?.ok_or(sqlx::Error::RowNotFound)
+    }
+
     async fn producto_con_codigo(&mut self, codigo: &str) -> Result<Option<Producto>, sqlx::Error> {
         sqlx::query_as!(
             Producto,
@@ -118,9 +125,6 @@ impl Escritura {
         quien: Quien,
         datos: DatosProducto<'_>,
     ) -> Result<Guardado, sqlx::Error> {
-        if datos.stock.is_some() || datos.costo.is_some() {
-            todo!("spec 005");
-        }
         let antes = self.0.producto(datos.id).await?;
         let codigo = datos.codigo.map(Codigo::cifras);
         let nombre = datos.nombre.texto();
@@ -130,15 +134,27 @@ impl Escritura {
             .as_ref()
             .map(|p| p.codigo.as_str())
             .filter(|c| c.starts_with('2'));
+        // El costo que se escribió, si no es el que ya se muestra por esa forma de venta.
+        let se_muestra = self
+            .0
+            .ultimo_costo(datos.id, datos.por_kilo)
+            .await?
+            .and_then(|compra| costo_de(uno(datos.por_kilo), compra));
+        let costo_nuevo = datos.costo.filter(|&costo| Some(costo) != se_muestra);
 
         match &antes {
             None if datos.edicion.is_some() => return Ok(Guardado::NoExiste),
             None => {}
             Some(p) => {
+                // Al editar, `stock` no se mira.
+                let mismo_stock =
+                    datos.edicion.is_some() || datos.stock == self.0.stock_al_crear(p.id).await?;
                 if codigo.or(propio) == Some(p.codigo.as_str())
                     && p.nombre == nombre
                     && p.por_kilo == datos.por_kilo
                     && p.precio == precio
+                    && costo_nuevo.is_none()
+                    && mismo_stock
                 {
                     return Ok(Guardado::Igual(p.clone()));
                 }
@@ -162,16 +178,30 @@ impl Escritura {
             Some(codigo) => codigo.to_owned(),
             None => self.codigo_nuevo().await?,
         };
+        // Lo contado en la otra forma ya no sirve. Va antes de cambiarla: el libro solo acepta la
+        // forma en que se vende.
+        if let Some(p) = &antes
+            && p.por_kilo != datos.por_kilo
+            && (p.contado || p.stock != 0)
+        {
+            let a_cero = Movimiento {
+                id: None,
+                producto: p.id,
+                por_kilo: p.por_kilo,
+                cambio: -p.stock,
+                motivo: Some(Motivo::CambioDeForma),
+            };
+            self.agregar_al_libro(quien, a_cero).await?;
+        }
         // La versión es la de la bodega, que esta transacción ya subió y tiene tomada.
-        let fila = sqlx::query!(
+        sqlx::query!(
             "INSERT INTO productos
                  (bodega_id, id, codigo, nombre, se_vende_por, precio, version)
              SELECT $1, $2, $3, $4, $5, $6, version FROM bodegas WHERE id = $1
              ON CONFLICT (bodega_id, id) DO UPDATE
                  SET codigo = excluded.codigo, nombre = excluded.nombre,
                      se_vende_por = excluded.se_vende_por, precio = excluded.precio,
-                     version = excluded.version, edicion = productos.edicion + 1
-             RETURNING stock, contado, version, edicion",
+                     version = excluded.version, edicion = productos.edicion + 1",
             self.0.bodega,
             datos.id,
             codigo,
@@ -179,25 +209,47 @@ impl Escritura {
             if datos.por_kilo { "kilo" } else { "unidad" },
             precio
         )
-        .fetch_one(&mut *self.0.tx)
+        .execute(&mut *self.0.tx)
         .await?;
-        let despues = Producto {
-            id: datos.id,
-            codigo,
-            nombre: nombre.to_owned(),
-            por_kilo: datos.por_kilo,
-            precio,
-            stock: fila.stock,
-            contado: fila.contado,
-            version: fila.version,
-            edicion: fila.edicion,
-        };
+        if antes.is_none()
+            && let Some(stock) = datos.stock
+        {
+            let conteo = Movimiento {
+                id: Some(datos.id),
+                producto: datos.id,
+                por_kilo: datos.por_kilo,
+                cambio: stock,
+                motivo: Some(Motivo::AlCrear),
+            };
+            self.agregar_al_libro(quien, conteo).await?;
+        }
+        if let Some(pagado) = costo_nuevo {
+            let de_uno = Compra {
+                pagado,
+                cantidad: uno(datos.por_kilo),
+            };
+            self.agregar_costo(quien, datos.id, datos.por_kilo, de_uno)
+                .await?;
+        }
+
+        let despues = self.0.producto_guardado(datos.id).await?;
         self.anotar_producto(quien, antes.as_ref(), &despues)
             .await?;
-        Ok(match antes {
-            None => Guardado::Creado(despues),
-            Some(_) => Guardado::Editado(despues),
-        })
+        let Some(antes) = antes else {
+            return Ok(Guardado::Creado(despues));
+        };
+        if antes.por_kilo != despues.por_kilo && antes.contado {
+            self.anotar_stock(quien, Accion::StockCorregido, &antes, &despues)
+                .await?;
+        }
+        if costo_nuevo.is_some() {
+            let sin_monto = Detalle {
+                objeto: Some(despues.id),
+                ..Detalle::default()
+            };
+            self.anotar(quien, Accion::CostoCambiado, sin_monto).await?;
+        }
+        Ok(Guardado::Editado(despues))
     }
 
     /// Gasta el siguiente número de la bodega. Pasado el 999 999 la base lo rechaza.
@@ -217,7 +269,7 @@ impl Escritura {
     }
 
     /// Una fila si es nuevo; si no, una por cada dato que cambió.
-    async fn anotar_producto(
+    pub(crate) async fn anotar_producto(
         &mut self,
         quien: Quien,
         antes: Option<&Producto>,

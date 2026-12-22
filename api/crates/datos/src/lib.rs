@@ -97,9 +97,15 @@ impl Base {
         matches!(tokio::time::timeout(ESPERA, consultas).await, Ok(Ok(_)))
     }
 
-    /// Abre una transacción que solo ve `bodega`.
+    /// Abre una transacción que solo ve `bodega` y no puede escribir. Todas sus consultas ven la
+    /// misma foto de la base, aunque alguien guarde algo entre una y otra.
     pub async fn leer(&self, bodega: Uuid) -> Result<Lectura, sqlx::Error> {
-        let mut tx = self.tienda.begin().await?;
+        self.fijar(bodega, "BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            .await
+    }
+
+    async fn fijar(&self, bodega: Uuid, abrir: &'static str) -> Result<Lectura, sqlx::Error> {
+        let mut tx = self.tienda.begin_with(abrir).await?;
         sqlx::query!(
             "SELECT set_config('app.bodega_id', $1, true)",
             bodega.to_string()
@@ -113,7 +119,8 @@ impl Base {
     ///
     /// Falla con `RowNotFound` si la bodega no existe.
     pub async fn escribir(&self, bodega: Uuid) -> Result<Escritura, sqlx::Error> {
-        let mut lectura = self.leer(bodega).await?;
+        // Sin foto fija: después de esperar el candado hay que ver lo que guardó el anterior.
+        let mut lectura = self.fijar(bodega, "BEGIN").await?;
         let cambiadas = sqlx::query!(
             "UPDATE bodegas SET version = version + 1 WHERE id = $1",
             bodega

@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO movimientos_stock\n                 (bodega_id, id, producto_id, tipo, motivo, por_kilo, cambio, version, usuario_id)\n             SELECT $1, coalesce($2, gen_random_uuid()), $3, $4, $5, $6, $7, version, $8\n               FROM bodegas WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Bool",
+        "Int8",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "70b8c35cac8d77f0529d3de4bef5a57669abb28a78ac6b1ecb4af2235973bed7"
+}

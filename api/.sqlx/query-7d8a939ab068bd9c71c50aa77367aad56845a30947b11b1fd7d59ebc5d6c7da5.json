@@ -1,0 +1,108 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.producto_id, m.tipo, m.motivo, m.por_kilo, m.cambio,\n                      c.id IS NOT NULL AS \"con_compra!\", c.pagado AS \"pagado?\",\n                      c.proveedor AS \"proveedor?\"\n                 FROM movimientos_stock m\n                 LEFT JOIN compras c ON c.bodega_id = m.bodega_id AND c.id = m.id\n                WHERE m.bodega_id = $1 AND m.id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "producto_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "movimientos_stock",
+            "name": "producto_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "tipo",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "movimientos_stock",
+            "name": "tipo"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "motivo",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "movimientos_stock",
+            "name": "motivo"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "por_kilo",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "movimientos_stock",
+            "name": "por_kilo"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "cambio",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "movimientos_stock",
+            "name": "cambio"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "con_compra!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "pagado?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "compras",
+            "name": "pagado"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "proveedor?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "compras",
+            "name": "proveedor"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      null,
+      true,
+      true
+    ]
+  },
+  "hash": "7d8a939ab068bd9c71c50aa77367aad56845a30947b11b1fd7d59ebc5d6c7da5"
+}

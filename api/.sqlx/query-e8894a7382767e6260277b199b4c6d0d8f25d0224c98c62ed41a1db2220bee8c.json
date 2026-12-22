@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT pagado, cantidad FROM costos\n              WHERE bodega_id = $1 AND producto_id = $2 AND por_kilo = $3\n              ORDER BY version DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pagado",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "costos",
+            "name": "pagado"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "cantidad",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "costos",
+            "name": "cantidad"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "e8894a7382767e6260277b199b4c6d0d8f25d0224c98c62ed41a1db2220bee8c"
+}

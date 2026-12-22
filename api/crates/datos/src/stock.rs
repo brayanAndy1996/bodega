@@ -5,7 +5,7 @@ use dominio::stock::{Compra, Proveedor};
 use dominio::{Costo, Dinero};
 use uuid::Uuid;
 
-use crate::{Escritura, Lectura, Producto, Quien};
+use crate::{Accion, Detalle, Escritura, Lectura, Producto, Quien};
 
 /// Mercadería que llega de un producto.
 #[derive(Clone, Copy, Debug)]
@@ -88,13 +88,121 @@ pub enum Movido {
     StockCambiado(Producto),
 }
 
+/// Una fila por agregar al libro. La base mueve el stock con ella.
+pub(crate) struct Movimiento {
+    /// `None` si no viene de un pedido que se pueda repetir: lo pone la base.
+    pub id: Option<Uuid>,
+    pub producto: Uuid,
+    pub por_kilo: bool,
+    pub cambio: i64,
+    /// Con motivo es una corrección; sin él, una llegada.
+    pub motivo: Option<Motivo>,
+}
+
+/// Una fila del libro, con su compra si la anotó el dueño.
+struct Anotado {
+    producto_id: Uuid,
+    tipo: String,
+    motivo: Option<String>,
+    por_kilo: bool,
+    cambio: i64,
+    con_compra: bool,
+    pagado: Option<i64>,
+    proveedor: Option<String>,
+}
+
+impl Anotado {
+    fn es_llegada(&self, llegada: &Llegada<'_>) -> bool {
+        let compra = self
+            .con_compra
+            .then_some((self.pagado, self.proveedor.as_deref()));
+        let pedida = llegada.compra.map(|c| {
+            (
+                c.pagado.map(Costo::en_centimos),
+                c.proveedor.map(Proveedor::texto),
+            )
+        });
+        self.tipo == "llegada"
+            && self.producto_id == llegada.producto
+            && self.por_kilo == llegada.por_kilo
+            && self.cambio == llegada.cantidad
+            && compra == pedida
+    }
+
+    /// `diferencia` es lo que hay menos lo que había. Solo una corrección lleva motivo.
+    fn es_correccion(&self, correccion: &Correccion, diferencia: Option<i64>) -> bool {
+        self.motivo.as_deref() == Some(correccion.motivo.nombre())
+            && self.producto_id == correccion.producto
+            && self.por_kilo == correccion.por_kilo
+            && Some(self.cambio) == diferencia
+    }
+}
+
 impl Lectura {
     /// Un producto con el costo que vale ahora. Solo para el dueño.
     pub async fn producto_con_costo(
         &mut self,
-        _producto: Uuid,
+        producto: Uuid,
     ) -> Result<Option<(Producto, Option<Compra>)>, sqlx::Error> {
-        todo!("spec 005")
+        let Some(producto) = self.producto(producto).await? else {
+            return Ok(None);
+        };
+        let costo = self.ultimo_costo(producto.id, producto.por_kilo).await?;
+        Ok(Some((producto, costo)))
+    }
+
+    /// Lo último que se pagó por el producto, contado en esa forma de venta.
+    pub(crate) async fn ultimo_costo(
+        &mut self,
+        producto: Uuid,
+        por_kilo: bool,
+    ) -> Result<Option<Compra>, sqlx::Error> {
+        let fila = sqlx::query!(
+            "SELECT pagado, cantidad FROM costos
+              WHERE bodega_id = $1 AND producto_id = $2 AND por_kilo = $3
+              ORDER BY version DESC LIMIT 1",
+            self.bodega,
+            producto,
+            por_kilo
+        )
+        .fetch_optional(&mut *self.tx)
+        .await?;
+        Ok(fila.map(|fila| Compra {
+            pagado: Costo::centimos(fila.pagado),
+            cantidad: fila.cantidad,
+        }))
+    }
+
+    /// Con cuánto se creó el producto; `None` si se creó sin contar.
+    pub(crate) async fn stock_al_crear(
+        &mut self,
+        producto: Uuid,
+    ) -> Result<Option<i64>, sqlx::Error> {
+        sqlx::query_scalar!(
+            "SELECT cambio FROM movimientos_stock
+              WHERE bodega_id = $1 AND id = $2 AND motivo = $3",
+            self.bodega,
+            producto,
+            Motivo::AlCrear.nombre()
+        )
+        .fetch_optional(&mut *self.tx)
+        .await
+    }
+
+    async fn anotado(&mut self, id: Uuid) -> Result<Option<Anotado>, sqlx::Error> {
+        sqlx::query_as!(
+            Anotado,
+            r#"SELECT m.producto_id, m.tipo, m.motivo, m.por_kilo, m.cambio,
+                      c.id IS NOT NULL AS "con_compra!", c.pagado AS "pagado?",
+                      c.proveedor AS "proveedor?"
+                 FROM movimientos_stock m
+                 LEFT JOIN compras c ON c.bodega_id = m.bodega_id AND c.id = m.id
+                WHERE m.bodega_id = $1 AND m.id = $2"#,
+            self.bodega,
+            id
+        )
+        .fetch_optional(&mut *self.tx)
+        .await
     }
 }
 
@@ -110,18 +218,188 @@ impl Escritura {
     /// Suma lo que llegó y lo anota (`valores.md`, «Al recibir»).
     pub async fn recibir(
         &mut self,
-        _quien: Quien,
-        _llegada: Llegada<'_>,
+        quien: Quien,
+        llegada: Llegada<'_>,
     ) -> Result<Movido, sqlx::Error> {
-        todo!("spec 005")
+        // Sin el producto no hay nada más que mirar: también un pedido repetido da «no existe».
+        let Some(antes) = self.0.producto(llegada.producto).await? else {
+            return Ok(Movido::NoExiste);
+        };
+        let precio = llegada.precio.map_or(antes.precio, Dinero::en_centimos);
+        if let Some(anotado) = self.0.anotado(llegada.id).await? {
+            let igual = anotado.es_llegada(&llegada) && precio == antes.precio;
+            return Ok(if igual {
+                Movido::Repetido(antes)
+            } else {
+                Movido::YaGuardado(antes)
+            });
+        }
+        if antes.por_kilo != llegada.por_kilo {
+            return Ok(Movido::FormaCambiada(antes));
+        }
+
+        let movimiento = Movimiento {
+            id: Some(llegada.id),
+            producto: antes.id,
+            por_kilo: llegada.por_kilo,
+            cambio: llegada.cantidad,
+            motivo: None,
+        };
+        self.agregar_al_libro(quien, movimiento).await?;
+        if let Some(compra) = llegada.compra {
+            self.agregar_compra(llegada.id, compra).await?;
+            if let Some(pagado) = compra.pagado {
+                let compra = Compra {
+                    pagado,
+                    cantidad: llegada.cantidad,
+                };
+                self.agregar_costo(quien, antes.id, llegada.por_kilo, compra)
+                    .await?;
+            }
+        }
+        if precio != antes.precio {
+            // La versión ya la subió el libro.
+            sqlx::query!(
+                "UPDATE productos SET precio = $3, edicion = edicion + 1
+                  WHERE bodega_id = $1 AND id = $2",
+                self.0.bodega,
+                antes.id,
+                precio
+            )
+            .execute(&mut *self.0.tx)
+            .await?;
+        }
+
+        let despues = self.0.producto_guardado(antes.id).await?;
+        self.anotar_stock(quien, Accion::MercaderiaRecibida, &antes, &despues)
+            .await?;
+        // Aquí solo pudo cambiar el precio.
+        self.anotar_producto(quien, Some(&antes), &despues).await?;
+        Ok(Movido::Nuevo(despues))
     }
 
     /// Deja el stock en lo que se contó y lo anota (`valores.md`, «Al corregir»).
     pub async fn corregir_stock(
         &mut self,
-        _quien: Quien,
-        _correccion: Correccion,
+        quien: Quien,
+        correccion: Correccion,
     ) -> Result<Movido, sqlx::Error> {
-        todo!("spec 005")
+        let Some(antes) = self.0.producto(correccion.producto).await? else {
+            return Ok(Movido::NoExiste);
+        };
+        // `habia` puede ser cualquier entero. Si la resta no cabe, no es el stock de nadie.
+        let diferencia = correccion.hay.checked_sub(correccion.habia);
+        if let Some(anotado) = self.0.anotado(correccion.id).await? {
+            return Ok(if anotado.es_correccion(&correccion, diferencia) {
+                Movido::Repetido(antes)
+            } else {
+                Movido::YaGuardado(antes)
+            });
+        }
+        if antes.por_kilo != correccion.por_kilo {
+            return Ok(Movido::FormaCambiada(antes));
+        }
+        let ya_contado = correccion.motivo == Motivo::PrimerConteo && antes.contado;
+        let cambio = match diferencia {
+            Some(cambio) if correccion.habia == antes.stock && !ya_contado => cambio,
+            _ => return Ok(Movido::StockCambiado(antes)),
+        };
+
+        let movimiento = Movimiento {
+            id: Some(correccion.id),
+            producto: antes.id,
+            por_kilo: correccion.por_kilo,
+            cambio,
+            motivo: Some(correccion.motivo),
+        };
+        self.agregar_al_libro(quien, movimiento).await?;
+        let despues = self.0.producto_guardado(antes.id).await?;
+        self.anotar_stock(quien, Accion::StockCorregido, &antes, &despues)
+            .await?;
+        Ok(Movido::Nuevo(despues))
+    }
+
+    /// Agrega una fila al libro, y con ella la base mueve `stock`, `contado` y `version`.
+    pub(crate) async fn agregar_al_libro(
+        &mut self,
+        quien: Quien,
+        movimiento: Movimiento,
+    ) -> Result<(), sqlx::Error> {
+        let tipo = match movimiento.motivo {
+            Some(_) => "correccion",
+            None => "llegada",
+        };
+        sqlx::query!(
+            "INSERT INTO movimientos_stock
+                 (bodega_id, id, producto_id, tipo, motivo, por_kilo, cambio, version, usuario_id)
+             SELECT $1, coalesce($2, gen_random_uuid()), $3, $4, $5, $6, $7, version, $8
+               FROM bodegas WHERE id = $1",
+            self.0.bodega,
+            movimiento.id,
+            movimiento.producto,
+            tipo,
+            movimiento.motivo.map(Motivo::nombre),
+            movimiento.por_kilo,
+            movimiento.cambio,
+            quien.usuario
+        )
+        .execute(&mut *self.0.tx)
+        .await?;
+        Ok(())
+    }
+
+    /// Desde aquí vale este costo, contado en esa forma de venta.
+    pub(crate) async fn agregar_costo(
+        &mut self,
+        quien: Quien,
+        producto: Uuid,
+        por_kilo: bool,
+        compra: Compra,
+    ) -> Result<(), sqlx::Error> {
+        sqlx::query!(
+            "INSERT INTO costos
+                 (bodega_id, producto_id, pagado, cantidad, por_kilo, version, usuario_id)
+             SELECT $1, $2, $3, $4, $5, version, $6 FROM bodegas WHERE id = $1",
+            self.0.bodega,
+            producto,
+            compra.pagado.en_centimos(),
+            compra.cantidad,
+            por_kilo,
+            quien.usuario
+        )
+        .execute(&mut *self.0.tx)
+        .await?;
+        Ok(())
+    }
+
+    /// Lo que el dueño dijo de la llegada `id`, aunque no haya dicho nada.
+    async fn agregar_compra(&mut self, id: Uuid, compra: DeCompra<'_>) -> Result<(), sqlx::Error> {
+        sqlx::query!(
+            "INSERT INTO compras (bodega_id, id, proveedor, pagado) VALUES ($1, $2, $3, $4)",
+            self.0.bodega,
+            id,
+            compra.proveedor.map(Proveedor::texto),
+            compra.pagado.map(Costo::en_centimos)
+        )
+        .execute(&mut *self.0.tx)
+        .await?;
+        Ok(())
+    }
+
+    /// Anota un cambio de stock. Sin contar, el stock va vacío.
+    pub(crate) async fn anotar_stock(
+        &mut self,
+        quien: Quien,
+        accion: Accion,
+        antes: &Producto,
+        despues: &Producto,
+    ) -> Result<(), sqlx::Error> {
+        let stock = |p: &Producto| p.contado.then_some(p.stock);
+        let detalle = Detalle {
+            objeto: Some(despues.id),
+            antes: stock(antes),
+            despues: stock(despues),
+        };
+        self.anotar(quien, accion, detalle).await
     }
 }

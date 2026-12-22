@@ -4,7 +4,15 @@ use crate::{Base, Quien};
 
 impl Base {
     /// `true` si es el dueño y sigue activo.
-    pub async fn es_dueno(&self, _quien: Quien) -> Result<bool, sqlx::Error> {
-        todo!("spec 005")
+    pub async fn es_dueno(&self, quien: Quien) -> Result<bool, sqlx::Error> {
+        sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT FROM usuarios
+                               WHERE bodega_id = $1 AND id = $2 AND rol = 'dueno' AND activo)
+                   AS "es_dueno!""#,
+            quien.bodega,
+            quien.usuario
+        )
+        .fetch_one(&self.plataforma)
+        .await
     }
 }

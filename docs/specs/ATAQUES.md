@@ -21,6 +21,8 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Acceso y sesiones | Nombre de bodega, producto o cliente invisible (U+3164) o con texto al revés (U+202E) → se rechaza | 002 |
 | Acceso y sesiones | Ingreso con el PIN viejo en espera mientras se cambia el PIN o se retira a la persona → no queda ninguna sesión que sirva | 002 |
 | Acceso y sesiones | Retirar y reactivar a un vendedor → sus sesiones de antes no reviven | 002 |
+| Acceso y sesiones | Un enlace `mibodega://` hacia cualquier pantalla, con un texto o un dato puesto por otro → la app no muestra ese texto ni hace nada con él | 002 |
+| Acceso y sesiones | «Salir» mientras la lista carga, entrar con otra cuenta y que llegue tarde el rechazo de la primera → la sesión nueva sigue guardada | 002 |
 | Vendedores y permisos | El vendedor llama directo a gastos, compras, descarga y vendedores → todo rechazado; el resumen responde sin ganancia ni costos (RF-099) | catálogo inicial |
 | Vendedores y permisos | Revisar todo lo que recibe y guarda el celular del vendedor, catálogo incluido → no hay costo ni ganancia, ni como campo vacío | catálogo inicial |
 | Vendedores y permisos | El dueño sale y el vendedor entra en el mismo celular → no queda ningún costo guardado | catálogo inicial |

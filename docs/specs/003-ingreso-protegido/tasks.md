@@ -91,7 +91,7 @@ Hecho cuando: pasan las pruebas del cliente, de la sesión guardada y del texto.
 ### F2 · Pantallas
 Contexto: `docs/diseno/` 18b, 20, 21 y 22 (fuente e imagen), `plan.md` («Pantallas»), `app/src/diseno.ts`
 Escribe en: `app/`
-Hacer: Ajustes, cambiar PIN, celular bloqueado y el botón «Ajustes» de la lista.
+Hacer: Ajustes, cambiar PIN, celular bloqueado y el botón «Ajustes» de la lista. Además, dos pendientes de la 002 (HALLAZGOS): `sesion_cerrada` borra la sesión solo si el token guardado es el rechazado, y avisa si el celular no pudo borrarla; y el celular se agrupa «987 654 321» al salir del campo, en registro e ingreso.
 Hecho cuando: `npm run lint && npm run tipos && npm test` en verde y `npx expo export --platform android` termina.
 
 ### D1 · Entorno

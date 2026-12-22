@@ -62,6 +62,7 @@ Topes, mensajes y formatos exactos: `contrato/valores.md`. «Conocido» se defin
 - CA-17: Ajustes, cambiar PIN y bloqueo tienen los textos y estados del plan. Con los PIN nuevos distintos no se envía nada; tocar dos veces envía uno. Un 403 no saca de la app.
 - CA-18: Tras «Salir» o `sesion_cerrada`, el siguiente ingreso envía el token anterior de ese número. En un celular con dos cuentas, cada una envía el suyo.
 - CA-19: Al abrir la app con sesión no se pide PIN.
+- CA-20: Un `sesion_cerrada` atrasado no borra una sesión más nueva, y si el celular no puede borrar la sesión, la app avisa en vez de quedarse cargando. Al salir del campo, el celular se ve «987 654 321».
 
 Lo demás de la 002 se mantiene, incluidos aislamiento, tiempos (503 en 3 segundos), tamaños, y mutantes en 80 %.
 

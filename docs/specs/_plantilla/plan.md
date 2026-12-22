@@ -18,3 +18,4 @@
 - [ ] ¿Espera algo de afuera (pedido, base, servicio)? → límite de tiempo y su prueba
 - [ ] ¿Guarda un texto que escribe una persona? → largo máximo y sin caracteres invisibles
 - [ ] ¿Toca secretos? → nunca en registros ni respuestas
+- [ ] ¿Se abre desde un enlace o recibe datos en la dirección? → nada de eso se muestra ni se ejecuta

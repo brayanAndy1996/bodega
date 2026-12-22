@@ -39,8 +39,8 @@ type PorEnviar = { id: string; lineas: Linea[]; pago: Pago; total: Centimos; hor
 type NoAceptada = Omit<PorEnviar, 'trabada'> & { mensaje: string; anotada: boolean }
 // en Ventas: permiso: Permiso; porEnviar: PorEnviar[]; noAceptadas: NoAceptada[]
 agregar(producto): … | 'sin_permiso'                       // solo con la venta vacía
-probarOtraVez(id: string): Promise<void>                   // nunca lanza. Con un envío en curso puede salir en ese o en el siguiente; termina cuando ya se probó
-yaLaAnote(id: string): Promise<'listo' | 'fallo'>
+probarOtraVez(id: string): Promise<'listo' | 'fallo'>      // nunca lanza. «listo»: ya se probó; con un envío en curso puede salir en ese o en el siguiente. «fallo»: no salió, el celular no pudo guardarlo o ya estaba anotada
+yaLaAnote(id: string): Promise<'listo' | 'fallo'>          // «fallo» también si esa venta falta enviar: no puede quedar en el cuaderno y en las cuentas
 ```
 
 `permiso` se calcula en `revisarVenta`, que ya es el único lugar de las 3 horas, y también con cada cambio del catálogo. `confirmar` y `seguirConLaVenta` no lo miran nunca.
@@ -54,6 +54,7 @@ yaLaAnote(id: string): Promise<'listo' | 'fallo'>
 | Bien | ahora | ahora | ahora |
 | Rechazado, también 503 | igual | ahora | ahora |
 | Sin respuesta, o fuera del contrato | igual | igual; si no había, ahora | el mayor entre el que había y ahora |
+| El servidor contesta a una venta mientras la lista no baja | igual | ahora | ahora |
 
 **Permiso**, lo primero que se cumpla:
 
@@ -90,7 +91,7 @@ Con el estilo de 02b, 08b, 09b y 18b. Las dibuja otra persona antes de F2, «por
 **Ventas por enviar** (nueva, `/por-enviar`)
 - «Volver» y «Ventas por enviar».
 - **No aceptadas**, si hay sin anotar, arriba y en rojo: «1 venta de S/ 12.00 no entró a tus cuentas» (o «2 ventas, S/ 30.00, no entraron a tus cuentas») y «Anótala en tu cuaderno.» («Anótalas…»). Cada una: «hoy, 10:42 a. m. · 3 productos», «S/ 12.00 · Efectivo», sus líneas siempre abiertas («3 × Gaseosa 500 ml» y «S/ 9.00»), el mensaje del servidor y dos botones, «Probar otra vez» y «Ya la anoté».
-  - «Probar otra vez» dice «Enviando…» mientras tanto. Si no entra: «Tampoco entró esta vez. Anótala en tu cuaderno y toca «Ya la anoté».»
+  - «Probar otra vez» dice «Enviando…» mientras tanto, y los dos botones quedan apagados. Si el celular no pudo guardarlo: «Tu celular no pudo guardarlo. Toca otra vez.» Si no entra: «Tampoco entró esta vez. Anótala en tu cuaderno y toca «Ya la anoté».»
   - «Ya la anoté» cambia los dos botones por «¿Ya está en tu cuaderno?», «Sí, ya la anoté» y «No». Si no se pudo guardar: «Tu celular no pudo guardarlo. Toca otra vez.»
 - **Por enviar**: tarjeta con «Faltan enviar 3 ventas», «S/ 45.50» y «Están guardadas en tu celular. Se envían solas cuando hay internet y la app está abierta.» Botón «Enviar ahora»; mientras envía, «Enviando…».
   - Sin conexión, debajo: «Todavía no hay conexión. Prende los datos o acércate a un wifi.» Si quedaron trabadas: «No todas entraron. La app sigue probando sola.»

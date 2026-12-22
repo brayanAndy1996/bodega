@@ -57,6 +57,18 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Cola sin internet | Salir con 500 ventas por enviar y volver a entrar → la lista sale y se puede vender sin esperar a que terminen | 006, para la 007 |
 | Cola sin internet | Escanear uno recién creado en otro celular, con la lista tardando 5 segundos → entra al llegar, o la pantalla dice que no entró | 006, para la 007 |
 | Acceso y sesiones | Tocar «Salir» mientras se envían ventas y que una reciba `sesion_cerrada` primero → la venta a medias se borra igual | 006, para la 007 |
+| Cola sin internet | «Ya la anoté» mientras «Probar otra vez» espera respuesta → queda en un solo lugar | 007 |
+| Cola sin internet | Las ventas entran y la lista no baja en 3 días → no se bloquea | 007 |
+| Cola sin internet | «Probar otra vez» con el disco lleno → se envía o se dice que no se pudo | 007 |
+| Cola sin internet | Tras los 3 días, cerrar y abrir la app en cada venta con un wifi que no contesta → deja vender; aceptado, el límite que vale es el del servidor | 007, para la 014 |
+| Vender y cobrar | Miles de líneas a un gramo o un céntimo de la mitad justa → servidor y base dan lo mismo | 008 |
+| Vender y cobrar | Una línea con `modo` o `monto` repetido, o una lista con un dato de más → 400 | 008 |
+| Vender y cobrar | Dos bodegas con los mismos identificadores y formas opuestas, vendiendo a la vez → cada una con su costo y su stock | 008 |
+| Vender y cobrar | Migrar con una venta de la versión anterior a medio guardar → la migración espera y la venta queda | 008 |
+| Vender y cobrar | Un producto llamado «Otro monto» → en la lista no se confunde con uno sin producto | 008, para la 009 |
+| Stock y costo | 200 pesadas de 999.999 kilos dejan −200 t → se puede contar, recibir y cambiar de forma | 008 |
+| Stock y costo | 1 g comprado a S/ 99 999.99 y casi una tonelada vendida → entra, y la respuesta es la de una bodega sin costo | 008 |
+| Acceso y sesiones | Con SQL inyectado, gramos y precio negativos que se compensan, o el movimiento de otra pesada → la base lo rechaza | 008 |
 | Vendedores y permisos | El vendedor llama directo a gastos, compras, descarga y vendedores → todo rechazado; el resumen responde sin ganancia ni costos (RF-099) | catálogo inicial |
 | Vendedores y permisos | Revisar todo lo que recibe y guarda el celular del vendedor, catálogo incluido → no hay costo ni ganancia, ni como campo vacío | catálogo inicial |
 | Vendedores y permisos | El dueño sale y el vendedor entra en el mismo celular → no queda ningún costo guardado | catálogo inicial |

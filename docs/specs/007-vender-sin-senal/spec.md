@@ -95,6 +95,7 @@ Ninguna.
 ## Decisiones del equipo (2026-12-22, reversibles)
 
 - **Se bloquea empezar, no terminar.** Quien ya tiene al cliente delante cobra. Lo peor que pasa es una venta más.
+- **Al abrir la app se puede empezar una venta hasta que falla el primer intento**, 10 segundos como máximo. Cerrándola y abriéndola en cada venta, o atrasando el reloj de a 10 minutos, alguien podría vender más de 3 días. Es incómodo, se nota y no engaña a las cuentas: el límite que vale lo pone el servidor (014). Bloquear antes de probar la conexión castigaría a quien sí tiene internet.
 - **Un 503 cuenta como contacto**: la culpa es nuestra y nadie debe dejar de vender por eso.
 - **Avisa desde los 2 días**: un aviso el primer día se dejaría de leer.
 - **Arreglar la hora desbloquea sin internet**: es más de lo que pide RF-089 y ayuda a quien solo tiene mal el reloj.

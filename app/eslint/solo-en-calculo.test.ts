@@ -14,11 +14,11 @@ const ruleTester = new RuleTester({
 });
 
 // El código de cada caso reemplaza al contenido de un archivo que sí está en el proyecto.
-const fuera = path.join(raiz, 'index.ts');
+const fuera = path.join(raiz, 'src/diseno.ts');
 const dentro = path.join(raiz, 'src/calculo/index.ts');
 const dinero = (desde: string) =>
   `import type { Centimos } from '${desde}'; declare const a: Centimos; declare const b: Centimos; `;
-const enApp = dinero('./src/calculo/tipos');
+const enApp = dinero('./calculo/tipos');
 
 ruleTester.run('solo-en-calculo', regla, {
   valid: [

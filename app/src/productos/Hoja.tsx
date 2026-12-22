@@ -35,10 +35,10 @@ import { useReintento, useSinVolver } from './useEnvio';
 const SIN_RESPUESTA =
   'No hay conexión con el servidor. Toca el botón otra vez: no se va a repetir.';
 
-const VENTA_POR_ENVIAR =
+export const VENTA_POR_ENVIAR =
   'Una venta de este producto todavía se está guardando. Espera un momento y toca el botón otra vez.';
 
-const faltaEnviar = (productoId: string) =>
+export const faltaEnviar = (productoId: string) =>
   verVentas().porEnviar.some((v) => v.lineas.some((l) => l.producto_id === productoId));
 
 const FONDO = {

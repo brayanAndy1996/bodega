@@ -17,12 +17,18 @@ import { estiloTarjeta } from '../acceso/Tarjeta';
 import { color, conAlfa, degradado, espacio, letra, lineal, tamanos } from '../diseno';
 import { Barra } from '../productos/Barra';
 import { buscar } from '../productos/buscar';
-import { Destacado } from '../productos/Destacado';
+import { NotaSinInternet } from '../productos/Destacado';
 import { SinTarjetas } from '../productos/SinTarjetas';
 import { TarjetaProducto } from '../productos/TarjetaProducto';
 import { useCatalogo } from '../productos/useCatalogo';
+import { escribirCuando } from '../ventas/textos';
 
 const BUSCAR = 'Buscar por nombre o código';
+
+const deCuandoSon = (lista: number | null | undefined) =>
+  lista
+    ? `Sin internet. Precios y stock de ${escribirCuando(lista)}`
+    : 'Sin internet. Estos son los productos guardados en tu celular.';
 
 export default function Productos() {
   const router = useRouter();
@@ -82,22 +88,13 @@ export default function Productos() {
         keyboardDismissMode="on-drag"
         contentContainerStyle={estilos.lista}
         ListHeaderComponent={
-          sinInternet && catalogo.productos.length > 0 ? <NotaSinInternet /> : undefined
+          sinInternet && catalogo.productos.length > 0 ? (
+            <NotaSinInternet texto={deCuandoSon(catalogo.conexion?.lista)} />
+          ) : undefined
         }
         ListEmptyComponent={<SinTarjetas deCatalogo={deCatalogo} alAgregar={nuevo} />}
       />
     </Fondo>
-  );
-}
-
-function NotaSinInternet() {
-  return (
-    <Destacado style={estilos.nota}>
-      <Icono nombre="sinInternet" tamano={24} color={color.verde} grosor={1.9} />
-      <Text style={estilos.textoNota}>
-        Sin internet. Estos son los productos guardados en tu celular.
-      </Text>
-    </Destacado>
   );
 }
 
@@ -141,18 +138,4 @@ const estilos = StyleSheet.create({
   },
   // Abajo sobra lo que tapa la barra.
   lista: { paddingTop: 11, paddingHorizontal: espacio.margen, paddingBottom: 40, gap: 11 },
-  nota: {
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  textoNota: {
-    flex: 1,
-    fontFamily: letra.normal,
-    fontSize: tamanos.detalle,
-    lineHeight: 20,
-    color: color.tinta,
-  },
 });

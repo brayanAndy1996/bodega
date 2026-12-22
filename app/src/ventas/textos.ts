@@ -9,7 +9,6 @@ export const AVISO_DE_TOPE = {
   tope_cantidad: 'Lo más que puedes vender de un producto es 9999.',
   tope_lineas: 'Una venta puede tener hasta 200 productos distintos. Cóbrala y empieza otra.',
   tope_total: `Una venta llega hasta ${escribirSoles(MONTO_MAXIMO)}. Cóbrala y empieza otra.`,
-  sin_permiso: 'Conéctate a internet para seguir vendiendo.',
 };
 
 const AUN_NO = 'Todavía no se puede vender así desde la app.';
@@ -24,6 +23,19 @@ export const quitaLoDeKilo = (nombre: string) =>
 export const NADA_EN_LA_VENTA = 'Escanea o busca lo que se lleva tu cliente.';
 
 export const cuantosProductos = (n: number) => `${n} ${n === 1 ? 'producto' : 'productos'}`;
+
+// ---------------------------------------------------------------- lo que falta enviar (spec 007)
+
+export const ILEGIBLE = 'Tu celular no pudo leer algunas ventas que faltaba enviar.';
+export const TODAVIA_NO = 'Todavía no hay conexión. Prende los datos o acércate a un wifi.';
+
+export const cuantasVentas = (n: number) => `${n} ${n === 1 ? 'venta' : 'ventas'}`;
+export const faltanEnviar = (n: number) =>
+  `${n === 1 ? 'Falta' : 'Faltan'} enviar ${cuantasVentas(n)}`;
+export const noEntraron = (n: number, suma: Centimos) =>
+  n === 1
+    ? `1 venta de ${escribirSoles(suma)} no entró a tus cuentas`
+    : `${n} ventas, ${escribirSoles(suma)}, no entraron a tus cuentas`;
 
 /** El aviso de stock de lo que se lleva, o `null`. Con el stock que se ve (RF-025). */
 export function avisoDeStock(
@@ -69,6 +81,28 @@ export function escribirHora(instante: number): string {
   return `${h % 12 || 12}:${minutos}\u00a0${h < 12 ? 'a.\u00a0m.' : 'p.\u00a0m.'}`;
 }
 
+const diaYMes = (fecha: Date) => `${fecha.getUTCDate()} de ${MESES[fecha.getUTCMonth()]}`;
+
+/** «hoy, 10:42 a. m.», «ayer, …», «mañana, …» o «20 de diciembre, …». */
+export function escribirCuando(instante: number): string {
+  const dias = diaDeLima(instante) - diaDeLima(Date.now());
+  const dia =
+    dias === 0
+      ? 'hoy'
+      : dias === -1
+        ? 'ayer'
+        : dias === 1
+          ? 'mañana'
+          : diaYMes(enLima(instante));
+  return `${dia}, ${escribirHora(instante)}`;
+}
+
+/** «24 de diciembre de 2026, 4:15 p. m.». */
+export function escribirFechaEntera(instante: number): string {
+  const fecha = enLima(instante);
+  return `${diaYMes(fecha)} de ${fecha.getUTCFullYear()}, ${escribirHora(instante)}`;
+}
+
 export function saludo(instante: number): string {
   const h = enLima(instante).getUTCHours();
   if (h >= 5 && h < 12) return 'Buenos días';
@@ -84,6 +118,6 @@ export function preguntaPor({ desde, productos, total }: NonNullable<Ventas['olv
       ? 'de hoy'
       : hace === 1
         ? 'de ayer'
-        : `del ${fecha.getUTCDate()} de ${MESES[fecha.getUTCMonth()]}`;
+        : `del ${diaYMes(fecha)}`;
   return `Quedó una venta a medias ${dia}, ${escribirHora(desde)}: ${cuantosProductos(productos)}, ${escribirSoles(total)}.`;
 }

@@ -27,7 +27,8 @@ import { color, conAlfa, degradado, letra, lineal, tamanos } from '../diseno';
 import { CampoCantidad } from './CampoCantidad';
 import { guardarEnCatalogo, verCatalogo } from './catalogo';
 import { leerCodigo, sinSeparadores } from './codigo';
-import { Destacado } from './Destacado';
+import { Destacado, NotaSinInternet } from './Destacado';
+import { faltaEnviar, VENTA_POR_ENVIAR } from './Hoja';
 import { Pista } from './Pista';
 import { dejar, useRecado } from './recados';
 import { precioDe } from './TarjetaProducto';
@@ -42,6 +43,7 @@ import {
 import type { useCatalogo } from './useCatalogo';
 import { useCosto } from './useCosto';
 import { useReintento, useSinVolver } from './useEnvio';
+import { enviarConPlazo } from '../ventas/useVentas';
 
 const SIN_RESPUESTA =
   'No hay conexión con el servidor. Toca «Guardar producto» otra vez: no se va a repetir.';
@@ -163,6 +165,12 @@ export function Formulario({
       setAviso(texto);
     };
 
+    // La venta por enviar se hizo por unidad: entra antes de que pase a kilo (spec 007, CA-22).
+    if (forma === 'kilo' && actual?.se_vende_por === 'unidad' && faltaEnviar(id)) {
+      await enviarConPlazo();
+      if (faltaEnviar(id)) return fallar(VENTA_POR_ENVIAR);
+    }
+
     const escrito = sinSeparadores(codigo);
     const resultado = await guardarProductoDueno(direccionDelServidor(), sesion.token, id, {
       datos: {
@@ -233,6 +241,7 @@ export function Formulario({
       <Stack.Screen options={{ gestureEnabled: !enviando }} />
       <View style={estilos.formulario}>
         <Encabezado titulo={original ? 'Editar producto' : 'Producto nuevo'} sinVolver={enviando} />
+        {sinInternet ? <NotaSinInternet texto="Necesitas internet para guardar." /> : null}
         <View style={estilos.conAyuda}>
           <Campo
             rotulo="Código de barras"
@@ -359,7 +368,6 @@ export function Formulario({
 
       <View style={estilos.abajo}>
         {noPudoCerrar ? <Aviso texto={NO_PUDO_CERRAR} /> : null}
-        {sinInternet ? <Aviso texto="Necesitas internet para guardar." /> : null}
         {aviso ? (
           <Aviso texto={aviso}>
             {cambiado ? (

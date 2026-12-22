@@ -494,9 +494,19 @@ export async function probarOtraVez(id: string): Promise<'listo' | 'fallo'> {
     cambiarEnCola(mio, id, { rechazo: null });
   });
   if (!vuelve) return 'fallo';
+  // En cuanto se sabe de esta, contesta: con una cola larga, el envío sigue varios minutos.
+  let dejar = () => {};
+  const seSupo = new Promise<void>((listo) => {
+    const mirar = () => {
+      if (!visto.porEnviar.some((venta) => venta.id === id)) listo();
+    };
+    dejar = suscribirVentas(mirar);
+    mirar();
+  });
   // El que está en curso no repite las que ya probó: puede faltar otro.
-  await mio.recorrido;
-  await enviarPendientes();
+  const recorridos = Promise.resolve(mio.recorrido).then(enviarPendientes);
+  await Promise.race([seSupo, recorridos]);
+  dejar();
   return 'listo';
 }
 

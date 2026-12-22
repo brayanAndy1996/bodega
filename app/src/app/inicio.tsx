@@ -8,6 +8,7 @@ import {
   Image,
   Keyboard,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -35,10 +36,12 @@ import { SinTarjetas } from '../productos/SinTarjetas';
 import { precioDe, TarjetaProducto } from '../productos/TarjetaProducto';
 import { useCatalogo } from '../productos/useCatalogo';
 import { Pregunta } from '../ventas/Pregunta';
+import { NotaDeConexion, NotaDeNoAceptadas, TarjetaBloqueo } from '../ventas/SinSenal';
 import {
   AVISO_DE_TOPE,
   diaDeLima,
   escribirHora,
+  ILEGIBLE,
   NADA_EN_LA_VENTA,
   porKilo,
   saludo,
@@ -47,22 +50,15 @@ import { agregarYVibrar, montoExactoDe, useVentas } from '../ventas/useVentas';
 import type { Ventas } from '../ventas/ventas';
 
 const BUSCAR = 'Buscar por nombre o código';
-const SIN_INTERNET = 'Sin internet. Puedes seguir vendiendo: las ventas se guardan en tu celular.';
-const ILEGIBLE = 'Tu celular no pudo leer algunas ventas que faltaba enviar.';
 const COLUMNAS = 4;
 const ENTRE_COLUMNAS = 8;
-
-const noAceptadas = (n: number) =>
-  n === 1
-    ? 'Hay 1 venta que no se pudo guardar en internet. Sigue en tu celular.'
-    : `Hay ${n} ventas que no se pudieron guardar en internet. Siguen en tu celular.`;
 
 export default function Inicio() {
   const router = useRouter();
   const deCatalogo = useCatalogo();
   const { sesion, catalogo, sinInternet } = deCatalogo;
   const ventas = useVentas();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const conTeclado = useTeclado();
   const [texto, setTexto] = useState('');
   // La casilla responde al instante; la lista se filtra después.
@@ -97,7 +93,10 @@ export default function Inicio() {
     const producto = productos.current.find((p) => p.id === id);
     if (!producto) return;
     const resultado = agregarYVibrar(producto);
-    if (resultado === 'listo' || resultado === 'olvidada') return setAviso(null);
+    // Con «sin_permiso» sale la tarjeta de bloqueo en lugar de todo esto.
+    if (resultado === 'listo' || resultado === 'olvidada' || resultado === 'sin_permiso') {
+      return setAviso(null);
+    }
     setAviso({
       id,
       texto:
@@ -110,19 +109,23 @@ export default function Inicio() {
   const { olvidada, lineas, ultima } = ventas;
   const ancho = (width - 2 * espacio.margen - (COLUMNAS - 1) * ENTRE_COLUMNAS) / COLUMNAS;
 
-  const desconectado = sinInternet && catalogo.productos.length > 0;
-  const hayNotas = desconectado || ventas.noAceptadas.length > 0 || ventas.ilegible;
+  const { permiso, porEnviar } = ventas;
+  /** No se puede empezar otra venta: la tarjeta va en lugar de todo lo demás. */
+  const bloqueo = !olvidada && lineas.length === 0 && permiso.estado !== 'puede' ? permiso : null;
+  // Con el teclado, buscando o en un celular bajo las notas se desplazan con la lista: fijas, la
+  // taparían.
+  const bajo = height < 750;
+  const notasArriba = !conTeclado && !buscando && !bajo;
   const notas = (
     <>
-      {desconectado ? (
-        <Destacado style={estilos.nota}>
-          <Icono nombre="sinInternet" tamano={24} color={color.verde} grosor={1.9} />
-          <Text style={estilos.textoNota}>{SIN_INTERNET}</Text>
-        </Destacado>
-      ) : null}
-      {ventas.noAceptadas.length > 0 ? (
-        <Aviso texto={noAceptadas(ventas.noAceptadas.length)} />
-      ) : null}
+      <NotaDeConexion
+        permiso={permiso}
+        porEnviar={porEnviar}
+        sinInternet={sinInternet}
+        hayProductos={catalogo.productos.length > 0}
+        aMedias={lineas.length > 0}
+      />
+      <NotaDeNoAceptadas noAceptadas={ventas.noAceptadas} />
       {ventas.ilegible ? <Aviso texto={ILEGIBLE} /> : null}
     </>
   );
@@ -160,7 +163,8 @@ export default function Inicio() {
             alTocar={() => router.navigate('/ajustes')}
           />
         </View>
-        {olvidada ? null : (
+        {olvidada || bloqueo ? null : notasArriba ? notas : null}
+        {olvidada || bloqueo ? null : (
           <View style={estilos.casilla}>
             <Icono nombre="lupa" tamano={21} color={color.tintaSuave} grosor={1.9} />
             <TextInput
@@ -187,6 +191,10 @@ export default function Inicio() {
           renderItem={({ item }) => <Pregunta olvidada={item} />}
           contentContainerStyle={[estilos.lista, estilos.pregunta]}
         />
+      ) : bloqueo ? (
+        <ScrollView contentContainerStyle={estilos.lista}>
+          <TarjetaBloqueo permiso={bloqueo} porEnviar={porEnviar.length} />
+        </ScrollView>
       ) : buscando ? (
         <FlatList
           key="hallados"
@@ -206,9 +214,7 @@ export default function Inicio() {
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           contentContainerStyle={estilos.lista}
-          ListHeaderComponent={
-            hayNotas ? <View style={estilos.sobreLaLista}>{notas}</View> : undefined
-          }
+          ListHeaderComponent={<View style={estilos.sobreLaLista}>{notas}</View>}
           ListEmptyComponent={
             <SinTarjetas
               deCatalogo={deCatalogo}
@@ -231,7 +237,7 @@ export default function Inicio() {
           contentContainerStyle={estilos.lista}
           ListHeaderComponent={
             <View style={estilos.sobreLaLista}>
-              {notas}
+              {notasArriba ? null : notas}
               <UltimaVenta ultima={ultima} />
               {sueltos.length > 0 ? (
                 <View style={estilos.seccion}>
@@ -386,20 +392,8 @@ const estilos = StyleSheet.create({
   pregunta: { paddingTop: 70 },
   sobreLaLista: { gap: 16 },
   hallado: { gap: 12 },
-  nota: {
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  textoNota: {
-    flex: 1,
-    fontFamily: letra.normal,
-    fontSize: 15,
-    lineHeight: 21,
-    color: color.tinta,
-  },
+  nota: { paddingVertical: 12, paddingHorizontal: 16 },
+  textoNota: { fontFamily: letra.normal, fontSize: 15, lineHeight: 21, color: color.tinta },
   ultima: {
     minHeight: 126,
     paddingVertical: 16,

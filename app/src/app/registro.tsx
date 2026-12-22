@@ -119,6 +119,7 @@ export default function Registro() {
 
       <View style={estilos.abajo}>
         {aviso ? <Aviso texto={aviso} /> : null}
+        <Text style={estilos.internet}>Para crear tu cuenta necesitas internet.</Text>
         <Boton texto="Crear mi bodega" alTocar={() => void crear()} ocupado={enviando} />
         <View style={estilos.enlace}>
           <Enlace texto="Ya tengo cuenta" alTocar={() => router.replace('/ingreso')} />
@@ -153,5 +154,11 @@ const estilos = StyleSheet.create({
   pegada: { marginTop: -4 },
   repetir: { gap: 6 },
   abajo: { marginTop: 'auto', paddingTop: 16, paddingBottom: 10, gap: 12 },
+  internet: {
+    textAlign: 'center',
+    fontFamily: letra.normal,
+    fontSize: tamanos.detalle,
+    color: color.tintaSuave,
+  },
   enlace: { marginTop: -4 },
 });

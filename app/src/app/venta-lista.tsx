@@ -11,14 +11,20 @@ import { Icono } from '../acceso/Iconos';
 import { estiloTarjeta } from '../acceso/Tarjeta';
 import { centimos, escribirSoles } from '../calculo';
 import { color, conAlfa, degradado, espacio, letra, lineal, tamanos } from '../diseno';
-import { Destacado } from '../productos/Destacado';
+import { NotaSinInternet } from '../productos/Destacado';
 import { type Vendida, useRecado } from '../productos/recados';
 import { useCatalogo } from '../productos/useCatalogo';
 import { Pie } from '../ventas/Pie';
-import { cuantosProductos, escribirHora, escribirRedondeo } from '../ventas/textos';
+import {
+  cuantosProductos,
+  escribirCuando,
+  escribirHora,
+  escribirRedondeo,
+} from '../ventas/textos';
 import { useVentas } from '../ventas/useVentas';
 
-const GUARDADA = 'Guardada en tu celular. Se enviará sola cuando haya internet.';
+const GUARDADA =
+  'Guardada en tu celular. Se enviará sola cuando haya internet y la app esté abierta.';
 const RECHAZADA = 'El servidor no aceptó esta venta. Anótala aparte.';
 /** Cuánto se espera la respuesta antes de decir que quedó en el celular. */
 const ESPERA_MS = 3000;
@@ -32,7 +38,7 @@ export default function VentaLista() {
 function Registrada({ vendida }: { vendida: Vendida }) {
   const router = useRouter();
   useCatalogo();
-  const { porEnviar, noAceptadas } = useVentas();
+  const { porEnviar, noAceptadas, permiso } = useVentas();
   const [tarde, setTarde] = useState(false);
   // En un celular bajo el sello se achica: el aviso de abajo tiene que verse.
   const bajo = useWindowDimensions().height < 750;
@@ -44,17 +50,21 @@ function Registrada({ vendida }: { vendida: Vendida }) {
     return () => clearTimeout(reloj);
   }, [envio]);
 
-  const rechazo = noAceptadas.find((venta) => venta.id === id);
+  const rechazo = noAceptadas.find((venta) => venta.id === id && !venta.anotada);
+  const limite = permiso.estado === 'puede' ? permiso.hasta : null;
   const efectivo = pago.medio === 'efectivo';
   const aviso = rechazo ? (
     <Aviso texto={RECHAZADA}>
       <Text style={estilos.motivo}>{rechazo.mensaje}</Text>
     </Aviso>
   ) : tarde && porEnviar.some((venta) => venta.id === id) ? (
-    <Destacado style={estilos.nota}>
-      <Icono nombre="sinInternet" tamano={24} color={color.verde} grosor={1.9} />
-      <Text style={estilos.textoNota}>{GUARDADA}</Text>
-    </Destacado>
+    <NotaSinInternet
+      texto={
+        limite
+          ? `Guardada en tu celular. Tienes hasta ${escribirCuando(limite)}, para conectarte.`
+          : GUARDADA
+      }
+    />
   ) : null;
 
   return (
@@ -181,18 +191,4 @@ const estilos = StyleSheet.create({
   filaTexto: { fontFamily: letra.normal, fontSize: 15, color: color.tintaSuave },
   filaValor: { fontFamily: letra.normal, fontSize: 15, color: color.tinta },
   motivo: { fontFamily: letra.normal, fontSize: 15, color: color.rojo },
-  nota: {
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  textoNota: {
-    flex: 1,
-    fontFamily: letra.normal,
-    fontSize: 15,
-    lineHeight: 21,
-    color: color.tinta,
-  },
 });

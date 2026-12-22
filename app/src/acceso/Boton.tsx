@@ -62,10 +62,17 @@ export function BotonClaro({
   alTocar,
   alto = false,
   suave = false,
+  ocupado = false,
+  apagado = false,
+  compacto = false,
 }: {
   texto: string;
   icono?: NombreDeIcono;
   alTocar: () => void;
+  ocupado?: boolean;
+  apagado?: boolean;
+  /** Dos a la par dentro de una tarjeta. */
+  compacto?: boolean;
   /** Del alto del principal, para ir a su lado. */
   alto?: boolean;
   suave?: boolean;
@@ -73,17 +80,25 @@ export function BotonClaro({
   return (
     <Pressable
       onPress={alTocar}
+      disabled={ocupado || apagado}
       accessibilityRole="button"
       accessibilityLabel={texto}
+      accessibilityState={{ disabled: ocupado || apagado, busy: ocupado }}
       style={({ pressed }) => [
         estilos.claro,
         alto && estilos.alto,
         suave && estilos.suave,
-        pressed && estilos.apagado,
+        compacto && estilos.compacto,
+        (pressed || ocupado) && estilos.apagado,
+        apagado && estilos.sinUso,
       ]}
     >
-      {icono ? <Icono nombre={icono} tamano={20} color={color.verde} grosor={1.9} /> : null}
-      <Text style={estilos.textoEnlace}>{texto}</Text>
+      {ocupado ? (
+        <ActivityIndicator color={color.verde} />
+      ) : icono ? (
+        <Icono nombre={icono} tamano={20} color={color.verde} grosor={1.9} />
+      ) : null}
+      <Text style={[estilos.textoEnlace, compacto && estilos.textoCompacto]}>{texto}</Text>
     </Pressable>
   );
 }
@@ -124,6 +139,8 @@ const estilos = StyleSheet.create({
     gap: 9,
   },
   alto: { minHeight: tactil.boton },
+  compacto: { paddingHorizontal: 4, gap: 6 },
+  textoCompacto: { flexShrink: 1, textAlign: 'center', fontSize: tamanos.detalle },
   suave: { backgroundColor: color.verdeSuave, borderColor: color.verdeSuave },
   centrado: { paddingLeft: 16, paddingRight: 16, justifyContent: 'center', gap: 9 },
   textoCentrado: { fontSize: tamanos.cuerpo },

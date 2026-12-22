@@ -5,7 +5,15 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { PermissionStatus } from 'expo';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useIsFocused, useRouter } from 'expo-router';
-import { memo, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  memo,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from 'react';
 import {
   ActivityIndicator,
   AppState,
@@ -46,6 +54,7 @@ import { useCatalogo } from '../productos/useCatalogo';
 import { crearLector } from '../ventas/lector';
 import { Pie } from '../ventas/Pie';
 import { Pregunta } from '../ventas/Pregunta';
+import { TarjetaBloqueo } from '../ventas/SinSenal';
 import {
   AVISO_DE_TOPE,
   avisoDeStock,
@@ -145,7 +154,12 @@ export default function Escanear() {
   }, [permiso, pedirPermiso]);
 
   const olvidada = alFormulario ? null : ventas.olvidada;
-  const hayCamara = Boolean(permiso?.granted) && !falla && !olvidada;
+  // Sin venta a medias y sin poder empezar otra: la tarjeta va donde la cámara, que no se enciende.
+  const bloqueo =
+    !alFormulario && !olvidada && ventas.lineas.length === 0 && ventas.permiso.estado !== 'puede'
+      ? ventas.permiso
+      : null;
+  const hayCamara = Boolean(permiso?.granted) && !falla && !olvidada && !bloqueo;
   const encendida = hayCamara && enfocada && appAbierta;
 
   useFocusEffect(
@@ -172,7 +186,10 @@ export default function Escanear() {
       codigo: producto.codigo,
       entro: resultado === 'listo',
       aviso:
-        resultado === 'listo' || resultado === 'por_kilo' || resultado === 'olvidada'
+        resultado === 'listo' ||
+        resultado === 'por_kilo' ||
+        resultado === 'olvidada' ||
+        resultado === 'sin_permiso'
           ? null
           : AVISO_DE_TOPE[resultado],
     });
@@ -262,7 +279,17 @@ export default function Escanear() {
         : 430;
   const altoCamara = Math.max(160, Math.round(altoDelDiseno - Math.max(0, 844 - height) * 0.7));
 
+  // Si la bajada tarda más que la pregunta, entra al aparecer si sigue en la pantalla (CA-25).
+  const llegado = useEffectEvent((nuevo: Producto) => {
+    if (porEntrar.current.delete(nuevo.codigo) && !alFormulario) entrar(nuevo);
+  });
+  useEffect(() => {
+    if (producto) llegado(producto);
+  }, [producto]);
+
   const botonEscribir = () => {
+    // Quien ya toca otra cosa no espera que lo anterior entre solo.
+    porEntrar.current.clear();
     setNumero('');
     setNumeroMal(false);
   };
@@ -387,7 +414,7 @@ export default function Escanear() {
     );
   }
 
-  const escribirAbajo = numero === null && !olvidada && !(vendiendo && hayCamara);
+  const escribirAbajo = numero === null && !olvidada && !bloqueo && !(vendiendo && hayCamara);
   const pie =
     escribirAbajo || vendiendo ? (
       <Pie>
@@ -422,6 +449,8 @@ export default function Escanear() {
 
         {olvidada ? (
           <Pregunta olvidada={olvidada} />
+        ) : bloqueo ? (
+          <TarjetaBloqueo permiso={bloqueo} porEnviar={ventas.porEnviar.length} />
         ) : (
           <>
             <LinearGradient

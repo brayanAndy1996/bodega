@@ -19,6 +19,8 @@ import {
 import { NotaDelCelular } from '../acceso/Tarjeta';
 import { direccionDelServidor } from '../conexion/direccion';
 import { color, letra, tamanos } from '../diseno';
+import { NotaSinInternet } from '../productos/Destacado';
+import { useSinInternet } from '../productos/useSinInternet';
 
 /** Sin respuesta no se sabe si el PIN llegó a cambiar. */
 const SIN_RESPUESTA =
@@ -28,6 +30,7 @@ export default function CambiarPin() {
   const router = useRouter();
   const navegacion = useNavigation();
   const sesion = useSesion();
+  const sinInternet = useSinInternet();
   const [actual, setActual] = useState('');
   const [nuevo, setNuevo] = useState('');
   const [repetido, setRepetido] = useState('');
@@ -85,6 +88,7 @@ export default function CambiarPin() {
     <Fondo>
       <View style={estilos.formulario}>
         <Encabezado titulo="Cambiar mi PIN" />
+        {sinInternet ? <NotaSinInternet texto="Necesitas internet para cambiar tu PIN." /> : null}
         <CampoPin ref={campoActual} rotulo="Tu PIN de ahora" valor={actual} alCambiar={setActual} />
         <View style={estilos.conAyuda}>
           <CampoPin ref={campoNuevo} rotulo="Tu PIN nuevo" valor={nuevo} alCambiar={setNuevo} />
@@ -101,7 +105,12 @@ export default function CambiarPin() {
 
       <View style={estilos.abajo}>
         {aviso ? <Aviso texto={aviso} /> : null}
-        <Boton texto="Cambiar mi PIN" alTocar={() => void cambiar()} ocupado={enviando} />
+        <Boton
+          texto="Cambiar mi PIN"
+          alTocar={() => void cambiar()}
+          ocupado={enviando}
+          apagado={sinInternet}
+        />
       </View>
     </Fondo>
   );

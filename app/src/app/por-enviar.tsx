@@ -1,0 +1,481 @@
+// 24 Ventas por enviar (spec 007). Nada de aquí borra una venta que el servidor no tiene.
+import { LinearGradient } from 'expo-linear-gradient';
+import { useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { Aviso } from '../acceso/Aviso';
+import { Boton, BotonClaro } from '../acceso/Boton';
+import { Encabezado } from '../acceso/Encabezado';
+import { Fondo } from '../acceso/Fondo';
+import { Icono } from '../acceso/Iconos';
+import { estiloTarjeta } from '../acceso/Tarjeta';
+import { escribirSoles, porUnidad, type Centimos } from '../calculo';
+import { color, conAlfa, degradado, espacio, letra, lineal, tamanos } from '../diseno';
+import { verCatalogo } from '../productos/catalogo';
+import { useCatalogo } from '../productos/useCatalogo';
+import {
+  cuantasVentas,
+  cuantosProductos,
+  escribirCuando,
+  faltanEnviar,
+  ILEGIBLE,
+  noEntraron,
+  TODAVIA_NO,
+} from '../ventas/textos';
+import { sumaDe, useVentas, useVentasLeidas } from '../ventas/useVentas';
+import {
+  enviarPendientes,
+  type Linea,
+  type NoAceptada,
+  type PorEnviar,
+  probarOtraVez,
+  verVentas,
+  yaLaAnote,
+} from '../ventas/ventas';
+
+const GUARDADAS =
+  'Están guardadas en tu celular. Se envían solas cuando hay internet y la app está abierta.';
+const NO_BORRES = 'No borres la app ni sus datos: estas ventas se perderían.';
+const NO_TODAS = 'No todas entraron. La app sigue probando sola.';
+const TRABADA = 'El servidor todavía no pudo recibirla. La app sigue probando.';
+const AVISALE = 'Avísale a quien te alquila la app.';
+const TAMPOCO = 'Tampoco entró esta vez. Anótala en tu cuaderno y toca «Ya la anoté».';
+const NO_PUDO_ANOTAR = 'Tu celular no pudo guardarlo. Toca otra vez.';
+const DIA_MS = 24 * 60 * 60 * 1000;
+
+const MEDIOS = { efectivo: 'Efectivo', yape_plin: 'Yape / Plin', tarjeta: 'Tarjeta' };
+
+const tituloDe = (venta: PorEnviar | NoAceptada) =>
+  `${escribirSoles(venta.total)} · ${MEDIOS[venta.pago.medio]}`;
+const detalleDe = ({ hora, lineas }: PorEnviar | NoAceptada) =>
+  `${escribirCuando(hora)} · ${cuantosProductos(lineas.length)}`;
+
+type Fila =
+  | { tipo: 'venta'; venta: PorEnviar | NoAceptada }
+  | { tipo: 'no_borres' }
+  | { tipo: 'anotadas'; cuantas: number; suma: Centimos };
+
+export default function VentasPorEnviar() {
+  const { sesion } = useCatalogo();
+  const ventas = useVentas();
+  const leidas = useVentasLeidas(sesion);
+  const [abiertas, setAbiertas] = useState<ReadonlySet<string>>(new Set());
+  const [enviando, setEnviando] = useState(false);
+  const ocupado = useRef(false);
+  /** Cómo quedó el último intento; vale mientras sigan faltando las mismas. */
+  const [quedo, setQuedo] = useState<{ texto: string; cuantas: number } | null>(null);
+  // Las que se están probando siguen con las no aceptadas hasta que se sepa en qué quedaron.
+  const [probando, setProbando] = useState<NoAceptada[]>([]);
+  const [avisos, setAvisos] = useState<Record<string, string>>({});
+
+  // Sin sesión no se muestra nada: `useCatalogo` ya está llevando a la bienvenida.
+  if (!sesion || !leidas) {
+    return (
+      <Fondo>
+        <ActivityIndicator size="large" color={color.verde} accessibilityLabel="Cargando" />
+      </Fondo>
+    );
+  }
+
+  const enPrueba = new Set(probando.map((venta) => venta.id));
+  const porEnviar = ventas.porEnviar.filter((venta) => !enPrueba.has(venta.id));
+  const noAceptadas = [
+    ...ventas.noAceptadas.filter((venta) => !venta.anotada),
+    ...probando.filter((venta) => ventas.porEnviar.some((v) => v.id === venta.id)),
+  ].sort((a, b) => a.hora - b.hora);
+  const anotadas = ventas.noAceptadas.filter((venta) => venta.anotada);
+
+  const comoFila = (venta: PorEnviar | NoAceptada): Fila => ({ tipo: 'venta', venta });
+  const filas: Fila[] = [
+    ...porEnviar.map(comoFila),
+    ...(porEnviar.length > 0 ? [{ tipo: 'no_borres' as const }] : []),
+    ...(anotadas.length > 0
+      ? [{ tipo: 'anotadas' as const, cuantas: anotadas.length, suma: sumaDe(anotadas) }]
+      : []),
+    ...anotadas.map(comoFila),
+  ];
+
+  async function enviar() {
+    if (ocupado.current) return;
+    ocupado.current = true;
+    setEnviando(true);
+    setQuedo(null);
+    const antes = verVentas().porEnviar.length;
+    await enviarPendientes();
+    const quedan = verVentas().porEnviar;
+    if (quedan.length > 0) {
+      const sinRed =
+        !quedan.some((venta) => venta.trabada) ||
+        (quedan.length === antes && verCatalogo().fallo?.estado === 'sin_conexion');
+      setQuedo({ texto: sinRed ? TODAVIA_NO : NO_TODAS, cuantas: quedan.length });
+    }
+    ocupado.current = false;
+    setEnviando(false);
+  }
+
+  const avisar = (id: string, texto: string) => setAvisos((a) => ({ ...a, [id]: texto }));
+
+  async function probar(venta: NoAceptada) {
+    setProbando((p) => [...p, venta]);
+    avisar(venta.id, '');
+    const resultado = await probarOtraVez(venta.id);
+    setProbando((p) => p.filter((v) => v.id !== venta.id));
+    if (resultado === 'fallo') return avisar(venta.id, NO_PUDO_ANOTAR);
+    const { noAceptadas: rechazadas, porEnviar: faltan } = verVentas();
+    if (rechazadas.some((v) => v.id === venta.id)) return avisar(venta.id, TAMPOCO);
+    if (faltan.some((v) => v.id === venta.id && !v.trabada)) {
+      setQuedo({ texto: TODAVIA_NO, cuantas: faltan.length });
+    }
+  }
+
+  async function anotar(id: string) {
+    avisar(id, '');
+    if ((await yaLaAnote(id)) === 'fallo') avisar(id, NO_PUDO_ANOTAR);
+  }
+
+  const tocar = (id: string) =>
+    setAbiertas((a) => {
+      const nuevas = new Set(a);
+      if (!nuevas.delete(id)) nuevas.add(id);
+      return nuevas;
+    });
+
+  return (
+    <Fondo fijo>
+      <View style={estilos.cabeza}>
+        <Encabezado titulo="Ventas por enviar" />
+      </View>
+      <FlatList
+        data={filas}
+        keyExtractor={(fila) => (fila.tipo === 'venta' ? fila.venta.id : fila.tipo)}
+        initialNumToRender={10}
+        maxToRenderPerBatch={10}
+        windowSize={7}
+        extraData={abiertas}
+        contentContainerStyle={estilos.lista}
+        ListHeaderComponent={
+          <View style={estilos.arriba}>
+            {noAceptadas.length > 0 ? (
+              <View style={estilos.noEntraron}>
+                <View style={estilos.cuales} accessibilityRole="alert">
+                  <Text style={estilos.tituloRojo}>
+                    {noEntraron(noAceptadas.length, sumaDe(noAceptadas))}
+                  </Text>
+                  <Text style={estilos.textoRojo}>
+                    {noAceptadas.length === 1
+                      ? 'Anótala en tu cuaderno.'
+                      : 'Anótalas en tu cuaderno.'}
+                  </Text>
+                </View>
+                {noAceptadas.map((venta) => (
+                  <NoEntro
+                    key={venta.id}
+                    venta={venta}
+                    probando={enPrueba.has(venta.id)}
+                    aviso={avisos[venta.id]}
+                    alProbar={() => void probar(venta)}
+                    alAnotar={() => void anotar(venta.id)}
+                  />
+                ))}
+              </View>
+            ) : null}
+            {ventas.ilegible ? <Aviso texto={ILEGIBLE} /> : null}
+            {porEnviar.length > 0 ? (
+              <LinearGradient {...lineal(degradado.destacado, 350, 250)} style={estilos.tarjeta}>
+                <View style={estilos.cuantas}>
+                  <View style={estilos.circulo}>
+                    <Icono nombre="nube" tamano={26} color={color.verde} grosor={1.9} />
+                  </View>
+                  <View style={estilos.datos}>
+                    <Text style={estilos.faltan} accessibilityRole="header">
+                      {faltanEnviar(porEnviar.length)}
+                    </Text>
+                    <Text style={estilos.suma}>{escribirSoles(sumaDe(porEnviar))}</Text>
+                  </View>
+                </View>
+                <Text style={estilos.explica}>{GUARDADAS}</Text>
+                <Boton
+                  texto={enviando ? 'Enviando…' : 'Enviar ahora'}
+                  ocupado={enviando}
+                  alTocar={() => void enviar()}
+                />
+                {quedo?.cuantas === porEnviar.length ? (
+                  <Text style={estilos.explica} accessibilityRole="alert">
+                    {quedo.texto}
+                  </Text>
+                ) : null}
+              </LinearGradient>
+            ) : noAceptadas.length === 0 && !ventas.ilegible ? (
+              <Vacia />
+            ) : null}
+          </View>
+        }
+        renderItem={({ item }) =>
+          item.tipo === 'venta' ? (
+            <Venta
+              venta={item.venta}
+              abierta={abiertas.has(item.venta.id)}
+              alTocar={() => tocar(item.venta.id)}
+            />
+          ) : item.tipo === 'no_borres' ? (
+            <Text style={estilos.noBorres}>{NO_BORRES}</Text>
+          ) : (
+            <View style={estilos.anotadas}>
+              <Text style={estilos.tituloAnotadas} accessibilityRole="header">
+                Anotadas aparte
+              </Text>
+              <Text style={estilos.detalle}>
+                {`${cuantasVentas(item.cuantas)} · ${escribirSoles(item.suma)}`}
+              </Text>
+            </View>
+          )
+        }
+      />
+    </Fondo>
+  );
+}
+
+function Venta({
+  venta,
+  abierta,
+  alTocar,
+}: {
+  venta: PorEnviar | NoAceptada;
+  abierta: boolean;
+  alTocar: () => void;
+}) {
+  // Una anotada no tiene `trabada`: ya no se envía.
+  const trabada = 'trabada' in venta && venta.trabada;
+  return (
+    <View style={estilos.venta}>
+      <Pressable
+        onPress={alTocar}
+        accessibilityRole="button"
+        accessibilityLabel={`${tituloDe(venta)}, ${detalleDe(venta)}`}
+        accessibilityState={{ expanded: abierta }}
+        style={({ pressed }) => [estilos.fila, pressed && estilos.tocado]}
+      >
+        <View style={estilos.datos}>
+          <Text style={estilos.titulo}>{tituloDe(venta)}</Text>
+          <Text style={estilos.detalle}>{detalleDe(venta)}</Text>
+        </View>
+        <View style={abierta ? estilos.arribaFlecha : estilos.abajoFlecha}>
+          <Icono nombre="adelante" tamano={20} color={color.tintaSuave} grosor={1.9} />
+        </View>
+      </Pressable>
+      {abierta ? <Lineas lineas={venta.lineas} /> : null}
+      {trabada ? (
+        <View>
+          <Text style={estilos.nota}>{TRABADA}</Text>
+          {Date.now() - venta.hora >= DIA_MS ? <Text style={estilos.nota}>{AVISALE}</Text> : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function Lineas({ lineas }: { lineas: Linea[] }) {
+  return (
+    <View style={estilos.lineas}>
+      {lineas.map(({ producto_id: id, nombre, cantidad, precio }) => (
+        <View key={id} style={estilos.linea} accessible>
+          <Text style={estilos.producto}>{`${cantidad} × ${nombre}`}</Text>
+          <Text style={estilos.importe}>{escribirSoles(porUnidad(cantidad, precio))}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** Una que el servidor no aceptó, con sus líneas siempre a la vista. */
+function NoEntro({
+  venta,
+  probando,
+  aviso,
+  alProbar,
+  alAnotar,
+}: {
+  venta: NoAceptada;
+  probando: boolean;
+  aviso: string | undefined;
+  alProbar: () => void;
+  alAnotar: () => void;
+}) {
+  const [pregunta, setPregunta] = useState(false);
+  return (
+    <View style={estilos.noEntro}>
+      <View>
+        <Text style={estilos.titulo}>{tituloDe(venta)}</Text>
+        <Text style={estilos.detalle}>{detalleDe(venta)}</Text>
+      </View>
+      <Lineas lineas={venta.lineas} />
+      <Text style={[estilos.nota, estilos.enRojo]}>{venta.mensaje}</Text>
+      {aviso ? (
+        <Text style={[estilos.nota, estilos.fuerte]} accessibilityRole="alert">
+          {aviso}
+        </Text>
+      ) : null}
+      {pregunta ? <Text style={estilos.pregunta}>¿Ya está en tu cuaderno?</Text> : null}
+      <View style={estilos.botones}>
+        {pregunta ? (
+          <>
+            <View style={estilos.datos}>
+              <BotonClaro texto="Sí, ya la anoté" suave compacto alTocar={alAnotar} />
+            </View>
+            <View style={estilos.datos}>
+              <BotonClaro texto="No" suave compacto alTocar={() => setPregunta(false)} />
+            </View>
+          </>
+        ) : (
+          <>
+            <View style={estilos.datos}>
+              <BotonClaro
+                texto={probando ? 'Enviando…' : 'Probar otra vez'}
+                suave
+                compacto
+                ocupado={probando}
+                alTocar={alProbar}
+              />
+            </View>
+            <View style={estilos.datos}>
+              <BotonClaro
+                texto="Ya la anoté"
+                suave
+                compacto
+                apagado={probando}
+                alTocar={() => setPregunta(true)}
+              />
+            </View>
+          </>
+        )}
+      </View>
+    </View>
+  );
+}
+
+function Vacia() {
+  return (
+    <View style={estilos.vacia}>
+      <View style={estilos.halo}>
+        <LinearGradient {...lineal(degradado.boton, 80, 80)} style={estilos.sello}>
+          <Icono nombre="bien" tamano={42} color={color.blanco} grosor={2.8} />
+        </LinearGradient>
+      </View>
+      <Text style={estilos.ninguna}>No falta enviar ninguna venta.</Text>
+    </View>
+  );
+}
+
+const texto = { fontFamily: letra.normal, fontSize: 15, color: color.tinta } as const;
+
+const estilos = StyleSheet.create({
+  cabeza: { paddingTop: 26, paddingHorizontal: espacio.margen },
+  lista: {
+    paddingTop: espacio.entre,
+    paddingHorizontal: espacio.margen,
+    paddingBottom: 24,
+    gap: espacio.entre,
+  },
+  arriba: { gap: espacio.entre },
+  noEntraron: { borderRadius: 24, backgroundColor: color.rojoSuave, padding: 16, gap: 12 },
+  cuales: { paddingHorizontal: 2 },
+  tituloRojo: {
+    fontFamily: letra.semi,
+    fontSize: tamanos.subtitulo,
+    lineHeight: 24,
+    color: color.rojo,
+  },
+  textoRojo: { ...texto, color: color.rojo },
+  noEntro: {
+    borderRadius: 18,
+    backgroundColor: conAlfa(color.blanco, 0.88),
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    gap: 10,
+  },
+  botones: { flexDirection: 'row', gap: 10 },
+  pregunta: { fontFamily: letra.semi, fontSize: tamanos.cuerpo, color: color.tinta },
+  tarjeta: {
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: color.blanco,
+    padding: 18,
+    gap: 12,
+  },
+  cuantas: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  circulo: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: color.tarjeta,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  datos: { flex: 1, minWidth: 0 },
+  faltan: { fontFamily: letra.semi, fontSize: 18, lineHeight: 24, color: color.tinta },
+  suma: { fontFamily: letra.negrita, fontSize: 26, lineHeight: 31, color: color.tinta },
+  explica: { ...texto, fontSize: tamanos.detalle, lineHeight: 20 },
+  venta: { ...estiloTarjeta, paddingVertical: 12, paddingHorizontal: 16, gap: 10 },
+  fila: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  tocado: { opacity: 0.7 },
+  titulo: {
+    fontFamily: letra.semi,
+    fontSize: tamanos.cuerpo,
+    lineHeight: 22,
+    color: color.tinta,
+  },
+  detalle: { fontFamily: letra.normal, fontSize: tamanos.detalle, color: color.tintaSuave },
+  abajoFlecha: { transform: [{ rotate: '90deg' }] },
+  arribaFlecha: { transform: [{ rotate: '-90deg' }] },
+  lineas: {
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: conAlfa(color.tinta, 0.1),
+    gap: 6,
+  },
+  linea: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
+  producto: { ...texto, flexShrink: 1 },
+  importe: texto,
+  nota: { ...texto, fontSize: tamanos.detalle, lineHeight: 20 },
+  enRojo: { color: color.rojo },
+  fuerte: { fontFamily: letra.semi },
+  noBorres: {
+    paddingHorizontal: 6,
+    fontFamily: letra.normal,
+    fontSize: tamanos.detalle,
+    lineHeight: 20,
+    color: color.tintaSuave,
+  },
+  anotadas: {
+    paddingTop: espacio.entre,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    columnGap: 10,
+  },
+  tituloAnotadas: { fontFamily: letra.semi, fontSize: tamanos.subtitulo, color: color.tinta },
+  vacia: { paddingVertical: 40, paddingHorizontal: 10, alignItems: 'center', gap: 18 },
+  halo: {
+    width: 112,
+    height: 112,
+    borderRadius: 56,
+    backgroundColor: conAlfa(color.blanco, 0.6),
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sello: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ninguna: {
+    textAlign: 'center',
+    fontFamily: letra.semi,
+    fontSize: tamanos.encabezado,
+    lineHeight: 28,
+    color: color.tinta,
+  },
+});

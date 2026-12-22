@@ -4,7 +4,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { Vibration } from 'react-native';
 
-import { cuentaDe } from '../calculo';
+import { cuentaDe, type Centimos } from '../calculo';
 import {
   abrirVentas,
   agregar,
@@ -35,6 +35,13 @@ export function useVentasLeidas(sesion: SesionAbierta | null): boolean {
 /** Lo que suma la venta, sin redondear. */
 export const montoExactoDe = (lineas: Linea[]) =>
   cuentaDe(importesDe(lineas), 'tarjeta').montoExacto;
+
+/** Lo que suman esas ventas, que ya están cobradas. */
+export const sumaDe = (ventas: { total: Centimos }[]) =>
+  cuentaDe(
+    ventas.map(({ total }) => total),
+    'tarjeta',
+  ).montoExacto;
 
 /** Se nota sin sonido: una vibración si entró y dos si no. */
 export function vibrar(entro: boolean) {

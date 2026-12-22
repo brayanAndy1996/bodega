@@ -1,0 +1,291 @@
+// Lo que se dice en «Inicio» y «Escanear» cuando las ventas no salen o no se puede empezar otra
+// (spec 007; plan.md, «Pantallas»).
+import { LinearGradient } from 'expo-linear-gradient';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import {
+  Image,
+  Linking,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+
+import celular from '../../../docs/diseno/iconos/celular.webp';
+import { Boton, BotonClaro } from '../acceso/Boton';
+import { Icono, type NombreDeIcono } from '../acceso/Iconos';
+import { estiloTarjeta } from '../acceso/Tarjeta';
+import { color, conAlfa, degradado, letra, lineal, radio, tactil } from '../diseno';
+import { actualizarCatalogo, verCatalogo } from '../productos/catalogo';
+import { Destacado } from '../productos/Destacado';
+import type { Permiso } from './permiso';
+import {
+  escribirCuando,
+  escribirFechaEntera,
+  faltanEnviar,
+  noEntraron,
+  TODAVIA_NO,
+} from './textos';
+import { sumaDe } from './useVentas';
+import type { NoAceptada, PorEnviar } from './ventas';
+
+const SIN_INTERNET = 'Sin internet. Puedes seguir vendiendo: las ventas se guardan en tu celular.';
+const TERMINA = 'Termina esta venta. Para empezar otra, conéctate a internet.';
+const DIA_MS = 24 * 60 * 60 * 1000;
+/** Con internet, lo que espera menos que esto todavía no se cuenta. */
+const RECIEN_MS = 60 * 1000;
+
+/** Si hay que decir cuántas faltan: sin internet siempre; con internet, si ya esperan. */
+export const seCuenta = (porEnviar: PorEnviar[], sinInternet: boolean) =>
+  porEnviar.length > 0 && (sinInternet || Date.now() - porEnviar[0]!.hora >= RECIEN_MS);
+
+/** La única nota de conexión de «Inicio»: la primera que se cumpla. */
+export function NotaDeConexion({
+  permiso,
+  porEnviar,
+  sinInternet,
+  hayProductos,
+  aMedias,
+}: {
+  permiso: Permiso;
+  porEnviar: PorEnviar[];
+  sinInternet: boolean;
+  hayProductos: boolean;
+  aMedias: boolean;
+}) {
+  const router = useRouter();
+  const cuantas = porEnviar.length;
+  let icono: NombreDeIcono = 'sinInternet';
+  let texto: string;
+  let fuerte: string | null = null;
+  if (permiso.estado !== 'puede') {
+    if (!aMedias) return null;
+    texto = TERMINA;
+  } else if (permiso.hasta) {
+    texto = `Llevas 2 días sin internet. Tienes hasta ${escribirCuando(permiso.hasta)}, para conectarte. Después no podrás empezar otra venta.`;
+  } else if (sinInternet && cuantas === 0) {
+    if (!hayProductos) return null;
+    texto = SIN_INTERNET;
+  } else if (sinInternet) {
+    texto = 'Sin internet. Puedes seguir vendiendo.';
+    fuerte = `${faltanEnviar(cuantas)}.`;
+  } else if (seCuenta(porEnviar, sinInternet)) {
+    icono = 'nube';
+    const trabadas = porEnviar.every((venta) => venta.trabada);
+    texto = `${faltanEnviar(cuantas)}. ${trabadas ? 'La app sigue probando.' : 'Deja la app abierta hasta que terminen.'}`;
+  } else return null;
+
+  const contenido = (
+    <>
+      <Icono nombre={icono} tamano={24} color={color.verde} grosor={1.9} />
+      <Text style={estilos.textoNota}>
+        {texto}
+        {fuerte ? <Text style={estilos.fuerte}>{`\n${fuerte}`}</Text> : null}
+      </Text>
+    </>
+  );
+  // Sin nada por enviar no hay lista que abrir.
+  if (cuantas === 0) return <Destacado style={estilos.nota}>{contenido}</Destacado>;
+  return (
+    <Pressable
+      onPress={() => router.navigate('/por-enviar')}
+      accessibilityRole="button"
+      accessibilityLabel={fuerte ? `${texto} ${fuerte}` : texto}
+      accessibilityLiveRegion="polite"
+      style={({ pressed }) => [estilos.tocable, pressed && estilos.tocado]}
+    >
+      <LinearGradient {...lineal(degradado.destacado, 350, 68)} style={[estilos.caja, estilos.nota]}>
+        {contenido}
+        <Icono nombre="adelante" tamano={20} color={color.tinta} grosor={1.9} />
+      </LinearGradient>
+    </Pressable>
+  );
+}
+
+/** Lo que no entró a las cuentas y todavía no se anotó. */
+export function NotaDeNoAceptadas({ noAceptadas }: { noAceptadas: NoAceptada[] }) {
+  const router = useRouter();
+  const faltan = noAceptadas.filter((venta) => !venta.anotada);
+  if (faltan.length === 0) return null;
+  const texto = `${noEntraron(faltan.length, sumaDe(faltan))}. Toca para ${faltan.length === 1 ? 'verla' : 'verlas'}.`;
+  return (
+    <Pressable
+      onPress={() => router.navigate('/por-enviar')}
+      accessibilityRole="button"
+      accessibilityLabel={texto}
+      accessibilityLiveRegion="polite"
+      style={({ pressed }) => [
+        estilos.caja,
+        estilos.nota,
+        estilos.tocable,
+        estilos.roja,
+        pressed && estilos.tocado,
+      ]}
+    >
+      <Text style={[estilos.textoNota, estilos.textoRojo]}>{texto}</Text>
+      <Icono nombre="adelante" tamano={20} color={color.rojo} grosor={1.9} />
+    </Pressable>
+  );
+}
+
+function arreglarLaHora() {
+  // No todos los celulares abren la fecha y la hora: quedan los ajustes de la app.
+  void Linking.sendIntent('android.settings.DATE_SETTINGS').catch(() => Linking.openSettings());
+}
+
+/** En lugar de todo lo de vender, con lo que falta enviar debajo. */
+export function TarjetaBloqueo({
+  permiso,
+  porEnviar,
+}: {
+  permiso: Exclude<Permiso, { estado: 'puede' }>;
+  porEnviar: number;
+}) {
+  const router = useRouter();
+  const [probando, setProbando] = useState(false);
+  const [sinConexion, setSinConexion] = useState(false);
+  // En un celular bajo los botones tienen que verse: el dibujo se achica o se va.
+  const bajo = useWindowDimensions().height < 750;
+  const reloj = permiso.estado === 'reloj';
+  const contacto = verCatalogo().conexion?.contacto ?? Date.now();
+  const dias = Math.floor((Date.now() - contacto) / DIA_MS);
+  const lado = bajo ? 64 : 104;
+
+  async function probar() {
+    setProbando(true);
+    setSinConexion(false);
+    // Si hay conexión, la tarjeta se va con la primera respuesta, sin esperar a que termine.
+    await actualizarCatalogo();
+    setSinConexion(verCatalogo().fallo?.estado === 'sin_conexion');
+    setProbando(false);
+  }
+
+  return (
+    <View style={[estilos.bloqueo, !bajo && { marginTop: reloj ? 22 : 44 }]}>
+      <View style={[estilos.tarjeta, bajo && estilos.tarjetaBaja]}>
+        {bajo && reloj ? null : (
+          <View style={estilos.sombra}>
+            <Image source={celular} resizeMode="contain" style={{ width: lado, height: lado }} />
+          </View>
+        )}
+        <View style={estilos.textos} accessibilityRole="alert" accessibilityLiveRegion="polite">
+          <Text style={[estilos.titulo, bajo && estilos.tituloBajo]}>
+            {reloj ? 'La hora de tu celular cambió' : 'Conéctate para seguir vendiendo'}
+          </Text>
+          <Text style={[estilos.explica, bajo && estilos.explicaBaja]}>
+            {reloj
+              ? 'Está más atrasada que antes. Ponla bien, o conéctate a internet, para seguir vendiendo. Tus ventas están guardadas.'
+              : `Llevas ${dias} días sin internet. Tus ventas están guardadas en tu celular.`}
+          </Text>
+          <Text style={estilos.fecha}>
+            {`Según tu celular, hoy es ${escribirFechaEntera(Date.now())}`}
+          </Text>
+          {sinConexion ? <Text style={estilos.todavia}>{TODAVIA_NO}</Text> : null}
+        </View>
+        {reloj ? (
+          <>
+            <Boton texto="Arreglar la hora" alTocar={arreglarLaHora} />
+            <BotonClaro
+              texto="Probar de nuevo"
+              suave
+              alto
+              ocupado={probando}
+              alTocar={() => void probar()}
+            />
+          </>
+        ) : (
+          <Boton texto="Probar de nuevo" ocupado={probando} alTocar={() => void probar()} />
+        )}
+      </View>
+      {porEnviar > 0 ? (
+        <Pressable
+          onPress={() => router.navigate('/por-enviar')}
+          accessibilityRole="button"
+          accessibilityLabel={faltanEnviar(porEnviar)}
+          style={({ pressed }) => [estilos.tocable, pressed && estilos.tocado]}
+        >
+          <LinearGradient
+            {...lineal(degradado.destacado, 350, 50)}
+            style={[estilos.caja, estilos.nota, estilos.faltan]}
+          >
+            <Icono nombre="nube" tamano={24} color={color.verde} grosor={1.9} />
+            <Text style={[estilos.textoNota, estilos.fuerte]}>{faltanEnviar(porEnviar)}</Text>
+            <Icono nombre="adelante" tamano={20} color={color.tinta} grosor={1.9} />
+          </LinearGradient>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+const estilos = StyleSheet.create({
+  caja: { borderRadius: radio.imagen, borderWidth: 1, borderColor: color.blanco },
+  nota: {
+    paddingVertical: 12,
+    paddingLeft: 16,
+    paddingRight: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  faltan: { minHeight: 50 },
+  roja: { backgroundColor: color.rojoSuave, borderColor: color.rojoSuave },
+  textoNota: {
+    flex: 1,
+    fontFamily: letra.normal,
+    fontSize: 15,
+    lineHeight: 21,
+    color: color.tinta,
+  },
+  fuerte: { fontFamily: letra.semi },
+  textoRojo: { fontFamily: letra.media, color: color.rojo },
+  tocado: { opacity: 0.7 },
+  tocable: { minHeight: tactil.minimo },
+  bloqueo: { gap: 16 },
+  tarjeta: {
+    ...estiloTarjeta,
+    borderRadius: 26,
+    paddingTop: 24,
+    paddingHorizontal: 20,
+    paddingBottom: 20,
+    gap: 12,
+  },
+  tarjetaBaja: { paddingTop: 16, paddingBottom: 16, gap: 10 },
+  sombra: {
+    alignSelf: 'center',
+    filter: `drop-shadow(0px 12px 12px ${conAlfa(color.tinta, 0.2)})`,
+  },
+  textos: { gap: 8 },
+  titulo: {
+    textAlign: 'center',
+    fontFamily: letra.negrita,
+    fontSize: 21,
+    lineHeight: 28,
+    color: color.tinta,
+  },
+  tituloBajo: { fontSize: 19, lineHeight: 25 },
+  explica: {
+    textAlign: 'center',
+    fontFamily: letra.normal,
+    fontSize: 16,
+    lineHeight: 24,
+    color: color.tinta,
+  },
+  explicaBaja: { fontSize: 15, lineHeight: 22 },
+  fecha: {
+    textAlign: 'center',
+    fontFamily: letra.normal,
+    fontSize: 14,
+    lineHeight: 21,
+    color: color.tintaSuave,
+  },
+  todavia: {
+    textAlign: 'center',
+    fontFamily: letra.media,
+    fontSize: 15,
+    lineHeight: 21,
+    color: color.tinta,
+  },
+});

@@ -19,19 +19,34 @@ import {
 } from '../acceso/navegacion';
 import { olvidarSesion } from '../acceso/sesion';
 import { estiloTarjeta, Marco } from '../acceso/Tarjeta';
+import { escribirSoles } from '../calculo';
 import { direccionDelServidor } from '../conexion/direccion';
-import { color, degradado, letra, lineal, tamanos } from '../diseno';
+import { color, degradado, letra, lineal, tactil, tamanos } from '../diseno';
 import { verCatalogo } from '../productos/catalogo';
+import { useSinInternet } from '../productos/useSinInternet';
 import { Pie } from '../ventas/Pie';
-import { enviarConPlazo } from '../ventas/useVentas';
+import { seCuenta } from '../ventas/SinSenal';
+import { cuantasVentas, faltanEnviar } from '../ventas/textos';
+import { enviarConPlazo, sumaDe, useVentas } from '../ventas/useVentas';
 import { abrirVentas, olvidarVentaActual, verVentas } from '../ventas/ventas';
+
+const LO_DEMAS =
+  'Lo demás ya está guardado en internet. No borres la app ni sus datos hasta que se envíen.';
 
 const HAY_PENDIENTES =
   'Hay ventas que todavía no se enviaron. Si sales, se enviarán cuando vuelvas a entrar con esta cuenta. Toca «Salir» otra vez para salir.';
 
+/** Un envío encontró la sesión cerrada antes que «Salir». */
+function cerradaPorUnaVenta() {
+  const { fallo } = verCatalogo();
+  return fallo?.estado === 'rechazado' && fallo.codigo === 'sesion_cerrada';
+}
+
 export default function Ajustes() {
   const router = useRouter();
   const sesion = useSesion();
+  const sinInternet = useSinInternet();
+  const { porEnviar, noAceptadas } = useVentas();
   const [aviso, setAviso] = useState<AvisoDelPin | null>(null);
   const [saliendo, setSaliendo] = useState(false);
   const ocupado = useRef(false);
@@ -56,9 +71,8 @@ export default function Ajustes() {
     await abrirVentas(abierta);
     if (!avisado.current && verVentas().porEnviar.length > 0) {
       await enviarConPlazo();
-      const { fallo } = verCatalogo();
       // El envío pudo encontrar la sesión cerrada: quien sale igual no deja la venta a medias.
-      if (fallo?.estado === 'rechazado' && fallo.codigo === 'sesion_cerrada') {
+      if (cerradaPorUnaVenta()) {
         await olvidarVentaActual().catch(() => {});
       } else if (verVentas().porEnviar.length > 0) {
         avisado.current = true;
@@ -67,6 +81,8 @@ export default function Ajustes() {
     }
 
     const resultado = await salir(direccionDelServidor(), token);
+    // Una venta pudo encontrarla cerrada mientras tanto (spec 007, CA-26).
+    if (cerradaPorUnaVenta()) await olvidarVentaActual().catch(() => {});
     if (resultado.estado === 'sin_conexion') return fallar(SIN_CONEXION);
     if (resultado.estado === 'rechazado' && resultado.codigo !== 'sesion_cerrada') {
       return fallar(resultado.mensaje);
@@ -75,6 +91,8 @@ export default function Ajustes() {
     const cierre = await olvidarSesion(token);
     if (cierre === 'fallo') return fallar(NO_PUDO_CERRAR);
     if (cierre === 'otra') return fallar(null);
+    // El servidor la cerró antes: la persona sale igual.
+    if (cierre === 'ninguna') await olvidarVentaActual().catch(() => {});
     if (resultado.estado === 'listo') return irSinVuelta(router, '/');
     if (cierre === 'borrada') {
       irSinVuelta(router, { pathname: '/ingreso', params: { cerrada: 'si' } });
@@ -96,19 +114,22 @@ export default function Ajustes() {
         <Encabezado titulo="Ajustes" />
         {sesion ? (
           <>
-            <LinearGradient {...lineal(degradado.destacado, 350, 140)} style={estilos.nube}>
-              <View style={estilos.cabeza}>
-                <View style={estilos.circulo}>
-                  <Icono nombre="nube" tamano={26} color={color.verde} grosor={1.9} />
-                </View>
-                <Text style={estilos.guardados} accessibilityRole="header">
-                  Tus datos están guardados en internet
-                </Text>
-              </View>
-              <Text style={estilos.entra}>
-                Si pierdes o cambias tu celular, entra con tu número y tu PIN.
-              </Text>
-            </LinearGradient>
+            {seCuenta(porEnviar, sinInternet) ? (
+              <Pressable
+                onPress={() => router.push('/por-enviar')}
+                accessibilityRole="button"
+                accessibilityLabel={faltanEnviar(porEnviar.length)}
+                accessibilityHint={LO_DEMAS}
+                style={({ pressed }) => [estilos.tocable, pressed && estilos.apagado]}
+              >
+                <Nube titulo={faltanEnviar(porEnviar.length)} detalle={LO_DEMAS} abre />
+              </Pressable>
+            ) : (
+              <Nube
+                titulo="Tus datos están guardados en internet"
+                detalle="Si pierdes o cambias tu celular, entra con tu número y tu PIN."
+              />
+            )}
 
             <View style={estilos.filas}>
               <View style={estilos.fila} accessible>
@@ -117,6 +138,16 @@ export default function Ajustes() {
                 </Marco>
                 <Textos titulo={sesion.bodega.nombre} detalle="Nombre de tu bodega" />
               </View>
+              {noAceptadas.length > 0 ? (
+                <Fila
+                  icono="lapiz"
+                  titulo="Ventas que no entraron a tus cuentas"
+                  detalle={`${cuantasVentas(noAceptadas.length)} · ${escribirSoles(sumaDe(noAceptadas))}`}
+                  alTocar={() => router.push('/por-enviar')}
+                >
+                  <Icono nombre="adelante" tamano={20} color={color.tinta} grosor={1.9} />
+                </Fila>
+              ) : null}
               <Fila
                 icono="candado"
                 titulo="Cambiar mi PIN"
@@ -128,9 +159,14 @@ export default function Ajustes() {
               <Fila
                 icono="salida"
                 titulo="Salir"
-                detalle="Para volver necesitas tu celular y tu PIN"
+                detalle={
+                  sinInternet
+                    ? 'Necesitas internet para salir'
+                    : 'Para volver necesitas tu celular y tu PIN'
+                }
                 alTocar={() => void cerrar(sesion)}
                 ocupado={saliendo}
+                apagado={sinInternet}
               >
                 {saliendo ? <ActivityIndicator color={color.verde} /> : null}
               </Fila>
@@ -145,6 +181,23 @@ export default function Ajustes() {
         )}
       </View>
     </Fondo>
+  );
+}
+
+function Nube({ titulo, detalle, abre = false }: { titulo: string; detalle: string; abre?: boolean }) {
+  return (
+    <LinearGradient {...lineal(degradado.destacado, 350, 140)} style={estilos.nube}>
+      <View style={estilos.cabeza}>
+        <View style={estilos.circulo}>
+          <Icono nombre="nube" tamano={26} color={color.verde} grosor={1.9} />
+        </View>
+        <Text style={estilos.guardados} accessibilityRole="header">
+          {titulo}
+        </Text>
+        {abre ? <Icono nombre="adelante" tamano={20} color={color.tinta} grosor={1.9} /> : null}
+      </View>
+      <Text style={estilos.entra}>{detalle}</Text>
+    </LinearGradient>
   );
 }
 
@@ -165,24 +218,30 @@ function Fila({
   detalle,
   alTocar,
   ocupado = false,
+  apagado = false,
   children,
 }: {
-  icono: 'candado' | 'salida';
+  icono: 'candado' | 'salida' | 'lapiz';
   titulo: string;
   detalle: string;
   alTocar: () => void;
   ocupado?: boolean;
-  children: ReactNode;
+  apagado?: boolean;
+  children?: ReactNode;
 }) {
   return (
     <Pressable
       onPress={alTocar}
-      disabled={ocupado}
+      disabled={ocupado || apagado}
       accessibilityRole="button"
       accessibilityLabel={titulo}
       accessibilityHint={detalle}
-      accessibilityState={{ disabled: ocupado, busy: ocupado }}
-      style={({ pressed }) => [estilos.fila, (pressed || ocupado) && estilos.apagado]}
+      accessibilityState={{ disabled: ocupado || apagado, busy: ocupado }}
+      style={({ pressed }) => [
+        estilos.fila,
+        (pressed || ocupado) && estilos.apagado,
+        apagado && estilos.sinUso,
+      ]}
     >
       <Marco lado={44} esquina={14}>
         <Icono nombre={icono} tamano={23} color={color.verde} grosor={1.9} />
@@ -234,6 +293,8 @@ const estilos = StyleSheet.create({
     gap: 14,
   },
   apagado: { opacity: 0.7 },
+  sinUso: { opacity: 0.5 },
+  tocable: { minHeight: tactil.minimo },
   tienda: { width: 30, height: 30 },
   textos: { flex: 1 },
   titulo: { fontFamily: letra.semi, fontSize: tamanos.cuerpo, color: color.tinta },

@@ -50,6 +50,9 @@ const MEDIOS: { medio: Medio; nombre: string; detalle: string; dibujo: number }[
 
 const NO_PUDO_GUARDAR =
   'Tu celular no pudo guardar la venta. Toca «Confirmar venta» otra vez.';
+/** Desde el segundo fallo seguido (spec 007, CA-20). */
+const SIGUE_SIN_PODER =
+  'Tu celular no puede guardar la venta. Quizá está lleno: borra fotos o videos y toca «Confirmar venta» otra vez. Si no puedes, anótala en tu cuaderno.';
 const SIN_MONTO = 'Escribe con cuánto paga.';
 
 export default function Cobrar() {
@@ -64,7 +67,8 @@ export default function Cobrar() {
   const [con, setCon] = useState<'justo' | 'otro' | Centimos>('justo');
   const [otro, setOtro] = useState('');
   const [guardando, setGuardando] = useState(false);
-  const [noPudo, setNoPudo] = useState(false);
+  /** Intentos seguidos sin poder guardar la venta. */
+  const [fallos, setFallos] = useState(0);
   const ocupado = useRef(false);
 
   const { lineas, olvidada } = ventas;
@@ -94,7 +98,6 @@ export default function Cobrar() {
     if (ocupado.current) return;
     ocupado.current = true;
     setGuardando(true);
-    setNoPudo(false);
     const productos = lineas.length;
     const pago =
       medio === 'efectivo'
@@ -104,7 +107,7 @@ export default function Cobrar() {
     if (resultado === 'fallo') {
       ocupado.current = false;
       setGuardando(false);
-      return setNoPudo(true);
+      return setFallos((n) => n + 1);
     }
     // El envío que ya empezó: si falla, «Venta registrada» lo sabe sin esperar.
     const envio = enviarPendientes();
@@ -126,7 +129,9 @@ export default function Cobrar() {
   const pie =
     lineas.length === 0 ? undefined : (
       <Pie>
-        {noPudo ? <Aviso texto={NO_PUDO_GUARDAR} /> : null}
+        {fallos > 0 && !guardando ? (
+          <Aviso texto={fallos === 1 ? NO_PUDO_GUARDAR : SIGUE_SIN_PODER} />
+        ) : null}
         {enCero ? <Aviso texto={CERO_EN_EFECTIVO} /> : null}
         {!efectivo || enCero ? null : cambio ? (
           falta ? (

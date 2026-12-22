@@ -230,12 +230,15 @@ describe('CA-19 · el precio cambia con la venta abierta', () => {
     servidor.otroCelular({ id: LECHE.id, se_vende_por: 'kilo' });
     await avanzar(31_000);
     await seLee(AVISO_DE_VENTA.pasoAKilo);
+    // Junto al botón también: en un celular bajo, la línea puede no estar a la vista.
+    await seLee(`Para cobrar, quita ${LECHE.nombre}: ahora se vende por kilo.`);
     expect(await cobrar()).toBeDisabled();
     await pulsar('Cobrar');
     expect(app.getPathname()).toBe('/venta');
     await pulsar(`Quitar ${LECHE.nombre}`);
     expect(await cobrar()).toBeEnabled();
     expect(screen.queryByText(AVISO_DE_VENTA.pasoAKilo)).toBeNull();
+    expect(leido()).not.toMatch(/Para cobrar, quita/);
     await total('S/ 10.50');
   });
 });

@@ -1,5 +1,6 @@
 // 06b Cobrar (spec 006, CA-21, CA-22 y CA-23; valores.md, «Billetes» y «Lo que se cobra»).
 import { act, fireEvent, screen } from 'expo-router/testing-library';
+import { Dimensions, ScrollView } from 'react-native';
 
 import {
   avanzar,
@@ -312,6 +313,26 @@ describe('CA-23 · de Escanear a «Venta registrada»', () => {
     expect(servidor.ventas()).toHaveLength(1);
   });
 
+  it('dos toques seguidos en «Confirmar venta» cobran una vez, y detrás queda «Inicio»', async () => {
+    const atras = teclaAtras();
+    const app = await cobrar();
+    const confirma = await confirmarVenta();
+    // El segundo llega antes de que el botón se apague.
+    await act(() => {
+      const { onClick: tocar } = confirma.props as { onClick: (evento: object) => void };
+      const evento = { persist: () => {}, stopPropagation: () => {}, nativeEvent: {} };
+      tocar(evento);
+      tocar(evento);
+    });
+    await seLee('Venta registrada');
+    await avanzar(1000);
+    expect(app.getPathname()).toBe('/venta-lista');
+    expect(servidor.de('vender')).toHaveLength(1);
+    await atras();
+    await avanzar(300);
+    expect(app.getPathname()).toBe('/inicio');
+  });
+
   it('si el celular no puede guardar, lo dice, la venta sigue y el segundo toque la guarda', async () => {
     const app = await cobrar();
     falla.sinEspacio = true;
@@ -332,5 +353,37 @@ describe('CA-23 · de Escanear a «Venta registrada»', () => {
     expect(app.getPathname()).toBe('/venta');
     expect(lineas()).toEqual([[VELA.nombre, 2]]);
     expect(servidor.de('vender')).toEqual([]);
+  });
+});
+
+describe('en un celular bajo', () => {
+  const antes = Dimensions.get('window');
+  beforeEach(() => Dimensions.set({ window: { ...antes, width: 360, height: 640 } }));
+  afterEach(() => Dimensions.set({ window: antes }));
+
+  it('los medios de pago van en una fila, sin su detalle, y se siguen eligiendo', async () => {
+    await cobrar([CARAMELO, 1]);
+    await seLee('Redondeo', 'Efectivo', 'Yape / Plin', 'Tarjeta', '¿Con cuánto paga?');
+    expect(leido()).not.toMatch(/Calcula el vuelto|Pago con el celular|Débito o crédito/);
+    await elegir(YAPE_PLIN);
+    expect(marcada(await opcion(YAPE_PLIN))).toBe(true);
+    await seLee('Total a cobrar S/ 2.37', 'Mira en tu Yape o Plin que llegó el pago.');
+    await confirmar();
+    expect(pago()).toEqual({ medio: 'yape_plin' });
+  });
+
+  it('al salir el teclado de «Otro», la casilla queda a la vista', async () => {
+    const bajar = jest.spyOn(ScrollView.prototype, 'scrollToEnd').mockImplementation(() => {});
+    await cobrar();
+    // El teclado le quita alto a lo que se desplaza.
+    const saleElTeclado = async () => {
+      const [desplazable] = screen.root!.queryAll(({ type }) => type === 'RCTScrollView').slice(-1);
+      await fireEvent(desplazable!, 'layout', { nativeEvent: { layout: { height: 300 } } });
+    };
+    await saleElTeclado();
+    expect(bajar).not.toHaveBeenCalled();
+    await elegir(OTRO);
+    await saleElTeclado();
+    expect(bajar).toHaveBeenCalledTimes(1);
   });
 });

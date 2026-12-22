@@ -12,11 +12,11 @@ Empieza cuando la 002 esté cerrada. Cada agente **escribe solo en las carpetas 
 | T3 | tester | Sonnet · high | K2 | rojo | — | ∥ T1, T2 | hecha |
 | T4 | tester | Opus · high | K1 | ocultos | — | ∥ T1, T2, T3 | hecha |
 | B1 | backend | Sonnet · high | T1 | verde | — | ∥ F1, F2 | hecha |
-| B2 | backend | Opus · medium | T2, B1 | verde | — | ∥ F1, F2 | en curso |
+| B2 | backend | Opus · medium | T2, B1 | verde | — | ∥ F1, F2 | hecha |
 | F1 | frontend | Sonnet · medium | T3, P1 | verde | — | ∥ B1, B2 | hecha |
 | F2 | frontend | Sonnet · medium | F1 | verde | — | ∥ B1, B2 | hecha |
-| D1 | devops | Haiku · medium | B2 | — | — | ∥ A1 | pendiente |
-| A1 | adversario | Opus · high | B2 | — | sí | ∥ D1 | pendiente |
+| D1 | devops | Haiku · medium | B2 | — | — | ∥ A1 | en curso |
+| A1 | adversario | Opus · high | B2 | — | sí | ∥ D1 | en curso |
 | C1 | backend o frontend | Sonnet · high | A1 | verde | — | no | pendiente |
 | V1 | tester | Opus · high | C1, D1, F2 | — | — | no | pendiente |
 | R1 | arquitecto | Opus · high | V1 | — | — | no | pendiente |

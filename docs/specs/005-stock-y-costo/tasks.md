@@ -21,8 +21,8 @@ Empieza cuando la 004 esté cerrada. Cada agente **escribe solo en las carpetas 
 | D2 | devops | Haiku · medium | B2 | — | — | ∥ A1, F3 | hecha |
 | A1 | adversario | Opus · high | B2 | — | sí | ∥ D2, F3 | hecha |
 | C1 | backend o frontend | Sonnet · high | A1 | verde | — | no | hecha |
-| V1 | tester | Opus · high | C1, D2, F3 | — | — | no | en curso |
-| R1 | arquitecto | Opus · high | V1 | — | — | no | pendiente |
+| V1 | tester | Opus · high | C1, D2, F3 | — | — | no | hecha |
+| R1 | arquitecto | Opus · high | V1 | — | — | no | en curso |
 | D3 | devops | Haiku · medium | R1 | — | — | no | pendiente |
 
 ## Preparación
@@ -164,3 +164,5 @@ Hecho cuando: los dos niveles del CI en verde.
 | Dos celulares | Recibir en uno; en el otro el stock cambia en 30 segundos |
 | Contar de verdad | Corregir 10 productos en la bodega: ¿se entiende «¿Por qué?» y alcanza con las cinco opciones? |
 | Letra grande y lector de pantalla | Los tres cuadros de Detalle y las dos hojas se leen completos |
+| Botón atrás de Android | En una hoja a medio llenar cierra la hoja, no la app. Mientras se envía, no hace nada |
+| Entrar otra vez sin PIN | Cerrar la app del todo y abrirla: sigue dentro, con su lista |

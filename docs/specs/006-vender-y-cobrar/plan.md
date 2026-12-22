@@ -19,12 +19,15 @@
 | Archivo | Qué | Tarea |
 | --- | --- | --- |
 | `datos/tests/base_stock.rs` · `servidor/tests/base_stock.rs` | `ca_06_co_08_con_menos_2_llegan_10…`: contado queda 8; sin contar, 10 | T1 · T2 |
+| `servidor/tests/base_escenarios_005.rs` | Simula la venta con una fila suelta en el libro: pasa a vender por la ruta | T2 |
 | `app/src/tests/valores-stock.ts` · `calculo/stock.test.ts` | Los casos sin contar en −2, −1 y −500 g dicen «Sin contar» | T3 |
 | `app/src/acceso/tests/stock.ts` | El servidor simulado recibe con la regla nueva | T3 |
 | `app/src/productos/stock-detalle.test.tsx` · `corregir.test.tsx` · `tests/stock.ts` | Sin contar en −2: «—», sin nota; «· sin contar» en la hoja; sobra `negativoContar` | T4 |
 | `datos/src/stock.rs` | `recibir` agrega la corrección | B1 |
 | `app/src/calculo/cantidad.ts` | `textoDeStock` mira `contado` primero; lista, escáner y hojas salen de ahí | F1 |
 | `app/src/app/producto/[id].tsx` · `corregir/[id].tsx` | El cuadro y su nota; el aviso de `stock_cambiado` | F3 |
+| `app/src/calculo/soles.ts` · `productos/textos.ts` | «S/» y la cifra van con un espacio que no corta (`\u00a0`), también en los montos fijos | F1 |
+| Las pruebas que comparan textos con montos | Unas 48. Se cambia en un solo lugar: lo esperado se arma con `escribirSoles`, o se lee la pantalla con ese espacio como uno común | T3 · T4 |
 
 ## Contratos
 

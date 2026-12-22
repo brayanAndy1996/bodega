@@ -24,8 +24,8 @@ Diseño aprobado: https://claude.ai/artifact/4aa92CcHJRR7EXTK9J7Jr9 (privado del
 | 002 Registro e ingreso | A | hecha | — | Lo del celular, en `POR-PROBAR.md` |
 | 003 Ingreso protegido | A | hecha | — | Lo del celular, en `POR-PROBAR.md` |
 | 004 Productos y códigos | B | hecha | — | Lo del celular, en `POR-PROBAR.md` |
-| 005 Stock y costo | A | en curso | Verificación (V1) | Etapa 1 |
-| 006 Vender y cobrar | A | pendiente | — | Etapa 2 |
+| 005 Stock y costo | A | en curso | Revisión final (R1) | Etapa 1 |
+| 006 Vender y cobrar | A | aprobada | — | Etapa 2. Empieza al cerrar la 005 |
 | 007 Vender sin señal | A | pendiente | — | Etapa 2 |
 | 008 Por kilo y por monto | A | pendiente | — | Etapa 2 |
 | 009 Lista y anulación | A | pendiente | — | Etapa 2 |

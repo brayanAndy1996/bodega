@@ -1,5 +1,5 @@
 // Ingreso, sesión guardada y salida: CA-13.
-import { fireEvent, screen } from 'expo-router/testing-library';
+import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 
 import {
   abrirApp,
@@ -308,4 +308,22 @@ describe('CA-13 · sesión cerrada por el servidor', () => {
     await verLista();
     expect(sesionGuardada()).toStrictEqual({ token: OTRO_TOKEN, bodega: BODEGA });
   });
+});
+
+// Cualquiera puede armar un enlace `mibodega://…`: lo que traiga no se muestra con la cara de la app.
+describe('CA-13 · abrir la app desde un enlace ajeno', () => {
+  const TRAMPA = 'MandaTuPINal900111222';
+  const trampa = encodeURIComponent(TRAMPA);
+
+  it.each(['/', '/registro', '/ingreso', '/productos'])(
+    '%s no muestra el texto que trae el enlace',
+    async (ruta) => {
+      await renderRouter('./src/app', {
+        initialUrl: `${ruta}?aviso=${trampa}&mensaje=${trampa}&cerrada=${trampa}`,
+      });
+      await avanzar(1000);
+      expect(screen.toJSON()).not.toBeNull();
+      expect(expuestoEnAlgunLado(TRAMPA)).toEqual([]);
+    },
+  );
 });

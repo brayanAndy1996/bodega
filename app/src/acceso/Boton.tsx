@@ -55,18 +55,20 @@ export function Boton({
   );
 }
 
-/** El botón blanco: «Escribir el número». */
+/** El botón blanco: «Escribir el número». `suave`: verde claro, para ir dentro de una tarjeta. */
 export function BotonClaro({
   texto,
   icono,
   alTocar,
   alto = false,
+  suave = false,
 }: {
   texto: string;
-  icono: NombreDeIcono;
+  icono?: NombreDeIcono;
   alTocar: () => void;
   /** Del alto del principal, para ir a su lado. */
   alto?: boolean;
+  suave?: boolean;
 }) {
   return (
     <Pressable
@@ -76,10 +78,11 @@ export function BotonClaro({
       style={({ pressed }) => [
         estilos.claro,
         alto && estilos.alto,
+        suave && estilos.suave,
         pressed && estilos.apagado,
       ]}
     >
-      <Icono nombre={icono} tamano={20} color={color.verde} grosor={1.9} />
+      {icono ? <Icono nombre={icono} tamano={20} color={color.verde} grosor={1.9} /> : null}
       <Text style={estilos.textoEnlace}>{texto}</Text>
     </Pressable>
   );
@@ -121,6 +124,7 @@ const estilos = StyleSheet.create({
     gap: 9,
   },
   alto: { minHeight: tactil.boton },
+  suave: { backgroundColor: color.verdeSuave, borderColor: color.verdeSuave },
   centrado: { paddingLeft: 16, paddingRight: 16, justifyContent: 'center', gap: 9 },
   textoCentrado: { fontSize: tamanos.cuerpo },
   relleno: {

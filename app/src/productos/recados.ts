@@ -1,5 +1,22 @@
 // Lo que una pantalla le deja a otra. Va en memoria: un enlace ajeno no puede ponerlo.
+import type { Pago } from '@mi-bodega/cliente';
 import { useEffect, useState } from 'react';
+
+import type { Centimos } from '../calculo';
+
+/** Lo que «Cobrar» le cuenta a «Venta lista». */
+export type Vendida = {
+  id: string;
+  productos: number;
+  montoExacto: Centimos;
+  redondeo: Centimos;
+  total: Centimos;
+  vuelto: Centimos;
+  pago: Pago;
+  hora: number;
+  /** El envío que empezó al confirmar. */
+  envio: Promise<void>;
+};
 
 type Recados = {
   /** Del escáner al formulario nuevo: el código leído, o por qué va vacío. */
@@ -8,6 +25,8 @@ type Recados = {
   alLeer?: (codigo: string) => void;
   /** El producto que se acaba de guardar y lo que su detalle tiene que decir. */
   guardado?: { id: string; aviso: string };
+  /** La venta recién confirmada. */
+  vendida?: Vendida;
 };
 
 let recados: Recados = {};

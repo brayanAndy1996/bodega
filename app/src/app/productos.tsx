@@ -1,36 +1,29 @@
 // 09b Productos.
-import { SIN_CONEXION } from '@mi-bodega/cliente';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
-  Image,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
-  useWindowDimensions,
   View,
 } from 'react-native';
 
-import canasta from '../../../docs/diseno/iconos/canasta.webp';
-import { Aviso } from '../acceso/Aviso';
-import { Boton } from '../acceso/Boton';
 import { Fondo } from '../acceso/Fondo';
 import { Icono } from '../acceso/Iconos';
-import { NO_PUDO_CERRAR } from '../acceso/navegacion';
 import { estiloTarjeta } from '../acceso/Tarjeta';
 import { color, conAlfa, degradado, espacio, letra, lineal, tamanos } from '../diseno';
 import { Barra } from '../productos/Barra';
 import { buscar } from '../productos/buscar';
 import { Destacado } from '../productos/Destacado';
+import { SinTarjetas } from '../productos/SinTarjetas';
 import { TarjetaProducto } from '../productos/TarjetaProducto';
 import { useCatalogo } from '../productos/useCatalogo';
 
 const BUSCAR = 'Buscar por nombre o código';
-const PERDIDO = 'Tu celular perdió la lista guardada. Conéctate a internet para bajarla otra vez.';
+
 export default function Productos() {
   const router = useRouter();
   const deCatalogo = useCatalogo();
@@ -108,58 +101,6 @@ function NotaSinInternet() {
   );
 }
 
-/** Lo que va donde irían las tarjetas. */
-function SinTarjetas({
-  deCatalogo: { catalogo, noPudoCerrar, reintentar },
-  alAgregar,
-}: {
-  deCatalogo: ReturnType<typeof useCatalogo>;
-  alAgregar: () => void;
-}) {
-  const { productos, completo, perdido, fallo, bajando } = catalogo;
-  // En un celular bajo el dibujo se achica, para que el botón no quede tras la barra.
-  const lado = Math.max(96, Math.min(168, useWindowDimensions().height - 510));
-  const probar = (mensaje: string) => (
-    <View style={estilos.fallo}>
-      <Aviso texto={mensaje} />
-      <Boton texto="Probar de nuevo" alTocar={reintentar} ocupado={bajando} />
-    </View>
-  );
-
-  if (noPudoCerrar) return probar(NO_PUDO_CERRAR);
-  if (productos.length > 0) {
-    return (
-      <View style={estilos.centro}>
-        <Text style={estilos.destacado}>No encontramos ese producto.</Text>
-        <Text style={estilos.detalle}>Prueba con otra palabra o con el número del código.</Text>
-      </View>
-    );
-  }
-  if (completo) {
-    return (
-      <View style={estilos.centro}>
-        {/* La sombra va en el marco: en la propia imagen se recorta en cuadrado. */}
-        <View style={estilos.canasta}>
-          <Image source={canasta} resizeMode="contain" style={{ width: lado, height: lado }} />
-        </View>
-        <Text style={estilos.destacado}>Todavía no tienes productos.</Text>
-        <Text style={estilos.detalle}>Escanea el primero o escríbelo.</Text>
-        <View style={estilos.agregar}>
-          <Boton texto="Agregar producto" alTocar={alAgregar} />
-        </View>
-      </View>
-    );
-  }
-  if (fallo?.estado === 'sin_conexion') return probar(perdido ? PERDIDO : SIN_CONEXION);
-  if (fallo && fallo.codigo !== 'sesion_cerrada') return probar(fallo.mensaje);
-  return (
-    <View style={estilos.centro}>
-      <ActivityIndicator size="large" color={color.verde} />
-      <Text style={estilos.detalle}>Bajando tus productos…</Text>
-    </View>
-  );
-}
-
 const estilos = StyleSheet.create({
   cabeza: { paddingTop: 26, paddingHorizontal: espacio.margen, gap: 11 },
   encabezado: { flexDirection: 'row', alignItems: 'center', gap: 12 },
@@ -214,23 +155,4 @@ const estilos = StyleSheet.create({
     lineHeight: 20,
     color: color.tinta,
   },
-  fallo: { paddingTop: 24, gap: 12 },
-  centro: { paddingTop: 48, paddingHorizontal: 10, alignItems: 'center', gap: 10 },
-  canasta: {
-    marginBottom: 8,
-    filter: `drop-shadow(0px 16px 16px ${conAlfa(color.tinta, 0.2)})`,
-  },
-  destacado: {
-    textAlign: 'center',
-    fontFamily: letra.semi,
-    fontSize: 21,
-    color: color.tinta,
-  },
-  detalle: {
-    textAlign: 'center',
-    fontFamily: letra.normal,
-    fontSize: tamanos.cuerpo,
-    color: color.tintaSuave,
-  },
-  agregar: { alignSelf: 'stretch', marginTop: 10 },
 });

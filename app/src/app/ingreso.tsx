@@ -67,7 +67,7 @@ export default function Ingreso() {
         return setBloqueo({ mensaje, hasta: Date.now() + esperaSegundos * 1000 });
       }
       await guardarSesion(resultado.datos, celular);
-      irSinVuelta(router, '/productos');
+      irSinVuelta(router, '/inicio');
     } catch {
       fallar('Tu celular no pudo guardar los datos. Prueba de nuevo.');
     }

@@ -1,10 +1,12 @@
 import type { Producto } from '@mi-bodega/cliente';
+import { LinearGradient } from 'expo-linear-gradient';
 import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { Icono } from '../acceso/Iconos';
 import { estiloTarjeta, Marco } from '../acceso/Tarjeta';
 import { centimos, escribirSoles, textoDeStock } from '../calculo';
-import { color, letra, tamanos } from '../diseno';
+import { color, degradado, letra, lineal, tamanos } from '../diseno';
 import { Ilustracion } from './Ilustracion';
 
 export const precioDe = (producto: Producto) => escribirSoles(centimos(producto.precio));
@@ -13,17 +15,22 @@ export const precioDe = (producto: Producto) => escribirSoles(centimos(producto.
 export const TarjetaProducto = memo(function TarjetaProducto({
   producto,
   alTocar,
+  van,
 }: {
   producto: Producto;
   alTocar: (id: string) => void;
+  /** Vendiendo: tocarla suma 1. Dice cuántos van en la venta; 0, ninguno. */
+  van?: number;
 }) {
   const stock = textoDeStock(producto);
   const precio = precioDe(producto);
+  const vende = van !== undefined;
+  const nombre = `${producto.nombre}, ${stock.texto}, ${precio}`;
   return (
     <Pressable
       onPress={() => alTocar(producto.id)}
       accessibilityRole="button"
-      accessibilityLabel={`${producto.nombre}, ${stock.texto}, ${precio}`}
+      accessibilityLabel={vende ? `Agregar ${nombre}${van ? `, van ${van}` : ''}` : nombre}
       style={({ pressed }) => [estilos.tarjeta, pressed && estilos.apagado]}
     >
       <Marco lado={56}>
@@ -34,8 +41,14 @@ export const TarjetaProducto = memo(function TarjetaProducto({
         <Text style={[estilos.stock, stock.tono === 'alerta' && estilos.alerta]}>
           {stock.texto}
         </Text>
+        {van ? <Text style={estilos.van}>{`Van ${van}`}</Text> : null}
       </View>
       <Text style={estilos.precio}>{precio}</Text>
+      {vende ? (
+        <LinearGradient {...lineal(degradado.boton, 40, 40)} style={estilos.mas}>
+          <Icono nombre="mas" tamano={20} color={color.blanco} grosor={2.6} />
+        </LinearGradient>
+      ) : null}
     </Pressable>
   );
 });
@@ -56,5 +69,7 @@ const estilos = StyleSheet.create({
   nombre: { fontFamily: letra.semi, fontSize: 15, lineHeight: 19.5, color: color.tinta },
   stock: { fontFamily: letra.normal, fontSize: tamanos.detalle, color: color.tintaSuave },
   alerta: { color: color.rojo },
+  van: { fontFamily: letra.semi, fontSize: tamanos.detalle, color: color.verde },
+  mas: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   precio: { fontFamily: letra.semi, fontSize: tamanos.cuerpo, color: color.tinta },
 });

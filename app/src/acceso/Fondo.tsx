@@ -42,7 +42,10 @@ export function Fondo({
             ) : (
               <ScrollView
                 ref={desplazable}
-                onLayout={alFinal ? () => desplazable.current?.scrollToEnd() : undefined}
+                // Siempre puesto: `alFinal` puede encenderse con la pantalla ya abierta.
+                onLayout={() => {
+                  if (alFinal) desplazable.current?.scrollToEnd();
+                }}
                 contentContainerStyle={estilos.contenido}
                 keyboardShouldPersistTaps="handled"
               >

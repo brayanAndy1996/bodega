@@ -1,0 +1,198 @@
+// 08b Venta lista.
+import { LinearGradient } from 'expo-linear-gradient';
+import { Redirect, useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+
+import { Aviso } from '../acceso/Aviso';
+import { Boton, BotonClaro } from '../acceso/Boton';
+import { Fondo } from '../acceso/Fondo';
+import { Icono } from '../acceso/Iconos';
+import { estiloTarjeta } from '../acceso/Tarjeta';
+import { centimos, escribirSoles } from '../calculo';
+import { color, conAlfa, degradado, espacio, letra, lineal, tamanos } from '../diseno';
+import { Destacado } from '../productos/Destacado';
+import { type Vendida, useRecado } from '../productos/recados';
+import { useCatalogo } from '../productos/useCatalogo';
+import { Pie } from '../ventas/Pie';
+import { cuantosProductos, escribirHora, escribirRedondeo } from '../ventas/textos';
+import { useVentas } from '../ventas/useVentas';
+
+const GUARDADA = 'Guardada en tu celular. Se enviará sola cuando haya internet.';
+const RECHAZADA = 'El servidor no aceptó esta venta. Anótala aparte.';
+/** Cuánto se espera la respuesta antes de decir que quedó en el celular. */
+const ESPERA_MS = 3000;
+
+export default function VentaLista() {
+  // Sin una venta recién cobrada no hay nada que mostrar: un enlace ajeno no la trae.
+  const vendida = useRecado('vendida');
+  return vendida ? <Registrada vendida={vendida} /> : <Redirect href="/inicio" />;
+}
+
+function Registrada({ vendida }: { vendida: Vendida }) {
+  const router = useRouter();
+  useCatalogo();
+  const { porEnviar, noAceptadas } = useVentas();
+  const [tarde, setTarde] = useState(false);
+  // En un celular bajo el sello se achica: el aviso de abajo tiene que verse.
+  const bajo = useWindowDimensions().height < 750;
+  const { id, productos, montoExacto, redondeo, total, pago, vuelto, hora, envio } = vendida;
+
+  useEffect(() => {
+    const reloj = setTimeout(setTarde, ESPERA_MS, true);
+    void envio.then(() => setTarde(true));
+    return () => clearTimeout(reloj);
+  }, [envio]);
+
+  const rechazo = noAceptadas.find((venta) => venta.id === id);
+  const efectivo = pago.medio === 'efectivo';
+  const aviso = rechazo ? (
+    <Aviso texto={RECHAZADA}>
+      <Text style={estilos.motivo}>{rechazo.mensaje}</Text>
+    </Aviso>
+  ) : tarde && porEnviar.some((venta) => venta.id === id) ? (
+    <Destacado style={estilos.nota}>
+      <Icono nombre="sinInternet" tamano={24} color={color.verde} grosor={1.9} />
+      <Text style={estilos.textoNota}>{GUARDADA}</Text>
+    </Destacado>
+  ) : null;
+
+  return (
+    <Fondo
+      barra={
+        <Pie>
+          <Boton texto="Nueva venta" alTocar={() => router.replace('/escanear')} />
+          <BotonClaro texto="Volver al inicio" alTocar={() => router.dismissTo('/inicio')} />
+        </Pie>
+      }
+    >
+      <View style={estilos.contenido}>
+        <View style={[estilos.arriba, bajo && estilos.arribaBajo]}>
+          <View style={[estilos.halo, bajo && estilos.haloBajo]}>
+            <LinearGradient
+              {...lineal(degradado.boton, 80, 80)}
+              style={[estilos.sello, bajo && estilos.selloBajo]}
+            >
+              <Icono nombre="bien" tamano={bajo ? 30 : 42} color={color.blanco} grosor={2.8} />
+            </LinearGradient>
+          </View>
+          <Text style={estilos.titulo} accessibilityRole="header">
+            Venta registrada
+          </Text>
+        </View>
+
+        <View style={estilos.destacado} accessible>
+          {!efectivo ? (
+            <Cifra rotulo="Cobraste" monto={escribirSoles(total)} />
+          ) : vuelto > 0 ? (
+            <Cifra rotulo="Dale de vuelto" monto={escribirSoles(vuelto)} />
+          ) : (
+            <Text style={estilos.sinVuelto}>Sin vuelto</Text>
+          )}
+        </View>
+
+        {/* En un celular bajo, el aviso va antes que las filas: tiene que verse sin desplazar. */}
+        {bajo ? aviso : null}
+
+        <View style={estilos.filas}>
+          <Fila texto={cuantosProductos(productos)} valor={escribirSoles(montoExacto)} />
+          {redondeo > 0 ? (
+            <>
+              <Fila texto="Redondeo" valor={escribirRedondeo(redondeo)} />
+              <Fila texto="Cobraste" valor={escribirSoles(total)} />
+            </>
+          ) : null}
+          {pago.medio === 'efectivo' ? (
+            <Fila texto="Pagó en efectivo" valor={escribirSoles(centimos(pago.paga_con))} />
+          ) : (
+            <Fila
+              texto={pago.medio === 'tarjeta' ? 'Pagó con tarjeta' : 'Pagó con Yape o Plin'}
+            />
+          )}
+          <Fila texto="Hora" valor={escribirHora(hora)} />
+        </View>
+
+        {bajo ? null : aviso}
+      </View>
+    </Fondo>
+  );
+}
+
+function Cifra({ rotulo, monto }: { rotulo: string; monto: string }) {
+  return (
+    <>
+      <Text style={estilos.rotulo}>{rotulo}</Text>
+      {/* Uno largo no cabe con la letra grande. */}
+      <Text style={[estilos.monto, monto.length > 10 && estilos.largo]}>{monto}</Text>
+    </>
+  );
+}
+
+function Fila({ texto, valor }: { texto: string; valor?: string }) {
+  return (
+    <View style={estilos.fila} accessible>
+      <Text style={estilos.filaTexto}>{texto}</Text>
+      {valor ? <Text style={estilos.filaValor}>{valor}</Text> : null}
+    </View>
+  );
+}
+
+const estilos = StyleSheet.create({
+  contenido: { gap: 14, paddingBottom: 12 },
+  arriba: { alignItems: 'center', gap: 12, paddingTop: 34 },
+  arribaBajo: { gap: 6, paddingTop: 0 },
+  halo: {
+    width: 112,
+    height: 112,
+    borderRadius: 56,
+    backgroundColor: conAlfa(color.blanco, 0.6),
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  haloBajo: { width: 72, height: 72, borderRadius: 36 },
+  selloBajo: { width: 52, height: 52, borderRadius: 26 },
+  sello: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: `0px 12px 24px ${conAlfa(degradado.boton.colores[1]!, 0.3)}`,
+  },
+  titulo: {
+    textAlign: 'center',
+    fontFamily: letra.negrita,
+    fontSize: 28,
+    color: color.tinta,
+  },
+  destacado: {
+    ...estiloTarjeta,
+    borderRadius: 26,
+    paddingVertical: 18,
+    paddingHorizontal: espacio.margen,
+    alignItems: 'center',
+  },
+  rotulo: { fontFamily: letra.normal, fontSize: tamanos.cuerpo, color: color.tintaSuave },
+  monto: { fontFamily: letra.negrita, fontSize: 56, lineHeight: 67, color: color.verde },
+  largo: { fontSize: tamanos.total, lineHeight: 41 },
+  sinVuelto: { fontFamily: letra.negrita, fontSize: tamanos.total, color: color.verde },
+  filas: { ...estiloTarjeta, paddingVertical: 16, paddingHorizontal: 18, gap: 9 },
+  fila: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
+  filaTexto: { fontFamily: letra.normal, fontSize: 15, color: color.tintaSuave },
+  filaValor: { fontFamily: letra.normal, fontSize: 15, color: color.tinta },
+  motivo: { fontFamily: letra.normal, fontSize: 15, color: color.rojo },
+  nota: {
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  textoNota: {
+    flex: 1,
+    fontFamily: letra.normal,
+    fontSize: 15,
+    lineHeight: 21,
+    color: color.tinta,
+  },
+});

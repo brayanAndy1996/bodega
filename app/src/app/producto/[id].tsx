@@ -207,7 +207,8 @@ function Cuadros({
   }
 
   const costos = deCostos();
-  const falta = stock < 0 ? escribirCantidad(-stock, forma) : null;
+  // Sin contar no se dice ningún número, aunque esté bajo cero.
+  const falta = contado && stock < 0 ? escribirCantidad(-stock, forma) : null;
   return (
     <>
       <View style={estilos.cuadros}>
@@ -229,7 +230,7 @@ function Cuadros({
           {pierde ? <Pista tono={color.rojo}>Lo vendes a menos de lo que te cuesta.</Pista> : null}
           {falta ? (
             <Pista tono={color.rojo}>
-              {`Vendiste más de lo que tenías anotado. Toca «Llegó más» o «${contado ? 'Corregir' : 'Contar'}».`}
+              Vendiste más de lo que tenías anotado. Toca «Llegó más» o «Corregir».
             </Pista>
           ) : null}
         </View>

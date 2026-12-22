@@ -1,0 +1,485 @@
+// 02b Inicio: la primera pantalla al entrar. Desde aquí se vende lo que no tiene código.
+import type { Producto } from '@mi-bodega/cliente';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useRouter } from 'expo-router';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  FlatList,
+  Image,
+  Keyboard,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+
+import baguette from '../../../docs/diseno/iconos/baguette.webp';
+import canasta from '../../../docs/diseno/iconos/canasta.webp';
+import lechuga from '../../../docs/diseno/iconos/lechuga.webp';
+import tienda from '../../../docs/diseno/iconos/tienda.webp';
+import { Aviso } from '../acceso/Aviso';
+import { Boton } from '../acceso/Boton';
+import { BotonRedondo } from '../acceso/Encabezado';
+import { Fondo } from '../acceso/Fondo';
+import { Icono } from '../acceso/Iconos';
+import { estiloTarjeta, Marco } from '../acceso/Tarjeta';
+import { escribirSoles } from '../calculo';
+import { color, conAlfa, degradado, espacio, letra, lineal, tamanos } from '../diseno';
+import { Barra } from '../productos/Barra';
+import { buscar } from '../productos/buscar';
+import { Destacado } from '../productos/Destacado';
+import { Ilustracion } from '../productos/Ilustracion';
+import { SinTarjetas } from '../productos/SinTarjetas';
+import { precioDe, TarjetaProducto } from '../productos/TarjetaProducto';
+import { useCatalogo } from '../productos/useCatalogo';
+import { Pregunta } from '../ventas/Pregunta';
+import {
+  AVISO_DE_TOPE,
+  diaDeLima,
+  escribirHora,
+  NADA_EN_LA_VENTA,
+  porKilo,
+  saludo,
+} from '../ventas/textos';
+import { agregarYVibrar, montoExactoDe, useVentas } from '../ventas/useVentas';
+import type { Ventas } from '../ventas/ventas';
+
+const BUSCAR = 'Buscar por nombre o código';
+const SIN_INTERNET = 'Sin internet. Puedes seguir vendiendo: las ventas se guardan en tu celular.';
+const ILEGIBLE = 'Tu celular no pudo leer algunas ventas que faltaba enviar.';
+const COLUMNAS = 4;
+const ENTRE_COLUMNAS = 8;
+
+const noAceptadas = (n: number) =>
+  n === 1
+    ? 'Hay 1 venta que no se pudo guardar en internet. Sigue en tu celular.'
+    : `Hay ${n} ventas que no se pudieron guardar en internet. Siguen en tu celular.`;
+
+export default function Inicio() {
+  const router = useRouter();
+  const deCatalogo = useCatalogo();
+  const { sesion, catalogo, sinInternet } = deCatalogo;
+  const ventas = useVentas();
+  const { width } = useWindowDimensions();
+  const conTeclado = useTeclado();
+  const [texto, setTexto] = useState('');
+  // La casilla responde al instante; la lista se filtra después.
+  const buscado = useDeferredValue(texto);
+  const buscando = buscado.trim() !== '';
+  /** Por qué no entró lo último que se tocó. */
+  const [aviso, setAviso] = useState<{ id: string; texto: string } | null>(null);
+
+  const sueltos = useMemo(
+    () =>
+      buscar(
+        catalogo.productos.filter((p) => p.se_vende_por === 'unidad' && p.codigo.startsWith('2')),
+        '',
+      ),
+    [catalogo.productos],
+  );
+  const hallados = useMemo(
+    () => (buscando ? buscar(catalogo.productos, buscado) : []),
+    [catalogo.productos, buscado, buscando],
+  );
+  const van = useMemo(
+    () => new Map(ventas.lineas.map((l) => [l.producto_id, l.cantidad])),
+    [ventas.lineas],
+  );
+
+  // Las tarjetas están en `memo`: tocar tiene que ser siempre la misma función.
+  const productos = useRef(catalogo.productos);
+  useEffect(() => {
+    productos.current = catalogo.productos;
+  }, [catalogo.productos]);
+  const tocar = useCallback((id: string) => {
+    const producto = productos.current.find((p) => p.id === id);
+    if (!producto) return;
+    const resultado = agregarYVibrar(producto);
+    if (resultado === 'listo' || resultado === 'olvidada') return setAviso(null);
+    setAviso({
+      id,
+      texto:
+        resultado === 'por_kilo'
+          ? porKilo(producto.nombre)
+          : AVISO_DE_TOPE[resultado],
+    });
+  }, []);
+
+  const { olvidada, lineas, ultima } = ventas;
+  const ancho = (width - 2 * espacio.margen - (COLUMNAS - 1) * ENTRE_COLUMNAS) / COLUMNAS;
+
+  const desconectado = sinInternet && catalogo.productos.length > 0;
+  const hayNotas = desconectado || ventas.noAceptadas.length > 0 || ventas.ilegible;
+  const notas = (
+    <>
+      {desconectado ? (
+        <Destacado style={estilos.nota}>
+          <Icono nombre="sinInternet" tamano={24} color={color.verde} grosor={1.9} />
+          <Text style={estilos.textoNota}>{SIN_INTERNET}</Text>
+        </Destacado>
+      ) : null}
+      {ventas.noAceptadas.length > 0 ? (
+        <Aviso texto={noAceptadas(ventas.noAceptadas.length)} />
+      ) : null}
+      {ventas.ilegible ? <Aviso texto={ILEGIBLE} /> : null}
+    </>
+  );
+
+  const barra = (
+    <View>
+      {!olvidada && lineas.length > 0 ? (
+        <View style={estilos.verVenta}>
+          {aviso && !buscando ? <Aviso texto={aviso.texto} /> : null}
+          <Boton
+            texto={`Ver venta · ${escribirSoles(montoExactoDe(lineas))}`}
+            alTocar={() => router.navigate('/venta')}
+          />
+        </View>
+      ) : null}
+      {/* Con el teclado abierto, la barra taparía lo que se busca. */}
+      {conTeclado ? null : <Barra en="inicio" />}
+    </View>
+  );
+
+  return (
+    <Fondo fijo barra={barra}>
+      <View style={estilos.cabeza}>
+        <View style={estilos.encabezado}>
+          <Image source={tienda} resizeMode="contain" style={estilos.tienda} />
+          <View style={estilos.titulos}>
+            <Text style={estilos.saludo}>{saludo(Date.now())}</Text>
+            <Text style={estilos.bodega} accessibilityRole="header">
+              {sesion?.bodega.nombre}
+            </Text>
+          </View>
+          <BotonRedondo
+            icono="ajustes"
+            etiqueta="Ajustes"
+            alTocar={() => router.navigate('/ajustes')}
+          />
+        </View>
+        {olvidada ? null : (
+          <View style={estilos.casilla}>
+            <Icono nombre="lupa" tamano={21} color={color.tintaSuave} grosor={1.9} />
+            <TextInput
+              value={texto}
+              onChangeText={(nuevo) => {
+                setTexto(nuevo);
+                setAviso(null);
+              }}
+              placeholder={BUSCAR}
+              placeholderTextColor={color.tintaSuave}
+              accessibilityLabel={BUSCAR}
+              autoCorrect={false}
+              returnKeyType="search"
+              style={estilos.entrada}
+            />
+          </View>
+        )}
+      </View>
+
+      {olvidada ? (
+        <FlatList
+          key="pregunta"
+          data={[olvidada]}
+          renderItem={({ item }) => <Pregunta olvidada={item} />}
+          contentContainerStyle={[estilos.lista, estilos.pregunta]}
+        />
+      ) : buscando ? (
+        <FlatList
+          key="hallados"
+          data={hallados}
+          keyExtractor={(producto) => producto.id}
+          extraData={[van, aviso]}
+          renderItem={({ item }) => (
+            <View style={estilos.hallado}>
+              <TarjetaProducto producto={item} alTocar={tocar} van={van.get(item.id) ?? 0} />
+              {aviso?.id === item.id ? (
+                <Destacado style={estilos.nota}>
+                  <Text style={estilos.textoNota}>{aviso.texto}</Text>
+                </Destacado>
+              ) : null}
+            </View>
+          )}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          contentContainerStyle={estilos.lista}
+          ListHeaderComponent={
+            hayNotas ? <View style={estilos.sobreLaLista}>{notas}</View> : undefined
+          }
+          ListEmptyComponent={
+            <SinTarjetas
+              deCatalogo={deCatalogo}
+              alAgregar={() => router.navigate('/producto/nuevo')}
+            />
+          }
+        />
+      ) : (
+        <FlatList
+          key="sueltos"
+          data={sueltos}
+          keyExtractor={(producto) => producto.id}
+          numColumns={COLUMNAS}
+          extraData={van}
+          renderItem={({ item }) => (
+            <Suelto producto={item} van={van.get(item.id) ?? 0} ancho={ancho} alTocar={tocar} />
+          )}
+          columnWrapperStyle={estilos.fila}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={estilos.lista}
+          ListHeaderComponent={
+            <View style={estilos.sobreLaLista}>
+              {notas}
+              <UltimaVenta ultima={ultima} />
+              {sueltos.length > 0 ? (
+                <View style={estilos.seccion}>
+                  <Text style={estilos.tituloSeccion} accessibilityRole="header">
+                    Sin código de barras
+                  </Text>
+                  <Text style={estilos.pista}>Toca para agregar</Text>
+                </View>
+              ) : null}
+            </View>
+          }
+          ListEmptyComponent={
+            catalogo.productos.length === 0 || deCatalogo.noPudoCerrar ? (
+              <SinTarjetas
+                deCatalogo={deCatalogo}
+                alAgregar={() => router.navigate('/producto/nuevo')}
+              />
+            ) : lineas.length === 0 ? (
+              <Nada />
+            ) : undefined
+          }
+        />
+      )}
+    </Fondo>
+  );
+}
+
+function useTeclado(): boolean {
+  const [abierto, setAbierto] = useState(false);
+  useEffect(() => {
+    const oyentes = [
+      Keyboard.addListener('keyboardDidShow', () => setAbierto(true)),
+      Keyboard.addListener('keyboardDidHide', () => setAbierto(false)),
+    ];
+    return () => oyentes.forEach((oyente) => oyente.remove());
+  }, []);
+  return abierto;
+}
+
+/** Solo si es de hoy en Lima. No se toca: es para no cobrar dos veces. */
+function UltimaVenta({ ultima }: { ultima: Ventas['ultima'] }) {
+  if (!ultima || diaDeLima(ultima.hora) !== diaDeLima(Date.now())) return null;
+  const total = escribirSoles(ultima.total);
+  return (
+    <LinearGradient {...lineal(degradado.destacado, 350, 126)} style={estilos.ultima}>
+      {/* Con un monto largo, el dibujo lo taparía. */}
+      {total.length > 9 ? null : (
+        <View
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <Image source={lechuga} resizeMode="contain" style={estilos.lechuga} />
+          <Image source={baguette} resizeMode="contain" style={estilos.baguette} />
+          <Image source={canasta} resizeMode="contain" style={estilos.canasta} />
+        </View>
+      )}
+      <Text style={estilos.cuando}>{`Última venta · ${escribirHora(ultima.hora)}`}</Text>
+      <Text style={estilos.total}>{total}</Text>
+      {ultima.vuelto > 0 ? (
+        <Text style={estilos.vuelto}>
+          Vuelto <Text style={estilos.cuanto}>{escribirSoles(ultima.vuelto)}</Text>
+        </Text>
+      ) : null}
+    </LinearGradient>
+  );
+}
+
+function Suelto({
+  producto,
+  van,
+  ancho,
+  alTocar,
+}: {
+  producto: Producto;
+  van: number;
+  ancho: number;
+  alTocar: (id: string) => void;
+}) {
+  return (
+    <Pressable
+      onPress={() => alTocar(producto.id)}
+      accessibilityRole="button"
+      accessibilityLabel={`Agregar ${producto.nombre}, ${precioDe(producto)}${van ? `, van ${van}` : ''}`}
+      style={({ pressed }) => [estilos.suelto, { width: ancho }, pressed && estilos.apagado]}
+    >
+      <View style={[estilos.marco, van > 0 && estilos.elegido]}>
+        <Marco lado={64}>
+          <Ilustracion nombre={producto.nombre} lado={46} />
+        </Marco>
+        {van ? (
+          <LinearGradient {...lineal(degradado.boton, 26, 26)} style={estilos.cuantos}>
+            <Text style={estilos.numero}>{van}</Text>
+          </LinearGradient>
+        ) : null}
+      </View>
+      <Text style={estilos.nombre} numberOfLines={3}>
+        {producto.nombre}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** Sin venta y sin nada que tocar. */
+function Nada() {
+  // En un celular bajo el dibujo se achica, para que la frase quepa.
+  const lado = Math.max(96, Math.min(190, useWindowDimensions().height - 560));
+  return (
+    <View style={estilos.nada}>
+      <View style={estilos.sombra}>
+        <Image source={canasta} resizeMode="contain" style={{ width: lado, height: lado }} />
+      </View>
+      <Text style={estilos.queHacer}>{NADA_EN_LA_VENTA}</Text>
+    </View>
+  );
+}
+
+const estilos = StyleSheet.create({
+  cabeza: { paddingTop: 26, paddingHorizontal: espacio.margen, gap: 16 },
+  encabezado: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  tienda: { width: 44, height: 44 },
+  titulos: { flex: 1, minWidth: 0 },
+  saludo: { fontFamily: letra.normal, fontSize: tamanos.detalle, color: color.tintaSuave },
+  bodega: {
+    fontFamily: letra.semi,
+    fontSize: tamanos.encabezado,
+    lineHeight: 24,
+    color: color.tinta,
+  },
+  casilla: {
+    ...estiloTarjeta,
+    height: 52,
+    paddingHorizontal: 18,
+    borderRadius: 26,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  entrada: {
+    flexGrow: 1,
+    flexShrink: 1,
+    width: '100%',
+    height: 50,
+    padding: 0,
+    fontFamily: letra.normal,
+    fontSize: tamanos.cuerpo,
+    color: color.tinta,
+  },
+  // Abajo sobra lo que tapa la barra.
+  lista: { paddingTop: 16, paddingHorizontal: espacio.margen, paddingBottom: 40, gap: 16 },
+  pregunta: { paddingTop: 70 },
+  sobreLaLista: { gap: 16 },
+  hallado: { gap: 12 },
+  nota: {
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  textoNota: {
+    flex: 1,
+    fontFamily: letra.normal,
+    fontSize: 15,
+    lineHeight: 21,
+    color: color.tinta,
+  },
+  ultima: {
+    minHeight: 126,
+    paddingVertical: 16,
+    paddingHorizontal: 18,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: color.blanco,
+    overflow: 'hidden',
+    boxShadow: `0px 8px 22px ${conAlfa(color.tinta, 0.08)}`,
+  },
+  lechuga: {
+    position: 'absolute',
+    right: 74,
+    top: 8,
+    width: 62,
+    height: 62,
+    transform: [{ rotate: '-12deg' }],
+  },
+  baguette: {
+    position: 'absolute',
+    right: 4,
+    top: 2,
+    width: 70,
+    height: 70,
+    transform: [{ rotate: '-28deg' }],
+  },
+  canasta: { position: 'absolute', right: 16, top: 22, width: 112, height: 112 },
+  cuando: { fontFamily: letra.normal, fontSize: tamanos.detalle, color: color.tinta },
+  total: { fontFamily: letra.negrita, fontSize: 31, lineHeight: 39, color: color.tinta },
+  vuelto: { marginTop: 4, fontFamily: letra.normal, fontSize: 15, color: color.tintaSuave },
+  cuanto: { fontFamily: letra.semi, color: color.verde },
+  seccion: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    columnGap: 10,
+  },
+  tituloSeccion: { fontFamily: letra.semi, fontSize: tamanos.subtitulo, color: color.tinta },
+  pista: { fontFamily: letra.normal, fontSize: tamanos.detalle, color: color.tintaSuave },
+  fila: { gap: ENTRE_COLUMNAS },
+  suelto: { minHeight: 88, alignItems: 'center', gap: 5 },
+  apagado: { opacity: 0.7 },
+  marco: { borderRadius: 16 },
+  elegido: { boxShadow: `0px 0px 0px 2px ${color.verde}` },
+  cuantos: {
+    position: 'absolute',
+    top: -7,
+    right: -7,
+    minWidth: 26,
+    height: 26,
+    paddingHorizontal: 5,
+    borderRadius: 13,
+    borderWidth: 2,
+    borderColor: color.blanco,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  numero: { fontFamily: letra.semi, fontSize: tamanos.detalle, color: color.blanco },
+  nombre: {
+    textAlign: 'center',
+    fontFamily: letra.media,
+    fontSize: tamanos.detalle,
+    lineHeight: 17.5,
+    color: color.tinta,
+  },
+  verVenta: {
+    paddingTop: 8,
+    paddingHorizontal: espacio.margen,
+    // La barra sube 28 sobre lo que tiene encima.
+    paddingBottom: 40,
+    gap: espacio.entre,
+  },
+  nada: { paddingTop: 40, paddingHorizontal: 10, alignItems: 'center', gap: 14 },
+  sombra: { filter: `drop-shadow(0px 16px 16px ${conAlfa(color.tinta, 0.2)})` },
+  queHacer: {
+    textAlign: 'center',
+    fontFamily: letra.semi,
+    fontSize: tamanos.encabezado,
+    lineHeight: 28,
+    color: color.tinta,
+  },
+});

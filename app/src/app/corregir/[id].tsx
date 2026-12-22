@@ -86,6 +86,8 @@ function HojaDeCorregir({
         if (codigo === 'forma_cambiada') {
           return { ...lo, forma: ahora.se_vende_por, cantidad: '', aviso: mensaje };
         }
+        // Sigue sin contar porque alguien vendió: ningún número.
+        if (!b.contado && !ahora.contado) return { ...lo, aviso: mensaje, fijo: true };
         const antes = b.contado
           ? `La app decía ${escribirStock(b.habia)} y ahora dice`
           : 'Ahora la app dice';

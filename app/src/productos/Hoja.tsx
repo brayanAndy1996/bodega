@@ -26,12 +26,20 @@ import { color, conAlfa, degradado, espacio, letra, lineal, radio, tamanos } fro
 import { actualizarCatalogo, guardarEnCatalogo } from './catalogo';
 import { Ilustracion } from './Ilustracion';
 import { dejar, pendientes } from './recados';
+import { enviarConPlazo } from '../ventas/useVentas';
+import { verVentas } from '../ventas/ventas';
 import { resumenDeStock } from './textos';
 import type { useCatalogo } from './useCatalogo';
 import { useReintento, useSinVolver } from './useEnvio';
 
 const SIN_RESPUESTA =
   'No hay conexión con el servidor. Toca el botón otra vez: no se va a repetir.';
+
+const VENTA_POR_ENVIAR =
+  'Una venta de este producto todavía se está guardando. Espera un momento y toca el botón otra vez.';
+
+const faltaEnviar = (productoId: string) =>
+  verVentas().porEnviar.some((v) => v.lineas.some((l) => l.producto_id === productoId));
 
 const FONDO = {
   angulo: 160,
@@ -116,15 +124,24 @@ export function useHoja<T extends object>(
     if (ocupado.current || !sesion) return;
     ocupado.current = true;
     setEnviando(true);
+    const soltar = () => {
+      ocupado.current = false;
+      setEnviando(false);
+    };
+    // Lo vendido entra antes que lo que llegó o lo que se contó.
+    if (verVentas().porEnviar.length > 0) {
+      await enviarConPlazo();
+      // Contar encima de una venta que aún no entra la restaría dos veces.
+      if (clase === 'correccion' && faltaEnviar(productoId)) {
+        soltar();
+        return avisar(VENTA_POR_ENVIAR);
+      }
+    }
     const enDuda = pendientes.has(clave);
     const enviado = { ...borrador, aviso: null, fijo: false };
     // Antes de enviar: si la hoja se va sin respuesta, el identificador queda.
     pendientes.set(clave, enviado);
     setBorrador(enviado);
-    const soltar = () => {
-      ocupado.current = false;
-      setEnviando(false);
-    };
 
     const resultado = await pedir(sesion.token);
 

@@ -1,5 +1,5 @@
 // 18 Ajustes. Abre sin internet: solo «Salir» llama al servidor.
-import { salir, SIN_CONEXION } from '@mi-bodega/cliente';
+import { salir, type SesionAbierta, SIN_CONEXION } from '@mi-bodega/cliente';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { type ReactNode, useCallback, useRef, useState } from 'react';
@@ -12,7 +12,6 @@ import { Fondo } from '../acceso/Fondo';
 import { Icono } from '../acceso/Iconos';
 import {
   type AvisoDelPin,
-  cerradaPorElServidor,
   irSinVuelta,
   NO_PUDO_CERRAR,
   recibirAvisoDelPin,
@@ -22,6 +21,13 @@ import { olvidarSesion } from '../acceso/sesion';
 import { estiloTarjeta, Marco } from '../acceso/Tarjeta';
 import { direccionDelServidor } from '../conexion/direccion';
 import { color, degradado, letra, lineal, tamanos } from '../diseno';
+import { verCatalogo } from '../productos/catalogo';
+import { Pie } from '../ventas/Pie';
+import { enviarConPlazo } from '../ventas/useVentas';
+import { abrirVentas, olvidarVentaActual, verVentas } from '../ventas/ventas';
+
+const HAY_PENDIENTES =
+  'Hay ventas que todavía no se enviaron. Si sales, se enviarán cuando vuelvas a entrar con esta cuenta. Toca «Salir» otra vez para salir.';
 
 export default function Ajustes() {
   const router = useRouter();
@@ -29,10 +35,13 @@ export default function Ajustes() {
   const [aviso, setAviso] = useState<AvisoDelPin | null>(null);
   const [saliendo, setSaliendo] = useState(false);
   const ocupado = useRef(false);
+  /** Ya se dijo que quedan ventas por enviar. */
+  const avisado = useRef(false);
 
   useFocusEffect(useCallback(() => recibirAvisoDelPin(setAviso), []));
 
-  async function cerrar(token: string) {
+  async function cerrar(abierta: SesionAbierta) {
+    const { token } = abierta;
     if (ocupado.current) return;
     ocupado.current = true;
     setSaliendo(true);
@@ -43,22 +52,46 @@ export default function Ajustes() {
       setAviso(texto ? { texto } : null);
     };
 
+    // Primero salen las ventas. Si alguna no puede, se avisa una vez.
+    await abrirVentas(abierta);
+    if (!avisado.current && verVentas().porEnviar.length > 0) {
+      await enviarConPlazo();
+      const { fallo } = verCatalogo();
+      // El envío pudo encontrar la sesión cerrada: quien sale igual no deja la venta a medias.
+      if (fallo?.estado === 'rechazado' && fallo.codigo === 'sesion_cerrada') {
+        await olvidarVentaActual().catch(() => {});
+      } else if (verVentas().porEnviar.length > 0) {
+        avisado.current = true;
+        return fallar(HAY_PENDIENTES);
+      }
+    }
+
     const resultado = await salir(direccionDelServidor(), token);
     if (resultado.estado === 'sin_conexion') return fallar(SIN_CONEXION);
     if (resultado.estado === 'rechazado' && resultado.codigo !== 'sesion_cerrada') {
       return fallar(resultado.mensaje);
     }
-    const cierre =
-      resultado.estado === 'listo'
-        ? await olvidarSesion(token)
-        : await cerradaPorElServidor(router, token);
+    // Sale la persona: la venta a medias se borra aunque el servidor ya hubiera cerrado la sesión.
+    const cierre = await olvidarSesion(token);
     if (cierre === 'fallo') return fallar(NO_PUDO_CERRAR);
     if (cierre === 'otra') return fallar(null);
-    if (resultado.estado === 'listo') irSinVuelta(router, '/');
+    if (resultado.estado === 'listo') return irSinVuelta(router, '/');
+    if (cierre === 'borrada') {
+      irSinVuelta(router, { pathname: '/ingreso', params: { cerrada: 'si' } });
+    }
   }
 
   return (
-    <Fondo>
+    <Fondo
+      // Abajo y fijo: en un celular bajo, al final de lo desplazable no se vería.
+      barra={
+        aviso ? (
+          <Pie>
+            <Aviso {...aviso} />
+          </Pie>
+        ) : undefined
+      }
+    >
       <View style={estilos.contenido}>
         <Encabezado titulo="Ajustes" />
         {sesion ? (
@@ -96,7 +129,7 @@ export default function Ajustes() {
                 icono="salida"
                 titulo="Salir"
                 detalle="Para volver necesitas tu celular y tu PIN"
-                alTocar={() => void cerrar(sesion.token)}
+                alTocar={() => void cerrar(sesion)}
                 ocupado={saliendo}
               >
                 {saliendo ? <ActivityIndicator color={color.verde} /> : null}
@@ -111,12 +144,6 @@ export default function Ajustes() {
           <ActivityIndicator size="large" color={color.verde} accessibilityLabel="Cargando" />
         )}
       </View>
-
-      {aviso ? (
-        <View style={estilos.abajo}>
-          <Aviso {...aviso} />
-        </View>
-      ) : null}
     </Fondo>
   );
 }
@@ -223,5 +250,4 @@ const estilos = StyleSheet.create({
     lineHeight: 20,
     color: color.tintaSuave,
   },
-  abajo: { marginTop: 'auto', paddingBottom: 20 },
 });

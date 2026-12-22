@@ -1,4 +1,4 @@
-// 01b Bienvenida. Con la sesión guardada se entra directo a la lista.
+// 01b Bienvenida. Con la sesión guardada se entra directo a «Inicio».
 import { Redirect, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -79,7 +79,7 @@ export default function Bienvenida() {
     void leerSesion().then((sesion) => setHaySesion(sesion !== null));
   }, []);
 
-  if (haySesion) return <Redirect href="/productos" />;
+  if (haySesion) return <Redirect href="/inicio" />;
 
   return (
     <Fondo>

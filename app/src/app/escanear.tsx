@@ -1,10 +1,11 @@
-// 03b Escanear. La cámara está encendida solo con la pantalla a la vista y la app abierta.
+// 03b y 03d Escanear: cada lectura vende; abierta desde el formulario, le entrega el código. La
+// cámara está encendida solo con la pantalla a la vista y la app abierta.
 import type { Producto } from '@mi-bodega/cliente';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { PermissionStatus } from 'expo';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useIsFocused, useRouter } from 'expo-router';
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { useFocusEffect, useIsFocused, useRouter } from 'expo-router';
+import { memo, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   AppState,
@@ -24,14 +25,35 @@ import { Fondo } from '../acceso/Fondo';
 import { Icono } from '../acceso/Iconos';
 import { NO_PUDO_CERRAR } from '../acceso/navegacion';
 import { estiloTarjeta, Marco } from '../acceso/Tarjeta';
-import { textoDeStock } from '../calculo';
-import { color, conAlfa, degradado, espacio, letra, lineal, radio, tamanos } from '../diseno';
+import { escribirSoles, porUnidad, textoDeStock } from '../calculo';
+import {
+  color,
+  conAlfa,
+  degradado,
+  letra,
+  lineal,
+  radio,
+  tactil,
+  tamanos,
+} from '../diseno';
 import { actualizarCatalogo, verCatalogo } from '../productos/catalogo';
 import { leerCodigo } from '../productos/codigo';
+import { Destacado } from '../productos/Destacado';
 import { Ilustracion } from '../productos/Ilustracion';
 import { dejar, useRecado } from '../productos/recados';
 import { precioDe } from '../productos/TarjetaProducto';
 import { useCatalogo } from '../productos/useCatalogo';
+import { crearLector } from '../ventas/lector';
+import { Pie } from '../ventas/Pie';
+import { Pregunta } from '../ventas/Pregunta';
+import {
+  AVISO_DE_TOPE,
+  avisoDeStock,
+  cuantosProductos,
+  SE_VENDE_POR_KILO,
+} from '../ventas/textos';
+import { agregarYVibrar, montoExactoDe, useVentas, vibrar } from '../ventas/useVentas';
+import { cambiarCantidad, type Linea } from '../ventas/ventas';
 
 const OTRA_TIENDA =
   'Ese código lo puso otra tienda y puede repetirse. Déjalo vacío y la app crea uno.';
@@ -45,12 +67,39 @@ type Consulta = 'buscando' | 'contestado' | 'sin_respuesta';
 
 const FONDO_CAMARA = { angulo: 145, colores: [color.verdeOscuro, color.tinta], posiciones: [0, 1] };
 
-const detalleDe = (p: Producto) =>
-  `${precioDe(p)}${p.se_vende_por === 'kilo' ? ' el kilo' : ''} · ${textoDeStock(p).texto.toLowerCase()}`;
+const detalleDe = (p: Producto) => `${precioDe(p)} · ${textoDeStock(p).texto.toLowerCase()}`;
+
+const TIPOS = { barcodeTypes: ['ean13' as const, 'ean8' as const, 'upc_a' as const] };
+
+/** Aparte y en `memo`: al vender se repinta lo demás y la cámara no se traba. */
+const Camara = memo(function Camara({
+  luz,
+  alLeer,
+  alFallar,
+}: {
+  luz: boolean;
+  alLeer: (leido: { data: string }) => void;
+  alFallar: () => void;
+}) {
+  return (
+    <CameraView
+      style={StyleSheet.absoluteFill}
+      facing="back"
+      enableTorch={luz}
+      barcodeScannerSettings={TIPOS}
+      onBarcodeScanned={alLeer}
+      onMountError={alFallar}
+    />
+  );
+});
+
+/** Lo último que se leyó. `entro`: sumó a la venta. `aviso`: el tope que lo impidió. */
+type Ultimo = { codigo: string; entro: boolean; aviso: string | null };
 
 export default function Escanear() {
   const router = useRouter();
   const { catalogo, noPudoCerrar } = useCatalogo();
+  const ventas = useVentas();
   const enfocada = useIsFocused();
   const { height } = useWindowDimensions();
   // Si la abrió el formulario, el primer código vuelve a él.
@@ -60,13 +109,16 @@ export default function Escanear() {
   const [luz, setLuz] = useState(false);
   const [falla, setFalla] = useState(false);
   const [noLee, setNoLee] = useState(false);
-  const [codigo, setCodigo] = useState<string | null>(null);
+  const [ultimo, setUltimo] = useState<Ultimo | null>(null);
   const [consultas, setConsultas] = useState<Record<string, Consulta>>({});
   // `null`: la casilla para escribir el número está cerrada.
   const [numero, setNumero] = useState<string | null>(null);
   const [numeroMal, setNumeroMal] = useState(false);
   // La cámara repite cada lectura muchas veces por segundo: se compara sin volver a pintar.
-  const ultimo = useRef<string | null>(null);
+  const [lector] = useState(() => crearLector(() => Date.now()));
+  // Los que no estaban guardados: si aparecen, entran mientras no se salga de la pantalla.
+  const porEntrar = useRef(new Set<string>());
+  const enPantalla = useRef<string | null>(null);
   const preguntados = useRef(new Set<string>());
   const volvio = useRef(false);
   const preguntoPermiso = useRef(false);
@@ -92,8 +144,16 @@ export default function Escanear() {
     void pedirPermiso();
   }, [permiso, pedirPermiso]);
 
-  const hayCamara = Boolean(permiso?.granted) && !falla;
+  const olvidada = alFormulario ? null : ventas.olvidada;
+  const hayCamara = Boolean(permiso?.granted) && !falla && !olvidada;
   const encendida = hayCamara && enfocada && appAbierta;
+
+  useFocusEffect(
+    useCallback(() => {
+      const esperando = porEntrar.current;
+      return () => esperando.clear();
+    }, []),
+  );
 
   // Los 8 segundos cuentan con la cámara encendida; al apagarse se apaga también la luz.
   useEffect(() => {
@@ -106,8 +166,21 @@ export default function Escanear() {
     };
   }, [encendida, esperarLectura]);
 
+  function entrar(producto: Producto) {
+    const resultado = agregarYVibrar(producto);
+    setUltimo({
+      codigo: producto.codigo,
+      entro: resultado === 'listo',
+      aviso:
+        resultado === 'listo' || resultado === 'por_kilo' || resultado === 'olvidada'
+          ? null
+          : AVISO_DE_TOPE[resultado],
+    });
+  }
+
   async function preguntar(cual: string) {
     preguntados.current.add(cual);
+    porEntrar.current.add(cual);
     const marcar = (consulta: Consulta) => setConsultas((c) => ({ ...c, [cual]: consulta }));
     marcar('buscando');
     let corte: ReturnType<typeof setTimeout> | undefined;
@@ -119,6 +192,14 @@ export default function Escanear() {
     ]);
     clearTimeout(corte);
     marcar(contesto ? 'contestado' : 'sin_respuesta');
+    if (!porEntrar.current.has(cual)) return;
+    const hallado = verCatalogo().productos.find((p) => p.codigo === cual);
+    if (hallado) {
+      porEntrar.current.delete(cual);
+      if (!alFormulario) entrar(hallado);
+    } else if (enPantalla.current === cual && !alFormulario) {
+      vibrar(false);
+    }
   }
 
   /** Un código válido, leído o escrito. */
@@ -131,10 +212,16 @@ export default function Escanear() {
       return;
     }
     setNumero(null);
-    ultimo.current = nuevo;
-    setCodigo(nuevo);
-    const guardado = verCatalogo().productos.some((p) => p.codigo === nuevo);
-    if (!guardado && !preguntados.current.has(nuevo)) void preguntar(nuevo);
+    enPantalla.current = nuevo;
+    const guardado = verCatalogo().productos.find((p) => p.codigo === nuevo);
+    if (guardado) {
+      porEntrar.current.delete(nuevo);
+      return entrar(guardado);
+    }
+    setUltimo({ codigo: nuevo, entro: false, aviso: null });
+    porEntrar.current.add(nuevo);
+    if (!preguntados.current.has(nuevo)) void preguntar(nuevo);
+    else if (consultas[nuevo] !== 'buscando') vibrar(false);
   }
 
   function escaneado({ data }: { data: string }) {
@@ -143,8 +230,16 @@ export default function Escanear() {
     if (!leido) return;
     esperarLectura();
     if (noLee) setNoLee(false);
-    if (leido !== ultimo.current) recibir(leido);
+    if (lector(leido)) recibir(leido);
   }
+
+  // A la cámara le llega siempre la misma función, que llama a la de ahora.
+  const alLeer = useRef(escaneado);
+  useEffect(() => {
+    alLeer.current = escaneado;
+  });
+  const deLaCamara = useCallback((leido: { data: string }) => alLeer.current(leido), []);
+  const fallar = useCallback(() => setFalla(true), []);
 
   function buscarEscrito() {
     const escrito = leerCodigo(numero ?? '');
@@ -152,10 +247,102 @@ export default function Escanear() {
     else setNumeroMal(true);
   }
 
+  const codigo = ultimo?.codigo ?? null;
   const producto = codigo ? catalogo.productos.find((p) => p.codigo === codigo) : undefined;
+  const linea = ventas.lineas.find((l) => l.producto_id === producto?.id);
+  const porKilo = !alFormulario && producto?.se_vende_por === 'kilo';
+  const vendiendo = !alFormulario && !olvidada && ventas.lineas.length > 0;
   // El alto del diseño; en un celular más bajo, la cámara cede parte de lo que falta.
-  const altoDelDiseno = numero !== null ? 296 : codigo !== null && !producto ? 376 : 430;
+  const altoDelDiseno = vendiendo
+    ? 250
+    : numero !== null
+      ? 296
+      : codigo !== null && (!producto || porKilo)
+        ? 376
+        : 430;
   const altoCamara = Math.max(160, Math.round(altoDelDiseno - Math.max(0, 844 - height) * 0.7));
+
+  const botonEscribir = () => {
+    setNumero('');
+    setNumeroMal(false);
+  };
+
+  function quitarUno({ producto_id: id, cantidad }: Linea) {
+    cambiarCantidad(id, cantidad - 1);
+    setUltimo((u) => u && { ...u, aviso: null });
+  }
+
+  /** La tarjeta verde de lo que entró, con lo que haya que avisar. */
+  function entrada(p: Producto) {
+    const van = ultimo?.entro || ultimo?.aviso ? linea : undefined;
+    const sinStock = van ? avisoDeStock(p, van.cantidad) : null;
+    return (
+      <>
+        {van ? (
+          <LinearGradient {...lineal(degradado.boton, 350, 126)} style={estilos.encontrado}>
+            <Pressable
+              onPress={() => router.navigate(`/producto/${p.id}`)}
+              accessibilityRole="button"
+              accessibilityLabel={`${p.nombre}, ${detalleDe(p)}`}
+              accessibilityLiveRegion="polite"
+              style={({ pressed }) => [estilos.verde, pressed && estilos.apagado]}
+            >
+              <Marco lado={56}>
+                <Ilustracion nombre={p.nombre} lado={43} />
+              </Marco>
+              <View style={estilos.datos}>
+                <Text style={estilos.nombre}>{p.nombre}</Text>
+                <Text style={estilos.detalle}>{detalleDe(p)}</Text>
+              </View>
+              <View style={estilos.bien}>
+                <Icono nombre="bien" tamano={19} color={color.verde} grosor={3} />
+              </View>
+            </Pressable>
+            <View style={estilos.cuantos}>
+              <Text style={estilos.van} accessibilityLiveRegion="polite">{`Van ${van.cantidad}`}</Text>
+              <Pressable
+                onPress={() => quitarUno(van)}
+                accessibilityRole="button"
+                accessibilityLabel="Quitar uno"
+                style={({ pressed }) => [estilos.quitar, pressed && estilos.apagado]}
+              >
+                <Icono nombre="menos" tamano={17} color={color.blanco} grosor={2.4} />
+                <Text style={estilos.textoQuitar}>Quitar uno</Text>
+              </Pressable>
+            </View>
+          </LinearGradient>
+        ) : null}
+        {ultimo?.aviso ? <Aviso texto={ultimo.aviso} /> : null}
+        {sinStock ? (
+          <Destacado style={estilos.sinStock}>
+            <Text style={estilos.textoSinStock}>{sinStock}</Text>
+          </Destacado>
+        ) : null}
+      </>
+    );
+  }
+
+  function deKilo(p: Producto) {
+    return (
+      <View style={estilos.recuadro}>
+        <View style={estilos.esperando}>
+          <Marco lado={56}>
+            <Ilustracion nombre={p.nombre} lado={43} />
+          </Marco>
+          <View style={estilos.datos} accessibilityLiveRegion="polite">
+            <Text style={estilos.titulo}>{p.nombre}</Text>
+            <Text style={estilos.explicacion}>{SE_VENDE_POR_KILO}</Text>
+          </View>
+        </View>
+        <BotonClaro
+          texto="Ver producto"
+          suave
+          alto
+          alTocar={() => router.navigate(`/producto/${p.id}`)}
+        />
+      </View>
+    );
+  }
 
   function recuadro() {
     if (!codigo) return null;
@@ -190,13 +377,34 @@ export default function Escanear() {
         detalle={ajeno ? 'Puede repetirse. Crea el producto y la app le pone uno.' : codigo}
         cifras={!ajeno}
       >
-        <Boton texto="Crear producto" alTocar={crear} />
+        {vendiendo ? (
+          // Abajo está «Ver venta»: este no compite con él.
+          <BotonClaro texto="Crear producto" icono="mas" suave alto alTocar={crear} />
+        ) : (
+          <Boton texto="Crear producto" alTocar={crear} />
+        )}
       </Recuadro>
     );
   }
 
+  const escribirAbajo = numero === null && !olvidada && !(vendiendo && hayCamara);
+  const pie =
+    escribirAbajo || vendiendo ? (
+      <Pie>
+        {escribirAbajo ? (
+          <BotonClaro texto="Escribir el número" icono="lapiz" alTocar={botonEscribir} />
+        ) : null}
+        {vendiendo ? (
+          <Boton
+            texto={`Ver venta · ${escribirSoles(montoExactoDe(ventas.lineas))}`}
+            alTocar={() => router.navigate('/venta')}
+          />
+        ) : null}
+      </Pie>
+    ) : undefined;
+
   return (
-    <Fondo alFinal={numero !== null}>
+    <Fondo alFinal={numero !== null} barra={pie}>
       <View style={estilos.contenido}>
         <Encabezado
           titulo="Escanear"
@@ -212,112 +420,132 @@ export default function Escanear() {
         />
         {noPudoCerrar ? <Aviso texto={NO_PUDO_CERRAR} /> : null}
 
-        <LinearGradient
-          {...lineal(FONDO_CAMARA, 350, altoCamara)}
-          style={[estilos.camara, { height: altoCamara }]}
-        >
-          {!permiso ? (
-            <ActivityIndicator size="large" color={color.blanco} accessibilityLabel="Cargando" />
-          ) : !permiso.granted ? (
-            <EnLaCamara
-              texto={
-                permiso.canAskAgain
-                  ? 'Para escanear, permite usar la cámara.'
-                  : 'Abre los ajustes de tu celular y permite la cámara a esta app.'
-              }
-              boton={permiso.canAskAgain ? 'Permitir cámara' : 'Abrir ajustes'}
-              alTocar={() =>
-                void (permiso.canAskAgain ? pedirPermiso() : Linking.openSettings())
-              }
-            />
-          ) : falla ? (
-            <EnLaCamara
-              texto="No pudimos abrir la cámara."
-              boton="Probar de nuevo"
-              alTocar={() => setFalla(false)}
-            />
-          ) : (
-            <>
-              {encendida ? (
-                <CameraView
-                  style={StyleSheet.absoluteFill}
-                  facing="back"
-                  enableTorch={luz}
-                  barcodeScannerSettings={{ barcodeTypes: ['ean13', 'ean8', 'upc_a'] }}
-                  onBarcodeScanned={escaneado}
-                  onMountError={() => setFalla(true)}
-                />
-              ) : null}
-              <Marca />
-              <Text style={estilos.ayuda}>
-                {noLee
-                  ? '¿No lee? Acércalo, prende la luz o escribe el número.'
-                  : 'Apunta al código de barras'}
-              </Text>
-            </>
-          )}
-        </LinearGradient>
-
-        {numero !== null ? (
-          <View style={estilos.recuadro}>
-            <Campo
-              rotulo="Número del código"
-              value={numero}
-              onChangeText={(texto) => {
-                setNumero(texto);
-                setNumeroMal(false);
-              }}
-              onSubmitEditing={buscarEscrito}
-              keyboardType="number-pad"
-              autoFocus
-            />
-            {numeroMal ? <Aviso texto={NUMERO_MAL} /> : null}
-            <Boton texto="Buscar" alTocar={buscarEscrito} />
-          </View>
-        ) : producto ? (
-          <Pressable
-            onPress={() => router.navigate(`/producto/${producto.id}`)}
-            accessibilityRole="button"
-            accessibilityLabel={`${producto.nombre}, ${detalleDe(producto)}`}
-            accessibilityLiveRegion="polite"
-            style={({ pressed }) => [estilos.encontrado, pressed && estilos.apagado]}
-          >
-            <LinearGradient {...lineal(degradado.boton, 350, 80)} style={estilos.verde}>
-              <Marco lado={60}>
-                <Ilustracion nombre={producto.nombre} lado={46} />
-              </Marco>
-              <View style={estilos.datos}>
-                <Text style={estilos.nombre}>{producto.nombre}</Text>
-                <Text style={estilos.detalle}>{detalleDe(producto)}</Text>
-              </View>
-              <Icono nombre="adelante" tamano={22} color={color.blanco} grosor={2.2} />
-            </LinearGradient>
-          </Pressable>
+        {olvidada ? (
+          <Pregunta olvidada={olvidada} />
         ) : (
-          recuadro()
+          <>
+            <LinearGradient
+              {...lineal(FONDO_CAMARA, 350, altoCamara)}
+              style={[estilos.camara, { height: altoCamara }]}
+            >
+              {!permiso ? (
+                <ActivityIndicator size="large" color={color.blanco} accessibilityLabel="Cargando" />
+              ) : !permiso.granted ? (
+                <EnLaCamara
+                  texto={
+                    permiso.canAskAgain
+                      ? 'Para escanear, permite usar la cámara.'
+                      : 'Abre los ajustes de tu celular y permite la cámara a esta app.'
+                  }
+                  boton={permiso.canAskAgain ? 'Permitir cámara' : 'Abrir ajustes'}
+                  alTocar={() =>
+                    void (permiso.canAskAgain ? pedirPermiso() : Linking.openSettings())
+                  }
+                />
+              ) : falla ? (
+                <EnLaCamara
+                  texto="No pudimos abrir la cámara."
+                  boton="Probar de nuevo"
+                  alTocar={() => setFalla(false)}
+                />
+              ) : (
+                <>
+                  {encendida ? <Camara luz={luz} alLeer={deLaCamara} alFallar={fallar} /> : null}
+                  <Marca baja={vendiendo} />
+                  {!vendiendo ? (
+                    <Text style={estilos.ayuda}>
+                      {noLee
+                        ? '¿No lee? Acércalo, prende la luz o escribe el número.'
+                        : 'Apunta al código de barras'}
+                    </Text>
+                  ) : numero === null ? (
+                    <Pressable
+                      onPress={botonEscribir}
+                      accessibilityRole="button"
+                      accessibilityLabel="Escribir el número"
+                      style={({ pressed }) => [estilos.escribir, pressed && estilos.apagado]}
+                    >
+                      <Icono nombre="lapiz" tamano={18} color={color.verde} grosor={1.9} />
+                      <Text style={estilos.textoBlanco}>Escribir el número</Text>
+                    </Pressable>
+                  ) : null}
+                </>
+              )}
+            </LinearGradient>
+
+            {numero !== null ? (
+              <View style={estilos.recuadro}>
+                <Campo
+                  rotulo="Número del código"
+                  value={numero}
+                  onChangeText={(texto) => {
+                    setNumero(texto);
+                    setNumeroMal(false);
+                  }}
+                  onSubmitEditing={buscarEscrito}
+                  keyboardType="number-pad"
+                  autoFocus
+                />
+                {numeroMal ? <Aviso texto={NUMERO_MAL} /> : null}
+                <Boton texto="Buscar" alTocar={buscarEscrito} />
+              </View>
+            ) : porKilo ? (
+              deKilo(producto)
+            ) : producto ? (
+              entrada(producto)
+            ) : (
+              recuadro()
+            )}
+            {vendiendo && numero === null ? (
+              <EnEstaVenta lineas={ventas.lineas} alTocar={() => router.navigate('/venta')} />
+            ) : null}
+          </>
         )}
       </View>
-
-      {numero === null ? (
-        <View style={estilos.abajo}>
-          <BotonClaro
-            texto="Escribir el número"
-            icono="lapiz"
-            alTocar={() => {
-              setNumero('');
-              setNumeroMal(false);
-            }}
-          />
-        </View>
-      ) : null}
     </Fondo>
   );
 }
 
-/** Las cuatro esquinas y la línea de P3. */
-function Marca() {
+/** Las líneas de la venta, la última arriba. */
+function EnEstaVenta({ lineas, alTocar }: { lineas: Linea[]; alTocar: () => void }) {
   return (
-    <View style={estilos.marca} pointerEvents="none">
+    <View style={estilos.venta}>
+      <View style={estilos.cabezaVenta}>
+        <Text style={estilos.tituloVenta} accessibilityRole="header">
+          En esta venta
+        </Text>
+        <Text style={estilos.explicacion}>{cuantosProductos(lineas.length)}</Text>
+      </View>
+      {[...lineas].reverse().map(({ producto_id: id, nombre, cantidad, precio }) => {
+        const cuenta = `${cantidad} × ${escribirSoles(precio)}`;
+        const importe = escribirSoles(porUnidad(cantidad, precio));
+        return (
+          <Pressable
+            key={id}
+            onPress={alTocar}
+            accessibilityRole="button"
+            accessibilityLabel={`${nombre}, ${cuenta}, ${importe}`}
+            style={({ pressed }) => [estilos.vendida, pressed && estilos.apagado]}
+          >
+            <Marco lado={48}>
+              <Ilustracion nombre={nombre} lado={36} />
+            </Marco>
+            <View style={estilos.datos}>
+              <Text style={estilos.nombreVendida}>{nombre}</Text>
+              <Text style={estilos.cuenta}>{cuenta}</Text>
+            </View>
+            <Text style={estilos.importe}>{importe}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Las cuatro esquinas y la línea de P3. */
+function Marca({ baja }: { baja: boolean }) {
+  return (
+    <View style={[estilos.marca, baja && estilos.marcaBaja]} pointerEvents="none">
       <View style={[estilos.esquina, estilos.arribaIzquierda]} />
       <View style={[estilos.esquina, estilos.arribaDerecha]} />
       <View style={[estilos.esquina, estilos.abajoIzquierda]} />
@@ -386,7 +614,7 @@ function Recuadro({
 const esquina = { position: 'absolute', width: 34, height: 34, borderColor: color.blanco } as const;
 
 const estilos = StyleSheet.create({
-  contenido: { gap: 16, paddingBottom: espacio.margen },
+  contenido: { gap: 12, paddingBottom: 12 },
   camara: {
     borderRadius: 28,
     overflow: 'hidden',
@@ -395,6 +623,18 @@ const estilos = StyleSheet.create({
     boxShadow: `0px 12px 28px ${conAlfa(color.tinta, 0.25)}`,
   },
   marca: { position: 'absolute', left: 42, right: 42, top: 38, bottom: 62 },
+  marcaBaja: { top: 24, bottom: 70 },
+  escribir: {
+    position: 'absolute',
+    bottom: 12,
+    minHeight: tactil.minimo,
+    paddingHorizontal: 18,
+    borderRadius: 24,
+    backgroundColor: conAlfa(color.blanco, 0.92),
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   esquina,
   arribaIzquierda: {
     left: 0,
@@ -473,22 +713,84 @@ const estilos = StyleSheet.create({
   textoBlanco: { fontFamily: letra.semi, fontSize: tamanos.cuerpo, color: color.verde },
   apagado: { opacity: 0.7 },
   encontrado: {
-    minHeight: 80,
     borderRadius: radio.tarjeta,
     boxShadow: `0px 10px 22px ${conAlfa(degradado.boton.colores[1]!, 0.25)}`,
   },
   verde: {
-    paddingVertical: 10,
+    minHeight: 72,
+    paddingTop: 10,
+    paddingBottom: 6,
     paddingLeft: 10,
     paddingRight: 14,
-    borderRadius: radio.tarjeta,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
   },
   datos: { flex: 1, minWidth: 0 },
-  nombre: { fontFamily: letra.semi, fontSize: tamanos.subtitulo, color: color.blanco },
+  nombre: {
+    fontFamily: letra.semi,
+    fontSize: tamanos.subtitulo,
+    lineHeight: 22,
+    color: color.blanco,
+  },
   detalle: { fontFamily: letra.normal, fontSize: 15, color: color.blanco },
+  bien: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: color.blanco,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cuantos: {
+    paddingLeft: 14,
+    paddingRight: 10,
+    paddingBottom: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  van: { fontFamily: letra.semi, fontSize: tamanos.subtitulo, color: color.blanco },
+  quitar: {
+    minHeight: tactil.minimo,
+    paddingHorizontal: 16,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: conAlfa(color.blanco, 0.55),
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  textoQuitar: { fontFamily: letra.semi, fontSize: 15, color: color.blanco },
+  sinStock: { paddingVertical: 12, paddingHorizontal: 16 },
+  textoSinStock: {
+    fontFamily: letra.normal,
+    fontSize: 15,
+    lineHeight: 21,
+    color: color.tinta,
+  },
+  venta: { gap: 8 },
+  cabezaVenta: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  tituloVenta: { fontFamily: letra.semi, fontSize: tamanos.subtitulo, color: color.tinta },
+  vendida: {
+    ...estiloTarjeta,
+    minHeight: 66,
+    paddingVertical: 8,
+    paddingLeft: 8,
+    paddingRight: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  nombreVendida: { fontFamily: letra.semi, fontSize: 15, lineHeight: 19.5, color: color.tinta },
+  cuenta: { fontFamily: letra.normal, fontSize: tamanos.detalle, color: color.tintaSuave },
+  importe: { fontFamily: letra.semi, fontSize: tamanos.cuerpo, color: color.tinta },
   recuadro: {
     ...estiloTarjeta,
     paddingTop: 16,
@@ -501,5 +803,4 @@ const estilos = StyleSheet.create({
   tituloEsperando: { flex: 1 },
   explicacion: { fontFamily: letra.normal, fontSize: 15, lineHeight: 22, color: color.tintaSuave },
   cifras: { letterSpacing: 1 },
-  abajo: { marginTop: 'auto', paddingBottom: 20 },
 });

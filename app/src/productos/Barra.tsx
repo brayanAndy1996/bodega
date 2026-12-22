@@ -6,18 +6,30 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icono, type NombreDeIcono } from '../acceso/Iconos';
 import { color, conAlfa, degradado, letra, lineal, tamanos } from '../diseno';
 
-/** La barra de abajo de la lista y el detalle. */
-export function Barra() {
+const SECCIONES: { ruta: '/inicio' | '/productos'; icono: NombreDeIcono; texto: string }[] = [
+  { ruta: '/inicio', icono: 'inicio', texto: 'Inicio' },
+  { ruta: '/productos', icono: 'productos', texto: 'Productos' },
+];
+
+/** La barra de abajo de «Inicio», la lista y el detalle. «Escanear» va al medio. */
+export function Barra({ en = 'productos' }: { en?: 'inicio' | 'productos' }) {
   const router = useRouter();
   const { bottom } = useSafeAreaInsets();
+  const activa = `/${en}`;
+  const punto = ({ ruta, icono, texto }: (typeof SECCIONES)[number]) => (
+    <Punto
+      key={ruta}
+      icono={icono}
+      texto={texto}
+      activo={ruta === activa}
+      // Desde «Inicio» se entra encima, para que «atrás» vuelva a él; lo demás regresa.
+      alTocar={() => (en === 'inicio' ? router.navigate(ruta) : router.dismissTo(ruta))}
+    />
+  );
+  const mitad = Math.ceil(SECCIONES.length / 2);
   return (
     <View style={[estilos.barra, { height: 82 + bottom, paddingBottom: bottom }]}>
-      <Punto
-        icono="productos"
-        texto="Productos"
-        activo
-        alTocar={() => router.dismissTo('/productos')}
-      />
+      {SECCIONES.slice(0, mitad).map(punto)}
       <Pressable
         // `navigate`: tocar dos veces no abre dos pantallas.
         onPress={() => router.navigate('/escanear')}
@@ -29,7 +41,7 @@ export function Barra() {
           <Icono nombre="escaner" tamano={29} color={color.blanco} grosor={2} />
         </LinearGradient>
       </Pressable>
-      <Punto icono="ajustes" texto="Ajustes" alTocar={() => router.navigate('/ajustes')} />
+      {SECCIONES.slice(mitad).map(punto)}
     </View>
   );
 }

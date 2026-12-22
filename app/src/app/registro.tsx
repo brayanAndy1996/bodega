@@ -74,7 +74,7 @@ export default function Registro() {
       if (resultado.estado === 'sin_conexion') return fallar(SIN_CONEXION);
       if (resultado.estado === 'rechazado') return fallar(avisoDe(resultado));
       await guardarSesion(resultado.datos, celular);
-      irSinVuelta(router, '/productos');
+      irSinVuelta(router, '/inicio');
     } catch {
       fallar('Tu celular no pudo guardar los datos. Prueba de nuevo.');
     }

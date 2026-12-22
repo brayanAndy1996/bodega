@@ -106,11 +106,13 @@ export function Formulario({
 
   useEffect(() => {
     if (!guardado || !enfocada) return;
+    // Si lo pidió «Escanear», se vuelve a la cámara para escanearlo.
+    if (delEscaner) return router.back();
     dejar('guardado', { id, aviso: 'Listo. Guardamos tu producto.' });
     // Al editar se vuelve a su detalle; al crear, el detalle reemplaza al formulario.
     if (original) router.dismissTo(`/producto/${id}`);
     else router.replace(`/producto/${id}`);
-  }, [guardado, enfocada, id, original, router]);
+  }, [guardado, enfocada, id, original, delEscaner, router]);
 
   /** El otro producto que el celular sabe que tiene ese código. */
   function conEse(texto: string): Producto | null {

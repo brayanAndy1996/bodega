@@ -1,0 +1,84 @@
+// Lo que dicen las pantallas de vender (spec 006: plan.md, «Pantallas», y valores.md).
+import type { Producto } from '@mi-bodega/cliente';
+
+import { centimos, escribirSoles, MONTO_MAXIMO, type Centimos } from '../calculo';
+import type { Ventas } from './ventas';
+
+export const AVISO_DE_TOPE = {
+  tope_cantidad: 'Lo más que puedes vender de un producto es 9999.',
+  tope_lineas: 'Una venta puede tener hasta 200 productos distintos. Cóbrala y empieza otra.',
+  tope_total: `Una venta llega hasta ${escribirSoles(MONTO_MAXIMO)}. Cóbrala y empieza otra.`,
+};
+
+const AUN_NO = 'Todavía no se puede vender así desde la app.';
+export const SE_VENDE_POR_KILO = `Se vende por kilo. ${AUN_NO}`;
+export const porKilo = (nombre: string) => `${nombre} se vende por kilo. ${AUN_NO}`;
+
+export const PASO_A_KILO = 'Ahora se vende por kilo. Quítalo para poder cobrar.';
+
+export const NADA_EN_LA_VENTA = 'Escanea o busca lo que se lleva tu cliente.';
+
+export const cuantosProductos = (n: number) => `${n} ${n === 1 ? 'producto' : 'productos'}`;
+
+/** El aviso de stock de lo que se lleva, o `null`. Con el stock que se ve (RF-025). */
+export function avisoDeStock(
+  { stock, contado }: Pick<Producto, 'stock' | 'contado'>,
+  lleva: number,
+): string | null {
+  if (!contado || lleva <= stock) return null;
+  const falta = -stock;
+  const dice =
+    stock > 0
+      ? `La app dice que ${stock === 1 ? 'queda' : 'quedan'} ${stock}.`
+      : stock === 0
+        ? 'La app dice que no queda ninguno.'
+        : `Ya ${falta === 1 ? 'falta' : 'faltan'} registrar ${falta}.`;
+  return `${dice} Puedes venderlo igual.`;
+}
+
+/** Un billete: «S/ 0.50», «S/ 20». */
+export const escribirBillete = (monto: Centimos) => escribirSoles(monto).replace(/\.00$/, '');
+
+/** El redondeo, que resta. */
+export const escribirRedondeo = (monto: Centimos) => `−\u00a0${escribirSoles(monto)}`;
+
+export const CERO_EN_EFECTIVO = `En efectivo quedaría en ${escribirSoles(centimos(0))}. Cobra con Yape o Plin, o agrega algo más.`;
+
+// ---------------------------------------------------------------- la hora, en Lima (UTC − 5)
+
+const DIA_MS = 24 * 60 * 60 * 1000;
+const MESES = [
+  'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre',
+  'octubre', 'noviembre', 'diciembre',
+];
+
+const enLima = (instante: number) => new Date(instante - 5 * 60 * 60 * 1000);
+export const diaDeLima = (instante: number) =>
+  Math.floor(enLima(instante).getTime() / DIA_MS);
+
+/** «10:42 a. m.». */
+export function escribirHora(instante: number): string {
+  const fecha = enLima(instante);
+  const h = fecha.getUTCHours();
+  const minutos = String(fecha.getUTCMinutes()).padStart(2, '0');
+  return `${h % 12 || 12}:${minutos}\u00a0${h < 12 ? 'a.\u00a0m.' : 'p.\u00a0m.'}`;
+}
+
+export function saludo(instante: number): string {
+  const h = enLima(instante).getUTCHours();
+  if (h >= 5 && h < 12) return 'Buenos días';
+  return h >= 12 && h < 19 ? 'Buenas tardes' : 'Buenas noches';
+}
+
+/** La pregunta por una venta a medias de hace rato. */
+export function preguntaPor({ desde, productos, total }: NonNullable<Ventas['olvidada']>): string {
+  const hace = diaDeLima(Date.now()) - diaDeLima(desde);
+  const fecha = enLima(desde);
+  const dia =
+    hace === 0
+      ? 'de hoy'
+      : hace === 1
+        ? 'de ayer'
+        : `del ${fecha.getUTCDate()} de ${MESES[fecha.getUTCMonth()]}`;
+  return `Quedó una venta a medias ${dia}, ${escribirHora(desde)}: ${cuantosProductos(productos)}, ${escribirSoles(total)}.`;
+}

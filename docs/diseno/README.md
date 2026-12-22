@@ -15,6 +15,7 @@ Las 18 pantallas que aprobó el usuario el 2026-12-22. «P5» en los requerimien
 | 01b Bienvenida, 19 Registro, 20 Ingreso; en la lista de productos, «Todavía no tienes productos.» y «Probar de nuevo» | 002 |
 | 21 Celular bloqueado (y al terminar la espera), 22 Cambiar PIN, 18b Ajustes; botón «Ajustes» en la lista y aviso verde «Listo. Tu PIN cambió.» | 003 |
 | 03b Escanear (4 estados), 09b Productos (3), 10b Detalle, 11b Producto nuevo (2) | 004 |
+| 09c Productos, 03c Escanear, 10c Detalle (3 estados), 11c Producto nuevo y Editar, 12c Llegó mercadería (2), 23 Corregir y Contar (3) | 005 |
 
 ## Cambios aprobados que aún no están dibujados
 

@@ -1,0 +1,57 @@
+"""Spec 005: stock, costo, llegada de mercadería y corregir. Por revisar por el usuario."""
+from kit import *
+from aprobadas import field, hint, price, seg, sheet
+from spec_003 import aviso
+from spec_004 import arriba, barra, cabeza, camara, casilla, escribir, etiqueta
+
+# 09c Productos
+def tarjeta(imagen,nombre,stock,precio,tono=MUT):
+    return f'<a href="ProductoC.dc.html" style="{CARD}; padding: 9px 14px 9px 9px; display: flex; align-items: center; gap: 12px; color: {INK}; text-decoration: none">{pic(imagen,56,42)}<div style="flex: 1; min-width: 0"><strong style="display: block; font-size: 15px; font-weight: 600; line-height: 1.3">{nombre}</strong><span style="font-size: 14px; color: {tono}">{stock}</span></div>{price(precio)}</a>'
+screen('ProductosC','Productos',cabeza+casilla+tarjeta("arroz","Arroz Costeño 1 kg","Agotado","S/ 5.60",RED)+tarjeta("galleta","Galletas Soda x 6","Quedan 15","S/ 3.50")+tarjeta("gaseosa","Gaseosa 500 ml","Faltan registrar 2","S/ 3.00",RED)+tarjeta("leche","Leche Gloria 400 g","Quedan 24","S/ 4.50")+tarjeta("baguette","Pan francés","Quedan 46","S/ 0.30")+tarjeta("papa","Papa amarilla","Quedan 2.5 kg","S/ 3.50")+tarjeta("canasta","Vela misionera","Sin contar","S/ 1.00"),gap=11,over=barra("Productos"))
+
+# 03c Escanear
+screen('EscanearC','Escanear',f'''{arriba()}
+{camara(430,"Apunta al código de barras",etiqueta("7751271021975"))}
+<a href="ProductoC.dc.html" style="padding: 10px 14px 10px 10px; border-radius: 20px; background: {GB}; color: #ffffff; text-decoration: none; display: flex; align-items: center; gap: 12px; box-shadow: 0 10px 22px rgba(10,100,73,0.25)">{pic("leche",60,46)}<div role="status" style="flex: 1; min-width: 0"><strong style="display: block; font-size: 17px; font-weight: 600">Leche Gloria 400 g</strong><span style="font-size: 15px">S/ 4.50 · quedan 24</span></div>{ic("next",22,"#ffffff",2.2)}</a>''',gap=16,over=foot(escribir))
+
+# 10c Detalle
+def alto(imagen,nombre,forma,precio,detalle=''):
+    return f'''<div style="position: relative; margin: -26px -20px 0; padding: 26px 20px 0; height: 250px; box-sizing: border-box; background: linear-gradient(170deg, rgba(255,255,255,0), rgba(255,255,255,0.55)); border-radius: 0 0 36px 36px"><div style="display: flex; justify-content: space-between">{rnd("back","Volver","ProductosC.dc.html")}{rnd("edit","Editar producto","EditarAKilo.dc.html")}</div><div aria-hidden="true">{im("hoja",56,"position: absolute; left: 74px; top: 66px; transform: rotate(-30deg); opacity: 0.8")}{im("hoja",56,"position: absolute; right: 68px; top: 148px; transform: rotate(50deg); opacity: 0.8")}{im(imagen,180,"position: absolute; left: 105px; top: 50px; filter: drop-shadow(0 18px 16px rgba(90,60,30,0.22))")}</div></div>
+<div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 10px"><div><h1 style="margin: 0; font-size: 25px; line-height: 1.25; font-weight: 700">{nombre}</h1><span style="font-size: 15px; color: {MUT}">{forma}</span></div><strong style="font-size: 30px; line-height: 1.2; font-weight: 700">{precio}</strong></div>'''
+def cuadro(valor,texto,tono=INK,ancho=''): return f'<div style="{CARD}; padding: 12px 6px; text-align: center; {ancho}"><strong style="display: block; font-size: 20px; line-height: 1.3; font-weight: 700; color: {tono}">{valor}</strong><span style="font-size: 14px; color: {MUT}">{texto}</span></div>'
+def cuadros(*c): return f'<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">{"".join(c)}</div>'
+def acciones(corregir="Corregir",a="Corregir"): return f'<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">{btn("Llegó más","LlegoC.dc.html",False,"font-size: 16px","truck")}{ghost(corregir,a+".dc.html","edit","min-height: 56px; border-radius: 28px")}</div>'
+def codigo(n,de): return f'<div style="{CARD}; padding: 16px 16px 14px; display: flex; flex-direction: column; align-items: center; gap: 6px">{bars(n,62,2.4)}<span style="font-size: 15px; letter-spacing: 2.5px">{n}</span><span style="font-size: 14px; color: {MUT}">{de}</span></div>'
+propio=codigo("2413860000017","Código creado por la app")
+screen('ProductoC','Detalle del producto',alto("baguette","Pan francés","Se vende por unidad","S/ 0.30")+cuadros(cuadro("46","en stock"),cuadro("S/ 0.20","te cuesta"),cuadro("S/ 0.10","ganas c/u",GRN))+acciones()+propio,gap=14,over=barra("Productos"))
+screen('ProductoPierde','Detalle del producto',alto("gaseosa","Gaseosa 500 ml","Se vende por unidad","S/ 3.00")+cuadros(cuadro("2","faltan registrar",RED),cuadro("S/ 3.20","te cuesta"),cuadro("S/ 0.20","pierdes c/u",RED))+f'<div style="display: flex; flex-direction: column; gap: 6px; padding: 0 4px">{hint("Lo vendes a menos de lo que te cuesta.",RED)}{hint("Vendiste más de lo que tenías anotado. Toca «Llegó más» o «Corregir».",RED)}</div>'+acciones()+codigo("7750182002837","Código de fábrica"),gap=12,over=barra("Productos"))
+invita=f'<a href="EditarAKilo.dc.html" style="{CARD}; grid-column: span 2; padding: 12px 14px; display: flex; align-items: center; gap: 8px; color: {INK}; text-decoration: none"><span style="flex: 1"><strong style="display: block; font-size: 15px; line-height: 1.35; font-weight: 600; color: {GRN}">Falta lo que te costó</strong><span style="font-size: 14px; line-height: 1.35; color: {MUT}">Escríbelo y verás cuánto ganas.</span></span>{ic("next",20,GRN)}</a>'
+screen('ProductoSinContar','Detalle del producto',alto("canasta","Vela misionera","Se vende por unidad","S/ 1.00")+cuadros(cuadro("—","sin contar",MUT),invita)+acciones("Contar","Contar")+codigo("2413860000024","Código creado por la app"),gap=14,over=barra("Productos"))
+
+# 11c Producto nuevo · Editar producto
+escaner=f'<a href="EscanearC.dc.html" aria-label="Escanear código" style="width: 48px; height: 48px; margin-right: -3px; flex: none; border-radius: 14px; background: {GB}; display: flex; align-items: center; justify-content: center">{ic("scan",23,"#ffffff")}</a>'
+def formulario(titulo,cod,ayuda,nombre,forma,precio,costo,nota,final,volver): return f'''{top(titulo,volver)}
+<div style="display: flex; flex-direction: column; gap: 6px">{field("Código de barras",cod,ph="Escanea o escribe",extra=escaner)}{hint(ayuda)}</div>
+{field("Nombre",nombre)}
+{seg(["Por unidad","Por kilo"],forma)}
+<div style="display: flex; flex-direction: column; gap: 6px"><div style="display: flex; gap: 12px">{precio}{costo}</div>{nota}</div>
+{final}'''
+sin="¿No tiene código? Déjalo vacío y la app crea uno."
+screen('ProductoNuevoC','Producto nuevo',formulario("Producto nuevo","",sin,"Huevo suelto",0,field("Precio de venta","0.70","S/"),field("Te costó","0.55","S/"),hint("Ganas S/ 0.15 por unidad.",GRN),f'<div style="display: flex; flex-direction: column; gap: 6px">{field("¿Cuántos tienes ahora?","60",post="unidades")}{hint("Si no lo sabes, déjalo vacío y cuéntalo después. Si no queda nada, escribe 0.")}</div>',"ProductosC.dc.html"),gap=15,over=foot(btn("Guardar producto","ProductoC.dc.html")))
+nota=f'<div role="status" style="padding: 12px 16px; border-radius: 16px; background: linear-gradient(115deg, #cdeadf, #fbe3d2); border: 1px solid #ffffff; font-size: 15px; line-height: 1.45">Hay 24 unidades anotadas. Al guardar, queda sin contar. Después toca «Contar» y escribe cuántos kilos hay.</div>'
+screen('EditarAKilo','Editar producto',formulario("Editar producto","2413860000031",sin,"Queso fresco",1,field("Precio del kilo","18.00","S/"),field("Te costó el kilo","","S/"),"",nota,"ProductoC.dc.html"),gap=15,over=foot(btn("Guardar producto","ProductoC.dc.html")))
+
+# 12c Llegó mercadería · 23 Corregir el stock
+def hoja(imagen,titulo,detalle,dentro): return sheet(f'<div style="display: flex; align-items: center; gap: 14px">{pic(imagen,60,46)}<div style="flex: 1; min-width: 0"><h2 style="margin: 0; font-size: 20px; line-height: 1.3; font-weight: 600">{titulo}</h2><span style="font-size: 15px; color: {MUT}">{detalle}</span></div>{rnd("close","Cerrar","ProductoC.dc.html")}</div>{dentro}')
+verde=lambda t: f'<div role="status" style="padding: 12px 16px; border-radius: 16px; background: #d6eee4">{hint(t,INK)}</div>'
+fondo=alto("baguette","Pan francés","Se vende por unidad","S/ 0.30")
+def llegada(cantidad,pago,quien,mensaje,boton): return hoja("baguette","Llegó mercadería","Pan francés · hay 46",f'''<div style="display: flex; flex-direction: column; gap: 13px">{field("¿Cuánto llegó?",cantidad,post="unidades",big=True)}{field("¿Cuánto pagaste por todo? (opcional)",pago,"S/",big=True)}{mensaje}{field("¿A quién le compraste? (opcional)",quien)}{field("Precio de venta","0.30","S/",big=True)}</div>{boton}''')
+screen('LlegoC','Llegó mercadería',fondo,over=llegada("50","10.00","Panadería San Juan",verde("Cada uno te costó S/ 0.20 y ganas S/ 0.10."),btn("Sumar 50 al stock","ProductoC.dc.html")))
+apagado=lambda t: f'<div style="display: flex; flex-direction: column; gap: 12px">{aviso("Necesitas internet para guardar.")}<div aria-disabled="true" style="opacity: 0.5">{btn(t,"#")}</div></div>'
+screen('LlegoSinInternet','Llegó mercadería',fondo,over=llegada("","","",verde("Si no escribes cuánto pagaste, queda lo que te costaba: S/ 0.20 cada uno."),apagado("Sumar al stock")))
+MOTIVOS=["Conté y no coincidía","Se malogró o se venció","Se perdió o se lo llevaron","Lo usamos en casa","Me equivoqué al anotar"]
+def motivos(elegido): return f'<div role="radiogroup" aria-label="¿Por qué?" style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 14px; font-weight: 500">¿Por qué?</span><div style="{CARD}; padding: 4px 14px">'+''.join(f'<div role="radio" aria-checked="{"true" if i==elegido else "false"}" style="min-height: 48px; display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: {600 if i==elegido else 400}; {"border-top: 1px solid rgba(21,51,43,0.08)" if i else ""}"><span style="width: 22px; height: 22px; flex: none; box-sizing: border-box; border-radius: 50%; border: {"7px solid "+GRN if i==elegido else "2px solid #8fa69c"}; background: #ffffff"></span>{t}</div>' for i,t in enumerate(MOTIVOS))+'</div></div>'
+screen('Corregir','Corregir el stock',fondo,over=hoja("baguette","Corregir el stock","Pan francés · la app dice 46",f'<div style="display: flex; flex-direction: column; gap: 6px">{field("¿Cuánto hay de verdad?","40",post="unidades",big=True)}{hint("Son 6 menos de lo que dice la app.",INK)}</div>{motivos(1)}{btn("Guardar: hay 40","ProductoC.dc.html")}'))
+cambio=f'<div role="alert" style="padding: 12px 16px; border-radius: 16px; background: #fbe0d6; color: #94280f; font-size: 15px; line-height: 1.45; font-weight: 500">El stock cambió mientras contabas. Revisa tu cuenta y guarda otra vez.<br>La app decía 46 y ahora dice 44.</div>'
+screen('CorregirCambiado','Corregir el stock',fondo,over=hoja("baguette","Corregir el stock","Pan francés · la app dice 44",f'<div style="display: flex; flex-direction: column; gap: 6px">{field("¿Cuánto hay de verdad?","40",post="unidades",big=True)}{hint("Son 4 menos de lo que dice la app.",INK)}</div>{motivos(1)}{cambio}{btn("Guardar: hay 40","ProductoC.dc.html")}'))
+screen('Contar','Contar',alto("papa","Papa amarilla","Se vende por kilo","S/ 3.50"),over=hoja("papa","Contar","Papa amarilla · sin contar",f'<div style="display: flex; flex-direction: column; gap: 6px">{field("¿Cuánto hay?","2.5",post="kilos",big=True)}{hint("2 kilos y 500 gramos",INK)}</div>{btn("Guardar: hay 2.5 kg","ProductoC.dc.html")}'))

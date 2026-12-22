@@ -77,6 +77,18 @@ NOMBRES={
     'ProductoB': '10b-detalle-producto',
     'ProductoNuevoB': '11b-producto-nuevo',
     'ProductoRepetido': '11b-producto-nuevo-repetido',
+    'ProductosC': '09c-productos',
+    'EscanearC': '03c-escanear',
+    'ProductoC': '10c-detalle',
+    'ProductoPierde': '10c-detalle-perdiendo',
+    'ProductoSinContar': '10c-detalle-sin-contar',
+    'ProductoNuevoC': '11c-producto-nuevo',
+    'EditarAKilo': '11c-editar-a-kilo',
+    'LlegoC': '12c-llego',
+    'LlegoSinInternet': '12c-llego-sin-internet',
+    'Corregir': '23-corregir',
+    'CorregirCambiado': '23-corregir-cambiado',
+    'Contar': '23-contar',
 }
 def screen(file,title,body,active=None,gap=16,over=''):
     S[file]=title

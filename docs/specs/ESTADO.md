@@ -27,7 +27,7 @@ Diseño aprobado: https://claude.ai/artifact/4aa92CcHJRR7EXTK9J7Jr9 (privado del
 | 005 Stock y costo | A | hecha | — | Lo del celular, en `POR-PROBAR.md` |
 | 006 Vender y cobrar | A | en curso | Pantallas (F2, F3) | Etapa 2 |
 | 007 Vender sin señal | A | aprobada | — | Etapa 2. Pantallas dibujadas. Empieza al cerrar la 006 |
-| 008 Por kilo y por monto | A | aprobada | Dibujar las pantallas (P1) | Etapa 2. Empieza al cerrar la 006 |
+| 008 Por kilo y por monto | A | aprobada | — | Etapa 2. Pantallas dibujadas. Empieza al cerrar la 006 |
 | 009 Lista y anulación | A | pendiente | — | Etapa 2 |
 | 010 Fiar | A | pendiente | — | Etapa 3 |
 | 011 Pagos de fiados | A | pendiente | — | Etapa 3 |

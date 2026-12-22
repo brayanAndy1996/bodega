@@ -120,6 +120,15 @@ NOMBRES={
     'ProductoNuevoD': '11d-producto-nuevo-sin-internet',
     'AjustesC': '18c-ajustes-por-enviar',
     'CambiarPinB': '22b-cambiar-pin-sin-internet',
+    'InicioD': '02d-inicio',
+    'PorMonto': '04b-por-monto',
+    'PorPeso': '04b-por-peso',
+    'PorPesoDuda': '04b-por-peso-gramos-o-kilos',
+    'PorPesoAviso': '04b-por-peso-aviso',
+    'PorPesoCambiar': '04b-por-peso-cambiar',
+    'OtroMonto': '04c-otro-monto',
+    'EscanearF': '03f-escanear-por-kilo',
+    'VentaC': '05c-venta-actual',
 }
 def screen(file,title,body,active=None,gap=16,over=''):
     S[file]=title

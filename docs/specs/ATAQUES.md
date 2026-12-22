@@ -40,6 +40,12 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Vendedores y permisos | El dueño deja de serlo mientras su compra espera el candado → 403, no se guarda y no sale ningún costo | 005, para la 023 |
 | Vendedores y permisos | El vendedor repite una llegada después de que el dueño escribió lo pagado → 200, igual que antes: no se nota | 005, para la 023 |
 | Acceso y sesiones | Con SQL inyectado, usar una función con permisos propios desde una tabla temporal → sin permiso | 005 |
+| Vender y cobrar | 2 000 llegadas a la vez de una bodega → otra sigue vendiendo sin 503 | 006 |
+| Vender y cobrar | Mandar ventas de 200 líneas y cortarlas a los pocos milisegundos, sin parar → no se saltan la fila; la otra bodega vende en menos de 1 s | 006 |
+| Vender y cobrar | 40 ventas a medio subir → no toman el turno de su bodega | 006 |
+| Vender y cobrar | Repetir una venta tras cambiar precio, costo y forma, desde otra persona y con el identificador en mayúsculas → 200, y sigue siendo de su autor | 006 |
+| Vendedores y permisos | Retirar al vendedor con ventas en la fila → entran a su nombre o dan 401; después, nada más | 006 |
+| Vendedores y permisos | Con SQL inyectado, agregar una línea a una venta vieja → hoy entra; aceptado | 006 |
 | Vendedores y permisos | El vendedor llama directo a gastos, compras, descarga y vendedores → todo rechazado; el resumen responde sin ganancia ni costos (RF-099) | catálogo inicial |
 | Vendedores y permisos | Revisar todo lo que recibe y guarda el celular del vendedor, catálogo incluido → no hay costo ni ganancia, ni como campo vacío | catálogo inicial |
 | Vendedores y permisos | El dueño sale y el vendedor entra en el mismo celular → no queda ningún costo guardado | catálogo inicial |

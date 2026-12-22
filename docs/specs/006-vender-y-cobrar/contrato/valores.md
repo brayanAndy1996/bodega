@@ -40,7 +40,7 @@ Importe de una línea = cantidad × precio. Monto exacto = suma de importes. En 
 
 La respuesta es la misma en 200 y 201: `id`, el total que vale y los productos de la venta como están ahora, una vez cada uno y en el orden de las líneas. No dice las marcas: son para el dueño (014).
 
-Las ventas de una misma bodega pasan de una en una **antes** de pedir una conexión a la base, y nadie espera su turno más de 5 segundos: luego, 503. Si la base falla, los que esperan reciben 503 enseguida.
+Todo lo que guarda una misma bodega (ventas, llegadas, correcciones y productos) pasa de uno en uno **antes** de pedir una conexión a la base, y nadie espera su turno más de 5 segundos: luego, 503. Si la base falla, los que esperan reciben 503 enseguida. Leer no hace fila.
 
 ## Marcas
 
@@ -51,17 +51,18 @@ Una venta que ya ocurrió no se rechaza por un descuadre.
 | `total_distinto` | El declarado no es el recalculado | Los dos; vale el del servidor. Al registro van las dos cifras, sin más datos |
 | `precio_distinto` | Alguna línea no tiene el precio del catálogo al llegar | El cobrado y, en `precio_catalogo`, el otro |
 | `forma_cambiada` | Algún producto ya se vende por kilo | La línea entera, sin `precio_catalogo` ni movimiento |
-| `hora_corregida` | `hora` y `hora_celular` difieren en más de 5 minutos | Las dos |
+| `hora_corregida` | La calculada y la del celular difieren en más de 5 minutos | Las dos |
 
 Vender sin stock no se marca. Un `paga_con` menor que el total tampoco se rechaza: se guarda como llegó.
 
 ## Hora
 
-`hora` = ahora en el servidor − (`reloj` − `hora` del pedido). Nunca después de ahora ni antes de que se creara la bodega. Vale también con una diferencia tan grande que la base no podría escribirla como fecha. `dia` es el de `hora` en Lima y lo calcula la base.
+Se calcula ahora en el servidor − (`reloj` − `hora` del pedido). Si se aleja 5 minutos o menos de la hora del celular, vale la del celular, tal cual; si se aleja más, vale la calculada y se marca. Así la persona ve la misma hora en todos lados, y lo que tarda el pedido en llegar no pasa una venta de las 23:59 al día siguiente. Nunca después de ahora ni antes de que se creara la bodega. Vale también con una diferencia tan grande que la base no podría escribirla como fecha. `dia` es el de `hora` en Lima y lo calcula la base.
 
 | Celular | Venta y envío, según él | Queda |
 | --- | --- | --- |
-| Bien | 10:42 y 10:52 | hace 10 minutos, sin marca |
+| Bien | 10:42 y 10:52 | 10:42, sin marca |
+| 4 minutos atrasado | 10:38 y 10:48, cuando son las 10:52 | 10:38, sin marca |
 | Adelantado 2 años | 10:42 y 10:52 de 2028 | hace 10 minutos, marcada |
 | Corregido entre los dos | 2028 y 2026 | ahora, marcada |
 | Sin internet dos días, y bien | lunes y miércoles | lunes, sin marca |

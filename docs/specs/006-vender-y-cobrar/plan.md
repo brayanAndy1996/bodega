@@ -124,7 +124,8 @@ Con el estilo de P2, P3, P5, P6 y P8. Las dibuja otra persona antes de F2, marca
 
 ## Decisiones y alternativas descartadas
 
-- **Una fila por bodega antes de la base.** Sin ella, las ventas de una bodega ocupan todas las conexiones esperando su candado y las demás reciben 503.
+- **Una fila por bodega antes de la base, para todo lo que guarda.** Sin ella, lo que escribe una bodega ocupa todas las conexiones esperando su candado y las demás reciben 503. Al principio cubría solo las ventas: el ataque mostró que las llegadas hacían lo mismo. Se descartó dar varios puestos a cada una: la base igual las pasa de una en una.
+- **Con el reloj del celular bien, vale su hora**, no la calculada: la calculada suma lo que tarda el pedido.
 - **Movimientos y líneas en una sola orden SQL**, enlazados por `movimiento_id`: la 009 anula sin adivinar cuál fue. Un disparador más escondería el cálculo.
 - **Al recibir bajo cero, una corrección y no una llegada de 64**: el libro dice lo que pasó, y el costo sale de los 50 que llegaron.
 - **«Corregir» espera a las ventas por enviar de ese producto.** Se descartó sumarlas a los dos números: si una ya entró y su respuesta se perdió, se cuenta dos veces y el stock queda mal sin aviso (lo vio R1 de la 005). Una venta que siempre da 503 deja ese producto sin corregir: es raro, y la app lo dice.

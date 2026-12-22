@@ -40,7 +40,7 @@ Mensajes, topes y tablas exactas: `contrato/valores.md`.
 - CA-8: Con el celular adelantado 2 años, una venta de hace 10 minutos queda con la hora de hace 10 minutos y marcada. Nunca queda en el futuro. Una de las 04:59:59 UTC del día 23 es del 22 en Lima; una de las 05:00:00, del 23.
 - CA-9: Después de **cada** prueba con base se comprueba lo de «Siempre cuadra» de `valores.md`; hay una prueba de que cada descuadre la hace fallar.
 - CA-10: `mb_tienda` no puede cambiar ni borrar ventas o líneas, ni escribir cuándo llegaron; `mb_plataforma` no las lee. Ninguna respuesta de vender lleva costos, y dos bodegas iguales, una con costos y otra sin, reciben respuestas iguales. Un vendedor vende como el dueño.
-- CA-11: Una venta de 200 líneas con los números más largos entra en 1 segundo o menos. Mientras una bodega envía 100 de esas a la vez, otra vende y cada venta le toma 1 segundo o menos.
+- CA-11: Una venta de 200 líneas con los números más largos entra en 1 segundo o menos. Mientras una bodega envía 100 de esas a la vez, otra vende y cada venta le toma 1 segundo o menos. Lo mismo si lo que envía son llegadas, correcciones o productos.
 - CA-12: Otro celular recibe el stock nuevo al bajar cambios. Vender no toca `edicion`, precio ni `contado`, y no escribe en la bitácora.
 - CA-13: Migrar una base de la 005 no cambia nada de lo que hay, y borrar una bodega con ventas se lleva todo.
 - CA-14: Con la base congelada, 503 en 3 segundos. Cortar el pedido en cualquier momento y repetirlo deja una sola venta completa.

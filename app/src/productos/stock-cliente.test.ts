@@ -187,14 +187,15 @@ describe('las tres que guardan', () => {
     expect(servidor.pedidos[0]!.cuerpo).toStrictEqual(datos);
   });
 
-  it.each<[OperacionDeStock, unknown]>([
-    ['guardar_producto_dueno', { producto: PAN, costo: null }],
-    ['recibir_mercaderia_dueno', { producto: PAN, costo: null }],
-    ['corregir_stock', PAN],
-  ])('CA-4 · %s: un 200 (ya estaba) vale igual que un 201', async (operacion, cuerpo) => {
+  // En un producto, el 200 también es el de cambiarlo: no quiere decir que ya estaba.
+  it.each<[OperacionDeStock, unknown, object]>([
+    ['guardar_producto_dueno', { producto: PAN, costo: null }, {}],
+    ['recibir_mercaderia_dueno', { producto: PAN, costo: null }, { repetido: true }],
+    ['corregir_stock', PAN, { repetido: true }],
+  ])('CA-4 · %s: un 200 entrega lo mismo que un 201', async (operacion, cuerpo, repetido) => {
     const pedir = Object.values(LAS_CUATRO).find(([o]) => o === operacion)![1];
     servidor.responder(operacion, { status: 200, cuerpo });
-    await expect(pedir()).resolves.toStrictEqual({ estado: 'listo', datos: cuerpo });
+    await expect(pedir()).resolves.toStrictEqual({ estado: 'listo', datos: cuerpo, ...repetido });
   });
 });
 

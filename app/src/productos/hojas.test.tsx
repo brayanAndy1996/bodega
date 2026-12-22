@@ -76,6 +76,8 @@ type Hoja = {
   /** Cambia la cantidad ya enviada. */
   cambiar: () => Promise<void>;
   hay: number;
+  /** Lo que dice el detalle si lo enviado ya se había guardado. */
+  yaEstaba: string;
 };
 
 /** El detalle dice «Contar» o «Corregir» según ya se haya contado. */
@@ -108,6 +110,8 @@ const HOJAS: Hoja[] = [
     },
     cambiar: () => escribirCuanto('60'),
     hay: 96,
+    yaEstaba:
+      'Ya estaba guardado de antes. Ahora hay 96. Si llegó más, toca «Llegó más» otra vez.',
   },
   {
     nombre: '«Corregir el stock»',
@@ -129,6 +133,7 @@ const HOJAS: Hoja[] = [
     },
     cambiar: () => escribirCuanto('41'),
     hay: 40,
+    yaEstaba: 'Ya estaba guardado de antes. Ahora hay 40.',
   },
   {
     nombre: '«Contar»',
@@ -146,6 +151,7 @@ const HOJAS: Hoja[] = [
     },
     cambiar: () => escribirCuanto('41'),
     hay: 40,
+    yaEstaba: 'Ya estaba guardado de antes. Ahora hay 40.',
   },
 ];
 
@@ -307,8 +313,9 @@ describe.each(HOJAS)('$nombre', (hoja) => {
         expect(enviados()).toHaveLength(2);
         expect(enviados()[1]!.ruta).toBe(enviados()[0]!.ruta);
         expect(cuerpoDe(enviados()[1]!)).toStrictEqual(cuerpoDe(enviados()[0]!));
-        // El 200 cierra la hoja, sin sumar ni corregir otra vez.
-        expect(await screen.findByText(`Listo. Ahora hay ${hoja.hay}.`)).toBeOnTheScreen();
+        // El 200 cierra la hoja, sin sumar ni corregir otra vez, y no dice «Listo.»
+        expect(await screen.findByText(hoja.yaEstaba)).toBeOnTheScreen();
+        expect(screen.queryByText(/^Listo\./)).toBeNull();
         enElDetalle(app);
         expect(stock()).toBe(hoja.hay);
         expect(servidor.movimientos(producto.id)).toHaveLength(1);

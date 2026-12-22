@@ -32,6 +32,7 @@ import {
   idDeRuta,
   PAN,
   PAPA,
+  perderRespuesta,
   ROJO,
   seLeen,
   TXT,
@@ -317,6 +318,34 @@ describe('CA-4 · sumar', () => {
     await escribir(CUANTO, llega);
     await enviar();
     await volvio(app, producto.id, aviso);
+  });
+
+  it('CA-21 · si llega otra entrega igual a una que quedó sin respuesta, no cree que sumó dos', async () => {
+    const YA = 'Ya estaba guardado de antes. ';
+    const OTRA = ' Si llegó más, toca «Llegó más» otra vez.';
+    const app = await abrirLlegada(servidor);
+    const llega = async () => {
+      await escribir(CUANTO, '50');
+      await escribir(PAGO, '10.00');
+    };
+    await llega();
+    perderRespuesta('/v1/dueno/llegadas/');
+    await enviar();
+    await tocar('Cerrar');
+    await tocable('Editar producto');
+    // Más tarde llegan otros 50 por lo mismo: la hoja sigue llena con lo de antes.
+    await avanzar(31_000);
+    await tocar('Llegó más');
+    await enviar();
+    await volvio(app, PAN.id, `${YA}Ahora hay 96.${OTRA}`);
+    expect(servidor.movimientos(PAN.id)).toHaveLength(1);
+    // Hace lo que dice el aviso: la hoja está vacía, y ahora sí suma.
+    await tocar('Llegó más');
+    expect(await escrito(CUANTO)).toBe('');
+    await llega();
+    await enviar();
+    await volvio(app, PAN.id, 'Listo. Ahora hay 146.');
+    expect(servidor.movimientos(PAN.id)).toHaveLength(2);
   });
 });
 

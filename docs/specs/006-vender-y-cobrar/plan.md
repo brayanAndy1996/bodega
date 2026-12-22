@@ -98,7 +98,7 @@ Con el estilo de P2, P3, P5, P6 y P8. Las dibuja otra persona antes de F2, marca
 
 **05b Venta actual** (`/venta`)
 - «Volver», «Venta actual» y «Vaciar». Líneas en el orden en que entraron: nombre, «S/ 3.00 c/u», «S/ 9.00» y «−», cantidad, «+». La cantidad se toca para escribirla. En 1, el «−» es un tacho: «Quitar».
-- Bajo la línea, sus avisos de `valores.md`. Subir un precio: el aviso se toca y lo cambia.
+- Bajo la línea, sus avisos de `valores.md`. Subir un precio: el aviso se toca y lo cambia. Si con ese precio la venta pasa del tope, no cambia y sale el aviso del tope.
 - «Agregar otro producto» lleva a Inicio. «Total S/ 15.00» es el monto exacto. Botón «Cobrar», apagado si algo pasó a kilo.
 - «Vaciar» cambia el pie: «¿Vaciar la venta?», «Sí, vaciar» y «No».
 - Si al volver a la app la venta ya es de hace rato, «Venta actual» y «Cobrar» llevan a Inicio, que pregunta.

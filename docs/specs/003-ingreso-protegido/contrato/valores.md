@@ -74,6 +74,8 @@ En el registro: con 201 se devuelve Conexión; con 409, Registros; con 200, ambo
 | `pin_cambiado` | Cambio con 204 | el de la sesión |
 | `salida` | La sesión estaba abierta y se cerró con «Salir»; con otro motivo de cierre no se anota | el de la sesión |
 
+`ingreso_bloqueado` es la única que no va en la misma transacción que su acción: si la fila falla, el bloqueo se mantiene, el intento queda contado y se responde 503.
+
 `objeto`, `antes` y `despues` van vacíos en todas. Los topes de conexión no se anotan: no son de una bodega. Motivo de cierre al cambiar el PIN: `pin_cambiado`.
 
 ## Cómo se dice la espera

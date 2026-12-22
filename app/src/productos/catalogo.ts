@@ -12,6 +12,16 @@ import { AppState } from 'react-native';
 import { direccionDelServidor } from '../conexion/direccion';
 import { crearFila } from './fila';
 
+/** Horas del celular, en milisegundos. */
+export type Conexion = {
+  /** De cuándo es la lista que se ve. `null`: no se sabe. */
+  lista: number | null;
+  /** La última vez que el servidor contestó. */
+  contacto: number;
+  /** La hora más alta vista desde entonces: si el reloj retrocede, se nota. */
+  visto: number;
+};
+
 export type Catalogo = {
   productos: Producto[];
   /** Ya se bajó entero alguna vez. */
@@ -21,6 +31,8 @@ export type Catalogo = {
   perdido: boolean;
   /** Por qué no se pudo la última bajada. */
   fallo: Exclude<Resultado<unknown>, { estado: 'listo' }> | null;
+  /** `null`: todavía no se sabe. */
+  conexion: Conexion | null;
 };
 
 /** El catálogo de una sesión. Al salir o cambiar de cuenta se crea otro. */
@@ -42,6 +54,7 @@ const VACIO: Catalogo = {
   bajando: false,
   perdido: false,
   fallo: null,
+  conexion: null,
 };
 
 let visto = VACIO;
@@ -59,7 +72,7 @@ export function suscribirCatalogo(avisar: () => void): () => void {
   };
 }
 
-/** Qué hacer con cada bajada que sale bien, antes de que se vea. */
+/** Qué hacer con cada bajada que sale bien. Se ve cuando termina, menos la primera lista. */
 export function antesDeCadaBajada(hacer: () => Promise<void>) {
   antesDeVerse = hacer;
 }
@@ -158,6 +171,8 @@ async function bajar(mio: Abierto): Promise<void> {
   publicar({ bajando: true });
   await mio.lectura;
   let sigue = true;
+  /** `null` hasta la primera respuesta de esta bajada. */
+  let conexion: Conexion | null = null;
   while (sigue && mio === abierto) {
     const desde = mio.desde;
     const resultado = await bajarProductos(direccionDelServidor(), mio.sesion.token, desde);
@@ -166,11 +181,21 @@ async function bajar(mio: Abierto): Promise<void> {
       if (resultado.estado === 'rechazado' && resultado.codigo === 'sesion_cerrada') {
         await perderSesion(mio.sesion.token, resultado);
       } else {
-        publicar({ bajando: false, fallo: resultado });
+        conexion = trasIntentar(resultado.estado === 'rechazado');
+        publicar({ bajando: false, fallo: resultado, conexion });
+        void guardarConexion(mio, conexion);
       }
       return;
     }
-    await antesDeVerse();
+    if (!conexion) {
+      // Antes de `antesDeVerse`, que con muchas ventas por enviar tarda minutos.
+      conexion = trasIntentar(true);
+      publicar({ fallo: null, conexion });
+      void guardarConexion(mio, conexion);
+    }
+    const antesDeEsta = antesDeVerse();
+    // Sin la primera lista no hay qué vender: esa no espera.
+    if (visto.completo) await antesDeEsta;
     if (mio !== abierto) return;
     const { productos, hay_mas } = resultado.datos;
     const hasta = productos.at(-1)?.version ?? desde;
@@ -179,17 +204,28 @@ async function bajar(mio: Abierto): Promise<void> {
     mio.desde = hasta;
     const antes = visto.completo;
     const completo = antes || !hay_mas;
+    if (!hay_mas) conexion = { ...conexion, lista: Date.now() };
     publicar({
       productos: juntar(mio, productos),
       completo,
       bajando: sigue,
       perdido: visto.perdido && !completo,
-      fallo: null,
+      conexion,
     });
     if (productos.length > 0 || completo !== antes) {
       await escribir(mio, productos, { desde, hasta, completo });
     }
+    if (!hay_mas) void guardarConexion(mio, conexion);
   }
+}
+
+/** Las horas de la conexión después de un pedido. */
+function trasIntentar(contesto: boolean): Conexion {
+  const ahora = Date.now();
+  const antes = visto.conexion;
+  return contesto || !antes
+    ? { lista: antes?.lista ?? null, contacto: ahora, visto: ahora }
+    : { ...antes, visto: Math.max(antes.visto, ahora) };
 }
 
 /** De dos copias queda la de mayor `version`. Si nada cambia, devuelve la misma lista. */
@@ -205,6 +241,9 @@ const ARCHIVO = 'catalogo.db';
 const TABLAS = `
   CREATE TABLE IF NOT EXISTS estado (bodega TEXT NOT NULL, desde INTEGER NOT NULL, completo INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS productos (id TEXT PRIMARY KEY, version INTEGER NOT NULL, datos TEXT NOT NULL);
+`;
+const TABLA_CONEXION = `
+  CREATE TABLE IF NOT EXISTS conexion (bodega TEXT PRIMARY KEY, lista INTEGER, contacto INTEGER NOT NULL, visto INTEGER NOT NULL)
 `;
 type Estado = { bodega: string; desde: number; completo: number };
 
@@ -226,7 +265,8 @@ function leerLoGuardado(mio: Abierto, antes: Promise<unknown>): Promise<unknown>
       });
       if (mio !== abierto) return;
       mio.desde = guardado.desde;
-      publicar({ productos: juntar(mio, guardado.productos), completo: guardado.completo });
+      const { productos, completo, conexion } = guardado;
+      publicar({ productos: juntar(mio, productos), completo, conexion });
     } finally {
       if (perdido && mio === abierto) publicar({ perdido });
     }
@@ -236,13 +276,15 @@ function leerLoGuardado(mio: Abierto, antes: Promise<unknown>): Promise<unknown>
 async function leerArchivo(bodega: string) {
   const db = (base ??= await openDatabaseAsync(ARCHIVO));
   await db.execAsync(TABLAS);
+  // Aparte: si el disco está lleno y no se puede crear, la lista que ya había sigue sirviendo.
+  await db.execAsync(TABLA_CONEXION).catch(() => {});
   const estado = await db.getFirstAsync<Estado>('SELECT * FROM estado');
   if (estado?.bodega !== bodega) {
     await db.withTransactionAsync(async () => {
-      await db.execAsync('DELETE FROM productos; DELETE FROM estado');
+      await db.execAsync('DELETE FROM productos; DELETE FROM estado; DELETE FROM conexion');
       await db.runAsync('INSERT INTO estado VALUES (?, 0, 0)', bodega);
     });
-    return { desde: 0, completo: false, productos: [] };
+    return { desde: 0, completo: false, productos: [], conexion: null };
   }
   const filas = await db.getAllAsync<{ datos: string }>('SELECT datos FROM productos');
   const productos = filas.map(({ datos }) => JSON.parse(datos) as Producto);
@@ -250,7 +292,26 @@ async function leerArchivo(bodega: string) {
   if (productos.some((p) => p.stock === undefined || p.contado === undefined)) {
     throw new Error('Catálogo del formato anterior');
   }
-  return { desde: estado.desde, completo: estado.completo === 1, productos };
+  const conexion = await db
+    .getFirstAsync<Conexion>(
+      'SELECT lista, contacto, visto FROM conexion WHERE bodega = ?',
+      bodega,
+    )
+    .catch(() => null);
+  return { desde: estado.desde, completo: estado.completo === 1, productos, conexion };
+}
+
+function guardarConexion(mio: Abierto, { lista, contacto, visto: hora }: Conexion) {
+  return enFila(async () => {
+    if (mio !== abierto) return;
+    await base?.runAsync(
+      'INSERT OR REPLACE INTO conexion VALUES (?, ?, ?, ?)',
+      mio.sesion.bodega.id,
+      lista,
+      contacto,
+      hora,
+    );
+  });
 }
 
 /** Los productos y, si vienen de una bajada, hasta dónde llegó: todo o nada. */

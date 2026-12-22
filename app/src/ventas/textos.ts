@@ -4,10 +4,12 @@ import type { Producto } from '@mi-bodega/cliente';
 import { centimos, escribirSoles, MONTO_MAXIMO, type Centimos } from '../calculo';
 import type { Ventas } from './ventas';
 
+/** Por qué no entró a la venta. */
 export const AVISO_DE_TOPE = {
   tope_cantidad: 'Lo más que puedes vender de un producto es 9999.',
   tope_lineas: 'Una venta puede tener hasta 200 productos distintos. Cóbrala y empieza otra.',
   tope_total: `Una venta llega hasta ${escribirSoles(MONTO_MAXIMO)}. Cóbrala y empieza otra.`,
+  sin_permiso: 'Conéctate a internet para seguir vendiendo.',
 };
 
 const AUN_NO = 'Todavía no se puede vender así desde la app.';

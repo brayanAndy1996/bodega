@@ -21,11 +21,33 @@ import {
   type Centimos,
 } from '../calculo';
 import { direccionDelServidor } from '../conexion/direccion';
-import { antesDeCadaBajada, guardarEnCatalogo, perderSesion } from '../productos/catalogo';
+import {
+  antesDeCadaBajada,
+  guardarEnCatalogo,
+  perderSesion,
+  suscribirCatalogo,
+  verCatalogo,
+} from '../productos/catalogo';
 import { crearFila } from '../productos/fila';
 import { abrirArchivo, type Archivo } from './archivo';
+import { type Permiso, permisoDe } from './permiso';
 
 export type Linea = { producto_id: string; nombre: string; precio: Centimos; cantidad: number };
+
+export type PorEnviar = {
+  id: string;
+  lineas: Linea[];
+  pago: Pago;
+  total: Centimos;
+  hora: number;
+  /** La última vez el servidor contestó, pero ni la aceptó ni la rechazó. */
+  trabada: boolean;
+};
+export type NoAceptada = Omit<PorEnviar, 'trabada'> & {
+  mensaje: string;
+  /** La persona ya la escribió en su cuaderno. */
+  anotada: boolean;
+};
 
 export type Ventas = {
   /** La venta a medias. */
@@ -33,10 +55,13 @@ export type Ventas = {
   ultima: { total: Centimos; vuelto: Centimos; hora: number } | null;
   /** La venta a medias es de hace rato: hay que preguntar antes de seguir. */
   olvidada: { desde: number; productos: number; total: Centimos } | null;
-  porEnviar: { id: string; lineas: Linea[] }[];
-  noAceptadas: { id: string; mensaje: string }[];
+  /** De la más antigua a la más nueva, como `noAceptadas`. */
+  porEnviar: PorEnviar[];
+  noAceptadas: NoAceptada[];
   /** Un archivo no se pudo leer y podía tener ventas por enviar. */
   ilegible: boolean;
+  /** Si se puede empezar una venta. Terminar la que está a medias se puede siempre. */
+  permiso: Permiso;
 };
 
 /** La venta a medias como se guarda. `cambio` es la hora del último. */
@@ -48,6 +73,9 @@ type EnCola = Confirmada & {
   id: string;
   /** Por qué no la aceptó el servidor. `null`: falta enviarla. */
   rechazo: string | null;
+  trabada: boolean;
+  /** Se guarda en `datos`. */
+  anotada: boolean;
 };
 
 /** Las ventas de una sesión. Al salir o cambiar de cuenta se crea otro. */
@@ -85,6 +113,7 @@ const VACIO: Ventas = {
   porEnviar: [],
   noAceptadas: [],
   ilegible: false,
+  permiso: permisoDe(null, false, 0),
 };
 
 let visto = VACIO;
@@ -114,10 +143,19 @@ const comoSeVe = ({ actual }: Abierto) => ({
 
 const colaQueSeVe = ({ cola }: Abierto) => ({
   porEnviar: cola.filter((venta) => venta.rechazo === null),
-  noAceptadas: cola.flatMap(({ id, rechazo }) =>
-    rechazo === null ? [] : [{ id, mensaje: rechazo }],
+  noAceptadas: cola.flatMap(({ id, lineas, pago, total, hora, rechazo, anotada }) =>
+    rechazo === null ? [] : [{ id, lineas, pago, total, hora, mensaje: rechazo, anotada }],
   ),
 });
+
+function cambiarEnCola(
+  mio: Abierto,
+  id: string,
+  cambios: Partial<Pick<EnCola, 'rechazo' | 'trabada' | 'anotada'>>,
+) {
+  mio.cola = mio.cola.map((venta) => (venta.id === id ? { ...venta, ...cambios } : venta));
+  publicar(mio, colaQueSeVe(mio));
+}
 
 /** Termina al leer lo guardado; lo que falta enviar sale después. */
 export async function abrirVentas(sesion: SesionAbierta): Promise<void> {
@@ -213,13 +251,23 @@ function cambiarSiCabe(mio: Abierto, lineas: Linea[]): 'listo' | 'tope_cantidad'
   return 'listo';
 }
 
-/** Suma 1. Si no contesta «listo», la venta no cambió. */
+/** Suma 1. Si no contesta «listo», la venta no cambió. `sin_permiso`: no se puede empezar otra. */
 export function agregar(
   producto: Producto,
-): 'listo' | 'por_kilo' | 'olvidada' | 'tope_cantidad' | 'tope_lineas' | 'tope_total' {
+):
+  | 'listo'
+  | 'por_kilo'
+  | 'olvidada'
+  | 'sin_permiso'
+  | 'tope_cantidad'
+  | 'tope_lineas'
+  | 'tope_total' {
   revisarVenta();
   // Sin sesión no hay a quién venderle: la pantalla ya está yendo al ingreso.
   if (!abierto || visto.olvidada) return 'olvidada';
+  if (abierto.actual.lineas.length === 0 && visto.permiso.estado !== 'puede') {
+    return 'sin_permiso';
+  }
   if (producto.se_vende_por === 'kilo') return 'por_kilo';
   const lineas = sumar(abierto.actual.lineas, {
     producto_id: producto.id,
@@ -230,11 +278,23 @@ export function agregar(
   return lineas.length > LINEAS_MAXIMAS ? 'tope_lineas' : cambiarSiCabe(abierto, lineas);
 }
 
-/** Mira si la venta a medias ya es de hace rato. */
+/** Mira si la venta a medias ya es de hace rato y si se puede empezar otra. */
 export function revisarVenta(): void {
   if (!abierto) return;
   const olvidada = olvidadaDe(abierto.actual);
   if (!olvidada !== !visto.olvidada) publicar(abierto, { olvidada });
+  revisarPermiso();
+}
+
+// Solo el permiso: con la pregunta, Cobrar se cerraría sola a las 3 horas.
+suscribirCatalogo(revisarPermiso);
+
+/** Si es el mismo no avisa: las pantallas se repintarían sin parar. */
+function revisarPermiso() {
+  if (!abierto) return;
+  const { conexion, fallo } = verCatalogo();
+  const permiso = permisoDe(conexion, fallo?.estado === 'sin_conexion', Date.now());
+  if (JSON.stringify(permiso) !== JSON.stringify(visto.permiso)) publicar(abierto, { permiso });
 }
 
 /** «Seguir con esta venta»: cuenta como un cambio. */
@@ -331,7 +391,7 @@ async function guardarConfirmada(
     publicar(mio, comoSeVe(mio));
     return 'fallo';
   }
-  mio.cola = [...mio.cola, { ...datos, id, rechazo: null }];
+  mio.cola = [...mio.cola, { ...datos, id, rechazo: null, trabada: false, anotada: false }];
   publicar(mio, { ...comoSeVe(mio), ...colaQueSeVe(mio), ultima });
   void enviarPendientes();
   return { id };
@@ -379,8 +439,7 @@ async function recorrer(mio: Abierto): Promise<void> {
     } else if (resultado.estado === 'rechazado' && DEFINITIVOS.includes(resultado.codigo)) {
       fallosSeguidos = 0;
       const rechazo = resultado.mensaje;
-      mio.cola = mio.cola.map((v) => (v.id === venta.id ? { ...v, rechazo } : v));
-      publicar(mio, colaQueSeVe(mio));
+      cambiarEnCola(mio, venta.id, { rechazo, trabada: false });
       await enFila(async () => {
         const { db } = await leerArchivo(mio);
         await db.runAsync('UPDATE cola SET rechazo = ? WHERE id = ?', rechazo, venta.id);
@@ -389,7 +448,9 @@ async function recorrer(mio: Abierto): Promise<void> {
       return perderSesion(token, resultado);
     } else {
       mio.fallaron = [...mio.fallaron.filter((id) => id !== venta.id), venta.id];
-      if (resultado.estado === 'sin_conexion') return;
+      const trabada = resultado.estado !== 'sin_conexion';
+      if (trabada !== venta.trabada) cambiarEnCola(mio, venta.id, { trabada });
+      if (!trabada) return;
       fallosSeguidos += 1;
     }
   }
@@ -414,6 +475,39 @@ const paraEnviar = ({ lineas, pago, total, hora }: EnCola): DatosVenta => ({
   hora,
   reloj: Date.now(),
 });
+
+/**
+ * «Probar otra vez» una no aceptada: vuelve a la cola con su identificador y sus datos. Termina
+ * cuando ya se probó. Nunca lanza.
+ */
+export async function probarOtraVez(id: string): Promise<void> {
+  const mio = abierto;
+  if (!mio) return;
+  await enFila(async () => {
+    const { db } = await leerArchivo(mio);
+    // Primero el archivo: si entra y la app muere, no puede quedar como no aceptada.
+    await db.runAsync('UPDATE cola SET rechazo = NULL WHERE id = ?', id);
+    cambiarEnCola(mio, id, { rechazo: null });
+  });
+  // El que está en curso no repite las que ya probó: puede faltar otro.
+  await mio.recorrido;
+  await enviarPendientes();
+}
+
+/** «Ya la anoté»: deja de avisar, pero la venta se queda. */
+export async function yaLaAnote(id: string): Promise<'listo' | 'fallo'> {
+  const mio = abierto;
+  if (!mio) return 'fallo';
+  const guardada = await enFila(async () => {
+    const { db } = await leerArchivo(mio);
+    await db.runAsync(
+      "UPDATE cola SET datos = json_set(datos, '$.anotada', json('true')) WHERE id = ?",
+      id,
+    );
+    cambiarEnCola(mio, id, { anotada: true });
+  });
+  return guardada ? 'listo' : 'fallo';
+}
 
 // ---------------------------------------------------------------- el archivo
 
@@ -453,8 +547,10 @@ async function leerArchivo(mio: Abierto): Promise<Archivo> {
   mio.actual = juntar(entender<Actual>(actual?.datos) ?? NINGUNA, mio.actual);
   mio.cola = cola
     .flatMap(({ id, datos, rechazo }) => {
-      const venta = entender<Confirmada>(datos);
-      return venta ? [{ ...venta, id, rechazo }] : [];
+      const venta = entender<Confirmada & { anotada?: boolean }>(datos);
+      return venta
+        ? [{ ...venta, id, rechazo, trabada: false, anotada: venta.anotada ?? false }]
+        : [];
     })
     .sort((a, b) => a.hora - b.hora);
   mio.leido = true;

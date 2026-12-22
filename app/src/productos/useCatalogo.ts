@@ -34,10 +34,12 @@ export function useCatalogo() {
   const router = useRouter();
   const delServidor = useSyncExternalStore(suscribirCatalogo, verCatalogo);
   const porEnviar = useSyncExternalStore(suscribirVentas, verPorEnviar);
-  const catalogo = useMemo(
-    () => ({ ...delServidor, productos: conLoVendido(delServidor.productos, porEnviar) }),
-    [delServidor, porEnviar],
+  // Aparte: cada intento de bajada cambia lo demás, y la lista casi nunca.
+  const productos = useMemo(
+    () => conLoVendido(delServidor.productos, porEnviar),
+    [delServidor.productos, porEnviar],
   );
+  const catalogo = useMemo(() => ({ ...delServidor, productos }), [delServidor, productos]);
   // `null` mientras se lee.
   const [sesion, setSesion] = useState<SesionAbierta | null>(null);
   const [noPudoCerrar, setNoPudoCerrar] = useState(false);

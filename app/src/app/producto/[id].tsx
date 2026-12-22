@@ -1,22 +1,29 @@
-// 10b Detalle del producto.
+// 10c Detalle del producto.
+import type { Producto } from '@mi-bodega/cliente';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Image, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import hoja from '../../../../docs/diseno/iconos/hoja.webp';
 import { Aviso } from '../../acceso/Aviso';
+import { Boton, BotonClaro } from '../../acceso/Boton';
 import { BotonRedondo, Volver } from '../../acceso/Encabezado';
 import { Fondo } from '../../acceso/Fondo';
+import { Icono } from '../../acceso/Iconos';
 import { estiloTarjeta } from '../../acceso/Tarjeta';
-import { color, conAlfa, espacio, letra, lineal, tamanos } from '../../diseno';
+import { centimos, costoDe, escribirCantidad, escribirSoles, ganancia, uno } from '../../calculo';
+import { color, conAlfa, espacio, letra, lineal, tactil, tamanos } from '../../diseno';
 import { Barra } from '../../productos/Barra';
 import { Barras } from '../../productos/Barras';
 import { Ilustracion } from '../../productos/Ilustracion';
+import { Pista } from '../../productos/Pista';
 import { tomar } from '../../productos/recados';
 import { SinProducto } from '../../productos/SinProducto';
 import { precioDe } from '../../productos/TarjetaProducto';
+import { escribirCosto } from '../../productos/textos';
 import { useCatalogo } from '../../productos/useCatalogo';
+import { type CostoVisto, useCosto } from '../../productos/useCosto';
 
 const VELO = {
   angulo: 170,
@@ -29,10 +36,20 @@ export default function Detalle() {
   const router = useRouter();
   const deCatalogo = useCatalogo();
   const { width, height } = useWindowDimensions();
-  const [recienGuardado, setRecienGuardado] = useState(false);
-  useFocusEffect(useCallback(() => setRecienGuardado(tomar('guardado') === id), [id]));
+  const [aviso, setAviso] = useState<string | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      const guardado = tomar('guardado');
+      setAviso(guardado?.id === id ? guardado.aviso : null);
+    }, [id]),
+  );
 
   const producto = deCatalogo.catalogo.productos.find((p) => p.id === id);
+  const [costo] = useCosto(
+    producto?.id ?? null,
+    deCatalogo.sesion?.token,
+    producto?.version,
+  );
   if (!producto) return <SinProducto titulo="Detalle del producto" deCatalogo={deCatalogo} />;
 
   // En un celular chico el dibujo se achica entero.
@@ -45,12 +62,13 @@ export default function Detalle() {
     top: arriba * escala,
     transform: [{ rotate: `${giro}deg` }],
   });
+  const editar = () => router.navigate(`/editar/${producto.id}`);
 
   return (
     <Fondo barra={<Barra />}>
       <LinearGradient
-        {...lineal(VELO, width, 288 * escala)}
-        style={[estilos.arriba, { height: 288 * escala }]}
+        {...lineal(VELO, width, 250 * escala)}
+        style={[estilos.arriba, { height: 250 * escala }]}
       >
         <View
           style={StyleSheet.absoluteFill}
@@ -58,25 +76,21 @@ export default function Detalle() {
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
         >
-          {[lugar(60, -125, 70, -30), lugar(60, 69, 172, 50)].map((donde, i) => (
+          {[lugar(56, -121, 66, -30), lugar(56, 71, 148, 50)].map((donde, i) => (
             <Image key={i} source={hoja} resizeMode="contain" style={[donde, estilos.hoja]} />
           ))}
-          <View style={[lugar(206, -103, 60, 0), estilos.sombra]}>
-            <Ilustracion nombre={producto.nombre} lado={206 * escala} />
+          <View style={[lugar(180, -90, 50, 0), estilos.sombra]}>
+            <Ilustracion nombre={producto.nombre} lado={180 * escala} />
           </View>
         </View>
         <View style={estilos.botones}>
           <Volver />
-          <BotonRedondo
-            icono="lapiz"
-            etiqueta="Editar producto"
-            alTocar={() => router.navigate(`/editar/${producto.id}`)}
-          />
+          <BotonRedondo icono="lapiz" etiqueta="Editar producto" alTocar={editar} />
         </View>
       </LinearGradient>
 
       <View style={estilos.contenido}>
-        {recienGuardado ? <Aviso texto="Listo. Guardamos tu producto." bueno /> : null}
+        {aviso ? <Aviso texto={aviso} bueno /> : null}
         <View style={estilos.titulos}>
           <View style={estilos.nombres}>
             <Text style={estilos.nombre} accessibilityRole="header">
@@ -92,6 +106,24 @@ export default function Detalle() {
             {producto.se_vende_por === 'kilo' ? <Text style={estilos.forma}>el kilo</Text> : null}
           </View>
         </View>
+        <Cuadros producto={producto} costo={costo} alEscribirCosto={editar} />
+        <View style={estilos.acciones}>
+          <View style={estilos.accion}>
+            <Boton
+              texto="Llegó más"
+              icono="camion"
+              alTocar={() => router.navigate(`/llegada/${producto.id}`)}
+            />
+          </View>
+          <View style={estilos.accion}>
+            <BotonClaro
+              texto={producto.contado ? 'Corregir' : 'Contar'}
+              icono="lapiz"
+              alto
+              alTocar={() => router.navigate(`/corregir/${producto.id}`)}
+            />
+          </View>
+        </View>
         <View style={estilos.tarjeta}>
           <Barras codigo={producto.codigo} />
           <Text style={estilos.codigo}>{producto.codigo}</Text>
@@ -101,6 +133,128 @@ export default function Detalle() {
         </View>
       </View>
     </Fondo>
+  );
+}
+
+/** El stock, lo que cuesta y lo que se gana, y debajo lo que hay que avisar. */
+function Cuadros({
+  producto,
+  costo,
+  alEscribirCosto,
+}: {
+  producto: Producto;
+  costo: CostoVisto;
+  alEscribirCosto: () => void;
+}) {
+  const { stock, contado, se_vende_por: forma, precio } = producto;
+  const kilo = forma === 'kilo';
+  const teCuesta = kilo ? 'te cuesta el kilo' : 'te cuesta';
+  const porCadaUno = kilo ? 'por kilo' : 'c/u';
+  // El de la otra forma no vale: se espera el nuevo.
+  const visto = costo === 'fallo' || costo?.forma === forma ? costo : undefined;
+  let pierde = false;
+
+  function deCostos() {
+    if (visto === 'fallo') {
+      return (
+        <View style={[estilos.cuadro, estilos.doble]}>
+          <Pista>Para ver lo que te cuesta y lo que ganas necesitas internet.</Pista>
+        </View>
+      );
+    }
+    if (!visto) {
+      return (
+        <>
+          <Cuadro valor="…" rotulo={teCuesta} />
+          <Cuadro valor="…" rotulo={`ganas ${porCadaUno}`} />
+        </>
+      );
+    }
+    if (!visto.par) {
+      return (
+        <Pressable
+          onPress={alEscribirCosto}
+          accessibilityRole="button"
+          accessibilityLabel="Falta lo que te costó. Escríbelo y verás cuánto ganas."
+          style={({ pressed }) => [
+            estilos.cuadro,
+            estilos.doble,
+            estilos.invita,
+            pressed && estilos.apagado,
+          ]}
+        >
+          <View style={estilos.nombres}>
+            <Text style={estilos.falta}>Falta lo que te costó</Text>
+            <Text style={estilos.invitacion}>Escríbelo y verás cuánto ganas.</Text>
+          </View>
+          <Icono nombre="adelante" tamano={20} color={color.verde} grosor={1.9} />
+        </Pressable>
+      );
+    }
+    const deUno = costoDe(uno(forma), visto.par);
+    const { tipo, monto } = ganancia(centimos(precio), deUno);
+    pierde = tipo === 'pierde';
+    return (
+      <>
+        <Cuadro valor={escribirCosto(deUno)} rotulo={teCuesta} />
+        <Cuadro
+          valor={escribirSoles(monto)}
+          rotulo={`${pierde ? 'pierdes' : 'ganas'} ${porCadaUno}`}
+          tono={pierde ? color.rojo : color.verde}
+        />
+      </>
+    );
+  }
+
+  const costos = deCostos();
+  const falta = stock < 0 ? escribirCantidad(-stock, forma) : null;
+  return (
+    <>
+      <View style={estilos.cuadros}>
+        {falta ? (
+          <Cuadro
+            valor={falta}
+            rotulo={-stock === uno(forma) ? 'falta registrar' : 'faltan registrar'}
+            tono={color.rojo}
+          />
+        ) : contado ? (
+          <Cuadro valor={escribirCantidad(stock, forma)} rotulo="en stock" />
+        ) : (
+          <Cuadro valor="—" rotulo="sin contar" tono={color.tintaSuave} />
+        )}
+        {costos}
+      </View>
+      {pierde || falta ? (
+        <View style={estilos.notas}>
+          {pierde ? <Pista tono={color.rojo}>Lo vendes a menos de lo que te cuesta.</Pista> : null}
+          {falta ? (
+            <Pista tono={color.rojo}>
+              {`Vendiste más de lo que tenías anotado. Toca «Llegó más» o «${contado ? 'Corregir' : 'Contar'}».`}
+            </Pista>
+          ) : null}
+        </View>
+      ) : null}
+    </>
+  );
+}
+
+function Cuadro({
+  valor,
+  rotulo,
+  tono = color.tinta,
+}: {
+  valor: string;
+  rotulo: string;
+  tono?: string;
+}) {
+  return (
+    <View style={[estilos.cuadro, estilos.centrado]} accessible>
+      {/* Uno largo, como «menos de S/ 0.01», no cabe con la letra grande. */}
+      <Text style={[estilos.valor, valor.length > 9 && estilos.largo, { color: tono }]}>
+        {valor}
+      </Text>
+      <Text style={estilos.rotulo}>{rotulo}</Text>
+    </View>
   );
 }
 
@@ -116,26 +270,58 @@ const estilos = StyleSheet.create({
   botones: { flexDirection: 'row', justifyContent: 'space-between' },
   hoja: { opacity: 0.8 },
   sombra: { filter: `drop-shadow(0px 18px 16px ${conAlfa(color.tinta, 0.2)})` },
-  contenido: { gap: 18, paddingTop: 18, paddingBottom: 20 },
+  contenido: { gap: 14, paddingTop: 14, paddingBottom: 40 },
   titulos: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
   nombres: { flex: 1 },
   nombre: { fontFamily: letra.negrita, fontSize: 25, lineHeight: 31, color: color.tinta },
   forma: { fontFamily: letra.normal, fontSize: 15, color: color.tintaSuave },
   precios: { alignItems: 'flex-end' },
   precio: { fontFamily: letra.negrita, fontSize: 30, lineHeight: 36, color: color.tinta },
-  tarjeta: {
-    ...estiloTarjeta,
-    paddingTop: 20,
-    paddingHorizontal: 16,
-    paddingBottom: 18,
+  cuadros: { flexDirection: 'row', gap: 10 },
+  cuadro: { ...estiloTarjeta, flexGrow: 1, flexBasis: 0, paddingVertical: 12, paddingHorizontal: 6 },
+  centrado: { alignItems: 'center' },
+  // Ocupa dos de las tres columnas, con el espacio que iría entre ellas.
+  doble: { flexGrow: 2, flexBasis: 10, paddingHorizontal: 14, justifyContent: 'center' },
+  invita: {
+    minHeight: tactil.minimo,
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'flex-start',
     gap: 8,
   },
-  codigo: {
+  falta: { fontFamily: letra.semi, fontSize: 15, lineHeight: 20, color: color.verde },
+  invitacion: {
     fontFamily: letra.normal,
-    fontSize: tamanos.cuerpo,
-    letterSpacing: 2.5,
-    color: color.tinta,
+    fontSize: tamanos.detalle,
+    lineHeight: 24,
+    color: color.tintaSuave,
   },
+  valor: {
+    textAlign: 'center',
+    fontFamily: letra.negrita,
+    fontSize: tamanos.encabezado,
+    lineHeight: 26,
+  },
+  largo: { fontSize: tamanos.cuerpo },
+  rotulo: {
+    textAlign: 'center',
+    fontFamily: letra.normal,
+    fontSize: tamanos.detalle,
+    lineHeight: 24,
+    color: color.tintaSuave,
+  },
+  notas: { gap: 6, paddingHorizontal: 4 },
+  acciones: { flexDirection: 'row', gap: 10 },
+  accion: { flex: 1 },
+  apagado: { opacity: 0.7 },
+  tarjeta: {
+    ...estiloTarjeta,
+    paddingTop: 16,
+    paddingHorizontal: 16,
+    paddingBottom: 14,
+    alignItems: 'center',
+    gap: 6,
+  },
+  codigo: { fontFamily: letra.normal, fontSize: 15, letterSpacing: 2.5, color: color.tinta },
   origen: { fontFamily: letra.normal, fontSize: tamanos.detalle, color: color.tintaSuave },
 });

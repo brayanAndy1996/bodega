@@ -4,13 +4,14 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { color, conAlfa, degradado, letra, lineal, radio, tactil, tamanos } from '../diseno';
 import { Icono, type NombreDeIcono } from './Iconos';
 
-/** El botón principal del diseño: texto y flecha en un círculo. */
+/** El botón principal del diseño: texto y flecha en un círculo o, con `icono`, centrado. */
 export function Boton({
   texto,
   alTocar,
   ocupado = false,
   apagado = false,
   anchoMinimo,
+  icono,
 }: {
   texto: string;
   alTocar: () => void;
@@ -18,6 +19,7 @@ export function Boton({
   /** No se puede tocar todavía: falta internet. */
   apagado?: boolean;
   anchoMinimo?: number;
+  icono?: NombreDeIcono;
 }) {
   return (
     <Pressable
@@ -33,15 +35,21 @@ export function Boton({
         apagado && estilos.sinUso,
       ]}
     >
-      <LinearGradient {...lineal(degradado.boton, 350, tactil.boton)} style={estilos.relleno}>
-        <Text style={estilos.texto}>{texto}</Text>
-        <View style={estilos.circulo}>
-          {ocupado ? (
-            <ActivityIndicator color={color.verde} />
-          ) : (
-            <Icono nombre="flecha" tamano={20} color={color.verde} grosor={2.2} />
-          )}
-        </View>
+      <LinearGradient
+        {...lineal(degradado.boton, 350, tactil.boton)}
+        style={[estilos.relleno, icono && estilos.centrado]}
+      >
+        {icono ? <Icono nombre={icono} tamano={21} color={color.blanco} grosor={1.9} /> : null}
+        <Text style={[estilos.texto, icono && estilos.textoCentrado]}>{texto}</Text>
+        {icono ? null : (
+          <View style={estilos.circulo}>
+            {ocupado ? (
+              <ActivityIndicator color={color.verde} />
+            ) : (
+              <Icono nombre="flecha" tamano={20} color={color.verde} grosor={2.2} />
+            )}
+          </View>
+        )}
       </LinearGradient>
     </Pressable>
   );
@@ -52,17 +60,24 @@ export function BotonClaro({
   texto,
   icono,
   alTocar,
+  alto = false,
 }: {
   texto: string;
   icono: NombreDeIcono;
   alTocar: () => void;
+  /** Del alto del principal, para ir a su lado. */
+  alto?: boolean;
 }) {
   return (
     <Pressable
       onPress={alTocar}
       accessibilityRole="button"
       accessibilityLabel={texto}
-      style={({ pressed }) => [estilos.claro, pressed && estilos.apagado]}
+      style={({ pressed }) => [
+        estilos.claro,
+        alto && estilos.alto,
+        pressed && estilos.apagado,
+      ]}
     >
       <Icono nombre={icono} tamano={20} color={color.verde} grosor={1.9} />
       <Text style={estilos.textoEnlace}>{texto}</Text>
@@ -105,6 +120,9 @@ const estilos = StyleSheet.create({
     justifyContent: 'center',
     gap: 9,
   },
+  alto: { minHeight: tactil.boton },
+  centrado: { paddingLeft: 16, paddingRight: 16, justifyContent: 'center', gap: 9 },
+  textoCentrado: { fontSize: tamanos.cuerpo },
   relleno: {
     minHeight: tactil.boton,
     paddingVertical: 8,

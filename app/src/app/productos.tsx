@@ -22,21 +22,15 @@ import { Fondo } from '../acceso/Fondo';
 import { Icono } from '../acceso/Iconos';
 import { NO_PUDO_CERRAR } from '../acceso/navegacion';
 import { estiloTarjeta } from '../acceso/Tarjeta';
-import { color, conAlfa, degradado, espacio, letra, lineal, radio, tamanos } from '../diseno';
+import { color, conAlfa, degradado, espacio, letra, lineal, tamanos } from '../diseno';
 import { Barra } from '../productos/Barra';
 import { buscar } from '../productos/buscar';
+import { Destacado } from '../productos/Destacado';
 import { TarjetaProducto } from '../productos/TarjetaProducto';
 import { useCatalogo } from '../productos/useCatalogo';
 
 const BUSCAR = 'Buscar por nombre o código';
 const PERDIDO = 'Tu celular perdió la lista guardada. Conéctate a internet para bajarla otra vez.';
-// Los dos extremos del degradado destacado, como en el diseño de la nota.
-const NOTA_DEGRADADO = {
-  angulo: degradado.destacado.angulo,
-  colores: [degradado.destacado.colores[0]!, degradado.destacado.colores[2]!],
-  posiciones: [0, 1],
-};
-
 export default function Productos() {
   const router = useRouter();
   const deCatalogo = useCatalogo();
@@ -105,17 +99,12 @@ export default function Productos() {
 
 function NotaSinInternet() {
   return (
-    <LinearGradient
-      {...lineal(NOTA_DEGRADADO, 350, 68)}
-      style={estilos.nota}
-      accessibilityRole="alert"
-      accessibilityLiveRegion="polite"
-    >
+    <Destacado style={estilos.nota}>
       <Icono nombre="sinInternet" tamano={24} color={color.verde} grosor={1.9} />
       <Text style={estilos.textoNota}>
         Sin internet. Estos son los productos guardados en tu celular.
       </Text>
-    </LinearGradient>
+    </Destacado>
   );
 }
 
@@ -214,9 +203,6 @@ const estilos = StyleSheet.create({
   nota: {
     paddingVertical: 12,
     paddingHorizontal: 16,
-    borderRadius: radio.imagen,
-    borderWidth: 1,
-    borderColor: color.blanco,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,

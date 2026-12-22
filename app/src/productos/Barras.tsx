@@ -4,8 +4,8 @@ import Svg, { Rect } from 'react-native-svg';
 import { color } from '../diseno';
 import { barras } from './barras';
 
-const ANCHO_DE_MODULO = 2.6;
-const ALTO = 82;
+const ANCHO_DE_MODULO = 2.4;
+const ALTO = 62;
 
 /** El código dibujado: cada tramo negro es un rectángulo. */
 export function Barras({ codigo }: { codigo: string }) {

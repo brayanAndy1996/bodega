@@ -24,6 +24,7 @@ import { Fondo } from '../acceso/Fondo';
 import { Icono } from '../acceso/Iconos';
 import { NO_PUDO_CERRAR } from '../acceso/navegacion';
 import { estiloTarjeta, Marco } from '../acceso/Tarjeta';
+import { textoDeStock } from '../calculo';
 import { color, conAlfa, degradado, espacio, letra, lineal, radio, tamanos } from '../diseno';
 import { actualizarCatalogo, verCatalogo } from '../productos/catalogo';
 import { leerCodigo } from '../productos/codigo';
@@ -44,7 +45,8 @@ type Consulta = 'buscando' | 'contestado' | 'sin_respuesta';
 
 const FONDO_CAMARA = { angulo: 145, colores: [color.verdeOscuro, color.tinta], posiciones: [0, 1] };
 
-const detalleDe = (p: Producto) => `${precioDe(p)} · por ${p.se_vende_por}`;
+const detalleDe = (p: Producto) =>
+  `${precioDe(p)}${p.se_vende_por === 'kilo' ? ' el kilo' : ''} · ${textoDeStock(p).texto.toLowerCase()}`;
 
 export default function Escanear() {
   const router = useRouter();

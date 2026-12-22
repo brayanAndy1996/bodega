@@ -6,6 +6,13 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
+// Las hojas dejan ver el detalle detrás.
+const HOJA = {
+  presentation: 'transparentModal',
+  animation: 'fade',
+  contentStyle: { backgroundColor: 'transparent' },
+} as const;
+
 export default function Raiz() {
   const [cargada, fallo] = useFonts({
     Poppins_400Regular,
@@ -19,7 +26,10 @@ export default function Raiz() {
   return (
     <>
       <StatusBar style="dark" />
-      <Stack screenOptions={{ headerShown: false }} />
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="llegada/[id]" options={HOJA} />
+        <Stack.Screen name="corregir/[id]" options={HOJA} />
+      </Stack>
     </>
   );
 }

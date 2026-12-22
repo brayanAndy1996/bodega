@@ -1,10 +1,10 @@
 // El formulario de Producto nuevo y Editar producto.
-import { guardarProducto, type Producto } from '@mi-bodega/cliente';
+import { guardarProductoDueno, type Producto } from '@mi-bodega/cliente';
 import { LinearGradient } from 'expo-linear-gradient';
 import { randomUUID } from 'expo-crypto';
-import { Stack, useFocusEffect, useIsFocused, useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Stack, useIsFocused, useRouter } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Aviso } from '../acceso/Aviso';
 import { Boton } from '../acceso/Boton';
@@ -13,24 +13,38 @@ import { Encabezado } from '../acceso/Encabezado';
 import { Fondo } from '../acceso/Fondo';
 import { Icono } from '../acceso/Iconos';
 import { cerradaPorElServidor, NO_PUDO_CERRAR } from '../acceso/navegacion';
-import { centimos, escribirSoles, leerSoles } from '../calculo';
+import {
+  costoDe,
+  escribirCantidad,
+  escribirSoles,
+  ganancia,
+  leerCantidad,
+  leerSoles,
+  uno,
+} from '../calculo';
 import { direccionDelServidor } from '../conexion/direccion';
 import { color, conAlfa, degradado, letra, lineal, tamanos } from '../diseno';
-import { actualizarCatalogo, guardarEnCatalogo, verCatalogo } from './catalogo';
+import { CampoCantidad } from './CampoCantidad';
+import { guardarEnCatalogo, verCatalogo } from './catalogo';
 import { leerCodigo, sinSeparadores } from './codigo';
+import { Destacado } from './Destacado';
+import { Pista } from './Pista';
 import { dejar, useRecado } from './recados';
 import { precioDe } from './TarjetaProducto';
+import {
+  AVISO_DE_COSTO,
+  AVISO_DE_PRECIO,
+  avisoDeCantidad,
+  enCasilla,
+  escribirCosto,
+  resumenDeStock,
+} from './textos';
 import type { useCatalogo } from './useCatalogo';
+import { useCosto } from './useCosto';
+import { useReintento, useSinVolver } from './useEnvio';
 
 const SIN_RESPUESTA =
   'No hay conexión con el servidor. Toca «Guardar producto» otra vez: no se va a repetir.';
-
-const AVISO_DE_PRECIO = {
-  vacio: 'Escribe el precio.',
-  cero: 'El precio debe ser de S/ 0.01 o más.',
-  alto: 'El precio más alto es S/ 99999.99.',
-  forma: 'Escribe el precio así: 4.50',
-};
 
 const FORMAS = [
   ['unidad', 'Por unidad'],
@@ -40,7 +54,7 @@ const FORMAS = [
 /** Con `original` se edita ese producto; sin él se crea uno. */
 export function Formulario({
   original,
-  deCatalogo: { sesion, sinInternet, noPudoCerrar },
+  deCatalogo: { catalogo, sesion, sinInternet, noPudoCerrar },
 }: {
   original?: Producto;
   deCatalogo: ReturnType<typeof useCatalogo>;
@@ -53,10 +67,10 @@ export function Formulario({
   const [codigo, setCodigo] = useState(original?.codigo ?? delEscaner?.codigo ?? '');
   const [nombre, setNombre] = useState(original?.nombre ?? '');
   const [forma, setForma] = useState<Producto['se_vende_por']>(original?.se_vende_por ?? 'unidad');
-  const [precio, setPrecio] = useState(
-    // Sin el «S/», que ya está en la casilla.
-    original ? escribirSoles(centimos(original.precio)).slice(3) : '',
-  );
+  const [precio, setPrecio] = useState(original ? enCasilla(original.precio) : '');
+  // `null`: la persona no ha tocado «Te costó», que muestra el de ahora.
+  const [costoEscrito, setCostoEscrito] = useState<string | null>(null);
+  const [stock, setStock] = useState('');
   const [edicion, setEdicion] = useState(original?.edicion);
   const [aviso, setAviso] = useState(delEscaner?.aviso ?? null);
   const [repetido, setRepetido] = useState<Producto | null>(null);
@@ -65,29 +79,38 @@ export function Formulario({
   const [guardado, setGuardado] = useState(false);
   const ocupado = useRef(false);
 
-  // Mientras se guarda no se puede volver atrás: la persona siempre ve en qué quedó.
-  useEffect(() => {
-    if (!enviando) return;
-    const atras = BackHandler.addEventListener('hardwareBackPress', () => true);
-    return () => atras.remove();
-  }, [enviando]);
+  useSinVolver(enviando);
+  useReintento(sinInternet);
+
+  // Uno nuevo no tiene costo que pedir, salvo que ya se hubiera creado.
+  const yaExiste = Boolean(original || edicion);
+  const [visto, volverAPedir] = useCosto(
+    yaExiste ? id : null,
+    sesion?.token,
+    undefined,
+    costoEscrito !== null,
+  );
+  // El par que se muestra, si es de la forma elegida.
+  const par = typeof visto === 'object' && visto.forma === forma ? visto.par : null;
+  const costoVisto = par ? costoDe(uno(forma), par) : null;
+  const textoVisto = costoVisto === null ? '' : enCasilla(costoVisto);
+  const buscando = yaExiste && visto === undefined && costoEscrito === null;
+  const montoPrecio = leerSoles(precio);
+  const montoCosto = costoEscrito === null ? costoVisto : leerSoles(costoEscrito);
+  const gana =
+    typeof montoPrecio === 'number' && typeof montoCosto === 'number'
+      ? ganancia(montoPrecio, montoCosto)
+      : null;
+  const kilo = forma === 'kilo';
+  const actual = catalogo.productos.find((p) => p.id === id);
 
   useEffect(() => {
     if (!guardado || !enfocada) return;
-    dejar('guardado', id);
+    dejar('guardado', { id, aviso: 'Listo. Guardamos tu producto.' });
     // Al editar se vuelve a su detalle; al crear, el detalle reemplaza al formulario.
     if (original) router.dismissTo(`/producto/${id}`);
     else router.replace(`/producto/${id}`);
   }, [guardado, enfocada, id, original, router]);
-
-  // Sin internet se comprueba cada 5 segundos, para habilitar el botón solo.
-  useFocusEffect(
-    useCallback(() => {
-      if (!sinInternet) return;
-      const reloj = setInterval(() => void actualizarCatalogo(), 5000);
-      return () => clearInterval(reloj);
-    }, [sinInternet]),
-  );
 
   /** El otro producto que el celular sabe que tiene ese código. */
   function conEse(texto: string): Producto | null {
@@ -115,6 +138,19 @@ export function Formulario({
     setCambiado(null);
     const monto = leerSoles(precio);
     if (typeof monto !== 'number') return setAviso(AVISO_DE_PRECIO[monto]);
+    // El stock se escribe solo al crear.
+    const cuantos = yaExiste ? 'vacio' : leerCantidad(stock, forma, 'hay');
+    if (typeof cuantos !== 'number' && cuantos !== 'vacio') {
+      return setAviso(avisoDeCantidad(cuantos, forma, 'hay'));
+    }
+    let costo: number | undefined;
+    if (costoEscrito !== null && costoEscrito !== textoVisto) {
+      const leido = leerSoles(costoEscrito);
+      if (leido === 'vacio') {
+        if (par) return setAviso('Escribe cuánto te costó.');
+      } else if (typeof leido !== 'number') return setAviso(AVISO_DE_COSTO[leido]);
+      else costo = leido;
+    }
 
     ocupado.current = true;
     setEnviando(true);
@@ -126,16 +162,20 @@ export function Formulario({
     };
 
     const escrito = sinSeparadores(codigo);
-    const resultado = await guardarProducto(direccionDelServidor(), sesion.token, id, {
-      ...(escrito ? { codigo: escrito } : {}),
-      nombre,
-      se_vende_por: forma,
-      precio: monto,
-      ...(edicion ? { edicion } : {}),
+    const resultado = await guardarProductoDueno(direccionDelServidor(), sesion.token, id, {
+      datos: {
+        ...(escrito ? { codigo: escrito } : {}),
+        nombre,
+        se_vende_por: forma,
+        precio: monto,
+        ...(edicion ? { edicion } : {}),
+        ...(typeof cuantos === 'number' ? { stock: cuantos } : {}),
+      },
+      ...(costo === undefined ? {} : { costo, ...(par ? { costo_visto: par } : {}) }),
     });
 
     if (resultado.estado === 'listo') {
-      await guardarEnCatalogo(sesion.token, resultado.datos);
+      await guardarEnCatalogo(sesion.token, resultado.datos.producto);
       return setGuardado(true);
     }
     if (resultado.estado === 'sin_conexion') return fallar(SIN_RESPUESTA);
@@ -154,7 +194,36 @@ export function Formulario({
     // Cambió mientras tanto: el próximo toque guarda lo escrito sobre lo de ahora.
     setCambiado(producto);
     setEdicion(producto.edicion);
+    // El costo pudo ser lo que cambió.
+    volverAPedir();
     fallar(resultado.mensaje);
+  }
+
+  /** «Te cuesta…», del producto con el que se chocó, cuando ya llegó. */
+  function costoDeAhora(producto: Producto): string {
+    if (typeof visto !== 'object' || visto.forma !== producto.se_vende_por || !visto.par) {
+      return '';
+    }
+    const cuesta = escribirCosto(costoDe(uno(visto.forma), visto.par));
+    return ` Te cuesta ${cuesta}${visto.forma === 'kilo' ? ' el kilo' : ''}.`;
+  }
+
+  /** Cambiar de forma uno contado borra la cuenta: se dice antes de guardar. */
+  function notaDeForma() {
+    if (!actual?.contado || actual.se_vende_por === forma || actual.stock < 0) return null;
+    const cuanto = escribirCantidad(actual.stock, actual.se_vende_por);
+    const anotado =
+      actual.se_vende_por === 'kilo'
+        ? `${cuanto} ${actual.stock === 1000 ? 'anotado' : 'anotados'}`
+        : `${cuanto} ${actual.stock === 1 ? 'unidad anotada' : 'unidades anotadas'}`;
+    const despues = kilo ? 'cuántos kilos' : 'cuántas unidades';
+    return (
+      <Destacado style={estilos.nota}>
+        <Text style={estilos.textoNota}>
+          {`Hay ${anotado}. Al guardar, queda sin contar. Después toca «Contar» y escribe ${despues} hay.`}
+        </Text>
+      </Destacado>
+    );
   }
 
   return (
@@ -189,7 +258,7 @@ export function Formulario({
               </Pressable>
             }
           />
-          <Text style={estilos.ayuda}>¿No tiene código? Déjalo vacío y la app crea uno.</Text>
+          <Pista>¿No tiene código? Déjalo vacío y la app crea uno.</Pista>
         </View>
         <Campo
           rotulo="Nombre"
@@ -205,7 +274,12 @@ export function Formulario({
             return (
               <Pressable
                 key={valor}
-                onPress={() => setForma(valor)}
+                onPress={() => {
+                  setForma(valor);
+                  corregir();
+                  // Lo que costaba era de la otra forma: al editar, la casilla se vacía.
+                  if (original && !elegida) setCostoEscrito(null);
+                }}
                 hitSlop={2}
                 accessibilityRole="radio"
                 accessibilityLabel={texto}
@@ -217,18 +291,68 @@ export function Formulario({
             );
           })}
         </View>
-        <Campo
-          rotulo="Precio de venta"
-          prefijo="S/"
-          sufijo={forma === 'kilo' ? 'el kilo' : 'cada uno'}
-          grande
-          value={precio}
-          onChangeText={(texto) => {
-            setPrecio(texto);
-            corregir();
-          }}
-          keyboardType="decimal-pad"
-        />
+        <View style={estilos.conAyuda}>
+          <View style={estilos.montos}>
+            <View style={estilos.monto}>
+              <Campo
+                rotulo={kilo ? 'Precio del kilo' : 'Precio de venta'}
+                prefijo="S/"
+                value={precio}
+                onChangeText={(texto) => {
+                  setPrecio(texto);
+                  corregir();
+                }}
+                keyboardType="decimal-pad"
+              />
+            </View>
+            <View style={estilos.monto}>
+              <Campo
+                rotulo={kilo ? 'Te costó el kilo' : 'Te costó'}
+                prefijo="S/"
+                value={costoEscrito ?? textoVisto}
+                onChangeText={(texto) => {
+                  setCostoEscrito(texto);
+                  corregir();
+                }}
+                // Hasta que llegue no se escribe encima: así siempre se vio lo que se cambia.
+                editable={!buscando}
+                placeholder={buscando ? 'Buscando…' : undefined}
+                placeholderTextColor={color.tintaSuave}
+                keyboardType="decimal-pad"
+              />
+            </View>
+          </View>
+          {gana ? (
+            <Pista tono={gana.tipo === 'pierde' ? color.rojo : color.verde}>
+              {gana.tipo === 'igual'
+                ? 'No ganas ni pierdes.'
+                : `${gana.tipo === 'gana' ? 'Ganas' : 'Pierdes'} ${escribirSoles(gana.monto)} por ${forma}.`}
+            </Pista>
+          ) : null}
+          {visto === 'fallo' ? (
+            <Pista>No pudimos ver lo que te costó. Si lo dejas vacío, queda igual.</Pista>
+          ) : null}
+        </View>
+        {notaDeForma()}
+        {original ? null : edicion ? (
+          <Pista>Para cambiar cuánto hay, guarda y toca «Corregir».</Pista>
+        ) : (
+          <CampoCantidad
+            rotulo={kilo ? '¿Cuántos kilos tienes ahora?' : '¿Cuántos tienes ahora?'}
+            forma={forma}
+            para="hay"
+            value={stock}
+            alCambiar={(texto) => {
+              setStock(texto);
+              corregir();
+            }}
+            editable={!enviando}
+          >
+            <Pista>
+              Si no lo sabes, déjalo vacío y cuéntalo después. Si no queda nada, escribe 0.
+            </Pista>
+          </CampoCantidad>
+        )}
       </View>
 
       <View style={estilos.abajo}>
@@ -238,7 +362,7 @@ export function Formulario({
           <Aviso texto={aviso}>
             {cambiado ? (
               <Text style={estilos.ahora}>
-                {`Ahora está así: ${cambiado.nombre}, por ${cambiado.se_vende_por}, ${precioDe(cambiado)}.`}
+                {`Ahora está así: ${cambiado.nombre}, por ${cambiado.se_vende_por}, ${precioDe(cambiado)}${original ? '' : `, ${resumenDeStock(cambiado)}`}.${costoDeAhora(cambiado)}`}
               </Text>
             ) : null}
           </Aviso>
@@ -269,14 +393,8 @@ export function Formulario({
 }
 
 const estilos = StyleSheet.create({
-  formulario: { gap: 18 },
+  formulario: { gap: 15 },
   conAyuda: { gap: 8 },
-  ayuda: {
-    fontFamily: letra.normal,
-    fontSize: tamanos.detalle,
-    lineHeight: 20,
-    color: color.tintaSuave,
-  },
   escanear: { width: 48, height: 48, borderRadius: 14 },
   relleno: { flex: 1, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   apagado: { opacity: 0.7 },
@@ -300,6 +418,10 @@ const estilos = StyleSheet.create({
   },
   textoForma: { fontFamily: letra.semi, fontSize: 15, color: color.tinta },
   textoElegida: { color: color.verde },
+  montos: { flexDirection: 'row', gap: 12 },
+  monto: { flex: 1, minWidth: 0 },
+  nota: { paddingVertical: 12, paddingHorizontal: 16 },
+  textoNota: { fontFamily: letra.normal, fontSize: 15, lineHeight: 22, color: color.tinta },
   abajo: { marginTop: 'auto', paddingTop: 16, paddingBottom: 20, gap: 12 },
   ahora: { fontFamily: letra.media, fontSize: 15, color: color.rojo },
   // Con esto el aviso queda con su aire de abajo, como en el diseño.

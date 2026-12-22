@@ -3,7 +3,7 @@ import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { estiloTarjeta, Marco } from '../acceso/Tarjeta';
-import { centimos, escribirSoles } from '../calculo';
+import { centimos, escribirSoles, textoDeStock } from '../calculo';
 import { color, letra, tamanos } from '../diseno';
 import { Ilustracion } from './Ilustracion';
 
@@ -17,13 +17,13 @@ export const TarjetaProducto = memo(function TarjetaProducto({
   producto: Producto;
   alTocar: (id: string) => void;
 }) {
-  const forma = producto.se_vende_por === 'kilo' ? 'Por kilo' : 'Por unidad';
+  const stock = textoDeStock(producto);
   const precio = precioDe(producto);
   return (
     <Pressable
       onPress={() => alTocar(producto.id)}
       accessibilityRole="button"
-      accessibilityLabel={`${producto.nombre}, ${forma}, ${precio}`}
+      accessibilityLabel={`${producto.nombre}, ${stock.texto}, ${precio}`}
       style={({ pressed }) => [estilos.tarjeta, pressed && estilos.apagado]}
     >
       <Marco lado={56}>
@@ -31,7 +31,9 @@ export const TarjetaProducto = memo(function TarjetaProducto({
       </Marco>
       <View style={estilos.datos}>
         <Text style={estilos.nombre}>{producto.nombre}</Text>
-        <Text style={estilos.forma}>{forma}</Text>
+        <Text style={[estilos.stock, stock.tono === 'alerta' && estilos.alerta]}>
+          {stock.texto}
+        </Text>
       </View>
       <Text style={estilos.precio}>{precio}</Text>
     </Pressable>
@@ -52,6 +54,7 @@ const estilos = StyleSheet.create({
   apagado: { opacity: 0.7 },
   datos: { flex: 1, minWidth: 0 },
   nombre: { fontFamily: letra.semi, fontSize: 15, lineHeight: 19.5, color: color.tinta },
-  forma: { fontFamily: letra.normal, fontSize: tamanos.detalle, color: color.tintaSuave },
+  stock: { fontFamily: letra.normal, fontSize: tamanos.detalle, color: color.tintaSuave },
+  alerta: { color: color.rojo },
   precio: { fontFamily: letra.semi, fontSize: tamanos.cuerpo, color: color.tinta },
 });

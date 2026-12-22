@@ -6,11 +6,17 @@ type Recados = {
   nuevo?: { codigo?: string; aviso?: string };
   /** El formulario pidió un código: el escáner se lo entrega y vuelve. */
   alLeer?: (codigo: string) => void;
-  /** El producto que se acaba de guardar, para que lo diga su detalle. */
-  guardado?: string;
+  /** El producto que se acaba de guardar y lo que su detalle tiene que decir. */
+  guardado?: { id: string; aviso: string };
 };
 
 let recados: Recados = {};
+
+/**
+ * Lo que una hoja envió sin saber si llegó, por hoja y producto: repetirlo con el mismo
+ * identificador no suma dos veces. Solo en memoria, porque lleva lo pagado.
+ */
+export const pendientes = new Map<string, object>();
 
 export function dejar<K extends keyof Recados>(clave: K, valor: Recados[K]) {
   recados[clave] = valor;
@@ -37,4 +43,5 @@ export function useRecado<K extends keyof Recados>(clave: K): Recados[K] {
 
 export function olvidarRecados() {
   recados = {};
+  pendientes.clear();
 }

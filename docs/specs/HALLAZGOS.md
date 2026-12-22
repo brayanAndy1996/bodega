@@ -33,3 +33,5 @@ Severidad: baja, media o alta. Uno medio o alto no se cierra sin su commit de aj
 | 003 | Sospecha: quien tenga un bloque /48 de IPv6 dispone de 65 536 «conexiones» | por confirmar | Decisión consciente | arquitecto | Pendiente: en la publicación, junto con el tope de conexiones del proxy |
 | 003 | Sospecha: si la base confirma una devolución después de 2.5 s, el reintento quita un error de más | baja | Decisión consciente | backend | Aceptado: exige una base lenta en ese instante y regala un intento |
 | 003 | `ca_13_un_ingreso_con_el_pin_viejo_no_sobrevive_al_cambio` falla 1 de 5 veces por casualidad | baja | Prueba débil | tester | Se corrige en C1 |
+| 003 | 300 cuentas propias con pase desde el mismo wifi del dueño lo hacen esperar 4.9 s | baja | Decisión consciente | arquitecto | Aceptado: CA-10 lo precisa |
+| 003 | Quien viene de la app de la 002 no tiene `pases` y su primer ingreso tras «Salir» cuenta como desconocido | baja | Falta en el plan | arquitecto | Aceptado: solo hay instalaciones de prueba. Pregunta nueva en la plantilla de `plan.md` |

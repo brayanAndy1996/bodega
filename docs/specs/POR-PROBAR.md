@@ -12,3 +12,9 @@ Lo que ninguna máquina comprueba. El usuario lo prueba cuando quiere; nada espe
 | 002 | «Volver» se toca sin esfuerzo | Registro e ingreso | |
 | 002 | El lector de pantalla lee cada campo, botón y aviso | Con TalkBack, recorrer registro, ingreso y lista | |
 | 002 | Se lee bien con la letra grande | Letra al máximo en los ajustes de Android; revisar las cuatro pantallas | |
+| 003 | La espera sigue contando en segundo plano | Equivocarse cinco veces, apagar la pantalla unos minutos y volver: los minutos bajaron. A los 15, «Probar de nuevo» deja entrar | |
+| 003 | El celular se recuerda | Tras «Salir» y con el número bloqueado desde otro celular, entrar desde el propio, también después de cerrar la app del todo | |
+| 003 | Actualizar sin perder la sesión | Actualizar la app sin desinstalarla: sigue adentro | |
+| 003 | «Cambiar mi PIN» en un celular chico | El teclado y el aviso no tapan el botón | |
+| 003 | El lector de pantalla | Con TalkBack: lee el aviso, la espera y las tres filas de Ajustes, y no repite la espera cada segundo | |
+| 003 | Letra grande | Letra al máximo: Ajustes, cambiar PIN y bloqueo se leen completos | |

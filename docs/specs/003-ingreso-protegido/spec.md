@@ -43,7 +43,7 @@ Topes, mensajes y formatos exactos: `contrato/valores.md`. «Conocido» se defin
 
 **Avalancha**
 
-- CA-10: Con 500 errores a la vez contra el número del dueño desde 20 conexiones, y con 300 contra 300 números desde 10, el dueño entra desde su celular en 3 segundos o menos. También si alguien manda 300 ingresos correctos a la vez con cuentas propias desde una conexión. Quien está bloqueado recibe 429 sin que se calcule su PIN. Nadie espera turno más de 5 segundos: recibe 503 y ese intento no cuenta.
+- CA-10: Con 500 errores a la vez contra el número del dueño desde 20 conexiones, y con 300 contra 300 números desde 10, el dueño entra desde su celular en 3 segundos o menos. También si alguien manda 300 ingresos correctos a la vez con cuentas propias desde otra conexión. Desde la misma conexión del dueño, él entra en 5 segundos o menos. Quien está bloqueado recibe 429 sin que se calcule su PIN. Nadie espera turno más de 5 segundos: recibe 503 y ese intento no cuenta.
 
 **Cambio de PIN**
 
@@ -89,3 +89,4 @@ Ninguno.
 - Cambiar el PIN quita la condición de conocido a los otros celulares: puede que uno sea robado.
 - «Salir» pasa de la lista a Ajustes.
 - Tras el ataque (A1): los aciertos también tienen tope, y cada conexión hace fila aparte. Quien ya sabe el PIN podría gastar ese tope, pero también podría cambiar el PIN: el remedio es la 021.
+- Tras la verificación (V1): quien viene de la app de la 002 no tiene `pases`, así que tras «Salir» su primer ingreso cuenta como desconocido. Se acepta: solo hay instalaciones de prueba.

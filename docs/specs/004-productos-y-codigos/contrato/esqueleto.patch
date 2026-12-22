@@ -1,0 +1,681 @@
+diff --git a/api/crates/contratos/src/errores.rs b/api/crates/contratos/src/errores.rs
+index 9733b21..72a8ae0 100644
+--- a/api/crates/contratos/src/errores.rs
++++ b/api/crates/contratos/src/errores.rs
+@@ -25,6 +25,20 @@ pub enum CodigoError {
+     PinFacil,
+     /// 422: el PIN nuevo es el mismo de ahora.
+     PinIgual,
++    /// 422: el nombre de un producto queda vacío o pasa de 60 caracteres.
++    NombreDeProductoInvalido,
++    /// 422: no es un código de barras de 8, 12 o 13 cifras, o le falla el dígito de control.
++    CodigoInvalido,
++    /// 422: empieza en 2 y no lo creó esta bodega.
++    CodigoDeOtraTienda,
++    /// 422: el precio no va de S/ 0.01 a S/ 99 999.99.
++    PrecioInvalido,
++    /// 404: se quiso editar un producto que esta bodega no tiene.
++    ProductoNoExiste,
++    /// 409: otro producto de la bodega ya tiene ese código. Va con ese producto.
++    CodigoRepetido,
++    /// 409: el producto ya no está como lo veía quien lo guarda. Va con el de ahora.
++    ProductoCambiado,
+     /// 429: demasiados PIN errados en esta cuenta desde este celular, o en este número desde
+     /// celulares que nunca entraron.
+     DemasiadosIntentos,
+diff --git a/api/crates/contratos/src/lib.rs b/api/crates/contratos/src/lib.rs
+index 3095a36..21e4aaf 100644
+--- a/api/crates/contratos/src/lib.rs
++++ b/api/crates/contratos/src/lib.rs
+@@ -25,4 +25,6 @@ mod productos;
+ 
+ pub use acceso::{BodegaPropia, CambioPin, Ingreso, Pin, Registro, SesionAbierta, Token};
+ pub use errores::{CodigoError, ErrorApi};
+-pub use productos::{Centimos, ListaProductos, Producto, SeVendePor};
++pub use productos::{
++    Centimos, ChoqueProducto, DatosProducto, ListaProductos, Producto, SeVendePor,
++};
+diff --git a/api/crates/contratos/src/productos.rs b/api/crates/contratos/src/productos.rs
+index 6739f87..e36cc2d 100644
+--- a/api/crates/contratos/src/productos.rs
++++ b/api/crates/contratos/src/productos.rs
+@@ -2,6 +2,8 @@ use serde::{Deserialize, Serialize};
+ use utoipa::ToSchema;
+ use uuid::Uuid;
+ 
++use crate::CodigoError;
++
+ /// Dinero en céntimos enteros.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+ #[schema(value_type = i64, minimum = 0, example = 450)]
+@@ -17,14 +19,51 @@ pub enum SeVendePor {
+ #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+ pub struct Producto {
+     pub id: Uuid,
++    /// 13 u 8 cifras con su dígito de control. Si empieza en 2, lo creó la app.
++    #[schema(pattern = "^([0-9]{8}|[0-9]{13})$", example = "7751271021975")]
++    pub codigo: String,
+     pub nombre: String,
+     pub se_vende_por: SeVendePor,
+     /// Por unidad o por kilo, según `se_vende_por`.
+     pub precio: Centimos,
++    /// Sube con cualquier cambio. De dos copias vale la mayor, y la más alta que se haya bajado
++    /// va en `desde`.
++    pub version: i64,
++    /// Sube cada vez que alguien guarda estos datos. Se envía al editar.
++    pub edicion: i32,
+ }
+ 
+-/// Respuesta de `GET /v1/productos`, ordenada por nombre.
++/// Cuerpo de `PUT /v1/productos/{producto_id}`.
++#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
++pub struct DatosProducto {
++    /// Escaneado o escrito, de 8, 12 o 13 cifras. Sin él, la app crea uno propio.
++    #[schema(example = "7751271021975")]
++    pub codigo: Option<String>,
++    /// De 1 a 60 caracteres.
++    #[schema(example = "Leche de ejemplo 400 g")]
++    pub nombre: String,
++    pub se_vende_por: SeVendePor,
++    /// De 1 a 9 999 999.
++    pub precio: Centimos,
++    /// La `edicion` que se estaba viendo. Sin ella, el producto es nuevo.
++    pub edicion: Option<i32>,
++}
++
++/// Respuesta de `GET /v1/productos`: lo que cambió, de lo más antiguo a lo más reciente.
+ #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+ pub struct ListaProductos {
+     pub productos: Vec<Producto>,
++    /// Falta más: hay que pedir otra vez desde la `version` del último.
++    pub hay_mas: bool,
++}
++
++/// Cuerpo de los 409 de `PUT /v1/productos/{producto_id}`: un error con el producto que choca.
++#[derive(Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct ChoqueProducto {
++    /// `codigo_repetido` o `producto_cambiado`.
++    pub codigo: CodigoError,
++    /// Texto listo para mostrar.
++    pub mensaje: String,
++    /// El que ya tiene ese código, o este mismo producto como está ahora.
++    pub producto: Producto,
+ }
+diff --git a/api/crates/datos/migrations/0004_productos.sql b/api/crates/datos/migrations/0004_productos.sql
+new file mode 100644
+index 0000000..02ac404
+--- /dev/null
++++ b/api/crates/datos/migrations/0004_productos.sql
+@@ -0,0 +1,23 @@
++-- Código, cambios por versión y edición de productos (spec 004, ADR 0006, 0007 y 0010).
++
++-- Hasta aquí ninguna ruta crea productos: solo existe la «Leche de ejemplo» de desarrollo. Si
++-- quedara alguna fila, las columnas obligatorias de abajo hacen fallar la migración entera.
++DELETE FROM productos;
++
++-- `version` es la de la bodega en la escritura que tocó la fila por última vez: ordena los cambios
++-- que baja el celular. `edicion` cuenta las veces que alguien guardó sus datos: vender no la sube.
++ALTER TABLE productos
++    ADD COLUMN codigo text NOT NULL CHECK (codigo ~ '^([0-9]{8}|[0-9]{13})$'),
++    ADD COLUMN version bigint NOT NULL,
++    ADD COLUMN edicion integer NOT NULL DEFAULT 1,
++    ADD CONSTRAINT productos_codigo UNIQUE (bodega_id, codigo);
++CREATE INDEX productos_version ON productos (bodega_id, version);
++
++-- El último número usado en un código propio. Nunca baja: una etiqueta vieja no pasa a otro
++-- producto.
++ALTER TABLE bodegas
++    ADD COLUMN codigos_propios integer NOT NULL DEFAULT 0
++        CHECK (codigos_propios BETWEEN 0 AND 999999);
++
++GRANT UPDATE (codigos_propios) ON bodegas TO mb_tienda;
++GRANT UPDATE (codigo, nombre, se_vende_por, precio, version, edicion) ON productos TO mb_tienda;
+diff --git a/api/crates/datos/src/bitacora.rs b/api/crates/datos/src/bitacora.rs
+index 5c99984..75a59d6 100644
+--- a/api/crates/datos/src/bitacora.rs
++++ b/api/crates/datos/src/bitacora.rs
+@@ -15,6 +15,16 @@ pub enum Accion {
+     IngresoBloqueado,
+     PinCambiado,
+     Salida,
++    /// `despues`: el precio.
++    ProductoCreado,
++    /// `antes` y `despues`: céntimos.
++    PrecioCambiado,
++    /// `antes` y `despues`: las cifras del código, como número.
++    CodigoCambiado,
++    /// El nombre no cabe: solo se sabe quién y cuándo.
++    NombreCambiado,
++    /// `antes` y `despues`: 0 por unidad, 1 por kilo.
++    FormaDeVentaCambiada,
+ }
+ 
+ impl Accion {
+@@ -26,6 +36,11 @@ impl Accion {
+             Accion::IngresoBloqueado => "ingreso_bloqueado",
+             Accion::PinCambiado => "pin_cambiado",
+             Accion::Salida => "salida",
++            Accion::ProductoCreado => "producto_creado",
++            Accion::PrecioCambiado => "precio_cambiado",
++            Accion::CodigoCambiado => "codigo_cambiado",
++            Accion::NombreCambiado => "nombre_cambiado",
++            Accion::FormaDeVentaCambiada => "forma_de_venta_cambiada",
+         }
+     }
+ }
+diff --git a/api/crates/datos/src/lib.rs b/api/crates/datos/src/lib.rs
+index c18b57e..227a7a9 100644
+--- a/api/crates/datos/src/lib.rs
++++ b/api/crates/datos/src/lib.rs
+@@ -17,7 +17,7 @@ mod productos;
+ pub use acceso::{Alta, Cuenta, Huella, NuevoPin, Persona, Quien, ResultadoAlta};
+ pub use bitacora::{Accion, Detalle};
+ pub use intentos::{Conteo, Tope};
+-pub use productos::Producto;
++pub use productos::{DatosProducto, Guardado, PAGINA, Producto};
+ pub use sqlx::Error;
+ 
+ /// Espera máxima para conseguir una conexión o saber si la base responde.
+diff --git a/api/crates/datos/src/productos.rs b/api/crates/datos/src/productos.rs
+index d72c76b..50001d0 100644
+--- a/api/crates/datos/src/productos.rs
++++ b/api/crates/datos/src/productos.rs
+@@ -1,32 +1,80 @@
++//! Productos de una bodega: lo que cambió y guardar uno (ADR 0006 y 0007).
++
++use dominio::Dinero;
++use dominio::productos::{Codigo, NombreProducto};
+ use uuid::Uuid;
+ 
+-use crate::{Escritura, Lectura};
++use crate::{Escritura, Lectura, Quien};
++
++/// Cuántos productos lleva cada respuesta de [`Lectura::productos_desde`], salvo empates.
++pub const PAGINA: i64 = 200;
+ 
+ /// Fila de `productos`. `precio` va en céntimos.
+-#[derive(Debug, PartialEq, Eq)]
++#[derive(Clone, Debug, PartialEq, Eq)]
+ pub struct Producto {
+     pub id: Uuid,
++    pub codigo: String,
+     pub nombre: String,
+     pub por_kilo: bool,
+     pub precio: i64,
++    pub version: i64,
++    pub edicion: i32,
++}
++
++/// Lo que una persona escribió para crear o editar un producto.
++#[derive(Clone, Copy, Debug)]
++pub struct DatosProducto<'a> {
++    pub id: Uuid,
++    /// `None` pide uno propio; si el producto ya tiene uno propio, lo conserva.
++    pub codigo: Option<&'a Codigo>,
++    pub nombre: &'a NombreProducto,
++    pub por_kilo: bool,
++    pub precio: Dinero,
++    /// La edición que se estaba viendo; `None` si es nuevo.
++    pub edicion: Option<i32>,
++}
++
++/// Qué pasó al guardar. Solo con `Creado` y `Editado` hay cambios que confirmar.
++#[derive(Debug, PartialEq, Eq)]
++pub enum Guardado {
++    Creado(Producto),
++    Editado(Producto),
++    /// Ya estaba guardado así: es el mismo pedido otra vez.
++    Igual(Producto),
++    /// Se quiso editar uno que esta bodega no tiene.
++    NoExiste,
++    /// La edición no es la actual y los datos son distintos. Va el de ahora.
++    Cambiado(Producto),
++    /// Otro producto de la bodega tiene ese código.
++    CodigoRepetido(Producto),
++    /// Empieza en 2 y no es de esta bodega.
++    CodigoDeOtraTienda,
+ }
+ 
+ impl Lectura {
+-    /// Los productos de la bodega fijada, por nombre.
+-    pub async fn productos(&mut self) -> Result<Vec<Producto>, sqlx::Error> {
+-        sqlx::query_as!(
+-            Producto,
+-            r#"SELECT id, nombre, se_vende_por = 'kilo' AS "por_kilo!", precio
+-                 FROM productos WHERE bodega_id = $1 ORDER BY nombre, id"#,
+-            self.bodega
+-        )
+-        .fetch_all(&mut *self.tx)
+-        .await
++    /// Los productos que cambiaron después de `version`, en ese orden, y si falta pedir más.
++    ///
++    /// Los que comparten la última versión van juntos aunque pasen de [`PAGINA`]: así ninguno se
++    /// pierde entre dos pedidos.
++    pub async fn productos_desde(
++        &mut self,
++        _version: i64,
++    ) -> Result<(Vec<Producto>, bool), sqlx::Error> {
++        todo!()
+     }
+ }
+ 
+ impl Escritura {
+-    /// Agrega el producto de ejemplo si la bodega no tiene ninguno. Lo retira la spec 004.
++    /// Crea o edita un producto y lo anota en la bitácora (`valores.md`, «Al guardar»).
++    pub async fn guardar_producto(
++        &mut self,
++        _quien: Quien,
++        _datos: DatosProducto<'_>,
++    ) -> Result<Guardado, sqlx::Error> {
++        todo!()
++    }
++
++    /// Agrega el producto de ejemplo si la bodega no tiene ninguno. Lo retira la tarea B1.
+     pub async fn poner_producto_de_ejemplo(&mut self) -> Result<(), sqlx::Error> {
+         let lectura = &mut self.0;
+         sqlx::query!(
+diff --git a/api/crates/dominio/src/lib.rs b/api/crates/dominio/src/lib.rs
+index 86c3fdd..9c648eb 100644
+--- a/api/crates/dominio/src/lib.rs
++++ b/api/crates/dominio/src/lib.rs
+@@ -11,6 +11,7 @@
+ )]
+ 
+ pub mod acceso;
++pub mod productos;
+ 
+ /// Dinero que se cobra o se paga, en céntimos.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+diff --git a/api/crates/dominio/src/productos.rs b/api/crates/dominio/src/productos.rs
+new file mode 100644
+index 0000000..47de836
+--- /dev/null
++++ b/api/crates/dominio/src/productos.rs
+@@ -0,0 +1,51 @@
++//! Código, nombre y precio de un producto: qué se acepta (RF-012, RF-014, RF-095 y RF-098).
++
++use crate::Dinero;
++
++/// Código de barras de 13 u 8 cifras, con su dígito de control.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct Codigo(String);
++
++/// Nombre de un producto: de 1 a 60 caracteres, sin marcas invisibles ni espacios de sobra.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct NombreProducto(String);
++
++impl Codigo {
++    /// EAN-13, EAN-8 o UPC-A, con espacios o guiones. El UPC-A, de 12 cifras, pasa a 13 con un
++    /// cero delante: es el mismo código que lee un iPhone.
++    pub fn leer(_texto: &str) -> Option<Self> {
++        todo!()
++    }
++
++    /// El código número `numero` que crea la app para esa bodega: 2, las 5 últimas cifras
++    /// decimales de su identificador, `numero` con 6 cifras y el dígito de control (RF-098).
++    ///
++    /// `None` si `numero` no va de 1 a 999 999.
++    pub fn propio(_bodega: u128, _numero: u32) -> Option<Self> {
++        todo!()
++    }
++
++    /// Empieza en 2: lo creó una tienda, no una fábrica.
++    pub fn es_de_tienda(&self) -> bool {
++        todo!()
++    }
++
++    pub fn cifras(&self) -> &str {
++        &self.0
++    }
++}
++
++impl NombreProducto {
++    pub fn leer(_texto: &str) -> Option<Self> {
++        todo!()
++    }
++
++    pub fn texto(&self) -> &str {
++        &self.0
++    }
++}
++
++/// Un precio de venta en céntimos, de S/ 0.01 a S/ 99 999.99 (RF-095).
++pub fn precio_de_venta(_centimos: i64) -> Option<Dinero> {
++    todo!()
++}
+diff --git a/api/crates/servidor/src/fallo.rs b/api/crates/servidor/src/fallo.rs
+index c511268..2a80db1 100644
+--- a/api/crates/servidor/src/fallo.rs
++++ b/api/crates/servidor/src/fallo.rs
+@@ -127,6 +127,34 @@ impl IntoResponse for Fallo {
+                 StatusCode::TOO_MANY_REQUESTS,
+                 "Hoy se crearon muchas bodegas desde tu internet. Cambia de wifi a datos, o de datos a wifi, y prueba de nuevo.",
+             ),
++            C::NombreDeProductoInvalido => (
++                StatusCode::UNPROCESSABLE_ENTITY,
++                "Escribe el nombre del producto con letras o números, 60 como máximo.",
++            ),
++            C::CodigoInvalido => (
++                StatusCode::UNPROCESSABLE_ENTITY,
++                "Ese código está incompleto o tiene un número mal. Revísalo, o déjalo vacío y la app crea uno.",
++            ),
++            C::CodigoDeOtraTienda => (
++                StatusCode::UNPROCESSABLE_ENTITY,
++                "Ese código lo puso otra tienda y puede repetirse. Déjalo vacío y la app crea uno.",
++            ),
++            C::PrecioInvalido => (
++                StatusCode::UNPROCESSABLE_ENTITY,
++                "El precio va de S/ 0.01 a S/ 99999.99.",
++            ),
++            C::ProductoNoExiste => (
++                StatusCode::NOT_FOUND,
++                "Ese producto ya no está en tu bodega.",
++            ),
++            C::CodigoRepetido => (
++                StatusCode::CONFLICT,
++                "Otro de tus productos ya tiene ese código.",
++            ),
++            C::ProductoCambiado => (
++                StatusCode::CONFLICT,
++                "Este producto cambió mientras lo escribías. Si guardas otra vez, queda lo que escribiste.",
++            ),
+             C::NoDisponible => (
+                 StatusCode::SERVICE_UNAVAILABLE,
+                 "El servidor no responde. Prueba de nuevo en un minuto.",
+diff --git a/api/crates/servidor/src/lib.rs b/api/crates/servidor/src/lib.rs
+index c26ea38..0af104f 100644
+--- a/api/crates/servidor/src/lib.rs
++++ b/api/crates/servidor/src/lib.rs
+@@ -115,7 +115,8 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
+         acceso::ingresar,
+         acceso::salir,
+         acceso::cambiar_pin,
+-        productos::listar
++        productos::listar,
++        productos::guardar
+     ),
+     modifiers(&Seguridad)
+ )]
+@@ -168,6 +169,7 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
+         .route("/v1/sesiones/actual", delete(acceso::salir))
+         .route("/v1/pin", put(acceso::cambiar_pin))
+         .route("/v1/productos", get(productos::listar))
++        .route("/v1/productos/{producto_id}", put(productos::guardar))
+         .layer(middleware::from_fn(recibir_cuerpo))
+         .with_state(estado))
+ }
+diff --git a/api/crates/servidor/src/productos.rs b/api/crates/servidor/src/productos.rs
+index 5dba2be..db80326 100644
+--- a/api/crates/servidor/src/productos.rs
++++ b/api/crates/servidor/src/productos.rs
+@@ -1,45 +1,49 @@
+-use axum::Json;
+-use axum::extract::State;
+-use contratos::{Centimos, ErrorApi, ListaProductos, Producto, SeVendePor};
++use axum::http::StatusCode;
++use contratos::{ChoqueProducto, DatosProducto, ErrorApi, ListaProductos, Producto};
+ 
+-use crate::Estado;
+-use crate::fallo::{Fallo, a_tiempo};
+-use crate::sesion::Sesion;
+-
+-/// Los productos de la bodega que hace el pedido, por nombre.
++/// Los productos que cambiaron en la bodega que hace el pedido, del cambio más antiguo al más
++/// reciente.
+ #[utoipa::path(
+     get,
+     path = "/v1/productos",
+     operation_id = "listar_productos",
+     tag = "productos",
+     security(("sesion" = [])),
++    params(
++        ("desde" = Option<i64>, Query, minimum = 0,
++            description = "La `version` más alta que ya se bajó. Sin ella, todos")
++    ),
++    responses(
++        (status = 200, description = "Hasta 200, y los que empaten con el último", body = ListaProductos),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn listar() -> StatusCode {
++    todo!()
++}
++
++/// Crea o edita un producto. Repetir el mismo pedido no cambia nada.
++#[utoipa::path(
++    put,
++    path = "/v1/productos/{producto_id}",
++    operation_id = "guardar_producto",
++    tag = "productos",
++    security(("sesion" = [])),
++    params(("producto_id" = uuid::Uuid, Path, description = "Lo crea la app")),
++    request_body = DatosProducto,
+     responses(
+-        (status = 200, description = "Lista, vacía si no hay", body = ListaProductos),
++        (status = 200, description = "Editado, o ya estaba guardado así", body = Producto),
++        (status = 201, description = "Creado", body = Producto),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
+         (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 404, description = "producto_no_existe", body = ErrorApi),
++        (status = 409, description = "codigo_repetido o producto_cambiado", body = ChoqueProducto),
++        (status = 422, description = "codigo_invalido, codigo_de_otra_tienda, nombre_de_producto_invalido o precio_invalido", body = ErrorApi),
+         (status = 503, description = "no_disponible", body = ErrorApi)
+     )
+ )]
+-pub async fn listar(
+-    State(estado): State<Estado>,
+-    sesion: Sesion,
+-) -> Result<Json<ListaProductos>, Fallo> {
+-    let productos = a_tiempo(async {
+-        let mut lectura = estado.base.leer(sesion.quien.bodega).await?;
+-        lectura.productos().await
+-    })
+-    .await?;
+-    let productos = productos
+-        .into_iter()
+-        .map(|producto| Producto {
+-            id: producto.id,
+-            nombre: producto.nombre,
+-            se_vende_por: if producto.por_kilo {
+-                SeVendePor::Kilo
+-            } else {
+-                SeVendePor::Unidad
+-            },
+-            precio: Centimos(producto.precio),
+-        })
+-        .collect();
+-    Ok(Json(ListaProductos { productos }))
++pub async fn guardar() -> StatusCode {
++    todo!()
+ }
+diff --git a/app/src/tests/expo-camera.tsx b/app/src/tests/expo-camera.tsx
+new file mode 100644
+index 0000000..fe55427
+--- /dev/null
++++ b/app/src/tests/expo-camera.tsx
+@@ -0,0 +1,64 @@
++// `expo-camera` para Jest: una cámara que «lee» lo que la prueba le pone delante.
++import { act } from '@testing-library/react-native';
++import { useEffect, useState } from 'react';
++import { View } from 'react-native';
++
++type Leido = { type: string; data: string };
++type Propiedades = {
++  onBarcodeScanned?: (leido: Leido) => void;
++  onMountError?: (error: { message: string }) => void;
++  enableTorch?: boolean;
++  barcodeScannerSettings?: { barcodeTypes: string[] };
++};
++
++type Permiso = { granted: boolean; canAskAgain: boolean; status: string };
++const PERMISOS = {
++  dado: { granted: true, canAskAgain: true, status: 'granted' },
++  sin_preguntar: { granted: false, canAskAgain: true, status: 'undetermined' },
++  negado: { granted: false, canAskAgain: true, status: 'denied' },
++  negado_siempre: { granted: false, canAskAgain: false, status: 'denied' },
++} satisfies Record<string, Permiso>;
++type Cual = keyof typeof PERMISOS;
++
++/** El permiso del celular, y lo que contesta la persona cuando se le pregunta. */
++export const permiso: { actual: Cual; respuesta: Cual; pedidos: number } = {
++  actual: 'dado',
++  respuesta: 'dado',
++  pedidos: 0,
++};
++
++/** Las propiedades de la cámara a la vista, o `null` si no hay ninguna encendida. */
++export const camara: { actual: Propiedades | null } = { actual: null };
++
++export function CameraView(propiedades: Propiedades) {
++  useEffect(() => {
++    camara.actual = propiedades;
++  });
++  useEffect(
++    () => () => {
++      camara.actual = null;
++    },
++    [],
++  );
++  return <View testID="camara" />;
++}
++
++export function useCameraPermissions() {
++  const [estado, setEstado] = useState<Permiso>(PERMISOS[permiso.actual]);
++  const leer = () => {
++    setEstado(PERMISOS[permiso.actual]);
++    return Promise.resolve(PERMISOS[permiso.actual]);
++  };
++  const pedir = () => {
++    permiso.pedidos += 1;
++    permiso.actual = permiso.respuesta;
++    return leer();
++  };
++  return [estado, pedir, leer] as const;
++}
++
++/** La cámara ve ese código `veces` seguidas. No hace nada si no lo está buscando. */
++export const enfocar = (data: string, type = 'ean13', veces = 1) =>
++  act(() => {
++    for (let i = 0; i < veces; i += 1) camara.actual?.onBarcodeScanned?.({ type, data });
++  });
+diff --git a/app/src/tests/expo-sqlite.ts b/app/src/tests/expo-sqlite.ts
+new file mode 100644
+index 0000000..2d98ba2
+--- /dev/null
++++ b/app/src/tests/expo-sqlite.ts
+@@ -0,0 +1,65 @@
++// `expo-sqlite` para Jest: la misma forma, con el SQLite de Node. Los archivos quedan en una
++// carpeta temporal, así que cerrar y abrir la app conserva lo guardado.
++import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import path from 'node:path';
++import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
++
++/** Dónde viven los archivos: una prueba puede dañarlos escribiendo encima. */
++export const carpeta = mkdtempSync(path.join(tmpdir(), 'mb-sqlite-'));
++/** Si se pone un error, toda operación falla con él, como un celular sin espacio. */
++export const falla: { error: Error | null } = { error: null };
++
++type Valores = SQLInputValue[] | [SQLInputValue[]];
++const planos = (valores: Valores): SQLInputValue[] => valores.flat();
++
++async function pasar<T>(hacer: () => T): Promise<T> {
++  await Promise.resolve();
++  if (falla.error) throw falla.error;
++  return hacer();
++}
++
++class Base {
++  constructor(private readonly base: DatabaseSync) {}
++
++  execAsync = (sql: string) => pasar(() => this.base.exec(sql));
++  closeAsync = () => pasar(() => this.base.close());
++  runAsync = (sql: string, ...valores: Valores) =>
++    pasar(() => {
++      const { changes, lastInsertRowid } = this.base.prepare(sql).run(...planos(valores));
++      return { changes: Number(changes), lastInsertRowId: Number(lastInsertRowid) };
++    });
++  getAllAsync = <T>(sql: string, ...valores: Valores) =>
++    pasar(() => this.base.prepare(sql).all(...planos(valores)) as T[]);
++  getFirstAsync = <T>(sql: string, ...valores: Valores) =>
++    pasar(() => (this.base.prepare(sql).get(...planos(valores)) as T | undefined) ?? null);
++
++  // Como la real: BEGIN, tarea, COMMIT; no aparta lo que otros escriban mientras tanto.
++  withTransactionAsync = async (tarea: () => Promise<void>) => {
++    try {
++      await this.execAsync('BEGIN');
++      await tarea();
++      await this.execAsync('COMMIT');
++    } catch (error) {
++      await this.execAsync('ROLLBACK').catch(() => {});
++      throw error;
++    }
++  };
++}
++
++export const openDatabaseAsync = (nombre: string) =>
++  pasar(() => new Base(new DatabaseSync(path.join(carpeta, nombre))));
++
++export const deleteDatabaseAsync = (nombre: string) =>
++  pasar(() => {
++    const ruta = path.join(carpeta, nombre);
++    if (!existsSync(ruta)) throw new Error(`Database '${nombre}' not found`);
++    for (const fin of ['', '-wal', '-shm', '-journal']) rmSync(ruta + fin, { force: true });
++  });
++
++/** Un celular recién instalado: sin archivos ni fallas. */
++export function vaciarSqlite() {
++  falla.error = null;
++  rmSync(carpeta, { recursive: true, force: true });
++  mkdirSync(carpeta);
++}
+diff --git a/vectores/codigos.json b/vectores/codigos.json
+new file mode 100644
+index 0000000..8553cf1
+--- /dev/null
++++ b/vectores/codigos.json
+@@ -0,0 +1,42 @@
++{
++  "leer": [
++    {"texto": "7751271021975", "codigo": "7751271021975"},
++    {"texto": " 775 1271-021975 ", "codigo": "7751271021975"},
++    {"texto": "\u200e7751271021975", "codigo": "7751271021975"},
++    {"texto": "036000291452", "codigo": "0036000291452"},
++    {"texto": "0036000291452", "codigo": "0036000291452"},
++    {"texto": "96385074", "codigo": "96385074"},
++    {"texto": "4006381333931", "codigo": "4006381333931"},
++    {"texto": "2000000000015", "codigo": "2000000000015"},
++    {"texto": "20000004", "codigo": "20000004"},
++    {"texto": "", "codigo": null},
++    {"texto": "   ", "codigo": null},
++    {"texto": "7751271021970", "codigo": null},
++    {"texto": "775127102197", "codigo": null},
++    {"texto": "77512710219755", "codigo": null},
++    {"texto": "036000291453", "codigo": null},
++    {"texto": "96385075", "codigo": null},
++    {"texto": "9638507", "codigo": null},
++    {"texto": "7751271O21975", "codigo": null},
++    {"texto": "\uff17751271021975", "codigo": null},
++    {"texto": "+7751271021975", "codigo": null},
++    {"texto": "7751271021975a", "codigo": null},
++    {"texto": "01234565", "codigo": "01234565"}
++  ],
++  "propio": [
++    {"bodega": "00000000-0000-0000-0000-00000000000a", "numero": 1, "codigo": "2000100000014"},
++    {"bodega": "0b0de6a0-0000-4000-8000-00000000000a", "numero": 1, "codigo": "2413860000017"},
++    {"bodega": "0b0de6a0-0000-4000-8000-00000000000a", "numero": 2, "codigo": "2413860000024"},
++    {"bodega": "0b0de6a0-0000-4000-8000-00000000000b", "numero": 1, "codigo": "2413870000014"},
++    {"bodega": "0b0d0000-0000-4000-8000-000000000001", "numero": 1, "codigo": "2039370000011"},
++    {"bodega": "ffffffff-ffff-4fff-bfff-ffffffffffff", "numero": 999999, "codigo": "2130559999994"},
++    {"bodega": "0b0de6a0-0000-4000-8000-00000000000a", "numero": 0, "codigo": null},
++    {"bodega": "0b0de6a0-0000-4000-8000-00000000000a", "numero": 1000000, "codigo": null}
++  ],
++  "barras": [
++    {"codigo": "7751271021975", "barras": "10101110110111001001100100110110111011011001101010111001011011001100110111010010001001001110101"},
++    {"codigo": "2413860000017", "barras": "10101000110011001010000100010010101111010011101010111001011100101110010111001011001101000100101"},
++    {"codigo": "0036000291452", "barras": "10100011010111101010111100011010001101000110101010110110011101001100110101110010011101101100101"},
++    {"codigo": "96385074", "barras": "1010001011010111101111010110111010101001110111001010001001011100101"}
++  ]
++}

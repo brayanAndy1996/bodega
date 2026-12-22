@@ -23,7 +23,7 @@ Diseño aprobado: https://claude.ai/artifact/4aa92CcHJRR7EXTK9J7Jr9 (privado del
 | 001 Montaje de la fábrica | D | hecha | — | Lo del celular, en `POR-PROBAR.md` |
 | 002 Registro e ingreso | A | hecha | — | Lo del celular, en `POR-PROBAR.md` |
 | 003 Ingreso protegido | A | en curso | Ataque (A1) y entorno (D1) | Etapa 1 |
-| 004 Productos y códigos | B | pendiente | — | Etapa 1 |
+| 004 Productos y códigos | B | aprobada | Dibujar pantallas (P1); espera el cierre de la 003 | Etapa 1 |
 | 005 Stock y costo | A | pendiente | — | Etapa 1 |
 | 006 Vender y cobrar | A | pendiente | — | Etapa 2 |
 | 007 Vender sin señal | A | pendiente | — | Etapa 2 |

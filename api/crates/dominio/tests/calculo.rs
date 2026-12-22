@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use dominio::{Dinero, Gramos, por_monto, por_peso, redondeo_efectivo};
+use dominio::{Costo, Dinero, Gramos, por_monto, por_peso, redondeo_efectivo};
 
 fn peso(gramos: i64, precio_kilo: i64) -> Dinero {
     por_peso(Gramos::nuevo(gramos), Dinero::centimos(precio_kilo)).unwrap()
@@ -55,4 +55,15 @@ fn los_datos_imposibles_no_dan_resultado_ni_desbordan() {
         redondeo_efectivo(Dinero::centimos(i64::MIN)),
         Dinero::centimos(i64::MIN)
     );
+}
+
+#[test]
+fn un_costo_conserva_sus_centimos_y_se_ordena_por_su_valor() {
+    let menor = Costo::centimos(380);
+    let mayor = Costo::centimos(420);
+    assert_eq!(menor.en_centimos(), 380);
+    assert_eq!(menor, Costo::centimos(380));
+    assert_ne!(menor, mayor);
+    assert!(menor < mayor);
+    assert_eq!(menor.max(mayor), mayor);
 }

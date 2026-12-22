@@ -59,7 +59,7 @@ En la tabla, «app real» y «punta a punta» son esos guiones; los nombres `ca_
 
 ## Mutantes
 
-En esta máquina, sin nada más corriendo: 182 mutantes, 54 no compilan, mueren 128 de 128 (100 %). No sobrevive ninguno ni hay tiempos agotados. Se saltaron las 14 pruebas de la lista de lentas. Tardó 51 minutos; el plan estimaba 35 y pide partirlo si pasa de 50. Falta ver cuánto tarda en GitHub.
+En esta máquina, sin nada más corriendo: 182 mutantes, 54 no compilan, mueren 128 de 128 (100 %). No sobrevive ninguno ni hay tiempos agotados. Se saltaron las 14 pruebas de la lista de lentas. Tardó 51 minutos; el plan estimaba 35 y pide partirlo si pasa de 50. En GitHub tardó 71: desde la 006 se reparte en tres máquinas.
 
 Los 54 se revisaron aparte con `cargo mutants --check`: son errores de compilación de verdad, tipos que no admiten ese cambio. Los mutantes cubren solo Rust.
 

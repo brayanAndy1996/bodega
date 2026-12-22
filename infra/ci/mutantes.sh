@@ -2,7 +2,10 @@
 # Corre cargo-mutants solo sobre las líneas de crates/*/src cambiadas desde el commit
 # escrito en infra/ci/base-mutantes, y exige que muera al menos el 80 % de los mutantes.
 #
-#   infra/ci/mutantes.sh
+#   infra/ci/mutantes.sh              los prueba todos y decide
+#   infra/ci/mutantes.sh 0/3          prueba solo la primera de tres partes y no decide: escribe
+#                                     «muertos perdidos» en la salida «parte_0» de GitHub
+#   infra/ci/mutantes.sh sumar ...    decide con los «muertos perdidos» de todas las partes
 #
 # Muertos = (caught + timeout) / (caught + timeout + missed). Los códigos 2 (hay mutantes
 # sin matar) y 3 (hay timeouts) de cargo-mutants no son falla: el porcentaje decide.
@@ -14,6 +17,55 @@
 set -euo pipefail
 
 minimo=80
+
+# decidir MUERTOS PERDIDOS
+decidir() {
+  local muertos="$1" probados=$(($1 + $2))
+  if [ "$probados" -eq 0 ]; then
+    echo "Sin mutantes probados: bien."
+    return
+  fi
+  echo "Mutantes muertos: $((muertos * 100 / probados)) % ($muertos de $probados; sobrevivieron $2). Mínimo $minimo %."
+  # Comparación entera: 80 % exacto pasa; 79,99 % no pasa.
+  if [ $((muertos * 100)) -lt $((minimo * probados)) ]; then
+    echo "Faltan pruebas: menos de $minimo % de los mutantes murieron." >&2
+    exit 1
+  fi
+}
+
+if [ "${1:-}" = sumar ]; then
+  shift
+  muertos=0
+  perdidos=0
+  for parte in "$@"; do
+    # Una parte sin sus dos números no terminó: no se decide sin ella.
+    if ! [[ "$parte" =~ ^([0-9]+)\ ([0-9]+)$ ]]; then
+      echo "Falta el resultado de una parte: «$parte»." >&2
+      exit 1
+    fi
+    muertos=$((muertos + BASH_REMATCH[1]))
+    perdidos=$((perdidos + BASH_REMATCH[2]))
+  done
+  decidir "$muertos" "$perdidos"
+  exit
+fi
+
+parte="${1:-}"
+if [ -n "$parte" ] && ! [[ "$parte" =~ ^[0-9]+/[0-9]+$ ]]; then
+  echo "Uso: infra/ci/mutantes.sh [N/TOTAL | sumar «MUERTOS PERDIDOS»...]" >&2
+  exit 2
+fi
+
+# terminar MUERTOS PERDIDOS
+terminar() {
+  if [ -z "$parte" ]; then
+    decidir "$1" "$2"
+  else
+    echo "Parte $parte: mueren $1, sobreviven $2."
+    echo "parte_${parte%/*}=$1 $2" >> "${GITHUB_OUTPUT:-/dev/stdout}"
+  fi
+}
+
 raiz="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$raiz"
 
@@ -54,6 +106,7 @@ cambios="$tmp/cambios.diff"
 git diff --relative=api "$base" -- ':(glob)api/crates/*/src/**/*.rs' > "$cambios"
 if [ ! -s "$cambios" ]; then
   echo "Sin cambios en crates/*/src desde $base: no hay mutantes que probar."
+  terminar 0 0
   exit 0
 fi
 
@@ -77,8 +130,13 @@ cd "$raiz/api"
 salida="$tmp/salida"
 mkdir "$salida"
 
+reparto=()
+if [ -n "$parte" ]; then
+  reparto=(--shard "$parte" --sharding round-robin)
+fi
+
 codigo=0
-TMPDIR="$enlaces" scripts/con-postgres.sh cargo mutants --in-diff "$cambios" -o "$salida" "${saltar[@]}" || codigo=$?
+TMPDIR="$enlaces" scripts/con-postgres.sh cargo mutants --in-diff "$cambios" -o "$salida" "${reparto[@]}" "${saltar[@]}" || codigo=$?
 
 case "$codigo" in
   0 | 2 | 3) ;;
@@ -94,6 +152,7 @@ resultados="$salida/mutants.out/outcomes.json"
 if [ ! -f "$resultados" ]; then
   if [ "$codigo" -eq 0 ]; then
     echo "Sin mutantes que probar en el cambio: bien."
+    terminar 0 0
     exit 0
   fi
   echo "cargo mutants terminó con código $codigo y no dejó $resultados." >&2
@@ -103,19 +162,4 @@ fi
 cazados="$(jq -r '.caught' "$resultados")"
 expirados="$(jq -r '.timeout' "$resultados")"
 perdidos="$(jq -r '.missed' "$resultados")"
-probados=$((cazados + expirados + perdidos))
-
-if [ "$probados" -eq 0 ]; then
-  echo "Sin mutantes probados: bien."
-  exit 0
-fi
-
-muertos=$((cazados + expirados))
-porcentaje=$((muertos * 100 / probados))
-echo "Mutantes muertos: $porcentaje % ($muertos de $probados; sobrevivieron $perdidos). Mínimo $minimo %."
-
-# Comparación entera: 80 % exacto pasa; 79,99 % no pasa.
-if [ $((muertos * 100)) -lt $((minimo * probados)) ]; then
-  echo "Faltan pruebas: menos de $minimo % de los mutantes murieron." >&2
-  exit 1
-fi
+terminar $((cazados + expirados)) "$perdidos"

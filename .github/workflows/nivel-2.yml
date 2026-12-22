@@ -44,8 +44,17 @@ jobs:
         run: scripts/con-postgres.sh cargo nextest run --workspace --locked -E 'binary(/^(base|adversarial)_/)'
       - run: scripts/preparar-sql.sh --check
 
-  mutantes:
+  # En tres máquinas: juntos pasaban de una hora.
+  mutantes-parte:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [0, 1, 2]
+    outputs:
+      parte_0: ${{ steps.probar.outputs.parte_0 }}
+      parte_1: ${{ steps.probar.outputs.parte_1 }}
+      parte_2: ${{ steps.probar.outputs.parte_2 }}
     env:
       SQLX_OFFLINE: true
       PG_MODO: docker
@@ -61,8 +70,21 @@ jobs:
       - uses: taiki-e/install-action@v2.91.6
         with:
           tool: cargo-mutants@27.1.0
-      - name: Mutantes sobre las líneas cambiadas (mínimo 80 %)
-        run: infra/ci/mutantes.sh
+      - name: Mutantes sobre las líneas cambiadas
+        id: probar
+        run: infra/ci/mutantes.sh ${{ matrix.parte }}/3
+
+  mutantes:
+    runs-on: ubuntu-latest
+    needs: mutantes-parte
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Sumar las tres partes (mínimo 80 %)
+        env:
+          PARTE_0: ${{ needs.mutantes-parte.outputs.parte_0 }}
+          PARTE_1: ${{ needs.mutantes-parte.outputs.parte_1 }}
+          PARTE_2: ${{ needs.mutantes-parte.outputs.parte_2 }}
+        run: infra/ci/mutantes.sh sumar "$PARTE_0" "$PARTE_1" "$PARTE_2"
 
   extremo:
     runs-on: ubuntu-latest

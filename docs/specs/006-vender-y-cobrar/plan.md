@@ -150,7 +150,7 @@ Con el estilo de P2, P3, P5, P6 y P8. Las dibuja otra persona antes de F2, marca
 
 Cabe en una spec, algo mayor que la 005 por el frontend. Si F2 se alarga, se separa «Inicio» como una D aparte: sin él se vende igual lo que tiene código, y lo demás escribiendo su número. Lo demás no se parte: media venta no se puede probar.
 
-Mutantes: unos 60 nuevos. Tocar `filas.rs` hace correr también las pruebas lentas; aun así estimo 25 minutos, a los 35 que tomaron 111 en la 004. Prueba pesada nueva, solo una: CA-11, unos 4 s.
+Mutantes: 95 en el cambio. En GitHub la 005 tardó 71 minutos con 182, así que ahora se reparten en tres máquinas y se suman al final (`mutantes.sh 0/3`). Tocar `filas.rs` hace correr también las pruebas lentas. Prueba pesada nueva, solo una: CA-11, unos 4 s.
 
 ## Listo para lo que sigue
 

@@ -25,7 +25,13 @@ import { precioDe } from '../productos/TarjetaProducto';
 import { avisoDeCantidad } from '../productos/textos';
 import { useCatalogo } from '../productos/useCatalogo';
 import { Pie } from '../ventas/Pie';
-import { AVISO_DE_TOPE, avisoDeStock, NADA_EN_LA_VENTA, PASO_A_KILO } from '../ventas/textos';
+import {
+  AVISO_DE_TOPE,
+  avisoDeStock,
+  NADA_EN_LA_VENTA,
+  PASO_A_KILO,
+  quitaLoDeKilo,
+} from '../ventas/textos';
 import { montoExactoDe, useVentas, useVentasLeidas } from '../ventas/useVentas';
 import { cambiarCantidad, type Linea, usarPrecio, vaciar } from '../ventas/ventas';
 
@@ -44,7 +50,7 @@ export default function VentaActual() {
 
   const { lineas, olvidada } = ventas;
   const productos = new Map(catalogo.productos.map((p) => [p.id, p]));
-  const pasoAKilo = lineas.some((l) => productos.get(l.producto_id)?.se_vende_por === 'kilo');
+  const pasoAKilo = lineas.find((l) => productos.get(l.producto_id)?.se_vende_por === 'kilo');
 
   // De hace rato: pregunta «Inicio».
   useEffect(() => {
@@ -110,13 +116,14 @@ export default function VentaActual() {
           </View>
         ) : (
           <>
+            {pasoAKilo ? <Aviso texto={quitaLoDeKilo(pasoAKilo.nombre)} /> : null}
             <View style={estilos.total} accessible>
               <Text style={estilos.rotulo}>Total</Text>
               <Text style={estilos.monto}>{escribirSoles(montoExactoDe(lineas))}</Text>
             </View>
             <Boton
               texto="Cobrar"
-              apagado={pasoAKilo}
+              apagado={pasoAKilo !== undefined}
               alTocar={() => {
                 if (terminar()) router.navigate('/cobrar');
               }}

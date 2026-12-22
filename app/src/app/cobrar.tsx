@@ -1,7 +1,15 @@
 // 06b Cobrar.
 import { useIsFocused, useRouter, Stack } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
 import billete from '../../../docs/diseno/iconos/billete.webp';
@@ -47,6 +55,8 @@ const SIN_MONTO = 'Escribe con cuánto paga.';
 export default function Cobrar() {
   const router = useRouter();
   const enfocada = useIsFocused();
+  // En un celular bajo los medios van en una fila: con cuánto paga tiene que verse sin desplazar.
+  const bajo = useWindowDimensions().height < 750;
   const { sesion, catalogo } = useCatalogo();
   const ventas = useVentas();
   const leidas = useVentasLeidas(sesion);
@@ -165,7 +175,10 @@ export default function Cobrar() {
             <Text style={estilos.titulo} accessibilityRole="header">
               ¿Cómo paga?
             </Text>
-            <View style={estilos.medios} accessibilityRole="radiogroup">
+            <View
+              style={[estilos.medios, bajo && estilos.enFila]}
+              accessibilityRole="radiogroup"
+            >
               {MEDIOS.map((m) => {
                 const elegido = medio === m.medio;
                 return (
@@ -177,16 +190,30 @@ export default function Cobrar() {
                     accessibilityLabel={m.nombre}
                     accessibilityHint={m.detalle}
                     accessibilityState={{ checked: elegido, disabled: guardando }}
-                    style={[estilos.medio, elegido && estilos.medioElegido]}
+                    style={[
+                      estilos.medio,
+                      bajo && estilos.medioBajo,
+                      elegido && estilos.medioElegido,
+                    ]}
                   >
                     <Image source={m.dibujo} resizeMode="contain" style={estilos.dibujo} />
-                    <View style={estilos.textos}>
-                      <Text style={[estilos.nombre, elegido && estilos.nombreElegido]}>
+                    <View style={!bajo && estilos.textos}>
+                      <Text
+                        style={[
+                          estilos.nombre,
+                          bajo && estilos.nombreBajo,
+                          elegido && estilos.nombreElegido,
+                        ]}
+                      >
                         {m.nombre}
                       </Text>
-                      <Text style={estilos.detalle}>{m.detalle}</Text>
+                      {bajo ? null : <Text style={estilos.detalle}>{m.detalle}</Text>}
                     </View>
-                    <View style={[estilos.punto, elegido && estilos.puntoElegido]}>
+                    <View style={[
+                        estilos.punto,
+                        bajo && estilos.puntoBajo,
+                        elegido && estilos.puntoElegido,
+                      ]}>
                       {elegido ? (
                         <Icono nombre="bien" tamano={15} color={color.blanco} grosor={3.4} />
                       ) : null}
@@ -341,9 +368,19 @@ const estilos = StyleSheet.create({
     gap: 12,
   },
   medioElegido: { backgroundColor: color.blanco },
+  enFila: { flexDirection: 'row' },
+  medioBajo: {
+    flex: 1,
+    flexDirection: 'column',
+    justifyContent: 'center',
+    paddingLeft: 4,
+    paddingRight: 4,
+    gap: 2,
+  },
   dibujo: { width: 36, height: 36, marginHorizontal: 4 },
   textos: { flex: 1 },
   nombre: { fontFamily: letra.media, fontSize: tamanos.cuerpo, color: color.tinta },
+  nombreBajo: { fontSize: tamanos.detalle, textAlign: 'center' },
   nombreElegido: { fontFamily: letra.semi },
   detalle: { fontFamily: letra.normal, fontSize: tamanos.detalle, color: color.tintaSuave },
   punto: {
@@ -355,6 +392,7 @@ const estilos = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  puntoBajo: { position: 'absolute', top: 4, right: 4, width: 22, height: 22 },
   puntoElegido: { borderWidth: 0, backgroundColor: color.verde },
   mira: {
     paddingHorizontal: 4,

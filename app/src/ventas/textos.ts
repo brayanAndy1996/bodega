@@ -15,6 +15,9 @@ export const SE_VENDE_POR_KILO = `Se vende por kilo. ${AUN_NO}`;
 export const porKilo = (nombre: string) => `${nombre} se vende por kilo. ${AUN_NO}`;
 
 export const PASO_A_KILO = 'Ahora se vende por kilo. Quítalo para poder cobrar.';
+/** Junto a «Cobrar»: el aviso de arriba puede no estar a la vista. */
+export const quitaLoDeKilo = (nombre: string) =>
+  `Para cobrar, quita ${nombre}: ahora se vende por kilo.`;
 
 export const NADA_EN_LA_VENTA = 'Escanea o busca lo que se lleva tu cliente.';
 

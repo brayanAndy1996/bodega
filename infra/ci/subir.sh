@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Sube la rama actual solo si todo está guardado y pasan las revisiones de commits y hooks.
+# Sube la rama actual solo si todo está guardado y pasan las revisiones rápidas: commits, hooks,
+# estilo y tipos. Las pruebas largas las corre el CI.
 set -euo pipefail
 raiz="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$raiz"
@@ -12,5 +13,8 @@ fi
 
 node infra/ci/commits-de-pruebas.mjs
 node --test ".claude/hooks/tests/*.test.mjs"
+npm run --silent lint
+npm run --silent tipos
+(cd api && cargo fmt --all --check)
 
 git push -u origin HEAD

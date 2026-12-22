@@ -64,7 +64,7 @@ Con el estilo de P9 a P12 y 11b. Las dibuja otra persona antes de F2, marcadas �
 - Solo al crear: «¿Cuántos tienes ahora?» con «unidades»; por kilo, «¿Cuántos kilos tienes ahora?» con «kilos» y las palabras debajo. Ayuda: «Si no lo sabes, déjalo vacío y cuéntalo después. Si no queda nada, escribe 0.»
 - Al editar, «Te costó» trae el de ahora («Buscando…» mientras llega) y se envía solo si la persona lo cambió. Si lo borra: «Escribe cuánto te costó.» Si no se pudo traer: «No pudimos ver lo que te costó. Si lo dejas vacío, queda igual.» Al enviarlo va también `costo_visto`.
 - Tras un `producto_cambiado`, la app vuelve a pedir el costo y lo suma al aviso: «Ahora está así: Leche Gloria 400 g, por unidad, S/ 4.80. Te cuesta S/ 4.20.» o, por kilo, «Te cuesta S/ 2.25 el kilo.» El segundo toque envía ese como `costo_visto`.
-- Al cambiar la forma de uno contado: «Hay 24 unidades anotadas. Al guardar, queda sin contar. Después toca «Contar» y escribe cuántos kilos hay.» y «Te costó» se vacía. Al revés: «Hay 2.5 kg anotados. Al guardar, queda sin contar. Después toca «Contar» y escribe cuántas unidades hay.»
+- Al cambiar la forma de uno contado: «Hay 24 unidades anotadas. Al guardar, queda sin contar. Después toca «Contar» y escribe cuántos kilos hay.» y «Te costó» se vacía. Al revés: «Hay 2.5 kg anotados. Al guardar, queda sin contar. Después toca «Contar» y escribe cuántas unidades hay.» Con stock negativo no se dice nada.
 - Al reintentar un producto que ya se había creado, el aviso de «cambió» suma «, hay 60» (o «, sin contar»), y la casilla del stock deja su lugar a «Para cambiar cuánto hay, guarda y toca «Corregir».»
 
 **12c Llegó mercadería** (`/llegada/[id]`, hoja sobre el detalle)

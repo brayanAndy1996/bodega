@@ -51,7 +51,7 @@ Mensajes, formatos y tablas exactas: `contrato/valores.md`.
 - CA-17: Uno que no existe ofrece «Crear producto», que abre el formulario con ese código puesto. Uno de otra tienda lo abre vacío y dice por qué. Si otro celular ya lo creó, se muestra ese producto.
 - CA-18: Sin permiso de cámara, o si la cámara no abre, se explica qué hacer y siempre se puede escribir el código. Al volver de los ajustes con el permiso dado, la cámara abre sola.
 - CA-19: El formulario conserva lo escrito ante cualquier error, y tocar dos veces envía uno. Sin respuesta, reintentar usa el mismo identificador. Sin internet dice «Necesitas internet para guardar» antes de tocar nada y se habilita solo al volver. Con código repetido ofrece «Ver ese producto»; con el producto cambiado muestra cómo quedó y un segundo toque guarda lo escrito.
-- CA-20: Las cuatro pantallas tienen los textos y estados del plan; todo botón hace algo. Las barras de P10 son las de `vectores/codigos.json`. Un enlace `mibodega://` con un código o un texto no lo muestra ni lo usa.
+- CA-20: Las cuatro pantallas tienen los textos y estados del plan; el dibujo de cada producto es el de la tabla «Dibujo»; todo botón hace algo. Las barras de P10 son las de `vectores/codigos.json`. Un enlace `mibodega://` con un código o un texto no lo muestra ni lo usa.
 
 Se mantienen los límites de la 002 y la 003: aislamiento por rutas, 503 en 3 segundos, tamaños de botón y letra.
 
@@ -67,6 +67,7 @@ Ninguno.
 - Tras escanear algo desconocido hay que tocar «Crear producto»; no se abre solo, por si la lectura fue sin querer.
 - La barra tiene «Productos», escanear y «Ajustes». «Ajustes» deja el encabezado hasta que la 006 traiga «Inicio».
 - Las marcas invisibles de un nombre se quitan en vez de rechazarse, también en el de la bodega. Cierra el pendiente de la 002: la persona no las ve ni podría corregirlas.
+- El dibujo de un producto sale de su nombre, sin internet ni fotos; si no se reconoce, la canasta.
 - El catálogo se borra al salir: volver a bajarlo es barato.
 - «Leche de ejemplo» se borra al migrar: hoy es el único producto que puede existir.
 - El vendedor crea y cambia precios igual que el dueño (`01`); queda anotado.

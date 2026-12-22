@@ -87,6 +87,22 @@ Con «Leche Gloria 400 g» (7751271021975), «Piña en almíbar» (0036000291452
 | `CAFÉ` | Café |
 | `197` · `xyz` | nada |
 
+## Dibujo
+
+Mientras no haya fotos (019), el dibujo sale del nombre: la primera palabra que esté en la tabla, sin tildes ni mayúsculas, sola o con «s» o «es» al final. Si ninguna está, `canasta`.
+
+| Dibujo | Palabras |
+| --- | --- |
+| `leche` · `queso` · `huevo` · `arroz` | leche, yogurt · queso · huevo · arroz |
+| `baguette` · `galleta` · `chocolate` | pan · galleta · chocolate |
+| `gaseosa` · `jugo` | gaseosa, cola, coca, inca · jugo, nectar, refresco |
+| `lata` | salsa, atun, conserva |
+| `jabon` · `papelh` | jabon, detergente, champu, shampoo · papel |
+| `papa` · `tomate` · `lechuga` · `zanahoria` · `pimiento` | papa · tomate · lechuga · zanahoria · pimiento, aji |
+| `platano` · `limon` · `naranja` · `manzana` · `palta` | platano · limon · naranja · manzana · palta |
+
+«Salsa de tomate» da `lata`; «PAPAS amarillas», `papa`; «Panes de yema», `baguette`; «Papaya», «Vela misionera» y «Compañía», `canasta`.
+
 ## Catálogo guardado
 
 Un archivo de `expo-sqlite`, `catalogo.db`, con una sola bodega a la vez: su identificador, `desde`, si ya se bajó entero, y los productos.

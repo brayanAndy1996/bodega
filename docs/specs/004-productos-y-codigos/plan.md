@@ -18,6 +18,7 @@
 `contrato/esqueleto.patch` se aplica con `git apply --3way`. Su OpenAPI es igual a `contrato/openapi.json`.
 
 ```ts
+dibujoDe(nombre: string): string                     // nombre del archivo en docs/diseno/iconos/
 leerSoles(texto: string): Centimos | 'vacio' | 'forma' | 'cero' | 'alto'
 leerCodigo(texto: string): string | null
 barras(codigo: string): string                       // '1' negro, '0' blanco
@@ -37,7 +38,7 @@ Con el estilo de P3, P9, P10 y P11. Las dibuja otra persona antes de F2, marcada
 
 **09b Productos** (`/productos`)
 - «Productos», debajo el nombre de la bodega, y «+» («Producto nuevo»). Casilla «Buscar por nombre o código». Sin filtros ni botón de etiquetas.
-- Tarjeta: dibujo de la canasta, nombre, «Por unidad» o «Por kilo» (ahí irá el stock) y precio. Abre 10b.
+- Tarjeta: dibujo según el nombre (`valores.md`, «Dibujo»), nombre, «Por unidad» o «Por kilo» (ahí irá el stock) y precio. Abre 10b.
 - Vacía: «Todavía no tienes productos.», «Escanea el primero o escríbelo.» y botón «Agregar producto».
 - Sin resultados: «No encontramos ese producto.» y «Prueba con otra palabra o con el número del código.»
 - Primera bajada: «Bajando tus productos…». Sin internet y con catálogo, nota: «Sin internet. Estos son los productos guardados en tu celular.» Sin catálogo: el aviso de conexión y «Probar de nuevo».
@@ -58,7 +59,7 @@ Con el estilo de P3, P9, P10 y P11. Las dibuja otra persona antes de F2, marcada
 - Abierta desde el formulario, el primer código válido vuelve con él puesto; no muestra tarjetas.
 
 **10b Detalle** (`/producto/[id]`)
-- «Volver» y lápiz («Editar producto»). Canasta grande, nombre, «Se vende por unidad» o «Se vende por kilo», y precio; por kilo agrega «el kilo».
+- «Volver» y lápiz («Editar producto»). El dibujo grande, nombre, «Se vende por unidad» o «Se vende por kilo», y precio; por kilo agrega «el kilo».
 - Tarjeta con las barras, el número y «Código creado por la app» si empieza en 2, o «Código de fábrica».
 - Sin cuadros de stock, costo y ganancia, «Llegó más», «Corregir» ni «Imprimir etiqueta».
 - Al llegar de guardar, aviso verde: «Listo. Guardamos tu producto.»

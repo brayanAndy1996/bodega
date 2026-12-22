@@ -67,6 +67,16 @@ NOMBRES={
     'Bloqueado': '21-celular-bloqueado',
     'BloqueadoListo': '21-celular-bloqueado-listo',
     'CambiarPin': '22-cambiar-pin',
+    'EscanearB': '03b-escanear-encontrado',
+    'EscanearNoExiste': '03b-escanear-no-existe',
+    'EscanearSinPermiso': '03b-escanear-sin-permiso',
+    'EscanearEscribir': '03b-escanear-escribir',
+    'ProductosB': '09b-productos',
+    'ProductosVacia': '09b-productos-vacia',
+    'ProductosSinInternet': '09b-productos-sin-internet',
+    'ProductoB': '10b-detalle-producto',
+    'ProductoNuevoB': '11b-producto-nuevo',
+    'ProductoRepetido': '11b-producto-nuevo-repetido',
 }
 def screen(file,title,body,active=None,gap=16,over=''):
     S[file]=title

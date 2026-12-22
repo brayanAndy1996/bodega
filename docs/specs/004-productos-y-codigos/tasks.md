@@ -5,7 +5,7 @@ Empieza cuando la 003 esté cerrada. Cada agente **escribe solo en las carpetas 
 | ID | Rol | Modelo · esfuerzo | Depende de | TDD | ADV | ∥ | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | K1 | orquestador | — | 003 cerrada | — | — | ∥ P1 | pendiente |
-| P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F2 | pendiente |
+| P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F2 | hecha |
 | K2 | frontend | Sonnet · medium | K1 | — | — | ∥ B1, P1 | pendiente |
 | B1 | backend | Sonnet · low | K1 | — | — | ∥ K2 | pendiente |
 | T1 | tester | Sonnet · high | B1 | rojo | — | ∥ T2, T3 | pendiente |
@@ -65,7 +65,7 @@ Hecho cuando: todo compila, cada prueba nueva falla por lo que falta e informas 
 ### T3 · Cálculo, cliente y catálogo
 Contexto: `plan.md` («Contratos»), `vectores/codigos.json`, `app/src/tests/`, `app/src/acceso/tests/apoyo.ts`
 Escribe en: `app/src/{calculo,productos}/*.test.ts`, `app/src/**/tests/`
-Hacer: CA-3, CA-10, CA-11 (búsqueda), CA-13, CA-14 y CA-15, y las dos funciones del cliente. El servidor simulado aprende `desde`, `hay_mas` y `guardar_producto`.
+Hacer: CA-3, CA-10, CA-11 (búsqueda), CA-13, CA-14 y CA-15, la tabla «Dibujo» y las dos funciones del cliente. El servidor simulado aprende `desde`, `hay_mas` y `guardar_producto`.
 Hecho cuando: cada prueba nueva falla porque falta su función.
 
 ### T4 · Pantallas
@@ -91,7 +91,7 @@ Hecho cuando: `scripts/con-postgres.sh cargo test --workspace` y clippy en verde
 ### F1 · Cálculo, cliente y catálogo
 Contexto: `plan.md` («Contratos» y «sonda»), `valores.md`, `app/src/acceso/sesion.ts` y `navegacion.ts`
 Escribe en: `cliente/src/`, `app/src/calculo/`, `app/src/productos/`, `app/src/acceso/`
-Hacer: precios, códigos, barras, búsqueda y las dos funciones del cliente. El catálogo guardado: bajar, conservar, borrar al salir y rehacerse.
+Hacer: precios, códigos, barras, búsqueda, el dibujo según el nombre y las dos funciones del cliente. El catálogo guardado: bajar, conservar, borrar al salir y rehacerse.
 Hecho cuando: pasan las pruebas de T3, y lint y tipos.
 
 ### F2 · Lista, detalle y formulario

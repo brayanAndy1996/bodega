@@ -12,8 +12,12 @@ export const almacen = new Map<string, string>();
 /** Milisegundos que tarda cada operación del almacén, como en un celular lento. */
 export const demora = { ms: 0 };
 
-/** Claves que este celular no puede leer o borrar: la operación del almacén falla. */
-export const fallas = { leer: new Set<string>(), borrar: new Set<string>() };
+/** Claves que este celular no puede leer, guardar o borrar: la operación del almacén falla. */
+export const fallas = {
+  leer: new Set<string>(),
+  guardar: new Set<string>(),
+  borrar: new Set<string>(),
+};
 
 const tardar = () =>
   demora.ms ? new Promise<void>((listo) => setTimeout(listo, demora.ms)) : Promise.resolve();
@@ -27,6 +31,7 @@ export const almacenSeguro = {
   },
   setItemAsync: async (clave: string, valor: string) => {
     await tardar();
+    if (fallas.guardar.has(clave)) throw new Error('El almacén no responde');
     almacen.set(clave, valor);
   },
   deleteItemAsync: async (clave: string) => {
@@ -80,6 +85,8 @@ export const MENSAJE = {
   cambioSinConexion:
     'No hay conexión con el servidor. Si al probar de nuevo dice que ese no es tu PIN de ahora, tu PIN ya cambió: usa el nuevo.',
   pinCambiado: 'Listo. Tu PIN cambió.',
+  // 003 · valores.md, «Casos raros en la app».
+  noPudoCerrar: 'Tu celular no pudo cerrar la sesión. Prueba de nuevo.',
 };
 
 export function guardarSesion() {
@@ -92,7 +99,7 @@ export const sesionGuardada = (): unknown => {
   return texto === undefined ? undefined : (JSON.parse(texto) as unknown);
 };
 
-/** `pases` del celular: el token de la última sesión de cada número (valores.md, «En el celular»). */
+/** `pases` del celular: `[[número, token], …]`, del más reciente al más antiguo (valores.md). */
 export const pasesGuardados = (): unknown => {
   const texto = almacen.get('pases');
   return texto === undefined ? undefined : (JSON.parse(texto) as unknown);
@@ -290,6 +297,7 @@ export function prepararCelular() {
   almacen.clear();
   demora.ms = 0;
   fallas.leer.clear();
+  fallas.guardar.clear();
   fallas.borrar.clear();
   creados = 0;
   cambiosDeEstado.mockClear();

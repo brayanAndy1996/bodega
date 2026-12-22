@@ -341,9 +341,15 @@ describe('CA-19 (003) · con sesión no se pide el PIN', () => {
   });
 });
 
-describe('CA-20 (003) · un «sesion_cerrada» atrasado no borra una sesión más nueva', () => {
+describe('CA-20 (003) · un «sesion_cerrada» atrasado no borra nada ni cambia de pantalla', () => {
   const cerrada = error(401, 'sesion_cerrada', MENSAJE.sesionCerrada);
   const NUEVA = { token: OTRO_TOKEN, bodega: BODEGA };
+
+  function sinCambiarDePantalla() {
+    expect(screen.queryByText('Hola de nuevo')).toBeNull();
+    expect(screen.queryByText(MENSAJE.sesionCerrada)).toBeNull();
+    expect(screen.queryByText('Empezar')).toBeNull();
+  }
 
   it('si llega de la lista, con otra sesión ya guardada', async () => {
     guardarSesion();
@@ -354,6 +360,8 @@ describe('CA-20 (003) · un «sesion_cerrada» atrasado no borra una sesión má
     soltar(cerrada);
     await avanzar(1000);
     expect(sesionGuardada()).toStrictEqual(NUEVA);
+    sinCambiarDePantalla();
+    expect(screen.getByText('Productos')).toBeOnTheScreen();
 
     await screen.unmount();
     await abrirApp();
@@ -371,6 +379,8 @@ describe('CA-20 (003) · un «sesion_cerrada» atrasado no borra una sesión má
     soltar(cerrada);
     await avanzar(1000);
     expect(sesionGuardada()).toStrictEqual(NUEVA);
+    sinCambiarDePantalla();
+    expect(screen.getByText('Te pedirá el PIN de ahora')).toBeOnTheScreen();
   });
 
   it('si la lista responde después de salir y volver a entrar', async () => {
@@ -386,28 +396,37 @@ describe('CA-20 (003) · un «sesion_cerrada» atrasado no borra una sesión má
     soltar(cerrada);
     await avanzar(1000);
     expect(sesionGuardada()).toStrictEqual(NUEVA);
+    sinCambiarDePantalla();
+    expect(screen.getByText('Leche de ejemplo')).toBeOnTheScreen();
   });
 });
 
 describe('CA-20 (003) · el celular no puede borrar la sesión', () => {
   const cerrada = error(401, 'sesion_cerrada', MENSAJE.sesionCerrada);
 
-  /** Hay un aviso a la vista y nada se queda cargando ni ocupado. */
+  /** El aviso está a la vista y nada se queda cargando ni ocupado. */
   async function verAvisoSinQuedarseCargando() {
     await avanzar(1000);
-    expect(avisos().filter(Boolean)).not.toEqual([]);
+    expect(avisos()).toEqual([MENSAJE.noPudoCerrar]);
     expect(screen.queryByText('Cargando tus productos…')).toBeNull();
     expect(screen.queryByLabelText('Cargando')).toBeNull();
     expect(ocupados()).toEqual([]);
     expect(expuestoEnAlgunLado(TOKEN)).toEqual([]);
   }
 
-  it('cuando la lista responde «sesion_cerrada», avisa', async () => {
+  it('cuando la lista responde «sesion_cerrada», avisa y deja probar de nuevo', async () => {
     guardarSesion();
     fallas.borrar.add('sesion');
     servidor.responder('listar_productos', cerrada);
     await abrirApp();
     await verAvisoSinQuedarseCargando();
+    await tocable('Probar de nuevo');
+
+    fallas.borrar.clear();
+    servidor.responder('listar_productos', cerrada);
+    await tocar('Probar de nuevo');
+    await verIngresoConAviso();
+    expect(almacen.has('sesion')).toBe(false);
   });
 
   it.each([
@@ -420,6 +439,17 @@ describe('CA-20 (003) · el celular no puede borrar la sesión', () => {
     fallas.borrar.add('sesion');
     await tocar('Salir');
     await verAvisoSinQuedarseCargando();
+  });
+});
+
+describe('CA-20 (003) · las pantallas nuevas sin sesión guardada', () => {
+  it.each(['/ajustes', '/cambiar-pin'])('%s va a la bienvenida', async (ruta) => {
+    await renderRouter('./src/app', { initialUrl: ruta });
+    await avanzar(1000);
+    await verBienvenida();
+    expect(screen.queryByText('Te pedirá el PIN de ahora')).toBeNull();
+    expect(screen.queryByLabelText('Tu PIN de ahora')).toBeNull();
+    expect(servidor.pedidos).toEqual([]);
   });
 });
 

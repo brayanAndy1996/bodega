@@ -10,6 +10,7 @@ import {
   error,
   escrito,
   expuestoEnAlgunLado,
+  fallas,
   guardarSesion,
   irACambiarPin,
   llenarCambio,
@@ -33,7 +34,7 @@ jest.mock('expo-crypto', () =>
 );
 
 const PINES = ['480216', '135790'];
-const PASES = JSON.stringify({ '900480317': TOKEN });
+const PASES = JSON.stringify([['900480317', TOKEN]]);
 
 let servidor: ReturnType<typeof prepararCelular>;
 beforeEach(() => {
@@ -78,7 +79,7 @@ describe('CA-17 · con 204', () => {
     });
     expect(cambios()[0]!.cuerpo).toStrictEqual({ actual: '480216', nuevo: '135790' });
     expect(sesionGuardada()).toStrictEqual({ token: TOKEN, bodega: BODEGA });
-    expect(pasesGuardados()).toStrictEqual({ '900480317': TOKEN });
+    expect(pasesGuardados()).toStrictEqual([['900480317', TOKEN]]);
     expect([...almacen.values()].join()).not.toContain('135790');
 
     // La pantalla de cambiar no queda atrás: «Volver» lleva a la lista.
@@ -199,6 +200,19 @@ describe('CA-17 · el servidor no cambia el PIN', () => {
   });
 });
 
+describe('CA-16 (003) · un 429 sin «espera_segundos»', () => {
+  it('muestra solo el mensaje, como aviso, sin borrar lo escrito', async () => {
+    servidor.responder('cambiar_pin', error(429, 'demasiados_intentos', MENSAJE.demasiados));
+    await irACambiarPin();
+    await llenarCambio();
+    await cambiar();
+    await screen.findByText(MENSAJE.demasiados);
+    expect(avisos()).toEqual([MENSAJE.demasiados]);
+    expect(screen.queryByText(/Podrás probar/)).toBeNull();
+    await verLoEscrito();
+  });
+});
+
 describe('CA-17 y CA-20 · la sesión ya estaba cerrada', () => {
   const cerrada = error(401, 'sesion_cerrada', MENSAJE.sesionCerrada);
 
@@ -210,10 +224,21 @@ describe('CA-17 y CA-20 · la sesión ya estaba cerrada', () => {
     expect(await screen.findByText(MENSAJE.sesionCerrada)).toBeOnTheScreen();
     expect(screen.getByText('Hola de nuevo')).toBeOnTheScreen();
     expect(almacen.has('sesion')).toBe(false);
-    expect(pasesGuardados()).toStrictEqual({ '900480317': TOKEN });
+    expect(pasesGuardados()).toStrictEqual([['900480317', TOKEN]]);
   });
 
-  it('si llega atrasado, no borra una sesión más nueva', async () => {
+  it('si el celular no puede borrar la sesión, lo dice y no queda ocupado', async () => {
+    servidor.responder('cambiar_pin', cerrada);
+    await irACambiarPin();
+    await llenarCambio();
+    fallas.borrar.add('sesion');
+    await cambiar();
+    await avanzar(1000);
+    expect(avisos()).toEqual([MENSAJE.noPudoCerrar]);
+    expect(ocupados()).toEqual([]);
+  });
+
+  it('si llega atrasado, no borra una sesión más nueva ni cambia de pantalla', async () => {
     const soltar = servidor.retener('cambiar_pin');
     await irACambiarPin();
     await llenarCambio();
@@ -224,5 +249,8 @@ describe('CA-17 y CA-20 · la sesión ya estaba cerrada', () => {
     soltar(cerrada);
     await avanzar(1000);
     expect(sesionGuardada()).toStrictEqual(nueva);
+    expect(screen.getByLabelText('Tu PIN de ahora')).toBeOnTheScreen();
+    expect(screen.queryByText('Hola de nuevo')).toBeNull();
+    expect(screen.queryByText(MENSAJE.sesionCerrada)).toBeNull();
   });
 });

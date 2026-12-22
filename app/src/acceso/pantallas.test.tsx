@@ -21,6 +21,7 @@ import {
   llenarRegistro,
   MENSAJE,
   nombresTocables,
+  OTRO_TOKEN,
   pasesGuardados,
   prepararCelular,
   REGISTRO,
@@ -395,5 +396,5 @@ it('CA-20 (003) · ya agrupado, se ingresa con ese número y se guarda su pase',
   await screen.findByText('Leche de ejemplo');
   const cuerpo = servidor.de('ingresar')[0]!.cuerpo!;
   expect(cuerpo.celular!.replace(/ /g, '')).toBe('987654321');
-  expect(Object.keys(pasesGuardados() as object)).toEqual(['987654321']);
+  expect(pasesGuardados()).toStrictEqual([['987654321', OTRO_TOKEN]]);
 });

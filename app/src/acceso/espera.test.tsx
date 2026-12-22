@@ -171,6 +171,36 @@ describe('CA-16 · «Espera un momento»', () => {
   });
 });
 
+describe('CA-16 · un 429 sin «espera_segundos»', () => {
+  const sinEspera = error(429, 'demasiados_intentos', MENSAJE.demasiados);
+
+  function verSoloElMensaje() {
+    expect(avisos()).toEqual([MENSAJE.demasiados]);
+    expect(screen.queryByText('Espera un momento')).toBeNull();
+    expect(screen.queryByText(/Podrás probar/)).toBeNull();
+    expect(sesionGuardada()).toBeUndefined();
+  }
+
+  it('al ingresar sale como aviso y el formulario sigue', async () => {
+    servidor.responder('ingresar', sinEspera);
+    await irAIngreso();
+    await llenarIngreso();
+    await tocar('Ingresar');
+    await screen.findByText(MENSAJE.demasiados);
+    verSoloElMensaje();
+    expect(await campo('Tu PIN')).toBeOnTheScreen();
+  });
+
+  it('en el registro sale como aviso', async () => {
+    servidor.responder('registrar_bodega', sinEspera);
+    await irARegistro();
+    await llenarRegistro();
+    await tocar('Crear mi bodega');
+    await screen.findByText(MENSAJE.demasiados);
+    verSoloElMensaje();
+  });
+});
+
 describe('CA-16 · en las demás pantallas sale como aviso', () => {
   async function registrarCon(respuesta: ReturnType<typeof error>) {
     servidor.responder('registrar_bodega', respuesta);

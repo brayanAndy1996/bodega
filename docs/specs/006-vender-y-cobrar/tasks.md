@@ -15,12 +15,12 @@ Empieza cuando la 005 esté cerrada. Cada agente **escribe solo en las carpetas 
 | B1 | backend | Opus · medium | T1 | verde | — | ∥ F1, F2, T4 | hecha |
 | B2 | backend | Sonnet · high | T2, B1 | verde | — | ∥ F1, F2, F3 | hecha |
 | F1 | frontend | Opus · high | T3 | verde | — | ∥ B1, B2, T4 | hecha |
-| F2 | frontend | Sonnet · high | F1, T4, P1 | verde | — | ∥ B1, B2 | en curso |
-| F3 | frontend | Sonnet · high | F2 | verde | — | ∥ B2, D1, A1 | en curso |
+| F2 | frontend | Sonnet · high | F1, T4, P1 | verde | — | ∥ B1, B2 | hecha |
+| F3 | frontend | Sonnet · high | F2 | verde | — | ∥ B2, D1, A1 | hecha |
 | D1 | devops | Haiku · medium | B2 | — | — | ∥ A1, F3 | hecha |
 | A1 | adversario | Opus · high | B2, F1 | — | sí | ∥ D1, F3 | hecha |
 | C1 | backend o frontend | Sonnet · high | A1 | verde | — | no | hecha |
-| V1 | tester | Opus · high | C1, D1, F3 | — | — | no | pendiente |
+| V1 | tester | Opus · high | C1, D1, F3 | — | — | no | en curso |
 | R1 | arquitecto | Opus · high | V1 | — | — | no | pendiente |
 | D2 | devops | Haiku · medium | R1 | — | — | no | pendiente |
 

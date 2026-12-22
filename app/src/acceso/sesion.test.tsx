@@ -1,22 +1,26 @@
-// Ingreso, sesión guardada y salida: CA-13.
+// Ingreso, sesión guardada y salida: CA-13 (002) y CA-19 y CA-20 (003). «Salir» está en Ajustes.
 import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 
 import {
   abrirApp,
   almacen,
   avanzar,
+  avisos,
   BODEGA,
   campo,
   demora,
   DISPOSITIVO,
   error,
   expuestoEnAlgunLado,
+  fallas,
   guardarSesion,
+  irAAjustes,
   irAIngreso,
   irARegistro,
   llenarIngreso,
   llenarRegistro,
   MENSAJE,
+  ocupados,
   OTRO_TOKEN,
   prepararCelular,
   REGISTRO,
@@ -25,6 +29,7 @@ import {
   tocar,
   TOKEN,
   UUID,
+  volverDelFondo,
 } from './tests/apoyo';
 
 jest.mock('expo-secure-store', () =>
@@ -201,15 +206,20 @@ describe('CA-13 · ingresar', () => {
   });
 });
 
+const verAjustes = async () => {
+  await tocable('Cambiar mi PIN');
+  await tocable('Salir');
+  expect(screen.queryByText('Empezar')).toBeNull();
+};
+
 describe('CA-13 · salir', () => {
-  async function entrarALaLista() {
+  async function entrarAAjustes() {
     guardarSesion();
-    await abrirApp();
-    await verLista();
+    await irAAjustes();
   }
 
   it('cierra la sesión en el servidor, la borra y lleva a la bienvenida', async () => {
-    await entrarALaLista();
+    await entrarAAjustes();
     await tocar('Salir');
     await verBienvenida();
     expect(servidor.de('salir')).toHaveLength(1);
@@ -228,7 +238,7 @@ describe('CA-13 · salir', () => {
   });
 
   it('después de salir se puede volver a ingresar con el mismo dispositivo', async () => {
-    await entrarALaLista();
+    await entrarAAjustes();
     await tocar('Salir');
     await tocar('Ya tengo cuenta');
     await llenarIngreso();
@@ -240,12 +250,13 @@ describe('CA-13 · salir', () => {
 
   it('tocar dos veces «Salir» envía un solo pedido', async () => {
     const soltar = servidor.retener('salir');
-    await entrarALaLista();
+    await entrarAAjustes();
     const boton = await tocable('Salir');
     await fireEvent.press(boton);
     await fireEvent.press(boton);
     await avanzar(500);
     expect(servidor.de('salir')).toHaveLength(1);
+    expect(ocupados()).toEqual(['Salir']);
     soltar({ status: 204 });
     await verBienvenida();
     expect(servidor.de('salir')).toHaveLength(1);
@@ -256,12 +267,16 @@ describe('CA-13 · salir', () => {
     ['con un 503', error(503, 'no_disponible', MENSAJE.noDisponible), MENSAJE.noDisponible],
   ])('%s avisa y no sale; al volver la señal, sale', async (_, respuesta, mensaje) => {
     servidor.responder('salir', respuesta);
-    await entrarALaLista();
+    await entrarAAjustes();
     await tocar('Salir');
     expect(await screen.findByText(mensaje)).toBeOnTheScreen();
-    expect(screen.getByText('Productos')).toBeOnTheScreen();
-    expect(screen.queryByText('Empezar')).toBeNull();
+    await verAjustes();
+    expect(ocupados()).toEqual([]);
     expect(sesionGuardada()).toStrictEqual({ token: TOKEN, bodega: BODEGA });
+    // No salió: la lista sigue ahí al volver, y desde Ajustes se puede probar otra vez.
+    await tocar('Volver');
+    await verLista();
+    await tocar('Ajustes');
     await tocar('Salir');
     await verBienvenida();
     expect(almacen.has('sesion')).toBe(false);
@@ -291,8 +306,7 @@ describe('CA-13 · sesión cerrada por el servidor', () => {
   it('al tocar «Salir», también lleva al ingreso con su mensaje', async () => {
     guardarSesion();
     servidor.responder('salir', cerrada);
-    await abrirApp();
-    await verLista();
+    await irAAjustes();
     await tocar('Salir');
     await verIngresoConAviso();
     comprobarSesionBorrada();
@@ -307,6 +321,105 @@ describe('CA-13 · sesión cerrada por el servidor', () => {
     await tocar('Ingresar');
     await verLista();
     expect(sesionGuardada()).toStrictEqual({ token: OTRO_TOKEN, bodega: BODEGA });
+  });
+});
+
+describe('CA-19 (003) · con sesión no se pide el PIN', () => {
+  it('al abrir la app, y al volver a ella una hora después', async () => {
+    guardarSesion();
+    await abrirApp();
+    await verLista();
+    const sinPin = () => {
+      expect(screen.queryByLabelText('Tu PIN')).toBeNull();
+      expect(screen.queryByLabelText('Tu PIN de ahora')).toBeNull();
+      expect(screen.queryByText('Hola de nuevo')).toBeNull();
+    };
+    sinPin();
+    await volverDelFondo(3600);
+    sinPin();
+    expect(screen.getByText('Productos')).toBeOnTheScreen();
+  });
+});
+
+describe('CA-20 (003) · un «sesion_cerrada» atrasado no borra una sesión más nueva', () => {
+  const cerrada = error(401, 'sesion_cerrada', MENSAJE.sesionCerrada);
+  const NUEVA = { token: OTRO_TOKEN, bodega: BODEGA };
+
+  it('si llega de la lista, con otra sesión ya guardada', async () => {
+    guardarSesion();
+    const soltar = servidor.retener('listar_productos');
+    await abrirApp();
+    await tocable('Ajustes');
+    almacen.set('sesion', JSON.stringify(NUEVA));
+    soltar(cerrada);
+    await avanzar(1000);
+    expect(sesionGuardada()).toStrictEqual(NUEVA);
+
+    await screen.unmount();
+    await abrirApp();
+    await verLista();
+    expect(servidor.de('listar_productos').at(-1)!.autorizacion).toBe(`Bearer ${OTRO_TOKEN}`);
+  });
+
+  it('si llega de «Salir», con otra sesión ya guardada', async () => {
+    guardarSesion();
+    const soltar = servidor.retener('salir');
+    await irAAjustes();
+    await tocar('Salir');
+    await avanzar(100);
+    almacen.set('sesion', JSON.stringify(NUEVA));
+    soltar(cerrada);
+    await avanzar(1000);
+    expect(sesionGuardada()).toStrictEqual(NUEVA);
+  });
+
+  it('si la lista responde después de salir y volver a entrar', async () => {
+    guardarSesion();
+    const soltar = servidor.retener('listar_productos');
+    await abrirApp();
+    await tocar('Ajustes');
+    await tocar('Salir');
+    await tocar('Ya tengo cuenta');
+    await llenarIngreso();
+    await tocar('Ingresar');
+    await verLista();
+    soltar(cerrada);
+    await avanzar(1000);
+    expect(sesionGuardada()).toStrictEqual(NUEVA);
+  });
+});
+
+describe('CA-20 (003) · el celular no puede borrar la sesión', () => {
+  const cerrada = error(401, 'sesion_cerrada', MENSAJE.sesionCerrada);
+
+  /** Hay un aviso a la vista y nada se queda cargando ni ocupado. */
+  async function verAvisoSinQuedarseCargando() {
+    await avanzar(1000);
+    expect(avisos().filter(Boolean)).not.toEqual([]);
+    expect(screen.queryByText('Cargando tus productos…')).toBeNull();
+    expect(screen.queryByLabelText('Cargando')).toBeNull();
+    expect(ocupados()).toEqual([]);
+    expect(expuestoEnAlgunLado(TOKEN)).toEqual([]);
+  }
+
+  it('cuando la lista responde «sesion_cerrada», avisa', async () => {
+    guardarSesion();
+    fallas.borrar.add('sesion');
+    servidor.responder('listar_productos', cerrada);
+    await abrirApp();
+    await verAvisoSinQuedarseCargando();
+  });
+
+  it.each([
+    ['con un 204', { status: 204 }],
+    ['con «sesion_cerrada»', cerrada],
+  ])('cuando «Salir» responde %s, avisa', async (_, respuesta) => {
+    guardarSesion();
+    servidor.responder('salir', respuesta);
+    await irAAjustes();
+    fallas.borrar.add('sesion');
+    await tocar('Salir');
+    await verAvisoSinQuedarseCargando();
   });
 });
 
@@ -326,4 +439,18 @@ describe('CA-13 · abrir la app desde un enlace ajeno', () => {
       expect(expuestoEnAlgunLado(TRAMPA)).toEqual([]);
     },
   );
+
+  // Las pantallas de la 003 piden sesión: se abren con ella.
+  it.each([
+    ['/ajustes', 'Te pedirá el PIN de ahora'],
+    ['/cambiar-pin', 'Tu PIN de ahora'],
+  ])('%s no muestra el texto que trae el enlace', async (ruta, propio) => {
+    guardarSesion();
+    await renderRouter('./src/app', {
+      initialUrl: `${ruta}?aviso=${trampa}&mensaje=${trampa}&cerrada=${trampa}&listo=${trampa}`,
+    });
+    await avanzar(1000);
+    expect(screen.getByText(propio)).toBeOnTheScreen();
+    expect(expuestoEnAlgunLado(TRAMPA)).toEqual([]);
+  });
 });

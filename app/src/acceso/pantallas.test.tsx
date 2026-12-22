@@ -1,19 +1,27 @@
-// CA-15: las pantallas de docs/diseno/ (01b, 19, 20 y la tarjeta de 09), tamaños y nombres.
-import { screen } from 'expo-router/testing-library';
+// CA-15 (002): las pantallas de docs/diseno/ (01b, 19, 20 y la tarjeta de 09), tamaños y nombres.
+// Las mismas medidas en las de la 003 (18b, 21 y 22), y CA-20: cómo se ve el celular.
+import { fireEvent, screen } from 'expo-router/testing-library';
 
 import {
   abrirApp,
+  avanzar,
+  bloqueo,
   campo,
   error,
   escribir,
+  escrito,
   guardarSesion,
+  irAAjustes,
+  irACambiarPin,
   irAIngreso,
   irARegistro,
   letrasChicas,
+  llenarCambio,
   llenarIngreso,
   llenarRegistro,
   MENSAJE,
   nombresTocables,
+  pasesGuardados,
   prepararCelular,
   REGISTRO,
   tocable,
@@ -36,6 +44,42 @@ afterEach(() => {
   expect(servidor.violaciones).toEqual([]);
   jest.restoreAllMocks();
 });
+
+const textosAjustes = [
+  'Ajustes',
+  'Tus datos están guardados en internet',
+  'Si pierdes o cambias tu celular, entra con tu número y tu PIN.',
+  'Bodega inventada',
+  'Nombre de tu bodega',
+  'Cambiar mi PIN',
+  'Te pedirá el PIN de ahora',
+  'Salir',
+  'Para volver necesitas tu celular y tu PIN',
+  'La app se abre sin pedir tu PIN. Ponle clave a la pantalla de tu celular.',
+];
+const textosCambio = [
+  'Cambiar mi PIN',
+  'Tu PIN de ahora',
+  'Tu PIN nuevo',
+  'No uses 123456, tu número ni números repetidos.',
+  'Repite tu PIN nuevo',
+  'Tus otros celulares tendrán que entrar con el PIN nuevo.',
+];
+const textosBloqueo = [
+  'Ingresar',
+  'Espera un momento',
+  MENSAJE.demasiados,
+  '¿Usas la app en otro celular? Desde ese puedes entrar.',
+  '¿Olvidaste tu PIN?',
+];
+
+async function bloquearse(segundos: number) {
+  servidor.responder('ingresar', bloqueo(segundos));
+  await irAIngreso();
+  await llenarIngreso();
+  await tocar('Ingresar');
+  await screen.findByText('Espera un momento');
+}
 
 type Pantalla = {
   nombre: string;
@@ -126,8 +170,8 @@ const PANTALLAS: Pantalla[] = [
       await abrirApp();
       await screen.findByText('Leche de ejemplo');
     },
-    textos: ['Productos', 'Bodega inventada', 'Salir', 'Leche de ejemplo', 'Por unidad', 'S/ 4.50'],
-    tocables: ['Salir'],
+    textos: ['Productos', 'Bodega inventada', 'Ajustes', 'Leche de ejemplo', 'Por unidad', 'S/ 4.50'],
+    tocables: ['Ajustes'],
   },
   {
     nombre: 'la lista vacía',
@@ -137,8 +181,77 @@ const PANTALLAS: Pantalla[] = [
       await abrirApp();
       await screen.findByText('Todavía no tienes productos.');
     },
-    textos: ['Productos', 'Bodega inventada', 'Salir', 'Todavía no tienes productos.'],
-    tocables: ['Salir'],
+    textos: ['Productos', 'Bodega inventada', 'Ajustes', 'Todavía no tienes productos.'],
+    tocables: ['Ajustes'],
+  },
+  {
+    nombre: '18b ajustes',
+    abrir: async () => {
+      guardarSesion();
+      await irAAjustes();
+    },
+    textos: textosAjustes,
+    tocables: ['Volver', 'Cambiar mi PIN', 'Salir'],
+  },
+  {
+    nombre: '18b ajustes con un aviso',
+    abrir: async () => {
+      guardarSesion();
+      servidor.responder('salir', 'sin_conexion');
+      await irAAjustes();
+      await tocar('Salir');
+      await screen.findByText(MENSAJE.sinConexion);
+    },
+    textos: [MENSAJE.sinConexion],
+    tocables: ['Volver', 'Cambiar mi PIN', 'Salir'],
+  },
+  {
+    nombre: '18b ajustes tras cambiar el PIN',
+    abrir: async () => {
+      guardarSesion();
+      await irACambiarPin();
+      await llenarCambio();
+      await tocar('Cambiar mi PIN');
+      await screen.findByText(MENSAJE.pinCambiado);
+    },
+    textos: [MENSAJE.pinCambiado, 'Ajustes'],
+    tocables: ['Volver', 'Cambiar mi PIN', 'Salir'],
+  },
+  {
+    nombre: '22 cambiar PIN',
+    abrir: async () => {
+      guardarSesion();
+      await irACambiarPin();
+    },
+    textos: textosCambio,
+    tocables: ['Volver', 'Tu PIN de ahora', 'Tu PIN nuevo', 'Repite tu PIN nuevo', 'Cambiar mi PIN'],
+  },
+  {
+    nombre: '22 cambiar PIN con un error',
+    abrir: async () => {
+      guardarSesion();
+      await irACambiarPin();
+      await llenarCambio('480216', '135790', '135791');
+      await tocar('Cambiar mi PIN');
+      await screen.findByText(MENSAJE.pinNuevosDistintos);
+    },
+    textos: [MENSAJE.pinNuevosDistintos],
+    tocables: ['Volver', 'Cambiar mi PIN'],
+  },
+  {
+    nombre: '21 celular bloqueado',
+    abrir: () => bloquearse(900),
+    textos: [...textosBloqueo, 'Podrás probar otra vez en 15 minutos.'],
+    tocables: ['Volver'],
+  },
+  {
+    nombre: '21 celular bloqueado, al terminar la espera',
+    abrir: async () => {
+      await bloquearse(60);
+      await avanzar(62_000);
+    },
+    textos: [...textosBloqueo, 'Ya puedes probar otra vez.', 'Probar de nuevo'],
+    tocables: ['Volver', 'Probar de nuevo'],
   },
 ];
 
@@ -194,6 +307,37 @@ describe('CA-15 · como en el diseño', () => {
     expect(servidor.pedidos).toEqual([]);
   });
 
+  it('en la lista, «Ajustes» reemplaza a «Salir»', async () => {
+    guardarSesion();
+    await abrirApp();
+    await screen.findByText('Leche de ejemplo');
+    expect(await tocable('Ajustes')).toBeOnTheScreen();
+    expect(screen.queryByText('Salir')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Salir' })).toBeNull();
+  });
+
+  it('«Volver» regresa de cambiar PIN a Ajustes, y de Ajustes a la lista', async () => {
+    guardarSesion();
+    await irACambiarPin();
+    await tocar('Volver');
+    expect(await screen.findByText('Te pedirá el PIN de ahora')).toBeOnTheScreen();
+    await tocar('Volver');
+    expect(await screen.findByText('Leche de ejemplo')).toBeOnTheScreen();
+    expect(screen.getByText('Productos')).toBeOnTheScreen();
+    expect(servidor.de('cambiar_pin')).toEqual([]);
+  });
+
+  it('en cambiar PIN, los tres se escriben ocultos y con teclado de números', async () => {
+    guardarSesion();
+    await irACambiarPin();
+    for (const etiqueta of ['Tu PIN de ahora', 'Tu PIN nuevo', 'Repite tu PIN nuevo']) {
+      await escribir(etiqueta, '480216');
+      const casilla = await campo(etiqueta);
+      expect(casilla.props.secureTextEntry).toBe(true);
+      expect(['number-pad', 'numeric']).toContain(casilla.props.keyboardType ?? casilla.props.inputMode);
+    }
+  });
+
   it('los PIN se escriben ocultos y con teclado de números', async () => {
     await irARegistro();
     for (const etiqueta of ['Crea un PIN de 6 números', 'Repite el PIN']) {
@@ -207,4 +351,49 @@ describe('CA-15 · como en el diseño', () => {
     expect(casilla.props.secureTextEntry).toBe(true);
     expect(['number-pad', 'numeric']).toContain(casilla.props.keyboardType ?? casilla.props.inputMode);
   });
+});
+
+// En un celular, al pasar a otro campo llegan los dos eventos.
+async function salirDelCampo(etiqueta: string) {
+  const casilla = await campo(etiqueta);
+  const text = casilla.props.value as string;
+  await fireEvent(casilla, 'blur', { nativeEvent: { text } });
+  await fireEvent(casilla, 'endEditing', { nativeEvent: { text } });
+}
+
+describe.each([
+  ['registro', irARegistro],
+  ['ingreso', irAIngreso],
+])('CA-20 (003) · el celular en el %s', (_, abrir) => {
+  it.each(['987654321', '98 7654321', '987-654-321', ' 987 654 321 '])(
+    'escrito «%s», al salir del campo se ve «987 654 321»',
+    async (celular) => {
+      await abrir();
+      await escribir('Tu celular', celular);
+      // Mientras se escribe no se toca.
+      expect(await escrito('Tu celular')).toBe(celular);
+      await salirDelCampo('Tu celular');
+      expect(await escrito('Tu celular')).toBe('987 654 321');
+      await salirDelCampo('Tu celular');
+      expect(await escrito('Tu celular')).toBe('987 654 321');
+    },
+  );
+
+  it('a medio escribir no pierde cifras', async () => {
+    await abrir();
+    await escribir('Tu celular', '98765');
+    await salirDelCampo('Tu celular');
+    expect(String(await escrito('Tu celular')).replace(/ /g, '')).toBe('98765');
+  });
+});
+
+it('CA-20 (003) · ya agrupado, se ingresa con ese número y se guarda su pase', async () => {
+  await irAIngreso();
+  await llenarIngreso('987654321');
+  await salirDelCampo('Tu celular');
+  await tocar('Ingresar');
+  await screen.findByText('Leche de ejemplo');
+  const cuerpo = servidor.de('ingresar')[0]!.cuerpo!;
+  expect(cuerpo.celular!.replace(/ /g, '')).toBe('987654321');
+  expect(Object.keys(pasesGuardados() as object)).toEqual(['987654321']);
 });

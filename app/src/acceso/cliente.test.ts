@@ -1,5 +1,12 @@
 // El cliente de la API (plan 002, «Contratos»): lo usan las pantallas de CA-12 a CA-14.
-import { ingresar, listarProductos, registrarBodega, salir } from '@mi-bodega/cliente';
+// Y el de la 003 (plan 003, «Contratos»): `cambiarPin` y `esperaSegundos`, para CA-16 y CA-17.
+import {
+  cambiarPin,
+  ingresar,
+  listarProductos,
+  registrarBodega,
+  salir,
+} from '@mi-bodega/cliente';
 
 import {
   BODEGA,
@@ -8,6 +15,7 @@ import {
   expuestoEnAlgunLado,
   LECHE,
   MENSAJE,
+  OTRO_TOKEN,
   prepararCelular,
   TOKEN,
   type Operacion,
@@ -24,11 +32,13 @@ const registro = {
 };
 const ingreso = { celular: '900480317', pin: PIN, dispositivo: DISPOSITIVO };
 const sesion = { token: TOKEN, bodega: BODEGA };
+const cambio = { actual: PIN, nuevo: '135790' };
 
 const llamadas: Record<Operacion, () => Promise<unknown>> = {
   registrar_bodega: () => registrarBodega(URL_BASE, BODEGA.id, registro),
   ingresar: () => ingresar(URL_BASE, ingreso),
   salir: () => salir(URL_BASE, TOKEN),
+  cambiar_pin: () => cambiarPin(URL_BASE, TOKEN, cambio),
   listar_productos: () => listarProductos(URL_BASE, TOKEN),
 };
 const operaciones = Object.keys(llamadas) as Operacion[];
@@ -80,6 +90,23 @@ describe('cada función hace el pedido del contrato', () => {
     });
   });
 
+  it('CA-17 (003) · cambiarPin envía los dos PIN con el token; con 204 no trae datos', async () => {
+    await expect(llamadas.cambiar_pin()).resolves.toEqual({ estado: 'listo', datos: null });
+    expect(servidor.pedidos).toHaveLength(1);
+    expect(servidor.pedidos[0]).toMatchObject({
+      metodo: 'PUT',
+      url: `${URL_BASE}/v1/pin`,
+      autorizacion: `Bearer ${TOKEN}`,
+    });
+    expect(servidor.pedidos[0]!.cuerpo).toStrictEqual(cambio);
+  });
+
+  it('CA-18 (003) · ingresar envía el pase', async () => {
+    servidor.responder('ingresar', { status: 201, cuerpo: sesion });
+    await ingresar(URL_BASE, { ...ingreso, pase: OTRO_TOKEN });
+    expect(servidor.pedidos[0]!.cuerpo).toStrictEqual({ ...ingreso, pase: OTRO_TOKEN });
+  });
+
   it('CA-12 · listarProductos devuelve la lista, con el token', async () => {
     await expect(llamadas.listar_productos()).resolves.toEqual({ estado: 'listo', datos: [LECHE] });
     expect(servidor.pedidos).toHaveLength(1);
@@ -107,6 +134,49 @@ it.each<[Operacion, number, string, string]>([
 ])('CA-13 y CA-14 · %s con %i %s da «rechazado» con su mensaje', async (operacion, status, codigo, mensaje) => {
   servidor.responder(operacion, error(status, codigo, mensaje));
   await expect(llamadas[operacion]()).resolves.toEqual({ estado: 'rechazado', codigo, mensaje });
+});
+
+it.each<[Operacion, number, string, string]>([
+  ['cambiar_pin', 400, 'pedido_invalido', 'La app envió algo que el servidor no entiende. Actualiza la app.'],
+  ['cambiar_pin', 401, 'sesion_cerrada', MENSAJE.sesionCerrada],
+  ['cambiar_pin', 403, 'pin_actual_errado', MENSAJE.pinActualErrado],
+  ['cambiar_pin', 422, 'pin_igual', MENSAJE.pinIgual],
+  ['cambiar_pin', 422, 'pin_facil', MENSAJE.pinFacil],
+  ['cambiar_pin', 503, 'no_disponible', MENSAJE.noDisponible],
+])('CA-17 (003) · %s con %i %s da «rechazado» con su mensaje', async (operacion, status, codigo, mensaje) => {
+  servidor.responder(operacion, error(status, codigo, mensaje));
+  await expect(llamadas[operacion]()).resolves.toEqual({ estado: 'rechazado', codigo, mensaje });
+});
+
+it.each<[Operacion, string, string, number]>([
+  ['ingresar', 'demasiados_intentos', MENSAJE.demasiados, 900],
+  ['cambiar_pin', 'demasiados_intentos', MENSAJE.demasiados, 1],
+  ['registrar_bodega', 'demasiados_intentos', MENSAJE.demasiados, 86400],
+  ['ingresar', 'conexion_frenada', MENSAJE.conexionFrenada, 3600],
+  ['registrar_bodega', 'registros_frenados', MENSAJE.registrosFrenados, 61],
+])('CA-16 (003) · %s con 429 %s trae la espera', async (operacion, codigo, mensaje, segundos) => {
+  servidor.responder(operacion, error(429, codigo, mensaje, segundos));
+  await expect(llamadas[operacion]()).resolves.toStrictEqual({
+    estado: 'rechazado',
+    codigo,
+    mensaje,
+    esperaSegundos: segundos,
+  });
+});
+
+it.each<[string, unknown]>([
+  ['en texto', '900'],
+  ['cero', 0],
+  ['negativa', -5],
+  ['con decimales', 1.5],
+])('CA-16 (003) · una espera %s no se entrega', async (_, espera) => {
+  servidor.responder('ingresar', {
+    status: 429,
+    cuerpo: { codigo: 'demasiados_intentos', mensaje: MENSAJE.demasiados, espera_segundos: espera },
+  });
+  const resultado = await llamadas.ingresar();
+  expect(resultado).not.toMatchObject({ estado: 'listo' });
+  expect((resultado as { esperaSegundos?: unknown }).esperaSegundos).toBeUndefined();
 });
 
 it.each(operaciones)('CA-14 · %s sin red da «sin_conexion» y no lanza', async (operacion) => {
@@ -147,10 +217,15 @@ it.each<[string, Operacion, Respuesta]>([
   ['con un 422', 'registrar_bodega', error(422, 'pin_facil', MENSAJE.pinFacil)],
   ['con un 401', 'ingresar', error(401, 'credenciales_invalidas', MENSAJE.credenciales)],
   ['con basura', 'ingresar', { status: 200, texto: PIN }],
+  ['sin red', 'cambiar_pin', 'sin_conexion'],
+  ['con un 429', 'cambiar_pin', error(429, 'demasiados_intentos', MENSAJE.demasiados, 900)],
+  ['con basura', 'cambiar_pin', { status: 200, texto: PIN }],
 ])('CA-14 · una falla %s en %s no deja ver el PIN', async (_, operacion, respuesta) => {
   servidor.responder(operacion, respuesta);
   const resultado = await llamadas[operacion]();
   expect(resultado).not.toMatchObject({ estado: 'listo' });
   expect(JSON.stringify(resultado)).not.toContain(PIN);
   expect(expuestoEnAlgunLado(PIN)).toEqual([]);
+  expect(JSON.stringify(resultado)).not.toContain(TOKEN);
+  expect(expuestoEnAlgunLado(TOKEN)).toEqual([]);
 });

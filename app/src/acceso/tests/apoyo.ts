@@ -1,7 +1,7 @@
-// Apoyo común de las pruebas de la app (spec 002). No es una prueba: Jest no la ejecuta.
+// Apoyo común de las pruebas de la app (specs 002 y 003). No es una prueba: Jest no la ejecuta.
 // Simula lo que solo existe en un celular (almacén seguro, identificadores) y el servidor.
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
-import { Alert, StyleSheet } from 'react-native';
+import { Alert, AppState, type AppStateStatus, StyleSheet } from 'react-native';
 import type { TestInstance } from 'test-renderer';
 
 import contrato from '../../../../cliente/openapi.json';
@@ -12,6 +12,9 @@ export const almacen = new Map<string, string>();
 /** Milisegundos que tarda cada operación del almacén, como en un celular lento. */
 export const demora = { ms: 0 };
 
+/** Claves que este celular no puede leer o borrar: la operación del almacén falla. */
+export const fallas = { leer: new Set<string>(), borrar: new Set<string>() };
+
 const tardar = () =>
   demora.ms ? new Promise<void>((listo) => setTimeout(listo, demora.ms)) : Promise.resolve();
 
@@ -19,6 +22,7 @@ export const almacenSeguro = {
   isAvailableAsync: () => Promise.resolve(true),
   getItemAsync: async (clave: string) => {
     await tardar();
+    if (fallas.leer.has(clave)) throw new Error('El almacén no responde');
     return almacen.get(clave) ?? null;
   },
   setItemAsync: async (clave: string, valor: string) => {
@@ -27,6 +31,7 @@ export const almacenSeguro = {
   },
   deleteItemAsync: async (clave: string) => {
     await tardar();
+    if (fallas.borrar.has(clave)) throw new Error('El almacén no responde');
     almacen.delete(clave);
   },
   getItem: (clave: string) => almacen.get(clave) ?? null,
@@ -62,6 +67,19 @@ export const MENSAJE = {
   noDisponible: 'El servidor no responde. Prueba de nuevo en un minuto.',
   pinDistintos: 'Los dos PIN no son iguales.',
   sinConexion: 'No hay conexión con el servidor. Revisa tu internet y prueba de nuevo.',
+  // 003 · valores.md, «Errores nuevos».
+  pinActualErrado: 'Ese no es tu PIN de ahora. Prueba otra vez.',
+  pinIgual: 'El PIN nuevo es igual al de ahora. Elige otro.',
+  demasiados: 'El PIN se escribió mal varias veces. Por seguridad, hay que esperar.',
+  conexionFrenada:
+    'Hay muchos errores desde tu internet. Cambia de wifi a datos, o de datos a wifi, y prueba de nuevo.',
+  registrosFrenados:
+    'Hoy se crearon muchas bodegas desde tu internet. Cambia de wifi a datos, o de datos a wifi, y prueba de nuevo.',
+  // 003 · plan.md, «Pantallas».
+  pinNuevosDistintos: 'Los dos PIN nuevos no son iguales.',
+  cambioSinConexion:
+    'No hay conexión con el servidor. Si al probar de nuevo dice que ese no es tu PIN de ahora, tu PIN ya cambió: usa el nuevo.',
+  pinCambiado: 'Listo. Tu PIN cambió.',
 };
 
 export function guardarSesion() {
@@ -74,9 +92,23 @@ export const sesionGuardada = (): unknown => {
   return texto === undefined ? undefined : (JSON.parse(texto) as unknown);
 };
 
+/** `pases` del celular: el token de la última sesión de cada número (valores.md, «En el celular»). */
+export const pasesGuardados = (): unknown => {
+  const texto = almacen.get('pases');
+  return texto === undefined ? undefined : (JSON.parse(texto) as unknown);
+};
+
+/** Un token inventado distinto para cada `n` de 0 a 255. */
+export const token = (n: number) => n.toString(16).padStart(2, '0').repeat(32);
+
 // ---------------------------------------------------------------- servidor simulado
 
-export type Operacion = 'registrar_bodega' | 'ingresar' | 'salir' | 'listar_productos';
+export type Operacion =
+  | 'registrar_bodega'
+  | 'ingresar'
+  | 'salir'
+  | 'cambiar_pin'
+  | 'listar_productos';
 
 export type Pedido = {
   operacion: Operacion;
@@ -94,9 +126,18 @@ export type Respuesta =
   | 'sin_conexion'
   | 'colgado';
 
-export const error = (status: number, codigo: string, mensaje: string): Respuesta => ({
+export const error = (
+  status: number,
+  codigo: string,
+  mensaje: string,
+  esperaSegundos?: number,
+): Respuesta => ({
   status,
-  cuerpo: { codigo, mensaje },
+  cuerpo: {
+    codigo,
+    mensaje,
+    ...(esperaSegundos === undefined ? {} : { espera_segundos: esperaSegundos }),
+  },
 });
 
 type Ruta = {
@@ -105,7 +146,10 @@ type Ruta = {
   requestBody?: { content: Record<string, { schema: { $ref: string } }> };
 };
 const rutas = contrato.paths as unknown as Record<string, Record<string, Ruta>>;
-const esquemas = contrato.components.schemas as unknown as Record<string, { required?: string[] }>;
+const esquemas = contrato.components.schemas as unknown as Record<
+  string,
+  { required?: string[]; properties?: Record<string, unknown> }
+>;
 
 function buscarRuta(metodo: string, ruta: string): Ruta | undefined {
   for (const [plantilla, metodos] of Object.entries(rutas)) {
@@ -131,9 +175,20 @@ function revisar(pedido: Pedido, ruta: Ruta): string[] {
     return fallas;
   }
   if (!pedido.tipo?.startsWith('application/json')) fallas.push(`${nombre}: falta content-type`);
-  const enviados = Object.keys(pedido.cuerpo ?? {}).sort().join(',');
-  const pedidos = [...(esquemas[esquema]?.required ?? [])].sort().join(',');
-  if (enviados !== pedidos) fallas.push(`${nombre}: campos «${enviados}», se esperaba «${pedidos}»`);
+  const enviados = Object.keys(pedido.cuerpo ?? {}).sort();
+  const obligatorios = [...(esquemas[esquema]?.required ?? [])].sort();
+  const permitidos = Object.keys(esquemas[esquema]?.properties ?? {});
+  if (
+    obligatorios.some((c) => !enviados.includes(c)) ||
+    enviados.some((c) => !permitidos.includes(c))
+  ) {
+    fallas.push(`${nombre}: campos «${enviados.join()}», se esperaba «${obligatorios.join()}»`);
+  }
+  // El único opcional: `pase`, que si va es un token o `null`.
+  const pase: unknown = pedido.cuerpo?.pase;
+  if (pase !== undefined && pase !== null && !(typeof pase === 'string' && /^[0-9a-f]{64}$/.test(pase))) {
+    fallas.push(`${nombre}: pase no es un token`);
+  }
   return fallas;
 }
 
@@ -177,6 +232,7 @@ export function instalarServidor() {
       case 'ingresar':
         return { status: 201, cuerpo: { token: OTRO_TOKEN, bodega: BODEGA } };
       case 'salir':
+      case 'cambiar_pin':
         return { status: 204 };
       case 'listar_productos':
         return { status: 200, cuerpo: { productos: servidor.productos } };
@@ -233,7 +289,10 @@ let espias: { mock: { calls: unknown[][] } }[] = [];
 export function prepararCelular() {
   almacen.clear();
   demora.ms = 0;
+  fallas.leer.clear();
+  fallas.borrar.clear();
   creados = 0;
+  cambiosDeEstado.mockClear();
   espias = (['log', 'info', 'warn', 'error', 'debug'] as const).map((metodo) =>
     jest.spyOn(console, metodo),
   );
@@ -246,6 +305,30 @@ export function prepararCelular() {
 export const abrirApp = () => renderRouter('./src/app');
 
 export const avanzar = (ms: number) => act(() => jest.advanceTimersByTimeAsync(ms));
+
+/** El `AppState` simulado de React Native anota quién se suscribió. */
+const cambiosDeEstado = (
+  AppState as unknown as {
+    addEventListener: jest.Mock<void, [string, (estado: AppStateStatus) => void]>;
+  }
+).addEventListener;
+
+/**
+ * La app pasa a segundo plano y vuelve `segundos` después: la hora real avanza, pero los
+ * temporizadores no corren mientras tanto. Luego pasa un segundo con la app a la vista.
+ */
+export async function volverDelFondo(segundos: number) {
+  const avisar = (estado: AppStateStatus) =>
+    act(() => {
+      for (const [evento, oyente] of cambiosDeEstado.mock.calls) {
+        if (evento === 'change') oyente(estado);
+      }
+    });
+  await avisar('background');
+  jest.setSystemTime(Date.now() + segundos * 1000);
+  await avisar('active');
+  await avanzar(1000);
+}
 
 /** El botón o enlace con ese nombre en la pantalla a la vista. */
 export const tocable = (nombre: string) =>
@@ -306,6 +389,29 @@ export async function llenarIngreso(celular = '900480317', pin = '480216') {
   await escribir('Tu celular', celular);
   await escribir('Tu PIN', pin);
 }
+
+/** Con la sesión guardada: de la lista a Ajustes. */
+export async function irAAjustes() {
+  await abrirApp();
+  await tocar('Ajustes');
+  await tocable('Cambiar mi PIN');
+}
+
+export async function irACambiarPin() {
+  await irAAjustes();
+  await tocar('Cambiar mi PIN');
+  await campo('Tu PIN de ahora');
+}
+
+export async function llenarCambio(actual = '480216', nuevo = '135790', repetido = nuevo) {
+  await escribir('Tu PIN de ahora', actual);
+  await escribir('Tu PIN nuevo', nuevo);
+  await escribir('Repite tu PIN nuevo', repetido);
+}
+
+/** El ingreso con ese número, respondido con 429 y esa espera: queda el celular bloqueado. */
+export const bloqueo = (segundos: number) =>
+  error(429, 'demasiados_intentos', MENSAJE.demasiados, segundos);
 
 // ---------------------------------------------------------------- lo que queda a la vista
 
@@ -385,6 +491,18 @@ const nombreDe = (e: TestInstance): string => {
 };
 
 export const nombresTocables = () => tocables().map(nombreDe);
+
+/** Los textos de los avisos (`role` de alerta) de la pantalla a la vista. */
+export const avisos = () =>
+  aLaVista()
+    .filter((e) => e.props.accessibilityRole === 'alert' || e.props.role === 'alert')
+    .map(texto);
+
+/** Lo que en la pantalla a la vista se dice ocupado. */
+export const ocupados = () =>
+  aLaVista()
+    .filter((e) => (e.props.accessibilityState as { busy?: boolean } | undefined)?.busy)
+    .map(nombreDe);
 
 const numero = (v: unknown) => (typeof v === 'number' ? v : undefined);
 

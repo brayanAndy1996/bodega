@@ -1,0 +1,207 @@
+# 03 · Arquitectura y stack
+
+Estado: **propuesto**, se aprueba en la Puerta 2 · 2026-12-22
+
+✔ = comprobado hoy con una prueba técnica · ◐ = supuesto. Cada decisión tiene su ADR en `docs/adr/`.
+
+## Resumen para decidir
+
+Se construyen tres cosas: un **servidor** en tu VPS, que guarda los datos oficiales de todas las bodegas; la **app Android** del bodeguero; y una **página web privada** para ti, el panel.
+
+| Elección | Qué ganas | Qué cuesta |
+| --- | --- | --- |
+| App hecha con Expo | Sirve para Android y después para iPhone. La ves en tu celular escaneando un código QR | Expo saca varias versiones al año y hay que seguirlas |
+| Toda venta se guarda primero en el celular y luego se envía | Vender es igual de rápido con o sin internet. Una mala señal no pierde ventas | El servidor se entera después. Si ve algo raro no frena la caja: marca la venta para el dueño |
+| El celular calcula el total y el servidor lo recalcula | El cliente no espera. Un celular alterado no puede cambiar el total | Dos programas deben dar lo mismo; lo vigilan miles de casos de prueba compartidos |
+| La base de datos separa cada bodega | Aunque un programador se equivoque, una bodega no ve a otra | Cada tabla nueva lleva más cuidado |
+| PIN sin SMS, con bloqueos por celular | No pagas mensajes. Un extraño no puede dejar fuera al bodeguero | Un PIN de 6 cifras sigue siendo lo más débil. Quien lo olvida y cambia de celular depende de ti |
+| Un solo servidor y un solo programa | Barato; lo mantiene una persona | Si cae, nada se sincroniza; las bodegas siguen vendiendo |
+| Etiquetas y Excel hechos en el servidor | Salen iguales en todos los celulares | Necesitan internet |
+| Panel con contraseña y código de una app autenticadora | Robar tu contraseña no basta | Necesitas esa app en tu celular |
+
+## Componentes
+
+```mermaid
+flowchart LR
+  subgraph CEL["Celular · app Expo"]
+    UI[Pantallas] --> CALC["Cálculo en TypeScript"]
+    UI --> LOCAL[("SQLite: catálogo y cola")]
+  end
+  PANEL["Panel web · React"]
+  subgraph VPS
+    SRV["servidor · Axum"] --> DOM["dominio · cálculo puro"]
+    SRV --> DAT["datos · SQLx y envoltorio de tienda"]
+    DAT -->|"rol mb_tienda: solo su bodega"| PG[(PostgreSQL)]
+    DAT -->|"rol mb_plataforma: cuentas y panel"| PG
+    SRV --> DISCO[("Disco: fotos")]
+  end
+  CEL -->|"HTTPS · JSON del contrato"| SRV
+  PANEL -->|"HTTPS · /panel"| SRV
+  SRV -.->|"puerto con simulador"| OFF["Open Food Facts"]
+  CEL -.->|"enlace wa.me"| WA[WhatsApp]
+```
+
+Un solo binario. `dominio` no conoce red ni base. WhatsApp se usa con enlaces, sin integración. A la estructura de la metodología se suman `cliente/` (tipos generados) y `vectores/`.
+
+## Stack
+
+| Pieza | Versión | Motivo |
+| --- | --- | --- |
+| Rust, axum, tokio | 1.97 · 0.8.9 · 1.55.0 ✔ | Ya decidido. Compilador estricto |
+| sqlx | 0.9.1 ✔ | Comprueba cada consulta SQL al compilar |
+| PostgreSQL | 16 ✔ (la versión mayor se fija en 0.4) | Seguridad por fila y transacciones |
+| utoipa | 6.0.0 ✔ | Genera OpenAPI 3.1 desde los tipos de Rust |
+| argon2 | 0.6.0 ✔ | PIN con sal y con una clave fuera de la base |
+| uuid, tower-http | 1.29.3 · 0.7.1 ✔ | Identificadores y trazas |
+| totp-rs, rust_xlsxwriter, printpdf, reqwest, secrecy, tracing | 6.0 · 0.107 · 0.14 · 0.13 · 0.10 · 0.1 ◐ | Segundo paso, Excel, PDF, Open Food Facts, secretos y registros. Existen; no los compilé |
+| cargo-nextest, cargo-llvm-cov, cargo-mutants, cargo-deny, gitleaks | 0.9.154 · 0.9.4 · 27.1.0 | Pruebas, cobertura, mutantes, licencias y secretos |
+| Expo, TypeScript estricto | SDK 58 ◐ | Posterior a lo que conozco; se confirma en la spec 002 |
+| expo-camera, expo-sqlite, expo-secure-store, expo-router, expo-crypto, expo-file-system, expo-image-manipulator, expo-sharing, netinfo | 58.x · netinfo 12.1 ◐ | Escáner, catálogo y cola, token, pantallas, fotos y señal |
+| openapi-typescript, openapi-fetch | 7.13.0 ✔ · 0.17 ◐ | Cliente TypeScript generado |
+| React, Vite | 19 · 8 ◐ | Panel: mismo lenguaje y mismo cliente que la app |
+
+No hay Redis, colas, servidor de archivos ni tareas en segundo plano.
+
+## Comparativas
+
+**App móvil** (ADR 0003)
+
+| Criterio | Expo (recomendada) | Flutter | Web instalable |
+| --- | --- | --- | --- |
+| Lenguajes en el repositorio | Rust y TypeScript | Rust, Dart y TypeScript | Rust y TypeScript |
+| Cliente generado desde OpenAPI | Probado ✔ | Existe; menos usado ◐ | Probado ✔ |
+| Escáner | ML Kit nativo | ML Kit nativo ◐ | Depende del navegador ◐ |
+| Cola que resiste apagones | SQLite | SQLite | El navegador puede borrar sus datos ◐ |
+| Verla durante el desarrollo | QR con Expo Go ◐ | Instalar un archivo | Abrir una dirección |
+| iPhone después | Mismo código | Mismo código | Escáner y guardado peores ◐ |
+
+**Cálculo en dos lugares** (ADR 0005)
+
+| Criterio | Vectores compartidos + servidor oficial (recomendada) | Rust dentro del celular | Aceptar lo cobrado y solo verificar |
+| --- | --- | --- | --- |
+| Mismo resultado | Lo exigen miles de casos generados por Rust | Garantizado: un solo código | No se garantiza; solo se detecta |
+| Costo | Unas 100 líneas de TypeScript más | Compilar Rust para Android; pierde Expo Go ◐ | Ninguno |
+| Celular alterado | Vale el total del servidor | Igual | El total falso entra |
+
+## Una venta, paso a paso
+
+Hay un solo camino. Con internet, el paso 3 ocurre enseguida.
+
+1. La app arma la venta con el catálogo guardado y calcula el total.
+2. Al confirmar guarda en SQLite, en una transacción, la venta con su identificador único y su hora, y baja el stock local. Muestra «Venta registrada» y el vuelto. El contador «faltan enviar» sube.
+3. Con señal envía `PUT /ventas/{id}`, una por una, la más antigua primero.
+4. El servidor identifica la sesión y abre una transacción de esa bodega. Si el identificador ya existe, responde lo mismo que la primera vez.
+5. Recalcula con `dominio`, toma el costo vigente, corrige la hora, guarda venta, líneas y movimientos, y actualiza stock o deuda.
+6. Responde «aceptada», con marcas si las hay. El celular la quita de la cola y actualiza su catálogo.
+
+**Sin internet**: los pasos 1 y 2 no cambian. El 3 espera y reintenta, con pausas crecientes, al abrir la app, al volver la señal y tras cada venta. Con la app cerrada no se garantiza el envío. A los 3 días sin contacto, o si el reloj del celular retrocede, la app pide internet para seguir vendiendo. La cola no se borra.
+
+**Si algo no cuadra**: el servidor rechaza solo lo que no puede ser una venta (forma inválida, fuera de tope o de plazo). Queda en el celular como «no aceptada», a la vista. Todo lo demás entra con una marca para el dueño: total distinto (vale el del servidor), hora corregida, hecha tras un cierre, precio distinto al del catálogo.
+
+**Cambios de catálogo**: con la app abierta, el celular pregunta cada 30 segundos qué cambió desde su versión. Así se entera también de un cierre de sesión o de un bloqueo (RNF-08).
+
+## Modelo de datos
+
+Toda tabla de tienda lleva `bodega_id` en su clave y en sus referencias.
+
+| Tabla | Columnas clave | Reglas |
+| --- | --- | --- |
+| `bodegas` | plan, prueba y pago hasta, `version` | El estado (prueba, activa, gracia, solo ver) se calcula con la hora del servidor. Ningún rol en ejecución puede borrarla |
+| `usuarios` | celular, rol, `pin_hash`, activo | Celular único entre los activos. El rol de tienda no puede leer `pin_hash` |
+| `sesiones` | usuario, celular físico, huella del token, cierre y motivo | Una activa en Básico; cinco en Negocio |
+| `intentos_ingreso` | clave, fallos, bloqueado hasta | El intento se cuenta antes de comprobar el PIN |
+| `productos` | código, nombre, por unidad o kilo, precio, `stock`, mínimo, vencimiento, foto, oculto, `version` | Código único por bodega. No guarda costos |
+| `costos` | producto, pagado, cantidad que llegó | Solo se agrega. Vale la última fila |
+| `ventas` | medio, cliente, monto exacto, redondeo, total, total declarado, hora del celular, hora corregida, día de Lima, quién, anulación, marcas | El identificador nace en el celular. No se borra |
+| `venta_lineas` | producto, nombre, modo, cantidad o gramos, precio aplicado, importe, costo | Dos pesadas son dos líneas |
+| `movimientos_stock` | producto, cambio, motivo, origen | Solo se agrega. Su suma es el `stock` |
+| `clientes` | nombre, celular, `deuda`, oculto, anonimizado, `version` | |
+| `movimientos_cuenta` | cliente, cambio, tipo, origen | Solo se agrega. Su suma es la `deuda` |
+| `compras`, `gastos` | proveedor, monto, fecha | Solo el dueño |
+| `bitacora` | quién, celular, acción, antes y después | Solo se agrega. Sin nombres ni celulares de clientes |
+| `administradores`, `bitacora_admin`, `pagos_suscripcion` | | Solo el rol de plataforma |
+
+- **Dinero**: céntimos enteros. `Dinero` y `Costo` son tipos distintos. En JSON, un número entero.
+- **Peso y stock**: gramos o unidades enteras.
+- **Hora**: se guarda en UTC. El día de Lima lo calcula solo la base.
+- **Bitácora**: se conserva 2 años como mínimo. La purga es una orden de mantenimiento.
+- **Archivos**: fotos en disco, una carpeta por bodega. PDF y Excel se generan al pedirlos y no se guardan.
+- **Borrado**: productos y clientes se ocultan. Anonimizar reemplaza nombre y celular. Borrar una cuenta elimina la bodega y todo cae en cascada ✔; lo ejecuta una orden de mantenimiento.
+
+## Convenciones críticas
+
+| Convención | Mecanismo | Dónde falla |
+| --- | --- | --- |
+| Dinero en céntimos | Tipo `Dinero`; clippy prohíbe decimales en `dominio` | Compilación, CI 1 |
+| Toda consulta pasa por el envoltorio | `datos` no expone la conexión | Compilación |
+| Cada transacción fija su bodega | El envoltorio llama a `set_config` con alcance de transacción ✔ | Prueba de `datos` |
+| Tablas de tienda con seguridad por fila y referencias con `bodega_id`; roles en ejecución que no son dueños ni la saltan | Prueba que recorre el catálogo de PostgreSQL; toda tabla debe estar clasificada | CI 2 |
+| Los libros solo se agregan | Sin permiso de `UPDATE` ni `DELETE` ✔ | Base de datos |
+| El panel no lee ventas ni clientes | `mb_plataforma` no tiene permisos sobre esas tablas ✔ | Base de datos |
+| Dos celulares no se pisan | Toda escritura bloquea primero la fila de su bodega ✔ | Envoltorio |
+| Saldo igual a la suma de su libro | Comprobación tras cada prueba de integración | CI 2 |
+| Costos fuera del alcance del vendedor | Solo las rutas `/dueno/` pueden devolver `Costo`; lo revisa un script sobre `openapi.json` ✔. El celular nunca guarda costos | CI 1 |
+| Ninguna ruta entrega datos de otra bodega | Prueba que recorre todas las rutas de `openapi.json` con identificadores ajenos | CI 2 |
+| Contrato sincronizado | El CI regenera `openapi.json` y el cliente, y falla si cambian | CI 1 |
+| Mismo cálculo en Rust y TypeScript | `vectores/calculo.json`, generado por Rust; lo ejecutan las dos suites | CI 1 |
+| En la app, el dinero se opera solo en `calculo/` | Tipo marcado `Centimos` y regla de ESLint | Tipos, CI 1 |
+| Secretos | Variables de entorno en un tipo que no se puede imprimir; `Pin` y `Token` sin `Debug`; gitleaks | Compilación, CI 1 |
+| Nada externo dentro de una transacción | Los puertos externos no reciben la transacción | Compilación |
+
+## Riesgo del dominio
+
+Reemplaza a `03a-riesgo.md`. Cuatro preguntas: **1 dinero** (un monto, stock o deuda mal guardado), **2 datos ajenos** (otra bodega, o costos al vendedor), **3 silencio** (nadie lo notaría), **4 combinaciones** (muchos casos o dos celulares a la vez). Una cifra que solo se muestra no cuenta en la 1.
+
+**A** = sí en 1 o 2, y otro sí. **B** = sí en 3 y 4. **C** = un sí. **D** = ninguno.
+
+| Módulo | Nivel | Sí en | RF |
+| --- | --- | --- | --- |
+| M1 Acceso, sesiones, aislamiento y fotos | A | 2, 3, 4 | 001–003, 080–086 |
+| M2 Vendedores, permisos e historial | A | 2, 3, 4 | 060–062, 099–103 |
+| M3 Cálculo (Rust y TypeScript), cobro y anulación | A | 1, 3, 4 | 021–024, 026, 090, 094, 095 |
+| M4 Stock, compras y costo | A | 1, 3, 4 | 016, 017, 025, 044 (compras), 107 |
+| M5 Fiados y pagos | A | 1, 3, 4 | 031, 032, 093, 096, 097 |
+| M6 Cola sin internet | A | 1, 3, 4 | 006, 050–053, 087–089, 091, 092 |
+| M7 Servidor del panel | A | 2, 3 | 070–073, 104–106 |
+| M8 Descarga de datos | A | 2, 3 | 007 |
+| M16 Datos personales y borrado de cuenta (nuevo) | A | 2, 3 | 108–112 |
+| M9 Suscripción y bloqueo | B | 3, 4 | 004, 005 |
+| M10 Códigos únicos y propios | B | 3, 4 | 013, 014, 098 |
+| M11 Resumen y ganancia | B | 3, 4 | 043 |
+| M12 Pantallas de venta | C | 4 | 010, 020, 027 |
+| M13 Productos y etiquetas | C | 4 | 011, 012, 015, 018 |
+| M14 Avisos, gastos y mensajes | C | 3 | 028, 033, 040–042, 044 (gastos), 113 |
+| M15 Clientes, ajustes y pantallas del panel | D | — | 030 |
+
+Los RF 080 a 113 son agregados por aprobar. Cambios frente al borrador: M3 incluye el cálculo en TypeScript; la ruta de fotos es un acceso nuevo y va con M1; M16 es A porque borrar y anonimizar no tienen vuelta. El aislamiento se construye y se ataca una vez, en M1.
+
+Siguen partidos: costo (M2, M4) y producto (M13); código (M10) y su PDF (M13); compra (M4) y gasto (M14); tope de celulares (M1) y vencimiento (M9); servidor del panel (M7) y sus pantallas (M15).
+
+**Los cinco riesgos más graves**
+
+1. **Las cuentas del día no cuadran.** Lo contienen: identificador único, cola visible, vectores compartidos, total oficial del servidor y saldo igual a su libro.
+2. **Una deuda mal anotada.** La deuda sale de un libro que solo se agrega.
+3. **El vendedor roba usando la app.** La app deja rastro y avisa al dueño; no lo impide.
+4. **Un extraño entra, o deja fuera al dueño.** Con el bloqueo nuevo, un ataque repartido contra 1 000 números logra unos 10 000 intentos al día, no 480 000: una cuenta cada 100 días, y a la vista. Si se filtra la base, la clave externa impide adivinar los PIN.
+5. **Alguien toma el panel.** Segundo paso, registro de acciones y un rol de base sin acceso a ventas. Aun así puede restablecer un PIN: por eso avisa y cierra sesiones.
+
+## Ver la app en tu celular
+
+- **Recomendado**: una computadora con Docker y Node 22 en el mismo wifi que tu Android, y la app Expo Go. Un comando levanta el servidor y otro muestra un QR. ◐ Falta confirmar que Expo Go admite todo lo usado; si no, se instala una vez una versión de desarrollo.
+- **Sin computadora**: hace falta un servidor de pruebas en internet y una app instalable. Eso adelanta parte del despliegue.
+
+## VPS
+
+- **Para empezar**: 2 núcleos, 4 GB de memoria y 80 GB de disco SSD. Guardar una venta tomó de 2 a 17 ms en esta máquina ✔; la carga real será de pocas ventas por segundo.
+- **El disco manda**: estimo 10 GB al año por cada 100 bodegas con 200 ventas diarias ◐, más las fotos. Elige un proveedor que deje ampliar disco y memoria sin reinstalar; pasa a 8 GB al superar unas 150 bodegas.
+- **Región**: la más cercana a Lima que el proveedor ofrezca. Mide la demora desde un celular en Lima antes de contratar ◐. Fuera del Perú hay que comunicarlo al Registro (`03b`).
+- Sin precios: no los comprobé.
+
+## Queda abierto
+
+- Consultas legales «?» de `03b`: qué se conserva tras borrar una cuenta, y el servidor en el extranjero.
+- Expo SDK 58: Expo Go, envío con la app cerrada y demora del escáner (RNF-01) en un celular de 3 GB.
+- PDF de 50×25 mm: probar con una etiquetera real.
+- Mutantes para el cálculo en TypeScript: por ahora lo miden los vectores.
+- Si la app pide el PIN al abrirse: lo define la spec de acceso.
+- Despliegue, respaldos, HTTPS y versiones viejas van al final. Nada aquí los impide: un binario, una base, una carpeta de fotos y una API con versión en la ruta (`/v1`).

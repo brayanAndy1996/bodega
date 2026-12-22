@@ -159,3 +159,65 @@ Verificados con un script. CO-07 depende de S6; la ganancia de CO-02, de S5.
 | S8 | Mercadería y productos sin costo | El vendedor registra solo la cantidad y el dueño completa lo pagado. Lo que no tiene costo no suma ganancia y el resumen lo avisa | El vendedor no registra mercadería, o verá lo que pagaste |
 | S9 | Comprobar de quién es un número, sin SMS | El administrador envía el PIN temporal solo por WhatsApp al número registrado, nunca a otro. Si alguien se registró con un número ajeno y no pagó, lo libera | Hay que pagar mensajes SMS o WhatsApp para verificar cada registro |
 | S10 | Tope del plan Negocio y plan de la prueba | Negocio: hasta 5 celulares, contando el del dueño. La prueba usa Negocio, para que conozcan todo | Cambia el número, o la prueba queda con un solo celular |
+
+## Agregados por aprobar en la Puerta 2
+
+Estado: **propuestos** por el paso 0.3 · 2026-12-22. Nada de lo anterior cambia hasta que los apruebes.
+
+Cubren los huecos que halló el paso 0.2. «Origen» dice de dónde sale cada uno: `03a` (riesgo), `03b` (datos personales), `ATAQUES` o un ADR. **Ojo** marca lo que precisa o cambia algo ya aprobado. Las cifras son propuestas.
+
+**Ingreso y PIN**
+
+- RF-080 Cinco PIN errados seguidos desde un celular que ya entró a esa cuenta bloquean solo ese celular, 15 minutos. Origen: 03a riesgo 4. **Ojo: RF-080 a RF-082 reemplazan la primera frase de RNF-07**; «el PIN nunca se guarda legible» sigue.
+- RF-081 Los celulares que nunca entraron a una cuenta comparten un contador por número: 5 fallos los bloquean 15 minutos; 10 fallos en 24 horas, un día. Los celulares conocidos siguen entrando. Un número sin cuenta responde igual. Origen: 03a riesgo 4, ATAQUES. Mejora la recomendación «por número más celular»: el celular se identifica solo, así que un atacante inventaría uno nuevo en cada intento.
+- RF-082 Desde una misma conexión se aceptan como máximo 30 PIN errados por hora y 10 registros de bodega al día. Origen: ATAQUES (un PIN contra 1 000 números).
+- RF-083 Al crear o cambiar un PIN se rechazan los fáciles: cifras iguales, secuencias, patrones repetidos y las últimas 6 cifras del celular. La lista exacta va en la spec. Origen: 03a riesgo 4.
+- RF-084 Cada persona cambia su PIN desde la app escribiendo el actual; al cambiarlo se cierran sus otras sesiones. SP. Origen: 03a riesgo 4.
+- RF-085 El dueño ve los celulares con sesión abierta y cierra cualquiera. El cerrado deja de recibir datos en 1 minuto si tiene internet. SP. Origen: celular perdido (ADR 0008).
+- RF-086 En Negocio, con 5 celulares abiertos el sexto no entra y la app explica por qué. Origen: S10 no decía qué pasa.
+
+**Sin internet**
+
+- RF-087 Una venta en cola hecha hasta 3 días después de un bloqueo por pago, del retiro del vendedor o del cierre de ese celular entra una sola vez y queda marcada para el dueño. Pasado ese plazo se rechaza y queda visible en el celular como «no aceptada». El celular cerrado no recibe ningún dato. Origen: ATAQUES. **Ojo: amplía RF-006**, que solo hablaba de las ventas hechas antes del bloqueo.
+- RF-088 El servidor corrige la hora de cada venta con el desfase del reloj del celular. Nunca queda en el futuro ni antes del inicio de esa sesión. Guarda también la hora original y marca la venta si corrigió más de 5 minutos. Origen: ATAQUES. **Ojo: precisa RF-053**: la hora que vale es la corregida.
+- RF-089 Si el reloj del celular retrocede más de 10 minutos estando sin internet, la app pide conexión para seguir vendiendo. La cola no se pierde. Origen: ATAQUES (atrasar la hora).
+- RF-090 Si el total que envía el celular no coincide con el que recalcula el servidor, la venta entra con el total del servidor, guarda el declarado y queda marcada. Origen: ADR 0005. **Ojo: cambia el resultado escrito en ATAQUES** (decía «rechaza»); rechazarla sacaría de las cuentas una venta que sí ocurrió.
+- RF-091 El dueño ve la lista de ventas marcadas, con su motivo: hecha tras un cierre, hora corregida, total distinto o precio distinto al del catálogo. SP. Origen: 03a riesgo 3.
+- RF-092 La cola se envía con la app abierta o al abrirla. Con la app cerrada no se garantiza. Origen: ADR 0006. **Ojo: precisa RF-051** («se envía sola»).
+
+**Dinero**
+
+- RF-093 Solo el dueño anula un pago de fiado mal anotado. No se borra: queda marcado y la deuda vuelve. SP. Origen: paso 0.2. **Ojo: es una fila nueva en la tabla de permisos de `01`.**
+- RF-094 No se registra una venta con total cobrado de S/ 0.00 ni una línea de S/ 0.00. La app propone otro medio de pago o agregar algo. Origen: ATAQUES.
+- RF-095 Topes: precio y «otro monto» hasta S/ 99 999.99; hasta 9 999 unidades o 999 999 g por línea; 200 líneas y S/ 999 999.99 por venta. Fuera de tope, un mensaje claro y nada se guarda. Origen: ATAQUES.
+- RF-096 Quien debe S/ 8.57 y entrega S/ 8.50 en efectivo hace un pago total: la deuda queda en S/ 0.00 con redondeo de S/ 0.07. Con Yape sigue debiendo S/ 0.07. Origen: S5, ATAQUES. Vuelve verificable lo que S5 ya decía.
+- RF-097 El redondeo de un pago no crea saldo a favor: un fiado de S/ 8.57 pagado con S/ 8.50 y luego anulado deja S/ 8.50 a favor, no S/ 8.57. Origen: ATAQUES. **Ojo: precisa la definición de «Deuda» en `01`.**
+- RF-098 El código propio es un EAN-13 válido: 12 cifras que empiezan en 2 más el dígito de control. Origen: ADR 0010. **Ojo: precisa RF-014 y el glosario**; siguen siendo 13 cifras.
+
+**Vendedores**
+
+- RF-099 El vendedor ve lo vendido, los más vendidos y el efectivo recibido, pero nunca la ganancia ni los costos. Origen: decisión del usuario del 2026-12-22, que se mantiene. Alternativa del paso 0.2: que el vendedor no tenga resumen, para que no sepa cuánto mueve la bodega.
+- RF-100 El dueño restablece el PIN de sus vendedores: pone uno temporal, que se cambia al entrar, y se cierran las sesiones de ese vendedor. SP. Origen: paso 0.2. **Ojo: precisa RF-003 y RF-072**: el administrador solo restablece el PIN de dueños.
+- RF-101 Al quitar a un vendedor, su número queda libre para otra bodega y su nombre sigue en el historial. Origen: paso 0.2. Precisa RF-002.
+- RF-102 Al bajar de Negocio a Básico los vendedores quedan desactivados, no borrados. Se cierran sus sesiones y queda abierto solo el último celular del dueño. Al volver a Negocio, el dueño los reactiva. Origen: paso 0.2.
+- RF-103 Al abrir la app, el dueño ve las anulaciones y las bajas de precio que hicieron sus vendedores desde su última visita: quién, cuándo y cuánto. SP. Origen: 03a riesgo 3.
+
+**Administrador**
+
+- RF-104 El administrador entra con usuario, contraseña y un código de 6 cifras de una app autenticadora. Sin el código no entra. Su acceso es aparte del de las bodegas y no hay registro de administradores por web. SP. Origen: 03a riesgo 5, ADR 0009.
+- RF-105 Cada ingreso y cada acción del administrador quedan registrados con quién y cuándo. El registro no se puede editar y nunca contiene un PIN. Origen: 03a riesgo 5, 03b.
+- RF-106 Restablecer un PIN cierra todas las sesiones de esa cuenta. El PIN temporal sirve una vez y vence en 24 horas. Al entrar, el dueño ve «El administrador restableció tu PIN» con la fecha. Origen: ATAQUES. Precisa RF-003.
+
+**Ocultar en vez de borrar**
+
+- RF-107 Un producto o un cliente no se borra: se oculta. Deja de salir al vender y al buscar, conserva su historial y su código, y se puede volver a mostrar. Un cliente con deuda o saldo a favor no se puede ocultar. Una venta en cola de un producto oculto entra con su nombre y su precio. SP. Origen: ATAQUES.
+
+**Datos personales**
+
+- RF-108 El dueño corrige el nombre y el celular de un cliente. El historial anota que hubo un cambio, sin guardar el dato anterior. Origen: 03b.
+- RF-109 El dueño anonimiza a un cliente que lo pida: su nombre pasa a «Cliente eliminado» y su celular se borra, sin vuelta atrás. Sus movimientos y montos quedan. Si aún debe, la app lo avisa antes. SP. Origen: 03b.
+- RF-110 El dueño descarga en un archivo los datos de un cliente (nombre, celular y movimientos) para entregárselos. SP. Origen: 03b.
+- RF-111 El aviso de privacidad se acepta al registrarse y se puede leer siempre en Ajustes y en una página web pública. SP. Origen: 03b.
+- RF-112 El dueño pide borrar su cuenta desde la app, con su PIN, o desde una página web pública, con su celular y su PIN. La bodega se cierra al instante. Puede arrepentirse durante 30 días; después se borran productos, ventas, clientes, fotos y usuarios. SP. Origen: 03b (exigencia de Google Play). Qué debe conservarse por ley queda por consultar.
+- RF-113 Al recordar una deuda (RF-033) entre las 20:00 y las 07:00, o en sábado, domingo o feriado nacional, la app avisa que es un horario restringido para cobrar y pide confirmar. Origen: 03b. Los feriados se actualizan con cada versión de la app.
+- RNF-11 El registro de acciones (RF-062, RF-105) y de ingresos se conserva 2 años como mínimo y nadie puede editarlo. Origen: 03b.

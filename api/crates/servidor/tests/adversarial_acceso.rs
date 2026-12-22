@@ -970,6 +970,11 @@ async fn la_base_se_congela_con_conexiones_abiertas(_: PgPoolOptions, conexion: 
             "registrar",
             "bajar productos",
             "guardar un producto",
+            "ver el costo",
+            "guardar con costo",
+            "recibir",
+            "recibir con lo pagado",
+            "corregir",
         ] {
             let (app, token_c) = (app.clone(), token_c.clone());
             pedidos.spawn(async move {
@@ -988,6 +993,16 @@ async fn la_base_se_congela_con_conexiones_abiertas(_: PgPoolOptions, conexion: 
                             pedir(&app, "GET", ruta, Some(TOKEN), None).await
                         }
                         "guardar un producto" => guardar(&app, TOKEN, PRODUCTO, leche()).await,
+                        "ver el costo" => ver_con_costo(&app, TOKEN, 1).await,
+                        "guardar con costo" => {
+                            guardar_con_costo(&app, TOKEN, 1, leche(), Some(380)).await
+                        }
+                        "recibir" => recibir(&app, TOKEN, 1, llegada(1, 50)).await,
+                        "recibir con lo pagado" => {
+                            let cuerpo = compra(llegada(1, 50), Some(1000), None);
+                            comprar(&app, TOKEN, 2, cuerpo).await
+                        }
+                        "corregir" => corregir(&app, TOKEN, 1, correccion(1, 0, 40, None)).await,
                         _ => {
                             let id = "0b0de6a0-0000-4000-8000-00000000000c";
                             registrar(&app, id, registro("Nueva", "900480319", PIN)).await
@@ -1017,7 +1032,8 @@ async fn la_base_se_congela_con_conexiones_abiertas(_: PgPoolOptions, conexion: 
     // Un candado los deja a mitad de la consulta; ahí se congela.
     let mut candado = prueba.admin.begin().await.unwrap();
     sqlx::raw_sql(
-        "LOCK TABLE bodegas, usuarios, sesiones, productos, intentos_ingreso, bitacora
+        "LOCK TABLE bodegas, usuarios, sesiones, productos, intentos_ingreso, bitacora,
+                    movimientos_stock, costos, compras
            IN ACCESS EXCLUSIVE MODE",
     )
     .execute(&mut *candado)

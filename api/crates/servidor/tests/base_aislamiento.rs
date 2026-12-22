@@ -15,9 +15,6 @@ use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
 /// Las únicas rutas que se usan sin haber entrado.
 const ABIERTAS: [&str; 3] = ["salud", "registrar_bodega", "ingresar"];
-const METODOS: [&str; 8] = [
-    "get", "put", "post", "delete", "options", "head", "patch", "trace",
-];
 
 struct Pedido {
     metodo: &'static str,
@@ -43,6 +40,8 @@ struct Bodega {
     producto: &'static str,
     nombre_producto: &'static str,
     codigo: &'static str,
+    llegada: &'static str,
+    correccion: &'static str,
 }
 
 const A: Bodega = Bodega {
@@ -54,6 +53,8 @@ const A: Bodega = Bodega {
     producto: "94094c70-0000-4000-8000-00000000000a",
     nombre_producto: "Arroz inventado",
     codigo: "96385074",
+    llegada: "11e6ada0-0000-4000-8000-00000000000a",
+    correccion: "c0221660-0000-4000-8000-00000000000a",
 };
 const B: Bodega = Bodega {
     id: "0b0de6a0-0000-4000-8000-00000000000b",
@@ -64,11 +65,22 @@ const B: Bodega = Bodega {
     producto: "94094c70-0000-4000-8000-00000000000b",
     nombre_producto: "Yuca ajena",
     codigo: "2413870000014",
+    llegada: "11e6ada0-0000-4000-8000-00000000000b",
+    correccion: "c0221660-0000-4000-8000-00000000000b",
 };
 
 /// El que crea A en la prueba, y otro que intenta crear con el código de B.
 const NUEVO_DE_A: &str = "94094c70-0000-4000-8000-00000000000c";
 const OTRO_DE_A: &str = "94094c70-0000-4000-8000-00000000000d";
+/// El que crea A con su costo, y la llegada que anota por la ruta del dueño.
+const CON_COSTO_DE_A: &str = "94094c70-0000-4000-8000-00000000000e";
+const OTRA_LLEGADA_DE_A: &str = "11e6ada0-0000-4000-8000-00000000000d";
+const OTRA_CORRECCION_DE_A: &str = "c0221660-0000-4000-8000-00000000000d";
+const COMPRA_DE_A: &str = "11e6ada0-0000-4000-8000-00000000000c";
+
+/// Lo que solo sabe el dueño de B: ni su monto ni su proveedor salen de su bodega.
+const PAGADO_DE_B: &str = "7319083";
+const PROVEEDOR_DE_B: &str = "Proveedor ajeno";
 
 fn registrar_como(bodega: &str, celular: &str, pin: &str) -> Pedido {
     Pedido {
@@ -87,6 +99,13 @@ fn ingresar_como(celular: &str, pin: &str) -> Pedido {
         // El dispositivo de B no da acceso a nada: es la excepción de CA-8.
         cuerpo: Some(json!({ "celular": celular, "pin": pin, "dispositivo": B.dispositivo })),
     }
+}
+
+fn datos_de_producto(codigo: Value, edicion: Value) -> Value {
+    json!({
+        "codigo": codigo, "nombre": "Producto inventado", "se_vende_por": "unidad",
+        "precio": 100, "edicion": edicion,
+    })
 }
 
 /// El caso de cada operación. Toda ruta nueva agrega aquí el suyo.
@@ -166,38 +185,116 @@ fn caso(operacion: &str) -> Option<Caso> {
             ajenos: vec![],
         },
         "guardar_producto" => {
+            // Un dato de más en el cuerpo se rechaza: los de B que sobran van en la dirección.
             let guardar = |producto: &str, codigo: Value, edicion: Value| Pedido {
                 metodo: "PUT",
                 ruta: format!("/v1/productos/{producto}?bodega_id={}", B.id),
-                cuerpo: Some(json!({
-                    "codigo": codigo, "nombre": "Producto inventado", "se_vende_por": "unidad",
-                    "precio": 100, "edicion": edicion, "bodega_id": B.id,
-                })),
+                cuerpo: Some(datos_de_producto(codigo, edicion)),
             };
+            let mut con_bodega = guardar(OTRO_DE_A, Value::Null, Value::Null);
+            con_bodega.cuerpo = con_bodega.cuerpo.map(|c| con(c, "bodega_id", B.id));
             Caso {
                 propio: (guardar(NUEVO_DE_A, Value::Null, Value::Null), 201),
                 ajenos: vec![
                     ("producto_id", guardar(B.producto, Value::Null, json!(1))),
                     ("codigo", guardar(OTRO_DE_A, json!(B.codigo), Value::Null)),
+                    ("bodega_id", con_bodega),
+                ],
+            }
+        }
+        "guardar_producto_dueno" => {
+            let guardar = |producto: &str, codigo: Value, edicion: Value| Pedido {
+                metodo: "PUT",
+                ruta: format!("/v1/dueno/productos/{producto}?bodega_id={}", B.id),
+                cuerpo: Some(json!({ "datos": datos_de_producto(codigo, edicion), "costo": 55 })),
+            };
+            let mut con_bodega = guardar(OTRO_DE_A, Value::Null, Value::Null);
+            con_bodega.cuerpo = con_bodega.cuerpo.map(|c| con(c, "bodega_id", B.id));
+            Caso {
+                propio: (guardar(CON_COSTO_DE_A, Value::Null, Value::Null), 201),
+                ajenos: vec![
+                    ("producto_id", guardar(B.producto, Value::Null, json!(1))),
+                    ("codigo", guardar(OTRO_DE_A, json!(B.codigo), Value::Null)),
+                    ("bodega_id", con_bodega),
+                ],
+            }
+        }
+        "ver_producto_dueno" => {
+            let ver = |producto: &str| Pedido {
+                metodo: "GET",
+                ruta: format!("/v1/dueno/productos/{producto}?bodega_id={}", B.id),
+                cuerpo: None,
+            };
+            Caso {
+                propio: (ver(A.producto), 200),
+                ajenos: vec![("producto_id", ver(B.producto))],
+            }
+        }
+        // El identificador de una llegada o de una corrección es de cada bodega: con el de B y un
+        // producto propio se anota una nueva (se comprueba al final).
+        "recibir_mercaderia" | "recibir_mercaderia_dueno" => {
+            let dueno = operacion == "recibir_mercaderia_dueno";
+            let recibir = |llegada: &str, producto: &str, cantidad: i64| {
+                let datos = json!({
+                    "producto_id": producto, "se_vende_por": "kilo", "cantidad": cantidad,
+                });
+                let (ruta, cuerpo) = if dueno {
+                    let pagado = PAGADO_DE_B.parse().ok();
+                    let cuerpo = compra(datos, pagado, Some("Proveedor de A"));
+                    ("dueno/llegadas", cuerpo)
+                } else {
+                    ("llegadas", datos)
+                };
+                Pedido {
+                    metodo: "PUT",
+                    ruta: format!("/v1/{ruta}/{llegada}?bodega_id={}", B.id),
+                    cuerpo: Some(cuerpo),
+                }
+            };
+            let propia = if dueno { COMPRA_DE_A } else { A.llegada };
+            // La misma llegada de B, tal como se anotó: no puede decir «ya estaba».
+            let mut la_de_b = recibir(B.llegada, B.producto, 24_000);
+            if dueno {
+                la_de_b.cuerpo = la_de_b.cuerpo.map(|c| con(c, "proveedor", PROVEEDOR_DE_B));
+            }
+            let mut mia = recibir(propia, A.producto, 1_000);
+            if dueno {
+                mia.cuerpo = mia.cuerpo.map(|c| con(c, "pagado", 4_200));
+            }
+            Caso {
+                propio: (mia, 201),
+                ajenos: vec![
+                    ("llegada_id", la_de_b),
+                    ("producto_id", recibir(OTRA_LLEGADA_DE_A, B.producto, 1_000)),
+                ],
+            }
+        }
+        "corregir_stock" => {
+            let corregir = |correccion: &str, producto: &str, habia: i64, hay: i64| Pedido {
+                metodo: "PUT",
+                ruta: format!("/v1/correcciones/{correccion}?bodega_id={}", B.id),
+                cuerpo: Some(json!({
+                    "producto_id": producto, "se_vende_por": "kilo", "habia": habia, "hay": hay,
+                    "motivo": "conteo",
+                })),
+            };
+            Caso {
+                propio: (corregir(A.correccion, A.producto, 0, 2_500), 201),
+                ajenos: vec![
+                    (
+                        "correccion_id",
+                        corregir(B.correccion, B.producto, 24_000, 23_500),
+                    ),
+                    (
+                        "producto_id",
+                        corregir(OTRA_CORRECCION_DE_A, B.producto, 23_500, 1_000),
+                    ),
                 ],
             }
         }
         _ => return None,
     };
     Some(caso)
-}
-
-/// `(método, ruta, operación)` de todo el contrato.
-fn operaciones(openapi: &Value) -> Vec<(String, String, &Value)> {
-    let mut lista = Vec::new();
-    for (ruta, metodos) in openapi["paths"].as_object().unwrap() {
-        for (metodo, operacion) in metodos.as_object().unwrap() {
-            if METODOS.contains(&metodo.as_str()) {
-                lista.push((metodo.to_uppercase(), ruta.clone(), operacion));
-            }
-        }
-    }
-    lista
 }
 
 /// Los campos con formato de identificador dentro de un esquema.
@@ -280,19 +377,6 @@ fn faltantes(openapi: &Value) -> Vec<String> {
     faltan
 }
 
-fn contrato() -> Value {
-    let ruta = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../cliente/openapi.json");
-    let texto = std::fs::read_to_string(ruta).unwrap_or_else(|e| panic!("{ruta}: {e}"));
-    let contrato: Value = serde_json::from_str(&texto).unwrap();
-    // Un archivo atrasado escondería las rutas nuevas del servidor.
-    let del_servidor: Value = serde_json::from_str(&servidor::openapi().unwrap()).unwrap();
-    assert_eq!(
-        contrato["paths"], del_servidor["paths"],
-        "cliente/openapi.json está atrasado: corre infra/ci/generados.sh"
-    );
-    contrato
-}
-
 #[test]
 fn ca_08_toda_ruta_del_contrato_tiene_su_caso() {
     let contrato = contrato();
@@ -365,6 +449,13 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
             )
             .await;
     }
+    // B anotó su yuca por las rutas: 24 kilos con su costo, y después contó.
+    let llegada_de_b = caso("recibir_mercaderia_dueno").unwrap().ajenos.remove(0).1;
+    let correccion_de_b = caso("corregir_stock").unwrap().ajenos.remove(0).1;
+    for pedido in [llegada_de_b, correccion_de_b] {
+        let respuesta = poner(&app, &tokens[1], &pedido.ruta, pedido.cuerpo.unwrap()).await;
+        respuesta.json(201);
+    }
     let mut token_de_a = tokens[0].clone();
     let consulta = format!("SELECT id::text FROM usuarios WHERE bodega_id = '{}'", B.id);
     let dueno_b = prueba.filas(&consulta).await.remove(0);
@@ -376,14 +467,18 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
         B.producto,
         B.nombre_producto,
         B.codigo,
+        B.llegada,
+        B.correccion,
+        PAGADO_DE_B,
+        PROVEEDOR_DE_B,
         &dueno_b,
         &tokens[1],
     ];
     let filas_de_b = prueba.foto(Some(B.id)).await;
     assert_eq!(
         filas_de_b.len(),
-        5,
-        "bodega, dueño, sesión, producto y bitácora"
+        11,
+        "bodega, dueño, sesión, producto, 2 del libro, costo, compra y 3 de bitácora"
     );
 
     let contrato = contrato();
@@ -451,25 +546,63 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
             respuesta.texto
         );
     }
+    // Lo mismo con los de su llegada y su corrección: en A son nuevos.
+    let suyo = |hay: i64| {
+        json!({
+            "producto_id": B.producto, "se_vende_por": "unidad", "habia": 5, "hay": hay,
+            "motivo": "conteo",
+        })
+    };
+    let llega = json!({ "producto_id": B.producto, "se_vende_por": "unidad", "cantidad": 5 });
+    for (ruta, cuerpo) in [
+        (
+            format!("/v1/dueno/llegadas/{}", B.llegada),
+            compra(llega, None, None),
+        ),
+        (format!("/v1/correcciones/{}", B.correccion), suyo(4)),
+    ] {
+        let respuesta = poner(&app, &token_de_a, &ruta, cuerpo).await;
+        respuesta.json(201);
+        for dato in de_b {
+            assert!(
+                dato == B.producto || !respuesta.texto.contains(dato),
+                "{ruta}, {dato}: {}",
+                respuesta.texto
+            );
+        }
+    }
     assert_eq!(prueba.foto(Some(B.id)).await, filas_de_b);
 
     // Cada una ve lo suyo, y B sigue con su sesión.
-    let sembrado = |bodega: &Bodega| {
+    let sembrado = |bodega: &Bodega, stock: i64, version: i64| {
         json!({
             "id": bodega.producto, "codigo": bodega.codigo, "nombre": bodega.nombre_producto,
-            "se_vende_por": "kilo", "precio": 380, "version": 1, "edicion": 1,
+            "se_vende_por": "kilo", "precio": 380, "stock": stock, "contado": true,
+            "version": version, "edicion": 1,
         })
     };
+    let creado = |id: &str, codigo: &str, nombre: &str, precio: i64, version: i64| {
+        json!({
+            "id": id, "codigo": codigo, "nombre": nombre, "se_vende_por": "unidad",
+            "precio": precio, "stock": 0, "contado": false, "version": version, "edicion": 1,
+        })
+    };
+    // En el orden del contrato: contó 2.5 kg, compró 1 kg, creó uno con costo, recibió 1 kg y
+    // creó otro.
+    let mut fideo = creado(B.producto, "2413860000031", "Fideo inventado", 280, 9);
+    fideo["stock"] = json!(4);
+    fideo["contado"] = json!(true);
     let de_a = [
-        sembrado(&A),
-        json!({
-            "id": NUEVO_DE_A, "codigo": "2413860000017", "nombre": "Producto inventado",
-            "se_vende_por": "unidad", "precio": 100, "version": 2, "edicion": 1,
-        }),
-        json!({
-            "id": B.producto, "codigo": "2413860000024", "nombre": "Fideo inventado",
-            "se_vende_por": "unidad", "precio": 280, "version": 3, "edicion": 1,
-        }),
+        creado(
+            CON_COSTO_DE_A,
+            "2413860000017",
+            "Producto inventado",
+            100,
+            4,
+        ),
+        sembrado(&A, 4_500, 5),
+        creado(NUEVO_DE_A, "2413860000024", "Producto inventado", 100, 6),
+        fideo,
     ];
     assert_eq!(
         listar(&app, &token_de_a).await.json(200),
@@ -477,6 +610,6 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
     );
     assert_eq!(
         listar(&app, &tokens[1]).await.json(200),
-        json!({ "productos": [sembrado(&B)], "hay_mas": false })
+        json!({ "productos": [sembrado(&B, 23_500, 3)], "hay_mas": false })
     );
 }

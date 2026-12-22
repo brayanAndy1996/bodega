@@ -18,7 +18,7 @@ use tokio::task::JoinSet;
 use tower::ServiceExt;
 use uuid::Uuid;
 
-use comun::sin_vecinos;
+use comun::{Prueba, sin_vecinos};
 
 mod comun;
 
@@ -127,6 +127,8 @@ struct Mundo {
     base: Base,
     proxy: Option<IpAddr>,
     rutas: Router,
+    /// Comprueba los saldos al terminar.
+    _prueba: Prueba,
 }
 
 impl Mundo {
@@ -140,6 +142,7 @@ impl Mundo {
         let proxy = proxy.map(|p| p.parse().unwrap());
         let rutas = Self::arrancar(&base, proxy);
         Self {
+            _prueba: Prueba::nueva((*admin.connect_options()).clone()),
             admin,
             base,
             proxy,

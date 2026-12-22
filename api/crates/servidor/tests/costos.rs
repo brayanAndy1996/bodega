@@ -1,0 +1,216 @@
+//! Control del contrato: lo que cuesta la mercadería solo aparece en las rutas del dueño (spec 005,
+//! CA-15; S7 y S8). Corre sin base.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod comun;
+
+use std::collections::BTreeSet;
+
+use comun::*;
+use serde_json::{Value, json};
+
+/// Textos y ejemplos: explican, pero no son datos que se envíen.
+const PROSA: [&str; 8] = [
+    "description",
+    "summary",
+    "example",
+    "examples",
+    "enum",
+    "operationId",
+    "tags",
+    "title",
+];
+
+/// Agrega a `hallados` todo nombre de costos que alcance `parte`, siguiendo sus referencias.
+fn recorrer(
+    openapi: &Value,
+    parte: &Value,
+    vistos: &mut BTreeSet<String>,
+    hallados: &mut BTreeSet<String>,
+) {
+    let mut anotar = |nombre: &str| {
+        if es_de_costos(nombre) {
+            hallados.insert(nombre.to_owned());
+        }
+    };
+    let Some(campos) = parte.as_object() else {
+        for elemento in parte.as_array().into_iter().flatten() {
+            recorrer(openapi, elemento, vistos, hallados);
+        }
+        return;
+    };
+    // El nombre de un parámetro, de cada campo, de cada cabecera y del tipo al que se refiere.
+    if let Some(nombre) = campos.get("name").and_then(Value::as_str) {
+        anotar(nombre);
+    }
+    for con_nombres in ["properties", "headers"] {
+        let nombres = campos.get(con_nombres).and_then(Value::as_object);
+        for (nombre, _) in nombres.into_iter().flatten() {
+            anotar(nombre);
+        }
+    }
+    if let Some(referencia) = campos.get("$ref").and_then(Value::as_str) {
+        anotar(referencia.rsplit('/').next().unwrap());
+        if vistos.insert(referencia.to_owned()) {
+            let destino = openapi.pointer(referencia.trim_start_matches('#')).unwrap();
+            recorrer(openapi, destino, vistos, hallados);
+        }
+    }
+    for (campo, valor) in campos {
+        if matches!(campo.as_str(), "properties" | "headers") {
+            for (_, valor) in valor.as_object().into_iter().flatten() {
+                recorrer(openapi, valor, vistos, hallados);
+            }
+        } else if !PROSA.contains(&campo.as_str()) {
+            recorrer(openapi, valor, vistos, hallados);
+        }
+    }
+}
+
+/// Lo de costos que se puede enviar o recibir fuera de las rutas del dueño.
+fn fugas(openapi: &Value) -> Vec<String> {
+    let mut lista = Vec::new();
+    for (metodo, ruta, operacion) in operaciones(openapi) {
+        if ruta.starts_with(DEL_DUENO) {
+            continue;
+        }
+        let mut hallados = BTreeSet::new();
+        recorrer(openapi, operacion, &mut BTreeSet::new(), &mut hallados);
+        // Los parámetros que comparten todos los métodos de una ruta van aparte.
+        let comunes = &openapi["paths"][&ruta]["parameters"];
+        recorrer(openapi, comunes, &mut BTreeSet::new(), &mut hallados);
+        lista.extend(hallados.iter().map(|n| format!("{metodo} {ruta}: {n}")));
+    }
+    lista
+}
+
+#[test]
+fn ca_15_ningun_costo_fuera_de_las_rutas_del_dueno() {
+    assert_eq!(fugas(&contrato()), Vec::<String>::new());
+}
+
+/// Lo que ya está en las rutas del dueño, puesto en otra dirección, se denuncia: el recorrido sí
+/// llega a esos nombres.
+#[test]
+fn ca_15_una_ruta_del_dueno_mudada_se_denuncia() {
+    let mut contrato = contrato();
+    let rutas = contrato["paths"].as_object_mut().unwrap();
+    let llegadas = rutas.remove("/v1/dueno/llegadas/{llegada_id}").unwrap();
+    let productos = rutas.remove("/v1/dueno/productos/{producto_id}").unwrap();
+    rutas.insert("/v1/compras/{llegada_id}".to_owned(), llegadas);
+    // Tampoco vale una que solo se le parece.
+    rutas.insert("/v1/duenos".to_owned(), productos);
+    assert_eq!(
+        fugas(&contrato),
+        [
+            "PUT /v1/compras/{llegada_id}: Costo",
+            "PUT /v1/compras/{llegada_id}: costo",
+            "PUT /v1/compras/{llegada_id}: pagado",
+            "PUT /v1/compras/{llegada_id}: proveedor",
+            "GET /v1/duenos: Costo",
+            "GET /v1/duenos: costo",
+            "GET /v1/duenos: pagado",
+            "PUT /v1/duenos: Costo",
+            "PUT /v1/duenos: costo",
+            "PUT /v1/duenos: pagado",
+        ]
+    );
+}
+
+/// Un nombre sembrado en cada lugar donde podría esconderse.
+#[test]
+fn ca_15_un_costo_sembrado_se_denuncia() {
+    let costo = json!({ "$ref": "#/components/schemas/Costo" });
+    let numero = json!({ "type": "integer" });
+    let anidado = json!({
+        "type": "object",
+        "additionalProperties": {
+            "anyOf": [{ "type": "null" }, { "properties": { "Ganancia_total": numero } }]
+        }
+    });
+    let lista = "/v1/productos";
+    let esquema = "/components/schemas/ListaProductos/properties";
+    let respuesta = "/paths/~1v1~1productos/get/responses/200";
+    let get = "/paths/~1v1~1productos/get";
+    for (donde, campo, valor, espera) in [
+        // En la respuesta de la lista, con otro nombre pero con el tipo.
+        (esquema, "extra", costo.clone(), vec!["Costo", "pagado"]),
+        (
+            esquema,
+            "extras",
+            json!({ "type": "array", "items": { "allOf": [costo] } }),
+            vec!["Costo", "pagado"],
+        ),
+        (esquema, "proveedor", numero.clone(), vec!["proveedor"]),
+        (
+            esquema,
+            "costo_unitario",
+            numero.clone(),
+            vec!["costo_unitario"],
+        ),
+        (esquema, "resumen", anidado, vec!["Ganancia_total"]),
+        (
+            respuesta,
+            "headers",
+            json!({ "X-Pagado": { "schema": numero } }),
+            vec!["X-Pagado"],
+        ),
+        (
+            get,
+            "parameters",
+            json!([{ "name": "proveedor", "in": "query", "schema": numero }]),
+            vec!["proveedor"],
+        ),
+        (
+            get,
+            "requestBody",
+            json!({ "content": { "application/json": {
+                "schema": { "properties": { "ganancia": numero } }
+            } } }),
+            vec!["ganancia"],
+        ),
+        (
+            "/paths/~1v1~1productos",
+            "parameters",
+            json!([{ "name": "costo", "in": "query", "schema": numero }]),
+            vec!["costo"],
+        ),
+    ] {
+        let mut contrato = contrato();
+        contrato.pointer_mut(donde).unwrap()[campo] = valor;
+        let espera: Vec<String> = espera
+            .iter()
+            .map(|nombre| format!("GET {lista}: {nombre}"))
+            .collect();
+        assert_eq!(fugas(&contrato), espera, "{donde} {campo}");
+    }
+
+    // En el producto, que sale de casi todas: aparece en cada una.
+    let mut contrato = contrato();
+    contrato["components"]["schemas"]["Producto"]["properties"]["costo"] = numero;
+    assert_eq!(
+        fugas(&contrato),
+        [
+            "PUT /v1/correcciones/{correccion_id}: costo",
+            "PUT /v1/llegadas/{llegada_id}: costo",
+            "GET /v1/productos: costo",
+            "PUT /v1/productos/{producto_id}: costo",
+        ]
+    );
+}
+
+/// La app sabe por el contrato qué rutas pueden dar «solo el dueño».
+#[test]
+fn ca_15_toda_ruta_del_dueno_avisa_su_403() {
+    let contrato = contrato();
+    let mut del_dueno = 0;
+    for (metodo, ruta, operacion) in operaciones(&contrato) {
+        if ruta.starts_with(DEL_DUENO) {
+            let avisa = &operacion["responses"]["403"]["description"];
+            assert_eq!(avisa, "solo_dueno", "{metodo} {ruta}");
+            assert!(!operacion["security"].is_null(), "{metodo} {ruta}");
+            del_dueno += 1;
+        }
+    }
+    assert!(del_dueno >= 3, "solo encontró {del_dueno}");
+}

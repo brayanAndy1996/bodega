@@ -135,7 +135,7 @@ async fn ca_10_el_cuerpo_puede_medir_16_kib_y_ni_un_byte_mas() {
     }
 }
 
-/// Las siete rutas a la vez, para que la espera sea una sola.
+/// Todas las rutas a la vez, para que la espera sea una sola.
 async fn comprobar_503(puerto: u16) {
     let app = con_base_en(puerto);
     let token = "a".repeat(64);
@@ -154,6 +154,26 @@ async fn comprobar_503(puerto: u16) {
         ("GET", "/v1/productos", Some(&token), None),
         ("GET", "/v1/productos?desde=5", Some(&token), None),
         ("PUT", ruta_producto, Some(&token), Some(leche())),
+        ("GET", &ruta_dueno(1), Some(&token), None),
+        (
+            "PUT",
+            &ruta_dueno(1),
+            Some(&token),
+            Some(json!({ "datos": leche(), "costo": 380 })),
+        ),
+        ("PUT", &ruta_llegada(1), Some(&token), Some(llegada(1, 50))),
+        (
+            "PUT",
+            &ruta_compra(2),
+            Some(&token),
+            Some(compra(llegada(1, 50), Some(1000), None)),
+        ),
+        (
+            "PUT",
+            &ruta_correccion(1),
+            Some(&token),
+            Some(correccion(1, 0, 40, None)),
+        ),
         (
             "PUT",
             "/v1/pin",

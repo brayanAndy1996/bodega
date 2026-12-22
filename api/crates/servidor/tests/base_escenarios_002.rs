@@ -294,7 +294,8 @@ async fn formulario_corregido_y_mala_senal(admin: PgPool) -> R {
     assert_eq!(creado.estado, 201, "{}", creado.texto);
     let lista = json!({"productos": [{
         "id": id_leche, "codigo": "7751271021975", "nombre": "Leche Gloria 400 g",
-        "se_vende_por": "unidad", "precio": 450, "version": 1, "edicion": 1
+        "se_vende_por": "unidad", "precio": 450, "stock": 0, "contado": false, "version": 1,
+        "edicion": 1
     }], "hay_mas": false});
     for token in &tokens {
         let respuesta = m.listar(token).await;
@@ -831,6 +832,8 @@ fn ve_su_leche(servidor: &Programa, token: &str, caso: &str) {
     assert_eq!(productos.as_array().unwrap().len(), 1, "{caso}");
     assert_eq!(productos[0]["nombre"], "Leche Gloria 400 g", "{caso}");
     assert_eq!(productos[0]["precio"], 450, "{caso}");
+    assert_eq!(productos[0]["stock"], 0, "{caso}");
+    assert_eq!(productos[0]["contado"], false, "{caso}");
 }
 
 /// CA-3, CA-4, CA-6, CA-7, CA-10, CA-11 y CA-12: un mal día del servidor.
@@ -879,9 +882,12 @@ async fn se_cae_la_base_y_cambia_la_clave(admin: PgPool) -> R {
         ingresar_con_cuerpo(&servidor, cuerpo).es_error(PEDIDO_INVALIDO, cuerpo);
     }
 
-    // Se cae la base a mitad del día: cinco pedidos a la vez, todos responden a tiempo.
+    // Se cae la base a mitad del día: once pedidos a la vez, todos responden a tiempo.
     base_disponible(&admin, false).await?;
-    let pedidos: [(&str, &(dyn Fn() -> Respuesta + Sync)); 6] = [
+    let poner = |ruta: String, cuerpo| servidor.pedir("PUT", &ruta, Some(&rosa), Some(cuerpo));
+    let suya = id(800);
+    let llega = json!({ "producto_id": suya, "se_vende_por": "unidad", "cantidad": 50 });
+    let pedidos: [(&str, &(dyn Fn() -> Respuesta + Sync)); 11] = [
         ("registro", &|| {
             registrar(&servidor, de_otra, "987654321", "135790")
         }),
@@ -900,6 +906,30 @@ async fn se_cae_la_base_y_cambia_la_clave(admin: PgPool) -> R {
             cambio["precio"] = json!(999);
             cambio["edicion"] = json!(1);
             servidor.pedir("PUT", &ruta_producto, Some(&rosa), Some(cambio))
+        }),
+        ("ver el costo", &|| {
+            let ruta = format!("/v1/dueno/productos/{suya}");
+            servidor.pedir("GET", &ruta, Some(&rosa), None)
+        }),
+        ("guardar con costo", &|| {
+            let mut cambio = leche();
+            cambio["edicion"] = json!(1);
+            let ruta = format!("/v1/dueno/productos/{suya}");
+            poner(ruta, json!({ "datos": cambio, "costo": 380 }))
+        }),
+        ("recibir", &|| {
+            poner(format!("/v1/llegadas/{}", id(810)), llega.clone())
+        }),
+        ("recibir con lo pagado", &|| {
+            let ruta = format!("/v1/dueno/llegadas/{}", id(811));
+            poner(ruta, compra(llega.clone(), Some(1000), None))
+        }),
+        ("corregir", &|| {
+            let ruta = format!("/v1/correcciones/{}", id(812));
+            let cuerpo = json!({
+                "producto_id": suya, "se_vende_por": "unidad", "habia": 0, "hay": 40
+            });
+            poner(ruta, cuerpo)
         }),
     ];
     let caidos = std::thread::scope(|hilos| {

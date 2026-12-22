@@ -12,7 +12,6 @@ use std::time::{Duration, Instant};
 use axum::Router;
 use comun::*;
 use serde_json::{Value, json};
-use sqlx::PgPool;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use tokio::task::{JoinHandle, JoinSet};
 
@@ -21,66 +20,13 @@ const OTRO_CELULAR: &str = "900480318";
 const VENDEDOR: &str = "900480319";
 const OTRO_DISPOSITIVO: &str = "d1590517-0000-4000-8000-000000000002";
 
-const CODIGO_INVALIDO: Fallo = (
-    422,
-    r#"{"codigo":"codigo_invalido","mensaje":"Ese código está incompleto o tiene un número mal. Revísalo, o déjalo vacío y la app crea uno."}"#,
-);
-const DE_OTRA_TIENDA: Fallo = (
-    422,
-    r#"{"codigo":"codigo_de_otra_tienda","mensaje":"Ese código lo puso otra tienda y puede repetirse. Déjalo vacío y la app crea uno."}"#,
-);
-const NOMBRE_DE_PRODUCTO_INVALIDO: Fallo = (
-    422,
-    r#"{"codigo":"nombre_de_producto_invalido","mensaje":"Escribe el nombre del producto con letras o números, 60 como máximo."}"#,
-);
-const PRECIO_INVALIDO: Fallo = (
-    422,
-    r#"{"codigo":"precio_invalido","mensaje":"El precio va de S/ 0.01 a S/ 99999.99."}"#,
-);
-const PRODUCTO_NO_EXISTE: Fallo = (
-    404,
-    r#"{"codigo":"producto_no_existe","mensaje":"Ese producto ya no está en tu bodega."}"#,
-);
-/// Los dos 409: código y mensaje. Su cuerpo lleva además el producto que choca.
-const CODIGO_REPETIDO: (&str, &str) = (
-    "codigo_repetido",
-    "Otro de tus productos ya tiene ese código.",
-);
-const PRODUCTO_CAMBIADO: (&str, &str) = (
-    "producto_cambiado",
-    "Este producto cambió mientras lo escribías. Si guardas otra vez, queda lo que escribiste.",
-);
-
-fn id(n: u32) -> String {
-    format!("94094c70-0000-4000-8000-{n:012}")
-}
-
-/// Un producto por unidad, como lo devuelve la API.
+/// Un producto por unidad, como lo devuelve la API. Todos los de aquí se crean sin decir cuánto
+/// hay.
 fn producto(n: u32, codigo: &str, nombre: &str, precio: i64, version: i64, edicion: i32) -> Value {
     json!({
         "id": id(n), "codigo": codigo, "nombre": nombre, "se_vende_por": "unidad",
-        "precio": precio, "version": version, "edicion": edicion,
+        "precio": precio, "stock": 0, "contado": false, "version": version, "edicion": edicion,
     })
-}
-
-fn con(mut cuerpo: Value, campo: &str, valor: impl Into<Value>) -> Value {
-    cuerpo[campo] = valor.into();
-    cuerpo
-}
-
-#[track_caller]
-fn choque(respuesta: &Respuesta, (codigo, mensaje): (&str, &str), producto: &Value) {
-    assert_eq!(
-        respuesta.json(409),
-        json!({ "codigo": codigo, "mensaje": mensaje, "producto": producto })
-    );
-}
-
-/// Una bodega con su dueño y su sesión, sin calcular ningún PIN.
-async fn tienda(prueba: &Prueba) -> (Router, String) {
-    prueba.cuenta(BODEGA, CELULAR).await;
-    let token = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
-    (prueba.servidor(CLAVE), token)
 }
 
 /// `versión | códigos propios usados | productos | anotaciones` de la bodega.
@@ -113,69 +59,22 @@ fn texto<'a>(producto: &'a Value, campo: &str) -> &'a str {
 
 // --- Cruces ---
 
-/// Una transacción ajena al servidor, para tomar candados.
-async fn desde_fuera(prueba: &Prueba) -> sqlx::Transaction<'static, sqlx::Postgres> {
-    let fuera = PgPool::connect(&prueba.url("mb_migra")).await.unwrap();
-    fuera.begin().await.unwrap()
-}
-
-/// Espera a que `cuantos` pedidos estén detenidos en un candado, o a que alguno termine. Da
-/// `true` en el primer caso.
-async fn detenidos<T>(prueba: &Prueba, cuantos: usize, pedidos: &[JoinHandle<T>]) -> bool {
-    let consulta = "SELECT count(*)::text FROM pg_stat_activity
-                     WHERE datname = current_database() AND usename = 'mb_tienda'
-                       AND wait_event_type = 'Lock'";
-    let inicio = Instant::now();
-    // Menos que el plazo de la base: al soltar, los detenidos todavía esperan.
-    while inicio.elapsed() < Duration::from_secs(2) {
-        if prueba.filas(consulta).await[0].parse::<usize>().unwrap() >= cuantos {
-            return true;
-        }
-        if pedidos.iter().any(JoinHandle::is_finished) {
-            return false;
-        }
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
-    false
-}
-
 fn lanzar(app: &Router, token: &str, n: u32, cuerpo: Value) -> JoinHandle<Respuesta> {
     let (app, token) = (app.clone(), token.to_owned());
     tokio::spawn(async move { guardar(&app, &token, &id(n), cuerpo).await })
 }
 
-/// Guarda todos a la vez, y asegura el cruce: toma desde fuera el candado de la bodega y solo
-/// lo suelta cuando ya hay tantos detenidos en él como conexiones tiene `mb_tienda`.
+/// Guarda todos a la vez, con el cruce asegurado.
 async fn a_la_vez(
     prueba: &Prueba,
     app: &Router,
     pedidos: Vec<(&str, u32, Value)>,
 ) -> Vec<Respuesta> {
-    let mut candado = desde_fuera(prueba).await;
-    sqlx::raw_sql("SELECT id FROM bodegas FOR UPDATE")
-        .execute(&mut *candado)
-        .await
-        .unwrap();
-    let cuantos = pedidos.len().min(4);
-    let juntos: Vec<_> = pedidos
+    let envios = pedidos
         .into_iter()
-        .map(|(token, n, cuerpo)| lanzar(app, token, n, cuerpo))
+        .map(|(token, n, cuerpo)| (token, format!("/v1/productos/{}", id(n)), cuerpo))
         .collect();
-    let cruzados = detenidos(prueba, cuantos, &juntos).await;
-    candado.rollback().await.unwrap();
-    let mut respuestas = Vec::new();
-    for pedido in juntos {
-        respuestas.push(pedido.await.unwrap());
-    }
-    assert!(cruzados, "los pedidos no llegaron a cruzarse");
-    respuestas
-}
-
-/// Los estados, de menor a mayor.
-fn estados(respuestas: &[Respuesta]) -> Vec<u16> {
-    let mut estados: Vec<u16> = respuestas.iter().map(|r| r.estado).collect();
-    estados.sort_unstable();
-    estados
+    poner_a_la_vez(prueba, app, envios).await
 }
 
 // --- CA-1 ---
@@ -1200,22 +1099,37 @@ async fn ca_503_la_base_se_traba_al_guardar_o_al_bajar(
     .await
     .unwrap();
     let inicio = Instant::now();
-    let (bodega, escritura, lectura) = tokio::time::timeout(Duration::from_secs(8), async {
-        let (uno, dos) = (id(1), id(2));
-        tokio::join!(
-            guardar(&app, &token, &uno, leche()),
-            guardar(&app, &ajeno, &dos, leche()),
-            listar(&app, &ajeno),
-        )
-    })
-    .await
-    .expect("algún pedido no tiene plazo");
+    // Las de stock van en otro servidor: así ninguna espera una conexión.
+    let otra_app = prueba.servidor(CLAVE);
+    let (bodega, escritura, lectura, de_stock) =
+        tokio::time::timeout(Duration::from_secs(8), async {
+            let (uno, dos) = (id(1), id(2));
+            tokio::join!(
+                guardar(&app, &token, &uno, leche()),
+                guardar(&app, &ajeno, &dos, leche()),
+                listar(&app, &ajeno),
+                async {
+                    tokio::join!(
+                        ver_con_costo(&otra_app, &ajeno, 2),
+                        guardar_con_costo(&otra_app, &token, 1, leche(), Some(380)),
+                        comprar(&otra_app, &ajeno, 1, compra(llegada(2, 5), Some(90), None)),
+                        corregir(&otra_app, &ajeno, 1, correccion(2, 0, 5, None)),
+                    )
+                },
+            )
+        })
+        .await
+        .expect("algún pedido no tiene plazo");
     let tardo = inicio.elapsed();
     candado.rollback().await.unwrap();
     for (caso, respuesta) in [
         ("con la bodega tomada", bodega),
         ("guardar con la tabla trabada", escritura),
         ("bajar con la tabla trabada", lectura),
+        ("ver el costo con la tabla trabada", de_stock.0),
+        ("guardar el costo con la bodega tomada", de_stock.1),
+        ("recibir con la tabla trabada", de_stock.2),
+        ("corregir con la tabla trabada", de_stock.3),
     ] {
         assert_eq!(respuesta.par(), NO_DISPONIBLE, "{caso}");
     }

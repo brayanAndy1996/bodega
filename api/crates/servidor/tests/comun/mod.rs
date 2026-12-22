@@ -1,4 +1,5 @@
-//! Montaje de las pruebas del servidor: base, pedidos, conexiones fingidas y errores esperados.
+//! Montaje de las pruebas del servidor: base, pedidos, conexiones fingidas, errores esperados y
+//! la comprobación de saldos que corre al terminar cada prueba con base.
 // Cada archivo de pruebas usa solo una parte.
 #![allow(dead_code)]
 
@@ -17,7 +18,8 @@ use secrecy::SecretString;
 use serde_json::{Value, json};
 use servidor::{Ajustes, Extremo};
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
-use sqlx::{AssertSqlSafe, Row};
+use sqlx::{AssertSqlSafe, ConnectOptions, Connection, Row};
+use tokio::task::JoinHandle;
 use tower::ServiceExt;
 
 pub const CLAVE: &str = "clave-inventada-solo-para-pruebas";
@@ -78,6 +80,66 @@ pub const PIN_IGUAL: Fallo = (
     r#"{"codigo":"pin_igual","mensaje":"El PIN nuevo es igual al de ahora. Elige otro."}"#,
 );
 
+pub const CODIGO_INVALIDO: Fallo = (
+    422,
+    r#"{"codigo":"codigo_invalido","mensaje":"Ese código está incompleto o tiene un número mal. Revísalo, o déjalo vacío y la app crea uno."}"#,
+);
+pub const DE_OTRA_TIENDA: Fallo = (
+    422,
+    r#"{"codigo":"codigo_de_otra_tienda","mensaje":"Ese código lo puso otra tienda y puede repetirse. Déjalo vacío y la app crea uno."}"#,
+);
+pub const NOMBRE_DE_PRODUCTO_INVALIDO: Fallo = (
+    422,
+    r#"{"codigo":"nombre_de_producto_invalido","mensaje":"Escribe el nombre del producto con letras o números, 60 como máximo."}"#,
+);
+pub const PRECIO_INVALIDO: Fallo = (
+    422,
+    r#"{"codigo":"precio_invalido","mensaje":"El precio va de S/ 0.01 a S/ 99999.99."}"#,
+);
+pub const PRODUCTO_NO_EXISTE: Fallo = (
+    404,
+    r#"{"codigo":"producto_no_existe","mensaje":"Ese producto ya no está en tu bodega."}"#,
+);
+/// Los 409 con producto: código y mensaje. Su cuerpo lleva además el producto que choca.
+pub type Choque = (&'static str, &'static str);
+pub const CODIGO_REPETIDO: Choque = (
+    "codigo_repetido",
+    "Otro de tus productos ya tiene ese código.",
+);
+pub const PRODUCTO_CAMBIADO: Choque = (
+    "producto_cambiado",
+    "Este producto cambió mientras lo escribías. Si guardas otra vez, queda lo que escribiste.",
+);
+
+pub const STOCK_CAMBIADO: Choque = (
+    "stock_cambiado",
+    "El stock cambió mientras contabas. Revisa tu cuenta y guarda otra vez.",
+);
+pub const FORMA_CAMBIADA: Choque = (
+    "forma_cambiada",
+    "Este producto ahora se vende de otra forma. Escribe la cantidad otra vez.",
+);
+pub const YA_GUARDADO: Choque = (
+    "ya_guardado",
+    "Esto ya se había guardado antes de que lo cambiaras. Si está mal, toca «Corregir».",
+);
+pub const SOLO_DUENO: Fallo = (
+    403,
+    r#"{"codigo":"solo_dueno","mensaje":"Eso solo lo puede ver el dueño."}"#,
+);
+pub const CANTIDAD_INVALIDA: Fallo = (
+    422,
+    r#"{"codigo":"cantidad_invalida","mensaje":"Esa cantidad no sirve o es muy grande. Revísala."}"#,
+);
+pub const COSTO_INVALIDO: Fallo = (
+    422,
+    r#"{"codigo":"costo_invalido","mensaje":"Lo que pagaste va de S/ 0.01 a S/ 99999.99. Si no lo sabes, déjalo vacío."}"#,
+);
+pub const PROVEEDOR_INVALIDO: Fallo = (
+    422,
+    r#"{"codigo":"proveedor_invalido","mensaje":"Escribe el proveedor con letras o números, 60 como máximo, o déjalo vacío."}"#,
+);
+
 /// Los 429: código y mensaje. Su cuerpo lleva además la espera.
 pub type Freno = (&'static str, &'static str);
 pub const DEMASIADOS_INTENTOS: Freno = (
@@ -92,6 +154,19 @@ pub const REGISTROS_FRENADOS: Freno = (
     "registros_frenados",
     "Hoy se crearon muchas bodegas desde tu internet. Cambia de wifi a datos, o de datos a wifi, y prueba de nuevo.",
 );
+
+pub fn con(mut cuerpo: Value, campo: &str, valor: impl Into<Value>) -> Value {
+    cuerpo[campo] = valor.into();
+    cuerpo
+}
+
+#[track_caller]
+pub fn choque(respuesta: &Respuesta, (codigo, mensaje): Choque, producto: &Value) {
+    assert_eq!(
+        respuesta.json(409),
+        json!({ "codigo": codigo, "mensaje": mensaje, "producto": producto })
+    );
+}
 
 pub struct Respuesta {
     pub estado: u16,
@@ -248,6 +323,86 @@ pub async fn guardar(app: &Router, token: &str, id: &str, cuerpo: Value) -> Resp
     pedir(app, "PUT", &ruta, Some(token), Some(cuerpo)).await
 }
 
+pub fn id(n: u32) -> String {
+    format!("94094c70-0000-4000-8000-{n:012}")
+}
+
+pub fn llegada_id(n: u32) -> String {
+    format!("11e6ada0-0000-4000-8000-{n:012}")
+}
+
+pub fn correccion_id(n: u32) -> String {
+    format!("c0221660-0000-4000-8000-{n:012}")
+}
+
+/// El cuerpo de `PUT /v1/llegadas/{id}`: esa cantidad del producto `n`, que va por unidad.
+pub fn llegada(n: u32, cantidad: i64) -> Value {
+    json!({ "producto_id": id(n), "se_vende_por": "unidad", "cantidad": cantidad })
+}
+
+/// El de `PUT /v1/dueno/llegadas/{id}`.
+pub fn compra(llegada: Value, pagado: Option<i64>, proveedor: Option<&str>) -> Value {
+    json!({ "llegada": llegada, "pagado": pagado, "proveedor": proveedor })
+}
+
+/// El de `PUT /v1/correcciones/{id}`, del producto `n`, que va por unidad.
+pub fn correccion(n: u32, habia: i64, hay: i64, motivo: Option<&str>) -> Value {
+    json!({
+        "producto_id": id(n), "se_vende_por": "unidad", "habia": habia, "hay": hay,
+        "motivo": motivo,
+    })
+}
+
+pub async fn poner(app: &Router, token: &str, ruta: &str, cuerpo: Value) -> Respuesta {
+    pedir(app, "PUT", ruta, Some(token), Some(cuerpo)).await
+}
+
+/// Por la ruta de todos, con la llegada número `l`.
+pub async fn recibir(app: &Router, token: &str, l: u32, cuerpo: Value) -> Respuesta {
+    poner(app, token, &ruta_llegada(l), cuerpo).await
+}
+
+/// Por la ruta del dueño.
+pub async fn comprar(app: &Router, token: &str, l: u32, cuerpo: Value) -> Respuesta {
+    poner(app, token, &ruta_compra(l), cuerpo).await
+}
+
+pub async fn corregir(app: &Router, token: &str, c: u32, cuerpo: Value) -> Respuesta {
+    poner(app, token, &ruta_correccion(c), cuerpo).await
+}
+
+/// Por la ruta del dueño, con lo que cuesta uno.
+pub async fn guardar_con_costo(
+    app: &Router,
+    token: &str,
+    n: u32,
+    datos: Value,
+    costo: Option<i64>,
+) -> Respuesta {
+    let cuerpo = json!({ "datos": datos, "costo": costo });
+    poner(app, token, &ruta_dueno(n), cuerpo).await
+}
+
+pub async fn ver_con_costo(app: &Router, token: &str, n: u32) -> Respuesta {
+    pedir(app, "GET", &ruta_dueno(n), Some(token), None).await
+}
+
+pub fn ruta_llegada(l: u32) -> String {
+    format!("/v1/llegadas/{}", llegada_id(l))
+}
+
+pub fn ruta_compra(l: u32) -> String {
+    format!("/v1/dueno/llegadas/{}", llegada_id(l))
+}
+
+pub fn ruta_correccion(c: u32) -> String {
+    format!("/v1/correcciones/{}", correccion_id(c))
+}
+
+pub fn ruta_dueno(n: u32) -> String {
+    format!("/v1/dueno/productos/{}", id(n))
+}
+
 /// La lista de una bodega sin productos.
 pub const SIN_PRODUCTOS: (u16, &str) = (200, r#"{"productos":[],"hay_mas":false}"#);
 
@@ -355,6 +510,92 @@ impl Prueba {
         .await;
     }
 
+    /// Una fila del libro de stock puesta en la base, como la dejaría esa acción: sube la versión.
+    pub async fn mover(&self, bodega: &str, id: &str, tipo: &str, motivo: &str, cambio: i64) {
+        self.sql(&format!(
+            "WITH v AS (UPDATE bodegas SET version = version + 1 WHERE id = '{bodega}'
+                        RETURNING version)
+             INSERT INTO movimientos_stock (bodega_id, producto_id, tipo, motivo, por_kilo, cambio,
+                                            version, usuario_id)
+             SELECT '{bodega}', p.id, '{tipo}', nullif('{motivo}', ''), p.se_vende_por = 'kilo',
+                    {cambio}, v.version,
+                    (SELECT u.id FROM usuarios u WHERE u.bodega_id = '{bodega}' AND rol = 'dueno')
+               FROM productos p, v WHERE p.bodega_id = '{bodega}' AND p.id = '{id}'"
+        ))
+        .await;
+    }
+
+    /// Un costo puesto en la base para ese producto, en la forma en que se vende.
+    pub async fn costo(&self, bodega: &str, id: &str, pagado: i64, cantidad: i64) {
+        self.sql(&format!(
+            "INSERT INTO costos (bodega_id, producto_id, pagado, cantidad, por_kilo, version,
+                                 usuario_id)
+             SELECT '{bodega}', id, {pagado}, {cantidad}, se_vende_por = 'kilo', version,
+                    (SELECT u.id FROM usuarios u WHERE u.bodega_id = '{bodega}' AND rol = 'dueno')
+               FROM productos WHERE bodega_id = '{bodega}' AND id = '{id}'"
+        ))
+        .await;
+    }
+
+    /// Un vendedor de esa bodega: todavía ninguna ruta lo crea.
+    pub async fn vendedor(&self, bodega: &str, celular: &str) {
+        self.sql(&format!(
+            "INSERT INTO usuarios (bodega_id, celular, rol, pin_hash)
+             VALUES ('{bodega}', '{celular}', 'vendedor', '{HASH_DE_PIN}')"
+        ))
+        .await;
+    }
+
+    /// El libro: `tipo|motivo|producto|kilo o unidad|cambio|versión|quién`, por versión.
+    pub async fn libro(&self) -> Vec<String> {
+        self.filas(
+            "SELECT concat_ws('|', m.tipo, coalesce(m.motivo, '-'), right(m.producto_id::text, 2),
+                              CASE WHEN m.por_kilo THEN 'kilo' ELSE 'unidad' END, m.cambio,
+                              m.version, u.celular)
+               FROM movimientos_stock m
+               JOIN usuarios u ON u.bodega_id = m.bodega_id AND u.id = m.usuario_id
+              ORDER BY m.version, m.id",
+        )
+        .await
+    }
+
+    /// Los costos: `producto|kilo o unidad|pagado|cantidad|versión|quién`, por versión.
+    pub async fn costos(&self) -> Vec<String> {
+        self.filas(
+            "SELECT concat_ws('|', right(c.producto_id::text, 2),
+                              CASE WHEN c.por_kilo THEN 'kilo' ELSE 'unidad' END, c.pagado,
+                              c.cantidad, c.version, u.celular)
+               FROM costos c JOIN usuarios u ON u.bodega_id = c.bodega_id AND u.id = c.usuario_id
+              ORDER BY c.version, c.id",
+        )
+        .await
+    }
+
+    /// Las compras: `llegada|proveedor|pagado`.
+    pub async fn compras(&self) -> Vec<String> {
+        self.filas(
+            "SELECT concat_ws('|', right(id::text, 2), coalesce(proveedor, '-'),
+                              coalesce(pagado::text, '-'))
+               FROM compras ORDER BY 1",
+        )
+        .await
+    }
+
+    /// La bitácora: `acción|celular|producto|antes|después`, por hora y sin las `vistas` primeras
+    /// filas.
+    pub async fn anotado(&self, vistas: usize) -> Vec<String> {
+        let mut filas = self
+            .filas(
+                "SELECT concat_ws('|', b.accion, u.celular, coalesce(right(b.objeto::text, 2), '-'),
+                                  coalesce(b.antes::text, '-'), coalesce(b.despues::text, '-'))
+                   FROM bitacora b
+                   JOIN usuarios u ON u.bodega_id = b.bodega_id AND u.id = b.usuario_id
+                  ORDER BY b.en, b.accion",
+            )
+            .await;
+        filas.split_off(vistas)
+    }
+
     /// Deja todos los topes en cero.
     pub async fn olvidar_intentos(&self) {
         self.sql("DELETE FROM intentos_ingreso").await;
@@ -441,6 +682,177 @@ impl Prueba {
         }
         foto
     }
+}
+
+/// Una bodega con su dueño y su sesión, sin calcular ningún PIN.
+pub async fn tienda(prueba: &Prueba) -> (Router, String) {
+    prueba.cuenta(BODEGA, CELULAR).await;
+    let token = prueba.sesion(CELULAR, DISPOSITIVO, 1).await;
+    (prueba.servidor(CLAVE), token)
+}
+
+// --- Saldos ---
+
+/// Los productos cuyo stock no es la suma de su libro, o cuyo `contado` no es lo que ese libro
+/// dice. Solo cuentan las filas anotadas como el producto se vende hoy.
+const DESCUADRES: &str = "
+    SELECT concat_ws(' ', p.nombre, '(' || p.id || '):', 'stock', p.stock, 'y su libro suma',
+                     l.suma || ';', 'contado', p.contado, 'y su libro dice', l.contado)
+      FROM productos p
+      CROSS JOIN LATERAL (
+          SELECT coalesce(sum(m.cambio), 0) AS suma,
+                 coalesce((array_agg(m.motivo IS DISTINCT FROM 'cambio_de_forma'
+                                     ORDER BY m.version DESC)
+                           FILTER (WHERE m.tipo IN ('llegada', 'correccion')))[1], false) AS contado
+            FROM movimientos_stock m
+           WHERE m.bodega_id = p.bodega_id AND m.producto_id = p.id
+             AND m.por_kilo = (p.se_vende_por = 'kilo')) l
+     WHERE p.stock <> l.suma OR p.contado <> l.contado
+     ORDER BY 1";
+
+/// Se conecta por su cuenta: la prueba puede haber dejado ocupada su única conexión.
+fn descuadres(conexion: &PgConnectOptions) -> Result<Vec<String>, String> {
+    let consultar = async {
+        let mut base = conexion.connect().await?;
+        let filas = sqlx::query(DESCUADRES).fetch_all(&mut base).await?;
+        base.close().await?;
+        Ok::<_, sqlx::Error>(filas.iter().map(|fila| fila.get(0)).collect())
+    };
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(async { tokio::time::timeout(Duration::from_secs(5), consultar).await })
+        .map_err(|_| "la base no contestó en 5 segundos".to_owned())?
+        .map_err(|error| error.to_string())
+}
+
+/// Al terminar cada prueba se comprueban los saldos (spec 005, CA-14). Va en otro hilo porque
+/// `drop` no puede esperar a la base dentro del reactor de la prueba.
+impl Drop for Prueba {
+    fn drop(&mut self) {
+        // La prueba ya falló: otro pánico taparía el motivo.
+        if std::thread::panicking() {
+            return;
+        }
+        let hay = std::thread::scope(|hilos| {
+            let hilo = hilos.spawn(|| descuadres(&self.conexion));
+            hilo.join().unwrap()
+        });
+        assert_eq!(hay, Ok(vec![]), "el stock no cuadra con su libro");
+    }
+}
+
+// --- Cruces ---
+
+/// Una transacción ajena al servidor, para tomar candados.
+pub async fn desde_fuera(prueba: &Prueba) -> sqlx::Transaction<'static, sqlx::Postgres> {
+    let fuera = PgPool::connect(&prueba.url("mb_migra")).await.unwrap();
+    fuera.begin().await.unwrap()
+}
+
+/// Espera a que `cuantos` pedidos estén detenidos en un candado, o a que alguno termine. Da
+/// `true` en el primer caso.
+pub async fn detenidos<T>(prueba: &Prueba, cuantos: usize, pedidos: &[JoinHandle<T>]) -> bool {
+    let consulta = "SELECT count(*)::text FROM pg_stat_activity
+                     WHERE datname = current_database() AND usename = 'mb_tienda'
+                       AND wait_event_type = 'Lock'";
+    let inicio = Instant::now();
+    // Menos que el plazo de la base: al soltar, los detenidos todavía esperan.
+    while inicio.elapsed() < Duration::from_secs(2) {
+        if prueba.filas(consulta).await[0].parse::<usize>().unwrap() >= cuantos {
+            return true;
+        }
+        if pedidos.iter().any(JoinHandle::is_finished) {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    false
+}
+
+/// Un `PUT` por mandar: token, ruta y cuerpo.
+pub type Envio<'a> = (&'a str, String, Value);
+
+/// Manda todos a la vez, y asegura el cruce: toma desde fuera el candado de la bodega y solo lo
+/// suelta cuando ya hay tantos detenidos en él como conexiones tiene `mb_tienda`.
+pub async fn poner_a_la_vez(
+    prueba: &Prueba,
+    app: &Router,
+    envios: Vec<Envio<'_>>,
+) -> Vec<Respuesta> {
+    let mut candado = desde_fuera(prueba).await;
+    sqlx::raw_sql("SELECT id FROM bodegas FOR UPDATE")
+        .execute(&mut *candado)
+        .await
+        .unwrap();
+    let cuantos = envios.len().min(4);
+    let juntos: Vec<_> = envios
+        .into_iter()
+        .map(|(token, ruta, cuerpo)| {
+            let (app, token) = (app.clone(), token.to_owned());
+            tokio::spawn(async move { poner(&app, &token, &ruta, cuerpo).await })
+        })
+        .collect();
+    let cruzados = detenidos(prueba, cuantos, &juntos).await;
+    candado.rollback().await.unwrap();
+    let mut respuestas = Vec::new();
+    for pedido in juntos {
+        respuestas.push(pedido.await.unwrap());
+    }
+    assert!(cruzados, "los pedidos no llegaron a cruzarse");
+    respuestas
+}
+
+/// Los estados, de menor a mayor.
+pub fn estados(respuestas: &[Respuesta]) -> Vec<u16> {
+    let mut estados: Vec<u16> = respuestas.iter().map(|r| r.estado).collect();
+    estados.sort_unstable();
+    estados
+}
+
+// --- El contrato ---
+
+const METODOS: [&str; 8] = [
+    "get", "put", "post", "delete", "options", "head", "patch", "trace",
+];
+
+/// `(método, ruta, operación)` de todo el contrato.
+pub fn operaciones(openapi: &Value) -> Vec<(String, String, &Value)> {
+    let mut lista = Vec::new();
+    for (ruta, metodos) in openapi["paths"].as_object().unwrap() {
+        for (metodo, operacion) in metodos.as_object().unwrap() {
+            if METODOS.contains(&metodo.as_str()) {
+                lista.push((metodo.to_uppercase(), ruta.clone(), operacion));
+            }
+        }
+    }
+    lista
+}
+
+/// `cliente/openapi.json`, después de comprobar que sea el del servidor.
+pub fn contrato() -> Value {
+    let ruta = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../cliente/openapi.json");
+    let texto = std::fs::read_to_string(ruta).unwrap_or_else(|e| panic!("{ruta}: {e}"));
+    let contrato: Value = serde_json::from_str(&texto).unwrap();
+    // Un archivo atrasado escondería las rutas nuevas del servidor.
+    let del_servidor: Value = serde_json::from_str(&servidor::openapi().unwrap()).unwrap();
+    assert_eq!(
+        contrato["paths"], del_servidor["paths"],
+        "cliente/openapi.json está atrasado: corre infra/ci/generados.sh"
+    );
+    contrato
+}
+
+/// Las rutas que solo usa el dueño.
+pub const DEL_DUENO: &str = "/v1/dueno/";
+
+/// Si un campo, un tipo o un parámetro se llama como algo que solo sabe el dueño.
+pub fn es_de_costos(nombre: &str) -> bool {
+    let nombre = nombre.to_lowercase();
+    ["costo", "pagado", "proveedor", "ganancia"]
+        .iter()
+        .any(|palabra| nombre.contains(palabra))
 }
 
 // --- El programa ---

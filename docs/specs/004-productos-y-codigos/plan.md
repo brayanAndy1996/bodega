@@ -83,7 +83,7 @@ Con el estilo de P3, P9, P10 y P11. Las dibuja otra persona antes de F2, marcada
 - «Nombre». «Por unidad» o «Por kilo». «Precio de venta» con «S/» y al lado «cada uno» o «el kilo». Botón «Guardar producto».
 - Sin foto, «Te costó» ni «¿Cuántos tienes ahora?».
 - Sin internet: aviso «Necesitas internet para guardar.» y botón apagado; se comprueba cada 5 segundos.
-- Avisos sobre el botón, sin borrar nada: los de `valores.md`. Sin respuesta: «No hay conexión con el servidor. Toca «Guardar producto» otra vez: no se va a repetir.»
+- Avisos sobre el botón, sin borrar nada: los de `valores.md`. Se van al corregir cualquier casilla, salvo el de producto cambiado. Sin respuesta: «No hay conexión con el servidor. Toca «Guardar producto» otra vez: no se va a repetir.»
 - Código repetido: «Ese código ya es de «Leche Gloria 400 g».» y «Ver ese producto». Se dice al salir de la casilla si el celular lo sabe, o al guardar.
 - Producto cambiado: su mensaje y «Ahora está así: Leche Gloria 400 g, por unidad, S/ 4.80.»
 - Volver a mitad de un envío: la persona se entera de si se guardó, donde esté: «Listo. Guardamos tu producto.» o el aviso del fallo. También vale no dejar salir hasta la respuesta.

@@ -1,8 +1,8 @@
 # 02 · Requerimientos
 
-Estado: borrador para la Puerta 1 · 2026-12-22
+Estado: **aprobado por el usuario** (Puerta 1) · 2026-12-22
 
-«P5» es la pantalla aprobada 5. **SP** = sin pantalla aprobada: si hace falta una, la apruebas antes de programar. **(propuesto)** = idea nuestra, por confirmar. «S1» a «S10» son los supuestos del final.
+«P5» es la pantalla aprobada 5. **SP** = sin pantalla aprobada: si hace falta una, la apruebas antes de programar. **(propuesto)** = idea del equipo, aprobada con el resto. «S1» a «S10» son los supuestos confirmados del final.
 
 ## Reglas de cálculo
 
@@ -145,7 +145,7 @@ Verificados con un script. CO-07 depende de S6; la ganancia de CO-02, de S5.
 | P11, P12 | Falta el vencimiento, que P17 pide, y el mínimo para avisar | Agregar ambos, opcionales. Una fecha por producto: la más próxima |
 | P3, P9 | Falta el stock negativo | Mostrar «Faltan registrar 2» |
 
-## Supuestos por confirmar
+## Supuestos confirmados por el usuario (2026-12-22)
 
 | N.º | Supuesto | Propuesta | Si dices que no |
 | --- | --- | --- | --- |

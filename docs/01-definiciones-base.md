@@ -1,8 +1,8 @@
 # 01 · Definiciones base
 
-Estado: borrador para la Puerta 1 · 2026-12-22
+Estado: **aprobado por el usuario** (Puerta 1) · 2026-12-22
 
-«(propuesto)» marca lo que agregamos nosotros y tú aún no has decidido. «S1» a «S10» son los supuestos de `02-requerimientos.md`.
+«(propuesto)» marca lo que sugirió el equipo; quedó aprobado junto con el resto. «S1» a «S10» son los supuestos confirmados en `02-requerimientos.md`.
 
 ## El problema
 

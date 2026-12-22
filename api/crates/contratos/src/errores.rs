@@ -54,6 +54,10 @@ pub enum CodigoError {
     FormaCambiada,
     /// 409: ese identificador ya se guardó, con otros datos. Va con el producto de ahora.
     YaGuardado,
+    /// 422: la venta está vacía, algo pasa de los topes o se cobraría S/ 0.00.
+    VentaInvalida,
+    /// 409: ese identificador ya es de otra venta. Queda la primera, sin cambios.
+    VentaYaGuardada,
     /// 429: demasiados PIN errados en esta cuenta desde este celular, o en este número desde
     /// celulares que nunca entraron.
     DemasiadosIntentos,

@@ -23,6 +23,7 @@ mod acceso;
 mod errores;
 mod productos;
 mod stock;
+mod ventas;
 
 pub use acceso::{BodegaPropia, CambioPin, Ingreso, Pin, Registro, SesionAbierta, Token};
 pub use errores::{CodigoError, ErrorApi};
@@ -33,3 +34,4 @@ pub use stock::{
     Costo, DatosCorreccion, DatosLlegada, DatosLlegadaDueno, DatosProductoDueno, MotivoCorreccion,
     ProductoDueno,
 };
+pub use ventas::{DatosVenta, LineaDeVenta, Pago, VentaGuardada};

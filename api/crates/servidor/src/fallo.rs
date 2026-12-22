@@ -209,6 +209,14 @@ impl IntoResponse for Fallo {
                 StatusCode::CONFLICT,
                 "Esto ya se había guardado antes de que lo cambiaras. Si está mal, toca «Corregir».",
             ),
+            C::VentaInvalida => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "Esta venta está vacía, es muy grande o quedaría en S/ 0.00.",
+            ),
+            C::VentaYaGuardada => (
+                StatusCode::CONFLICT,
+                "Esta venta ya se había guardado con otros datos. Vale la primera.",
+            ),
             C::NoDisponible => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 "El servidor no responde. Prueba de nuevo en un minuto.",

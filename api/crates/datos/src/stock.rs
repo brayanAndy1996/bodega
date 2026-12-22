@@ -41,7 +41,7 @@ pub struct Correccion {
     pub motivo: Motivo,
 }
 
-/// Por qué se corrige. Los tres últimos los pone el servidor.
+/// Por qué se corrige. Los cuatro últimos los pone el servidor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Motivo {
     Conteo,
@@ -55,6 +55,8 @@ pub enum Motivo {
     AlCrear,
     /// Pasó de unidad a kilo, o al revés, y lo contado antes ya no sirve.
     CambioDeForma,
+    /// Llegó mercadería de uno que nadie contó y estaba bajo cero: primero queda en 0.
+    AlRecibir,
 }
 
 impl Motivo {
@@ -69,6 +71,7 @@ impl Motivo {
             Motivo::PrimerConteo => "primer_conteo",
             Motivo::AlCrear => "al_crear",
             Motivo::CambioDeForma => "cambio_de_forma",
+            Motivo::AlRecibir => "al_recibir",
         }
     }
 }

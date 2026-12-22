@@ -201,6 +201,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/ventas/{venta_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Guarda una venta que ya ocurrió. Repetir el mismo pedido no la guarda otra vez. */
+        put: operations["vender"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -236,7 +253,7 @@ export interface components {
          * @description Qué salió mal. La app decide con esto; el texto es para la persona.
          * @enum {string}
          */
-        CodigoError: "pedido_invalido" | "credenciales_invalidas" | "sesion_cerrada" | "pin_actual_errado" | "celular_registrado" | "nombre_invalido" | "celular_invalido" | "pin_invalido" | "pin_facil" | "pin_igual" | "nombre_de_producto_invalido" | "codigo_invalido" | "codigo_de_otra_tienda" | "precio_invalido" | "producto_no_existe" | "codigo_repetido" | "producto_cambiado" | "cantidad_invalida" | "costo_invalido" | "proveedor_invalido" | "solo_dueno" | "stock_cambiado" | "forma_cambiada" | "ya_guardado" | "demasiados_intentos" | "demasiados_ingresos" | "conexion_frenada" | "registros_frenados" | "no_disponible";
+        CodigoError: "pedido_invalido" | "credenciales_invalidas" | "sesion_cerrada" | "pin_actual_errado" | "celular_registrado" | "nombre_invalido" | "celular_invalido" | "pin_invalido" | "pin_facil" | "pin_igual" | "nombre_de_producto_invalido" | "codigo_invalido" | "codigo_de_otra_tienda" | "precio_invalido" | "producto_no_existe" | "codigo_repetido" | "producto_cambiado" | "cantidad_invalida" | "costo_invalido" | "proveedor_invalido" | "solo_dueno" | "stock_cambiado" | "forma_cambiada" | "ya_guardado" | "venta_invalida" | "venta_ya_guardada" | "demasiados_intentos" | "demasiados_ingresos" | "conexion_frenada" | "registros_frenados" | "no_disponible";
         /**
          * @description Lo que se pagó y lo que llegó, sin dividir: el costo de cada uno sale de aquí sin perder
          *     céntimos.
@@ -331,6 +348,28 @@ export interface components {
             costo_visto?: components["schemas"]["Costo"] | null;
             datos: components["schemas"]["DatosProducto"];
         };
+        /** @description Cuerpo de `PUT /v1/ventas/{venta_id}`: una venta que ya ocurrió. */
+        DatosVenta: {
+            /**
+             * Format: int64
+             * @description Cuándo se confirmó, según el celular: milisegundos desde 1970, en UTC.
+             * @example 1797954120000
+             */
+            hora: number;
+            lineas: components["schemas"]["LineaDeVenta"][];
+            pago: components["schemas"]["Pago"];
+            /**
+             * Format: int64
+             * @description Lo que marca el mismo reloj al enviar este pedido. Cambia en cada intento.
+             * @example 1797954120350
+             */
+            reloj: number;
+            /**
+             * @description Lo que cobró el celular. Si no es lo que calcula el servidor, vale el del servidor y la
+             *     venta queda marcada.
+             */
+            total: components["schemas"]["Centimos"];
+        };
         /** @description Cuerpo de toda respuesta de error. */
         ErrorApi: {
             codigo: components["schemas"]["CodigoError"];
@@ -359,6 +398,20 @@ export interface components {
             pase?: components["schemas"]["Token"] | null;
             pin: components["schemas"]["Pin"];
         };
+        /** @description Una línea de la venta. `modo` dice cómo se vendió; la app nueva agrega los suyos. */
+        LineaDeVenta: {
+            /**
+             * Format: int64
+             * @example 3
+             */
+            cantidad: number;
+            /** @enum {string} */
+            modo: "unidad";
+            /** @description El que se cobró por cada uno, aunque el del catálogo ya sea otro. */
+            precio: components["schemas"]["Centimos"];
+            /** Format: uuid */
+            producto_id: string;
+        };
         /** @description Respuesta de `GET /v1/productos`: lo que cambió, de lo más antiguo a lo más reciente. */
         ListaProductos: {
             /** @description Falta más: hay que pedir otra vez desde la `version` del último. */
@@ -370,6 +423,19 @@ export interface components {
          * @enum {string}
          */
         MotivoCorreccion: "conteo" | "se_malogro" | "se_perdio" | "uso_propio" | "mal_anotado";
+        /** @description Cómo pagó el cliente. */
+        Pago: {
+            /** @enum {string} */
+            medio: "efectivo";
+            /** @description Cuánto entregó. Si pagó justo, el total. */
+            paga_con: components["schemas"]["Centimos"];
+        } | {
+            /** @enum {string} */
+            medio: "yape_plin";
+        } | {
+            /** @enum {string} */
+            medio: "tarjeta";
+        };
         /** @description PIN que escribe la persona. Sin `Debug` ni `Serialize`: no se muestra ni se devuelve. */
         Pin: string;
         Producto: {
@@ -379,8 +445,8 @@ export interface components {
              */
             codigo: string;
             /**
-             * @description Si alguien ya dijo cuánto hay, al crearlo, al recibir o al corregir. Si no, un `stock` de 0
-             *     no significa «Agotado».
+             * @description Si alguien ya dijo cuánto hay, al crearlo, al recibir o al corregir. Si no, `stock` solo
+             *     suma lo vendido: ni 0 es «Agotado» ni bajo cero falta registrar.
              */
             contado: boolean;
             /**
@@ -396,7 +462,8 @@ export interface components {
             se_vende_por: components["schemas"]["SeVendePor"];
             /**
              * Format: int64
-             * @description Lo que queda: unidades, o gramos si es por kilo. Bajo cero, falta registrar mercadería.
+             * @description Lo que queda: unidades, o gramos si es por kilo. Contado y bajo cero, falta registrar
+             *     mercadería.
              * @example 24
              */
             stock: number;
@@ -447,6 +514,15 @@ export interface components {
         };
         /** @description Token de una sesión: 64 cifras hexadecimales. Sin `Debug`. */
         Token: string;
+        /** @description La venta ya está en el servidor. */
+        VentaGuardada: {
+            /** Format: uuid */
+            id: string;
+            /** @description Los productos de la venta como están ahora, una vez cada uno, para poner al día el catálogo. */
+            productos: components["schemas"]["Producto"][];
+            /** @description El que vale, calculado por el servidor. */
+            total: components["schemas"]["Centimos"];
+        };
     };
     responses: never;
     parameters: never;
@@ -1313,6 +1389,96 @@ export interface operations {
             };
             /** @description sesion_cerrada */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    vender: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Lo crea la app */
+                venta_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DatosVenta"];
+            };
+        };
+        responses: {
+            /** @description Ya estaba guardada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VentaGuardada"];
+                };
+            };
+            /** @description Guardada */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VentaGuardada"];
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description producto_no_existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description venta_ya_guardada */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description venta_invalida */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

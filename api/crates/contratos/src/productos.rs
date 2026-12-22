@@ -26,11 +26,12 @@ pub struct Producto {
     pub se_vende_por: SeVendePor,
     /// Por unidad o por kilo, según `se_vende_por`.
     pub precio: Centimos,
-    /// Lo que queda: unidades, o gramos si es por kilo. Bajo cero, falta registrar mercadería.
+    /// Lo que queda: unidades, o gramos si es por kilo. Contado y bajo cero, falta registrar
+    /// mercadería.
     #[schema(example = 24)]
     pub stock: i64,
-    /// Si alguien ya dijo cuánto hay, al crearlo, al recibir o al corregir. Si no, un `stock` de 0
-    /// no significa «Agotado».
+    /// Si alguien ya dijo cuánto hay, al crearlo, al recibir o al corregir. Si no, `stock` solo
+    /// suma lo vendido: ni 0 es «Agotado» ni bajo cero falta registrar.
     pub contado: bool,
     /// Sube con cualquier cambio. De dos copias vale la mayor, y la más alta que se haya bajado
     /// va en `desde`.

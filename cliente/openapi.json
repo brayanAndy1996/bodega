@@ -1115,6 +1115,124 @@
           }
         ]
       }
+    },
+    "/v1/ventas/{venta_id}": {
+      "put": {
+        "tags": [
+          "ventas"
+        ],
+        "summary": "Guarda una venta que ya ocurrió. Repetir el mismo pedido no la guarda otra vez.",
+        "operationId": "vender",
+        "parameters": [
+          {
+            "name": "venta_id",
+            "in": "path",
+            "description": "Lo crea la app",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosVenta"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Ya estaba guardada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VentaGuardada"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Guardada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VentaGuardada"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "producto_no_existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "venta_ya_guardada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "venta_invalida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -1211,6 +1329,8 @@
           "stock_cambiado",
           "forma_cambiada",
           "ya_guardado",
+          "venta_invalida",
+          "venta_ya_guardada",
           "demasiados_intentos",
           "demasiados_ingresos",
           "conexion_frenada",
@@ -1438,6 +1558,51 @@
         },
         "additionalProperties": false
       },
+      "DatosVenta": {
+        "type": "object",
+        "description": "Cuerpo de `PUT /v1/ventas/{venta_id}`: una venta que ya ocurrió.",
+        "required": [
+          "lineas",
+          "pago",
+          "total",
+          "hora",
+          "reloj"
+        ],
+        "properties": {
+          "hora": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cuándo se confirmó, según el celular: milisegundos desde 1970, en UTC.",
+            "example": 1797954120000,
+            "maximum": 253402300799999,
+            "minimum": 0
+          },
+          "lineas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineaDeVenta"
+            },
+            "maxItems": 200,
+            "minItems": 1
+          },
+          "pago": {
+            "$ref": "#/components/schemas/Pago"
+          },
+          "reloj": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Lo que marca el mismo reloj al enviar este pedido. Cambia en cada intento.",
+            "example": 1797954120350,
+            "maximum": 253402300799999,
+            "minimum": 0
+          },
+          "total": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "Lo que cobró el celular. Si no es lo que calcula el servidor, vale el del servidor y la\nventa queda marcada."
+          }
+        },
+        "additionalProperties": false
+      },
       "ErrorApi": {
         "type": "object",
         "description": "Cuerpo de toda respuesta de error.",
@@ -1503,6 +1668,44 @@
           }
         }
       },
+      "LineaDeVenta": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Por unidad: el importe es `cantidad` × `precio`.",
+            "required": [
+              "producto_id",
+              "cantidad",
+              "precio",
+              "modo"
+            ],
+            "properties": {
+              "cantidad": {
+                "type": "integer",
+                "format": "int64",
+                "example": 3,
+                "maximum": 9999,
+                "minimum": 1
+              },
+              "modo": {
+                "type": "string",
+                "enum": [
+                  "unidad"
+                ]
+              },
+              "precio": {
+                "$ref": "#/components/schemas/Centimos",
+                "description": "El que se cobró por cada uno, aunque el del catálogo ya sea otro."
+              },
+              "producto_id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          }
+        ],
+        "description": "Una línea de la venta. `modo` dice cómo se vendió; la app nueva agrega los suyos."
+      },
       "ListaProductos": {
         "type": "object",
         "description": "Respuesta de `GET /v1/productos`: lo que cambió, de lo más antiguo a lo más reciente.",
@@ -1534,6 +1737,58 @@
           "mal_anotado"
         ]
       },
+      "Pago": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "paga_con",
+              "medio"
+            ],
+            "properties": {
+              "medio": {
+                "type": "string",
+                "enum": [
+                  "efectivo"
+                ]
+              },
+              "paga_con": {
+                "$ref": "#/components/schemas/Centimos",
+                "description": "Cuánto entregó. Si pagó justo, el total."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "medio"
+            ],
+            "properties": {
+              "medio": {
+                "type": "string",
+                "enum": [
+                  "yape_plin"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "medio"
+            ],
+            "properties": {
+              "medio": {
+                "type": "string",
+                "enum": [
+                  "tarjeta"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Cómo pagó el cliente."
+      },
       "Pin": {
         "type": "string",
         "description": "PIN que escribe la persona. Sin `Debug` ni `Serialize`: no se muestra ni se devuelve.",
@@ -1561,7 +1816,7 @@
           },
           "contado": {
             "type": "boolean",
-            "description": "Si alguien ya dijo cuánto hay, al crearlo, al recibir o al corregir. Si no, un `stock` de 0\nno significa «Agotado»."
+            "description": "Si alguien ya dijo cuánto hay, al crearlo, al recibir o al corregir. Si no, `stock` solo\nsuma lo vendido: ni 0 es «Agotado» ni bajo cero falta registrar."
           },
           "edicion": {
             "type": "integer",
@@ -1585,7 +1840,7 @@
           "stock": {
             "type": "integer",
             "format": "int64",
-            "description": "Lo que queda: unidades, o gramos si es por kilo. Bajo cero, falta registrar mercadería.",
+            "description": "Lo que queda: unidades, o gramos si es por kilo. Contado y bajo cero, falta registrar\nmercadería.",
             "example": 24
           },
           "version": {
@@ -1693,6 +1948,32 @@
         "type": "string",
         "description": "Token de una sesión: 64 cifras hexadecimales. Sin `Debug`.",
         "pattern": "^[0-9a-f]{64}$"
+      },
+      "VentaGuardada": {
+        "type": "object",
+        "description": "La venta ya está en el servidor.",
+        "required": [
+          "id",
+          "total",
+          "productos"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Producto"
+            },
+            "description": "Los productos de la venta como están ahora, una vez cada uno, para poner al día el catálogo."
+          },
+          "total": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "El que vale, calculado por el servidor."
+          }
+        }
       }
     },
     "securitySchemes": {

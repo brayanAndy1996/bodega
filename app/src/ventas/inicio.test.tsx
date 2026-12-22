@@ -308,13 +308,13 @@ describe('02b · las notas', () => {
     await abrirInicio(servidor);
     noAceptar();
     await venderUna();
-    await seLee('Hay 1 venta que no se pudo guardar en internet. Sigue en tu celular.');
+    // 007, CA-5: el aviso dice cuánto dinero no entró.
+    await seLee('1 venta de S/ 1.00 no entró a tus cuentas. Toca para verla.');
     noAceptar();
     await venderUna();
-    const dos =
-      'Hay 2 ventas que no se pudieron guardar en internet. Siguen en tu celular.';
+    const dos = '2 ventas, S/ 2.00, no entraron a tus cuentas. Toca para verlas.';
     await seLee(dos);
-    expect(leido()).not.toContain('Hay 1 venta');
+    expect(leido()).not.toContain('1 venta de');
     await reiniciar();
     await seLee(dos);
   });

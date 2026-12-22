@@ -43,7 +43,9 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-const GUARDADA = 'Guardada en tu celular. Se enviará sola cuando haya internet.';
+// 007, CA-8: además dice que se envía con la app abierta.
+const GUARDADA =
+  'Guardada en tu celular. Se enviará sola cuando haya internet y la app esté abierta.';
 const RECHAZADA = 'El servidor no aceptó esta venta. Anótala aparte.';
 const LISTA = [...TIENDA, CARAMELO];
 

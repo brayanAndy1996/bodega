@@ -30,7 +30,11 @@ export const TEXTO = {
   sinResultados: 'No encontramos ese producto.',
   sinResultadosDetalle: 'Prueba con otra palabra o con el número del código.',
   bajando: 'Bajando tus productos…',
-  notaSinInternet: 'Sin internet. Estos son los productos guardados en tu celular.',
+  // 007, CA-17: la nota dice de cuándo es la lista. La hora es la de la última bajada.
+  notaSinInternet:
+    /^Sin internet\. Precios y stock de (hoy|ayer|\d{1,2} de [a-z]+), \d{1,2}:\d{2}\s[ap]\.\sm\.$/,
+  /** La de ahora o la de antes (sin fecha): para comprobar que no hay ninguna. */
+  algunaNotaSinInternet: /^Sin internet\. /,
   perdido:
     'Tu celular perdió la lista guardada. Conéctate a internet para bajarla otra vez.',
   apunta: 'Apunta al código de barras',

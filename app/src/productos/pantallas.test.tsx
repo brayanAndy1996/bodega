@@ -54,7 +54,7 @@ type Nombre = string | RegExp;
 type Pantalla = {
   nombre: string;
   abrir: () => Promise<unknown>;
-  textos: string[];
+  textos: (string | RegExp)[];
   /** Lo que se puede tocar: esto, y nada más que esto y lo `opcional`. */
   tocables: Nombre[];
   opcionales?: Nombre[];

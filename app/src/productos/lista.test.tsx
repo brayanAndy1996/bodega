@@ -127,7 +127,7 @@ describe('CA-20 · la lista', () => {
     await abrirLista(servidor);
     expect(screen.queryByText(TEXTO.vacia)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Agregar producto' })).toBeNull();
-    expect(screen.queryByText(TEXTO.notaSinInternet)).toBeNull();
+    expect(screen.queryByText(TEXTO.algunaNotaSinInternet)).toBeNull();
     expect(screen.queryByText(TEXTO.bajando)).toBeNull();
   });
 });
@@ -259,7 +259,7 @@ describe('CA-12 · sin internet', () => {
     await screen.findByText(TEXTO.notaSinInternet);
     servidor.cortado = false;
     await avanzar(31_000);
-    expect(screen.queryByText(TEXTO.notaSinInternet)).toBeNull();
+    expect(screen.queryByText(TEXTO.algunaNotaSinInternet)).toBeNull();
     expect(screen.getByText(GLORIA.nombre)).toBeOnTheScreen();
   });
 
@@ -271,7 +271,7 @@ describe('CA-12 · sin internet', () => {
     await irALaLista();
     expect(await screen.findByText(MENSAJE.sinConexion)).toBeOnTheScreen();
     expect(screen.queryByText(TEXTO.vacia)).toBeNull();
-    expect(screen.queryByText(TEXTO.notaSinInternet)).toBeNull();
+    expect(screen.queryByText(TEXTO.algunaNotaSinInternet)).toBeNull();
     expect(screen.queryByText(TEXTO.perdido)).toBeNull();
     servidor.cortado = false;
     await tocar('Probar de nuevo');

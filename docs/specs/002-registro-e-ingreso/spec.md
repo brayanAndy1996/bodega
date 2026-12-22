@@ -1,6 +1,6 @@
 # 002 · Registro e ingreso
 
-Nivel: A · Estado: aprobada por el orquestador 2026-12-22 · Requerimientos: RF-001, RF-002, RF-083, RNF-05, RNF-07 («el PIN nunca se guarda legible»), RNF-09
+Nivel: A · Estado: hecha (2026-12-22) · Requerimientos: RF-001, RF-002, RF-083, RNF-05, RNF-07 («el PIN nunca se guarda legible»), RNF-09
 
 ## Objetivo
 

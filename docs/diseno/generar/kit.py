@@ -1,0 +1,98 @@
+"""Piezas del diseño aprobado. Cada pantalla se arma con screen()."""
+import os, re
+ROOT=os.path.dirname(os.path.abspath(__file__)); W,H=390,844
+INK,MUT,GRN,RED='#15332b','#4b6159','#0b6e50','#ab2f1c'
+BG='linear-gradient(155deg, #bfe5da 0%, #ddf0e8 30%, #f7f1e8 64%, #fbe0cd 100%)'
+GB='linear-gradient(135deg, #0f8060, #0a6449)'
+CARD='background: rgba(255,255,255,0.76); border: 1px solid rgba(255,255,255,0.95); box-shadow: 0 8px 22px rgba(31,84,68,0.08); border-radius: 20px; box-sizing: border-box'
+P={'back':'M15 5l-7 7 7 7','next':'M9 5l7 7-7 7','arrow':'M5 12h14M13 6l6 6-6 6','search':'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20.5 20.5 16 16','bell':'M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15L6 16ZM10 21h4',
+'home':'M4 11l8-7 8 7v8a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19v-8ZM9.5 20.5V14h5v6.5','box':'M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5v-9ZM3.5 7.5 12 12l8.5-4.5M12 12v9','book':'M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM8.5 3v18M12 8h3.5M12 12h3.5','chart':'M4 20h16M7 16v-4M12 16V6M17 16V9',
+'scan':'M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M7 8v8M10 8v8M13.5 8v8M17 8v8','plus':'M12 5v14M5 12h14','minus':'M5 12h14','close':'M6 6l12 12M18 6 6 18','check':'M4.5 12.5 10 18 20 6.5','cart':'M3 4h2.2l2.3 11.2a1.5 1.5 0 0 0 1.5 1.2h8.4a1.5 1.5 0 0 0 1.5-1.2L20.5 8H6M9.5 20.2h.01M17 20.2h.01',
+'edit':'M4 20h4L19.5 8.5l-4-4L4 16v4ZM13 7l4 4','tag':'M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9-9-9ZM7.5 7.5h.01','truck':'M2.5 6h11v10.5h-11zM13.5 10h4l3.5 3.5v3h-7.5M7 19.2a1.7 1.7 0 1 0 0-3.4 1.7 1.7 0 0 0 0 3.4ZM17 19.2a1.7 1.7 0 1 0 0-3.4 1.7 1.7 0 0 0 0 3.4Z','share':'M12 15V3.5M8 7l4-4 4 4M5 12v7a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-7','gear':'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5','light':'M13 3 5 14h6l-1 7 8-11h-6l1-7Z','cam':'M4 8h3l1.6-2.5h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1ZM12 16.5a3.3 3.3 0 1 0 0-6.6 3.3 3.3 0 0 0 0 6.6Z','offline':'M4 13a11 11 0 0 1 4-2.6M20 13a11 11 0 0 0-7-3M7.5 16.5a6.5 6.5 0 0 1 9 0M12 20h.01M4 4l16 16','save':'M7 18a4.5 4.5 0 0 1-.6-8.9A6 6 0 0 1 18 10.5 3.8 3.8 0 0 1 17.5 18M12 20v-7M9 15.5l3-3 3 3','chat':'M4 20l1.3-4A8 8 0 1 1 8.2 19L4 20Z'}
+def ic(n,s=22,c='currentColor',w=1.9): return f'<svg width="{s}" height="{s}" viewBox="0 0 24 24" fill="none" stroke="{c}" stroke-width="{w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="{P[n]}"></path></svg>'
+def im(n,s,st='',alt=''): return f'<img src="../iconos/{n}.webp" alt="{alt}" style="width: {s}px; height: {s}px; flex: none; object-fit: contain; {st}">'
+def pic(n,box=60,s=46): return f'<div style="width: {box}px; height: {box}px; flex: none; border-radius: 16px; background: linear-gradient(145deg, #ffffff, #f6ebe0); display: flex; align-items: center; justify-content: center">{im(n,s)}</div>'
+def btn(label,href,arrow=True,st='',icon=None):
+    circ=f'<span style="width: 40px; height: 40px; border-radius: 50%; background: #ffffff; display: flex; align-items: center; justify-content: center">{ic("arrow",20,GRN,2.2)}</span>' if arrow else ''
+    return f'<a href="{href}" style="min-height: 56px; box-sizing: border-box; padding: 8px {8 if arrow else 20}px 8px {24 if arrow else 20}px; border-radius: 28px; background: {GB}; box-shadow: 0 10px 22px rgba(10,100,73,0.28); color: #ffffff; font-size: 17px; font-weight: 600; text-decoration: none; display: flex; align-items: center; justify-content: {"space-between" if arrow else "center"}; gap: 10px; {st}">{ic(icon,21,"#ffffff") if icon else ""}<span>{label}</span>{circ}</a>'
+def ghost(label,href,icon=None,st='',c=GRN): return f'<a href="{href}" style="min-height: 52px; box-sizing: border-box; padding: 8px 16px; border-radius: 26px; background: rgba(255,255,255,0.8); border: 1px solid #ffffff; color: {c}; font-size: 16px; font-weight: 600; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 9px; {st}">{ic(icon,20,c) if icon else ""}<span>{label}</span></a>'
+def rnd(icon,label,href,s=46,badge=''):
+    b=f'<span style="position: absolute; top: -3px; right: -3px; min-width: 20px; height: 20px; box-sizing: border-box; padding: 0 5px; border-radius: 10px; background: #c2401f; color: #ffffff; font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center">{badge}</span>' if badge else ''
+    return f'<a href="{href}" aria-label="{label}" style="position: relative; width: {s}px; height: {s}px; flex: none; border-radius: 50%; background: rgba(255,255,255,0.8); color: {INK}; display: flex; align-items: center; justify-content: center">{ic(icon,21)}{b}</a>'
+def top(title,back,right=''):
+    return f'<header style="display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 46px">{rnd("back","Volver",back) if back else "<span style=\"width: 46px\"></span>"}<h1 style="margin: 0; font-size: 20px; font-weight: 600; text-align: center">{title}</h1>{right or "<span style=\"width: 46px\"></span>"}</header>'
+def h2(t,extra=''): return f'<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 10px"><h2 style="margin: 0; font-size: 17px; font-weight: 600">{t}</h2>{extra}</div>'
+def more(t,href): return f'<a href="{href}" style="color: {GRN}; font-size: 14px; font-weight: 600; text-decoration: none; padding: 6px 0">{t}</a>'
+def search(ph='Buscar producto'):
+    return f'<label style="{CARD}; border-radius: 26px; height: 52px; padding: 0 18px; display: flex; align-items: center; gap: 10px; color: {MUT}">{ic("search",21)}<input type="text" aria-label="{ph}" placeholder="{ph}" style="flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 16px; color: {INK}"></label>'
+def stepper(q,name):
+    b=lambda i,l:f'<button type="button" aria-label="{l} {name}" style="width: 44px; height: 44px; border: 0; background: transparent; color: {GRN}; display: flex; align-items: center; justify-content: center; cursor: pointer">{ic(i,18,GRN,2.4)}</button>'
+    return f'<div style="display: flex; align-items: center; border-radius: 22px; background: rgba(255,255,255,0.9); margin: 0 -6px 0 0">{b("minus","Quitar")}<span style="min-width: 22px; text-align: center; font-size: 16px; font-weight: 600">{q}</span>{b("plus","Agregar")}</div>'
+TABS=[('Inicio','home','Inicio'),('Productos','box','Productos'),None,('Fiados','book','Fiados'),('Resumen','chart','Resumen')]
+def nav(active):
+    out=''
+    for t in TABS:
+        if t is None:
+            out+=f'<a href="Escanear.dc.html" aria-label="Escanear" style="justify-self: center; margin-top: -30px; width: 68px; height: 68px; border-radius: 50%; background: {GB}; border: 5px solid #ffffff; box-sizing: border-box; box-shadow: 0 10px 22px rgba(10,100,73,0.35); display: flex; align-items: center; justify-content: center">{ic("scan",29,"#ffffff",2)}</a>'; continue
+        l,i,f=t; on=l==active; c=GRN if on else MUT
+        out+=f'<a href="{f}.dc.html"{" aria-current=\"page\"" if on else ""} style="min-height: 56px; color: {c}; font-size: 12px; font-weight: {600 if on else 500}; text-decoration: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px">{ic(i,24,c,2.2 if on else 1.8)}<span>{l}</span></a>'
+    return f'<nav aria-label="Secciones" style="position: absolute; left: 0; right: 0; bottom: 0; height: 82px; box-sizing: border-box; padding: 8px 10px 12px; border-radius: 28px 28px 0 0; background: rgba(255,255,255,0.93); box-shadow: 0 -8px 24px rgba(31,84,68,0.09); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: center">{out}</nav>'
+def foot(inner,navh=0): return f'<div style="position: absolute; left: 20px; right: 20px; bottom: {navh+20}px; display: flex; flex-direction: column; gap: 12px">{inner}</div>'
+S={}
+# Clave de la pantalla → nombre del archivo. Una pantalla nueva se agrega aquí.
+NOMBRES={
+    'Main': '01-bienvenida',
+    'Inicio': '02-inicio',
+    'Escanear': '03-escanear',
+    'Peso': '04-por-kilo-o-monto',
+    'Carrito': '05-venta-actual',
+    'Cobrar': '06-cobrar',
+    'Fiar': '07-fiar',
+    'Listo': '08-venta-lista',
+    'Productos': '09-productos',
+    'Producto': '10-detalle-producto',
+    'ProductoNuevo': '11-producto-nuevo',
+    'Llego': '12-llego-mercaderia',
+    'Etiquetas': '13-etiquetas',
+    'Fiados': '14-fiados',
+    'Cliente': '15-cuenta-cliente',
+    'Resumen': '16-resumen',
+    'Avisos': '17-avisos',
+    'Ajustes': '18-ajustes',
+    'MainB': '01b-bienvenida',
+    'Registro': '19-registro',
+    'Ingreso': '20-ingreso',
+}
+def screen(file,title,body,active=None,gap=16,over=''):
+    S[file]=title
+    body,over=[re.sub(r'(\d) (g|kg|ml|L)(?=[<" /])',r'\1&nbsp;\2',x) for x in (body,over)]
+    html=f'''<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>{title}</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap">
+<style>
+body{{margin:0}}
+a{{color:#0b6e50}}a:hover{{color:#095a41}}
+input::placeholder{{color:#5b7068}}
+</style>
+</head>
+<body>
+<div style="position: relative; width: {W}px; height: {H}px; box-sizing: border-box; overflow: hidden; font-family: Poppins, system-ui, sans-serif; color: {INK}; background: {BG}">
+<main style="box-sizing: border-box; padding: 26px 20px 0; display: flex; flex-direction: column; gap: {gap}px">
+{body}
+</main>
+{nav(active) if active else ''}{over}
+</div>
+</body>
+</html>
+'''
+    html=re.sub(r'href="(\w+)\.dc\.html"',lambda m:f'href="{NOMBRES.get(m[1],m[1])}.html"',html)
+    open(f'{ROOT}/../fuente/{NOMBRES[file]}.html','w').write(html)
+def bars(code,h=70,m=2):
+    L="0001101 0011001 0010011 0111101 0100011 0110001 0101111 0111011 0110111 0001011".split()
+    R=[''.join('10'[int(c)] for c in l) for l in L]; G=[r[::-1] for r in R]; PT="LLLLLL LLGLGG LLGGLG LLGGGL LGLLGG LGGLLG LGGGLL LGLGLG LGLGGL LGGLGL".split()
+    b='101'+''.join((L if p=='L' else G)[int(d)] for d,p in zip(code[1:7],PT[int(code[0])]))+'01010'+''.join(R[int(d)] for d in code[7:])+'101'
+    d=''.join(f'M{x.start()} 0h{len(x.group())}v40h-{len(x.group())}z' for x in re.finditer('1+',b))
+    return f'<svg viewBox="0 0 95 40" width="{95*m}" height="{h}" preserveAspectRatio="none" role="img" aria-label="Código de barras {code}" shape-rendering="crispEdges"><path d="{d}" fill="{INK}"></path></svg>'

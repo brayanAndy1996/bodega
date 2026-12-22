@@ -5,7 +5,14 @@ Las 18 pantallas que aprobó el usuario el 2026-12-22. «P5» en los requerimien
 - `pantallas/`: cómo se ve cada una (390×844, al doble de resolución). Los datos son de ejemplo.
 - `fuente/`: la misma pantalla en HTML, para copiar medidas y textos exactos. No es código de la app.
 - `tokens.json`: colores, letra, radios y espacios. La app los toma de aquí; no se escriben colores a mano.
+- `generar/`: cómo se hacen. `python3 spec_NNN.py` escribe el HTML con las piezas de `kit.py`; `NODE_PATH=$(npm root -g) node capturar.cjs 19-registro` saca la imagen.
 - `iconos/`: ilustraciones de productos (licencia MIT). Se usan cuando el producto no tiene foto.
+
+## Agregadas por el equipo, por revisar por el usuario
+
+| Pantalla | Spec |
+| --- | --- |
+| 01b Bienvenida, 19 Registro, 20 Ingreso | 002 |
 
 ## Cambios aprobados que aún no están dibujados
 
@@ -13,7 +20,6 @@ Se dibujan y se aprueban con la spec que los use. El detalle está en `docs/02-r
 
 | Pantalla | Cambio |
 | --- | --- |
-| P1 | «Vende aunque se vaya el internet» y «Ya tengo cuenta» |
 | P3, P9 | Stock negativo: «Faltan registrar 2» |
 | P6, P8 | Línea «Redondeo» y opción «Otro» para escribir con cuánto paga |
 | P7, P8 | Sin señal, desactivar lo que necesita internet |
@@ -23,4 +29,4 @@ Se dibujan y se aprueban con la spec que los use. El detalle está en `docs/02-r
 
 ## Pantallas que faltan
 
-Registro e ingreso, suscripción, ventas por enviar y ventas marcadas, lista de ventas, pago de un fiado, vendedores, celulares con sesión, gastos y proveedores, datos personales y borrar cuenta, y el panel del administrador.
+Suscripción, ventas por enviar y ventas marcadas, lista de ventas, pago de un fiado, vendedores, celulares con sesión, gastos y proveedores, datos personales y borrar cuenta, y el panel del administrador.

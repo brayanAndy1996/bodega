@@ -9,3 +9,4 @@ dist/
 *.jks
 .claude/settings.local.json
 .claude/worktrees/
+__pycache__/

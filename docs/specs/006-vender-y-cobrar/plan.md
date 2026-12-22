@@ -58,7 +58,7 @@ agregar(producto: Producto): 'listo' | 'por_kilo' | 'olvidada' | 'tope_cantidad'
 revisarVenta(): void                                     // al volver y al mostrar una pantalla de venta
 seguirConLaVenta(): void
 cambiarCantidad(productoId: string, cantidad: number): 'listo' | 'tope_cantidad' | 'tope_total'  // 0 quita
-usarPrecio(producto: Producto): void
+usarPrecio(producto: Producto): 'listo' | 'por_kilo' | 'tope_cantidad' | 'tope_total'
 vaciar(): void
 confirmar(pago: DatosVenta['pago']): Promise<{ id: string } | 'fallo'>
 enviarPendientes(): Promise<void>                        // nunca lanza
@@ -129,6 +129,7 @@ Con el estilo de P2, P3, P5, P6 y P8. Las dibuja otra persona antes de F2, marca
 - **Movimientos y líneas en una sola orden SQL**, enlazados por `movimiento_id`: la 009 anula sin adivinar cuál fue. Un disparador más escondería el cálculo.
 - **Al recibir bajo cero, una corrección y no una llegada de 64**: el libro dice lo que pasó, y el costo sale de los 50 que llegaron.
 - **«Corregir» espera a las ventas por enviar de ese producto.** Se descartó sumarlas a los dos números: si una ya entró y su respuesta se perdió, se cuenta dos veces y el stock queda mal sin aviso (lo vio R1 de la 005). Una venta que siempre da 503 deja ese producto sin corregir: es raro, y la app lo dice.
+- **`confirmar` también revisa** que el total no sea 0 y que en efectivo no falte dinero, aunque la pantalla ya apague el botón.
 - **Los fallos se cuentan en memoria**: basta para que las trabadas no vayan primero, y no agrega nada al archivo.
 - **`precio_catalogo` se guarda**: después cambia y no habría cómo explicar la marca.
 - **El nombre lo pone el servidor**: el celular no envía textos.

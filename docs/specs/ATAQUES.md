@@ -44,6 +44,12 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Vender y cobrar | Mandar ventas de 200 líneas y cortarlas a los pocos milisegundos, sin parar → no se saltan la fila; la otra bodega vende en menos de 1 s | 006 |
 | Vender y cobrar | 40 ventas a medio subir → no toman el turno de su bodega | 006 |
 | Vender y cobrar | Repetir una venta tras cambiar precio, costo y forma, desde otra persona y con el identificador en mayúsculas → 200, y sigue siendo de su autor | 006 |
+| Cola sin internet | Una fila de la cola con JSON roto o sin líneas → las demás se envían y se avisa | 006 |
+| Cola sin internet | Una venta a medias rehecha y cobrada con el archivo de repuesto → no reaparece | 006 |
+| Cola sin internet | Una respuesta con el identificador de otra venta → la enviada sigue en la cola | 006 |
+| Cola sin internet | Una bajada entre la venta y su respuesta → el stock no salta | 006 |
+| Cola sin internet | El reloj retrocede 1 hora entre dos lecturas del mismo código → la segunda cuenta | 006 |
+| Cola sin internet | Confirmar en S/ 0.00 o con menos dinero, sin pasar por la pantalla → no se guarda | 006 |
 | Vendedores y permisos | Retirar al vendedor con ventas en la fila → entran a su nombre o dan 401; después, nada más | 006 |
 | Vendedores y permisos | Con SQL inyectado, agregar una línea a una venta vieja → hoy entra; aceptado | 006 |
 | Vendedores y permisos | El vendedor llama directo a gastos, compras, descarga y vendedores → todo rechazado; el resumen responde sin ganancia ni costos (RF-099) | catálogo inicial |

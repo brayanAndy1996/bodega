@@ -104,17 +104,18 @@ Un archivo aparte de `catalogo.db`, con `PRAGMA synchronous = FULL`. Sus escritu
 - Si no se puede guardar al confirmar, la venta sigue a medias: «Tu celular no pudo guardar la venta. Toca «Confirmar venta» otra vez.» Si falla al agregar, sigue en memoria.
 - **Dañado**: el archivo no se borra, porque puede tener ventas. Se prueba con `ventas-2.db`, `ventas-3.db` y así hasta uno que abra o no exista, y «Inicio» dice: «Tu celular no pudo leer algunas ventas que faltaba enviar.»
   - Si ninguno abre, como con el disco fallando, no se crea nada: se vende en memoria y confirmar dice que no pudo.
-  - El celular recuerda en `expo-secure-store` hasta qué número llegó. Al abrir se revisan todos hasta ese: se usa el primero que abra, y la `cola` de los demás que abran pasa a él con su mismo identificador. Primero se escribe en uno y después se borra del otro: morir en medio no pierde ni repite una venta. Sin esto, una falla de una sola vez dejaría ventas que nunca se envían.
+  - El celular recuerda en `expo-secure-store` hasta qué número llegó. Al abrir se revisan todos hasta ese: se usa el primero que abra, y lo de los demás que abran pasa a él: la `cola`, con su mismo identificador, y la venta a medias y la última, que son más nuevas y reemplazan a las suyas. Primero se escribe en uno y después se borra del otro: morir en medio no pierde ni repite una venta. Sin esto, una falla de una sola vez dejaría ventas que nunca se envían.
+- **Una fila que no se entiende** no se borra ni frena a las demás. Si es de la `cola`, «Inicio» lo dice como un archivo dañado.
 
 ## Envío
 
-Una venta por pedido y un solo recorrido a la vez: primero las que nunca fallaron, de la más antigua a la más nueva, y luego las que sí. Los fallos se recuerdan en memoria: al abrir la app se empieza de nuevo. Empieza al confirmar, al abrir la app con sesión y después de cada bajada de catálogo que sale bien, o sea cada 30 segundos con la app a la vista.
+Una venta por pedido y un solo recorrido a la vez: primero las que nunca fallaron, de la más antigua a la más nueva, y luego las que sí. Los fallos se recuerdan en memoria: al abrir la app se empieza de nuevo. Empieza al confirmar, al abrir la app con sesión y con cada bajada de catálogo que sale bien, o sea cada 30 segundos con la app a la vista. Lo bajado se muestra cuando el recorrido termina: puede contar ya una venta que el celular cree por enviar, y se restaría dos veces.
 
 | Respuesta | Qué pasa |
 | --- | --- |
 | 200 · 201 | Sale de la cola y sus productos entran al catálogo, en el mismo instante |
 | `pedido_invalido` · `producto_no_existe` · `venta_invalida` · `venta_ya_guardada` | Queda con su `rechazo`, no se envía más y se sigue con la siguiente |
-| 503, o una respuesta que no cumple el contrato | Queda por enviar, cuenta como fallo y se prueba la siguiente. **Dos seguidas así** terminan el recorrido |
+| 503, una respuesta que no cumple el contrato o la de otra venta | Queda por enviar, cuenta como fallo y se prueba la siguiente. **Dos seguidas así** terminan el recorrido |
 | Sin respuesta en 10 segundos, o sin red | Queda por enviar y el recorrido termina. Cuenta como fallo solo para el orden: una venta grande que nunca alcanza a subir tampoco debe ir siempre primero |
 | `sesion_cerrada` | Queda por enviar, el recorrido termina y se va al ingreso como siempre |
 

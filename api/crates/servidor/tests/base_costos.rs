@@ -1,5 +1,5 @@
 //! Lo que cuesta cada producto, por las rutas del dueño y con la base en marcha (spec 005: CA-2,
-//! CA-3, CA-10 a CA-13, CA-15 y CA-17; `contrato/valores.md`).
+//! CA-3, CA-7, CA-10 a CA-13, CA-15 y CA-17; `contrato/valores.md`).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod comun;
@@ -96,6 +96,124 @@ async fn ca_02_ca_03_el_costo_sale_de_lo_pagado(_: PgPoolOptions, conexion: PgCo
             "01|unidad|4200|10|4|900480317",
         ]
     );
+}
+
+// --- CA-7 ---
+
+/// Se escribe un costo viendo S/ 3.80 y, mientras tanto, otro celular anota una compra. Vale el de
+/// la compra hasta que la persona vea el nuevo y decida.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_07_un_costo_escrito_viendo_otro(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let prueba = Prueba::nueva(conexion);
+    let (app, token) = tienda(&prueba).await;
+    let editado = |precio: i64| con(con(escrito(), "precio", precio), "edicion", 1);
+    let galleta = datos(Some("96385074"), "Galleta inventada", 100);
+    guardar(&app, &token, &id(2), galleta).await.json(201);
+    // Al crear, lo que se veía no importa.
+    let nuevo = con(escrito(), "stock", 5);
+    let creado = cambiar_costo(&app, &token, 1, nuevo, 380, Some((7, 7))).await;
+    assert_eq!(creado.json(201), vista(pan(5, 2, 1), Some((380, 1))));
+    let llega = compra(llegada(1, 10), Some(4_200), None);
+    comprar(&app, &token, 1, llega).await.json(201);
+
+    let foto = prueba.foto(None).await;
+    for visto in [
+        Some((380, 1)),
+        None,
+        // Es el par exacto, no lo que se muestra de uno.
+        Some((420, 1)),
+        Some((4_200, 11)),
+        Some((4_201, 10)),
+    ] {
+        let respuesta = cambiar_costo(&app, &token, 1, editado(30), 390, visto).await;
+        choque(&respuesta, PRODUCTO_CAMBIADO, &pan(15, 3, 1));
+        // Con otro cambio en el mismo pedido no se guarda la mitad.
+        let respuesta = cambiar_costo(&app, &token, 1, editado(35), 390, visto).await;
+        choque(&respuesta, PRODUCTO_CAMBIADO, &pan(15, 3, 1));
+    }
+    // Se avisa antes que del código de otro producto; y sin el producto, 404.
+    let repetido = con(editado(30), "codigo", "96385074");
+    let respuesta = cambiar_costo(&app, &token, 1, repetido, 390, Some((380, 1))).await;
+    choque(&respuesta, PRODUCTO_CAMBIADO, &pan(15, 3, 1));
+    let respuesta = cambiar_costo(&app, &token, 8, editado(30), 390, Some((380, 1))).await;
+    assert_eq!(respuesta.par(), PRODUCTO_NO_EXISTE);
+    // El que ya se muestra no es un cambio, se viera lo que se viera.
+    let respuesta = cambiar_costo(&app, &token, 1, editado(30), 420, Some((380, 1))).await;
+    let de_la_compra = vista(pan(15, 3, 1), Some((4_200, 10)));
+    assert_eq!(respuesta.json(200), de_la_compra);
+    assert_eq!(prueba.foto(None).await, foto);
+    assert_eq!(ver_con_costo(&app, &token, 1).await.json(200), de_la_compra);
+
+    // El segundo toque, viendo el de ahora, se guarda. Repetirlo da 200 aunque lo que veía ya no
+    // sea el de ahora.
+    let viendo = Some((4_200, 10));
+    let queda = vista(pan(15, 3, 1), Some((390, 1)));
+    let respuesta = cambiar_costo(&app, &token, 1, editado(30), 390, viendo).await;
+    assert_eq!(respuesta.json(200), queda);
+    let foto = prueba.foto(None).await;
+    for visto in [viendo, Some((380, 1)), None] {
+        let respuesta = cambiar_costo(&app, &token, 1, editado(30), 390, visto).await;
+        assert_eq!(respuesta.json(200), queda, "{visto:?}");
+    }
+    assert_eq!(prueba.foto(None).await, foto);
+    assert_eq!(prueba.costos().await.len(), 3);
+
+    // Sin escribir un costo, lo que se veía no se mira.
+    let cuerpo = json!({
+        "datos": editado(35), "costo": null, "costo_visto": { "pagado": 7, "cantidad": 7 },
+    });
+    let respuesta = poner(&app, &token, &ruta_dueno(1), cuerpo).await;
+    let caro = con(pan(15, 5, 2), "precio", 35);
+    assert_eq!(respuesta.json(200), vista(caro, Some((390, 1))));
+
+    // De uno que nunca tuvo costo: vale no ver ninguno, y no vale decir que se veía otro.
+    let galleta = datos(Some("96385074"), "Galleta inventada", 100);
+    let galleta = con(galleta, "edicion", 1);
+    let respuesta = cambiar_costo(&app, &token, 2, galleta.clone(), 60, Some((50, 1))).await;
+    assert_eq!(respuesta.json(409)["codigo"], "producto_cambiado");
+    let respuesta = cambiar_costo(&app, &token, 2, galleta, 60, None).await;
+    let costo = respuesta.json(200)["costo"].clone();
+    assert_eq!(costo, json!({ "pagado": 60, "cantidad": 1 }));
+}
+
+/// Dos celulares del dueño escriben otro costo a la vez, y después uno compra mientras el otro
+/// escribe: nunca se pisa lo que alguien no vio.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_07_dos_costos_a_la_vez(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let _turno = sin_vecinos();
+    let prueba = Prueba::nueva(conexion);
+    let (app, token) = tienda(&prueba).await;
+    let otro = prueba.sesion(CELULAR, OTRO_DISPOSITIVO, 2).await;
+    guardar_con_costo(&app, &token, 1, escrito(), Some(20))
+        .await
+        .json(201);
+    let escribir = |costo: i64, visto: i64| {
+        json!({
+            "datos": con(escrito(), "edicion", 1), "costo": costo,
+            "costo_visto": { "pagado": visto, "cantidad": 1 },
+        })
+    };
+    let envios = vec![
+        (token.as_str(), ruta_dueno(1), escribir(21, 20)),
+        (otro.as_str(), ruta_dueno(1), escribir(22, 20)),
+    ];
+    let respuestas = poner_a_la_vez(&prueba, &app, envios).await;
+    assert_eq!(estados(&respuestas), [200, 409]);
+    let vale = if respuestas[0].estado == 200 { 21 } else { 22 };
+    let costo = costo_de(&app, &token, 1).await;
+    assert_eq!(costo, json!({ "pagado": vale, "cantidad": 1 }));
+
+    let llega = compra(llegada(1, 10), Some(420), None);
+    let envios = vec![
+        (token.as_str(), ruta_dueno(1), escribir(25, vale)),
+        (otro.as_str(), ruta_compra(1), llega),
+    ];
+    let respuestas = poner_a_la_vez(&prueba, &app, envios).await;
+    respuestas[1].json(201);
+    assert!(matches!(respuestas[0].estado, 200 | 409));
+    // Si la compra fue segunda, vale por ser la última; si fue primera, porque el otro no la vio.
+    let costo = costo_de(&app, &token, 1).await;
+    assert_eq!(costo, json!({ "pagado": 420, "cantidad": 10 }));
 }
 
 // --- CA-10 ---
@@ -308,16 +426,26 @@ async fn ca_11_editar_no_toca_el_costo_exacto(_: PgPoolOptions, conexion: PgConn
     assert_eq!(prueba.foto(None).await, foto);
     assert_eq!(prueba.costos().await, ["01|unidad|1000|12|2|900480317"]);
 
-    // Con la edición de antes y otro costo, choca. Con la de ahora, vale el escrito.
-    let respuesta = guardar_con_costo(&app, &token, 1, nombrado("Pan de agua", 2), Some(84)).await;
+    // Con la edición de antes y otro costo, choca. Con la de ahora, vale el escrito, y ni la
+    // edición ni la versión se mueven.
+    let visto = Some((1000, 12));
+    let viejo = nombrado("Pan de agua", 2);
+    let respuesta = cambiar_costo(&app, &token, 1, viejo, 84, visto).await;
     choque(&respuesta, PRODUCTO_CAMBIADO, &agua(4, 3));
     assert_eq!(prueba.foto(None).await, foto);
     for edicion in [3, 3] {
         // La segunda vez ya está guardado así.
         let cuerpo = nombrado("Pan de agua", edicion);
-        let respuesta = guardar_con_costo(&app, &token, 1, cuerpo, Some(84)).await;
-        assert_eq!(respuesta.json(200), vista(agua(5, 4), Some((84, 1))));
+        let respuesta = cambiar_costo(&app, &token, 1, cuerpo, 84, visto).await;
+        assert_eq!(respuesta.json(200), vista(agua(4, 3), Some((84, 1))));
     }
+    assert_eq!(
+        prueba.costos().await,
+        [
+            "01|unidad|1000|12|2|900480317",
+            "01|unidad|84|1|5|900480317"
+        ]
+    );
     // El monto no va en la bitácora.
     assert_eq!(
         prueba.anotado(vistas).await,
@@ -328,8 +456,8 @@ async fn ca_11_editar_no_toca_el_costo_exacto(_: PgPoolOptions, conexion: PgConn
         ]
     );
     // Editar por la ruta de todos no lo toca.
-    let respuesta = guardar(&app, &token, &id(1), nombrado("Pan francés", 4)).await;
-    assert_eq!(respuesta.json(200), pan(15, 6, 5));
+    let respuesta = guardar(&app, &token, &id(1), nombrado("Pan francés", 3)).await;
+    assert_eq!(respuesta.json(200), pan(15, 6, 4));
     let costo = costo_de(&app, &token, 1).await;
     assert_eq!(costo, json!({ "pagado": 84, "cantidad": 1 }));
 }
@@ -347,6 +475,12 @@ async fn ca_12_pasar_a_kilo_y_volver(_: PgPoolOptions, conexion: PgConnectOption
     let guardar_por = async |forma: &str, edicion: i32, costo: Option<i64>| {
         let cuerpo = con(con(escrito(), "edicion", edicion), "se_vende_por", forma);
         let respuesta = guardar_con_costo(&app, &token, 1, cuerpo, costo).await;
+        respuesta.json(200)
+    };
+    // Al cambiar de forma no se mira qué costo se veía: era el de la otra.
+    let cambiar_a = async |forma: &str, edicion: i32, costo: i64, visto: (i64, i64)| {
+        let cuerpo = con(con(escrito(), "edicion", edicion), "se_vende_por", forma);
+        let respuesta = cambiar_costo(&app, &token, 1, cuerpo, costo, Some(visto)).await;
         respuesta.json(200)
     };
     let queda = |forma: &str, version: i64, edicion: i32, costo| {
@@ -376,19 +510,24 @@ async fn ca_12_pasar_a_kilo_y_volver(_: PgPoolOptions, conexion: PgConnectOption
     let por_kilo = Some((55, 1_000));
     assert_eq!(
         guardar_por("kilo", 2, Some(55)).await,
-        queda("kilo", 3, 3, por_kilo)
+        queda("kilo", 2, 2, por_kilo)
     );
     // De vuelta: reaparece el costo de antes, y el stock no. Ya no había nada que descontar.
     let por_unidad = Some((55, 1));
     assert_eq!(
-        guardar_por("unidad", 3, None).await,
-        queda("unidad", 4, 4, por_unidad)
+        guardar_por("unidad", 2, None).await,
+        queda("unidad", 4, 3, por_unidad)
     );
     // Un costo en el mismo pedido es ya por la forma nueva.
     let nuevo = Some((380, 1_000));
     assert_eq!(
-        guardar_por("kilo", 4, Some(380)).await,
-        queda("kilo", 5, 5, nuevo)
+        cambiar_a("kilo", 3, 380, (55, 1)).await,
+        queda("kilo", 5, 4, nuevo)
+    );
+    // Al volver con el último costo de esa forma no se agrega otra fila.
+    assert_eq!(
+        cambiar_a("unidad", 4, 55, (380, 1_000)).await,
+        queda("unidad", 6, 5, por_unidad)
     );
     assert_eq!(prueba.libro().await, del_cambio);
     assert_eq!(
@@ -463,45 +602,6 @@ async fn ca_13_los_topes_al_guardar(_: PgPoolOptions, conexion: PgConnectOptions
 }
 
 // --- CA-15 ---
-
-/// Un valor que cumple el esquema, solo con lo obligatorio. Todo identificador es `id`.
-fn ejemplo(openapi: &Value, esquema: &Value, id: &str) -> Value {
-    if let Some(referencia) = esquema["$ref"].as_str() {
-        let destino = openapi.pointer(referencia.trim_start_matches('#')).unwrap();
-        return ejemplo(openapi, destino, id);
-    }
-    for variantes in ["oneOf", "anyOf", "allOf"] {
-        if let Some(primera) = esquema[variantes].get(0) {
-            return ejemplo(openapi, primera, id);
-        }
-    }
-    if esquema["format"] == "uuid" {
-        return json!(id);
-    }
-    if !esquema["example"].is_null() {
-        return esquema["example"].clone();
-    }
-    if let Some(primero) = esquema["enum"].get(0) {
-        return primero.clone();
-    }
-    match esquema["type"].as_str() {
-        Some("object") => esquema["required"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|campo| {
-                let campo = campo.as_str().unwrap().to_owned();
-                let valor = ejemplo(openapi, &esquema["properties"][&campo], id);
-                (campo, valor)
-            })
-            .collect::<serde_json::Map<_, _>>()
-            .into(),
-        Some("array") => json!([ejemplo(openapi, &esquema["items"], id)]),
-        Some("boolean") => json!(true),
-        Some("integer") => json!(1),
-        _ => json!("inventado"),
-    }
-}
 
 /// Un pedido bien hecho para esa operación, sin escribir su caso a mano: una ruta nueva entra sola.
 async fn pedido_de(
@@ -756,6 +856,66 @@ async fn ca_15_un_vendedor_recibe_y_corrige(_: PgPoolOptions, conexion: PgConnec
         assert_eq!(respuesta.par(), PEDIDO_INVALIDO, "{ruta} {cuerpo}");
     }
     assert_eq!(prueba.foto(None).await, foto);
+}
+
+/// El dueño cambia solo el costo: el vendedor recibe letra por letra lo mismo que antes, no baja
+/// nada nuevo y guarda lo que estaba escribiendo sin ningún choque.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_15_un_vendedor_no_nota_un_cambio_de_costo(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = Prueba::nueva(conexion);
+    let (app, dueno, vendedor) = con_secretos(&prueba).await;
+    let mira = async || {
+        let mut visto = Vec::new();
+        for ruta in [
+            "/v1/productos",
+            "/v1/productos?desde=2",
+            "/v1/productos?desde=3",
+        ] {
+            let respuesta = pedir(&app, "GET", ruta, Some(&vendedor), None).await;
+            visto.push((respuesta.estado, respuesta.texto));
+        }
+        visto
+    };
+    let antes = mira().await;
+    assert_eq!(antes[2], (200, SIN_PRODUCTOS.1.to_owned()));
+    let editado = |nombre: &str| con(datos(Some(CODIGO), nombre, 30), "edicion", 1);
+    let vistas = prueba.anotado(0).await.len();
+
+    let visto = Some((SECRETO, 50));
+    let respuesta = cambiar_costo(&app, &dueno, 1, editado("Pan francés"), 25, visto).await;
+    assert_eq!(respuesta.json(200), vista(pan(50, 3, 1), Some((25, 1))));
+    // El primer costo de un producto tampoco se nota.
+    let galleta = con(
+        datos(Some("96385074"), "Galleta inventada", 100),
+        "edicion",
+        1,
+    );
+    let respuesta = cambiar_costo(&app, &dueno, 2, galleta, 60, None).await;
+    let producto = respuesta.json(200)["producto"].clone();
+    assert_eq!(
+        (&producto["version"], &producto["edicion"]),
+        (&json!(2), &json!(1))
+    );
+    assert_eq!(mira().await, antes);
+    assert_eq!(
+        prueba.anotado(vistas).await,
+        [
+            "costo_cambiado|900480317|01|-|-",
+            "costo_cambiado|900480317|02|-|-"
+        ]
+    );
+
+    let respuesta = guardar(&app, &vendedor, &id(1), editado("Pan de yema")).await;
+    let guardado = respuesta.json(200);
+    assert_eq!(
+        (&guardado["nombre"], &guardado["edicion"]),
+        (&json!("Pan de yema"), &json!(2))
+    );
+    let costo = costo_de(&app, &dueno, 1).await;
+    assert_eq!(costo, json!({ "pagado": 25, "cantidad": 1 }));
 }
 
 /// Con el programa de verdad: la base rechaza una compra con un error que trae la fila entera, y

@@ -112,6 +112,7 @@ fn ca_15_una_ruta_del_dueno_mudada_se_denuncia() {
             "GET /v1/duenos: pagado",
             "PUT /v1/duenos: Costo",
             "PUT /v1/duenos: costo",
+            "PUT /v1/duenos: costo_visto",
             "PUT /v1/duenos: pagado",
         ]
     );

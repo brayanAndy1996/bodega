@@ -824,6 +824,17 @@ async fn ca_13_lo_que_no_se_entiende_da_400(_: PgPoolOptions, conexion: PgConnec
         let dentro = con(llega.clone(), campo, json!(1));
         casos.push((&b, compra(dentro, None, None)));
     }
+    for visto in [
+        json!(380),
+        json!("380"),
+        json!({ "pagado": 380 }),
+        json!({ "pagado": 380, "cantidad": null }),
+        json!({ "pagado": 3.8, "cantidad": 1 }),
+    ] {
+        let cuerpo = json!({ "datos": nuevo, "costo": 390, "costo_visto": visto });
+        casos.push((&d, cuerpo));
+        casos.push((&p, con(nuevo.clone(), "costo_visto", visto)));
+    }
     for campo in ["producto_id", "se_vende_por", "cantidad"] {
         casos.push((&a, sin(&llega, campo)));
     }

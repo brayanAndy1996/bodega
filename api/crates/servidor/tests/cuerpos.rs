@@ -1,0 +1,102 @@
+//! Todo cuerpo de la API es un objeto con sus nombres (spec 005, CA-13; `contrato/valores.md`,
+//! «Errores nuevos»). Recorre el contrato: una ruta nueva entra sola. Corre sin base, porque el 400
+//! va antes que todo.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod comun;
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, header};
+use comun::*;
+use serde_json::{Value, json};
+
+const ID: &str = "94094c70-0000-4000-8000-000000000001";
+
+async fn mandar(app: &Router, metodo: &str, ruta: &str, cuerpo: String) -> Respuesta {
+    let ruta: Vec<&str> = ruta
+        .split('/')
+        .map(|parte| if parte.starts_with('{') { ID } else { parte })
+        .collect();
+    let pedido = Request::builder()
+        .method(metodo)
+        .uri(ruta.join("/"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(cuerpo))
+        .unwrap();
+    enviar(app, pedido).await
+}
+
+/// Todas las formas de ordenar `valores`: el contrato no dice en qué orden los lee el servidor.
+fn ordenes(valores: &[Value]) -> Vec<Vec<Value>> {
+    if valores.is_empty() {
+        return vec![vec![]];
+    }
+    let mut todos = Vec::new();
+    for n in 0..valores.len() {
+        let mut resto = valores.to_vec();
+        let primero = resto.remove(n);
+        for mut orden in ordenes(&resto) {
+            orden.insert(0, primero.clone());
+            todos.push(orden);
+        }
+    }
+    todos
+}
+
+/// Un cuerpo que se entiende, con lo opcional en nulo. Si lleva un celular, no sirve: así se
+/// responde 422 sin ir a la base.
+fn cuerpo_de(contrato: &Value, esquema: &Value) -> serde_json::Map<String, Value> {
+    let nombre = esquema["$ref"].as_str().unwrap().trim_start_matches('#');
+    let campos = &contrato.pointer(nombre).unwrap()["properties"];
+    let mut cuerpo = ejemplo(contrato, esquema, ID).as_object().unwrap().clone();
+    for campo in campos.as_object().unwrap().keys() {
+        cuerpo.entry(campo.clone()).or_insert(Value::Null);
+    }
+    if let Some(celular) = cuerpo.get_mut("celular") {
+        *celular = json!("1");
+    }
+    cuerpo
+}
+
+#[tokio::test]
+async fn ca_13_un_cuerpo_que_no_es_un_objeto_da_400() {
+    let app = sin_base();
+    let contrato = contrato();
+    let (mut con_cuerpo, mut aceptados) = (0, Vec::new());
+    for (metodo, ruta, operacion) in operaciones(&contrato) {
+        let esquema = &operacion["requestBody"]["content"]["application/json"]["schema"];
+        if esquema.is_null() {
+            continue;
+        }
+        con_cuerpo += 1;
+        let cuerpo = cuerpo_de(&contrato, esquema);
+        // El objeto sí se entiende, también con espacios delante: se rechaza por otra razón.
+        let objeto = Value::from(cuerpo.clone()).to_string();
+        for objeto in [objeto.clone(), format!(" \r\n\t{objeto}\n")] {
+            let respuesta = mandar(&app, &metodo, &ruta, objeto).await;
+            let otra = matches!(respuesta.estado, 401 | 422);
+            assert!(otra, "{metodo} {ruta}: {}", respuesta.texto);
+        }
+
+        let valores: Vec<Value> = cuerpo.values().cloned().collect();
+        let mut malos: Vec<String> = ordenes(&valores)
+            .into_iter()
+            .map(|orden| Value::from(orden).to_string())
+            .collect();
+        let con_espacios: Vec<String> = malos.iter().map(|m| format!(" \r\n\t{m}")).collect();
+        malos.extend(con_espacios);
+        malos.push(json!([cuerpo]).to_string());
+        malos.push(Value::from(objeto).to_string());
+        malos.extend(["[]", "null", "7", "2.5", "true", "\"texto\"", "\"\""].map(str::to_owned));
+        for malo in malos {
+            let respuesta = mandar(&app, &metodo, &ruta, malo.clone()).await;
+            if respuesta.par() != PEDIDO_INVALIDO {
+                aceptados.push(format!("{metodo} {ruta} {malo}: {}", respuesta.estado));
+                break;
+            }
+        }
+    }
+    assert!(con_cuerpo >= 8, "solo encontró {con_cuerpo}");
+    assert!(aceptados.is_empty(), "{aceptados:#?}");
+}

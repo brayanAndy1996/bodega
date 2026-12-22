@@ -371,7 +371,7 @@ pub async fn corregir(app: &Router, token: &str, c: u32, cuerpo: Value) -> Respu
     poner(app, token, &ruta_correccion(c), cuerpo).await
 }
 
-/// Por la ruta del dueño, con lo que cuesta uno.
+/// Por la ruta del dueño, con lo que cuesta uno. Sin decir qué costo se veía: ninguno.
 pub async fn guardar_con_costo(
     app: &Router,
     token: &str,
@@ -380,6 +380,20 @@ pub async fn guardar_con_costo(
     costo: Option<i64>,
 ) -> Respuesta {
     let cuerpo = json!({ "datos": datos, "costo": costo });
+    poner(app, token, &ruta_dueno(n), cuerpo).await
+}
+
+/// Escribir otro costo viendo `visto`: lo pagado y lo que llegó.
+pub async fn cambiar_costo(
+    app: &Router,
+    token: &str,
+    n: u32,
+    datos: Value,
+    costo: i64,
+    visto: Option<(i64, i64)>,
+) -> Respuesta {
+    let visto = visto.map(|(pagado, cantidad)| json!({ "pagado": pagado, "cantidad": cantidad }));
+    let cuerpo = json!({ "datos": datos, "costo": costo, "costo_visto": visto });
     poner(app, token, &ruta_dueno(n), cuerpo).await
 }
 
@@ -842,6 +856,45 @@ pub fn contrato() -> Value {
         "cliente/openapi.json está atrasado: corre infra/ci/generados.sh"
     );
     contrato
+}
+
+/// Un valor que cumple el esquema, solo con lo obligatorio. Todo identificador es `id`.
+pub fn ejemplo(openapi: &Value, esquema: &Value, id: &str) -> Value {
+    if let Some(referencia) = esquema["$ref"].as_str() {
+        let destino = openapi.pointer(referencia.trim_start_matches('#')).unwrap();
+        return ejemplo(openapi, destino, id);
+    }
+    for variantes in ["oneOf", "anyOf", "allOf"] {
+        if let Some(primera) = esquema[variantes].get(0) {
+            return ejemplo(openapi, primera, id);
+        }
+    }
+    if esquema["format"] == "uuid" {
+        return json!(id);
+    }
+    if !esquema["example"].is_null() {
+        return esquema["example"].clone();
+    }
+    if let Some(primero) = esquema["enum"].get(0) {
+        return primero.clone();
+    }
+    match esquema["type"].as_str() {
+        Some("object") => esquema["required"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|campo| {
+                let campo = campo.as_str().unwrap().to_owned();
+                let valor = ejemplo(openapi, &esquema["properties"][&campo], id);
+                (campo, valor)
+            })
+            .collect::<serde_json::Map<_, _>>()
+            .into(),
+        Some("array") => json!([ejemplo(openapi, &esquema["items"], id)]),
+        Some("boolean") => json!(true),
+        Some("integer") => json!(1),
+        _ => json!("inventado"),
+    }
 }
 
 /// Las rutas que solo usa el dueño.

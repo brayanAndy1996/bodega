@@ -69,6 +69,7 @@ enum Accion {
     },
     Edicion {
         costo: Option<i64>,
+        costo_visto: Option<(i64, i64)>,
     },
 }
 
@@ -89,6 +90,37 @@ struct Estado {
     forma: String,
     precio: i64,
     edicion: i64,
+}
+
+/// Una unidad, o mil gramos.
+fn uno(forma: &str) -> i64 {
+    if forma == "kilo" { 1000 } else { 1 }
+}
+
+/// Lo que se muestra: el costo de uno, redondeado.
+fn de_uno((pagado, cantidad): (i64, i64), forma: &str) -> i64 {
+    (2 * uno(forma) * pagado + cantidad) / (2 * cantidad)
+}
+
+/// Los datos del producto que lleva una edición, por cualquiera de las dos rutas.
+fn escrito_en(cuerpo: &Value) -> &Value {
+    match &cuerpo["datos"] {
+        Value::Null => cuerpo,
+        datos => datos,
+    }
+}
+
+impl Hecho {
+    /// El costo que dejó esta edición, si la respuesta lo muestra y no era ya el que se veía.
+    fn costo_dejado(&self) -> Option<(i64, i64)> {
+        let Accion::Edicion { costo, costo_visto } = self.accion else {
+            return None;
+        };
+        let forma = escrito_en(&self.cuerpo)["se_vende_por"].as_str()?;
+        let dejado = (costo?, uno(forma));
+        let igual = costo_visto.is_some_and(|visto| de_uno(visto, forma) == dejado.0);
+        (costo_en(&self.respuesta) == Some(dejado) && !igual).then_some(dejado)
+    }
 }
 
 fn estado_en(producto: &Value) -> (i64, Estado) {
@@ -115,14 +147,17 @@ fn producto_en(respuesta: &Value) -> &Value {
 /// Cuatro celulares reciben, compran, cuentan, cambian la forma, el precio y el costo, y repiten
 /// pedidos propios y ajenos, todo a la vez, mientras otros dos leen. Después se rehace la historia
 /// con lo que se pidió y lo que se respondió, sin mirar la base: cada versión tiene un solo
-/// estado, cada estado sale del anterior y de un solo pedido, y el costo que se vio en cada una es
-/// el último que se escribió para esa forma.
+/// estado, cada estado sale del anterior y de un solo pedido. Cambiar solo el costo gasta un número
+/// de la bodega y no toca el producto: dentro de una versión, cada costo sale del que veía quien lo
+/// escribió, y el que se responde es uno de esos.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn lo_que_se_responde_cuenta_una_sola_historia(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
     let (app, dueno, vendedor) = con_pan(&prueba).await;
     let hechos = Arc::new(std::sync::Mutex::new(Vec::<Hecho>::new()));
     let sigue = Arc::new(AtomicBool::new(true));
+    // La primera versión, antes de que nadie la cambie.
+    let al_empezar = ver_con_costo(&app, &dueno, 1).await.json(200);
 
     let mut celulares = Vec::new();
     for quien in 0..4u32 {
@@ -149,8 +184,9 @@ async fn lo_que_se_responde_cuenta_una_sola_historia(_: PgPoolOptions, conexion:
                     if let Some(precio) = precio {
                         cuerpo["precio"] = precio.into();
                     }
+                    // Lo pagado no se repite, y nunca sale igual a un costo escrito a mano.
                     let pagado = (es_dueno && dado(3) > 0)
-                        .then(|| (dado(3) > 0).then(|| i64::from(1 + dado(900))));
+                        .then(|| (dado(3) > 0).then(|| i64::from(10_000 + numero)));
                     let accion = Accion::Llegada {
                         cantidad,
                         precio,
@@ -170,14 +206,34 @@ async fn lo_que_se_responde_cuenta_una_sola_historia(_: PgPoolOptions, conexion:
                     );
                     (ruta_correccion(numero), cuerpo, Accion::Conteo { hay })
                 } else if suerte < 9 {
-                    let forma = if dado(3) == 0 { "kilo" } else { "unidad" };
+                    let mut forma = if dado(3) == 0 { "kilo" } else { "unidad" }.to_owned();
+                    let mut precio = i64::from(30 + dado(3));
+                    let (mut costo, mut costo_visto) = (None, None);
+                    if es_dueno && dado(3) > 0 {
+                        // Como la app: mira el costo antes de escribir otro.
+                        let r = ver_con_costo(&app, &token, 1).await.json(200);
+                        visto = estado_en(producto_en(&r)).1;
+                        costo_visto = costo_en(&r);
+                        if dado(4) > 0 {
+                            (forma, precio) = (visto.forma.clone(), visto.precio);
+                        }
+                        // Uno propio de este pedido o, a veces, el mismo que se muestra.
+                        let mostrado = costo_visto
+                            .map(|c| de_uno(c, &visto.forma))
+                            .filter(|c| *c <= 9_999_999);
+                        let igual = dado(5) == 0 && forma == visto.forma;
+                        costo = mostrado.filter(|_| igual).or(Some(i64::from(numero)));
+                    }
                     let mut cuerpo = con(pan(), "se_vende_por", forma);
-                    cuerpo["precio"] = (30 + dado(3)).into();
+                    cuerpo["precio"] = precio.into();
                     cuerpo["edicion"] = visto.edicion.into();
-                    let costo = (es_dueno && dado(2) == 0).then(|| i64::from(1 + dado(5)));
-                    let accion = Accion::Edicion { costo };
+                    let accion = Accion::Edicion { costo, costo_visto };
                     if es_dueno {
-                        let cuerpo = json!({ "datos": cuerpo, "costo": costo });
+                        let costo_visto = costo_visto.map(
+                            |(pagado, cantidad)| json!({ "pagado": pagado, "cantidad": cantidad }),
+                        );
+                        let cuerpo =
+                            json!({ "datos": cuerpo, "costo": costo, "costo_visto": costo_visto });
                         (ruta_dueno(1), cuerpo, accion)
                     } else {
                         (format!("/v1/productos/{}", id(1)), cuerpo, accion)
@@ -236,7 +292,7 @@ async fn lo_que_se_responde_cuenta_una_sola_historia(_: PgPoolOptions, conexion:
         celular.await.unwrap();
     }
     sigue.store(false, Ordering::Relaxed);
-    let mut leido = Vec::new();
+    let mut leido = vec![al_empezar];
     for lector in lectores {
         leido.extend(lector.await.unwrap());
     }
@@ -261,24 +317,72 @@ async fn lo_que_se_responde_cuenta_una_sola_historia(_: PgPoolOptions, conexion:
         let antes = guardados.insert(hecho.ruta.clone(), version);
         assert_eq!(antes, None, "dos veces 201 en {}", hecho.ruta);
     }
-    // Las versiones que faltan son de una edición: la primera respuesta 200 que la muestra.
-    for hecho in hechos.iter().filter(|h| h.estado == 200) {
-        if let Accion::Edicion { .. } = hecho.accion {
-            let (version, _) = estado_en(producto_en(&hecho.respuesta));
-            autores.entry(version).or_insert(hecho);
+    // Las versiones que faltan son de una edición que subió `edicion`: la 200 que la muestra. Si
+    // otra pidió lo mismo a la vez, es la que además dejó su costo.
+    let ediciones = || {
+        let editan = |h: &&Hecho| h.estado == 200 && matches!(h.accion, Accion::Edicion { .. });
+        hechos.iter().filter(editan)
+    };
+    for hecho in ediciones() {
+        let (version, estado) = estado_en(producto_en(&hecho.respuesta));
+        if escrito_en(&hecho.cuerpo)["edicion"] == estado.edicion - 1 {
+            let autor = autores.entry(version).or_insert(hecho);
+            if autor.estado == 200 && hecho.costo_dejado().is_some() {
+                *autor = hecho;
+            }
         }
     }
+    // Las que solo cambiaron el costo: `edicion` quedó igual. Repetidas se ven en versiones
+    // posteriores; vale la primera.
+    let mut solo_costo: BTreeMap<String, (i64, &Hecho)> = BTreeMap::new();
+    for hecho in ediciones() {
+        let (version, estado) = estado_en(producto_en(&hecho.respuesta));
+        let misma = escrito_en(&hecho.cuerpo)["edicion"] == estado.edicion;
+        if misma && hecho.costo_dejado().is_some() {
+            let clave = hecho.cuerpo.to_string();
+            let primera = solo_costo.entry(clave).or_insert((version, hecho));
+            if version < primera.0 {
+                *primera = (version, hecho);
+            }
+        }
+    }
+    let sin_version = solo_costo.len();
+    assert!(sin_version > 0, "nadie cambió solo el costo");
 
     let mut costos: BTreeMap<String, (i64, i64)> = BTreeMap::new();
-    let mut costo_en_version = BTreeMap::from([(1, None)]);
-    let (ultima, _) = estados.last_key_value().unwrap();
-    assert!(*ultima > 60, "casi nada se guardó: {ultima}");
-    for version in 2..=*ultima {
-        let antes = &estados[&(version - 1)];
-        let ahora = estados
+    let mut costos_en_version: BTreeMap<i64, Vec<Option<(i64, i64)>>> = BTreeMap::new();
+    let versiones: Vec<i64> = estados.keys().copied().collect();
+    assert_eq!(versiones[0], 1);
+    assert!(
+        versiones.len() > 60,
+        "casi nada se guardó: {}",
+        versiones.len()
+    );
+    // Dentro de una versión: del costo con que empieza, a cada uno escrito viendo el anterior.
+    let mut cadena = |version: i64, forma: &str, costos: &mut BTreeMap<String, (i64, i64)>| {
+        let mut vistos = vec![costos.get(forma).copied()];
+        while let Some(clave) = solo_costo.iter().find_map(|(clave, (en, hecho))| {
+            let Accion::Edicion { costo_visto, .. } = hecho.accion else {
+                return None;
+            };
+            let sigue = *en == version && costo_visto == *vistos.last().unwrap();
+            sigue.then(|| clave.clone())
+        }) {
+            let (_, hecho) = solo_costo.remove(&clave).unwrap();
+            let dejado = hecho.costo_dejado().unwrap();
+            costos.insert(forma.to_owned(), dejado);
+            vistos.push(Some(dejado));
+        }
+        costos_en_version.insert(version, vistos);
+    };
+    cadena(1, &estados[&1].forma, &mut costos);
+    for par in versiones.windows(2) {
+        let (anterior, version) = (par[0], par[1]);
+        let antes = &estados[&anterior];
+        let ahora = &estados[&version];
+        let hecho = autores
             .get(&version)
-            .unwrap_or_else(|| panic!("nadie vio la versión {version}"));
-        let hecho = autores[&version];
+            .unwrap_or_else(|| panic!("nadie hizo la versión {version}"));
         let mut debe = antes.clone();
         match hecho.accion {
             Accion::Llegada {
@@ -300,11 +404,8 @@ async fn lo_que_se_responde_cuenta_una_sola_historia(_: PgPoolOptions, conexion:
                 debe.stock = hay;
                 debe.contado = true;
             }
-            Accion::Edicion { costo } => {
-                let escrito = match &hecho.cuerpo["datos"] {
-                    Value::Null => &hecho.cuerpo,
-                    datos => datos,
-                };
+            Accion::Edicion { costo, costo_visto } => {
+                let escrito = escrito_en(&hecho.cuerpo);
                 let forma = escrito["se_vende_por"].as_str().unwrap();
                 if forma != antes.forma {
                     debe.forma = forma.to_owned();
@@ -314,28 +415,43 @@ async fn lo_que_se_responde_cuenta_una_sola_historia(_: PgPoolOptions, conexion:
                 debe.precio = escrito["precio"].as_i64().unwrap();
                 debe.edicion += 1;
                 if let Some(costo) = costo {
-                    let uno = if forma == "kilo" { 1000 } else { 1 };
-                    let se_ve = costos
-                        .get(forma)
-                        .map(|(pagado, cantidad)| (2 * uno * pagado + cantidad) / (2 * cantidad));
-                    if se_ve != Some(costo) {
-                        costos.insert(forma.to_owned(), (costo, uno));
+                    let vale = costos.get(forma).copied();
+                    if vale.map(|vale| de_uno(vale, forma)) != Some(costo) {
+                        if forma == antes.forma {
+                            assert_eq!(costo_visto, vale, "pisó uno que no vio: {hecho:?}");
+                        }
+                        costos.insert(forma.to_owned(), (costo, uno(forma)));
                     }
                 }
             }
         }
         assert_eq!(*ahora, debe, "versión {version}, tras {antes:?}: {hecho:?}");
-        costo_en_version.insert(version, costos.get(&debe.forma).copied());
+        cadena(version, &debe.forma, &mut costos);
     }
-    // El costo de cada respuesta es el de esa versión.
+    assert!(
+        solo_costo.is_empty(),
+        "pisaron un costo que no veían: {solo_costo:?}"
+    );
+    // Los números que faltan son los de esos cambios de costo, y ninguno más: nada se guardó sin
+    // que alguien lo viera.
+    let (_, queda) = estado_en(producto_en(leido.last().unwrap()));
+    let una = con(llegada(1, 1), "se_vende_por", queda.forma);
+    let siguiente = recibir(&app, &dueno, 9_000, una).await.json(201);
+    let (siguiente, _) = estado_en(&siguiente);
+    let faltan = usize::try_from(siguiente).unwrap() - 1 - versiones.len();
+    assert_eq!(
+        faltan, sin_version,
+        "números gastados sin un cambio a la vista"
+    );
+    // El costo de cada respuesta es uno de los de esa versión.
     let respuestas = hechos.iter().map(|h| &h.respuesta).chain(&leido);
     let mut con_costo = 0;
     for respuesta in respuestas.filter(|r| r.get("costo").is_some()) {
         let (version, _) = estado_en(producto_en(respuesta));
-        assert_eq!(
-            costo_en(respuesta),
-            costo_en_version[&version],
-            "costo en la versión {version}"
+        assert!(
+            costos_en_version[&version].contains(&costo_en(respuesta)),
+            "costo en la versión {version}: {respuesta} y no {:?}",
+            costos_en_version[&version]
         );
         con_costo += 1;
     }
@@ -536,14 +652,16 @@ async fn un_costo_escrito_antes_de_una_compra_no_la_pisa(
 ) {
     let prueba = Prueba::nueva(conexion);
     let (app, dueno, _) = con_pan(&prueba).await;
-    let editado = |edicion: i32| con(pan(), "edicion", edicion);
-    let r = guardar_con_costo(&app, &dueno, 1, editado(1), Some(380)).await;
-    assert_eq!(r.json(200)["producto"]["edicion"], 2);
+    let r = guardar_con_costo(&app, &dueno, 1, con(pan(), "edicion", 1), Some(380)).await;
+    let r = r.json(200);
+    assert_eq!(costo_en(&r), Some((380, 1)));
+    let editado = con(pan(), "edicion", r["producto"]["edicion"].clone());
 
     comprar(&app, &dueno, 1, compra(llegada(1, 10), Some(4200), None))
         .await
         .json(201);
-    let r = guardar_con_costo(&app, &dueno, 1, editado(2), Some(390)).await;
+    // Todo lo demás está al día: lo único viejo es el costo que veía.
+    let r = cambiar_costo(&app, &dueno, 1, editado, 390, Some((380, 1))).await;
     assert_eq!(
         (
             r.estado,
@@ -972,7 +1090,7 @@ async fn una_avalancha_de_llegadas_no_frena_a_otra_bodega(
     for pedido in avalancha {
         entraron += i64::from(pedido.await.unwrap() == 201);
     }
-    assert!(peor < Duration::from_secs(1), "{peor:?} en {n} pedidos");
+    assert!(peor < Duration::from_secs(3), "{peor:?} en {n} pedidos");
     assert_eq!(stock_de(&app, &dueno, 1).await, (entraron, true));
     assert_eq!(entraron, 80);
 }

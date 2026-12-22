@@ -397,6 +397,19 @@ describe('CA-6 · «Probar otra vez»', () => {
     expect(ver()).toMatchObject({ porEnviar: [], noAceptadas: [] });
   });
 
+  it('contesta en cuanto se sabe de esa, sin esperar a que se envíen las demás', async () => {
+    await con([MALA, BUENA]);
+    servidor.cortado = false;
+    // La que se prueba se rechaza enseguida; la siguiente deja el pedido abierto.
+    servidor.responder('vender', NO_EXISTE, 'colgado');
+    let contesto: string | null = null;
+    void app.ventas.probarOtraVez(MALA.id).then((resultado) => (contesto = resultado));
+    await avanzar(1000);
+    expect(contesto).toBe('listo');
+    expect(ver().noAceptadas.map((v) => v.id)).toEqual([MALA.id]);
+    expect(pendientes()).toEqual([BUENA.id]);
+  });
+
   it('nunca lanza: con el disco fallando la venta sigue en un solo lugar', async () => {
     await con([MALA], false);
     servidor.cortado = true;

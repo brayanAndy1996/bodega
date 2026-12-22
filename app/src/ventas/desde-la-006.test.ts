@@ -141,7 +141,7 @@ it('CA-23 · la venta a medias se cobra con su identificador, y todo llega una v
     [PRIMERA.id, 1500],
     [SEGUNDA.id, 300],
   ]);
-  expect(await terminar(app.ventas.probarOtraVez(MALA.id))).toBeUndefined();
+  expect(await terminar(app.ventas.probarOtraVez(MALA.id))).toBe('listo');
   expect(servidor.ventas()).toHaveLength(4);
   expect(filasDeCola()).toEqual([]);
 });

@@ -51,7 +51,7 @@ Mensajes, listas y formatos exactos: `contrato/valores.md`. Rutas y tipos: `cont
 
 **Fallas**
 
-- CA-10: Un cuerpo mal hecho, de más de 16 KiB o con un identificador inválido da 400 sin repetir lo enviado. Con la base caída, o congelada a mitad de una consulta, da 503 en 3 segundos o menos. Un pedido que no termina de llegar en 10 segundos se corta, sea en la cabecera o en el cuerpo, y el servidor se apaga en 10 segundos o menos aunque queden pedidos a medias. El texto que va al registro no contiene el celular, ni cuando la base rechaza un celular repetido.
+- CA-10: Un cuerpo mal hecho, de más de 16 KiB o con un identificador inválido da 400 sin repetir lo enviado. Con la base caída, o congelada a mitad de una consulta, da 503 en 3 segundos o menos. Un pedido que no termina de llegar en 10 segundos se corta, sea en la cabecera o en el cuerpo, igual que una conexión que se abre y no envía nada, y el servidor se apaga en 10 segundos o menos aunque queden pedidos a medias. El texto que va al registro no contiene el celular, ni cuando la base rechaza un celular repetido.
 - CA-11: Sin `CLAVE_PIN_ARCHIVO`, o con una clave de menos de 32 caracteres, el servidor no arranca y dice por qué, sin mostrarla.
 
 **App**

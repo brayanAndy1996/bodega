@@ -77,3 +77,6 @@ Ninguno.
 - Se rechazan además 8 patrones de teclado que RF-083 no nombra.
 - El registro sí dice que un celular ya tiene cuenta. Ocultarlo confundiría al bodeguero; la 003 limita los intentos.
 - La app solo revisa que los PIN coincidan y los campos estén completos; lo demás, el servidor.
+- Repetir un registro con la misma bodega, celular y PIN, pero otro nombre, da 200 y conserva el primer nombre (CA-3).
+- La clave del servidor se mide en bytes, sin contar el salto de línea final: 32 como mínimo (CA-11).
+- Una persona inactiva que repite su registro recibe 409: ya no tiene cuenta activa (paso 3 del plan).

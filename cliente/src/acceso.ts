@@ -189,8 +189,9 @@ function leerProductoDueno(cuerpo: unknown): ProductoDueno | undefined {
   return cuerpo as ProductoDueno;
 }
 
-function leerVenta(cuerpo: unknown): VentaGuardada | undefined {
-  if (!esObjeto(cuerpo) || typeof cuerpo.id !== 'string') return undefined;
+/** La de esa venta: una de otra no dice nada de esta. */
+function leerVenta(id: string, cuerpo: unknown): VentaGuardada | undefined {
+  if (!esObjeto(cuerpo) || cuerpo.id !== id) return undefined;
   if (!Number.isSafeInteger(cuerpo.total) || !Array.isArray(cuerpo.productos)) return undefined;
   return cuerpo.productos.every(esProducto) ? (cuerpo as VentaGuardada) : undefined;
 }
@@ -388,6 +389,6 @@ export function vender(
         signal,
       }),
     [200, 201],
-    leerVenta,
+    (cuerpo) => leerVenta(id, cuerpo),
   );
 }

@@ -8,6 +8,7 @@ export function crearLector(ahora: () => number): (codigo: string) => boolean {
     const hora = ahora();
     const ultima = ultimas.get(codigo);
     ultimas.set(codigo, hora);
-    return ultima === undefined || hora - ultima >= RETIRADO_MS;
+    // El reloj del celular también salta para atrás.
+    return ultima === undefined || Math.abs(hora - ultima) >= RETIRADO_MS;
   };
 }

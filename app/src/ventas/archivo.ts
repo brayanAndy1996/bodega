@@ -25,7 +25,7 @@ const NUMERO = 'archivo_de_ventas';
 const REPUESTOS = 5;
 
 /**
- * El primero que abra, con las ventas por enviar de los demás. Lanza si ninguno abre o si el
+ * El primero que abra, con lo que tengan los demás. Lanza si ninguno abre o si el
  * celular no puede recordar cuál es.
  */
 export async function abrirArchivo(): Promise<Archivo> {
@@ -37,7 +37,7 @@ export async function abrirArchivo(): Promise<Archivo> {
     if (!otro) {
       ilegible = true;
     } else if (db) {
-      ilegible = !(await mudarCola(otro, db)) || ilegible;
+      ilegible = !(await mudar(otro, db)) || ilegible;
     } else {
       // Antes de guardar nada en él: si no, sus ventas podrían quedar olvidadas.
       if (n > recordado) await setItemAsync(NUMERO, String(n));
@@ -66,9 +66,22 @@ async function abrirUno(n: number): Promise<SQLiteDatabase | null> {
   }
 }
 
-/** Primero se escribe en uno y después se borra del otro: morir en medio no pierde ni repite. */
-async function mudarCola(desde: SQLiteDatabase, hacia: SQLiteDatabase): Promise<boolean> {
+/**
+ * Primero se escribe en uno y después se borra del otro: morir en medio no pierde ni repite. Si el
+ * otro se usó, fue después: su venta a medias, aunque sea ninguna, reemplaza a la que había.
+ */
+async function mudar(desde: SQLiteDatabase, hacia: SQLiteDatabase): Promise<boolean> {
   try {
+    type Fila = { bodega: string; datos: string };
+    const actual = await desde.getAllAsync<Fila>('SELECT * FROM actual');
+    const ultima = await desde.getAllAsync<Fila>('SELECT * FROM ultima');
+    if (actual.length + ultima.length > 0) await hacia.execAsync('DELETE FROM actual');
+    for (const { bodega, datos } of actual) {
+      await hacia.runAsync('INSERT OR REPLACE INTO actual VALUES (?, ?)', bodega, datos);
+    }
+    for (const { bodega, datos } of ultima) {
+      await hacia.runAsync('INSERT OR REPLACE INTO ultima VALUES (?, ?)', bodega, datos);
+    }
     const ventas = await desde.getAllAsync<{
       id: string;
       bodega: string;
@@ -84,7 +97,7 @@ async function mudarCola(desde: SQLiteDatabase, hacia: SQLiteDatabase): Promise<
         rechazo,
       );
     }
-    if (ventas.length > 0) await desde.execAsync('DELETE FROM cola');
+    await desde.execAsync('DELETE FROM actual; DELETE FROM ultima; DELETE FROM cola');
     await desde.closeAsync();
     return true;
   } catch {

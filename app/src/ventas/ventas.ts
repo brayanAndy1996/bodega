@@ -21,7 +21,7 @@ import {
   type Centimos,
 } from '../calculo';
 import { direccionDelServidor } from '../conexion/direccion';
-import { guardarEnCatalogo, perderSesion, trasCadaBajada } from '../productos/catalogo';
+import { antesDeCadaBajada, guardarEnCatalogo, perderSesion } from '../productos/catalogo';
 import { crearFila } from '../productos/fila';
 import { abrirArchivo, type Archivo } from './archivo';
 
@@ -254,13 +254,18 @@ export function cambiarCantidad(
   return cambiarSiCabe(abierto, lineas);
 }
 
-/** La línea de ese producto pasa a su precio de ahora. */
-export function usarPrecio({ id, precio }: Producto): void {
-  if (!abierto) return;
+/** La línea de ese producto pasa a su precio de ahora. Si no contesta «listo», no cambió. */
+export function usarPrecio({
+  id,
+  precio,
+  se_vende_por: forma,
+}: Producto): 'listo' | 'por_kilo' | 'tope_cantidad' | 'tope_total' {
+  if (!abierto) return 'listo';
+  if (forma === 'kilo') return 'por_kilo';
   const lineas = abierto.actual.lineas.map((l) =>
     l.producto_id === id ? { ...l, precio: centimos(precio) } : l,
   );
-  cambiarSiCabe(abierto, lineas);
+  return cambiarSiCabe(abierto, lineas);
 }
 
 export function vaciar(): void {
@@ -273,8 +278,13 @@ export function confirmar(pago: DatosVenta['pago']): Promise<{ id: string } | 'f
   if (mio?.confirmando) return mio.confirmando.resultado;
   if (!mio || mio.actual.lineas.length === 0) return Promise.resolve('fallo');
   const venta = mio.actual;
+  const { total } = cuentaDe(importesDe(venta.lineas), pago.medio);
+  // La pantalla no lo deja: cobrar S/ 0.00, o menos de lo que es.
+  if (total === 0 || (pago.medio === 'efectivo' && pago.paga_con < total)) {
+    return Promise.resolve('fallo');
+  }
   mio.actual = NINGUNA;
-  const resultado = guardarConfirmada(mio, venta, pago);
+  const resultado = guardarConfirmada(mio, venta, pago, total);
   mio.confirmando = { venta, resultado };
   return resultado;
 }
@@ -283,9 +293,9 @@ async function guardarConfirmada(
   mio: Abierto,
   venta: Actual,
   pago: Pago,
+  total: Centimos,
 ): Promise<{ id: string } | 'fallo'> {
   const { id, lineas } = venta;
-  const { total } = cuentaDe(importesDe(lineas), pago.medio);
   const datos: Confirmada = { lineas, pago, total, hora: Date.now() };
   const ultima = {
     total,
@@ -329,7 +339,8 @@ async function guardarConfirmada(
 
 // ---------------------------------------------------------------- el envío
 
-trasCadaBajada(() => void enviarPendientes());
+// Lo que baja puede contar ya una venta que el celular cree por enviar: se restaría dos veces.
+antesDeCadaBajada(enviarPendientes);
 
 /** Envía lo que falta, o espera al recorrido que ya está en curso. Nunca lanza. */
 export function enviarPendientes(): Promise<void> {
@@ -439,20 +450,47 @@ async function leerArchivo(mio: Abierto): Promise<Archivo> {
   );
 
   const sinGuardar = mio.actual.lineas.length > 0;
-  mio.actual = juntar(actual ? (JSON.parse(actual.datos) as Actual) : NINGUNA, mio.actual);
+  mio.actual = juntar(entender<Actual>(actual?.datos) ?? NINGUNA, mio.actual);
   mio.cola = cola
-    .map(({ id, datos, rechazo }) => ({ ...(JSON.parse(datos) as Confirmada), id, rechazo }))
+    .flatMap(({ id, datos, rechazo }) => {
+      const venta = entender<Confirmada>(datos);
+      return venta ? [{ ...venta, id, rechazo }] : [];
+    })
     .sort((a, b) => a.hora - b.hora);
   mio.leido = true;
   publicar(mio, {
     ...comoSeVe(mio),
     ...colaQueSeVe(mio),
-    ultima: ultima ? (JSON.parse(ultima.datos) as Ventas['ultima']) : null,
-    ilegible,
+    ultima: leerJson<Ventas['ultima']>(ultima?.datos),
+    ilegible: ilegible || mio.cola.length < cola.length,
   });
   if (sinGuardar) guardarActual(mio);
   void enviarPendientes();
   return archivo;
+}
+
+function leerJson<T>(texto: string | undefined): T | null {
+  try {
+    return texto ? (JSON.parse(texto) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Una venta guardada, o `null` si no se entiende: una fila rota no deja sin vender al resto. */
+function entender<T extends { lineas: Linea[] }>(datos: string | undefined): T | null {
+  const venta = leerJson<Partial<T>>(datos);
+  const lineas: Partial<Linea>[] | undefined = venta?.lineas;
+  const bien =
+    Array.isArray(lineas) &&
+    lineas.every(
+      (l) =>
+        typeof l.producto_id === 'string' &&
+        typeof l.nombre === 'string' &&
+        Number.isSafeInteger(l.precio) &&
+        Number.isSafeInteger(l.cantidad),
+    );
+  return bien ? (venta as T) : null;
 }
 
 /** Guarda la venta a medias como esté cuando le toque su turno. */

@@ -48,7 +48,7 @@ let visto = VACIO;
 // Todo lo que llega tarde compara el suyo con este: si ya es otro, se descarta.
 let abierto: Abierto | null = null;
 const suscritos = new Set<() => void>();
-let alBajar = () => {};
+let antesDeVerse = () => Promise.resolve();
 
 export const verCatalogo = (): Catalogo => visto;
 
@@ -59,9 +59,9 @@ export function suscribirCatalogo(avisar: () => void): () => void {
   };
 }
 
-/** Qué hacer después de cada bajada que sale bien. */
-export function trasCadaBajada(hacer: () => void) {
-  alBajar = hacer;
+/** Qué hacer con cada bajada que sale bien, antes de que se vea. */
+export function antesDeCadaBajada(hacer: () => Promise<void>) {
+  antesDeVerse = hacer;
 }
 
 function publicar(cambios: Partial<Catalogo>) {
@@ -170,6 +170,8 @@ async function bajar(mio: Abierto): Promise<void> {
       }
       return;
     }
+    await antesDeVerse();
+    if (mio !== abierto) return;
     const { productos, hay_mas } = resultado.datos;
     const hasta = productos.at(-1)?.version ?? desde;
     // Si dice que hay más pero no avanza, se deja para la próxima: no se pide sin parar.
@@ -188,7 +190,6 @@ async function bajar(mio: Abierto): Promise<void> {
       await escribir(mio, productos, { desde, hasta, completo });
     }
   }
-  if (mio === abierto) alBajar();
 }
 
 /** De dos copias queda la de mayor `version`. Si nada cambia, devuelve la misma lista. */

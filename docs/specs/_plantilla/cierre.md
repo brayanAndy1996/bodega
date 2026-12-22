@@ -3,6 +3,7 @@
 Fusión: PR #…, AAAA-MM-DD
 Decisiones: …
 Hallazgos: …
+Escenarios reservados pasados a la suite (solo A): sí / no
 
 ## Métricas
 

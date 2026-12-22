@@ -91,7 +91,7 @@
             }
           },
           "429": {
-            "description": "demasiados_intentos, conexion_frenada o registros_frenados",
+            "description": "demasiados_intentos, demasiados_ingresos, conexion_frenada o registros_frenados",
             "content": {
               "application/json": {
                 "schema": {
@@ -176,6 +176,7 @@
           },
           "429": {
             "description": "demasiados_intentos",
+            "description": "demasiados_ingresos",
             "content": {
               "application/json": {
                 "schema": {
@@ -479,7 +480,7 @@
             }
           },
           "429": {
-            "description": "demasiados_intentos o conexion_frenada",
+            "description": "demasiados_intentos, demasiados_ingresos o conexion_frenada",
             "content": {
               "application/json": {
                 "schema": {

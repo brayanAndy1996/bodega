@@ -108,8 +108,8 @@ Toda tabla de tienda lleva `bodega_id` en su clave y en sus referencias.
 | --- | --- | --- |
 | `bodegas` | plan, prueba y pago hasta, `version` | El estado (prueba, activa, gracia, solo ver) se calcula con la hora del servidor. Ningún rol en ejecución puede borrarla |
 | `usuarios` | celular, rol, `pin_hash`, activo | Celular único entre los activos. El rol de tienda no puede leer `pin_hash` |
-| `sesiones` | usuario, celular físico, huella del token, cierre y motivo | Una activa en Básico; cinco en Negocio |
-| `intentos_ingreso` | clave, fallos, bloqueado hasta | El intento se cuenta antes de comprobar el PIN |
+| `sesiones` | usuario, celular físico, huella del token, si es conocido, cierre y motivo | Una activa en Básico; cinco en Negocio |
+| `intentos_ingreso` | clave (huella, sin celular ni dirección), fallos, bloqueado hasta | El intento se cuenta antes de comprobar el PIN |
 | `productos` | código, nombre, por unidad o kilo, precio, `stock`, mínimo, vencimiento, foto, oculto, `version` | Código único por bodega. No guarda costos |
 | `costos` | producto, pagado, cantidad que llegó | Solo se agrega. Vale la última fila |
 | `ventas` | medio, cliente, monto exacto, redondeo, total, total declarado, hora del celular, hora corregida, día de Lima, quién, anulación, marcas | El identificador nace en el celular. No se borra |

@@ -28,6 +28,8 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Acceso y sesiones | Cortar la conexión justo en el error que bloquea → el bloqueo queda anotado | 003 |
 | Acceso y sesiones | Bytes que no son texto delante en `X-Forwarded-For` → vale la última dirección | 003 |
 | Acceso y sesiones | El bloqueo vence a mitad de una ráfaga que mezcla ingreso, registro repetido y cambio de PIN → solo 5 más | 003 |
+| Acceso y sesiones | Tocar «Cambiar mi PIN» y «Volver» antes de que llegue la respuesta, sea buena o mala → la app dice si el PIN cambió o no | 003 |
+| Acceso y sesiones | Alternar dos PIN miles de veces desde una cuenta propia → las demás bodegas entran igual y lo que se guarda tiene un límite | 003 |
 | Vendedores y permisos | El vendedor llama directo a gastos, compras, descarga y vendedores → todo rechazado; el resumen responde sin ganancia ni costos (RF-099) | catálogo inicial |
 | Vendedores y permisos | Revisar todo lo que recibe y guarda el celular del vendedor, catálogo incluido → no hay costo ni ganancia, ni como campo vacío | catálogo inicial |
 | Vendedores y permisos | El dueño sale y el vendedor entra en el mismo celular → no queda ningún costo guardado | catálogo inicial |

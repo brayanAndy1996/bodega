@@ -51,6 +51,8 @@ Con el estilo de P18, 19 y 20. Las dibuja otra persona antes de F1, marcadas «p
 - Estados: enviando (botón ocupado); avisos, sin borrar lo escrito: «Los dos PIN nuevos no son iguales.», el del servidor, o con la espera. Un 403 vacía solo el PIN de ahora.
 - Sin conexión: «No hay conexión con el servidor. Si al probar de nuevo dice que ese no es tu PIN de ahora, tu PIN ya cambió: usa el nuevo.»
 - Con 204 vuelve a Ajustes con el aviso verde «Listo. Tu PIN cambió.»
+- Si la persona vuelve atrás antes de la respuesta, Ajustes dice el resultado, bueno o malo: al instante si está a la vista, o al abrirse. No pasa a otra cuenta.
+- Con `no_disponible`, el mismo texto que sin conexión: el PIN pudo cambiar.
 
 **18 Ajustes** (`/ajustes`; se entra con «Ajustes», que reemplaza a «Salir» en la lista)
 - Encabezado «Ajustes» y Volver (a la lista). Sin barra inferior.

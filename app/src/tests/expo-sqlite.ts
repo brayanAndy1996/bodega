@@ -17,8 +17,17 @@ export const falla: { error: Error | null; sinEspacio: boolean; tras: number | n
   tras: null,
 };
 
+/** Cada orden que recibió la base, con sus valores, aunque haya fallado (spec 005, CA-23). */
+export const recibido: string[] = [];
+
 type Valores = SQLInputValue[] | [SQLInputValue[]];
 const planos = (valores: Valores): SQLInputValue[] => valores.flat();
+const anotar = (sql: string, valores: Valores = []) =>
+  void recibido.push(
+    `${sql} ${JSON.stringify(planos(valores), (_, v: unknown) =>
+      typeof v === 'bigint' ? String(v) : v,
+    )}`,
+  );
 
 async function pasar<T>(hacer: () => T): Promise<T> {
   await Promise.resolve();
@@ -51,21 +60,32 @@ class Base {
     });
   }
 
-  execAsync = (sql: string) => this.usar(() => this.base.exec(sql));
+  execAsync = (sql: string) => {
+    anotar(sql);
+    return this.usar(() => this.base.exec(sql));
+  };
   closeAsync = () =>
     pasar(() => {
       this.base.close();
       contar(this.nombre, -1);
     });
-  runAsync = (sql: string, ...valores: Valores) =>
-    this.usar(() => {
+  runAsync = (sql: string, ...valores: Valores) => {
+    anotar(sql, valores);
+    return this.usar(() => {
       const { changes, lastInsertRowid } = this.base.prepare(sql).run(...planos(valores));
       return { changes: Number(changes), lastInsertRowId: Number(lastInsertRowid) };
     });
-  getAllAsync = <T>(sql: string, ...valores: Valores) =>
-    this.usar(() => this.base.prepare(sql).all(...planos(valores)) as T[]);
-  getFirstAsync = <T>(sql: string, ...valores: Valores) =>
-    this.usar(() => (this.base.prepare(sql).get(...planos(valores)) as T | undefined) ?? null);
+  };
+  getAllAsync = <T>(sql: string, ...valores: Valores) => {
+    anotar(sql, valores);
+    return this.usar(() => this.base.prepare(sql).all(...planos(valores)) as T[]);
+  };
+  getFirstAsync = <T>(sql: string, ...valores: Valores) => {
+    anotar(sql, valores);
+    return this.usar(
+      () => (this.base.prepare(sql).get(...planos(valores)) as T | undefined) ?? null,
+    );
+  };
 
   // Como la real: BEGIN, tarea, COMMIT; no aparta lo que otros escriban mientras tanto.
   withTransactionAsync = async (tarea: () => Promise<void>) => {
@@ -102,6 +122,7 @@ export function vaciarSqlite() {
   falla.error = null;
   falla.sinEspacio = false;
   falla.tras = null;
+  recibido.length = 0;
   matarProceso();
   rmSync(carpeta, { recursive: true, force: true });
   mkdirSync(carpeta);

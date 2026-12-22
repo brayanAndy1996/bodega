@@ -5,8 +5,16 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-import { almacen, avanzar, BODEGA, OTRO_TOKEN, TOKEN, uuid } from '../../acceso/tests/apoyo';
-import { carpeta, matarProceso } from '../../tests/expo-sqlite';
+import {
+  almacen,
+  almacenado,
+  avanzar,
+  BODEGA,
+  OTRO_TOKEN,
+  TOKEN,
+  uuid,
+} from '../../acceso/tests/apoyo';
+import { carpeta, matarProceso, recibido } from '../../tests/expo-sqlite';
 import { abrirCatalogo, borrarCatalogo, cerrarCatalogo, verCatalogo } from '../catalogo';
 
 export const SESION: SesionAbierta = { token: TOKEN, bodega: BODEGA };
@@ -86,6 +94,54 @@ export function enElArchivo(): string {
 export function restosDe(lista: readonly Producto[]): string[] {
   const texto = enElArchivo();
   return lista.flatMap((p) => [p.nombre, p.codigo]).filter((v) => texto.includes(v));
+}
+
+/**
+ * Spec 005, CA-23: lo que el guardado seguro y SQLite recibieron, más lo que queda en el
+ * archivo, que nombre un costo, un pago, un proveedor o una ganancia, o que traiga alguno de
+ * esos valores. Conviene usar montos y nombres que no puedan salir de otra cosa.
+ */
+export function delDuenoEnElCelular(valores: (string | number)[] = []): string[] {
+  const textos = [...almacenado, ...recibido, ...almacen.values(), enElArchivo()];
+  return textos.filter(
+    (texto) =>
+      /costo|pagado|proveedor|ganancia/i.test(texto) ||
+      valores.some((valor) => texto.includes(String(valor))),
+  );
+}
+
+/** Un producto como lo guardaba la app de la 004: sin `stock` ni `contado`. */
+export type ProductoDeLa004 = Omit<Producto, 'stock' | 'contado'>;
+
+export function comoLa004(producto: Producto): ProductoDeLa004 {
+  const viejo: Partial<Producto> = { ...producto };
+  delete viejo.stock;
+  delete viejo.contado;
+  return viejo as ProductoDeLa004;
+}
+
+/**
+ * Deja en el celular el `catalogo.db` de la app anterior, con sus dos tablas, ya bajado hasta la
+ * versión más alta de esa lista. Se llama con la app cerrada. Las filas son las que se pasen:
+ * con `comoLa004` van sin `stock` ni `contado`.
+ */
+export function escribirCatalogoAnterior(
+  lista: readonly (ProductoDeLa004 | Producto)[],
+  bodega: string = SESION.bodega.id,
+) {
+  const base = new DatabaseSync(rutaDelArchivo());
+  try {
+    base.exec(`
+      CREATE TABLE estado (bodega TEXT NOT NULL, desde INTEGER NOT NULL, completo INTEGER NOT NULL);
+      CREATE TABLE productos (id TEXT PRIMARY KEY, version INTEGER NOT NULL, datos TEXT NOT NULL);
+    `);
+    const desde = Math.max(0, ...lista.map((p) => p.version));
+    base.prepare('INSERT INTO estado VALUES (?, ?, 1)').run(bodega, desde);
+    const fila = base.prepare('INSERT INTO productos VALUES (?, ?, ?)');
+    for (const p of lista) fila.run(p.id, p.version, JSON.stringify(p));
+  } finally {
+    base.close();
+  }
 }
 
 /** El archivo deja de ser una base de datos. */

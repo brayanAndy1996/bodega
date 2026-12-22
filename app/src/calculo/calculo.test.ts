@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { centimos, gramos, porMonto, porPeso, redondeoEfectivo } from '.';
+import { centimos, costoDe, gramos, porMonto, porPeso, redondeoEfectivo } from '.';
 
 type Campos = Record<string, number>;
 type Caso = { id: string; regla: string; entrada: Campos; esperado: Campos };
@@ -28,6 +28,13 @@ const reglas: Record<string, (entrada: Campos) => Campos> = {
   }),
   redondeo_efectivo: (e) => ({
     total: redondeoEfectivo(centimos(campo(e, 'monto_exacto'))),
+  }),
+  // Spec 005, CA-1 (regla 6).
+  costo: (e) => ({
+    costo: costoDe(campo(e, 'cantidad'), {
+      pagado: campo(e, 'pagado'),
+      cantidad: campo(e, 'llego'),
+    }),
   }),
 };
 

@@ -1,7 +1,15 @@
-// Apoyo común de las pruebas de la app (specs 002 a 004). No es una prueba: Jest no la ejecuta.
-// Simula lo que solo existe en un celular (almacén seguro, identificadores) y el servidor.
+// Apoyo común de las pruebas de la app (specs 002 a 005). No es una prueba: Jest no la ejecuta.
+// Simula lo que solo existe en un celular (almacén seguro, identificadores) y el servidor; lo
+// que este sabe de stock y costo está en `stock.ts`.
 // El catálogo guardado y el archivo `catalogo.db` se manejan desde `productos/tests/`.
-import type { DatosProducto, Producto } from '@mi-bodega/cliente';
+import type {
+  DatosCorreccion,
+  DatosLlegadaDueno,
+  DatosProducto,
+  DatosProductoDueno,
+  Producto,
+  ProductoDueno,
+} from '@mi-bodega/cliente';
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import { Alert, AppState, type AppStateStatus, StyleSheet } from 'react-native';
 import type { TestInstance } from 'test-renderer';
@@ -10,10 +18,13 @@ import contrato from '../../../../cliente/openapi.json';
 import { conControl } from '../../productos/tests/datos';
 import { camara, permiso } from '../../tests/expo-camera';
 import { vaciarSqlite } from '../../tests/expo-sqlite';
+import { costoMostrado, libroDeStock, MENSAJE_STOCK, unoDe } from './stock';
 
 // ---------------------------------------------------------------- expo-secure-store
 
 export const almacen = new Map<string, string>();
+/** Todo lo que se le pidió guardar al almacén, aunque después se haya borrado (CA-23). */
+export const almacenado: string[] = [];
 /** Milisegundos que tarda cada operación del almacén, como en un celular lento. */
 export const demora = { ms: 0 };
 
@@ -37,6 +48,7 @@ export const almacenSeguro = {
   setItemAsync: async (clave: string, valor: string) => {
     await tardar();
     if (fallas.guardar.has(clave)) throw new Error('El almacén no responde');
+    almacenado.push(`${clave}=${valor}`);
     almacen.set(clave, valor);
   },
   deleteItemAsync: async (clave: string) => {
@@ -45,7 +57,10 @@ export const almacenSeguro = {
     almacen.delete(clave);
   },
   getItem: (clave: string) => almacen.get(clave) ?? null,
-  setItem: (clave: string, valor: string) => void almacen.set(clave, valor),
+  setItem: (clave: string, valor: string) => {
+    almacenado.push(`${clave}=${valor}`);
+    almacen.set(clave, valor);
+  },
 };
 
 // ---------------------------------------------------------------- expo-crypto
@@ -67,6 +82,8 @@ export const LECHE = {
   nombre: 'Leche inventada',
   se_vende_por: 'unidad' as const,
   precio: 450,
+  stock: 0,
+  contado: false,
   version: 1,
   edicion: 1,
 };
@@ -108,6 +125,8 @@ export const MENSAJE = {
   codigoRepetido: 'Otro de tus productos ya tiene ese código.',
   productoCambiado:
     'Este producto cambió mientras lo escribías. Si guardas otra vez, queda lo que escribiste.',
+  // 005 · valores.md, «Errores nuevos».
+  ...MENSAJE_STOCK,
 };
 
 export function guardarSesion() {
@@ -139,8 +158,18 @@ export type Operacion =
   | 'listar_productos'
   | 'guardar_producto';
 
+/** Las cinco rutas de la 005. */
+export type OperacionDeStock =
+  | 'ver_producto_dueno'
+  | 'guardar_producto_dueno'
+  | 'recibir_mercaderia_dueno'
+  | 'recibir_mercaderia'
+  | 'corregir_stock';
+
+export type CualOperacion = Operacion | OperacionDeStock;
+
 export type Pedido = {
-  operacion: Operacion;
+  operacion: CualOperacion;
   metodo: string;
   url: string;
   /** Sin la consulta: lo que va tras «?» queda en `url`. */
@@ -156,17 +185,21 @@ export type Respuesta =
   | 'sin_conexion'
   | 'colgado';
 
-/** Los 409 de `guardar_producto`, con el producto que choca. */
+const MENSAJE_DE_CHOQUE = {
+  codigo_repetido: MENSAJE.codigoRepetido,
+  producto_cambiado: MENSAJE.productoCambiado,
+  stock_cambiado: MENSAJE.stockCambiado,
+  forma_cambiada: MENSAJE.formaCambiada,
+  ya_guardado: MENSAJE.yaGuardado,
+};
+
+/** Los 409, con el producto que choca. */
 export const choque = (
-  codigo: 'codigo_repetido' | 'producto_cambiado',
+  codigo: keyof typeof MENSAJE_DE_CHOQUE,
   producto: unknown,
 ): Respuesta => ({
   status: 409,
-  cuerpo: {
-    codigo,
-    mensaje: codigo === 'codigo_repetido' ? MENSAJE.codigoRepetido : MENSAJE.productoCambiado,
-    producto,
-  },
+  cuerpo: { codigo, mensaje: MENSAJE_DE_CHOQUE[codigo], producto },
 });
 
 export const error = (
@@ -203,25 +236,94 @@ function buscarRuta(metodo: string, ruta: string): Ruta | undefined {
   return undefined;
 }
 
-/** Los tipos y límites de `DatosProducto`, y que el identificador sea un UUID. */
-function revisarProducto(nombre: string, pedido: Pedido): string[] {
+const esUuid = (v: unknown) =>
+  typeof v === 'string' && /^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(v);
+
+/** Entero de `desde` a `hasta`. */
+const entre = (v: unknown, desde: number, hasta: number) =>
+  Number.isSafeInteger(v) && Number(v) >= desde && Number(v) <= hasta;
+
+const opcionalEntre = (v: unknown, desde: number, hasta: number) =>
+  v == null || entre(v, desde, hasta);
+
+const MONTO_MAXIMO = 9_999_999;
+/** valores.md, «Topes»: lo que llega de una vez y lo que hay al contar o al crear. */
+const tope = (forma: unknown, llega: boolean) =>
+  forma === 'kilo' ? (llega ? 999_999 : 9_999_999) : llega ? 9_999 : 99_999;
+
+/** Que estén los obligatorios del contrato y que no sobre ninguno. */
+function revisarCampos(nombre: string, esquema: string, objeto: unknown): string[] {
+  const enviados = Object.keys(objeto ?? {}).sort();
+  const obligatorios = [...(esquemas[esquema]?.required ?? [])].sort();
+  const permitidos = Object.keys(esquemas[esquema]?.properties ?? {});
+  return obligatorios.some((c) => !enviados.includes(c)) ||
+    enviados.some((c) => !permitidos.includes(c))
+    ? [`${nombre}: campos «${enviados.join()}», se esperaba «${obligatorios.join()}»`]
+    : [];
+}
+
+/** Los tipos y límites de `DatosProducto`. */
+function revisarProducto(nombre: string, objeto: unknown): string[] {
   const fallas: string[] = [];
-  const d = (pedido.cuerpo ?? {}) as unknown as Record<string, unknown>;
-  const id = pedido.ruta.split('/').pop() ?? '';
-  if (!/^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)) {
-    fallas.push(`${nombre}: el identificador no es un UUID`);
-  }
+  const d = (objeto ?? {}) as Record<string, unknown>;
   if (typeof d.nombre !== 'string') fallas.push(`${nombre}: nombre no es texto`);
   if (d.se_vende_por !== 'unidad' && d.se_vende_por !== 'kilo') {
     fallas.push(`${nombre}: se_vende_por`);
   }
-  if (!Number.isInteger(d.precio) || Number(d.precio) < 1 || Number(d.precio) > 9999999) {
+  if (!entre(d.precio, 1, MONTO_MAXIMO)) {
     fallas.push(`${nombre}: precio no son céntimos de 1 a 9999999`);
   }
   if (d.edicion != null && !Number.isInteger(d.edicion)) fallas.push(`${nombre}: edicion`);
   if (d.codigo != null && typeof d.codigo !== 'string') fallas.push(`${nombre}: codigo`);
+  if (!opcionalEntre(d.stock, 0, tope(d.se_vende_por, false))) {
+    fallas.push(`${nombre}: stock fuera de su tope`);
+  }
+  if (d.stock != null && d.edicion != null) fallas.push(`${nombre}: stock con edicion`);
   return fallas;
 }
+
+/** Los tipos y límites de `DatosLlegada`. */
+function revisarLlegada(nombre: string, objeto: unknown): string[] {
+  const fallas: string[] = [];
+  const d = (objeto ?? {}) as Record<string, unknown>;
+  if (!esUuid(d.producto_id)) fallas.push(`${nombre}: producto_id no es un UUID`);
+  if (d.se_vende_por !== 'unidad' && d.se_vende_por !== 'kilo') {
+    fallas.push(`${nombre}: se_vende_por`);
+  }
+  if (!entre(d.cantidad, 1, tope(d.se_vende_por, true))) {
+    fallas.push(`${nombre}: cantidad fuera de su tope`);
+  }
+  if (!opcionalEntre(d.precio, 1, MONTO_MAXIMO)) fallas.push(`${nombre}: precio`);
+  return fallas;
+}
+
+const MOTIVOS = ['conteo', 'se_malogro', 'se_perdio', 'uso_propio', 'mal_anotado'];
+
+/** Lo que cada cuerpo pide además de sus campos: tipos, límites y lo que lleva dentro. */
+const REVISORES: Record<string, (nombre: string, d: Record<string, unknown>) => string[]> = {
+  DatosProducto: revisarProducto,
+  DatosProductoDueno: (nombre, d) => [
+    ...revisarCampos(nombre, 'DatosProducto', d.datos),
+    ...revisarProducto(nombre, d.datos),
+    ...(opcionalEntre(d.costo, 1, MONTO_MAXIMO) ? [] : [`${nombre}: costo`]),
+  ],
+  DatosLlegada: revisarLlegada,
+  DatosLlegadaDueno: (nombre, d) => [
+    ...revisarCampos(nombre, 'DatosLlegada', d.llegada),
+    ...revisarLlegada(nombre, d.llegada),
+    ...(opcionalEntre(d.pagado, 1, MONTO_MAXIMO) ? [] : [`${nombre}: pagado`]),
+    ...(d.proveedor == null || typeof d.proveedor === 'string' ? [] : [`${nombre}: proveedor`]),
+  ],
+  DatosCorreccion: (nombre, d) => [
+    ...(esUuid(d.producto_id) ? [] : [`${nombre}: producto_id no es un UUID`]),
+    ...(d.se_vende_por === 'unidad' || d.se_vende_por === 'kilo'
+      ? []
+      : [`${nombre}: se_vende_por`]),
+    ...(Number.isSafeInteger(d.habia) ? [] : [`${nombre}: habia`]),
+    ...(entre(d.hay, 0, tope(d.se_vende_por, false)) ? [] : [`${nombre}: hay fuera de su tope`]),
+    ...(d.motivo == null || MOTIVOS.includes(d.motivo as string) ? [] : [`${nombre}: motivo`]),
+  ],
+};
 
 /** La consulta solo lleva `desde`, y solo al listar. */
 function revisarConsulta(pedido: Pedido): string[] {
@@ -238,6 +340,12 @@ function revisar(pedido: Pedido, ruta: Ruta): string[] {
   const fallas: string[] = [];
   const nombre = `${pedido.metodo} ${pedido.ruta}`;
   const conSesion = Boolean(ruta.security?.length);
+  // En las rutas de productos, llegadas y correcciones el último tramo es un identificador.
+  if (/\/(productos|llegadas|correcciones)\/[^/]*$/.test(pedido.ruta)) {
+    if (!esUuid(pedido.ruta.split('/').pop())) {
+      fallas.push(`${nombre}: el identificador no es un UUID`);
+    }
+  }
   if (conSesion && !/^Bearer [0-9a-f]{64}$/.test(pedido.autorizacion ?? '')) {
     fallas.push(`${nombre}: falta Authorization: Bearer`);
   }
@@ -248,16 +356,9 @@ function revisar(pedido: Pedido, ruta: Ruta): string[] {
     return fallas;
   }
   if (!pedido.tipo?.startsWith('application/json')) fallas.push(`${nombre}: falta content-type`);
-  if (esquema === 'DatosProducto') fallas.push(...revisarProducto(nombre, pedido));
-  const enviados = Object.keys(pedido.cuerpo ?? {}).sort();
-  const obligatorios = [...(esquemas[esquema]?.required ?? [])].sort();
-  const permitidos = Object.keys(esquemas[esquema]?.properties ?? {});
-  if (
-    obligatorios.some((c) => !enviados.includes(c)) ||
-    enviados.some((c) => !permitidos.includes(c))
-  ) {
-    fallas.push(`${nombre}: campos «${enviados.join()}», se esperaba «${obligatorios.join()}»`);
-  }
+  const revisor = REVISORES[esquema];
+  if (revisor) fallas.push(...revisor(nombre, pedido.cuerpo ?? {}));
+  fallas.push(...revisarCampos(nombre, esquema, pedido.cuerpo));
   // El único opcional: `pase`, que si va es un token o `null`.
   const pase: unknown = pedido.cuerpo?.pase;
   if (pase !== undefined && pase !== null && !(typeof pase === 'string' && /^[0-9a-f]{64}$/.test(pase))) {
@@ -267,7 +368,7 @@ function revisar(pedido: Pedido, ruta: Ruta): string[] {
 }
 
 export function instalarServidor() {
-  const colas = new Map<Operacion, (Respuesta | Promise<Respuesta>)[]>();
+  const colas = new Map<CualOperacion, (Respuesta | Promise<Respuesta>)[]>();
 
   const servidor = {
     pedidos: [] as Pedido[],
@@ -291,7 +392,13 @@ export function instalarServidor() {
     otroCelular(cambios: Partial<Producto> & { id: string }): Producto {
       const actual = lista().find((p) => p.id === cambios.id);
       const quedo = {
+        stock: 0,
+        contado: false,
         ...actual,
+        // Si le cambia la forma, el stock queda como dice «Pasar de unidad a kilo, o al revés».
+        ...(actual && cambios.se_vende_por
+          ? libro.cambiarForma(actual, cambios.se_vende_por)
+          : {}),
         ...cambios,
         version: versionSiguiente(),
         edicion: (actual?.edicion ?? 0) + 1,
@@ -299,12 +406,60 @@ export function instalarServidor() {
       poner(quedo);
       return quedo;
     },
+    /** El producto como está ahora en el servidor. */
+    producto(id: string): Producto {
+      return lista().find((p) => p.id === id)!;
+    },
+    /**
+     * El stock cambia sin que nadie edite el producto (una venta vieja, una anulación): sube
+     * solo la `version`.
+     */
+    otroCelularMueve(id: string, cambios: Pick<Partial<Producto>, 'stock' | 'contado'>): Producto {
+      return subir({ ...servidor.producto(id), ...cambios });
+    },
+    /** Otro celular anota una llegada: suma, y queda en el libro, en compras y en costos. */
+    otroCelularRecibe(
+      id: string,
+      cuanto: { cantidad: number; pagado?: number; proveedor?: string; precio?: number },
+    ): Producto {
+      const { cantidad, pagado, proveedor, precio } = cuanto;
+      const llegada = { producto_id: id, se_vende_por: servidor.producto(id).se_vende_por, cantidad };
+      libro.recibir(
+        deOtro(),
+        { llegada: { ...llegada, precio }, pagado, proveedor },
+        true,
+      );
+      return servidor.producto(id);
+    },
+    /** Otro celular lo cuenta: queda en `hay`, con su fila en el libro. */
+    otroCelularCuenta(id: string, hay: number): Producto {
+      const { se_vende_por, stock, contado } = servidor.producto(id);
+      const motivo = contado ? ('conteo' as const) : null;
+      libro.corregir(deOtro(), { producto_id: id, se_vende_por, habia: stock, hay, motivo });
+      return servidor.producto(id);
+    },
+    /** Deja anotado que `cantidad` costaron `pagado`, en la forma en que hoy se vende. */
+    ponerCosto(id: string, pagado: number, cantidad: number) {
+      libro.anotarCosto(id, { pagado, cantidad }, servidor.producto(id).se_vende_por);
+    },
+    /** El costo que vale ahora, sin dividir; `null` si no se sabe. */
+    costo(id: string) {
+      return libro.vigente(id, servidor.producto(id).se_vende_por);
+    },
+    /** Las filas del libro de stock, de ese producto o de todos. */
+    movimientos(id?: string) {
+      return libro.movimientos(id);
+    },
+    /** Las filas de `compras`. */
+    compras() {
+      return libro.compras;
+    },
     /** Las próximas respuestas de una operación; después vuelve a la normal. */
-    responder(operacion: Operacion, ...respuestas: (Respuesta | Promise<Respuesta>)[]) {
+    responder(operacion: CualOperacion, ...respuestas: (Respuesta | Promise<Respuesta>)[]) {
       colas.set(operacion, [...(colas.get(operacion) ?? []), ...respuestas]);
     },
     /** La próxima respuesta no llega hasta llamar a la función devuelta. */
-    retener(operacion: Operacion) {
+    retener(operacion: CualOperacion) {
       let soltar: (respuesta: Respuesta) => void = () => {};
       servidor.responder(
         operacion,
@@ -314,7 +469,7 @@ export function instalarServidor() {
       );
       return (respuesta: Respuesta) => soltar(respuesta);
     },
-    de(operacion: Operacion) {
+    de(operacion: CualOperacion) {
       return servidor.pedidos.filter((p) => p.operacion === operacion);
     },
   };
@@ -324,7 +479,26 @@ export function instalarServidor() {
   const poner = (producto: Producto) => {
     servidor.productos = [...lista().filter((p) => p.id !== producto.id), producto];
   };
+  const subir = (producto: Producto) => {
+    const quedo = { ...producto, version: versionSiguiente() };
+    poner(quedo);
+    return quedo;
+  };
+  const libro = libroDeStock({ buscar: (id) => lista().find((p) => p.id === id), poner: subir });
   let codigosPropios = 0;
+  let ajenos = 0;
+  /** Los identificadores que ponen los otros celulares. */
+  const deOtro = () => uuid(600_000 + (ajenos += 1));
+
+  const comoDueno = (producto: Producto): ProductoDueno => ({
+    producto,
+    costo: libro.vigente(producto.id, producto.se_vende_por),
+  });
+  /** Las rutas del dueño responden el producto con su costo; los errores, igual que las otras. */
+  const paraElDueno = (respuesta: Respuesta): Respuesta =>
+    typeof respuesta === 'object' && respuesta.status < 300
+      ? { status: respuesta.status, cuerpo: comoDueno(respuesta.cuerpo as Producto) }
+      : respuesta;
 
   /** valores.md, «Lo que cambió»: los de `version` mayor, y los que empaten con el último. */
   function pagina(desde: number) {
@@ -337,15 +511,21 @@ export function instalarServidor() {
   }
 
   /** valores.md, «Al guardar», sin los 422 de forma: la app no debe llegar a enviar esos. */
-  function guardar(id: string, datos: DatosProducto): Respuesta {
+  function guardar(id: string, datos: DatosProducto, costo: number | null = null): Respuesta {
     const actual = lista().find((p) => p.id === id);
     if (datos.edicion != null && !actual) {
       return error(404, 'producto_no_existe', MENSAJE.productoNoExiste);
     }
     const escrito = datos.codigo?.replace(/[\s-]/g, '') || undefined;
     const codigo = escrito?.length === 12 ? `0${escrito}` : escrito;
+    const mostrado = (forma: Producto['se_vende_por']) => {
+      const vigente = libro.vigente(id, forma);
+      return vigente && costoMostrado(vigente, forma);
+    };
     const igual =
       actual &&
+      (costo === null || costo === mostrado(actual.se_vende_por)) &&
+      (datos.edicion != null || (datos.stock ?? null) === libro.stockAlCrear(id)) &&
       actual.nombre === datos.nombre &&
       actual.se_vende_por === datos.se_vende_por &&
       actual.precio === datos.precio &&
@@ -361,15 +541,23 @@ export function instalarServidor() {
       actual?.codigo.startsWith('2')
         ? actual.codigo
         : conControl(`200000${String((codigosPropios += 1)).padStart(6, '0')}`);
-    const quedo: Producto = {
+    const base: Producto = {
       id,
       codigo: codigo ?? propio(),
       nombre: datos.nombre,
       se_vende_por: datos.se_vende_por,
       precio: datos.precio,
+      stock: 0,
+      contado: false,
       version: versionSiguiente(),
       edicion: (actual?.edicion ?? 0) + 1,
     };
+    const quedo = actual
+      ? { ...base, ...libro.cambiarForma(actual, datos.se_vende_por) }
+      : libro.crear(base, datos.stock);
+    if (costo !== null && costo !== mostrado(datos.se_vende_por)) {
+      libro.anotarCosto(id, { pagado: costo, cantidad: unoDe(datos.se_vende_por) }, datos.se_vende_por);
+    }
     poner(quedo);
     return { status: actual ? 200 : 201, cuerpo: quedo };
   }
@@ -398,6 +586,35 @@ export function instalarServidor() {
           pedido.ruta.split('/').pop()!,
           pedido.cuerpo as unknown as DatosProducto,
         );
+      case 'ver_producto_dueno': {
+        const actual = lista().find((p) => p.id === pedido.ruta.split('/').pop());
+        return actual
+          ? { status: 200, cuerpo: comoDueno(actual) }
+          : error(404, 'producto_no_existe', MENSAJE.productoNoExiste);
+      }
+      case 'guardar_producto_dueno': {
+        const { datos, costo } = pedido.cuerpo as unknown as DatosProductoDueno;
+        return paraElDueno(guardar(pedido.ruta.split('/').pop()!, datos, costo ?? null));
+      }
+      case 'recibir_mercaderia_dueno':
+        return paraElDueno(
+          libro.recibir(
+            pedido.ruta.split('/').pop()!,
+            pedido.cuerpo as unknown as DatosLlegadaDueno,
+            true,
+          ),
+        );
+      case 'recibir_mercaderia':
+        return libro.recibir(
+          pedido.ruta.split('/').pop()!,
+          { llegada: pedido.cuerpo as unknown as DatosLlegadaDueno['llegada'] },
+          false,
+        );
+      case 'corregir_stock':
+        return libro.corregir(
+          pedido.ruta.split('/').pop()!,
+          pedido.cuerpo as unknown as DatosCorreccion,
+        );
     }
   }
 
@@ -411,7 +628,7 @@ export function instalarServidor() {
       return new Response('', { status: 404 });
     }
     const pedido: Pedido = {
-      operacion: declarada.operationId as Operacion,
+      operacion: declarada.operationId as CualOperacion,
       metodo: request.method,
       url: request.url,
       ruta,
@@ -471,6 +688,7 @@ export function prepararCelular() {
   camara.actual = null;
   ponerEstado('active');
   almacen.clear();
+  almacenado.length = 0;
   demora.ms = 0;
   fallas.leer.clear();
   fallas.guardar.clear();

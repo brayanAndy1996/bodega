@@ -21,6 +21,9 @@ export function unProducto(n: number, cambios: Partial<Producto> = {}): Producto
     nombre: `Producto inventado ${String(n).padStart(4, '0')}`,
     se_vende_por: 'unidad',
     precio: 100 + n,
+    // Como queda un producto que viene de la 004: sin contar.
+    stock: 0,
+    contado: false,
     version: n,
     edicion: 1,
     ...cambios,

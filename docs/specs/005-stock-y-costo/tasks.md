@@ -18,7 +18,7 @@ Empieza cuando la 004 esté cerrada. Cada agente **escribe solo en las carpetas 
 | F1 | frontend | Sonnet · high | T3 | verde | — | ∥ B1, B2, T4 | hecha |
 | F2 | frontend | Sonnet · high | F1, T4, P1 | verde | — | ∥ B1, B2 | pendiente |
 | F3 | frontend | Sonnet · high | F2 | verde | — | ∥ B2, D2, A1 | pendiente |
-| D2 | devops | Haiku · medium | B2 | — | — | ∥ A1, F3 | en curso |
+| D2 | devops | Haiku · medium | B2 | — | — | ∥ A1, F3 | hecha |
 | A1 | adversario | Opus · high | B2 | — | sí | ∥ D2, F3 | en curso |
 | C1 | backend o frontend | Sonnet · high | A1 | verde | — | no | pendiente |
 | V1 | tester | Opus · high | C1, D2, F3 | — | — | no | pendiente |

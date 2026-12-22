@@ -17,7 +17,7 @@ Empieza cuando la 003 esté cerrada. Cada agente **escribe solo en las carpetas 
 | F1 | frontend | Opus · medium | T3 | verde | — | ∥ B2, B3, T4 | hecha |
 | F2 | frontend | Sonnet · high | F1, T4, P1 | verde | — | ∥ B3 | pendiente |
 | F3 | frontend | Sonnet · high | F2 | verde | — | ∥ B3, D1 | pendiente |
-| D1 | devops | Haiku · medium | B3 | — | — | ∥ F2, F3 | en curso |
+| D1 | devops | Haiku · medium | B3 | — | — | ∥ F2, F3 | hecha |
 | V1 | tester | Sonnet · high | D1, F3 | — | — | no | pendiente |
 | E1 | arquitecto | Sonnet · medium | V1 | — | — | no | pendiente |
 | D2 | devops | Haiku · medium | E1 | — | — | no | pendiente |

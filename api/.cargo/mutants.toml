@@ -1,0 +1,3 @@
+# Mutantes: ver infra/ci/mutantes.sh.
+test_workspace = true
+exclude_globs = ["crates/servidor/src/main.rs"]

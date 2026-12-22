@@ -4,6 +4,43 @@
  */
 
 export interface paths {
+    "/v1/bodegas/{bodega_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Registra una bodega con su dueño y abre su primera sesión.
+         * @description Repetir el mismo pedido no crea otra bodega: abre una sesión de la que ya existe.
+         */
+        put: operations["registrar_bodega"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/productos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Los productos de la bodega que hace el pedido, por nombre. */
+        get: operations["listar_productos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/salud": {
         parameters: {
             query?: never;
@@ -21,21 +58,133 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sesiones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Entra con celular y PIN. */
+        post: operations["ingresar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sesiones/actual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Cierra la sesión que hace el pedido. */
+        delete: operations["salir"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description Lo que ve cada persona de su bodega. */
+        BodegaPropia: {
+            /** Format: uuid */
+            id: string;
+            /** @example Bodega de ejemplo */
+            nombre: string;
+        };
+        /**
+         * Format: int64
+         * @description Dinero en céntimos enteros.
+         * @example 450
+         */
+        Centimos: number;
+        /**
+         * @description Qué salió mal. La app decide con esto; el texto es para la persona.
+         * @enum {string}
+         */
+        CodigoError: "pedido_invalido" | "credenciales_invalidas" | "sesion_cerrada" | "celular_registrado" | "nombre_invalido" | "celular_invalido" | "pin_invalido" | "pin_facil" | "no_disponible";
+        /** @description Cuerpo de toda respuesta de error. */
+        ErrorApi: {
+            codigo: components["schemas"]["CodigoError"];
+            /** @description Texto listo para mostrar. */
+            mensaje: string;
+        };
         /**
          * @description Si la base de datos contesta.
          * @enum {string}
          */
         EstadoBase: "responde" | "no_responde";
+        /** @description Cuerpo de `POST /v1/sesiones`. */
+        Ingreso: {
+            /** @example 900 000 001 */
+            celular: string;
+            /**
+             * Format: uuid
+             * @description Identificador del celular físico; lo crea la app una sola vez.
+             */
+            dispositivo: string;
+            pin: components["schemas"]["Pin"];
+        };
+        /** @description Respuesta de `GET /v1/productos`, ordenada por nombre. */
+        ListaProductos: {
+            productos: components["schemas"]["Producto"][];
+        };
+        /** @description PIN que escribe la persona. Sin `Debug` ni `Serialize`: no se muestra ni se devuelve. */
+        Pin: string;
+        Producto: {
+            /** Format: uuid */
+            id: string;
+            nombre: string;
+            /** @description Por unidad o por kilo, según `se_vende_por`. */
+            precio: components["schemas"]["Centimos"];
+            se_vende_por: components["schemas"]["SeVendePor"];
+        };
+        /** @description Cuerpo de `PUT /v1/bodegas/{bodega_id}`. */
+        Registro: {
+            /**
+             * @description Celular del dueño, con o sin +51 y espacios.
+             * @example 900 000 001
+             */
+            celular: string;
+            /**
+             * Format: uuid
+             * @description Identificador del celular físico; lo crea la app una sola vez.
+             */
+            dispositivo: string;
+            /**
+             * @description Nombre de la bodega, de 1 a 40 caracteres.
+             * @example Bodega de ejemplo
+             */
+            nombre: string;
+            pin: components["schemas"]["Pin"];
+        };
         /** @description Respuesta de `GET /v1/salud`. */
         Salud: {
             base: components["schemas"]["EstadoBase"];
             /** @example 0.1.0 */
             version: string;
         };
+        /** @enum {string} */
+        SeVendePor: "unidad" | "kilo";
+        /** @description Respuesta del registro y del ingreso. */
+        SesionAbierta: {
+            bodega: components["schemas"]["BodegaPropia"];
+            /** @description Va en `Authorization: Bearer …`. Solo se entrega aquí. */
+            token: components["schemas"]["Token"];
+        };
+        /** @description Token de una sesión: 64 cifras hexadecimales. Sin `Debug`. */
+        Token: string;
     };
     responses: never;
     parameters: never;
@@ -45,6 +194,116 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    registrar_bodega: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Lo crea la app */
+                bodega_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Registro"];
+            };
+        };
+        responses: {
+            /** @description Ya estaba registrada con estos datos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SesionAbierta"];
+                };
+            };
+            /** @description Bodega creada */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SesionAbierta"];
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description celular_registrado */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description nombre_invalido, celular_invalido, pin_invalido o pin_facil */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    listar_productos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lista, vacía si no hay */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListaProductos"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
     salud: {
         parameters: {
             query?: never;
@@ -70,6 +329,102 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Salud"];
+                };
+            };
+        };
+    };
+    ingresar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Ingreso"];
+            };
+        };
+        responses: {
+            /** @description Sesión abierta */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SesionAbierta"];
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description credenciales_invalidas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description celular_invalido o pin_invalido */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    salir: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sesión cerrada */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
                 };
             };
         };

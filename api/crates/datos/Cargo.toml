@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+dominio.workspace = true
 secrecy = "0.10"
 sqlx = { version = "0.9.1", default-features = false, features = ["macros", "migrate", "postgres", "runtime-tokio", "uuid"] }
 tokio = { version = "1", features = ["macros", "time"] }

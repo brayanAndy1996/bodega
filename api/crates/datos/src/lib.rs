@@ -9,6 +9,13 @@ use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
+mod acceso;
+mod productos;
+
+pub use acceso::{Alta, Cuenta, Huella, Quien, ResultadoAlta};
+pub use productos::Producto;
+pub use sqlx::Error;
+
 /// Espera máxima para conseguir una conexión o saber si la base responde.
 const ESPERA: Duration = Duration::from_secs(2);
 
@@ -104,6 +111,11 @@ impl Base {
         }
         Ok(Escritura(lectura))
     }
+}
+
+/// Qué falló, sin los datos de la consulta: el detalle de PostgreSQL puede traer un celular.
+pub fn motivo(error: &Error) -> String {
+    todo!()
 }
 
 impl Lectura {

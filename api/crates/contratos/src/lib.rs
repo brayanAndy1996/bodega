@@ -18,3 +18,11 @@ pub struct Salud {
     #[schema(example = "0.1.0")]
     pub version: String,
 }
+
+mod acceso;
+mod errores;
+mod productos;
+
+pub use acceso::{BodegaPropia, Ingreso, Pin, Registro, SesionAbierta, Token};
+pub use errores::{CodigoError, ErrorApi};
+pub use productos::{Centimos, ListaProductos, Producto, SeVendePor};

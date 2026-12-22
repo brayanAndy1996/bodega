@@ -10,4 +10,5 @@ workspace = true
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
-utoipa = "6.0.0"
+utoipa = { version = "6.0.0", features = ["uuid"] }
+uuid = { version = "1", features = ["serde"] }

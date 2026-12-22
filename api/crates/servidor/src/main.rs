@@ -6,6 +6,7 @@ use std::process::ExitCode;
 
 use datos::Base;
 use secrecy::SecretString;
+use servidor::Ajustes;
 use tokio::net::TcpListener;
 
 const USO: &str = "uso: servidor [migrar | openapi [--salida RUTA]]";
@@ -39,6 +40,15 @@ fn direccion(variable: &str) -> Result<SecretString, String> {
         .map_err(|_| format!("falta la variable {variable}"))
 }
 
+/// Se lee de un archivo: una variable se ve en `docker inspect`.
+fn clave_de_los_pin() -> Result<SecretString, String> {
+    let ruta =
+        std::env::var("CLAVE_PIN_ARCHIVO").map_err(|_| "falta la variable CLAVE_PIN_ARCHIVO")?;
+    let clave = std::fs::read_to_string(&ruta)
+        .map_err(|error| format!("no se pudo leer {ruta}: {error}"))?;
+    Ok(SecretString::from(clave.trim().to_owned()))
+}
+
 async fn servir() -> Resultado {
     let puerto: u16 = match std::env::var("PUERTO") {
         Ok(texto) => texto.parse().map_err(|_| "PUERTO no es un puerto")?,
@@ -50,10 +60,16 @@ async fn servir() -> Resultado {
     )
     .map_err(|_| "la dirección de la base está mal escrita")?;
 
+    let ajustes = Ajustes {
+        clave_pin: clave_de_los_pin()?,
+        datos_de_ejemplo: std::env::var("DATOS_DE_EJEMPLO").is_ok_and(|v| v == "si"),
+    };
+    let rutas = servidor::rutas(base, ajustes)?;
+
     let escucha = TcpListener::bind((Ipv4Addr::UNSPECIFIED, puerto)).await?;
     let apagado = senal_de_apagado()?;
     println!("Escuchando en el puerto {puerto}");
-    axum::serve(escucha, servidor::rutas(base))
+    axum::serve(escucha, rutas)
         .with_graceful_shutdown(apagado)
         .await?;
     Ok(())

@@ -1,12 +1,46 @@
 //! Rutas de la API de Mi Bodega.
 
-use axum::extract::State;
+use axum::extract::{DefaultBodyLimit, State};
 use axum::http::StatusCode;
-use axum::routing::get;
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use contratos::{EstadoBase, Salud};
 use datos::Base;
-use utoipa::OpenApi;
+use secrecy::SecretString;
+use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
+use utoipa::{Modify, OpenApi};
+
+mod acceso;
+mod productos;
+
+/// Ningún pedido de esta API se acerca a este tamaño.
+const CUERPO_MAXIMO: usize = 16 * 1024;
+
+/// Lo que cambia entre desarrollo, pruebas y producción.
+pub struct Ajustes {
+    /// Clave que se mezcla con cada PIN. No está en la base: si se pierde, ningún PIN sirve.
+    pub clave_pin: SecretString,
+    /// Pone un producto de ejemplo a cada bodega nueva. Solo para desarrollo.
+    pub datos_de_ejemplo: bool,
+}
+
+/// La clave de los PIN tiene menos de 32 bytes.
+#[derive(Debug)]
+pub struct ClaveCorta;
+
+impl std::fmt::Display for ClaveCorta {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("la clave de los PIN debe tener 32 caracteres o más")
+    }
+}
+
+impl std::error::Error for ClaveCorta {}
+
+#[derive(Clone)]
+struct Estado {
+    base: Base,
+    datos_de_ejemplo: bool,
+}
 
 /// Dice si el servidor está vivo y si la base de datos responde.
 #[utoipa::path(
@@ -19,8 +53,8 @@ use utoipa::OpenApi;
         (status = 503, description = "El servidor vive, pero la base no responde", body = Salud)
     )
 )]
-async fn salud(State(base): State<Base>) -> (StatusCode, Json<Salud>) {
-    let (codigo, base) = if base.responde().await {
+async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
+    let (codigo, base) = if estado.base.responde().await {
         (StatusCode::OK, EstadoBase::Responde)
     } else {
         (StatusCode::SERVICE_UNAVAILABLE, EstadoBase::NoResponde)
@@ -36,15 +70,36 @@ async fn salud(State(base): State<Base>) -> (StatusCode, Json<Salud>) {
         description = "API de Mi Bodega",
         version = "0.1.0"
     ),
-    paths(salud)
+    paths(salud, acceso::registrar, acceso::ingresar, acceso::salir, productos::listar),
+    modifiers(&Seguridad)
 )]
 struct Api;
 
+struct Seguridad;
+
+impl Modify for Seguridad {
+    fn modify(&self, api: &mut utoipa::openapi::OpenApi) {
+        let esquema = HttpBuilder::new().scheme(HttpAuthScheme::Bearer).build();
+        api.components
+            .get_or_insert_default()
+            .add_security_scheme("sesion", SecurityScheme::Http(esquema));
+    }
+}
+
 /// Todas las rutas del servidor.
-pub fn rutas(base: Base) -> Router {
-    Router::new()
+pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
+    let estado = Estado {
+        base,
+        datos_de_ejemplo: ajustes.datos_de_ejemplo,
+    };
+    Ok(Router::new()
         .route("/v1/salud", get(salud))
-        .with_state(base)
+        .route("/v1/bodegas/{bodega_id}", put(acceso::registrar))
+        .route("/v1/sesiones", post(acceso::ingresar))
+        .route("/v1/sesiones/actual", delete(acceso::salir))
+        .route("/v1/productos", get(productos::listar))
+        .layer(DefaultBodyLimit::max(CUERPO_MAXIMO))
+        .with_state(estado))
 }
 
 /// El contenido de `openapi.json`.

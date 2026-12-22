@@ -6,11 +6,20 @@ export type Ingreso = components['schemas']['Ingreso'];
 export type CambioPin = components['schemas']['CambioPin'];
 export type SesionAbierta = components['schemas']['SesionAbierta'];
 export type Producto = components['schemas']['Producto'];
+export type DatosProducto = components['schemas']['DatosProducto'];
+export type ListaProductos = components['schemas']['ListaProductos'];
 export type CodigoError = components['schemas']['CodigoError'];
 
 export type Resultado<T> =
   | { estado: 'listo'; datos: T }
-  | { estado: 'rechazado'; codigo: CodigoError; mensaje: string; esperaSegundos?: number }
+  | {
+      estado: 'rechazado';
+      codigo: CodigoError;
+      mensaje: string;
+      esperaSegundos?: number;
+      /** Solo en los 409 de `guardarProducto`: el producto con el que choca. */
+      producto?: Producto;
+    }
   | { estado: 'sin_conexion' };
 
 /** Lo que se le dice a la persona sin respuesta, o con una que no cumple el contrato. */
@@ -61,7 +70,7 @@ async function pedir<T>(
       const datos = leer(data);
       if (datos !== undefined) return { estado: 'listo', datos };
     } else if (!response.ok && esObjeto(error)) {
-      const { codigo, mensaje } = error;
+      const { codigo, mensaje, producto } = error;
       if (esCodigo(codigo) && typeof mensaje === 'string') {
         const espera = error.espera_segundos;
         return {
@@ -69,6 +78,7 @@ async function pedir<T>(
           codigo,
           mensaje,
           ...(esEspera(espera) ? { esperaSegundos: espera } : {}),
+          ...(response.status === 409 && esProducto(producto) ? { producto } : {}),
         };
       }
     }
@@ -99,18 +109,24 @@ function esProducto(v: unknown): v is Producto {
   return (
     esObjeto(v) &&
     typeof v.id === 'string' &&
+    typeof v.codigo === 'string' &&
     typeof v.nombre === 'string' &&
     (v.se_vende_por === 'unidad' || v.se_vende_por === 'kilo') &&
     Number.isSafeInteger(v.precio) &&
-    (v.precio as number) >= 0
+    (v.precio as number) >= 0 &&
+    Number.isSafeInteger(v.version) &&
+    Number.isSafeInteger(v.edicion)
   );
 }
 
-function leerProductos(cuerpo: unknown): Producto[] | undefined {
+function leerLista(cuerpo: unknown): ListaProductos | undefined {
   if (!esObjeto(cuerpo) || !Array.isArray(cuerpo.productos)) return undefined;
-  const productos: unknown[] = cuerpo.productos;
-  return productos.every(esProducto) ? productos : undefined;
+  const { productos, hay_mas } = cuerpo as { productos: unknown[]; hay_mas: unknown };
+  if (typeof hay_mas !== 'boolean' || !productos.every(esProducto)) return undefined;
+  return { productos, hay_mas };
 }
+
+const leerProducto = (cuerpo: unknown) => (esProducto(cuerpo) ? cuerpo : undefined);
 
 const conSesion = (token: string) => ({ authorization: `Bearer ${token}` });
 
@@ -161,10 +177,51 @@ export function cambiarPin(
   );
 }
 
-export function listarProductos(url: string, token: string): Promise<Resultado<Producto[]>> {
+/** Una página de lo que cambió después de la versión `desde`; con 0, desde el principio. */
+export function bajarProductos(
+  url: string,
+  token: string,
+  desde?: number,
+): Promise<Resultado<ListaProductos>> {
   return pedir(
-    (signal) => crearCliente(url).GET('/v1/productos', { headers: conSesion(token), signal }),
+    (signal) =>
+      crearCliente(url).GET('/v1/productos', {
+        headers: conSesion(token),
+        params: { query: { desde } },
+        signal,
+      }),
     [200],
-    leerProductos,
+    leerLista,
+  );
+}
+
+/** La primera página, sin catálogo guardado. */
+export async function listarProductos(
+  url: string,
+  token: string,
+): Promise<Resultado<Producto[]>> {
+  const resultado = await bajarProductos(url, token);
+  return resultado.estado === 'listo'
+    ? { estado: 'listo', datos: resultado.datos.productos }
+    : resultado;
+}
+
+/** Crea el producto con ese identificador o, con `edicion`, lo cambia. */
+export function guardarProducto(
+  url: string,
+  token: string,
+  id: string,
+  datos: DatosProducto,
+): Promise<Resultado<Producto>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).PUT('/v1/productos/{producto_id}', {
+        headers: conSesion(token),
+        params: { path: { producto_id: id } },
+        body: datos,
+        signal,
+      }),
+    [200, 201],
+    leerProducto,
   );
 }

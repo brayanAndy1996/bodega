@@ -4,159 +4,18 @@
 //! prueba va con los dos roles del servidor.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use datos::{Alta, Base, Huella, Producto, Quien, ResultadoAlta, motivo};
-use dominio::acceso::{Celular, NombreBodega};
+mod comun;
+
+use comun::{
+    A, B, CELULAR_A, CELULAR_B, DUENO_B, HUELLA_A, HUELLA_B, PIN_HASH, QUIEN_A, alta, preparar,
+    sin_permiso,
+};
+use datos::{Producto, ResultadoAlta, motivo};
+use dominio::acceso::Celular;
+use sqlx::Row;
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
-use sqlx::{AssertSqlSafe, Row};
 use tokio::task::JoinSet;
 use uuid::Uuid;
-
-const A: Uuid = Uuid::from_u128(0xA);
-const B: Uuid = Uuid::from_u128(0xB);
-const DUENO_A: Uuid = Uuid::from_u128(0xA1);
-const DUENO_B: Uuid = Uuid::from_u128(0xB1);
-const DISPOSITIVO: Uuid = Uuid::from_u128(0xD);
-const CELULAR_A: &str = "900480317";
-const CELULAR_B: &str = "900480318";
-const HUELLA_A: Huella = [0xA; 32];
-const HUELLA_B: Huella = [0xB; 32];
-const PIN_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$inventado";
-
-struct Prueba {
-    base: Base,
-    tienda: PgPool,
-    plataforma: PgPool,
-    admin: PgPool,
-}
-
-fn preparar(conexion: PgConnectOptions) -> Prueba {
-    let grupo = |maximo, opciones| {
-        PgPoolOptions::new()
-            .max_connections(maximo)
-            .connect_lazy_with(opciones)
-    };
-    let tienda = grupo(2, conexion.clone().username("mb_tienda"));
-    let plataforma = grupo(8, conexion.clone().username("mb_plataforma"));
-    Prueba {
-        base: Base::desde_grupos(tienda.clone(), plataforma.clone()),
-        tienda,
-        plataforma,
-        admin: grupo(1, conexion),
-    }
-}
-
-impl Prueba {
-    async fn sql(&self, orden: &str) {
-        sqlx::raw_sql(AssertSqlSafe(orden.to_owned()))
-            .execute(&self.admin)
-            .await
-            .unwrap();
-    }
-
-    async fn texto(&self, consulta: &str) -> String {
-        sqlx::query(AssertSqlSafe(consulta.to_owned()))
-            .fetch_one(&self.admin)
-            .await
-            .unwrap()
-            .get(0)
-    }
-
-    /// Las bodegas A y B, cada una con su dueño y una sesión.
-    async fn sembrar(&self) {
-        for (bodega, nombre, dueno, celular, huella) in [
-            (A, "Bodega inventada A", DUENO_A, CELULAR_A, HUELLA_A),
-            (B, "Bodega inventada B", DUENO_B, CELULAR_B, HUELLA_B),
-        ] {
-            sqlx::query("INSERT INTO bodegas (id, nombre) VALUES ($1, $2)")
-                .bind(bodega)
-                .bind(nombre)
-                .execute(&self.admin)
-                .await
-                .unwrap();
-            sqlx::query(
-                "INSERT INTO usuarios (bodega_id, id, celular, rol, pin_hash)
-                 VALUES ($1, $2, $3, 'dueno', $4)",
-            )
-            .bind(bodega)
-            .bind(dueno)
-            .bind(celular)
-            .bind(PIN_HASH)
-            .execute(&self.admin)
-            .await
-            .unwrap();
-            sqlx::query(
-                "INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella)
-                 VALUES ($1, $2, $3, $4)",
-            )
-            .bind(bodega)
-            .bind(dueno)
-            .bind(DISPOSITIVO)
-            .bind(&huella[..])
-            .execute(&self.admin)
-            .await
-            .unwrap();
-        }
-    }
-
-    async fn sembrar_producto(&self, bodega: Uuid, id: u128, nombre: &str, vende: &str) {
-        sqlx::query(
-            "INSERT INTO productos (bodega_id, id, nombre, se_vende_por, precio)
-             VALUES ($1, $2, $3, $4, 380)",
-        )
-        .bind(bodega)
-        .bind(Uuid::from_u128(id))
-        .bind(nombre)
-        .bind(vende)
-        .execute(&self.admin)
-        .await
-        .unwrap();
-    }
-
-    /// Todo lo guardado, como texto.
-    async fn foto(&self) -> Vec<String> {
-        sqlx::query(
-            "SELECT 'bodegas' || t::text FROM bodegas t
-             UNION ALL SELECT 'usuarios' || t::text FROM usuarios t
-             UNION ALL SELECT 'sesiones' || t::text FROM sesiones t
-             UNION ALL SELECT 'productos' || t::text FROM productos t
-             ORDER BY 1",
-        )
-        .fetch_all(&self.admin)
-        .await
-        .unwrap()
-        .iter()
-        .map(|fila| fila.get(0))
-        .collect()
-    }
-
-    /// Versión física de la fila de una sesión: cambia con cualquier escritura.
-    async fn escritura_de(&self, huella: &Huella) -> String {
-        sqlx::query("SELECT xmin::text || ' ' || usada_en::text FROM sesiones WHERE huella = $1")
-            .bind(&huella[..])
-            .fetch_one(&self.admin)
-            .await
-            .unwrap()
-            .get(0)
-    }
-}
-
-async fn alta(
-    base: &Base,
-    bodega: Uuid,
-    nombre: &str,
-    celular: &str,
-    huella: Huella,
-) -> Result<ResultadoAlta, datos::Error> {
-    base.dar_de_alta(Alta {
-        bodega,
-        nombre: &NombreBodega::leer(nombre).unwrap(),
-        celular: &Celular::leer(celular).unwrap(),
-        pin_hash: PIN_HASH,
-        dispositivo: DISPOSITIVO,
-        huella: &huella,
-    })
-    .await
-}
 
 /// Lo que se inserta con un rol del servidor sin pasar por el envoltorio.
 async fn insertar_producto(tienda: &PgPool, fijada: Uuid, bodega: Uuid) -> Result<(), sqlx::Error> {
@@ -173,10 +32,6 @@ async fn insertar_producto(tienda: &PgPool, fijada: Uuid, bodega: Uuid) -> Resul
     .execute(&mut *tx)
     .await?;
     tx.commit().await
-}
-
-fn sin_permiso<T>(resultado: Result<T, sqlx::Error>) -> bool {
-    matches!(resultado, Err(sqlx::Error::Database(e)) if e.code().as_deref() == Some("42501"))
 }
 
 // --- Registro ---
@@ -322,19 +177,12 @@ async fn ca_05_la_cuenta_activa_de_un_celular(_: PgPoolOptions, conexion: PgConn
 async fn ca_05_abrir_otra_sesion_no_cierra_ninguna(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = preparar(conexion);
     prueba.sembrar().await;
-    let quien = Quien {
-        bodega: A,
-        usuario: DUENO_A,
-    };
     let otra = [0xAA; 32];
     // El mismo celular físico, como cuando se perdió la respuesta.
-    prueba
-        .base
-        .abrir_sesion(quien, DISPOSITIVO, &otra)
-        .await
-        .unwrap();
+    let abierta = prueba.base.abrir_sesion(QUIEN_A, PIN_HASH, &otra).await;
+    assert!(abierta.unwrap());
     for huella in [HUELLA_A, otra] {
-        assert_eq!(prueba.base.sesion(&huella).await.unwrap(), Some(quien));
+        assert_eq!(prueba.base.sesion(&huella).await.unwrap(), Some(QUIEN_A));
     }
     let de_b = prueba.base.sesion(&HUELLA_B).await.unwrap().unwrap();
     assert_eq!((de_b.bodega, de_b.usuario), (B, DUENO_B));
@@ -347,10 +195,6 @@ async fn ca_06_noventa_dias_sin_uso_y_un_aviso_de_uso_al_dia(
 ) {
     let prueba = preparar(conexion);
     prueba.sembrar().await;
-    let quien = Quien {
-        bodega: A,
-        usuario: DUENO_A,
-    };
     for (sin_uso, sirve, se_escribe) in [
         ("0 seconds", true, false),
         ("23 hours", true, false),
@@ -369,7 +213,7 @@ async fn ca_06_noventa_dias_sin_uso_y_un_aviso_de_uso_al_dia(
         let de_b = prueba.escritura_de(&HUELLA_B).await;
 
         let hallada = prueba.base.sesion(&HUELLA_A).await.unwrap();
-        assert_eq!(hallada, sirve.then_some(quien), "{sin_uso}");
+        assert_eq!(hallada, sirve.then_some(QUIEN_A), "{sin_uso}");
 
         let despues = prueba.escritura_de(&HUELLA_A).await;
         assert_eq!(antes != despues, se_escribe, "{sin_uso}");

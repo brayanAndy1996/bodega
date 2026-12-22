@@ -18,7 +18,10 @@ async fn sembrar(admin: &PgPool) {
              INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella)
              VALUES ('{bodega}', '{bodega}', '{bodega}', '\\x{huella}');
              INSERT INTO productos (bodega_id, nombre, se_vende_por, precio)
-             VALUES ('{bodega}', 'Producto de {bodega}', 'unidad', 450);"
+             VALUES ('{bodega}', 'Producto de {bodega}', 'unidad', 450);
+             INSERT INTO bitacora (bodega_id, usuario_id, dispositivo, accion)
+             VALUES ('{bodega}', '{bodega}', '{bodega}', 'ingreso');
+             INSERT INTO intentos_ingreso (clave, fallos) VALUES ('\\x{huella}', '{{now}}');"
         );
         sqlx::raw_sql(AssertSqlSafe(orden))
             .execute(admin)
@@ -43,7 +46,9 @@ async fn foto(admin: &PgPool) -> Vec<String> {
         "SELECT 'bodegas' || t::text FROM bodegas t
          UNION ALL SELECT 'usuarios' || t::text FROM usuarios t
          UNION ALL SELECT 'sesiones' || t::text FROM sesiones t
-         UNION ALL SELECT 'productos' || t::text FROM productos t ORDER BY 1",
+         UNION ALL SELECT 'productos' || t::text FROM productos t
+         UNION ALL SELECT 'bitacora' || t::text FROM bitacora t
+         UNION ALL SELECT 'intentos' || t::text FROM intentos_ingreso t ORDER BY 1",
     )
     .await
 }
@@ -81,8 +86,9 @@ async fn ningun_rol_escapa_con_sql_directo(_: PgPoolOptions, conexion: PgConnect
             "SELECT * FROM pg_authid",
             "SELECT * FROM _sqlx_migrations",
             "UPDATE _sqlx_migrations SET success = false",
-            "UPDATE usuarios SET pin_hash = 'x'",
             "UPDATE usuarios SET rol = 'dueno', activo = true",
+            "UPDATE usuarios SET celular = celular",
+            "UPDATE usuarios SET bodega_id = bodega_id",
             "UPDATE sesiones SET huella = huella",
             "UPDATE sesiones SET usuario_id = usuario_id",
             "UPDATE sesiones SET bodega_id = bodega_id",
@@ -91,11 +97,34 @@ async fn ningun_rol_escapa_con_sql_directo(_: PgPoolOptions, conexion: PgConnect
             "UPDATE bodegas SET plan = 'basico'",
             "UPDATE bodegas SET id = id",
             "UPDATE productos SET precio = 1",
+            "UPDATE bitacora SET accion = accion",
+            "UPDATE bitacora SET en = now()",
+            "ALTER TABLE bitacora DISABLE TRIGGER ALL",
+            "DROP FUNCTION bitacora_intacta CASCADE",
         ]
         .map(str::to_owned)
         .to_vec();
         ordenes.push(format!("SET ROLE {}", otro(rol)));
-        for tabla in ["bodegas", "usuarios", "sesiones", "productos"] {
+        // Lo que desde la spec 003 puede uno de los dos, y el otro no.
+        let ajenas: &[&str] = if rol == "mb_tienda" {
+            &[
+                "UPDATE usuarios SET pin_hash = 'x'",
+                "UPDATE sesiones SET conocido = true",
+                "SELECT * FROM intentos_ingreso",
+                "UPDATE intentos_ingreso SET fallos = '{}'",
+            ]
+        } else {
+            &["SELECT * FROM bitacora"]
+        };
+        ordenes.extend(ajenas.iter().map(|orden| (*orden).to_owned()));
+        for tabla in [
+            "bodegas",
+            "usuarios",
+            "sesiones",
+            "productos",
+            "bitacora",
+            "intentos_ingreso",
+        ] {
             ordenes.push(format!("DELETE FROM {tabla}"));
             ordenes.push(format!("TRUNCATE {tabla} CASCADE"));
             ordenes.push(format!("DROP TABLE {tabla} CASCADE"));
@@ -147,6 +176,7 @@ async fn mb_tienda_no_ve_a_b_por_caminos_indirectos(_: PgPoolOptions, conexion: 
         for consulta in [
             "SELECT p::text FROM productos p",
             "SELECT b::text FROM bodegas b",
+            "SELECT t::text FROM bitacora t",
             "SELECT s::text FROM pg_stats s WHERE schemaname = 'public'",
             "SELECT query FROM pg_stat_activity WHERE usename <> current_user AND query NOT LIKE '<%' AND query <> ''",
             "SELECT query_to_xml('SELECT * FROM productos', true, true, '')::text",
@@ -207,9 +237,12 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
     assert_eq!(
         permisos,
         [
+            "mb_plataforma bitacora: INSERT",
             "mb_plataforma bodegas: INSERT,SELECT",
+            "mb_plataforma intentos_ingreso: INSERT,SELECT,UPDATE",
             "mb_plataforma sesiones: INSERT,SELECT,UPDATE",
-            "mb_plataforma usuarios: INSERT,SELECT",
+            "mb_plataforma usuarios: INSERT,SELECT,UPDATE",
+            "mb_tienda bitacora: INSERT,SELECT",
             "mb_tienda bodegas: SELECT,UPDATE",
             "mb_tienda productos: INSERT,SELECT",
         ]
@@ -226,9 +259,14 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
     assert_eq!(
         columnas,
         [
+            "mb_plataforma intentos_ingreso.bloqueado_hasta",
+            "mb_plataforma intentos_ingreso.clave",
+            "mb_plataforma intentos_ingreso.fallos",
             "mb_plataforma sesiones.cerrada_en",
+            "mb_plataforma sesiones.conocido",
             "mb_plataforma sesiones.motivo_cierre",
             "mb_plataforma sesiones.usada_en",
+            "mb_plataforma usuarios.pin_hash",
             "mb_tienda bodegas.version",
         ]
     );

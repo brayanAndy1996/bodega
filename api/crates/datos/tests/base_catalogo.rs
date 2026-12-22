@@ -6,9 +6,9 @@ use sqlx::Row;
 use sqlx::postgres::PgPool;
 
 /// Tablas con datos de una bodega.
-const TIENDA: &[&str] = &["bodegas", "productos", "sesiones", "usuarios"];
+const TIENDA: &[&str] = &["bitacora", "bodegas", "productos", "sesiones", "usuarios"];
 /// Tablas sin dueño de bodega, solo para `mb_plataforma`.
-const PLATAFORMA: &[&str] = &[];
+const PLATAFORMA: &[&str] = &["intentos_ingreso"];
 
 const ROLES: &[&str] = &["mb_tienda", "mb_plataforma"];
 

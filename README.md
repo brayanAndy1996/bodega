@@ -1,6 +1,6 @@
 # Mi Bodega
 
-Aplicación para bodegas del Perú: ventas, stock y fiados desde el celular. Esta versión deja registrar una bodega y ver sus productos de ejemplo.
+Aplicación para bodegas del Perú: ventas, stock y fiados desde el celular. Esta versión deja registrar una bodega y crear sus productos.
 
 ## Lo que necesitas
 
@@ -27,18 +27,34 @@ Usa datos inventados. No escribas datos de una bodega real.
 2. Escribe un nombre inventado, como «Bodega de prueba».
 3. Escribe un celular inventado y un PIN de 6 números que no sea fácil, por ejemplo que no sea 123456.
 4. Escribe el PIN otra vez y toca **Crear mi bodega**.
-5. La lista muestra «Leche de ejemplo».
 
 Si el celular ya tiene una cuenta, toca **Ya tengo cuenta** y entra con tu PIN.
 
+## Cómo crear un producto escaneando su código
+
+La primera vez, el celular pregunta si la app puede usar la cámara. Toca **Mientras la app está en uso** o **Permitir**. Si dijiste que no, toca **Permitir cámara** en la app.
+
+1. Toca **Escanear** en la barra de abajo.
+2. Apunta la cámara al código de barras del producto. Espera a que la app lo lea.
+3. Si la app dice «No está en tus productos», toca **Crear producto**.
+4. Escribe el nombre. Toca **Por unidad** o **Por kilo**. Escribe el precio de venta.
+5. Toca **Guardar producto**.
+
+## Si el producto no tiene código
+
+1. Toca **Productos** en la barra de abajo y luego el **+**.
+2. Deja vacío **Código de barras**. La app crea uno.
+3. Escribe el nombre y el precio.
+4. Toca **Guardar producto**.
+
 ## Cómo salir
 
-1. En la lista de productos, toca **Ajustes**.
+1. Toca **Ajustes** en la barra de abajo.
 2. Toca **Salir**.
 
 ## Cómo cambiar el PIN
 
-1. Entra en **Ajustes** y toca **Cambiar mi PIN**.
+1. Toca **Ajustes** en la barra de abajo y luego **Cambiar mi PIN**.
 2. Escribe tu PIN de ahora.
 3. Escribe el PIN nuevo dos veces.
 4. Toca **Cambiar mi PIN**. Si sale «Listo. Tu PIN cambió.», el PIN nuevo ya sirve.

@@ -79,7 +79,7 @@ jobs:
           done
           test "$codigo" = "200"
           test "$(cat "$RUNNER_TEMP/salud.json")" = '{"base":"responde","version":"0.1.0"}'
-      - name: Registrar una bodega inventada, listar productos y fallar un ingreso
+      - name: Registrar una bodega inventada, ver la lista vacía y fallar un ingreso
         run: |
           url=http://127.0.0.1:8080
           bodega=0b0d0000-0000-4000-8000-000000000001
@@ -93,7 +93,7 @@ jobs:
           codigo=$(curl -s -o "$RUNNER_TEMP/productos.json" -w '%{http_code}' \
             -H "Authorization: Bearer $token" "$url/v1/productos")
           test "$codigo" = "200"
-          jq -e '.productos | length == 1 and .[0].nombre == "Leche de ejemplo" and .[0].precio == 450' "$RUNNER_TEMP/productos.json" > /dev/null
+          jq -e '.productos == [] and .hay_mas == false' "$RUNNER_TEMP/productos.json" > /dev/null
           codigo=$(curl -s -o /dev/null -w '%{http_code}' -X PUT \
             -H 'Content-Type: application/json' --data "$registro" "$url/v1/bodegas/$bodega")
           test "$codigo" = "200"
@@ -101,6 +101,44 @@ jobs:
             -H 'Content-Type: application/json' \
             --data '{"celular":"900480317","pin":"135791","dispositivo":"'"$dispositivo"'"}' "$url/v1/sesiones")
           test "$codigo" = "401"
+      - name: Crear productos sin código, con un código inválido y con un código repetido
+        # Datos inventados. El código propio sale de la bodega 0b0d0000-…-000000000001 (valores.md, «Código»).
+        run: |
+          url=http://127.0.0.1:8080
+          token=$(jq -re '.token' "$RUNNER_TEMP/registro.json")
+          sin_codigo='{"nombre":"Pan de prueba","se_vende_por":"unidad","precio":50}'
+          codigo=$(curl -s -o "$RUNNER_TEMP/producto.json" -w '%{http_code}' -X PUT \
+            -H 'Content-Type: application/json' -H "Authorization: Bearer $token" \
+            --data "$sin_codigo" "$url/v1/productos/0b0d0000-0000-4000-8000-000000000101")
+          test "$codigo" = "201"
+          jq -e '.codigo == "2039370000011"' "$RUNNER_TEMP/producto.json" > /dev/null
+          codigo=$(curl -s -o "$RUNNER_TEMP/producto.json" -w '%{http_code}' -X PUT \
+            -H 'Content-Type: application/json' -H "Authorization: Bearer $token" \
+            --data "$sin_codigo" "$url/v1/productos/0b0d0000-0000-4000-8000-000000000101")
+          test "$codigo" = "200"
+          jq -e '.codigo == "2039370000011"' "$RUNNER_TEMP/producto.json" > /dev/null
+          codigo=$(curl -s -o "$RUNNER_TEMP/productos.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $token" "$url/v1/productos")
+          test "$codigo" = "200"
+          jq -e '.hay_mas == false and (.productos | length == 1 and .[0].codigo == "2039370000011")' "$RUNNER_TEMP/productos.json" > /dev/null
+          codigo=$(curl -s -o "$RUNNER_TEMP/invalido.json" -w '%{http_code}' -X PUT \
+            -H 'Content-Type: application/json' -H "Authorization: Bearer $token" \
+            --data '{"codigo":"7751271021970","nombre":"Leche de prueba","se_vende_por":"unidad","precio":450}' \
+            "$url/v1/productos/0b0d0000-0000-4000-8000-000000000102")
+          test "$codigo" = "422"
+          jq -e '.codigo == "codigo_invalido"' "$RUNNER_TEMP/invalido.json" > /dev/null
+          codigo=$(curl -s -o "$RUNNER_TEMP/producto.json" -w '%{http_code}' -X PUT \
+            -H 'Content-Type: application/json' -H "Authorization: Bearer $token" \
+            --data '{"codigo":"7751271021975","nombre":"Leche de prueba","se_vende_por":"unidad","precio":450}' \
+            "$url/v1/productos/0b0d0000-0000-4000-8000-000000000103")
+          test "$codigo" = "201"
+          jq -e '.codigo == "7751271021975"' "$RUNNER_TEMP/producto.json" > /dev/null
+          codigo=$(curl -s -o "$RUNNER_TEMP/repetido.json" -w '%{http_code}' -X PUT \
+            -H 'Content-Type: application/json' -H "Authorization: Bearer $token" \
+            --data '{"codigo":"7751271021975","nombre":"Leche de prueba 2","se_vende_por":"unidad","precio":450}' \
+            "$url/v1/productos/0b0d0000-0000-4000-8000-000000000104")
+          test "$codigo" = "409"
+          jq -e '.codigo == "codigo_repetido"' "$RUNNER_TEMP/repetido.json" > /dev/null
       - name: Reiniciar el servidor y entrar otra vez con el mismo PIN
         run: |
           url=http://127.0.0.1:8080

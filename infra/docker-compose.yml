@@ -60,7 +60,6 @@ services:
       DATABASE_URL_TIENDA: postgres://mb_tienda@db/mi_bodega
       DATABASE_URL_PLATAFORMA: postgres://mb_plataforma@db/mi_bodega
       CLAVE_PIN_ARCHIVO: /run/claves/clave-pin
-      DATOS_DE_EJEMPLO: "si"
     volumes:
       - claves:/run/claves:ro
     ports:

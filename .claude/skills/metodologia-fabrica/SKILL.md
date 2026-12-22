@@ -22,6 +22,7 @@ Mi Bodega es un SaaS que se alquila a bodegas: ventas con escáner, stock, fiado
 | 2026-12-22 | Despliegue, respaldos y convivencia con versiones viejas de la app se trabajan al final del desarrollo, fuera del ciclo por spec. |
 | 2026-12-22 | Metodología aprobada. |
 | 2026-12-22 | Definiciones, requerimientos y arquitectura aprobados (Puertas 1 y 2). El detalle vive en `docs/`. |
+| 2026-12-22 | El repositorio sigue público. Por eso nunca lleva secretos, datos reales ni direcciones del servidor, tampoco en ejemplos o pruebas. |
 
 **Por confirmar**: precio de cada plan.
 

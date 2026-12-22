@@ -5,7 +5,7 @@ Empieza cuando la 005 esté cerrada. Cada agente **escribe solo en las carpetas 
 | ID | Rol | Modelo · esfuerzo | Depende de | TDD | ADV | ∥ | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | K1 | orquestador | — | 005 cerrada | — | — | ∥ P1 | pendiente |
-| P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F2 | en curso |
+| P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F2 | hecha |
 | K2 | frontend | Sonnet · low | K1 | — | — | ∥ T1, T2, P1 | pendiente |
 | T1 | tester | Opus · high | K1 | rojo | — | ∥ T2, T3, T5 | pendiente |
 | T2 | tester | Opus · high | K1 | rojo | — | ∥ T1, T3, T5 | pendiente |

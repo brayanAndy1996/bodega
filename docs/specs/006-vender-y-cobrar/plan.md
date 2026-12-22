@@ -67,7 +67,7 @@ crearLector(ahora: () => number): (codigo: string) => boolean   // ¿cuenta esta
 
 ## Pantallas
 
-Con el estilo de P2, P3, P5, P6 y P8. Las dibuja otra persona antes de F2, marcadas «por revisar por el usuario». Lo que se usa vendiendo queda abajo, al alcance del pulgar.
+Con el estilo de P2, P3, P5, P6 y P8. Las dibuja otra persona antes de F2, marcadas «por revisar por el usuario». Lo que se usa vendiendo queda abajo, al alcance del pulgar. Un monto dentro de una frase no se parte: «S/» y el número van con un espacio que no corta.
 
 **Barra de abajo**: «Inicio», el botón redondo «Escanear» y «Productos». Sale de una lista: la 010 agrega «Fiados» y la 015 «Resumen». Va en Inicio, Productos y Detalle. «Ajustes» pasa a un botón redondo arriba a la derecha de Inicio, donde la 017 pondrá la campana a su lado.
 
@@ -78,16 +78,16 @@ Con el estilo de P2, P3, P5, P6 y P8. Las dibuja otra persona antes de F2, marca
 - Con texto en la casilla, en vez de lo anterior, las tarjetas de «Productos» con «+». Tocar la tarjeta o el «+» suma 1. Por kilo: «Papa amarilla se vende por kilo. Todavía no se puede vender así desde la app.»
 - Con una venta a medias, sobre la barra: «Ver venta · S/ 15.00». Sin ella y sin sección: «Escanea o busca lo que se lleva tu cliente.»
 - Notas: «Sin internet. Puedes seguir vendiendo: las ventas se guardan en tu celular.»; «Hay 1 venta que no se pudo guardar en internet. Sigue en tu celular.» (o «Hay 2 ventas que no se pudieron… Siguen…»); y la del archivo dañado. Sin productos, sin lista o bajándola: lo mismo que 09b.
-- **Venta a medias de hace rato**: bajo el encabezado, en lugar de todo lo demás, una tarjeta con la pregunta de `valores.md`, «Seguir con esta venta» y «Empezar otra». Al responder se queda en Inicio.
+- **Venta a medias de hace rato**: bajo el encabezado, en lugar de todo lo demás, una tarjeta con la pregunta de `valores.md`, «Seguir con esta venta» y «Empezar otra», con el mismo peso: ninguno se toca por costumbre. Al responder se queda en Inicio.
 - Sin campana, «Ver resumen», «Otro monto», «Lo más vendido» ni «Ver todos».
 
 **03d Escanear**
-- Encabezado, rayo, cámara y permisos de 03b. Con algo en la venta, la cámara toma el alto de P3.
+- Encabezado, rayo, cámara y permisos de 03b. Con algo en la venta, la cámara mide 250 y lleva dentro «Escribir el número», en lugar de la ayuda.
 - Entró: tarjeta verde con ✓, nombre, «S/ 4.50 · quedan 24», «Van 2» y el botón «Quitar uno». Tocar el resto abre el detalle. Debajo, el aviso de stock si toca.
 - No existe, de otra tienda, buscando y sin internet: los recuadros de 03b; la venta sigue abajo. «Crear producto» vuelve luego a Escanear, y hay que escanearlo.
 - Por kilo: el recuadro con el nombre, «Se vende por kilo. Todavía no se puede vender así desde la app.» y «Ver producto».
 - «En esta venta» y «3 productos», con las líneas: la última arriba, «3 × S/ 3.00» y «S/ 9.00». Tocarlas abre «Venta actual».
-- Abajo, «Ver venta · S/ 15.00». Con la venta vacía no está. «Escribir el número» queda siempre, como enlace si hay venta.
+- Abajo, «Ver venta · S/ 15.00». Con la venta vacía no está. «Escribir el número» queda siempre.
 - **Venta a medias de hace rato**: la misma tarjeta, sola, en el lugar de la cámara, que no se enciende. Al responder, se enciende.
 - Abierta desde el formulario, igual que antes: el código vuelve a él y no se vende.
 
@@ -102,7 +102,7 @@ Con el estilo de P2, P3, P5, P6 y P8. Las dibuja otra persona antes de F2, marca
 **06b Cobrar** (`/cobrar`)
 - «Total a cobrar S/ 15.00». Con redondeo, encima: «Suma S/ 2.37» y «Redondeo − S/ 0.07».
 - «¿Cómo paga?»: «Efectivo» («Calcula el vuelto»), elegido; «Yape / Plin» («Pago con el celular»); «Tarjeta» («Débito o crédito»). Sin «Fiado».
-- Efectivo: «¿Con cuánto paga?», «Justo», elegido, los billetes de la tabla y «Otro», que abre la casilla «¿Cuánto te da?». Pie: «Vuelto S/ 5.00» o, en rojo, «Falta S/ 3.00», con el botón apagado.
+- Efectivo: «¿Con cuánto paga?», «Justo», elegido, los billetes de la tabla y «Otro», que abre la casilla «¿Cuánto te da?». Pie: «Vuelto S/ 5.00», «Sin vuelto» o, en rojo, «Falta S/ 3.00», con el botón apagado.
 - Yape: sin eso; «Mira en tu Yape o Plin que llegó el pago.» Tarjeta: nada más.
 - Total 0 en efectivo: «En efectivo quedaría en S/ 0.00. Cobra con Yape o Plin, o agrega algo más.», botón apagado.
 - Botón «Confirmar venta». Mientras guarda no se puede volver.

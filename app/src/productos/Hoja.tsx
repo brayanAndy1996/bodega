@@ -56,6 +56,11 @@ function loQueHay(producto: Producto): string {
     : `Ahora hay ${escribirCantidad(stock, forma)}.`;
 }
 
+/** Puede ser otra entrega igual a la que quedó sin respuesta: la persona tiene que saber que no sumó. */
+const yaEstaba = (clase: 'llegada' | 'correccion', hay: string) =>
+  `Ya estaba guardado de antes. ${hay}` +
+  (clase === 'llegada' ? ' Si llegó más, toca «Llegó más» otra vez.' : '');
+
 export function useHoja<T extends object>(
   clase: 'llegada' | 'correccion',
   productoId: string,
@@ -126,7 +131,9 @@ export function useHoja<T extends object>(
     if (resultado.estado === 'listo') {
       pendientes.delete(clave);
       await guardarEnCatalogo(sesion.token, resultado.datos);
-      dejar('guardado', { id: productoId, aviso: `Listo. ${loQueHay(resultado.datos)}` });
+      const hay = loQueHay(resultado.datos);
+      const aviso = resultado.repetido ? yaEstaba(clase, hay) : `Listo. ${hay}`;
+      dejar('guardado', { id: productoId, aviso });
       return setAnotado(true);
     }
     if (resultado.estado === 'sin_conexion') {

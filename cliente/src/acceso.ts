@@ -17,7 +17,12 @@ export type MotivoCorreccion = components['schemas']['MotivoCorreccion'];
 export type CodigoError = components['schemas']['CodigoError'];
 
 export type Resultado<T> =
-  | { estado: 'listo'; datos: T }
+  | {
+      estado: 'listo';
+      datos: T;
+      /** Ese identificador ya se había anotado: esta vez no sumó ni corrigió nada. */
+      repetido?: true;
+    }
   | {
       estado: 'rechazado';
       codigo: CodigoError;
@@ -74,6 +79,8 @@ async function pedir<T>(
   enviar: (signal: AbortSignal) => Promise<Respuesta>,
   exitos: number[],
   leer: (cuerpo: unknown) => T | undefined,
+  /** El 200 quiere decir «ya estaba». Al guardar un producto no: ahí también es haberlo cambiado. */
+  repite = false,
 ): Promise<Resultado<T>> {
   const corte = new AbortController();
   const reloj = setTimeout(() => corte.abort(), ESPERA_MAXIMA_MS);
@@ -81,7 +88,10 @@ async function pedir<T>(
     const { data, error, response } = await enviar(corte.signal);
     if (exitos.includes(response.status)) {
       const datos = leer(data);
-      if (datos !== undefined) return { estado: 'listo', datos };
+      if (datos !== undefined) {
+        const repetido = repite && response.status === 200;
+        return { estado: 'listo', datos, ...(repetido ? { repetido } : {}) };
+      }
     } else if (!response.ok && esObjeto(error)) {
       const { codigo, mensaje, producto } = error;
       if (esCodigo(codigo) && typeof mensaje === 'string') {
@@ -312,6 +322,7 @@ export function recibirMercaderia(
       }),
     [200, 201],
     leerProductoDueno,
+    true,
   );
 }
 
@@ -332,5 +343,6 @@ export function corregirStock(
       }),
     [200, 201],
     leerProducto,
+    true,
   );
 }

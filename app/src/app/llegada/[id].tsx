@@ -123,7 +123,7 @@ function HojaDeLlegada({
           ...(proveedor ? { proveedor } : {}),
         });
         return resultado.estado === 'listo'
-          ? { estado: 'listo', datos: resultado.datos.producto }
+          ? { ...resultado, datos: resultado.datos.producto }
           : resultado;
       },
       // Solo choca por la forma: el precio de antes era de la otra.

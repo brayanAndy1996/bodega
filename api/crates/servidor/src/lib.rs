@@ -52,8 +52,6 @@ pub struct Extremo(pub IpAddr);
 pub struct Ajustes {
     /// Clave que se mezcla con cada PIN. No está en la base: si se pierde, ningún PIN sirve.
     pub clave_pin: SecretString,
-    /// Pone un producto de ejemplo a cada bodega nueva. Solo para desarrollo.
-    pub datos_de_ejemplo: bool,
     /// Dirección del único proxy al que se le cree `X-Forwarded-For`. Sin proxy, esa cabecera
     /// no se mira.
     pub proxy: Option<IpAddr>,
@@ -74,7 +72,6 @@ impl std::error::Error for ClaveCorta {}
 #[derive(Clone)]
 struct Estado {
     base: Base,
-    datos_de_ejemplo: bool,
     filas: Filas,
     intentos: Intentos,
     pines: Pines,
@@ -157,7 +154,6 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
     let estado = Estado {
         intentos: Intentos::nuevo(base.clone(), Arc::clone(&clave)),
         base,
-        datos_de_ejemplo: ajustes.datos_de_ejemplo,
         filas: Filas::default(),
         pines: Pines::nuevo(clave)?,
         proxy: ajustes.proxy,

@@ -153,14 +153,6 @@ pub async fn registrar(
             return Err(fallo);
         }
     };
-    if estado.datos_de_ejemplo {
-        a_tiempo(async {
-            let mut escritura = estado.base.escribir(bodega).await?;
-            escritura.poner_producto_de_ejemplo().await?;
-            escritura.confirmar().await
-        })
-        .await?;
-    }
     Ok((codigo, abierta(token, bodega, nombre)))
 }
 

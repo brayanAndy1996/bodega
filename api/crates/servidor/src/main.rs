@@ -84,7 +84,6 @@ async fn servir() -> Resultado {
 
     let ajustes = Ajustes {
         clave_pin: clave_de_los_pin()?,
-        datos_de_ejemplo: std::env::var("DATOS_DE_EJEMPLO").is_ok_and(|v| v == "si"),
         proxy: proxy_de_confianza()?,
     };
     let rutas = servidor::rutas(base, ajustes)?;

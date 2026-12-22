@@ -73,18 +73,4 @@ impl Escritura {
     ) -> Result<Guardado, sqlx::Error> {
         todo!()
     }
-
-    /// Agrega el producto de ejemplo si la bodega no tiene ninguno. Lo retira la tarea B1.
-    pub async fn poner_producto_de_ejemplo(&mut self) -> Result<(), sqlx::Error> {
-        let lectura = &mut self.0;
-        sqlx::query!(
-            "INSERT INTO productos (bodega_id, nombre, se_vende_por, precio)
-             SELECT $1::uuid, 'Leche de ejemplo', 'unidad', 450
-              WHERE NOT EXISTS (SELECT 1 FROM productos WHERE bodega_id = $1)",
-            lectura.bodega
-        )
-        .execute(&mut *lectura.tx)
-        .await?;
-        Ok(())
-    }
 }

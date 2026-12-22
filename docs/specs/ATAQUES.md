@@ -30,6 +30,11 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Acceso y sesiones | El bloqueo vence a mitad de una ráfaga que mezcla ingreso, registro repetido y cambio de PIN → solo 5 más | 003 |
 | Acceso y sesiones | Tocar «Cambiar mi PIN» y «Volver» antes de que llegue la respuesta, sea buena o mala → la app dice si el PIN cambió o no | 003 |
 | Acceso y sesiones | Alternar dos PIN miles de veces desde una cuenta propia → las demás bodegas entran igual y lo que se guarda tiene un límite | 003 |
+| Stock y costo | Guardar un costo escrito antes de una compra que otro celular anotó → 409; sigue el de la compra | 005 |
+| Stock y costo | Un mismo identificador como producto, llegada y corrección, seguidos y a la vez → entra uno; los demás, 409 | 005 |
+| Stock y costo | Cortar una compra en cualquier momento y repetirla → una fila en el libro, en costos y en compras | 005 |
+| Vendedores y permisos | Dos bodegas iguales, una con costos y otra sin → el vendedor recibe respuestas idénticas | 005 |
+| Acceso y sesiones | Con SQL inyectado, usar una función con permisos propios desde una tabla temporal → sin permiso | 005 |
 | Vendedores y permisos | El vendedor llama directo a gastos, compras, descarga y vendedores → todo rechazado; el resumen responde sin ganancia ni costos (RF-099) | catálogo inicial |
 | Vendedores y permisos | Revisar todo lo que recibe y guarda el celular del vendedor, catálogo incluido → no hay costo ni ganancia, ni como campo vacío | catálogo inicial |
 | Vendedores y permisos | El dueño sale y el vendedor entra en el mismo celular → no queda ningún costo guardado | catálogo inicial |

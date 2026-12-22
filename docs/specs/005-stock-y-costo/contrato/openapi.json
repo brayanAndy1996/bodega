@@ -1421,6 +1421,17 @@
               }
             ]
           },
+          "costo_visto": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Costo",
+                "description": "El costo que se veía al escribir el nuevo, tal como llegó. Sin él, no se veía ninguno.\nAl editar, si ya no es el de ahora, da 409: alguien anotó una compra en medio."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "datos": {
             "$ref": "#/components/schemas/DatosProducto"
           }

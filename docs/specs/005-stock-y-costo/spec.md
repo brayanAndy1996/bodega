@@ -38,7 +38,7 @@ Mensajes, topes y tablas exactas: `contrato/valores.md`.
 - CA-4: Con 46 panes, recibir 50 por S/ 10.00 da 201, stock 96, una fila en el libro, una en compras y una en costos. Repetirlo da 200 y el stock de ahora, también después de otra llegada. Veinte a la vez: un 201, diecinueve 200 y un solo movimiento.
 - CA-5: El mismo identificador con otra cantidad, producto, pago, proveedor o precio da 409 `ya_guardado` y nada cambia.
 - CA-6: Dos celulares reciben a la vez 10 y 5 sobre 46: quedan 61. Con stock −2 llegan 10: quedan 8 (CO-08).
-- CA-7: Un precio nuevo cambia el producto, sube `edicion` y se anota; se acepta aunque quede bajo el costo. Editar con la `edicion` de antes da 409, salvo que solo se haya movido el stock.
+- CA-7: Un precio nuevo cambia el producto, sube `edicion` y se anota; se acepta aunque quede bajo el costo. Editar con la `edicion` de antes da 409, salvo que solo se haya movido el stock. Escribir un costo viendo uno que ya no es el de ahora da 409 y sigue valiendo el de la compra.
 
 **Corregir**
 
@@ -98,3 +98,4 @@ Ninguna.
 - El primer conteo no pide motivo: no hay nada que explicar. El servidor lo anota aparte. Las demás correcciones exigen uno de cinco, sin texto libre.
 - Una llegada cuenta el producto, aunque ya hubiera algunos sin anotar: la hoja lo recuerda.
 - El historial por producto espera a la 024; desde hoy se guarda todo lo que necesita.
+- Tras el ataque (A1): al editar el costo, la app dice cuál veía (`costo_visto`). Subir `edicion` con cada compra lo habría resuelto, pero le avisaría al vendedor y chocaría con quien solo cambia el nombre.

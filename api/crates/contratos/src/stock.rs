@@ -32,6 +32,9 @@ pub struct DatosProductoDueno {
     pub datos: DatosProducto,
     /// Lo que cuesta cada unidad o cada kilo. Sin él, el costo queda como estaba.
     pub costo: Option<Centimos>,
+    /// El costo que se veía al escribir el nuevo, tal como llegó. Sin él, no se veía ninguno.
+    /// Al editar, si ya no es el de ahora, da 409: alguien anotó una compra en medio.
+    pub costo_visto: Option<Costo>,
 }
 
 /// Cuerpo de `PUT /v1/llegadas/{llegada_id}`: lo que puede anotar un vendedor.

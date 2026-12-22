@@ -91,9 +91,9 @@ GRANT SELECT, INSERT ON compras TO mb_tienda;
 
 -- `productos.stock` es la suma de su libro porque solo se mueve aquí: `mb_tienda` no tiene permiso
 -- para escribirlo, ni `contado`. Una llegada o una corrección lo cuentan; pasar de unidad a kilo lo
--- deja sin contar; vender y anular no dicen nada de eso. Después de agregar la fila y no antes: así una fila repetida no lo mueve, y dos
--- del mismo producto en una orden suman bien. La versión sube para que el cambio llegue a los
--- celulares.
+-- deja sin contar; vender y anular no dicen nada de eso. Después de agregar la fila y no antes: así
+-- una fila repetida no lo mueve, y dos del mismo producto en una orden suman bien. La versión sube
+-- para que el cambio llegue a los celulares.
 CREATE FUNCTION mover_stock() RETURNS trigger LANGUAGE plpgsql
     SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
@@ -112,6 +112,15 @@ END
 $$;
 CREATE TRIGGER mover_stock AFTER INSERT ON movimientos_stock
     FOR EACH ROW EXECUTE FUNCTION mover_stock();
+
+-- Nadie más la usa. Sin esto, quien lograra escribir SQL la pondría en una tabla temporal suya y
+-- movería el stock sin dejar fila en el libro. El disparador no necesita este permiso.
+REVOKE EXECUTE ON FUNCTION mover_stock() FROM PUBLIC;
+DO $$
+BEGIN
+    EXECUTE format('REVOKE TEMPORARY ON DATABASE %I FROM PUBLIC', current_database());
+END
+$$;
 
 -- La función corre como el dueño de las tablas, que tampoco se salta la seguridad por fila si no
 -- es superusuario: ve solo la bodega fijada.

@@ -42,6 +42,8 @@ pub struct DatosProducto<'a> {
     pub stock: Option<i64>,
     /// Lo que cuesta uno, o un kilo. `None` si lo guarda un vendedor o si no se escribió.
     pub costo: Option<Costo>,
+    /// El que se veía al escribir `costo`. Solo se mira al editar sin cambiar la forma de venta.
+    pub costo_visto: Option<Compra>,
 }
 
 /// Qué pasó al guardar. Solo con `Creado` y `Editado` hay cambios que confirmar.

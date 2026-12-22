@@ -150,6 +150,7 @@ pub(crate) async fn guardar_producto(
         edicion: pedido.edicion,
         stock,
         costo,
+        costo_visto: None,
     };
     // Un solo plazo para toda la transacción: al vencer, o sin confirmar, se deshace.
     let (guardado, compra) = a_tiempo(async {

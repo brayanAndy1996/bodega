@@ -328,6 +328,7 @@ export interface components {
         /** @description Cuerpo de `PUT /v1/dueno/productos/{producto_id}`. */
         DatosProductoDueno: {
             costo?: components["schemas"]["Centimos"] | null;
+            costo_visto?: components["schemas"]["Costo"] | null;
             datos: components["schemas"]["DatosProducto"];
         };
         /** @description Cuerpo de toda respuesta de error. */

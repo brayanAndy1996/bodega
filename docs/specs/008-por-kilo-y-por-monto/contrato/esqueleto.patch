@@ -1,0 +1,603 @@
+diff --git a/api/.sqlx/query-80c15cdf208eef7047603a7b968998d61caf8739970fb0d6f7c15f0ad1309253.json b/api/.sqlx/query-183298ed7626ca85272c87a20f042d95cd730f6402a0798b0f2cbbcab9b5d4de.json
+similarity index 69%
+rename from api/.sqlx/query-80c15cdf208eef7047603a7b968998d61caf8739970fb0d6f7c15f0ad1309253.json
+rename to api/.sqlx/query-183298ed7626ca85272c87a20f042d95cd730f6402a0798b0f2cbbcab9b5d4de.json
+index 4f14847..40c687f 100644
+--- a/api/.sqlx/query-80c15cdf208eef7047603a7b968998d61caf8739970fb0d6f7c15f0ad1309253.json
++++ b/api/.sqlx/query-183298ed7626ca85272c87a20f042d95cd730f6402a0798b0f2cbbcab9b5d4de.json
+@@ -1,11 +1,11 @@
+ {
+   "db_name": "PostgreSQL",
+-  "query": "SELECT producto_id, cantidad, precio, importe FROM venta_lineas\n              WHERE bodega_id = $1 AND venta_id = $2 ORDER BY numero",
++  "query": "SELECT producto_id AS \"producto_id!\", cantidad AS \"cantidad!\", precio AS \"precio!\",\n                      importe\n                 FROM venta_lineas\n                WHERE bodega_id = $1 AND venta_id = $2 ORDER BY numero",
+   "describe": {
+     "columns": [
+       {
+         "ordinal": 0,
+-        "name": "producto_id",
++        "name": "producto_id!",
+         "type_info": "Uuid",
+         "origin": {
+           "Table": {
+@@ -16,7 +16,7 @@
+       },
+       {
+         "ordinal": 1,
+-        "name": "cantidad",
++        "name": "cantidad!",
+         "type_info": "Int8",
+         "origin": {
+           "Table": {
+@@ -27,7 +27,7 @@
+       },
+       {
+         "ordinal": 2,
+-        "name": "precio",
++        "name": "precio!",
+         "type_info": "Int8",
+         "origin": {
+           "Table": {
+@@ -55,11 +55,11 @@
+       ]
+     },
+     "nullable": [
+-      false,
+-      false,
+-      false,
++      true,
++      true,
++      true,
+       false
+     ]
+   },
+-  "hash": "80c15cdf208eef7047603a7b968998d61caf8739970fb0d6f7c15f0ad1309253"
++  "hash": "183298ed7626ca85272c87a20f042d95cd730f6402a0798b0f2cbbcab9b5d4de"
+ }
+diff --git a/api/crates/contratos/src/ventas.rs b/api/crates/contratos/src/ventas.rs
+index 36ce7e7..6137f77 100644
+--- a/api/crates/contratos/src/ventas.rs
++++ b/api/crates/contratos/src/ventas.rs
+@@ -6,7 +6,10 @@ use uuid::Uuid;
+ 
+ use crate::{Centimos, Producto};
+ 
+-/// Una línea de la venta. `modo` dice cómo se vendió; la app nueva agrega los suyos.
++/// Una línea de la venta. `modo` dice cómo se vendió. Dos pesadas del mismo producto son dos líneas.
++///
++/// Solo viaja lo que pasó en el mostrador. Lo que se calcula (el importe de un peso, los gramos de
++/// un monto) lo hace el servidor con las mismas reglas que la app.
+ #[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
+ #[serde(tag = "modo", rename_all = "snake_case", deny_unknown_fields)]
+ pub enum LineaDeVenta {
+@@ -18,6 +21,27 @@ pub enum LineaDeVenta {
+         /// El que se cobró por cada uno, aunque el del catálogo ya sea otro.
+         precio: Centimos,
+     },
++    /// Por peso: el importe es `gramos` × `precio` ÷ 1000, redondeado al céntimo.
++    Peso {
++        producto_id: Uuid,
++        #[schema(minimum = 1, maximum = 999999, example = 677)]
++        gramos: i64,
++        /// El que se cobró por el kilo.
++        precio: Centimos,
++    },
++    /// Por monto, «dame 2 soles de papa»: el importe es `monto` y los gramos salen de `precio`.
++    Monto {
++        producto_id: Uuid,
++        /// Lo que pidió el cliente: hasta S/ 99 999.99.
++        monto: Centimos,
++        /// El que se cobró por el kilo.
++        precio: Centimos,
++    },
++    /// «Otro monto»: un importe sin producto. No mueve stock ni tiene costo.
++    Otro {
++        /// Hasta S/ 99 999.99.
++        monto: Centimos,
++    },
+ }
+ 
+ /// Cómo pagó el cliente.
+@@ -65,5 +89,6 @@ pub struct VentaGuardada {
+     /// El que vale, calculado por el servidor.
+     pub total: Centimos,
+     /// Los productos de la venta como están ahora, una vez cada uno, para poner al día el catálogo.
++    /// Vacío si todo fue «Otro monto».
+     pub productos: Vec<Producto>,
+ }
+diff --git a/api/crates/datos/migrations/0007_por_kilo.sql b/api/crates/datos/migrations/0007_por_kilo.sql
+new file mode 100644
+index 0000000..cd40f26
+--- /dev/null
++++ b/api/crates/datos/migrations/0007_por_kilo.sql
+@@ -0,0 +1,33 @@
++-- Vender por kilo, por monto y «Otro monto» (spec 008, reglas 2 y 3, RF-021, 022, 094 y 095).
++
++-- Cómo se guarda cada línea:
++--   unidad  `cantidad` en unidades;  importe = cantidad × precio
++--   peso    `cantidad` en gramos;    importe = gramos × precio del kilo ÷ 1000
++--   monto   `importe` es lo que pidió el cliente y `cantidad`, los gramos que le tocan
++--   otro    solo `importe`: sin producto, no mueve stock ni tiene costo
++-- `forma_cambiada` vale en los dos sentidos: lo pesado de algo que ya va por unidad, y al revés.
++ALTER TABLE venta_lineas
++    ALTER COLUMN producto_id DROP NOT NULL,
++    ALTER COLUMN cantidad DROP NOT NULL,
++    ALTER COLUMN precio DROP NOT NULL,
++    DROP CONSTRAINT venta_lineas_modo_check,
++    DROP CONSTRAINT venta_lineas_check,
++    ADD CONSTRAINT venta_lineas_modo_check CHECK (modo IN ('unidad', 'peso', 'monto', 'otro')),
++    ADD CONSTRAINT venta_lineas_importe_check CHECK (importe >= 1),
++    -- Una regla con un vacío no da falso y dejaría pasar la fila: los vacíos se cuentan aparte.
++    ADD CONSTRAINT venta_lineas_producto_check CHECK (
++        CASE modo WHEN 'otro'
++             THEN num_nonnulls(producto_id, cantidad, precio, precio_catalogo, costo,
++                               movimiento_id) = 0
++             ELSE num_nulls(producto_id, cantidad, precio) = 0 END),
++    -- Se redondea al entero más cercano y la mitad sube; a un monto le toca 1 gramo o más.
++    ADD CONSTRAINT venta_lineas_cuenta_check CHECK (
++        CASE modo
++            WHEN 'unidad' THEN cantidad BETWEEN 1 AND 9999 AND importe = cantidad * precio
++            WHEN 'peso' THEN cantidad BETWEEN 1 AND 999999
++                             AND importe = (cantidad * precio + 500) / 1000
++            WHEN 'monto' THEN cantidad BETWEEN 1 AND 999999 AND importe <= 9999999
++                              AND cantidad = greatest(1, (importe * 2000 + precio)
++                                                         / nullif(2 * precio, 0))
++            ELSE importe <= 9999999
++        END);
+diff --git a/api/crates/datos/src/lib.rs b/api/crates/datos/src/lib.rs
+index 4b8bfbc..4b853c3 100644
+--- a/api/crates/datos/src/lib.rs
++++ b/api/crates/datos/src/lib.rs
+@@ -23,7 +23,7 @@ pub use intentos::{Conteo, Tope};
+ pub use productos::{DatosProducto, Guardado, PAGINA, Producto};
+ pub use sqlx::Error;
+ pub use stock::{Correccion, DeCompra, Llegada, Motivo, Movido};
+-pub use ventas::{LineaVendida, Pago, Vendido, Venta};
++pub use ventas::{DeProducto, LineaVendida, Modo, Pago, Vendido, Venta};
+ 
+ /// Espera máxima para conseguir una conexión o saber si la base responde.
+ const ESPERA: Duration = Duration::from_secs(2);
+diff --git a/api/crates/datos/src/ventas.rs b/api/crates/datos/src/ventas.rs
+index 8c168b3..846358c 100644
+--- a/api/crates/datos/src/ventas.rs
++++ b/api/crates/datos/src/ventas.rs
+@@ -25,14 +25,31 @@ pub struct Venta<'a> {
+     pub reloj: i64,
+ }
+ 
+-/// Lo que se llevó el cliente de un producto, por unidad.
++/// Una línea de la venta, con su importe ya calculado.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ pub struct LineaVendida {
+-    pub producto: Uuid,
++    /// `None` es «Otro monto»: un importe sin producto.
++    pub de: Option<DeProducto>,
++    pub importe: Dinero,
++}
++
++/// Lo que se llevó el cliente de un producto.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct DeProducto {
++    pub id: Uuid,
++    pub modo: Modo,
++    /// Unidades, o gramos si es por peso o por monto.
+     pub cantidad: i64,
+-    /// El que se cobró.
++    /// El que se cobró, por unidad o por kilo.
+     pub precio: Dinero,
+-    pub importe: Dinero,
++}
++
++/// Cómo se vendió. 571 g y «2 soles» de papa a S/ 3.50 dan los mismos números y no son lo mismo.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum Modo {
++    Unidad,
++    Peso,
++    Monto,
+ }
+ 
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+@@ -120,8 +137,10 @@ impl Lectura {
+ 
+     async fn lineas_guardadas(&mut self, venta: Uuid) -> Result<Vec<LineaVendida>, sqlx::Error> {
+         let filas = sqlx::query!(
+-            "SELECT producto_id, cantidad, precio, importe FROM venta_lineas
+-              WHERE bodega_id = $1 AND venta_id = $2 ORDER BY numero",
++            r#"SELECT producto_id AS "producto_id!", cantidad AS "cantidad!", precio AS "precio!",
++                      importe
++                 FROM venta_lineas
++                WHERE bodega_id = $1 AND venta_id = $2 ORDER BY numero"#,
+             self.bodega,
+             venta
+         )
+@@ -130,9 +149,12 @@ impl Lectura {
+         Ok(filas
+             .into_iter()
+             .map(|fila| LineaVendida {
+-                producto: fila.producto_id,
+-                cantidad: fila.cantidad,
+-                precio: Dinero::centimos(fila.precio),
++                de: Some(DeProducto {
++                    id: fila.producto_id,
++                    modo: Modo::Unidad,
++                    cantidad: fila.cantidad,
++                    precio: Dinero::centimos(fila.precio),
++                }),
+                 importe: Dinero::centimos(fila.importe),
+             })
+             .collect())
+@@ -177,10 +199,10 @@ fn marcas(venta: &Venta<'_>, productos: &[Producto]) -> Vec<String> {
+         .filter(|p| !p.por_kilo)
+         .map(|p| (p.id, p.precio))
+         .collect();
+-    let otro_precio = venta.lineas.iter().any(|linea| {
++    let otro_precio = venta.lineas.iter().filter_map(|l| l.de).any(|de| {
+         por_unidad
+-            .get(&linea.producto)
+-            .is_some_and(|&precio| precio != linea.precio.en_centimos())
++            .get(&de.id)
++            .is_some_and(|&precio| precio != de.precio.en_centimos())
+     });
+     [
+         (otro_total, "total_distinto"),
+@@ -196,7 +218,11 @@ fn marcas(venta: &Venta<'_>, productos: &[Producto]) -> Vec<String> {
+ impl Escritura {
+     /// Guarda la venta, sus líneas y lo que mueven en el stock (`valores.md`, «Al llegar»).
+     pub async fn vender(&mut self, quien: Quien, venta: Venta<'_>) -> Result<Vendido, sqlx::Error> {
+-        let ids: Vec<Uuid> = venta.lineas.iter().map(|linea| linea.producto).collect();
++        let de: Vec<DeProducto> = venta.lineas.iter().filter_map(|linea| linea.de).collect();
++        if de.len() < venta.lineas.len() || de.iter().any(|de| de.modo != Modo::Unidad) {
++            todo!("spec 008");
++        }
++        let ids: Vec<Uuid> = de.iter().map(|de| de.id).collect();
+         if let Some(guardada) = self.0.venta_guardada(venta.id).await? {
+             let igual =
+                 guardada.es(&venta) && self.0.lineas_guardadas(venta.id).await? == venta.lineas;
+@@ -282,13 +308,19 @@ impl Escritura {
+             .lineas
+             .iter()
+             .map(|linea| {
+-                let compra = compras.get(&linea.producto)?;
+-                costo_de(linea.cantidad, *compra).map(Costo::en_centimos)
++                let de = linea.de?;
++                let compra = compras.get(&de.id)?;
++                costo_de(de.cantidad, *compra).map(Costo::en_centimos)
+             })
+             .collect();
+-        let columna = |dato: fn(&LineaVendida) -> i64| -> Vec<i64> {
+-            venta.lineas.iter().map(dato).collect()
++        let columna = |dato: fn(DeProducto) -> i64| -> Vec<i64> {
++            venta.lineas.iter().filter_map(|l| l.de).map(dato).collect()
+         };
++        let importes: Vec<i64> = venta
++            .lineas
++            .iter()
++            .map(|l| l.importe.en_centimos())
++            .collect();
+         sqlx::query!(
+             "WITH lineas AS MATERIALIZED (
+                  SELECT l.*, b.version, p.nombre,
+@@ -315,9 +347,9 @@ impl Escritura {
+             self.0.bodega,
+             venta.id,
+             productos,
+-            &columna(|linea| linea.cantidad),
+-            &columna(|linea| linea.precio.en_centimos()),
+-            &columna(|linea| linea.importe.en_centimos()),
++            &columna(|de| de.cantidad),
++            &columna(|de| de.precio.en_centimos()),
++            &importes,
+             &costos as &[Option<i64>],
+             quien.usuario
+         )
+diff --git a/api/crates/dominio/src/ventas.rs b/api/crates/dominio/src/ventas.rs
+index 5910d9f..fba00f0 100644
+--- a/api/crates/dominio/src/ventas.rs
++++ b/api/crates/dominio/src/ventas.rs
+@@ -1,6 +1,6 @@
+ //! Lo que se cobra por una venta (reglas 1, 4 y 5, RF-024, RF-094 y RF-095).
+ 
+-use crate::{Dinero, redondeo_efectivo};
++use crate::{Dinero, Gramos, redondeo_efectivo};
+ 
+ /// Lo más que cabe en una venta.
+ pub const LINEAS_MAXIMAS: usize = 200;
+@@ -38,6 +38,27 @@ pub fn por_unidad(cantidad: i64, precio: Dinero) -> Option<Dinero> {
+     cantidad.checked_mul(precio.0).map(Dinero)
+ }
+ 
++/// Importe de lo que se vende por peso (regla 2).
++///
++/// `None` si los gramos no van de 1 a 999 999, el precio del kilo no es mayor que cero o el importe
++/// quedaría en S/ 0.00 (RF-094 y RF-095).
++pub fn linea_por_peso(_gramos: Gramos, _precio_kilo: Dinero) -> Option<Dinero> {
++    todo!("spec 008")
++}
++
++/// Gramos de lo que se vende por monto (regla 3). El importe es el monto: no se recalcula.
++///
++/// `None` si el monto no sirve como [`monto_pedido`], el precio del kilo no es mayor que cero o
++/// saldrían más de 999 999 gramos.
++pub fn linea_por_monto(_monto: Dinero, _precio_kilo: Dinero) -> Option<Gramos> {
++    todo!("spec 008")
++}
++
++/// Lo que pide el cliente en soles, con producto o sin él: de S/ 0.01 a S/ 99 999.99 (RF-095).
++pub fn monto_pedido(_centimos: i64) -> Option<Dinero> {
++    todo!("spec 008")
++}
++
+ /// Suma los importes y, en efectivo, redondea una sola vez (reglas 4 y 5).
+ ///
+ /// `None` si no hay líneas o pasan de 200, si algún importe es negativo, si se cobraría S/ 0.00 o
+diff --git a/api/crates/servidor/src/ventas.rs b/api/crates/servidor/src/ventas.rs
+index 395358b..b401619 100644
+--- a/api/crates/servidor/src/ventas.rs
++++ b/api/crates/servidor/src/ventas.rs
+@@ -7,7 +7,7 @@ use axum::extract::rejection::{JsonRejection, PathRejection};
+ use axum::extract::{Path, State};
+ use axum::http::StatusCode;
+ use contratos::{Centimos, CodigoError, DatosVenta, ErrorApi, LineaDeVenta, Pago, VentaGuardada};
+-use datos::{LineaVendida, Vendido, Venta};
++use datos::{DeProducto, LineaVendida, Modo, Vendido, Venta};
+ use dominio::Dinero;
+ use dominio::productos::precio_de_venta;
+ use dominio::ventas::{Cuenta, cuenta, por_unidad};
+@@ -34,12 +34,18 @@ fn revisar(pedido: &DatosVenta) -> Option<(Vec<LineaVendida>, datos::Pago, Cuent
+                 producto_id,
+                 cantidad,
+                 precio,
+-            } = linea;
++            } = linea
++            else {
++                todo!("spec 008")
++            };
+             let precio = precio_de_venta(precio.0)?;
+             Some(LineaVendida {
+-                producto: producto_id,
+-                cantidad,
+-                precio,
++                de: Some(DeProducto {
++                    id: producto_id,
++                    modo: Modo::Unidad,
++                    cantidad,
++                    precio,
++                }),
+                 importe: por_unidad(cantidad, precio)?,
+             })
+         })
+diff --git a/vectores/calculo.json b/vectores/calculo.json
+index b94578c..3bac2da 100644
+--- a/vectores/calculo.json
++++ b/vectores/calculo.json
+@@ -1031,6 +1031,230 @@
+     {"id": "venta-azar-197", "regla": "venta", "entrada": {"medio": "yape_plin", "lineas": [[5, 382], [29, 217], [12, 4419], [17, 809], [17, 2274], [15, 3751]]}, "esperado": {"monto_exacto": 169907, "redondeo": 0, "total": 169907}},
+     {"id": "venta-azar-198", "regla": "venta", "entrada": {"medio": "tarjeta", "lineas": [[16, 2208], [13, 795], [7, 1152]]}, "esperado": {"monto_exacto": 53727, "redondeo": 0, "total": 53727}},
+     {"id": "venta-azar-199", "regla": "venta", "entrada": {"medio": "efectivo", "lineas": [[12, 1447], [8, 2210]]}, "esperado": {"monto_exacto": 35044, "redondeo": 4, "total": 35040}},
+-    {"id": "venta-azar-200", "regla": "venta", "entrada": {"medio": "yape_plin", "lineas": [[24, 1330], [4, 912], [28, 2195], [6, 2623], [17, 3792]]}, "esperado": {"monto_exacto": 177230, "redondeo": 0, "total": 177230}}
++    {"id": "venta-azar-200", "regla": "venta", "entrada": {"medio": "yape_plin", "lineas": [[24, 1330], [4, 912], [28, 2195], [6, 2623], [17, 3792]]}, "esperado": {"monto_exacto": 177230, "redondeo": 0, "total": 177230}},
++    {"id": "por_peso-nada", "regla": "por_peso", "entrada": {"gramos": 0, "precio_kilo": 350}, "esperado": {"importe": 0}},
++    {"id": "por_peso-precio-cero", "regla": "por_peso", "entrada": {"gramos": 677, "precio_kilo": 0}, "esperado": {"importe": 0}},
++    {"id": "por_peso-negativo", "regla": "por_peso", "entrada": {"gramos": -1, "precio_kilo": 350}, "esperado": null},
++    {"id": "por_peso-precio-negativo", "regla": "por_peso", "entrada": {"gramos": 677, "precio_kilo": -1}, "esperado": null},
++    {"id": "por_monto-monto-cero", "regla": "por_monto", "entrada": {"monto": 0, "precio_kilo": 350}, "esperado": null},
++    {"id": "por_monto-precio-cero", "regla": "por_monto", "entrada": {"monto": 200, "precio_kilo": 0}, "esperado": null},
++    {"id": "por_monto-los-dos-cero", "regla": "por_monto", "entrada": {"monto": 0, "precio_kilo": 0}, "esperado": null},
++    {"id": "por_monto-negativo", "regla": "por_monto", "entrada": {"monto": -1, "precio_kilo": 350}, "esperado": null},
++    {"id": "por_monto-precio-negativo", "regla": "por_monto", "entrada": {"monto": 200, "precio_kilo": -1}, "esperado": null},
++    {"id": "por_monto-azafran", "regla": "por_monto", "entrada": {"monto": 10, "precio_kilo": 900000}, "esperado": {"gramos": 1}},
++    {"id": "por_monto-mitad-justa-sube", "regla": "por_monto", "entrada": {"monto": 5, "precio_kilo": 400}, "esperado": {"gramos": 13}},
++    {"id": "por_monto-bajo-la-mitad", "regla": "por_monto", "entrada": {"monto": 5, "precio_kilo": 401}, "esperado": {"gramos": 12}},
++    {"id": "venta_mixta-co-01", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "unidad", "cantidad": 1, "precio": 450}, {"modo": "unidad", "cantidad": 3, "precio": 300}, {"modo": "monto", "monto": 200, "precio": 350}, {"modo": "unidad", "cantidad": 5, "precio": 30}]}, "esperado": {"importes": [450, 900, 200, 150], "gramos": [null, null, 571, null], "monto_exacto": 1700, "redondeo": 0, "total": 1700}},
++    {"id": "venta_mixta-co-02-efectivo", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "peso", "gramos": 677, "precio": 350}]}, "esperado": {"importes": [237], "gramos": [677], "monto_exacto": 237, "redondeo": 7, "total": 230}},
++    {"id": "venta_mixta-co-02-yape", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "peso", "gramos": 677, "precio": 350}]}, "esperado": {"importes": [237], "gramos": [677], "monto_exacto": 237, "redondeo": 0, "total": 237}},
++    {"id": "venta_mixta-co-03", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "peso", "gramos": 150, "precio": 350}, {"modo": "peso", "gramos": 150, "precio": 350}]}, "esperado": {"importes": [53, 53], "gramos": [150, 150], "monto_exacto": 106, "redondeo": 6, "total": 100}},
++    {"id": "venta_mixta-co-04", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "monto", "monto": 500, "precio": 2200}]}, "esperado": {"importes": [500], "gramos": [227], "monto_exacto": 500, "redondeo": 0, "total": 500}},
++    {"id": "venta_mixta-dos-de-157", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "peso", "gramos": 157, "precio": 350}, {"modo": "peso", "gramos": 157, "precio": 350}]}, "esperado": {"importes": [55, 55], "gramos": [157, 157], "monto_exacto": 110, "redondeo": 0, "total": 110}},
++    {"id": "venta_mixta-azafran", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "monto", "monto": 10, "precio": 900000}]}, "esperado": {"importes": [10], "gramos": [1], "monto_exacto": 10, "redondeo": 0, "total": 10}},
++    {"id": "venta_mixta-mismos-numeros", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "peso", "gramos": 571, "precio": 350}, {"modo": "monto", "monto": 200, "precio": 350}]}, "esperado": {"importes": [200, 200], "gramos": [571, 571], "monto_exacto": 400, "redondeo": 0, "total": 400}},
++    {"id": "venta_mixta-kilo-y-cuarto", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "peso", "gramos": 1250, "precio": 350}]}, "esperado": {"importes": [438], "gramos": [1250], "monto_exacto": 438, "redondeo": 8, "total": 430}},
++    {"id": "venta_mixta-solo-otro-monto", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "otro", "monto": 305}]}, "esperado": {"importes": [305], "gramos": [null], "monto_exacto": 305, "redondeo": 5, "total": 300}},
++    {"id": "venta_mixta-tope-de-peso", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "peso", "gramos": 999999, "precio": 100}]}, "esperado": {"importes": [100000], "gramos": [999999], "monto_exacto": 100000, "redondeo": 0, "total": 100000}},
++    {"id": "venta_mixta-tope-de-monto", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "monto", "monto": 9999990, "precio": 10000}, {"modo": "otro", "monto": 9999999}]}, "esperado": {"importes": [9999990, 9999999], "gramos": [999999, null], "monto_exacto": 19999989, "redondeo": 0, "total": 19999989}},
++    {"id": "venta_mixta-azar-001", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "otro", "monto": 311}]}, "esperado": {"importes": [311], "gramos": [null], "monto_exacto": 311, "redondeo": 1, "total": 310}},
++    {"id": "venta_mixta-azar-002", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "peso", "gramos": 2638, "precio": 2420}]}, "esperado": {"importes": [6384], "gramos": [2638], "monto_exacto": 6384, "redondeo": 0, "total": 6384}},
++    {"id": "venta_mixta-azar-003", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "otro", "monto": 4215}, {"modo": "monto", "monto": 2675, "precio": 1988}]}, "esperado": {"importes": [4215, 2675], "gramos": [null, 1346], "monto_exacto": 6890, "redondeo": 0, "total": 6890}},
++    {"id": "venta_mixta-azar-004", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "monto", "monto": 3242, "precio": 2253}, {"modo": "peso", "gramos": 4585, "precio": 4112}]}, "esperado": {"importes": [3242, 18854], "gramos": [1439, 4585], "monto_exacto": 22096, "redondeo": 6, "total": 22090}},
++    {"id": "venta_mixta-azar-005", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "otro", "monto": 2583}]}, "esperado": {"importes": [2583], "gramos": [null], "monto_exacto": 2583, "redondeo": 0, "total": 2583}},
++    {"id": "venta_mixta-azar-006", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "peso", "gramos": 217, "precio": 2506}, {"modo": "peso", "gramos": 1609, "precio": 3942}, {"modo": "unidad", "cantidad": 26, "precio": 1042}]}, "esperado": {"importes": [544, 6343, 27092], "gramos": [217, 1609, null], "monto_exacto": 33979, "redondeo": 0, "total": 33979}},
++    {"id": "venta_mixta-azar-007", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "peso", "gramos": 881, "precio": 4863}, {"modo": "peso", "gramos": 3245, "precio": 1042}, {"modo": "peso", "gramos": 1126, "precio": 2603}]}, "esperado": {"importes": [4284, 3381, 2931], "gramos": [881, 3245, 1126], "monto_exacto": 10596, "redondeo": 6, "total": 10590}},
++    {"id": "venta_mixta-azar-008", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "monto", "monto": 2109, "precio": 4443}, {"modo": "peso", "gramos": 3724, "precio": 2533}, {"modo": "monto", "monto": 4937, "precio": 4419}]}, "esperado": {"importes": [2109, 9433, 4937], "gramos": [475, 3724, 1117], "monto_exacto": 16479, "redondeo": 0, "total": 16479}},
++    {"id": "venta_mixta-azar-009", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "peso", "gramos": 1902, "precio": 3769}, {"modo": "unidad", "cantidad": 4, "precio": 3689}, {"modo": "otro", "monto": 946}]}, "esperado": {"importes": [7169, 14756, 946], "gramos": [1902, null, null], "monto_exacto": 22871, "redondeo": 0, "total": 22871}},
++    {"id": "venta_mixta-azar-010", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "otro", "monto": 3893}, {"modo": "unidad", "cantidad": 15, "precio": 233}]}, "esperado": {"importes": [3893, 3495], "gramos": [null, null], "monto_exacto": 7388, "redondeo": 8, "total": 7380}},
++    {"id": "venta_mixta-azar-011", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "peso", "gramos": 4529, "precio": 3728}]}, "esperado": {"importes": [16884], "gramos": [4529], "monto_exacto": 16884, "redondeo": 0, "total": 16884}},
++    {"id": "venta_mixta-azar-012", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "peso", "gramos": 1807, "precio": 987}, {"modo": "unidad", "cantidad": 5, "precio": 3932}]}, "esperado": {"importes": [1784, 19660], "gramos": [1807, null], "monto_exacto": 21444, "redondeo": 0, "total": 21444}},
++    {"id": "venta_mixta-azar-013", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "peso", "gramos": 2776, "precio": 3387}, {"modo": "monto", "monto": 1282, "precio": 1799}, {"modo": "monto", "monto": 3347, "precio": 2916}, {"modo": "unidad", "cantidad": 13, "precio": 941}, {"modo": "otro", "monto": 1588}, {"modo": "unidad", "cantidad": 7, "precio": 3865}]}, "esperado": {"importes": [9402, 1282, 3347, 12233, 1588, 27055], "gramos": [2776, 713, 1148, null, null, null], "monto_exacto": 54907, "redondeo": 7, "total": 54900}},
++    {"id": "venta_mixta-azar-014", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "peso", "gramos": 4586, "precio": 241}, {"modo": "peso", "gramos": 1575, "precio": 2467}]}, "esperado": {"importes": [1105, 3886], "gramos": [4586, 1575], "monto_exacto": 4991, "redondeo": 0, "total": 4991}},
++    {"id": "venta_mixta-azar-015", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "monto", "monto": 354, "precio": 2357}, {"modo": "otro", "monto": 3481}, {"modo": "monto", "monto": 1637, "precio": 2905}, {"modo": "otro", "monto": 4974}, {"modo": "peso", "gramos": 108, "precio": 2187}]}, "esperado": {"importes": [354, 3481, 1637, 4974, 236], "gramos": [150, null, 564, null, 108], "monto_exacto": 10682, "redondeo": 0, "total": 10682}},
++    {"id": "venta_mixta-azar-016", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "monto", "monto": 4056, "precio": 3408}, {"modo": "monto", "monto": 2612, "precio": 828}, {"modo": "otro", "monto": 1657}]}, "esperado": {"importes": [4056, 2612, 1657], "gramos": [1190, 3155, null], "monto_exacto": 8325, "redondeo": 5, "total": 8320}},
++    {"id": "venta_mixta-azar-017", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "otro", "monto": 2256}, {"modo": "monto", "monto": 819, "precio": 3004}, {"modo": "monto", "monto": 570, "precio": 4485}, {"modo": "peso", "gramos": 4419, "precio": 4222}, {"modo": "monto", "monto": 2410, "precio": 1717}]}, "esperado": {"importes": [2256, 819, 570, 18657, 2410], "gramos": [null, 273, 127, 4419, 1404], "monto_exacto": 24712, "redondeo": 0, "total": 24712}},
++    {"id": "venta_mixta-azar-018", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "otro", "monto": 2241}, {"modo": "otro", "monto": 723}, {"modo": "monto", "monto": 1148, "precio": 1141}]}, "esperado": {"importes": [2241, 723, 1148], "gramos": [null, null, 1006], "monto_exacto": 4112, "redondeo": 0, "total": 4112}},
++    {"id": "venta_mixta-azar-019", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "otro", "monto": 1160}, {"modo": "peso", "gramos": 4700, "precio": 4372}]}, "esperado": {"importes": [1160, 20548], "gramos": [null, 4700], "monto_exacto": 21708, "redondeo": 8, "total": 21700}},
++    {"id": "venta_mixta-azar-020", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "peso", "gramos": 193, "precio": 4393}, {"modo": "unidad", "cantidad": 16, "precio": 1986}, {"modo": "unidad", "cantidad": 23, "precio": 1251}]}, "esperado": {"importes": [848, 31776, 28773], "gramos": [193, null, null], "monto_exacto": 61397, "redondeo": 0, "total": 61397}},
++    {"id": "venta_mixta-azar-021", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "peso", "gramos": 4293, "precio": 2045}, {"modo": "monto", "monto": 2763, "precio": 2294}, {"modo": "otro", "monto": 355}, {"modo": "peso", "gramos": 323, "precio": 2382}, {"modo": "otro", "monto": 3405}, {"modo": "otro", "monto": 4035}]}, "esperado": {"importes": [8779, 2763, 355, 769, 3405, 4035], "gramos": [4293, 1204, null, 323, null, null], "monto_exacto": 20106, "redondeo": 0, "total": 20106}},
++    {"id": "venta_mixta-azar-022", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "unidad", "cantidad": 28, "precio": 4303}, {"modo": "unidad", "cantidad": 5, "precio": 4408}, {"modo": "monto", "monto": 1790, "precio": 2000}, {"modo": "peso", "gramos": 3855, "precio": 2101}, {"modo": "monto", "monto": 4473, "precio": 943}, {"modo": "otro", "monto": 3065}]}, "esperado": {"importes": [120484, 22040, 1790, 8099, 4473, 3065], "gramos": [null, null, 895, 3855, 4743, null], "monto_exacto": 159951, "redondeo": 1, "total": 159950}},
++    {"id": "venta_mixta-azar-023", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "monto", "monto": 1934, "precio": 1399}, {"modo": "unidad", "cantidad": 6, "precio": 3061}, {"modo": "otro", "monto": 395}, {"modo": "otro", "monto": 468}, {"modo": "monto", "monto": 3592, "precio": 4818}]}, "esperado": {"importes": [1934, 18366, 395, 468, 3592], "gramos": [1382, null, null, null, 746], "monto_exacto": 24755, "redondeo": 0, "total": 24755}},
++    {"id": "venta_mixta-azar-024", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "monto", "monto": 2175, "precio": 893}]}, "esperado": {"importes": [2175], "gramos": [2436], "monto_exacto": 2175, "redondeo": 0, "total": 2175}},
++    {"id": "venta_mixta-azar-025", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "unidad", "cantidad": 16, "precio": 2300}, {"modo": "monto", "monto": 2197, "precio": 274}, {"modo": "peso", "gramos": 4992, "precio": 63}, {"modo": "peso", "gramos": 4680, "precio": 1872}, {"modo": "unidad", "cantidad": 5, "precio": 3677}, {"modo": "unidad", "cantidad": 10, "precio": 3174}]}, "esperado": {"importes": [36800, 2197, 314, 8761, 18385, 31740], "gramos": [null, 8018, 4992, 4680, null, null], "monto_exacto": 98197, "redondeo": 7, "total": 98190}},
++    {"id": "venta_mixta-azar-026", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "monto", "monto": 2490, "precio": 2381}]}, "esperado": {"importes": [2490], "gramos": [1046], "monto_exacto": 2490, "redondeo": 0, "total": 2490}},
++    {"id": "venta_mixta-azar-027", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "peso", "gramos": 4981, "precio": 600}]}, "esperado": {"importes": [2989], "gramos": [4981], "monto_exacto": 2989, "redondeo": 0, "total": 2989}},
++    {"id": "venta_mixta-azar-028", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "unidad", "cantidad": 6, "precio": 2784}, {"modo": "otro", "monto": 3313}, {"modo": "unidad", "cantidad": 17, "precio": 495}, {"modo": "peso", "gramos": 4652, "precio": 864}]}, "esperado": {"importes": [16704, 3313, 8415, 4019], "gramos": [null, null, null, 4652], "monto_exacto": 32451, "redondeo": 1, "total": 32450}},
++    {"id": "venta_mixta-azar-029", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "otro", "monto": 2606}, {"modo": "otro", "monto": 3529}, {"modo": "monto", "monto": 4860, "precio": 4462}]}, "esperado": {"importes": [2606, 3529, 4860], "gramos": [null, null, 1089], "monto_exacto": 10995, "redondeo": 0, "total": 10995}},
++    {"id": "venta_mixta-azar-030", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "monto", "monto": 437, "precio": 1416}, {"modo": "otro", "monto": 1269}, {"modo": "peso", "gramos": 3736, "precio": 2171}, {"modo": "unidad", "cantidad": 3, "precio": 2783}]}, "esperado": {"importes": [437, 1269, 8111, 8349], "gramos": [309, null, 3736, null], "monto_exacto": 18166, "redondeo": 0, "total": 18166}},
++    {"id": "venta_mixta-azar-031", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "peso", "gramos": 696, "precio": 2985}, {"modo": "peso", "gramos": 924, "precio": 3886}, {"modo": "monto", "monto": 4351, "precio": 4872}, {"modo": "unidad", "cantidad": 6, "precio": 147}, {"modo": "otro", "monto": 4582}]}, "esperado": {"importes": [2078, 3591, 4351, 882, 4582], "gramos": [696, 924, 893, null, null], "monto_exacto": 15484, "redondeo": 4, "total": 15480}},
++    {"id": "venta_mixta-azar-032", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "monto", "monto": 400, "precio": 3025}, {"modo": "peso", "gramos": 2057, "precio": 1153}, {"modo": "otro", "monto": 4144}, {"modo": "otro", "monto": 1336}]}, "esperado": {"importes": [400, 2372, 4144, 1336], "gramos": [132, 2057, null, null], "monto_exacto": 8252, "redondeo": 0, "total": 8252}},
++    {"id": "venta_mixta-azar-033", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "peso", "gramos": 2883, "precio": 721}, {"modo": "monto", "monto": 383, "precio": 777}, {"modo": "unidad", "cantidad": 25, "precio": 3560}]}, "esperado": {"importes": [2079, 383, 89000], "gramos": [2883, 493, null], "monto_exacto": 91462, "redondeo": 0, "total": 91462}},
++    {"id": "venta_mixta-azar-034", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "monto", "monto": 794, "precio": 3370}, {"modo": "unidad", "cantidad": 7, "precio": 2751}, {"modo": "unidad", "cantidad": 24, "precio": 4644}, {"modo": "monto", "monto": 3440, "precio": 2192}]}, "esperado": {"importes": [794, 19257, 111456, 3440], "gramos": [236, null, null, 1569], "monto_exacto": 134947, "redondeo": 7, "total": 134940}},
++    {"id": "venta_mixta-azar-035", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "peso", "gramos": 1932, "precio": 1484}, {"modo": "monto", "monto": 3082, "precio": 365}, {"modo": "monto", "monto": 3112, "precio": 1108}, {"modo": "monto", "monto": 2538, "precio": 3975}]}, "esperado": {"importes": [2867, 3082, 3112, 2538], "gramos": [1932, 8444, 2809, 638], "monto_exacto": 11599, "redondeo": 0, "total": 11599}},
++    {"id": "venta_mixta-azar-036", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "unidad", "cantidad": 23, "precio": 1562}, {"modo": "monto", "monto": 1285, "precio": 4627}, {"modo": "unidad", "cantidad": 24, "precio": 1921}, {"modo": "peso", "gramos": 3839, "precio": 2178}, {"modo": "peso", "gramos": 3629, "precio": 3014}, {"modo": "monto", "monto": 727, "precio": 4403}]}, "esperado": {"importes": [35926, 1285, 46104, 8361, 10938, 727], "gramos": [null, 278, null, 3839, 3629, 165], "monto_exacto": 103341, "redondeo": 0, "total": 103341}},
++    {"id": "venta_mixta-azar-037", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "otro", "monto": 1343}, {"modo": "otro", "monto": 2338}]}, "esperado": {"importes": [1343, 2338], "gramos": [null, null], "monto_exacto": 3681, "redondeo": 1, "total": 3680}},
++    {"id": "venta_mixta-azar-038", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "monto", "monto": 645, "precio": 1497}]}, "esperado": {"importes": [645], "gramos": [431], "monto_exacto": 645, "redondeo": 0, "total": 645}},
++    {"id": "venta_mixta-azar-039", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "otro", "monto": 2364}, {"modo": "unidad", "cantidad": 19, "precio": 2472}, {"modo": "otro", "monto": 3455}, {"modo": "otro", "monto": 4313}, {"modo": "peso", "gramos": 108, "precio": 2291}, {"modo": "monto", "monto": 3605, "precio": 4987}]}, "esperado": {"importes": [2364, 46968, 3455, 4313, 247, 3605], "gramos": [null, null, null, null, 108, 723], "monto_exacto": 60952, "redondeo": 0, "total": 60952}},
++    {"id": "venta_mixta-azar-040", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "peso", "gramos": 513, "precio": 1782}, {"modo": "monto", "monto": 4093, "precio": 3758}, {"modo": "unidad", "cantidad": 30, "precio": 886}]}, "esperado": {"importes": [914, 4093, 26580], "gramos": [513, 1089, null], "monto_exacto": 31587, "redondeo": 7, "total": 31580}},
++    {"id": "venta_mixta-azar-041", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "peso", "gramos": 4137, "precio": 1481}, {"modo": "unidad", "cantidad": 2, "precio": 4087}]}, "esperado": {"importes": [6127, 8174], "gramos": [4137, null], "monto_exacto": 14301, "redondeo": 0, "total": 14301}},
++    {"id": "venta_mixta-azar-042", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "unidad", "cantidad": 8, "precio": 2852}, {"modo": "unidad", "cantidad": 21, "precio": 3437}, {"modo": "peso", "gramos": 3034, "precio": 4117}, {"modo": "monto", "monto": 4197, "precio": 2054}]}, "esperado": {"importes": [22816, 72177, 12491, 4197], "gramos": [null, null, 3034, 2043], "monto_exacto": 111681, "redondeo": 0, "total": 111681}},
++    {"id": "venta_mixta-azar-043", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "peso", "gramos": 2528, "precio": 508}, {"modo": "unidad", "cantidad": 20, "precio": 3039}, {"modo": "monto", "monto": 142, "precio": 341}, {"modo": "otro", "monto": 2844}]}, "esperado": {"importes": [1284, 60780, 142, 2844], "gramos": [2528, null, 416, null], "monto_exacto": 65050, "redondeo": 0, "total": 65050}},
++    {"id": "venta_mixta-azar-044", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "monto", "monto": 1683, "precio": 594}, {"modo": "unidad", "cantidad": 4, "precio": 162}]}, "esperado": {"importes": [1683, 648], "gramos": [2833, null], "monto_exacto": 2331, "redondeo": 0, "total": 2331}},
++    {"id": "venta_mixta-azar-045", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "peso", "gramos": 1141, "precio": 1111}, {"modo": "monto", "monto": 3219, "precio": 301}, {"modo": "monto", "monto": 2686, "precio": 1193}, {"modo": "monto", "monto": 4687, "precio": 4137}]}, "esperado": {"importes": [1268, 3219, 2686, 4687], "gramos": [1141, 10694, 2251, 1133], "monto_exacto": 11860, "redondeo": 0, "total": 11860}},
++    {"id": "venta_mixta-azar-046", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "unidad", "cantidad": 14, "precio": 3896}]}, "esperado": {"importes": [54544], "gramos": [null], "monto_exacto": 54544, "redondeo": 4, "total": 54540}},
++    {"id": "venta_mixta-azar-047", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "peso", "gramos": 869, "precio": 2186}, {"modo": "monto", "monto": 2561, "precio": 1111}]}, "esperado": {"importes": [1900, 2561], "gramos": [869, 2305], "monto_exacto": 4461, "redondeo": 0, "total": 4461}},
++    {"id": "venta_mixta-azar-048", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "peso", "gramos": 3717, "precio": 449}, {"modo": "otro", "monto": 2642}, {"modo": "otro", "monto": 2999}]}, "esperado": {"importes": [1669, 2642, 2999], "gramos": [3717, null, null], "monto_exacto": 7310, "redondeo": 0, "total": 7310}},
++    {"id": "venta_mixta-azar-049", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "peso", "gramos": 1284, "precio": 4960}, {"modo": "unidad", "cantidad": 4, "precio": 1367}, {"modo": "otro", "monto": 1368}]}, "esperado": {"importes": [6369, 5468, 1368], "gramos": [1284, null, null], "monto_exacto": 13205, "redondeo": 5, "total": 13200}},
++    {"id": "venta_mixta-azar-050", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "monto", "monto": 2568, "precio": 3796}]}, "esperado": {"importes": [2568], "gramos": [677], "monto_exacto": 2568, "redondeo": 0, "total": 2568}},
++    {"id": "venta_mixta-azar-051", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "unidad", "cantidad": 10, "precio": 1504}, {"modo": "peso", "gramos": 488, "precio": 4818}, {"modo": "unidad", "cantidad": 25, "precio": 4955}, {"modo": "peso", "gramos": 3901, "precio": 963}, {"modo": "unidad", "cantidad": 10, "precio": 4272}]}, "esperado": {"importes": [15040, 2351, 123875, 3757, 42720], "gramos": [null, 488, null, 3901, null], "monto_exacto": 187743, "redondeo": 0, "total": 187743}},
++    {"id": "venta_mixta-azar-052", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "monto", "monto": 890, "precio": 2811}, {"modo": "unidad", "cantidad": 11, "precio": 4357}, {"modo": "otro", "monto": 1742}]}, "esperado": {"importes": [890, 47927, 1742], "gramos": [317, null, null], "monto_exacto": 50559, "redondeo": 9, "total": 50550}},
++    {"id": "venta_mixta-azar-053", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "peso", "gramos": 4895, "precio": 2797}, {"modo": "otro", "monto": 2763}, {"modo": "peso", "gramos": 2184, "precio": 2843}]}, "esperado": {"importes": [13691, 2763, 6209], "gramos": [4895, null, 2184], "monto_exacto": 22663, "redondeo": 0, "total": 22663}},
++    {"id": "venta_mixta-azar-054", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "unidad", "cantidad": 11, "precio": 3748}, {"modo": "peso", "gramos": 1420, "precio": 2015}, {"modo": "unidad", "cantidad": 4, "precio": 1547}, {"modo": "peso", "gramos": 4181, "precio": 3141}]}, "esperado": {"importes": [41228, 2861, 6188, 13133], "gramos": [null, 1420, null, 4181], "monto_exacto": 63410, "redondeo": 0, "total": 63410}},
++    {"id": "venta_mixta-azar-055", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "otro", "monto": 2803}]}, "esperado": {"importes": [2803], "gramos": [null], "monto_exacto": 2803, "redondeo": 3, "total": 2800}},
++    {"id": "venta_mixta-azar-056", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "unidad", "cantidad": 11, "precio": 2200}, {"modo": "unidad", "cantidad": 27, "precio": 1102}, {"modo": "unidad", "cantidad": 1, "precio": 4617}, {"modo": "monto", "monto": 4237, "precio": 846}, {"modo": "peso", "gramos": 1560, "precio": 4534}, {"modo": "monto", "monto": 831, "precio": 4940}]}, "esperado": {"importes": [24200, 29754, 4617, 4237, 7073, 831], "gramos": [null, null, null, 5008, 1560, 168], "monto_exacto": 70712, "redondeo": 0, "total": 70712}},
++    {"id": "venta_mixta-azar-057", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "monto", "monto": 3654, "precio": 2313}, {"modo": "otro", "monto": 3232}]}, "esperado": {"importes": [3654, 3232], "gramos": [1580, null], "monto_exacto": 6886, "redondeo": 0, "total": 6886}},
++    {"id": "venta_mixta-azar-058", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "monto", "monto": 739, "precio": 571}, {"modo": "peso", "gramos": 1637, "precio": 4119}, {"modo": "unidad", "cantidad": 13, "precio": 4626}]}, "esperado": {"importes": [739, 6743, 60138], "gramos": [1294, 1637, null], "monto_exacto": 67620, "redondeo": 0, "total": 67620}},
++    {"id": "venta_mixta-azar-059", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "unidad", "cantidad": 25, "precio": 1558}, {"modo": "otro", "monto": 2880}, {"modo": "monto", "monto": 125, "precio": 2706}, {"modo": "unidad", "cantidad": 26, "precio": 4597}]}, "esperado": {"importes": [38950, 2880, 125, 119522], "gramos": [null, null, 46, null], "monto_exacto": 161477, "redondeo": 0, "total": 161477}},
++    {"id": "venta_mixta-azar-060", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "peso", "gramos": 3632, "precio": 2764}, {"modo": "otro", "monto": 3770}]}, "esperado": {"importes": [10039, 3770], "gramos": [3632, null], "monto_exacto": 13809, "redondeo": 0, "total": 13809}},
++    {"id": "venta_mixta-azar-061", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "peso", "gramos": 2558, "precio": 2460}, {"modo": "peso", "gramos": 4094, "precio": 4388}, {"modo": "peso", "gramos": 671, "precio": 4360}, {"modo": "monto", "monto": 75, "precio": 601}]}, "esperado": {"importes": [6293, 17964, 2926, 75], "gramos": [2558, 4094, 671, 125], "monto_exacto": 27258, "redondeo": 8, "total": 27250}},
++    {"id": "venta_mixta-azar-062", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "otro", "monto": 3037}, {"modo": "peso", "gramos": 403, "precio": 1688}, {"modo": "unidad", "cantidad": 6, "precio": 3702}, {"modo": "unidad", "cantidad": 21, "precio": 2898}]}, "esperado": {"importes": [3037, 680, 22212, 60858], "gramos": [null, 403, null, null], "monto_exacto": 86787, "redondeo": 0, "total": 86787}},
++    {"id": "venta_mixta-azar-063", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "peso", "gramos": 2060, "precio": 2137}, {"modo": "monto", "monto": 1910, "precio": 2176}, {"modo": "otro", "monto": 3134}, {"modo": "unidad", "cantidad": 2, "precio": 3549}, {"modo": "peso", "gramos": 2750, "precio": 2361}]}, "esperado": {"importes": [4402, 1910, 3134, 7098, 6493], "gramos": [2060, 878, null, null, 2750], "monto_exacto": 23037, "redondeo": 0, "total": 23037}},
++    {"id": "venta_mixta-azar-064", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "monto", "monto": 4177, "precio": 2125}, {"modo": "otro", "monto": 808}]}, "esperado": {"importes": [4177, 808], "gramos": [1966, null], "monto_exacto": 4985, "redondeo": 5, "total": 4980}},
++    {"id": "venta_mixta-azar-065", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "otro", "monto": 47}, {"modo": "unidad", "cantidad": 4, "precio": 3589}, {"modo": "peso", "gramos": 1584, "precio": 3448}, {"modo": "otro", "monto": 4791}, {"modo": "otro", "monto": 1708}]}, "esperado": {"importes": [47, 14356, 5462, 4791, 1708], "gramos": [null, null, 1584, null, null], "monto_exacto": 26364, "redondeo": 0, "total": 26364}},
++    {"id": "venta_mixta-azar-066", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "otro", "monto": 3522}, {"modo": "unidad", "cantidad": 19, "precio": 2485}, {"modo": "unidad", "cantidad": 14, "precio": 1925}, {"modo": "monto", "monto": 892, "precio": 1244}, {"modo": "monto", "monto": 3673, "precio": 1944}]}, "esperado": {"importes": [3522, 47215, 26950, 892, 3673], "gramos": [null, null, null, 717, 1889], "monto_exacto": 82252, "redondeo": 0, "total": 82252}},
++    {"id": "venta_mixta-azar-067", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "unidad", "cantidad": 25, "precio": 2001}, {"modo": "peso", "gramos": 3286, "precio": 793}, {"modo": "peso", "gramos": 2164, "precio": 3682}]}, "esperado": {"importes": [50025, 2606, 7968], "gramos": [null, 3286, 2164], "monto_exacto": 60599, "redondeo": 9, "total": 60590}},
++    {"id": "venta_mixta-azar-068", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "monto", "monto": 1119, "precio": 2203}, {"modo": "monto", "monto": 1774, "precio": 4800}, {"modo": "peso", "gramos": 3059, "precio": 208}, {"modo": "unidad", "cantidad": 12, "precio": 1094}, {"modo": "monto", "monto": 2279, "precio": 3022}]}, "esperado": {"importes": [1119, 1774, 636, 13128, 2279], "gramos": [508, 370, 3059, null, 754], "monto_exacto": 18936, "redondeo": 0, "total": 18936}},
++    {"id": "venta_mixta-azar-069", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "peso", "gramos": 1899, "precio": 1570}, {"modo": "otro", "monto": 3251}, {"modo": "otro", "monto": 4782}, {"modo": "monto", "monto": 304, "precio": 117}]}, "esperado": {"importes": [2981, 3251, 4782, 304], "gramos": [1899, null, null, 2598], "monto_exacto": 11318, "redondeo": 0, "total": 11318}},
++    {"id": "venta_mixta-azar-070", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "unidad", "cantidad": 16, "precio": 4745}, {"modo": "monto", "monto": 298, "precio": 3476}, {"modo": "peso", "gramos": 3572, "precio": 3509}, {"modo": "unidad", "cantidad": 21, "precio": 4410}, {"modo": "unidad", "cantidad": 15, "precio": 1648}, {"modo": "otro", "monto": 285}]}, "esperado": {"importes": [75920, 298, 12534, 92610, 24720, 285], "gramos": [null, 86, 3572, null, null, null], "monto_exacto": 206367, "redondeo": 7, "total": 206360}},
++    {"id": "venta_mixta-azar-071", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "peso", "gramos": 791, "precio": 4028}]}, "esperado": {"importes": [3186], "gramos": [791], "monto_exacto": 3186, "redondeo": 0, "total": 3186}},
++    {"id": "venta_mixta-azar-072", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "unidad", "cantidad": 22, "precio": 1511}, {"modo": "peso", "gramos": 3634, "precio": 1132}, {"modo": "unidad", "cantidad": 30, "precio": 4460}, {"modo": "monto", "monto": 2125, "precio": 1456}, {"modo": "otro", "monto": 3466}, {"modo": "monto", "monto": 2999, "precio": 491}]}, "esperado": {"importes": [33242, 4114, 133800, 2125, 3466, 2999], "gramos": [null, 3634, null, 1459, null, 6108], "monto_exacto": 179746, "redondeo": 0, "total": 179746}},
++    {"id": "venta_mixta-azar-073", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "otro", "monto": 1872}, {"modo": "unidad", "cantidad": 30, "precio": 4583}, {"modo": "monto", "monto": 3057, "precio": 2900}]}, "esperado": {"importes": [1872, 137490, 3057], "gramos": [null, null, 1054], "monto_exacto": 142419, "redondeo": 9, "total": 142410}},
++    {"id": "venta_mixta-azar-074", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "peso", "gramos": 532, "precio": 2486}, {"modo": "monto", "monto": 4665, "precio": 1902}, {"modo": "peso", "gramos": 4369, "precio": 2738}, {"modo": "otro", "monto": 2862}]}, "esperado": {"importes": [1323, 4665, 11962, 2862], "gramos": [532, 2453, 4369, null], "monto_exacto": 20812, "redondeo": 0, "total": 20812}},
++    {"id": "venta_mixta-azar-075", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "peso", "gramos": 137, "precio": 4358}, {"modo": "otro", "monto": 1562}, {"modo": "otro", "monto": 3711}, {"modo": "unidad", "cantidad": 16, "precio": 997}]}, "esperado": {"importes": [597, 1562, 3711, 15952], "gramos": [137, null, null, null], "monto_exacto": 21822, "redondeo": 0, "total": 21822}},
++    {"id": "venta_mixta-azar-076", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "unidad", "cantidad": 19, "precio": 1477}, {"modo": "otro", "monto": 195}, {"modo": "unidad", "cantidad": 28, "precio": 1623}]}, "esperado": {"importes": [28063, 195, 45444], "gramos": [null, null, null], "monto_exacto": 73702, "redondeo": 2, "total": 73700}},
++    {"id": "venta_mixta-azar-077", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "monto", "monto": 1554, "precio": 3145}, {"modo": "otro", "monto": 2668}, {"modo": "otro", "monto": 3867}, {"modo": "otro", "monto": 2577}, {"modo": "peso", "gramos": 4128, "precio": 3247}]}, "esperado": {"importes": [1554, 2668, 3867, 2577, 13404], "gramos": [494, null, null, null, 4128], "monto_exacto": 24070, "redondeo": 0, "total": 24070}},
++    {"id": "venta_mixta-azar-078", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "unidad", "cantidad": 30, "precio": 3586}, {"modo": "otro", "monto": 426}, {"modo": "unidad", "cantidad": 24, "precio": 396}, {"modo": "otro", "monto": 1437}, {"modo": "monto", "monto": 3143, "precio": 794}, {"modo": "peso", "gramos": 4287, "precio": 3715}]}, "esperado": {"importes": [107580, 426, 9504, 1437, 3143, 15926], "gramos": [null, null, null, null, 3958, 4287], "monto_exacto": 138016, "redondeo": 0, "total": 138016}},
++    {"id": "venta_mixta-azar-079", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "monto", "monto": 755, "precio": 966}, {"modo": "otro", "monto": 542}]}, "esperado": {"importes": [755, 542], "gramos": [782, null], "monto_exacto": 1297, "redondeo": 7, "total": 1290}},
++    {"id": "venta_mixta-azar-080", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "monto", "monto": 1902, "precio": 3900}, {"modo": "unidad", "cantidad": 6, "precio": 3914}]}, "esperado": {"importes": [1902, 23484], "gramos": [488, null], "monto_exacto": 25386, "redondeo": 0, "total": 25386}},
++    {"id": "venta_mixta-azar-081", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "peso", "gramos": 1422, "precio": 4770}, {"modo": "otro", "monto": 4896}]}, "esperado": {"importes": [6783, 4896], "gramos": [1422, null], "monto_exacto": 11679, "redondeo": 0, "total": 11679}},
++    {"id": "venta_mixta-azar-082", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "monto", "monto": 992, "precio": 3723}, {"modo": "peso", "gramos": 4880, "precio": 2087}, {"modo": "unidad", "cantidad": 20, "precio": 2884}, {"modo": "unidad", "cantidad": 5, "precio": 1264}, {"modo": "monto", "monto": 4571, "precio": 681}, {"modo": "otro", "monto": 900}]}, "esperado": {"importes": [992, 10185, 57680, 6320, 4571, 900], "gramos": [266, 4880, null, null, 6712, null], "monto_exacto": 80648, "redondeo": 8, "total": 80640}},
++    {"id": "venta_mixta-azar-083", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "otro", "monto": 3342}]}, "esperado": {"importes": [3342], "gramos": [null], "monto_exacto": 3342, "redondeo": 0, "total": 3342}},
++    {"id": "venta_mixta-azar-084", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "peso", "gramos": 247, "precio": 4256}, {"modo": "monto", "monto": 1826, "precio": 1521}, {"modo": "monto", "monto": 4798, "precio": 2437}]}, "esperado": {"importes": [1051, 1826, 4798], "gramos": [247, 1201, 1969], "monto_exacto": 7675, "redondeo": 0, "total": 7675}},
++    {"id": "venta_mixta-azar-085", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "monto", "monto": 742, "precio": 4288}, {"modo": "peso", "gramos": 4898, "precio": 1513}, {"modo": "otro", "monto": 4942}]}, "esperado": {"importes": [742, 7411, 4942], "gramos": [173, 4898, null], "monto_exacto": 13095, "redondeo": 5, "total": 13090}},
++    {"id": "venta_mixta-azar-086", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "otro", "monto": 1553}, {"modo": "otro", "monto": 3189}, {"modo": "otro", "monto": 1621}, {"modo": "unidad", "cantidad": 2, "precio": 2221}]}, "esperado": {"importes": [1553, 3189, 1621, 4442], "gramos": [null, null, null, null], "monto_exacto": 10805, "redondeo": 0, "total": 10805}},
++    {"id": "venta_mixta-azar-087", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "monto", "monto": 1145, "precio": 3664}, {"modo": "peso", "gramos": 3711, "precio": 2872}, {"modo": "monto", "monto": 1708, "precio": 356}, {"modo": "peso", "gramos": 953, "precio": 3037}, {"modo": "unidad", "cantidad": 30, "precio": 1153}, {"modo": "unidad", "cantidad": 7, "precio": 1399}]}, "esperado": {"importes": [1145, 10658, 1708, 2894, 34590, 9793], "gramos": [313, 3711, 4798, 953, null, null], "monto_exacto": 60788, "redondeo": 0, "total": 60788}},
++    {"id": "venta_mixta-azar-088", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "otro", "monto": 4701}, {"modo": "monto", "monto": 1200, "precio": 4884}, {"modo": "unidad", "cantidad": 17, "precio": 2179}, {"modo": "peso", "gramos": 3153, "precio": 4065}]}, "esperado": {"importes": [4701, 1200, 37043, 12817], "gramos": [null, 246, null, 3153], "monto_exacto": 55761, "redondeo": 1, "total": 55760}},
++    {"id": "venta_mixta-azar-089", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "monto", "monto": 3216, "precio": 345}, {"modo": "monto", "monto": 1319, "precio": 1254}, {"modo": "monto", "monto": 4753, "precio": 823}, {"modo": "otro", "monto": 2028}, {"modo": "peso", "gramos": 4716, "precio": 3030}]}, "esperado": {"importes": [3216, 1319, 4753, 2028, 14289], "gramos": [9322, 1052, 5775, null, 4716], "monto_exacto": 25605, "redondeo": 0, "total": 25605}},
++    {"id": "venta_mixta-azar-090", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "peso", "gramos": 3711, "precio": 156}, {"modo": "unidad", "cantidad": 14, "precio": 40}, {"modo": "unidad", "cantidad": 24, "precio": 3268}, {"modo": "peso", "gramos": 682, "precio": 4333}, {"modo": "peso", "gramos": 3288, "precio": 4928}, {"modo": "otro", "monto": 3818}]}, "esperado": {"importes": [579, 560, 78432, 2955, 16203, 3818], "gramos": [3711, null, null, 682, 3288, null], "monto_exacto": 102547, "redondeo": 0, "total": 102547}},
++    {"id": "venta_mixta-azar-091", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "unidad", "cantidad": 4, "precio": 1812}, {"modo": "peso", "gramos": 3765, "precio": 834}, {"modo": "otro", "monto": 918}, {"modo": "peso", "gramos": 4719, "precio": 1522}]}, "esperado": {"importes": [7248, 3140, 918, 7182], "gramos": [null, 3765, null, 4719], "monto_exacto": 18488, "redondeo": 8, "total": 18480}},
++    {"id": "venta_mixta-azar-092", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "unidad", "cantidad": 7, "precio": 4399}, {"modo": "unidad", "cantidad": 9, "precio": 924}, {"modo": "otro", "monto": 2761}, {"modo": "unidad", "cantidad": 3, "precio": 2673}, {"modo": "peso", "gramos": 1153, "precio": 1907}]}, "esperado": {"importes": [30793, 8316, 2761, 8019, 2199], "gramos": [null, null, null, null, 1153], "monto_exacto": 52088, "redondeo": 0, "total": 52088}},
++    {"id": "venta_mixta-azar-093", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "monto", "monto": 1277, "precio": 1060}, {"modo": "otro", "monto": 1370}]}, "esperado": {"importes": [1277, 1370], "gramos": [1205, null], "monto_exacto": 2647, "redondeo": 0, "total": 2647}},
++    {"id": "venta_mixta-azar-094", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "unidad", "cantidad": 25, "precio": 3020}]}, "esperado": {"importes": [75500], "gramos": [null], "monto_exacto": 75500, "redondeo": 0, "total": 75500}},
++    {"id": "venta_mixta-azar-095", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "unidad", "cantidad": 19, "precio": 2074}, {"modo": "peso", "gramos": 4326, "precio": 3874}, {"modo": "unidad", "cantidad": 17, "precio": 4978}, {"modo": "monto", "monto": 2809, "precio": 3452}, {"modo": "otro", "monto": 1137}]}, "esperado": {"importes": [39406, 16759, 84626, 2809, 1137], "gramos": [null, 4326, null, 814, null], "monto_exacto": 144737, "redondeo": 0, "total": 144737}},
++    {"id": "venta_mixta-azar-096", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "peso", "gramos": 1739, "precio": 1855}, {"modo": "unidad", "cantidad": 12, "precio": 1203}, {"modo": "otro", "monto": 3988}, {"modo": "monto", "monto": 4105, "precio": 4367}, {"modo": "monto", "monto": 1058, "precio": 1927}]}, "esperado": {"importes": [3226, 14436, 3988, 4105, 1058], "gramos": [1739, null, null, 940, 549], "monto_exacto": 26813, "redondeo": 0, "total": 26813}},
++    {"id": "venta_mixta-azar-097", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "unidad", "cantidad": 8, "precio": 3307}]}, "esperado": {"importes": [26456], "gramos": [null], "monto_exacto": 26456, "redondeo": 6, "total": 26450}},
++    {"id": "venta_mixta-azar-098", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "otro", "monto": 2736}, {"modo": "peso", "gramos": 4070, "precio": 1953}, {"modo": "otro", "monto": 4128}, {"modo": "otro", "monto": 1005}]}, "esperado": {"importes": [2736, 7949, 4128, 1005], "gramos": [null, 4070, null, null], "monto_exacto": 15818, "redondeo": 0, "total": 15818}},
++    {"id": "venta_mixta-azar-099", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "otro", "monto": 2913}, {"modo": "monto", "monto": 503, "precio": 2938}, {"modo": "peso", "gramos": 3321, "precio": 3671}, {"modo": "unidad", "cantidad": 14, "precio": 3098}, {"modo": "unidad", "cantidad": 21, "precio": 487}]}, "esperado": {"importes": [2913, 503, 12191, 43372, 10227], "gramos": [null, 171, 3321, null, null], "monto_exacto": 69206, "redondeo": 0, "total": 69206}},
++    {"id": "venta_mixta-azar-100", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "monto", "monto": 2819, "precio": 4893}, {"modo": "unidad", "cantidad": 6, "precio": 1363}]}, "esperado": {"importes": [2819, 8178], "gramos": [576, null], "monto_exacto": 10997, "redondeo": 7, "total": 10990}},
++    {"id": "venta_mixta-azar-101", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "monto", "monto": 2821, "precio": 2658}, {"modo": "unidad", "cantidad": 6, "precio": 3618}]}, "esperado": {"importes": [2821, 21708], "gramos": [1061, null], "monto_exacto": 24529, "redondeo": 0, "total": 24529}},
++    {"id": "venta_mixta-azar-102", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "unidad", "cantidad": 23, "precio": 4700}]}, "esperado": {"importes": [108100], "gramos": [null], "monto_exacto": 108100, "redondeo": 0, "total": 108100}},
++    {"id": "venta_mixta-azar-103", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "monto", "monto": 3298, "precio": 506}, {"modo": "peso", "gramos": 2233, "precio": 3463}, {"modo": "otro", "monto": 3569}, {"modo": "monto", "monto": 3668, "precio": 4551}, {"modo": "unidad", "cantidad": 5, "precio": 2240}, {"modo": "unidad", "cantidad": 6, "precio": 258}]}, "esperado": {"importes": [3298, 7733, 3569, 3668, 11200, 1548], "gramos": [6518, 2233, null, 806, null, null], "monto_exacto": 31016, "redondeo": 6, "total": 31010}},
++    {"id": "venta_mixta-azar-104", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "otro", "monto": 3114}, {"modo": "otro", "monto": 3918}, {"modo": "otro", "monto": 1977}, {"modo": "otro", "monto": 2307}]}, "esperado": {"importes": [3114, 3918, 1977, 2307], "gramos": [null, null, null, null], "monto_exacto": 11316, "redondeo": 0, "total": 11316}},
++    {"id": "venta_mixta-azar-105", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "monto", "monto": 746, "precio": 304}, {"modo": "otro", "monto": 321}]}, "esperado": {"importes": [746, 321], "gramos": [2454, null], "monto_exacto": 1067, "redondeo": 0, "total": 1067}},
++    {"id": "venta_mixta-azar-106", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "otro", "monto": 621}, {"modo": "otro", "monto": 1242}]}, "esperado": {"importes": [621, 1242], "gramos": [null, null], "monto_exacto": 1863, "redondeo": 3, "total": 1860}},
++    {"id": "venta_mixta-azar-107", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "otro", "monto": 130}, {"modo": "monto", "monto": 2627, "precio": 2909}, {"modo": "peso", "gramos": 2694, "precio": 3279}, {"modo": "unidad", "cantidad": 5, "precio": 1858}, {"modo": "unidad", "cantidad": 19, "precio": 1212}]}, "esperado": {"importes": [130, 2627, 8834, 9290, 23028], "gramos": [null, 903, 2694, null, null], "monto_exacto": 43909, "redondeo": 0, "total": 43909}},
++    {"id": "venta_mixta-azar-108", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "monto", "monto": 2753, "precio": 441}]}, "esperado": {"importes": [2753], "gramos": [6243], "monto_exacto": 2753, "redondeo": 0, "total": 2753}},
++    {"id": "venta_mixta-azar-109", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "unidad", "cantidad": 29, "precio": 1962}, {"modo": "unidad", "cantidad": 14, "precio": 4325}, {"modo": "unidad", "cantidad": 12, "precio": 3672}]}, "esperado": {"importes": [56898, 60550, 44064], "gramos": [null, null, null], "monto_exacto": 161512, "redondeo": 2, "total": 161510}},
++    {"id": "venta_mixta-azar-110", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "unidad", "cantidad": 25, "precio": 1176}]}, "esperado": {"importes": [29400], "gramos": [null], "monto_exacto": 29400, "redondeo": 0, "total": 29400}},
++    {"id": "venta_mixta-azar-111", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "otro", "monto": 534}]}, "esperado": {"importes": [534], "gramos": [null], "monto_exacto": 534, "redondeo": 0, "total": 534}},
++    {"id": "venta_mixta-azar-112", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "otro", "monto": 3299}, {"modo": "otro", "monto": 3922}, {"modo": "unidad", "cantidad": 18, "precio": 4712}, {"modo": "monto", "monto": 2376, "precio": 4426}]}, "esperado": {"importes": [3299, 3922, 84816, 2376], "gramos": [null, null, null, 537], "monto_exacto": 94413, "redondeo": 3, "total": 94410}},
++    {"id": "venta_mixta-azar-113", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "unidad", "cantidad": 11, "precio": 968}, {"modo": "monto", "monto": 405, "precio": 3949}, {"modo": "unidad", "cantidad": 8, "precio": 3906}, {"modo": "unidad", "cantidad": 14, "precio": 2551}, {"modo": "monto", "monto": 3482, "precio": 1914}, {"modo": "monto", "monto": 155, "precio": 2062}]}, "esperado": {"importes": [10648, 405, 31248, 35714, 3482, 155], "gramos": [null, 103, null, null, 1819, 75], "monto_exacto": 81652, "redondeo": 0, "total": 81652}},
++    {"id": "venta_mixta-azar-114", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "peso", "gramos": 961, "precio": 1722}]}, "esperado": {"importes": [1655], "gramos": [961], "monto_exacto": 1655, "redondeo": 0, "total": 1655}},
++    {"id": "venta_mixta-azar-115", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "otro", "monto": 744}, {"modo": "otro", "monto": 3517}, {"modo": "monto", "monto": 1030, "precio": 1335}, {"modo": "peso", "gramos": 3397, "precio": 3638}, {"modo": "otro", "monto": 3152}, {"modo": "monto", "monto": 3205, "precio": 3382}]}, "esperado": {"importes": [744, 3517, 1030, 12358, 3152, 3205], "gramos": [null, null, 772, 3397, null, 948], "monto_exacto": 24006, "redondeo": 6, "total": 24000}},
++    {"id": "venta_mixta-azar-116", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "otro", "monto": 377}, {"modo": "monto", "monto": 3639, "precio": 3342}, {"modo": "monto", "monto": 1926, "precio": 3820}]}, "esperado": {"importes": [377, 3639, 1926], "gramos": [null, 1089, 504], "monto_exacto": 5942, "redondeo": 0, "total": 5942}},
++    {"id": "venta_mixta-azar-117", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "otro", "monto": 2439}]}, "esperado": {"importes": [2439], "gramos": [null], "monto_exacto": 2439, "redondeo": 0, "total": 2439}},
++    {"id": "venta_mixta-azar-118", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "unidad", "cantidad": 11, "precio": 2485}, {"modo": "monto", "monto": 1420, "precio": 2174}, {"modo": "unidad", "cantidad": 13, "precio": 1224}]}, "esperado": {"importes": [27335, 1420, 15912], "gramos": [null, 653, null], "monto_exacto": 44667, "redondeo": 7, "total": 44660}},
++    {"id": "venta_mixta-azar-119", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "otro", "monto": 4902}, {"modo": "otro", "monto": 3141}, {"modo": "monto", "monto": 39, "precio": 3290}, {"modo": "otro", "monto": 4570}]}, "esperado": {"importes": [4902, 3141, 39, 4570], "gramos": [null, null, 12, null], "monto_exacto": 12652, "redondeo": 0, "total": 12652}},
++    {"id": "venta_mixta-azar-120", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "monto", "monto": 785, "precio": 1712}, {"modo": "unidad", "cantidad": 29, "precio": 2704}, {"modo": "peso", "gramos": 2984, "precio": 953}]}, "esperado": {"importes": [785, 78416, 2844], "gramos": [459, null, 2984], "monto_exacto": 82045, "redondeo": 0, "total": 82045}},
++    {"id": "venta_mixta-azar-121", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "monto", "monto": 2361, "precio": 862}, {"modo": "monto", "monto": 3118, "precio": 3653}, {"modo": "monto", "monto": 819, "precio": 706}, {"modo": "otro", "monto": 4520}]}, "esperado": {"importes": [2361, 3118, 819, 4520], "gramos": [2739, 854, 1160, null], "monto_exacto": 10818, "redondeo": 8, "total": 10810}},
++    {"id": "venta_mixta-azar-122", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "otro", "monto": 990}, {"modo": "peso", "gramos": 4169, "precio": 4149}, {"modo": "monto", "monto": 1776, "precio": 4327}, {"modo": "peso", "gramos": 2187, "precio": 4761}, {"modo": "unidad", "cantidad": 2, "precio": 1215}]}, "esperado": {"importes": [990, 17297, 1776, 10412, 2430], "gramos": [null, 4169, 410, 2187, null], "monto_exacto": 32905, "redondeo": 0, "total": 32905}},
++    {"id": "venta_mixta-azar-123", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "peso", "gramos": 1038, "precio": 797}, {"modo": "peso", "gramos": 4547, "precio": 4821}, {"modo": "unidad", "cantidad": 19, "precio": 1851}, {"modo": "monto", "monto": 666, "precio": 3465}, {"modo": "peso", "gramos": 3597, "precio": 3426}, {"modo": "unidad", "cantidad": 29, "precio": 3605}]}, "esperado": {"importes": [827, 21921, 35169, 666, 12323, 104545], "gramos": [1038, 4547, null, 192, 3597, null], "monto_exacto": 175451, "redondeo": 0, "total": 175451}},
++    {"id": "venta_mixta-azar-124", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "monto", "monto": 2754, "precio": 4415}, {"modo": "unidad", "cantidad": 28, "precio": 3206}]}, "esperado": {"importes": [2754, 89768], "gramos": [624, null], "monto_exacto": 92522, "redondeo": 2, "total": 92520}},
++    {"id": "venta_mixta-azar-125", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "unidad", "cantidad": 10, "precio": 2412}, {"modo": "otro", "monto": 2719}, {"modo": "otro", "monto": 3585}]}, "esperado": {"importes": [24120, 2719, 3585], "gramos": [null, null, null], "monto_exacto": 30424, "redondeo": 0, "total": 30424}},
++    {"id": "venta_mixta-azar-126", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "otro", "monto": 2465}, {"modo": "monto", "monto": 3663, "precio": 2176}, {"modo": "otro", "monto": 4256}, {"modo": "peso", "gramos": 554, "precio": 3016}, {"modo": "otro", "monto": 1246}, {"modo": "monto", "monto": 4566, "precio": 1245}]}, "esperado": {"importes": [2465, 3663, 4256, 1671, 1246, 4566], "gramos": [null, 1683, null, 554, null, 3667], "monto_exacto": 17867, "redondeo": 0, "total": 17867}},
++    {"id": "venta_mixta-azar-127", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "otro", "monto": 2150}, {"modo": "peso", "gramos": 1095, "precio": 1647}, {"modo": "peso", "gramos": 4469, "precio": 4690}, {"modo": "peso", "gramos": 1576, "precio": 2293}, {"modo": "monto", "monto": 1351, "precio": 158}, {"modo": "otro", "monto": 93}]}, "esperado": {"importes": [2150, 1803, 20960, 3614, 1351, 93], "gramos": [null, 1095, 4469, 1576, 8551, null], "monto_exacto": 29971, "redondeo": 1, "total": 29970}},
++    {"id": "venta_mixta-azar-128", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "unidad", "cantidad": 28, "precio": 2339}, {"modo": "unidad", "cantidad": 26, "precio": 1579}]}, "esperado": {"importes": [65492, 41054], "gramos": [null, null], "monto_exacto": 106546, "redondeo": 0, "total": 106546}},
++    {"id": "venta_mixta-azar-129", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "monto", "monto": 2006, "precio": 4021}, {"modo": "monto", "monto": 905, "precio": 233}, {"modo": "peso", "gramos": 4616, "precio": 2833}, {"modo": "peso", "gramos": 3645, "precio": 4219}, {"modo": "unidad", "cantidad": 29, "precio": 4278}, {"modo": "monto", "monto": 4965, "precio": 2144}]}, "esperado": {"importes": [2006, 905, 13077, 15378, 124062, 4965], "gramos": [499, 3884, 4616, 3645, null, 2316], "monto_exacto": 160393, "redondeo": 0, "total": 160393}},
++    {"id": "venta_mixta-azar-130", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "monto", "monto": 4119, "precio": 1618}]}, "esperado": {"importes": [4119], "gramos": [2546], "monto_exacto": 4119, "redondeo": 9, "total": 4110}},
++    {"id": "venta_mixta-azar-131", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "peso", "gramos": 3423, "precio": 4505}, {"modo": "monto", "monto": 1818, "precio": 1164}, {"modo": "otro", "monto": 4699}, {"modo": "peso", "gramos": 2379, "precio": 1523}, {"modo": "unidad", "cantidad": 15, "precio": 920}, {"modo": "peso", "gramos": 1344, "precio": 4935}]}, "esperado": {"importes": [15421, 1818, 4699, 3623, 13800, 6633], "gramos": [3423, 1562, null, 2379, null, 1344], "monto_exacto": 45994, "redondeo": 0, "total": 45994}},
++    {"id": "venta_mixta-azar-132", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "otro", "monto": 3787}, {"modo": "monto", "monto": 4587, "precio": 218}, {"modo": "peso", "gramos": 4031, "precio": 2698}, {"modo": "monto", "monto": 555, "precio": 1157}]}, "esperado": {"importes": [3787, 4587, 10876, 555], "gramos": [null, 21041, 4031, 480], "monto_exacto": 19805, "redondeo": 0, "total": 19805}},
++    {"id": "venta_mixta-azar-133", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "peso", "gramos": 3470, "precio": 4329}, {"modo": "unidad", "cantidad": 15, "precio": 817}, {"modo": "peso", "gramos": 645, "precio": 1409}, {"modo": "monto", "monto": 766, "precio": 1655}, {"modo": "unidad", "cantidad": 7, "precio": 1732}, {"modo": "unidad", "cantidad": 3, "precio": 834}]}, "esperado": {"importes": [15022, 12255, 909, 766, 12124, 2502], "gramos": [3470, null, 645, 463, null, null], "monto_exacto": 43578, "redondeo": 8, "total": 43570}},
++    {"id": "venta_mixta-azar-134", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "peso", "gramos": 1009, "precio": 4867}]}, "esperado": {"importes": [4911], "gramos": [1009], "monto_exacto": 4911, "redondeo": 0, "total": 4911}},
++    {"id": "venta_mixta-azar-135", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "unidad", "cantidad": 23, "precio": 4063}, {"modo": "monto", "monto": 2070, "precio": 497}]}, "esperado": {"importes": [93449, 2070], "gramos": [null, 4165], "monto_exacto": 95519, "redondeo": 0, "total": 95519}},
++    {"id": "venta_mixta-azar-136", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "peso", "gramos": 2892, "precio": 2047}, {"modo": "unidad", "cantidad": 3, "precio": 4871}, {"modo": "monto", "monto": 1834, "precio": 625}]}, "esperado": {"importes": [5920, 14613, 1834], "gramos": [2892, null, 2934], "monto_exacto": 22367, "redondeo": 7, "total": 22360}},
++    {"id": "venta_mixta-azar-137", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "monto", "monto": 186, "precio": 1392}, {"modo": "peso", "gramos": 812, "precio": 4533}]}, "esperado": {"importes": [186, 3681], "gramos": [134, 812], "monto_exacto": 3867, "redondeo": 0, "total": 3867}},
++    {"id": "venta_mixta-azar-138", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "monto", "monto": 4293, "precio": 2788}, {"modo": "unidad", "cantidad": 24, "precio": 433}, {"modo": "otro", "monto": 756}]}, "esperado": {"importes": [4293, 10392, 756], "gramos": [1540, null, null], "monto_exacto": 15441, "redondeo": 0, "total": 15441}},
++    {"id": "venta_mixta-azar-139", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "peso", "gramos": 1271, "precio": 2410}, {"modo": "peso", "gramos": 2928, "precio": 2293}, {"modo": "monto", "monto": 83, "precio": 2545}, {"modo": "monto", "monto": 4725, "precio": 4447}, {"modo": "monto", "monto": 14, "precio": 1049}, {"modo": "unidad", "cantidad": 16, "precio": 1524}]}, "esperado": {"importes": [3063, 6714, 83, 4725, 14, 24384], "gramos": [1271, 2928, 33, 1063, 13, null], "monto_exacto": 38983, "redondeo": 3, "total": 38980}},
++    {"id": "venta_mixta-azar-140", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "peso", "gramos": 305, "precio": 4274}, {"modo": "unidad", "cantidad": 11, "precio": 374}]}, "esperado": {"importes": [1304, 4114], "gramos": [305, null], "monto_exacto": 5418, "redondeo": 0, "total": 5418}},
++    {"id": "venta_mixta-azar-141", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "peso", "gramos": 1262, "precio": 3998}, {"modo": "monto", "monto": 680, "precio": 2354}, {"modo": "peso", "gramos": 3661, "precio": 2912}, {"modo": "unidad", "cantidad": 3, "precio": 4088}, {"modo": "peso", "gramos": 4343, "precio": 3356}, {"modo": "otro", "monto": 177}]}, "esperado": {"importes": [5045, 680, 10661, 12264, 14575, 177], "gramos": [1262, 289, 3661, null, 4343, null], "monto_exacto": 43402, "redondeo": 0, "total": 43402}},
++    {"id": "venta_mixta-azar-142", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "otro", "monto": 4205}, {"modo": "monto", "monto": 1391, "precio": 825}, {"modo": "monto", "monto": 1448, "precio": 3080}, {"modo": "otro", "monto": 533}, {"modo": "peso", "gramos": 4357, "precio": 589}, {"modo": "monto", "monto": 4517, "precio": 613}]}, "esperado": {"importes": [4205, 1391, 1448, 533, 2566, 4517], "gramos": [null, 1686, 470, null, 4357, 7369], "monto_exacto": 14660, "redondeo": 0, "total": 14660}},
++    {"id": "venta_mixta-azar-143", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "unidad", "cantidad": 28, "precio": 3777}, {"modo": "peso", "gramos": 2889, "precio": 3579}, {"modo": "unidad", "cantidad": 8, "precio": 602}, {"modo": "otro", "monto": 616}, {"modo": "monto", "monto": 2864, "precio": 1537}, {"modo": "otro", "monto": 4903}]}, "esperado": {"importes": [105756, 10340, 4816, 616, 2864, 4903], "gramos": [null, 2889, null, null, 1863, null], "monto_exacto": 129295, "redondeo": 0, "total": 129295}},
++    {"id": "venta_mixta-azar-144", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "monto", "monto": 2794, "precio": 3634}, {"modo": "unidad", "cantidad": 5, "precio": 1781}, {"modo": "monto", "monto": 3799, "precio": 4811}]}, "esperado": {"importes": [2794, 8905, 3799], "gramos": [769, null, 790], "monto_exacto": 15498, "redondeo": 0, "total": 15498}},
++    {"id": "venta_mixta-azar-145", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "peso", "gramos": 1326, "precio": 4667}, {"modo": "peso", "gramos": 3508, "precio": 3150}, {"modo": "otro", "monto": 4507}, {"modo": "peso", "gramos": 4214, "precio": 1910}, {"modo": "otro", "monto": 3323}, {"modo": "unidad", "cantidad": 12, "precio": 4077}]}, "esperado": {"importes": [6188, 11050, 4507, 8049, 3323, 48924], "gramos": [1326, 3508, null, 4214, null, null], "monto_exacto": 82041, "redondeo": 1, "total": 82040}},
++    {"id": "venta_mixta-azar-146", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "monto", "monto": 1613, "precio": 493}, {"modo": "monto", "monto": 3787, "precio": 4730}, {"modo": "peso", "gramos": 1654, "precio": 4406}, {"modo": "monto", "monto": 644, "precio": 798}, {"modo": "unidad", "cantidad": 28, "precio": 4096}]}, "esperado": {"importes": [1613, 3787, 7288, 644, 114688], "gramos": [3272, 801, 1654, 807, null], "monto_exacto": 128020, "redondeo": 0, "total": 128020}},
++    {"id": "venta_mixta-azar-147", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "otro", "monto": 943}, {"modo": "monto", "monto": 176, "precio": 1251}, {"modo": "otro", "monto": 3627}, {"modo": "monto", "monto": 3583, "precio": 4474}]}, "esperado": {"importes": [943, 176, 3627, 3583], "gramos": [null, 141, null, 801], "monto_exacto": 8329, "redondeo": 0, "total": 8329}},
++    {"id": "venta_mixta-azar-148", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "unidad", "cantidad": 15, "precio": 541}, {"modo": "otro", "monto": 2127}, {"modo": "monto", "monto": 4714, "precio": 3233}, {"modo": "monto", "monto": 1668, "precio": 590}]}, "esperado": {"importes": [8115, 2127, 4714, 1668], "gramos": [null, null, 1458, 2827], "monto_exacto": 16624, "redondeo": 4, "total": 16620}},
++    {"id": "venta_mixta-azar-149", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "peso", "gramos": 3468, "precio": 4071}, {"modo": "otro", "monto": 3249}, {"modo": "unidad", "cantidad": 19, "precio": 3666}, {"modo": "peso", "gramos": 4743, "precio": 570}]}, "esperado": {"importes": [14118, 3249, 69654, 2704], "gramos": [3468, null, null, 4743], "monto_exacto": 89725, "redondeo": 0, "total": 89725}},
++    {"id": "venta_mixta-azar-150", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "unidad", "cantidad": 3, "precio": 4210}]}, "esperado": {"importes": [12630], "gramos": [null], "monto_exacto": 12630, "redondeo": 0, "total": 12630}},
++    {"id": "venta_mixta-azar-151", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "unidad", "cantidad": 4, "precio": 150}]}, "esperado": {"importes": [600], "gramos": [null], "monto_exacto": 600, "redondeo": 0, "total": 600}},
++    {"id": "venta_mixta-azar-152", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "monto", "monto": 2298, "precio": 4730}, {"modo": "monto", "monto": 167, "precio": 838}, {"modo": "unidad", "cantidad": 24, "precio": 2494}]}, "esperado": {"importes": [2298, 167, 59856], "gramos": [486, 199, null], "monto_exacto": 62321, "redondeo": 0, "total": 62321}},
++    {"id": "venta_mixta-azar-153", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "monto", "monto": 3475, "precio": 507}, {"modo": "unidad", "cantidad": 20, "precio": 4627}, {"modo": "monto", "monto": 1705, "precio": 533}, {"modo": "monto", "monto": 300, "precio": 1011}]}, "esperado": {"importes": [3475, 92540, 1705, 300], "gramos": [6854, null, 3199, 297], "monto_exacto": 98020, "redondeo": 0, "total": 98020}},
++    {"id": "venta_mixta-azar-154", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "peso", "gramos": 983, "precio": 4114}, {"modo": "otro", "monto": 1702}, {"modo": "peso", "gramos": 3685, "precio": 700}, {"modo": "unidad", "cantidad": 25, "precio": 1690}]}, "esperado": {"importes": [4044, 1702, 2580, 42250], "gramos": [983, null, 3685, null], "monto_exacto": 50576, "redondeo": 6, "total": 50570}},
++    {"id": "venta_mixta-azar-155", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "monto", "monto": 2570, "precio": 208}, {"modo": "otro", "monto": 4203}, {"modo": "monto", "monto": 1123, "precio": 1554}]}, "esperado": {"importes": [2570, 4203, 1123], "gramos": [12356, null, 723], "monto_exacto": 7896, "redondeo": 0, "total": 7896}},
++    {"id": "venta_mixta-azar-156", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "peso", "gramos": 378, "precio": 1336}, {"modo": "monto", "monto": 4763, "precio": 2064}, {"modo": "monto", "monto": 3370, "precio": 1321}, {"modo": "peso", "gramos": 1511, "precio": 1816}]}, "esperado": {"importes": [505, 4763, 3370, 2744], "gramos": [378, 2308, 2551, 1511], "monto_exacto": 11382, "redondeo": 0, "total": 11382}},
++    {"id": "venta_mixta-azar-157", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "peso", "gramos": 3748, "precio": 3749}, {"modo": "peso", "gramos": 3877, "precio": 293}, {"modo": "otro", "monto": 4452}, {"modo": "unidad", "cantidad": 19, "precio": 379}, {"modo": "peso", "gramos": 3982, "precio": 3491}]}, "esperado": {"importes": [14051, 1136, 4452, 7201, 13901], "gramos": [3748, 3877, null, null, 3982], "monto_exacto": 40741, "redondeo": 1, "total": 40740}},
++    {"id": "venta_mixta-azar-158", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "peso", "gramos": 4389, "precio": 1697}]}, "esperado": {"importes": [7448], "gramos": [4389], "monto_exacto": 7448, "redondeo": 0, "total": 7448}},
++    {"id": "venta_mixta-azar-159", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "unidad", "cantidad": 26, "precio": 796}, {"modo": "monto", "monto": 4625, "precio": 3651}]}, "esperado": {"importes": [20696, 4625], "gramos": [null, 1267], "monto_exacto": 25321, "redondeo": 0, "total": 25321}},
++    {"id": "venta_mixta-azar-160", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "monto", "monto": 3975, "precio": 3090}, {"modo": "otro", "monto": 2908}]}, "esperado": {"importes": [3975, 2908], "gramos": [1286, null], "monto_exacto": 6883, "redondeo": 3, "total": 6880}},
++    {"id": "venta_mixta-azar-161", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "otro", "monto": 4777}, {"modo": "peso", "gramos": 1005, "precio": 538}, {"modo": "peso", "gramos": 178, "precio": 1226}, {"modo": "unidad", "cantidad": 2, "precio": 4550}]}, "esperado": {"importes": [4777, 541, 218, 9100], "gramos": [null, 1005, 178, null], "monto_exacto": 14636, "redondeo": 0, "total": 14636}},
++    {"id": "venta_mixta-azar-162", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "monto", "monto": 4195, "precio": 3905}, {"modo": "peso", "gramos": 1226, "precio": 2889}, {"modo": "peso", "gramos": 3814, "precio": 1054}, {"modo": "monto", "monto": 166, "precio": 3926}, {"modo": "unidad", "cantidad": 2, "precio": 2985}, {"modo": "peso", "gramos": 3705, "precio": 592}]}, "esperado": {"importes": [4195, 3542, 4020, 166, 5970, 2193], "gramos": [1074, 1226, 3814, 42, null, 3705], "monto_exacto": 20086, "redondeo": 0, "total": 20086}},
++    {"id": "venta_mixta-azar-163", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "unidad", "cantidad": 3, "precio": 3932}, {"modo": "peso", "gramos": 4369, "precio": 298}, {"modo": "unidad", "cantidad": 3, "precio": 1517}, {"modo": "peso", "gramos": 3463, "precio": 4270}]}, "esperado": {"importes": [11796, 1302, 4551, 14787], "gramos": [null, 4369, null, 3463], "monto_exacto": 32436, "redondeo": 6, "total": 32430}},
++    {"id": "venta_mixta-azar-164", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "unidad", "cantidad": 8, "precio": 3466}, {"modo": "unidad", "cantidad": 22, "precio": 878}, {"modo": "monto", "monto": 1545, "precio": 3108}, {"modo": "unidad", "cantidad": 2, "precio": 2163}, {"modo": "monto", "monto": 4109, "precio": 4822}]}, "esperado": {"importes": [27728, 19316, 1545, 4326, 4109], "gramos": [null, null, 497, null, 852], "monto_exacto": 57024, "redondeo": 0, "total": 57024}},
++    {"id": "venta_mixta-azar-165", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "unidad", "cantidad": 5, "precio": 2535}, {"modo": "peso", "gramos": 4271, "precio": 2674}]}, "esperado": {"importes": [12675, 11421], "gramos": [null, 4271], "monto_exacto": 24096, "redondeo": 0, "total": 24096}},
++    {"id": "venta_mixta-azar-166", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "otro", "monto": 3518}, {"modo": "unidad", "cantidad": 12, "precio": 1967}, {"modo": "peso", "gramos": 1140, "precio": 1273}]}, "esperado": {"importes": [3518, 23604, 1451], "gramos": [null, null, 1140], "monto_exacto": 28573, "redondeo": 3, "total": 28570}},
++    {"id": "venta_mixta-azar-167", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "peso", "gramos": 3718, "precio": 4672}, {"modo": "otro", "monto": 1254}, {"modo": "unidad", "cantidad": 6, "precio": 2579}, {"modo": "unidad", "cantidad": 24, "precio": 352}]}, "esperado": {"importes": [17370, 1254, 15474, 8448], "gramos": [3718, null, null, null], "monto_exacto": 42546, "redondeo": 0, "total": 42546}},
++    {"id": "venta_mixta-azar-168", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "monto", "monto": 4355, "precio": 1359}, {"modo": "unidad", "cantidad": 9, "precio": 387}, {"modo": "otro", "monto": 1671}]}, "esperado": {"importes": [4355, 3483, 1671], "gramos": [3205, null, null], "monto_exacto": 9509, "redondeo": 0, "total": 9509}},
++    {"id": "venta_mixta-azar-169", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "peso", "gramos": 3127, "precio": 814}, {"modo": "unidad", "cantidad": 26, "precio": 2353}]}, "esperado": {"importes": [2545, 61178], "gramos": [3127, null], "monto_exacto": 63723, "redondeo": 3, "total": 63720}},
++    {"id": "venta_mixta-azar-170", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "peso", "gramos": 4585, "precio": 1554}, {"modo": "unidad", "cantidad": 18, "precio": 3308}, {"modo": "peso", "gramos": 1639, "precio": 3627}, {"modo": "unidad", "cantidad": 18, "precio": 430}]}, "esperado": {"importes": [7125, 59544, 5945, 7740], "gramos": [4585, null, 1639, null], "monto_exacto": 80354, "redondeo": 0, "total": 80354}},
++    {"id": "venta_mixta-azar-171", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "otro", "monto": 1130}]}, "esperado": {"importes": [1130], "gramos": [null], "monto_exacto": 1130, "redondeo": 0, "total": 1130}},
++    {"id": "venta_mixta-azar-172", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "peso", "gramos": 4205, "precio": 3663}, {"modo": "otro", "monto": 1575}, {"modo": "monto", "monto": 539, "precio": 1763}]}, "esperado": {"importes": [15403, 1575, 539], "gramos": [4205, null, 306], "monto_exacto": 17517, "redondeo": 7, "total": 17510}},
++    {"id": "venta_mixta-azar-173", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "unidad", "cantidad": 10, "precio": 909}, {"modo": "otro", "monto": 2212}, {"modo": "unidad", "cantidad": 10, "precio": 4427}, {"modo": "unidad", "cantidad": 7, "precio": 492}]}, "esperado": {"importes": [9090, 2212, 44270, 3444], "gramos": [null, null, null, null], "monto_exacto": 59016, "redondeo": 0, "total": 59016}},
++    {"id": "venta_mixta-azar-174", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "monto", "monto": 3171, "precio": 1534}, {"modo": "unidad", "cantidad": 21, "precio": 4753}, {"modo": "unidad", "cantidad": 19, "precio": 2208}, {"modo": "monto", "monto": 873, "precio": 207}, {"modo": "monto", "monto": 2068, "precio": 4733}, {"modo": "peso", "gramos": 2685, "precio": 1962}]}, "esperado": {"importes": [3171, 99813, 41952, 873, 2068, 5268], "gramos": [2067, null, null, 4217, 437, 2685], "monto_exacto": 153145, "redondeo": 0, "total": 153145}},
++    {"id": "venta_mixta-azar-175", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "monto", "monto": 122, "precio": 4254}]}, "esperado": {"importes": [122], "gramos": [29], "monto_exacto": 122, "redondeo": 2, "total": 120}},
++    {"id": "venta_mixta-azar-176", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "unidad", "cantidad": 22, "precio": 3787}]}, "esperado": {"importes": [83314], "gramos": [null], "monto_exacto": 83314, "redondeo": 0, "total": 83314}},
++    {"id": "venta_mixta-azar-177", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "unidad", "cantidad": 20, "precio": 1069}, {"modo": "monto", "monto": 1349, "precio": 1600}, {"modo": "peso", "gramos": 1655, "precio": 793}]}, "esperado": {"importes": [21380, 1349, 1312], "gramos": [null, 843, 1655], "monto_exacto": 24041, "redondeo": 0, "total": 24041}},
++    {"id": "venta_mixta-azar-178", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "otro", "monto": 2941}, {"modo": "peso", "gramos": 4420, "precio": 2911}, {"modo": "peso", "gramos": 1579, "precio": 129}, {"modo": "unidad", "cantidad": 6, "precio": 4204}]}, "esperado": {"importes": [2941, 12867, 204, 25224], "gramos": [null, 4420, 1579, null], "monto_exacto": 41236, "redondeo": 6, "total": 41230}},
++    {"id": "venta_mixta-azar-179", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "unidad", "cantidad": 20, "precio": 3387}, {"modo": "unidad", "cantidad": 18, "precio": 3651}, {"modo": "otro", "monto": 246}, {"modo": "peso", "gramos": 2088, "precio": 4462}, {"modo": "peso", "gramos": 3799, "precio": 1848}, {"modo": "otro", "monto": 2698}]}, "esperado": {"importes": [67740, 65718, 246, 9317, 7021, 2698], "gramos": [null, null, null, 2088, 3799, null], "monto_exacto": 152740, "redondeo": 0, "total": 152740}},
++    {"id": "venta_mixta-azar-180", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "unidad", "cantidad": 17, "precio": 3740}, {"modo": "otro", "monto": 1154}, {"modo": "monto", "monto": 2303, "precio": 1569}, {"modo": "otro", "monto": 4488}]}, "esperado": {"importes": [63580, 1154, 2303, 4488], "gramos": [null, null, 1468, null], "monto_exacto": 71525, "redondeo": 0, "total": 71525}},
++    {"id": "venta_mixta-azar-181", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "otro", "monto": 2185}, {"modo": "peso", "gramos": 2392, "precio": 2972}]}, "esperado": {"importes": [2185, 7109], "gramos": [null, 2392], "monto_exacto": 9294, "redondeo": 4, "total": 9290}},
++    {"id": "venta_mixta-azar-182", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "unidad", "cantidad": 9, "precio": 3892}]}, "esperado": {"importes": [35028], "gramos": [null], "monto_exacto": 35028, "redondeo": 0, "total": 35028}},
++    {"id": "venta_mixta-azar-183", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "unidad", "cantidad": 30, "precio": 2118}, {"modo": "unidad", "cantidad": 8, "precio": 3400}, {"modo": "peso", "gramos": 2208, "precio": 2197}, {"modo": "monto", "monto": 3859, "precio": 2106}, {"modo": "monto", "monto": 4374, "precio": 1670}, {"modo": "monto", "monto": 2380, "precio": 299}]}, "esperado": {"importes": [63540, 27200, 4851, 3859, 4374, 2380], "gramos": [null, null, 2208, 1832, 2619, 7960], "monto_exacto": 106204, "redondeo": 0, "total": 106204}},
++    {"id": "venta_mixta-azar-184", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "monto", "monto": 4387, "precio": 2661}, {"modo": "monto", "monto": 726, "precio": 4295}, {"modo": "otro", "monto": 4966}]}, "esperado": {"importes": [4387, 726, 4966], "gramos": [1649, 169, null], "monto_exacto": 10079, "redondeo": 9, "total": 10070}},
++    {"id": "venta_mixta-azar-185", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "unidad", "cantidad": 4, "precio": 3249}, {"modo": "otro", "monto": 4255}]}, "esperado": {"importes": [12996, 4255], "gramos": [null, null], "monto_exacto": 17251, "redondeo": 0, "total": 17251}},
++    {"id": "venta_mixta-azar-186", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "unidad", "cantidad": 22, "precio": 3083}, {"modo": "unidad", "cantidad": 24, "precio": 3947}, {"modo": "unidad", "cantidad": 24, "precio": 2369}]}, "esperado": {"importes": [67826, 94728, 56856], "gramos": [null, null, null], "monto_exacto": 219410, "redondeo": 0, "total": 219410}},
++    {"id": "venta_mixta-azar-187", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "unidad", "cantidad": 16, "precio": 1921}, {"modo": "monto", "monto": 2988, "precio": 3140}, {"modo": "unidad", "cantidad": 28, "precio": 869}, {"modo": "unidad", "cantidad": 16, "precio": 1463}, {"modo": "unidad", "cantidad": 5, "precio": 4759}, {"modo": "otro", "monto": 3419}]}, "esperado": {"importes": [30736, 2988, 24332, 23408, 23795, 3419], "gramos": [null, 952, null, null, null, null], "monto_exacto": 108678, "redondeo": 8, "total": 108670}},
++    {"id": "venta_mixta-azar-188", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "unidad", "cantidad": 9, "precio": 741}, {"modo": "peso", "gramos": 1120, "precio": 2681}, {"modo": "peso", "gramos": 2489, "precio": 2032}, {"modo": "unidad", "cantidad": 9, "precio": 1575}]}, "esperado": {"importes": [6669, 3003, 5058, 14175], "gramos": [null, 1120, 2489, null], "monto_exacto": 28905, "redondeo": 0, "total": 28905}},
++    {"id": "venta_mixta-azar-189", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "peso", "gramos": 1681, "precio": 3788}, {"modo": "otro", "monto": 3476}, {"modo": "unidad", "cantidad": 22, "precio": 1868}]}, "esperado": {"importes": [6368, 3476, 41096], "gramos": [1681, null, null], "monto_exacto": 50940, "redondeo": 0, "total": 50940}},
++    {"id": "venta_mixta-azar-190", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "unidad", "cantidad": 27, "precio": 853}, {"modo": "otro", "monto": 4370}, {"modo": "monto", "monto": 146, "precio": 3324}, {"modo": "otro", "monto": 3039}]}, "esperado": {"importes": [23031, 4370, 146, 3039], "gramos": [null, null, 44, null], "monto_exacto": 30586, "redondeo": 6, "total": 30580}},
++    {"id": "venta_mixta-azar-191", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "unidad", "cantidad": 15, "precio": 2174}, {"modo": "unidad", "cantidad": 14, "precio": 4074}]}, "esperado": {"importes": [32610, 57036], "gramos": [null, null], "monto_exacto": 89646, "redondeo": 0, "total": 89646}},
++    {"id": "venta_mixta-azar-192", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "peso", "gramos": 1091, "precio": 105}, {"modo": "unidad", "cantidad": 27, "precio": 3028}, {"modo": "otro", "monto": 3328}]}, "esperado": {"importes": [115, 81756, 3328], "gramos": [1091, null, null], "monto_exacto": 85199, "redondeo": 0, "total": 85199}},
++    {"id": "venta_mixta-azar-193", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "peso", "gramos": 1884, "precio": 479}]}, "esperado": {"importes": [902], "gramos": [1884], "monto_exacto": 902, "redondeo": 2, "total": 900}},
++    {"id": "venta_mixta-azar-194", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "monto", "monto": 4033, "precio": 675}, {"modo": "otro", "monto": 3880}, {"modo": "monto", "monto": 438, "precio": 599}]}, "esperado": {"importes": [4033, 3880, 438], "gramos": [5975, null, 731], "monto_exacto": 8351, "redondeo": 0, "total": 8351}},
++    {"id": "venta_mixta-azar-195", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "otro", "monto": 2464}]}, "esperado": {"importes": [2464], "gramos": [null], "monto_exacto": 2464, "redondeo": 0, "total": 2464}},
++    {"id": "venta_mixta-azar-196", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "peso", "gramos": 4979, "precio": 1423}, {"modo": "unidad", "cantidad": 28, "precio": 1471}, {"modo": "monto", "monto": 4215, "precio": 3909}, {"modo": "unidad", "cantidad": 16, "precio": 4467}, {"modo": "monto", "monto": 2540, "precio": 3351}, {"modo": "unidad", "cantidad": 17, "precio": 825}]}, "esperado": {"importes": [7085, 41188, 4215, 71472, 2540, 14025], "gramos": [4979, null, 1078, null, 758, null], "monto_exacto": 140525, "redondeo": 5, "total": 140520}},
++    {"id": "venta_mixta-azar-197", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "unidad", "cantidad": 3, "precio": 4891}, {"modo": "unidad", "cantidad": 22, "precio": 2907}, {"modo": "unidad", "cantidad": 2, "precio": 1050}, {"modo": "otro", "monto": 2886}, {"modo": "monto", "monto": 3024, "precio": 1190}]}, "esperado": {"importes": [14673, 63954, 2100, 2886, 3024], "gramos": [null, null, null, null, 2541], "monto_exacto": 86637, "redondeo": 0, "total": 86637}},
++    {"id": "venta_mixta-azar-198", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "monto", "monto": 1721, "precio": 3813}, {"modo": "otro", "monto": 2121}, {"modo": "unidad", "cantidad": 19, "precio": 2622}]}, "esperado": {"importes": [1721, 2121, 49818], "gramos": [451, null, null], "monto_exacto": 53660, "redondeo": 0, "total": 53660}},
++    {"id": "venta_mixta-azar-199", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "otro", "monto": 1190}, {"modo": "otro", "monto": 1414}]}, "esperado": {"importes": [1190, 1414], "gramos": [null, null], "monto_exacto": 2604, "redondeo": 4, "total": 2600}},
++    {"id": "venta_mixta-azar-200", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "otro", "monto": 589}, {"modo": "unidad", "cantidad": 17, "precio": 4128}]}, "esperado": {"importes": [589, 70176], "gramos": [null, null], "monto_exacto": 70765, "redondeo": 0, "total": 70765}}
+   ]
+ }

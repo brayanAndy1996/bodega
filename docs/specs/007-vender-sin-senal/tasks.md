@@ -8,10 +8,10 @@ Empieza cuando la 006 esté cerrada. Cada agente **escribe solo en las carpetas 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | K1 | orquestador | — | 006 cerrada | — | — | ∥ P1 | hecha |
 | P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F2 | hecha |
-| T1 | tester | Opus · high | K1 | rojo | — | ∥ T3, P1 | en curso |
-| T2 | tester | Sonnet · high | T1 | rojo | — | ∥ F1, T3, P1 | pendiente |
+| T1 | tester | Opus · high | K1 | rojo | — | ∥ T3, P1 | hecha |
+| T2 | tester | Sonnet · high | T1 | rojo | — | ∥ F1, T3, P1 | en curso |
 | T3 | tester | Opus · medium | K1 | ocultos | — | ∥ T1, T2, F1 | hecha |
-| F1 | frontend | Opus · high | T1 | verde | — | ∥ T2, T3 | pendiente |
+| F1 | frontend | Opus · high | T1 | verde | — | ∥ T2, T3 | en curso |
 | F2 | frontend | Sonnet · high | F1, T2, P1 | verde | — | ∥ A1 | pendiente |
 | F3 | frontend | Sonnet · medium | F2 | verde | — | ∥ A1 | pendiente |
 | A1 | adversario | Opus · high | F1 | — | sí | ∥ F2, F3 | pendiente |
@@ -58,7 +58,7 @@ Hecho cuando: CA-21 en verde, y los reservados corren sin que nadie más conozca
 
 ### F1 · Permiso, catálogo y cola
 Contexto: `plan.md`, `app/src/ventas/`, `app/src/productos/{catalogo,useCatalogo,fila}.ts`, ADR 0006
-Escribe en: `app/src/ventas/*.ts`, `app/src/productos/*.ts`
+Escribe en: `app/src/ventas/*.ts`, `app/src/productos/*.ts`; y en `escanear.tsx` e `inicio.tsx`, solo lo justo para que compilen con `sin_permiso`
 Hacer: `permiso.ts`, la tabla `conexion`, quitar `fallo` con la primera respuesta, los datos nuevos de las ventas, `probarOtraVez`, `yaLaAnote` y `useSinInternet`. CA-24: la primera lista no espera al envío. El recorrido del envío y `archivo.ts` no cambian.
 Hecho cuando: pasan las pruebas de T1 y las anteriores sin pantallas, y lint y tipos.
 

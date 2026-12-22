@@ -1,6 +1,6 @@
 # 003 · Ingreso protegido
 
-Nivel: A · Estado: aprobada (2026-12-22, por el orquestador; ver «Autonomía» en la skill) · Requerimientos: RF-080, RF-081, RF-082, RF-083 (al cambiar), RF-084, RNF-11; ADR 0008
+Nivel: A · Estado: hecha (2026-12-22) · Requerimientos: RF-080, RF-081, RF-082, RF-083 (al cambiar), RF-084, RNF-11; ADR 0008
 
 ## Objetivo
 

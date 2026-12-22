@@ -4,7 +4,7 @@
 
 6 escenarios escritos antes del código, fuera del repositorio. SHA-256 del paquete: `33322238ac0aee0d7e327ee71800e1a0eff11e3e5f9a9970f1046aa9ba5670dd`. Quien los escribió comprobó que fallan sin implementación y que detectan 23 errores puestos a propósito.
 
-El 2026-12-22 se comprobó que la huella no cambió y se corrieron sobre `bd18cca`: 5 pasan y 1 falla. Falla solo por contradecir una regla agregada después del ataque, el tope «Ingresos» (CA-21): abre más de 30 sesiones de una persona en un día. Con ese tope subido en la copia temporal, y nada más, pasan los 6. Debe ajustarse a CA-21 antes de guardarlo en el repositorio.
+El 2026-12-22 se comprobó que la huella no cambió y se corrieron sobre `bd18cca`: 5 pasan y 1 falla. Falla solo por contradecir una regla agregada después del ataque, el tope «Ingresos» (CA-21): abre más de 30 sesiones de una persona en un día. Con ese tope subido en la copia temporal, y nada más, pasan los 6. Al cerrar, los 6 pasaron a la suite (`base_escenarios_003.rs`), con ese ajustado a CA-21.
 
 ## Verificación
 
@@ -45,7 +45,7 @@ Las cuatro últimas son guiones temporales de esta verificación: no quedan en e
 | CA-19 Abrir | App real: entra directo, sin casillas de PIN. `sesion.test.tsx` | Cumplido |
 | CA-20 Casos raros | App real: un `sesion_cerrada` retenido hasta que hay otra sesión no borra nada; si el celular no puede borrar, avisa en Ajustes y en la lista, y «Probar de nuevo» lo resuelve; el celular se ve «900 480 317» al salir del campo. `sesion.test.tsx` | Cumplido |
 | CA-21 Ingresos | Punta a punta: 30 entre ingresos y repetidos; el siguiente da `demasiados_ingresos` por las tres vías, sin sesión ni fila de más. 60 a la vez, abren 30. Quien estaba adentro sigue y cambia su PIN en 53 ms. A las 24 horas vuelve a entrar. Pruebas `cuarenta_aciertos_*`, `muchas_sesiones_*` | Cumplido |
-| Mutantes, 80 % | Los corre GitHub; los anota el orquestador | Pendiente |
+| Mutantes, 80 % | 94 %; detalle en «Mutantes» | Cumplido |
 
 ## Mutantes
 

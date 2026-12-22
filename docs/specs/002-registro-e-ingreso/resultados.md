@@ -4,7 +4,7 @@
 
 6 escenarios escritos antes del código, fuera del repositorio. SHA-256 del paquete: `21414d4ba2b37492331ba2268749f773afbcad89c0b05199e931ab70b8f64bfb`. Quien los escribió comprobó que fallan sin implementación y que detectan 5 errores puestos a propósito.
 
-El 2026-12-22 se comprobó que la huella no cambió y se corrieron sobre `7ba6ecc`: los 6 pasan.
+El 2026-12-22 se comprobó que la huella no cambió y se corrieron sobre `7ba6ecc`: los 6 pasan. Pasaron a la suite con el cierre de la 003 (`base_escenarios_002.rs`).
 
 ## Verificación
 

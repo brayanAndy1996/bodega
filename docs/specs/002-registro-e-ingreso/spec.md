@@ -82,3 +82,4 @@ Ninguno.
 - Una persona inactiva que repite su registro recibe 409: ya no tiene cuenta activa (paso 3 del plan).
 - En el nombre, un tabulador o un salto de línea cuenta como espacio: se junta con los demás en uno solo.
 - Un cuerpo sin `Content-Type: application/json` da 400. Un PIN fácil al ingresar da 401, no 422. Repetir un registro que quedó sin producto de ejemplo lo agrega.
+- La letra mínima de 14 vale también para la tarjeta de productos, que en el diseño tenía 13. «Salir» avisa y no sale con cualquier falla del servidor, no solo sin conexión.

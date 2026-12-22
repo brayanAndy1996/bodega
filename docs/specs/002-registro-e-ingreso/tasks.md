@@ -8,12 +8,12 @@ Los roles ya funcionan con sus hooks. K1 y `api/.cargo/mutants.toml` los hace el
 | K2 | frontend | Sonnet · medium | — | — | — | ∥ K1, D1 | hecha |
 | D1 | devops | Haiku · medium | — | — | — | ∥ K1, K2 | hecha |
 | T1 | tester | Opus · high | K1 | rojo | — | ∥ T2 | hecha |
-| T2 | tester | Sonnet · high | K1, K2 | rojo | — | ∥ T1 | en curso |
+| T2 | tester | Sonnet · high | K1, K2 | rojo | — | ∥ T1 | hecha |
 | T3 | tester | Opus · high | K1 | ocultos | — | ∥ T1, T2 | hecha |
 | B1 | backend | Sonnet · high | T1 | verde | — | ∥ F1, F2 | en curso |
 | B2 | backend | Sonnet · high | B1 | verde | — | ∥ F1, F2 | pendiente |
-| F1 | frontend | Sonnet · medium | T2 | verde | — | ∥ B1, B2 | pendiente |
-| F2 | frontend | Sonnet · medium | F1 | verde | — | ∥ B1, B2 | pendiente |
+| F1 | frontend | Sonnet · medium | T2 | verde | — | ∥ B1, B2 | en curso |
+| F2 | frontend | Sonnet · medium | F1 | verde | — | ∥ B1, B2 | en curso |
 | D2 | devops | Haiku · medium | B2, F2 | — | — | ∥ A1 | pendiente |
 | A1 | adversario | Opus · high | B2 | — | sí | ∥ D2 | pendiente |
 | C1 | backend o frontend | Sonnet · high | A1 | verde | — | no | pendiente |

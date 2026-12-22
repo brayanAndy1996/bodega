@@ -26,6 +26,12 @@ pub struct Producto {
     pub se_vende_por: SeVendePor,
     /// Por unidad o por kilo, según `se_vende_por`.
     pub precio: Centimos,
+    /// Lo que queda: unidades, o gramos si es por kilo. Bajo cero, falta registrar mercadería.
+    #[schema(example = 24)]
+    pub stock: i64,
+    /// Si alguien ya dijo cuánto hay, al crearlo, al recibir o al corregir. Si no, un `stock` de 0
+    /// no significa «Agotado».
+    pub contado: bool,
     /// Sube con cualquier cambio. De dos copias vale la mayor, y la más alta que se haya bajado
     /// va en `desde`.
     pub version: i64,
@@ -33,8 +39,10 @@ pub struct Producto {
     pub edicion: i32,
 }
 
-/// Cuerpo de `PUT /v1/productos/{producto_id}`.
+/// Cuerpo de `PUT /v1/productos/{producto_id}`. Un campo que no está aquí se rechaza: un vendedor
+/// no puede enviar un costo.
 #[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct DatosProducto {
     /// Escaneado o escrito, de 8, 12 o 13 cifras. Sin él, la app crea uno propio.
     #[schema(example = "7751271021975")]
@@ -47,6 +55,10 @@ pub struct DatosProducto {
     pub precio: Centimos,
     /// La `edicion` que se estaba viendo. Sin ella, el producto es nuevo.
     pub edicion: Option<i32>,
+    /// Cuánto hay al crearlo, en unidades o gramos. Sin él, queda sin contar; 0 es que no hay. No
+    /// va junto con `edicion`: después, el stock se corrige aparte.
+    #[schema(minimum = 0, example = 60)]
+    pub stock: Option<i64>,
 }
 
 /// Respuesta de `GET /v1/productos`: lo que cambió, de lo más antiguo a lo más reciente.
@@ -57,10 +69,10 @@ pub struct ListaProductos {
     pub hay_mas: bool,
 }
 
-/// Cuerpo de los 409 de `PUT /v1/productos/{producto_id}`: un error con el producto que choca.
+/// Cuerpo de los 409 al guardar un producto o mover su stock: un error con el producto que choca.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct ChoqueProducto {
-    /// `codigo_repetido` o `producto_cambiado`.
+    /// `codigo_repetido`, `producto_cambiado`, `stock_cambiado`, `forma_cambiada` o `ya_guardado`.
     pub codigo: CodigoError,
     /// Texto listo para mostrar.
     pub mensaje: String,

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, codigo, nombre, se_vende_por = 'kilo' AS \"por_kilo!\", precio,\n                      version, edicion\n                 FROM productos WHERE bodega_id = $1 AND id = $2",
+  "query": "SELECT id, codigo, nombre, se_vende_por = 'kilo' AS \"por_kilo!\", precio,\n                      stock, contado, version, edicion\n                 FROM productos WHERE bodega_id = $1 AND id = $2",
   "describe": {
     "columns": [
       {
@@ -55,6 +55,28 @@
       },
       {
         "ordinal": 5,
+        "name": "stock",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "productos",
+            "name": "stock"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "contado",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "productos",
+            "name": "contado"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
         "name": "version",
         "type_info": "Int8",
         "origin": {
@@ -65,7 +87,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 8,
         "name": "edicion",
         "type_info": "Int4",
         "origin": {
@@ -89,8 +111,10 @@
       null,
       false,
       false,
+      false,
+      false,
       false
     ]
   },
-  "hash": "f2e511e1b9da05535892a8f59e90e364a0a8c29fd45dc68c13dff1358941af16"
+  "hash": "7cc53afb0cb9ff102f361996d756b488062c0e6844fa930ea11ae99fd83bcb2d"
 }

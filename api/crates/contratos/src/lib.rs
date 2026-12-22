@@ -22,9 +22,14 @@ pub struct Salud {
 mod acceso;
 mod errores;
 mod productos;
+mod stock;
 
 pub use acceso::{BodegaPropia, CambioPin, Ingreso, Pin, Registro, SesionAbierta, Token};
 pub use errores::{CodigoError, ErrorApi};
 pub use productos::{
     Centimos, ChoqueProducto, DatosProducto, ListaProductos, Producto, SeVendePor,
+};
+pub use stock::{
+    Costo, DatosCorreccion, DatosLlegada, DatosLlegadaDueno, DatosProductoDueno, MotivoCorreccion,
+    ProductoDueno,
 };

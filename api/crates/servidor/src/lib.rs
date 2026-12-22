@@ -31,6 +31,7 @@ mod intentos;
 mod pines;
 mod productos;
 mod sesion;
+mod stock;
 
 /// Ningún pedido de esta API se acerca a este tamaño.
 const CUERPO_MAXIMO: usize = 16 * 1024;
@@ -113,7 +114,12 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
         acceso::salir,
         acceso::cambiar_pin,
         productos::listar,
-        productos::guardar
+        productos::guardar,
+        stock::ver_como_dueno,
+        stock::guardar_como_dueno,
+        stock::recibir,
+        stock::recibir_como_dueno,
+        stock::corregir
     ),
     modifiers(&Seguridad)
 )]
@@ -166,6 +172,16 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
         .route("/v1/pin", put(acceso::cambiar_pin))
         .route("/v1/productos", get(productos::listar))
         .route("/v1/productos/{producto_id}", put(productos::guardar))
+        .route(
+            "/v1/dueno/productos/{producto_id}",
+            get(stock::ver_como_dueno).put(stock::guardar_como_dueno),
+        )
+        .route("/v1/llegadas/{llegada_id}", put(stock::recibir))
+        .route(
+            "/v1/dueno/llegadas/{llegada_id}",
+            put(stock::recibir_como_dueno),
+        )
+        .route("/v1/correcciones/{correccion_id}", put(stock::corregir))
         .layer(middleware::from_fn(recibir_cuerpo))
         .with_state(estado))
 }

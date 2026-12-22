@@ -16,6 +16,10 @@ pub(crate) struct Sesion {
     pub(crate) huella: Huella,
 }
 
+/// La sesión abierta de un dueño: la piden las rutas `/v1/dueno/`. Con la de un vendedor da 403
+/// `solo_dueno`, antes de mirar nada más.
+pub(crate) struct Dueno(pub(crate) Quien);
+
 /// Lo que guarda la base en lugar del token.
 pub(crate) fn huella_de(token: &str) -> Huella {
     Sha256::digest(token).into()
@@ -51,5 +55,13 @@ impl FromRequestParts<Estado> for Sesion {
             .await?
             .ok_or_else(cerrada)?;
         Ok(Self { quien, huella })
+    }
+}
+
+impl FromRequestParts<Estado> for Dueno {
+    type Rejection = Fallo;
+
+    async fn from_request_parts(_pedido: &mut Parts, _estado: &Estado) -> Result<Self, Fallo> {
+        todo!("spec 005")
     }
 }

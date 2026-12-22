@@ -12,13 +12,16 @@ use uuid::Uuid;
 mod acceso;
 mod bitacora;
 mod intentos;
+mod permisos;
 mod productos;
+mod stock;
 
 pub use acceso::{Alta, Cuenta, Huella, NuevoPin, Persona, Quien, ResultadoAlta};
 pub use bitacora::{Accion, Detalle};
 pub use intentos::{Conteo, Tope};
 pub use productos::{DatosProducto, Guardado, PAGINA, Producto};
 pub use sqlx::Error;
+pub use stock::{Correccion, DeCompra, Llegada, Motivo, Movido};
 
 /// Espera máxima para conseguir una conexión o saber si la base responde.
 const ESPERA: Duration = Duration::from_secs(2);

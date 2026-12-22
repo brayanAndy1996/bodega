@@ -1,7 +1,7 @@
 //! Productos de una bodega: lo que cambió y guardar uno (ADR 0006 y 0007).
 
-use dominio::Dinero;
 use dominio::productos::{Codigo, NombreProducto};
+use dominio::{Costo, Dinero};
 use uuid::Uuid;
 
 use crate::{Accion, Detalle, Escritura, Lectura, Quien};
@@ -9,7 +9,7 @@ use crate::{Accion, Detalle, Escritura, Lectura, Quien};
 /// Cuántos productos lleva cada respuesta de [`Lectura::productos_desde`], salvo empates.
 pub const PAGINA: i64 = 200;
 
-/// Fila de `productos`. `precio` va en céntimos.
+/// Fila de `productos`, sin costos. `precio` va en céntimos.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Producto {
     pub id: Uuid,
@@ -17,6 +17,10 @@ pub struct Producto {
     pub nombre: String,
     pub por_kilo: bool,
     pub precio: i64,
+    /// Unidades, o gramos si es por kilo.
+    pub stock: i64,
+    /// Si alguien ya dijo cuánto hay. Lo mueve la base, igual que `stock`.
+    pub contado: bool,
     pub version: i64,
     pub edicion: i32,
 }
@@ -32,6 +36,10 @@ pub struct DatosProducto<'a> {
     pub precio: Dinero,
     /// La edición que se estaba viendo; `None` si es nuevo.
     pub edicion: Option<i32>,
+    /// Cuánto hay al crearlo; `None` lo deja sin contar. Al editar no se mira.
+    pub stock: Option<i64>,
+    /// Lo que cuesta uno, o un kilo. `None` si lo guarda un vendedor o si no se escribió.
+    pub costo: Option<Costo>,
 }
 
 /// Qué pasó al guardar. Solo con `Creado` y `Editado` hay cambios que confirmar.
@@ -63,7 +71,7 @@ impl Lectura {
         let productos = sqlx::query_as!(
             Producto,
             r#"SELECT id, codigo, nombre, se_vende_por = 'kilo' AS "por_kilo!", precio,
-                      version, edicion
+                      stock, contado, version, edicion
                  FROM productos WHERE bodega_id = $1 AND version > $2
                 ORDER BY version FETCH FIRST $3 ROWS WITH TIES"#,
             self.bodega,
@@ -76,11 +84,11 @@ impl Lectura {
         Ok((productos, hay_mas))
     }
 
-    async fn producto(&mut self, id: Uuid) -> Result<Option<Producto>, sqlx::Error> {
+    pub(crate) async fn producto(&mut self, id: Uuid) -> Result<Option<Producto>, sqlx::Error> {
         sqlx::query_as!(
             Producto,
             r#"SELECT id, codigo, nombre, se_vende_por = 'kilo' AS "por_kilo!", precio,
-                      version, edicion
+                      stock, contado, version, edicion
                  FROM productos WHERE bodega_id = $1 AND id = $2"#,
             self.bodega,
             id
@@ -93,7 +101,7 @@ impl Lectura {
         sqlx::query_as!(
             Producto,
             r#"SELECT id, codigo, nombre, se_vende_por = 'kilo' AS "por_kilo!", precio,
-                      version, edicion
+                      stock, contado, version, edicion
                  FROM productos WHERE bodega_id = $1 AND codigo = $2"#,
             self.bodega,
             codigo
@@ -110,6 +118,9 @@ impl Escritura {
         quien: Quien,
         datos: DatosProducto<'_>,
     ) -> Result<Guardado, sqlx::Error> {
+        if datos.stock.is_some() || datos.costo.is_some() {
+            todo!("spec 005");
+        }
         let antes = self.0.producto(datos.id).await?;
         let codigo = datos.codigo.map(Codigo::cifras);
         let nombre = datos.nombre.texto();
@@ -160,7 +171,7 @@ impl Escritura {
                  SET codigo = excluded.codigo, nombre = excluded.nombre,
                      se_vende_por = excluded.se_vende_por, precio = excluded.precio,
                      version = excluded.version, edicion = productos.edicion + 1
-             RETURNING version, edicion",
+             RETURNING stock, contado, version, edicion",
             self.0.bodega,
             datos.id,
             codigo,
@@ -176,6 +187,8 @@ impl Escritura {
             nombre: nombre.to_owned(),
             por_kilo: datos.por_kilo,
             precio,
+            stock: fila.stock,
+            contado: fila.contado,
             version: fila.version,
             edicion: fila.edicion,
         };

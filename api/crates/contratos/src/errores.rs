@@ -39,6 +39,21 @@ pub enum CodigoError {
     CodigoRepetido,
     /// 409: el producto ya no está como lo veía quien lo guarda. Va con el de ahora.
     ProductoCambiado,
+    /// 422: la cantidad no es un entero dentro de los topes.
+    CantidadInvalida,
+    /// 422: lo pagado, o lo que cuesta, no va de S/ 0.01 a S/ 99 999.99.
+    CostoInvalido,
+    /// 422: el proveedor queda vacío o pasa de 60 caracteres.
+    ProveedorInvalido,
+    /// 403: la ruta es solo para el dueño.
+    SoloDueno,
+    /// 409: el stock se movió mientras la persona contaba. Va con el producto de ahora.
+    StockCambiado,
+    /// 409: el producto ya no se vende por unidad, o por kilo, como decía el pedido. Va con el
+    /// producto de ahora.
+    FormaCambiada,
+    /// 409: ese identificador ya se guardó, con otros datos. Va con el producto de ahora.
+    YaGuardado,
     /// 429: demasiados PIN errados en esta cuenta desde este celular, o en este número desde
     /// celulares que nunca entraron.
     DemasiadosIntentos,

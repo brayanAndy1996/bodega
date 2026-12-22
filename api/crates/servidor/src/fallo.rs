@@ -184,6 +184,31 @@ impl IntoResponse for Fallo {
                 StatusCode::CONFLICT,
                 "Este producto cambió mientras lo escribías. Si guardas otra vez, queda lo que escribiste.",
             ),
+            C::CantidadInvalida => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "Esa cantidad no sirve o es muy grande. Revísala.",
+            ),
+            C::CostoInvalido => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "Lo que pagaste va de S/ 0.01 a S/ 99999.99. Si no lo sabes, déjalo vacío.",
+            ),
+            C::ProveedorInvalido => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "Escribe el proveedor con letras o números, 60 como máximo, o déjalo vacío.",
+            ),
+            C::SoloDueno => (StatusCode::FORBIDDEN, "Eso solo lo puede ver el dueño."),
+            C::StockCambiado => (
+                StatusCode::CONFLICT,
+                "El stock cambió mientras contabas. Revisa tu cuenta y guarda otra vez.",
+            ),
+            C::FormaCambiada => (
+                StatusCode::CONFLICT,
+                "Este producto ahora se vende de otra forma. Escribe la cantidad otra vez.",
+            ),
+            C::YaGuardado => (
+                StatusCode::CONFLICT,
+                "Esto ya se había guardado antes de que lo cambiaras. Si está mal, toca «Corregir».",
+            ),
             C::NoDisponible => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 "El servidor no responde. Prueba de nuevo en un minuto.",

@@ -16,7 +16,7 @@ use crate::Estado;
 use crate::fallo::{Fallo, a_tiempo};
 use crate::sesion::Sesion;
 
-fn para_la_app(producto: datos::Producto) -> Producto {
+pub(crate) fn para_la_app(producto: datos::Producto) -> Producto {
     Producto {
         id: producto.id,
         codigo: producto.codigo,
@@ -27,6 +27,8 @@ fn para_la_app(producto: datos::Producto) -> Producto {
             SeVendePor::Unidad
         },
         precio: Centimos(producto.precio),
+        stock: producto.stock,
+        contado: producto.contado,
         version: producto.version,
         edicion: producto.edicion,
     }
@@ -87,7 +89,7 @@ pub async fn listar(
         (status = 401, description = "sesion_cerrada", body = ErrorApi),
         (status = 404, description = "producto_no_existe", body = ErrorApi),
         (status = 409, description = "codigo_repetido o producto_cambiado", body = ChoqueProducto),
-        (status = 422, description = "codigo_invalido, codigo_de_otra_tienda, nombre_de_producto_invalido o precio_invalido", body = ErrorApi),
+        (status = 422, description = "codigo_invalido, codigo_de_otra_tienda, nombre_de_producto_invalido, precio_invalido o cantidad_invalida", body = ErrorApi),
         (status = 503, description = "no_disponible", body = ErrorApi)
     )
 )]
@@ -113,6 +115,8 @@ pub async fn guardar(
         por_kilo: pedido.se_vende_por == SeVendePor::Kilo,
         precio: precio_de_venta(pedido.precio.0).ok_or(CodigoError::PrecioInvalido)?,
         edicion: pedido.edicion,
+        stock: pedido.stock,
+        costo: None,
     };
     // Un solo plazo para toda la transacción: al vencer, o sin confirmar, se deshace.
     let guardado = a_tiempo(async {

@@ -25,6 +25,12 @@ pub enum Accion {
     NombreCambiado,
     /// `antes` y `despues`: 0 por unidad, 1 por kilo.
     FormaDeVentaCambiada,
+    /// `objeto`: el producto. `antes` y `despues`: el stock, o nada si está sin contar.
+    MercaderiaRecibida,
+    /// Igual. El motivo está en `movimientos_stock`.
+    StockCorregido,
+    /// El monto no se escribe aquí: está en `costos`, que solo lee el dueño.
+    CostoCambiado,
 }
 
 impl Accion {
@@ -41,6 +47,9 @@ impl Accion {
             Accion::CodigoCambiado => "codigo_cambiado",
             Accion::NombreCambiado => "nombre_cambiado",
             Accion::FormaDeVentaCambiada => "forma_de_venta_cambiada",
+            Accion::MercaderiaRecibida => "mercaderia_recibida",
+            Accion::StockCorregido => "stock_corregido",
+            Accion::CostoCambiado => "costo_cambiado",
         }
     }
 }

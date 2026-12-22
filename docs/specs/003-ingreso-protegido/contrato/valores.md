@@ -11,6 +11,7 @@ Los 429 llevan además `espera_segundos`, entero de 1 o más; los otros errores 
 | 403 | `pin_actual_errado` | Ese no es tu PIN de ahora. Prueba otra vez. |
 | 422 | `pin_igual` | El PIN nuevo es igual al de ahora. Elige otro. |
 | 429 | `demasiados_intentos` | El PIN se escribió mal varias veces. Por seguridad, hay que esperar. |
+| 429 | `demasiados_ingresos` | Entraste muchas veces hoy. |
 | 429 | `conexion_frenada` | Hay muchos errores desde tu internet. Cambia de wifi a datos, o de datos a wifi, y prueba de nuevo. |
 | 429 | `registros_frenados` | Hoy se crearon muchas bodegas desde tu internet. Cambia de wifi a datos, o de datos a wifi, y prueba de nuevo. |
 
@@ -31,8 +32,10 @@ Al cambiar el PIN, todas las sesiones de esa persona menos la que lo cambió que
 | Número, largo | número normalizado | 10 | 24 horas | Bloqueo de 24 horas |
 | Conexión | dirección | 30 | 60 minutos | Espera a que salga el más viejo |
 | Registros | dirección | 10 | 24 horas | Espera a que salga el más viejo |
+| Ingresos | persona | 30 | 24 horas | Espera a que salga el más viejo |
 
 - El intento se cuenta **antes** de comparar el PIN. Uno rechazado con 429 no se cuenta en ningún tope.
+- «Ingresos» cuenta los aciertos: cada sesión que se abre con PIN, sea ingreso (201) o registro repetido (200). Se cuenta después de comparar y antes de abrir la sesión. Lleno, da `demasiados_ingresos`; los demás topes se tratan como con cualquier PIN correcto. Si la sesión no se llega a abrir, se devuelve.
 - Al vencer un bloqueo se empieza de cero en ese tope.
 - Si el PIN era correcto: el tope «Conocido» vuelve a cero; en los demás se devuelve solo ese intento.
 - Si no se llegó a comparar (503), se devuelve. Un pedido cortado por el celular queda contado.
@@ -52,7 +55,7 @@ En el registro: con 201 se devuelve Conexión; con 409, Registros; con 200, ambo
 ## Conexión
 
 1. La dirección es la del otro extremo del socket. Lo escrito en cabeceras no cuenta.
-2. Si ese extremo es exactamente `PROXY_DE_CONFIANZA`, vale el **último** valor de `X-Forwarded-For`, juntando todas las líneas de esa cabecera en orden. Si falta o no es una dirección, vale la del proxy.
+2. Si ese extremo es exactamente `PROXY_DE_CONFIANZA`, vale el **último** valor de `X-Forwarded-For`, juntando todas las líneas de esa cabecera en orden. Lo que haya delante no importa, aunque no sea texto. Si falta o no es una dirección, vale la del proxy.
 3. IPv4 dentro de IPv6 (`::ffff:203.0.113.7`) es la IPv4. En IPv6 cuentan los primeros 64 bits.
 4. `PROXY_DE_CONFIANZA` es una sola dirección. Antes de comparar, las dos pasan por la regla de la IPv4 dentro de IPv6: `10.0.0.2` y `::ffff:10.0.0.2` son la misma. Los 64 bits no se aplican aquí. Sin ella no hay proxy. Mal escrita, el servidor no arranca y dice «PROXY_DE_CONFIANZA no es una dirección».
 
@@ -62,7 +65,7 @@ En el registro: con 201 se devuelve Conexión; con 409, Registros; con 200, ambo
 
 ## Turnos
 
-4 cálculos de Argon2 a la vez, como en la 002: 1 reservado para celulares conocidos y cambios de PIN, 3 para el resto. Antes, los pedidos de una misma cuenta o número pasan de uno en uno. Toda la espera junta dura 5 segundos como máximo; luego, 503 `no_disponible`.
+4 cálculos de Argon2 a la vez, como en la 002: 1 reservado para celulares conocidos y cambios de PIN, 3 para el resto. Antes, los pedidos pasan de uno en uno en dos filas: la de su conexión y la de su cuenta o número. En cada una, los de celulares conocidos van aparte de los demás. La de la conexión va primero, antes de contar en la base: quien manda cientos a la vez solo se demora a sí mismo. Toda la espera junta dura 5 segundos como máximo; luego, 503 `no_disponible`.
 
 ## Acciones que se anotan
 
@@ -92,7 +95,7 @@ Minutos hacia arriba; desde 60 minutos, horas hacia arriba. Texto: «Podrás pro
 | 3601 | 2 horas |
 | 86400 | 24 horas |
 
-En un aviso, la app une el mensaje del servidor y ese texto con un espacio y punto final. En los dos frenos por conexión muestra solo el mensaje.
+En un aviso de `demasiados_intentos` o `demasiados_ingresos`, la app une el mensaje del servidor y ese texto con un espacio y punto final. En los dos frenos por conexión muestra solo el mensaje.
 
 ## En el celular
 

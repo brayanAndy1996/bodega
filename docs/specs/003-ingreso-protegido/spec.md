@@ -43,7 +43,7 @@ Topes, mensajes y formatos exactos: `contrato/valores.md`. «Conocido» se defin
 
 **Avalancha**
 
-- CA-10: Con 500 errores a la vez contra el número del dueño desde 20 conexiones, y con 300 contra 300 números desde 10, el dueño entra desde su celular en 3 segundos o menos. Quien está bloqueado recibe 429 sin que se calcule su PIN. Nadie espera turno más de 5 segundos: recibe 503 y ese intento no cuenta.
+- CA-10: Con 500 errores a la vez contra el número del dueño desde 20 conexiones, y con 300 contra 300 números desde 10, el dueño entra desde su celular en 3 segundos o menos. También si alguien manda 300 ingresos correctos a la vez con cuentas propias desde una conexión. Quien está bloqueado recibe 429 sin que se calcule su PIN. Nadie espera turno más de 5 segundos: recibe 503 y ese intento no cuenta.
 
 **Cambio de PIN**
 
@@ -53,8 +53,12 @@ Topes, mensajes y formatos exactos: `contrato/valores.md`. «Conocido» se defin
 
 **Registro de acciones**
 
-- CA-14: Cada acción de `valores.md` deja exactamente una fila, en la misma transacción: si la fila falla, la acción no ocurre. `Escritura::anotar` guarda objeto, antes y después, y rechaza otra bodega.
+- CA-14: Cada acción de `valores.md` deja exactamente una fila, en la misma transacción: si la fila falla, la acción no ocurre. Un bloqueo queda anotado aunque el celular corte la conexión en cualquier momento. `Escritura::anotar` guarda objeto, antes y después, y rechaza otra bodega.
 - CA-15: Ningún rol en ejecución cambia, borra ni vacía `bitacora`, ni le pone la hora; `mb_plataforma` tampoco la lee y `mb_tienda` solo lee la de su bodega. El dueño de las tablas solo puede borrar filas de más de 2 años, o una bodega entera. Ni ella ni `intentos_ingreso` contienen PIN, token, celular, dirección o nombre.
+
+**Sesiones**
+
+- CA-21: Una persona abre como máximo 30 sesiones en 24 horas, entre ingresos y registros repetidos: la siguiente da 429 `demasiados_ingresos`. Quien ya tenía sesión sigue adentro y puede cambiar su PIN en 3 segundos o menos.
 
 **App**
 
@@ -84,3 +88,4 @@ Ninguno.
 - El quinto error todavía responde 401; el aviso sale en el siguiente.
 - Cambiar el PIN quita la condición de conocido a los otros celulares: puede que uno sea robado.
 - «Salir» pasa de la lista a Ajustes.
+- Tras el ataque (A1): los aciertos también tienen tope, y cada conexión hace fila aparte. Quien ya sabe el PIN podría gastar ese tope, pero también podría cambiar el PIN: el remedio es la 021.

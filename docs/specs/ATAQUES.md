@@ -23,6 +23,11 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Acceso y sesiones | Retirar y reactivar a un vendedor → sus sesiones de antes no reviven | 002 |
 | Acceso y sesiones | Un enlace `mibodega://` hacia cualquier pantalla, con un texto o un dato puesto por otro → la app no muestra ese texto ni hace nada con él | 002 |
 | Acceso y sesiones | «Salir» mientras la lista carga, entrar con otra cuenta y que llegue tarde el rechazo de la primera → la sesión nueva sigue guardada | 002 |
+| Acceso y sesiones | Quien sabe el PIN entra cientos de miles de veces → el dueño igual cambia su PIN y lo saca | 003 |
+| Acceso y sesiones | 300 cuentas propias con PIN correcto entran a la vez → el dueño de otra bodega entra en 3 s | 003 |
+| Acceso y sesiones | Cortar la conexión justo en el error que bloquea → el bloqueo queda anotado | 003 |
+| Acceso y sesiones | Bytes que no son texto delante en `X-Forwarded-For` → vale la última dirección | 003 |
+| Acceso y sesiones | El bloqueo vence a mitad de una ráfaga que mezcla ingreso, registro repetido y cambio de PIN → solo 5 más | 003 |
 | Vendedores y permisos | El vendedor llama directo a gastos, compras, descarga y vendedores → todo rechazado; el resumen responde sin ganancia ni costos (RF-099) | catálogo inicial |
 | Vendedores y permisos | Revisar todo lo que recibe y guarda el celular del vendedor, catálogo incluido → no hay costo ni ganancia, ni como campo vacío | catálogo inicial |
 | Vendedores y permisos | El dueño sale y el vendedor entra en el mismo celular → no queda ningún costo guardado | catálogo inicial |

@@ -22,9 +22,9 @@ cambiarPin(url: string, token: string, cambio: CambioPin): Promise<Resultado<nul
 ## Orden de un ingreso
 
 1. Validar. Ver si el celular es conocido; la consulta se hace tenga o no cuenta el número.
-2. Tomar la fila de esa persona (conocido) o número (desconocido), en memoria. Sin ella, 8 aciertos a la vez darían 429.
+2. Tomar la fila de la conexión y después la de esa persona (conocido) o número (desconocido), en memoria. Siempre en ese orden. Sin ella, 8 aciertos a la vez darían 429.
 3. Contar el intento en la base. Lleno: 429, sin tocar Argon2.
-4. Tomar turno y comparar. Acierto: devolver el intento.
+4. Tomar turno y comparar. Acierto: devolver el intento y contar en «Ingresos».
 5. `abrir_sesion` solo guarda si la persona sigue activa y su `pin_hash` es el comparado (`INSERT … SELECT … FOR SHARE`). Si no, 401 `credenciales_invalidas`.
 
 `cambiar_pin` hace en una transacción: PIN, cierre de las otras sesiones, `conocido` y bitácora. El PIN va primero: bloquea la fila contra el paso 5.

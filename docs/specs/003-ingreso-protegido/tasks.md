@@ -16,8 +16,8 @@ Empieza cuando la 002 esté cerrada. Cada agente **escribe solo en las carpetas 
 | F1 | frontend | Sonnet · medium | T3, P1 | verde | — | ∥ B1, B2 | hecha |
 | F2 | frontend | Sonnet · medium | F1 | verde | — | ∥ B1, B2 | hecha |
 | D1 | devops | Haiku · medium | B2 | — | — | ∥ A1 | hecha |
-| A1 | adversario | Opus · high | B2 | — | sí | ∥ D1 | en curso |
-| C1 | backend o frontend | Sonnet · high | A1 | verde | — | no | pendiente |
+| A1 | adversario | Opus · high | B2 | — | sí | ∥ D1 | hecha |
+| C1 | backend o frontend | Sonnet · high | A1 | verde | — | no | en curso |
 | V1 | tester | Opus · high | C1, D1, F2 | — | — | no | pendiente |
 | R1 | arquitecto | Opus · high | V1 | — | — | no | pendiente |
 | D2 | devops | Haiku · medium | R1 | — | — | no | pendiente |

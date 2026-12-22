@@ -5,12 +5,12 @@ use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use contratos::{
-    Centimos, ChoqueProducto, CodigoError, DatosProducto, ErrorApi, ListaProductos, Producto,
-    ProductoDueno, SeVendePor,
+    Centimos, ChoqueProducto, CodigoError, Costo, DatosProducto, ErrorApi, ListaProductos,
+    Producto, ProductoDueno, SeVendePor,
 };
 use datos::{Guardado, Quien};
 use dominio::productos::{Codigo, NombreProducto, precio_de_venta};
-use dominio::stock::{cantidad_contada, lo_pagado};
+use dominio::stock::{Compra, cantidad_contada, lo_pagado};
 use uuid::Uuid;
 
 use crate::Estado;
@@ -105,7 +105,7 @@ pub async fn guardar(
     let Json(pedido) = cuerpo?;
     let pedido = sin_stock_al_editar(pedido)?;
     let quien = sesion?.quien;
-    let (http, guardado) = guardar_producto(&estado, quien, id, pedido, None).await?;
+    let (http, guardado) = guardar_producto(&estado, quien, id, pedido, None, None).await?;
     Ok((http, Json(guardado.producto)))
 }
 
@@ -125,6 +125,7 @@ pub(crate) async fn guardar_producto(
     id: Uuid,
     pedido: DatosProducto,
     costo: Option<Centimos>,
+    costo_visto: Option<Costo>,
 ) -> Result<(StatusCode, ProductoDueno), Fallo> {
     let codigo = match &pedido.codigo {
         Some(texto) => Some(Codigo::leer(texto).ok_or(CodigoError::CodigoInvalido)?),
@@ -150,7 +151,11 @@ pub(crate) async fn guardar_producto(
         edicion: pedido.edicion,
         stock,
         costo,
-        costo_visto: None,
+        // Solo se compara con el de ahora: no hace falta revisarlo.
+        costo_visto: costo_visto.map(|visto| Compra {
+            pagado: dominio::Costo::centimos(visto.pagado.0),
+            cantidad: visto.cantidad,
+        }),
     };
     // Un solo plazo para toda la transacción: al vencer, o sin confirmar, se deshace.
     let (guardado, compra) = a_tiempo(async {

@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use axum::body::{Body, to_bytes};
 use axum::extract::{Request, State};
-use axum::http::StatusCode;
+use axum::http::{Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
@@ -138,13 +138,20 @@ impl Modify for Seguridad {
 
 /// Lee el cuerpo entero antes de atender el pedido, con tope de tamaño y de tiempo. Lo que se
 /// tarde después, por ejemplo esperando turno para un PIN, no cuenta.
+///
+/// En las rutas con cuerpo tiene que ser un objeto: serde también llenaría un tipo con una lista sin
+/// nombres. Las demás no lo miran.
 async fn recibir_cuerpo(pedido: Request, siguiente: Next) -> Response {
     let (cabecera, cuerpo) = pedido.into_parts();
+    let lleva_cuerpo = matches!(cabecera.method, Method::POST | Method::PUT);
     let limite = cabecera
         .extensions
         .get::<Limite>()
         .map_or_else(|| Instant::now() + PLAZO_DE_LLEGADA, |limite| limite.0);
     match tokio::time::timeout_at(limite, to_bytes(cuerpo, CUERPO_MAXIMO)).await {
+        Ok(Ok(cuerpo)) if lleva_cuerpo && !cuerpo.trim_ascii_start().starts_with(b"{") => {
+            Fallo::from(CodigoError::PedidoInvalido).into_response()
+        }
         Ok(Ok(cuerpo)) => {
             let pedido = Request::from_parts(cabecera, Body::from(cuerpo));
             siguiente.run(pedido).await

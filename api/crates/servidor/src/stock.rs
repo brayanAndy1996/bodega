@@ -155,7 +155,8 @@ pub async fn guardar_como_dueno(
     let Json(pedido) = cuerpo?;
     let datos = sin_stock_al_editar(pedido.datos)?;
     let Dueno(quien) = dueno?;
-    let (http, guardado) = guardar_producto(&estado, quien, id, datos, pedido.costo).await?;
+    let (http, guardado) =
+        guardar_producto(&estado, quien, id, datos, pedido.costo, pedido.costo_visto).await?;
     Ok((http, Json(guardado)))
 }
 

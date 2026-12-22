@@ -137,12 +137,17 @@ impl Escritura {
             .map(|p| p.codigo.as_str())
             .filter(|c| c.starts_with('2'));
         // El costo que se escribió, si no es el que ya se muestra por esa forma de venta.
-        let se_muestra = self
-            .0
-            .ultimo_costo(datos.id, datos.por_kilo)
-            .await?
-            .and_then(|compra| costo_de(uno(datos.por_kilo), compra));
+        let ultimo = self.0.ultimo_costo(datos.id, datos.por_kilo).await?;
+        let se_muestra = ultimo.and_then(|compra| costo_de(uno(datos.por_kilo), compra));
         let costo_nuevo = datos.costo.filter(|&costo| Some(costo) != se_muestra);
+
+        // Ya está guardado así, sin mirar el costo ni el stock.
+        let mismo_producto = antes.as_ref().is_some_and(|p| {
+            codigo.or(propio) == Some(p.codigo.as_str())
+                && p.nombre == nombre
+                && p.por_kilo == datos.por_kilo
+                && p.precio == precio
+        });
 
         match &antes {
             None if datos.edicion.is_some() => return Ok(Guardado::NoExiste),
@@ -151,16 +156,14 @@ impl Escritura {
                 // Al editar, `stock` no se mira.
                 let mismo_stock =
                     datos.edicion.is_some() || datos.stock == self.0.stock_al_crear(p.id).await?;
-                if codigo.or(propio) == Some(p.codigo.as_str())
-                    && p.nombre == nombre
-                    && p.por_kilo == datos.por_kilo
-                    && p.precio == precio
-                    && costo_nuevo.is_none()
-                    && mismo_stock
-                {
+                if mismo_producto && costo_nuevo.is_none() && mismo_stock {
                     return Ok(Guardado::Igual(p.clone()));
                 }
-                if datos.edicion != Some(p.edicion) {
+                // Alguien anotó otro costo mientras se escribía este.
+                let costo_cambio = p.por_kilo == datos.por_kilo
+                    && costo_nuevo.is_some()
+                    && datos.costo_visto != ultimo;
+                if datos.edicion != Some(p.edicion) || costo_cambio {
                     return Ok(Guardado::Cambiado(p.clone()));
                 }
             }
@@ -195,24 +198,27 @@ impl Escritura {
             };
             self.agregar_al_libro(quien, a_cero).await?;
         }
-        // La versión es la de la bodega, que esta transacción ya subió y tiene tomada.
-        sqlx::query!(
-            "INSERT INTO productos
-                 (bodega_id, id, codigo, nombre, se_vende_por, precio, version)
-             SELECT $1, $2, $3, $4, $5, $6, version FROM bodegas WHERE id = $1
-             ON CONFLICT (bodega_id, id) DO UPDATE
-                 SET codigo = excluded.codigo, nombre = excluded.nombre,
-                     se_vende_por = excluded.se_vende_por, precio = excluded.precio,
-                     version = excluded.version, edicion = productos.edicion + 1",
-            self.0.bodega,
-            datos.id,
-            codigo,
-            nombre,
-            if datos.por_kilo { "kilo" } else { "unidad" },
-            precio
-        )
-        .execute(&mut *self.0.tx)
-        .await?;
+        // Si solo cambia el costo, el producto no se toca: su versión le avisaría al vendedor.
+        if !mismo_producto {
+            // La versión es la de la bodega, que esta transacción ya subió y tiene tomada.
+            sqlx::query!(
+                "INSERT INTO productos
+                     (bodega_id, id, codigo, nombre, se_vende_por, precio, version)
+                 SELECT $1, $2, $3, $4, $5, $6, version FROM bodegas WHERE id = $1
+                 ON CONFLICT (bodega_id, id) DO UPDATE
+                     SET codigo = excluded.codigo, nombre = excluded.nombre,
+                         se_vende_por = excluded.se_vende_por, precio = excluded.precio,
+                         version = excluded.version, edicion = productos.edicion + 1",
+                self.0.bodega,
+                datos.id,
+                codigo,
+                nombre,
+                if datos.por_kilo { "kilo" } else { "unidad" },
+                precio
+            )
+            .execute(&mut *self.0.tx)
+            .await?;
+        }
         if antes.is_none()
             && let Some(stock) = datos.stock
         {

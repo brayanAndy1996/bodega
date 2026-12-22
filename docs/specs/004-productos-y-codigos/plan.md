@@ -26,6 +26,17 @@ buscar(productos: Producto[], texto: string): Producto[]
 bajarProductos(url: string, token: string, desde: number): Promise<Resultado<ListaProductos>>
 guardarProducto(url: string, token: string, id: string, datos: DatosProducto): Promise<Resultado<Producto>>
 // 'rechazado' gana `producto?: Producto`, solo en los 409 de guardar
+
+// app/src/productos/catalogo.ts, definido por T3
+type Catalogo = { productos: Producto[]; completo: boolean; bajando: boolean; perdido: boolean;
+  fallo: Exclude<Resultado<unknown>, { estado: 'listo' }> | null }
+verCatalogo(): Catalogo                              // la misma referencia si nada cambia
+suscribirCatalogo(avisar: () => void): () => void
+abrirCatalogo(sesion: SesionAbierta): Promise<void>  // lee, baja, sigue cada 30 s y al volver
+actualizarCatalogo(): Promise<void>                  // nunca lanza
+guardarEnCatalogo(token: string, producto: Producto): Promise<void>
+cerrarCatalogo(): void
+borrarCatalogo(): Promise<void>                      // «Salir» y sesion_cerrada; nunca lanza
 ```
 
 La lista vive en memoria y SQLite la conserva; buscar y escanear no consultan el disco.

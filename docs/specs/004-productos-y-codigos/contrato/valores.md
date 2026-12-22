@@ -101,7 +101,7 @@ Mientras no haya fotos (019), el dibujo sale del nombre: la primera palabra que 
 | `papa` · `tomate` · `lechuga` · `zanahoria` · `pimiento` | papa · tomate · lechuga · zanahoria · pimiento, aji |
 | `platano` · `limon` · `naranja` · `manzana` · `palta` | platano · limon · naranja · manzana · palta |
 
-«Salsa de tomate» da `lata`; «PAPAS amarillas», `papa`; «Panes de yema», `baguette`; «Papaya», «Vela misionera» y «Compañía», `canasta`.
+Las palabras se separan por todo lo que no sea letra ni cifra. «Salsa de tomate» da `lata`; «Coca-Cola 500 ml», `gaseosa`; «PAPAS amarillas», `papa`; «Panes de yema», `baguette`; «Papaya», «Vela misionera» y «Compañía», `canasta`.
 
 ## Catálogo guardado
 

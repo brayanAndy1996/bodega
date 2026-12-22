@@ -24,7 +24,7 @@ const PATRONES_DE_TECLADO: [&str; 8] = [
 
 /// Categoría Cf de Unicode: marcas que no se ven, se cuelan al pegar o dan vuelta al texto.
 /// Escrita a mano porque `dominio` no tiene dependencias.
-fn es_marca_invisible(c: char) -> bool {
+pub(crate) fn es_marca_invisible(c: char) -> bool {
     matches!(
         c,
         '\u{ad}'
@@ -51,22 +51,37 @@ fn es_marca_invisible(c: char) -> bool {
     )
 }
 
-/// Lo que un nombre no puede llevar: controles, marcas y los rellenos coreanos, que Unicode
-/// cuenta como letras. El tabulador y el salto de línea se tratan como espacios.
-fn no_va_en_un_nombre(c: char) -> bool {
-    es_marca_invisible(c)
-        || matches!(c, '\u{115f}' | '\u{1160}' | '\u{3164}' | '\u{ffa0}')
-        || (c.is_control() && !matches!(c, '\t' | '\n' | '\r'))
+pub(crate) fn es_guion(c: char) -> bool {
+    matches!(c, '-' | '\u{2010}'..='\u{2015}' | '\u{2212}')
+}
+
+/// Nombre de bodega o de producto, limpio: sin marcas invisibles ni espacios de sobra, de 1 a
+/// `maximo` caracteres y con una letra o cifra al menos. Los rellenos coreanos, que Unicode
+/// cuenta como letras, pasan a espacio. No admite más controles que el tabulador y el salto
+/// de línea.
+pub(crate) fn limpiar_nombre(texto: &str, maximo: usize) -> Option<String> {
+    if texto
+        .chars()
+        .any(|c| c.is_control() && !matches!(c, '\t' | '\n' | '\r'))
+    {
+        return None;
+    }
+    let sin_marcas: String = texto
+        .chars()
+        .filter(|&c| !es_marca_invisible(c))
+        .map(|c| match c {
+            '\u{115f}' | '\u{1160}' | '\u{3164}' | '\u{ffa0}' => ' ',
+            otro => otro,
+        })
+        .collect();
+    let nombre = sin_marcas.split_whitespace().collect::<Vec<_>>().join(" ");
+    let sirve = nombre.chars().count() <= maximo && nombre.chars().any(char::is_alphanumeric);
+    sirve.then_some(nombre)
 }
 
 /// Lo que se ignora al leer un celular.
 fn separa_cifras(c: char) -> bool {
-    c.is_whitespace()
-        || es_marca_invisible(c)
-        || matches!(
-            c,
-            '-' | '\u{2010}'..='\u{2015}' | '\u{2212}' | '.' | '(' | ')'
-        )
+    c.is_whitespace() || es_marca_invisible(c) || es_guion(c) || matches!(c, '.' | '(' | ')')
 }
 
 impl Celular {
@@ -92,12 +107,7 @@ impl Celular {
 
 impl NombreBodega {
     pub fn leer(texto: &str) -> Option<Self> {
-        if texto.chars().any(no_va_en_un_nombre) {
-            return None;
-        }
-        let nombre = texto.split_whitespace().collect::<Vec<_>>().join(" ");
-        let sirve = nombre.chars().count() <= 40 && nombre.chars().any(char::is_alphanumeric);
-        sirve.then_some(Self(nombre))
+        limpiar_nombre(texto, 40).map(Self)
     }
 
     pub fn texto(&self) -> &str {

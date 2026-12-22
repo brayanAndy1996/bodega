@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE bodegas SET codigos_propios = codigos_propios + 1 WHERE id = $1\n             RETURNING codigos_propios",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "codigos_propios",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "bodegas",
+            "name": "codigos_propios"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f278ef9d127463579a23e40aa63a9addf48daa0520462831827529754bb74730"
+}

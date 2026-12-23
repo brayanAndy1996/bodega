@@ -8,7 +8,7 @@ Empieza cuando la 010 esté cerrada. Cada agente **escribe solo en las carpetas 
 
 | ID | Rol | Modelo · esfuerzo | Depende de | TDD | ADV | ∥ | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F2 y F3 | pendiente |
+| P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F2 y F3 | hecha |
 | K1 | orquestador | — | 010 cerrada | — | — | ∥ P1 | pendiente |
 | K2 | backend | Sonnet · low | K1 | — | — | ∥ P1 | pendiente |
 | K3 | frontend | Sonnet · low | K2 | — | — | ∥ T1, T2, T5, P1 | pendiente |

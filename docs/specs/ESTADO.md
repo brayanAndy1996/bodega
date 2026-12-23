@@ -33,7 +33,7 @@ El 2026-12-23 el usuario autorizó seguir con las que faltan, en este orden: 009
 | 009 Lista y anulación | A | en curso | V1 | Etapa 2. Pantallas dibujadas |
 | 028 Tiquetera | B | aprobada | — | Etapa 2. La pidió el usuario. Pantallas dibujadas. Va después de la 009 |
 | 010 Fiar | A | aprobada | — | Etapa 3. Pantallas dibujadas. Va después de la 009 y la 028. La 011 debe ir enseguida |
-| 011 Pagos de fiados | A | aprobada | P1 | Etapa 3. Va después de la 010 |
+| 011 Pagos de fiados | A | aprobada | — | Etapa 3. Pantallas dibujadas. Va después de la 010 |
 | 012 Mensajes por WhatsApp | C | pendiente | — | Etapa 3 |
 | 013 Varios celulares | A | pendiente | — | Etapa 4 |
 | 014 Ventas marcadas | A | pendiente | — | Etapa 4 |

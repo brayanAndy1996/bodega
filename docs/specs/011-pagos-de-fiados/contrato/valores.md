@@ -114,6 +114,7 @@ La bitácora no cambia: la fila dice quién, cuándo y desde qué celular.
 | Atajo | Todo: S/ 29.50 · en efectivo, debiendo 8.57, «Todo: S/ 8.50» |
 | Elegido | botón: Anotar pago de S/ 10.00 |
 | Antes de confirmar | Quedará debiendo S/ 19.50 · Quedará en cero · con redondeo, además «Redondeo − S/ 0.07» |
+| Lo mismo, con un fiado suyo por enviar | Se suma lo que falta enviar: con 12.50 en el servidor y 17.00 por enviar, «Todo: S/ 12.50» deja «Quedará debiendo S/ 17.00», nunca «Quedará en cero» |
 | Escribe más, en efectivo | Debe S/ 22.50. Si te dio S/ 50.00, dale S/ 27.50 de vuelto y toca «Todo». |
 | Lo mismo, debiendo 8.57 y con 10.00 | Debe S/ 8.57. Si te dio S/ 10.00, dale S/ 1.50 de vuelto y toca «Todo». |
 | Escribe más, con otro medio | Debe S/ 22.50. No puedes anotar más que eso. |

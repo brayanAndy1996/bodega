@@ -35,6 +35,8 @@ Para usar la tiquetera hace falta instalar **Mi Bodega** en el celular. Expo Go 
 
 Vuelve a instalarla solo si este archivo lo dice.
 
+GitHub borra ese archivo a los 90 días. Si ya no está, en **App para instalar** toca **Run workflow**, dos veces, y espera unos 15 minutos.
+
 ## Cómo registrar una bodega de prueba
 
 Usa datos inventados. No escribas datos de una bodega real.

@@ -1,6 +1,6 @@
 # 028 · Tiquetera
 
-Nivel: B · Estado: aprobada · Requerimientos: RF-114 a RF-118, RF-050, RF-061, RNF-02, RNF-05, RNF-09; ADR 0003, 0006 y 0011
+Nivel: B · Estado: hecha · Requerimientos: RF-114 a RF-118, RF-050, RF-061, RNF-02, RNF-05, RNF-09; ADR 0003, 0006 y 0011
 
 ## Objetivo
 

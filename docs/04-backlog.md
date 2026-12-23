@@ -68,7 +68,7 @@ Pruebas cada etapa cuando quieras: el desarrollo no espera por ti.
 - `por_monto` con monto 0: cerrado en la 008. Con monto o precio 0 los dos dicen «sin resultado», y está en los vectores.
 - Avisos de `npm audit` → 002, al confirmar Expo SDK 58.
 - Controles que la 001 dejó pendientes: todos cerrados. Rutas con identificadores ajenos y mutantes, en la 002; `Costo` fuera de `/dueno/` y stock igual a su libro, en la 005. La 010 suma la deuda a esa misma comprobación.
-- ¿Pide el PIN al abrirse? → 003. Etiquetera real → 018. Tiquetera real, y cómo instalar la app sin Expo Go → 028. Consulta legal sobre el borrado → 027. Que un contador revise la leyenda del papel de la tiquetera → publicación.
+- ¿Pide el PIN al abrirse? → 003. Etiquetera real → 018. Cómo instalar la app sin Expo Go: cerrado en la 028. Tiquetera real → `POR-PROBAR.md`. Consulta legal sobre el borrado → 027. Que un contador revise la leyenda del papel de la tiquetera → publicación.
 
 ### Lo que la 005 deja listo, y para quién
 
@@ -145,6 +145,18 @@ Pruebas cada etapa cuando quieras: el desarrollo no espera por ti.
 - **026**: anular la venta de un producto oculto le devuelve su stock.
 - **Quien toque «Productos» o «Ventas por enviar»**: cambiar `gap` por un separador entre filas, como en «Ventas». Con `gap`, la versión web calcula mal una lista larga.
 - **Publicación**: el servidor se actualiza antes que la app. Con uno anterior, «Ventas» dice que falta internet.
+
+### Lo que la 028 deja listo, y para quién
+
+- **010**: `Pago` suma `fiado` y `papel.ts` no compila hasta tratarlo, en `comoPago`. Agrega sus renglones y decide si lleva el nombre del cliente.
+- **011**: el papel de un pago usa `Renglon`, `aBytes` y la fila; escribe solo su función de renglones. `imprimir` guarda el total de la venta para sus avisos: un pago necesita su propio texto.
+- **012**: `VentaDePapel`, de `deEsteCelular` o `delServidor`, trae todo lo que dice el mensaje. No necesita `limpiar`. En «Venta registrada», el recuadro rojo va antes que la nota de la cola, y con los dos la pantalla se aprieta: otro botón ahí se mide a 360×640.
+- **018**: `nativo`, `elegida` y la fila sirven igual. Las barras piden una orden nueva (`1D 6B`) y rollo adhesivo; el PDF sigue siendo lo principal.
+- **023**: un vendedor imprime igual que el dueño. La tiquetera es del celular, no de la cuenta.
+- **Quien cambie una venta ya impresa** llama a `olvidarAviso`, como anular: el «Enviado» de antes ya no vale.
+- **Quien toque el módulo**: cambiarlo obliga a instalar la app otra vez, y a decirlo en el README. `TROZO` está en el Kotlin y en `imprimir.ts`: `modulo.test.ts` comprueba el del Kotlin.
+- **El archivo de GitHub vence**, a los 90 días si nadie lo cambió ◐. Para tener otro se corre «App para instalar» a mano, en **Actions**.
+- **Publicación**: clave propia, fuera del repositorio; `android.package` definitivo, y mirar que `expo-dev-client` no vaya en la app publicada. Desde 2027 Google pide que quien hace una app esté registrado: es una cuenta del usuario y se le pregunta.
 
 ## Qué puede ir en paralelo
 

@@ -17,8 +17,8 @@ Empieza cuando la 009 esté cerrada. Cada agente **escribe solo en las carpetas 
 | A1 | adversario | Opus · high | F1 | — | sí | ∥ F3, D1 | hecha |
 | C1 | frontend | Sonnet · high | A1, F3 | verde | — | no | hecha |
 | V1 | tester | Sonnet · high | C1, D1 | — | — | no | hecha |
-| R1 | arquitecto | Opus · high | V1 | — | — | no | en curso |
-| D2 | devops | Haiku · medium | R1 | — | — | no | pendiente |
+| R1 | arquitecto | Opus · high | V1 | — | — | no | hecha |
+| D2 | devops | Haiku · medium | R1 | — | — | no | hecha |
 
 ## Preparación
 

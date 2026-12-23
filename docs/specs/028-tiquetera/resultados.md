@@ -4,7 +4,7 @@
 
 2026-12-23, sobre `fc56b79`. Verificó un tester que no escribió ni el código ni las pruebas anteriores.
 
-**22 de los 23 criterios se cumplen con lo que una máquina puede ver.** CA-14 se cumple a medias en un celular bajo: «Problemas», 1. Nada se probó en un celular ni con una tiquetera de verdad.
+**22 de los 23 criterios se cumplen con lo que una máquina puede ver.** CA-21 lo confirma R1 al leer el Kotlin. CA-14 se cumplía a medias en un celular bajo y se corrigió: «Problemas», 1 y 2. Nada se probó en un celular ni con una tiquetera de verdad.
 
 | Corrida | Comando | Salida |
 | --- | --- | --- |
@@ -34,11 +34,11 @@ Los `.cjs` son guiones temporales: la app exportada para web contra el programa 
 | CA-11 Permiso | `permiso.test.tsx`, `tiquetera.test.tsx`. App real: no lo pide antes de tocar; negado y negado para siempre | Cumplido; falta un Android |
 | CA-12 Sin el módulo | `sin-modulo.test.tsx`. App real, con una tiquetera guardada: vende, no hay «Imprimir» y «Tiquetera» lo dice | Cumplido |
 | CA-13 «Siempre» | `venta-lista.test.tsx`, `con-ventas.test.ts`. App real, con la tiquetera colgada: «Venta registrada» unos 400 ms después de confirmar, un papel, y «Nueva venta» al primer toque | Cumplido |
-| CA-14 Si no sale | `venta-lista.test.tsx`, `venta-hecha.test.tsx`. App real: los cinco textos y sus botones | A medias: «Problemas», 1 y 2 |
+| CA-14 Si no sale | `venta-lista.test.tsx`, `venta-hecha.test.tsx`. App real: los cinco textos y sus botones | Cumplido tras `9554026`; ver «Problemas», 1, 2, 3 y 5 |
 | CA-15 Toques | `fila.test.ts`. App real: 20 toques, un papel | Cumplido |
 | CA-16 Plazos | `fila.test.ts`; `modulo.test.ts`: el Kotlin corta en 512, como cuenta la app | Cumplido; el Kotlin, por leer en R1 |
 | CA-17 La app muere | `con-ventas.test.ts`. App real: al abrir está la venta y no se imprime nada | Cumplido |
-| CA-18 «Inicio» lo dice | `inicio.test.tsx`. App real: lo dice, abre la venta y no vuelve | Cumplido; ver «Problemas», 1 y 4 |
+| CA-18 «Inicio» lo dice | `inicio.test.tsx`. App real: lo dice, abre la venta y no vuelve | Cumplido; ver «Problemas», 4 |
 | CA-19 Sin internet | `venta-hecha.test.tsx`. App real: se elige, se prueba y se imprime una por enviar | Cumplido |
 | CA-20 Al salir | `inicio.test.tsx`, `adversarial-cuenta.test.ts`, `fila.test.ts` | Cumplido |
 | CA-21 Se suelta | `fila.test.ts`: cada papel es una sola llamada. En el Kotlin, `finally` cierra siempre | Lo confirma R1 al leerlo, y dos celulares |
@@ -92,12 +92,13 @@ Pruebas nuevas, 8: `modulo.test.ts` (3), «Volver» sin el módulo (2), una frac
 
 ## Problemas
 
-Ninguno pierde dinero, stock ni ventas.
+Ninguno pierde dinero, stock ni ventas. Los tres primeros se corrigieron en `9554026`; los revisó en la app web el tester, que no escribió el arreglo (`node arreglos.cjs`, en los dos tamaños).
 
-1. **En un celular bajo, si la venta está por enviar, el fallo de la tiquetera no se ve** (media). La nota «Guardada en tu celular…» ocupa el lugar y el recuadro rojo queda debajo de «Nueva venta»: hay que desplazarse. Además se da por visto, así que «Inicio» tampoco lo dice. Pasos: 360×640, tiquetera elegida, sin internet, cobrar con vuelto, esperar la nota y tocar «Imprimir» con la tiquetera apagada: parece que no pasó nada. Con «siempre» es igual. Pagando justo sí se ve el título.
-2. **A 360×640, el botón del recuadro queda cortado por la mitad en `olvidada` y `sin_permiso`** (baja). Se ve que hay más y desplazando sale entero. En `apagado` entra.
-3. **Al anular, «Enviado a tu tiquetera» del papel anterior sigue en la pantalla** (baja). Parece que ya salió el papel de anulada, y no salió. Pasos: «Venta», «Imprimir», esperar «Enviado», «Anular venta», «Sí, anular». Lo mismo con un recuadro de fallo anterior.
-4. **La nota de «Inicio» puede quedar arriba, fuera de la vista** (baja). Si se desplazó «Inicio» para vender, al volver sigue desplazado. La nota no se pierde: está al subir. Se vio a 360×640.
+1. **En un celular bajo, si la venta estaba por enviar, el fallo de la tiquetera no se veía** (media). Corregido: el recuadro rojo va primero. A 360×640, con vuelto, se ve entero con las cinco fallas, con y sin la nota «Guardada en tu celular…».
+2. **A 360×640, el botón del recuadro quedaba cortado en `olvidada` y `sin_permiso`** (baja). Corregido: el visto va al lado del título, y el botón se ve entero sin desplazar. Nada se encima.
+3. **Al anular, seguía en la pantalla el «Enviado» del papel anterior** (baja). Corregido, también con un fallo anterior; «Imprimir» saca después el papel de anulada. Si otro celular ya la había anulado, también se va (`39ce211`). **Queda un caso raro**: si se anula mientras el papel todavía sale, al terminar dice «Enviado», y ese papel era el de antes de anular.
+4. **La nota de «Inicio» puede quedar arriba, fuera de la vista** (baja). Si se desplazó «Inicio» para vender, al volver sigue desplazado. La nota no se pierde: está al subir. Se vio a 360×640. Aceptado.
+5. **A 390×844, sin internet y con vuelto, en `no_conecta` y `se_corto` la nota «Guardada en tu celular…» quedaba debajo de «Nueva venta»** (baja). La trajo el arreglo del 1. Corregido en `39ce211`: con los dos avisos a la vez el visto también se achica, y los dos se ven enteros sin desplazar.
 
 ## Cobertura por archivo
 
@@ -115,7 +116,7 @@ A 390×844 se compararon las veinte imágenes de 08e, 26b, 18d, 27 y 02f. Los te
 - **27, elegir**: cada aparato mide 60 puntos y no 72. **27, elegida**: hasta 11 más arriba. **27, esta app no imprime**: 16 más arriba.
 - **27, tras la prueba**: la llave «Imprimir siempre» entra en la pantalla; el dibujo no la muestra.
 - No están dibujados la prueba que falla, «Sin nombre», «Este celular no tiene Bluetooth.» ni «Listo. Así saldrán tus papeles.»: siguen el mismo estilo.
-- **A 360×640** se miraron las 33 capturas una por una: «Problemas», 1, 2 y 4. Lo demás se ve o se alcanza desplazando.
+- **A 360×640** se miraron las 33 capturas una por una: lo hallado está en «Problemas». Lo demás se ve o se alcanza desplazando.
 
 ## Solo en un celular real
 

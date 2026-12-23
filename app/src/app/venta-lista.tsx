@@ -250,6 +250,8 @@ const estilos = StyleSheet.create({
     boxShadow: `0px 12px 24px ${conAlfa(degradado.boton.colores[1]!, 0.3)}`,
   },
   titulo: {
+    // Con letra grande baja de renglón: al lado del sello se saldría.
+    flexShrink: 1,
     textAlign: 'center',
     fontFamily: letra.negrita,
     fontSize: 28,

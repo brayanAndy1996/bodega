@@ -39,6 +39,7 @@ flowchart LR
   PANEL -->|"HTTPS · /panel"| SRV
   SRV -.->|"puerto con simulador"| OFF["Open Food Facts"]
   CEL -.->|"enlace wa.me"| WA[WhatsApp]
+  CEL -.->|"Bluetooth · solo la app instalada"| TIQ[Tiquetera]
 ```
 
 Un solo binario. `dominio` no conoce red ni base. WhatsApp se usa con enlaces, sin integración. A la estructura de la metodología se suman `cliente/` (tipos generados) y `vectores/`.
@@ -173,7 +174,7 @@ Reemplaza a `03a-riesgo.md`. Cuatro preguntas: **1 dinero** (un monto, stock o d
 | M11 Resumen y ganancia | B | 3, 4 | 043 |
 | M12 Pantallas de venta | C | 4 | 010, 020, 027 |
 | M13 Productos y etiquetas | C | 4 | 011, 012, 015, 018 |
-| M17 Imprimir en la tiquetera (no calcula: copia montos ya guardados) | B | 3, 4 | 114–118 |
+| M17 Imprimir en la tiquetera (no calcula: copia montos ya guardados). Vive en `app/src/tiquetera/` y `app/modules/tiquetera/` | B | 3, 4 | 114–118 |
 | M14 Avisos, gastos y mensajes | C | 3 | 028, 033, 040–042, 044 (gastos), 113 |
 | M15 Clientes, ajustes y pantallas del panel | D | — | 030 |
 
@@ -191,7 +192,8 @@ Siguen partidos: costo (M2, M4) y producto (M13); código (M10) y su PDF (M13); 
 
 ## Ver la app en tu celular
 
-- **Elegido por el usuario**: su computadora con Docker y Node 22 en el mismo wifi que tu Android, y la app Expo Go. Un comando levanta el servidor y otro muestra un QR. ◐ Falta confirmar que Expo Go admite todo lo usado; si no, se instala una vez una versión de desarrollo.
+- **Elegido por el usuario**: su computadora con Docker y Node 22 en el mismo wifi que tu Android, y la app Expo Go. Un comando levanta el servidor y otro muestra un QR.
+- **Para imprimir hace falta la app instalada** (ADR 0011): Expo Go no puede usar la tiquetera. Es una app de desarrollo que GitHub compila (`apk.yml`) y que se instala una vez; abre lo que sirve la computadora, igual que Expo Go. Los pasos están en el README. Expo Go sigue sirviendo para lo demás.
 
 ## VPS
 
@@ -204,7 +206,7 @@ Siguen partidos: costo (M2, M4) y producto (M13); código (M10) y su PDF (M13); 
 
 - Consultas legales «?» de `03b`: qué se conserva tras borrar una cuenta, y el servidor en el extranjero.
 - Expo SDK 58: Expo Go, envío con la app cerrada y demora del escáner (RNF-01) en un celular de 3 GB.
-- PDF de 50×25 mm: probar con una etiquetera real.
+- PDF de 50×25 mm: probar con una etiquetera real. El papel: probar con una tiquetera real.
 - Mutantes para el cálculo en TypeScript: por ahora lo miden los vectores.
 - Si la app pide el PIN al abrirse: lo define la spec de acceso.
 - Despliegue, respaldos, HTTPS y versiones viejas van al final. Nada aquí los impide: un binario, una base, una carpeta de fotos y una API con versión en la ruta (`/v1`).

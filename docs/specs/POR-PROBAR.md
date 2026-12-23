@@ -88,3 +88,18 @@ Lo que ninguna máquina comprueba. El usuario lo prueba cuando quiere; nada espe
 | 009 | Letra grande y lector de pantalla | La pregunta entera, con el monto y los dos botones, se lee y se ve sin cortar | |
 | 009 | Botón atrás de Android y gesto de volver | Con la pregunta puesta, la cierra y no anula. Mientras dice «Anulando…», no hace nada. Después de anular, va a «Ventas», o a «Inicio» si se vino de «Venta registrada» | |
 | 009 | Lista larga | En un día con muchas ventas, bajar con el dedo sin parar: trae más y no se traba | |
+| 028 | Instalar la app | README, «Cómo instalar la app que imprime». ¿Algún aviso del celular dice otra cosa? | |
+| 028 | Conectar la tiquetera | Prenderla, unirla en el Bluetooth y elegirla en Ajustes. ¿Salió en la lista? ¿Pidió clave? ¿Cuál es su marca y modelo? | |
+| 028 | Las letras | «Imprimir una prueba»: ¿qué número se lee mejor? ¿La raya entra en un renglón? ¿Sale algún punto o signo suelto al inicio? | |
+| 028 | Permiso | Negar «Dispositivos cercanos» dos veces: «Abrir los ajustes» lleva a donde se concede, y al volver sale la lista | |
+| 028 | Una venta | Vender con vuelto y con redondeo, e imprimir: los montos son los de la pantalla, y el papel sale hasta «No es boleta ni factura.» | |
+| 028 | Una venta larga | 60 productos: ¿sale entera? Si le falta el final, anotar cuánto faltó | |
+| 028 | Sin papel | Imprimir sin papel y luego ponerlo: ¿qué dice la app? ¿Sale solo lo que faltaba? | |
+| 028 | Apagada y lejos | Imprimir con la tiquetera apagada, a 15 metros y alejándose a la mitad: la venta sigue y el aviso dice qué revisar | |
+| 028 | Bluetooth apagado y tiquetera olvidada | Apagar el Bluetooth e imprimir; después, desunirla e imprimir: el botón lleva al lugar correcto | |
+| 028 | Dos celulares | Los dos con la misma tiquetera, uno tras otro: el segundo imprime sin apagar nada | |
+| 028 | Siempre al cobrar | Encenderlo y vender 10 seguidas: un papel por venta, y «Nueva venta» no espera | |
+| 028 | Salir de la app mientras imprime | Tocar «Imprimir» y volver enseguida al inicio del celular: el papel sale entero y otro celular puede imprimir después | |
+| 028 | Sin internet | Modo avión con el Bluetooth prendido: vender e imprimir | |
+| 028 | Android viejo | En uno con Android 11 o menos: no pide permiso e imprime | |
+| 028 | Expo Go | Abrir la app ahí: vende igual, y «Tiquetera» dice que esa app no imprime | |

@@ -1,6 +1,6 @@
 # ADR 0011 · Imprimir en una tiquetera
 
-Estado: propuesto · 2026-12-22, precisado por la spec 028. Se acepta al cerrarla; una tiquetera real todavía puede cambiar sus valores.
+Estado: aceptado · 2026-12-23, al cerrar la spec 028. Todavía no se probó con una tiquetera real: puede cambiar sus valores (el reposo, `1C 2E`, el corte), no la decisión.
 
 ## Contexto
 
@@ -15,10 +15,10 @@ El usuario pidió imprimir las ventas (RF-114 a RF-118). Lo común en una bodega
 
 ## Decisión
 
-Opción 1. Un módulo local de Expo compila con SDK 58 ✔.
+Opción 1. Un módulo local de Expo compila con SDK 58 ✔, también en GitHub.
 
 - El papel se arma en TypeScript, en una función pura: venta y ancho → renglones → bytes. Se prueba sin impresora, con un simulador que solo admite nuestras órdenes.
-- El módulo nativo solo dice si hay Bluetooth, lista y envía. Enviar conecta, escribe y cierra en una sola llamada, con plazos. Sin lógica.
+- El módulo nativo solo dice si hay Bluetooth, lista y envía. Enviar conecta, escribe y cierra en una sola llamada, con plazos. Sin lógica. Pase lo que pase suelta la tiquetera, también si la app se recarga a la mitad.
 - Se unen en el Bluetooth del celular, no en la app. Así basta el permiso de Bluetooth y no se pide la ubicación.
 - La tiquetera elegida se guarda en el celular, no en el servidor, y no se borra al salir de la cuenta.
 - Las letras se eligen mirando un papel de prueba: PC850, Windows 1252 o sin tildes.

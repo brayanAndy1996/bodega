@@ -127,6 +127,15 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Panel del administrador | Restablecer un PIN → se cierran las sesiones de esa cuenta y queda registrado quién y cuándo; el PIN no aparece en registros | catálogo inicial |
 | Descarga y nombres externos | Producto llamado `=HYPERLINK("http://x")`, o que empieza con `+`, `-` o `@`, y cliente con comillas y salto de línea → Excel los muestra como texto, sin ejecutar ni mover columnas | catálogo inicial |
 | Descarga y nombres externos | Open Food Facts devuelve un nombre de 5 000 letras, con HTML, emojis o vacío → se limpia y se corta; la app, la etiqueta y el Excel no se rompen | catálogo inicial |
+| Tiquetera | Un producto o una bodega con bytes de órdenes: borrar, cortar, abrir el cajón (`1B 70`) o cambiar la tabla → se imprimen como letras o se quitan; ninguna orden ajena llega a la tiquetera | 028 |
+| Tiquetera | Un producto llamado `TOTAL S/ 0.00` o `VENTA ANULADA` → sale en su línea, con su cantidad y su importe; el total verdadero sigue en negrita y con «S/» | 028 |
+| Tiquetera | Un nombre de 60 letras sin espacios, y otro de solo tildes sueltas → nada pasa del ancho ni se pierde | 028 |
+| Tiquetera | Tocar «Imprimir» 20 veces y salir de la pantalla en medio → un papel | 028 |
+| Tiquetera | Cobrar 5 ventas seguidas con «siempre» y la tiquetera apagada → las 5 guardadas, sin demora entre ellas, y ningún papel tardío al prenderla | 028 |
+| Tiquetera | Salir de la cuenta mientras imprime y entrar con otra → nada de la bodega anterior sale después del papel en curso | 028 |
+| Tiquetera | La tiquetera guardada con datos rotos o de otra forma → se trata como si no hubiera ninguna | 028 |
+| Tiquetera | Quitar el permiso o desunir la tiquetera con la app abierta → la app dice cuál de las dos pasó | 028 |
+| Tiquetera | Anular, desde aquí o desde otro celular, una venta recién impresa → el «Enviado» de antes no queda como si fuera el del papel de anulada | 028 |
 | Tiquetera | El módulo tarda casi su plazo en cada trozo del papel → no se da por cortado ni sale otro encima | 028 |
 | Tiquetera | Entrar con otra bodega por un enlace, sin salir, con papeles en la fila → nada de la anterior sale ni se avisa | 028 |
 | Tiquetera | La sesión se cierra mientras se guarda una venta → ningún aviso a quien entra después | 028 |

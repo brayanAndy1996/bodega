@@ -203,10 +203,10 @@ describe('CA-16 · si el módulo no contesta', () => {
     await expect(estados()).resolves.toEqual({ 1: 'se_corto' });
   });
 
-  it('el tope crece con el papel: uno de 811 renglones tiene 119.32 segundos', async () => {
+  it('el tope crece con el papel: 20 730 bytes son 41 trozos, 519.32 segundos', async () => {
     bluetooth.pasa = 'colgada';
     const toque = seguir(app.imprimir.imprimir(idDe(1), laMasLarga('X'.repeat(60))));
-    await avanzar(119_200);
+    await avanzar(519_200);
     expect(toque.salio).toBe('esperando');
     await avanzar(300);
     expect(toque.salio).toBe('se_corto');

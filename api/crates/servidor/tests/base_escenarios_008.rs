@@ -1,8 +1,10 @@
 //! Escenarios de la spec 008: cada uno junta varios criterios, como en un día real.
 //!
-//! No usa `comun/`: así no depende de lo que cambien otras pruebas. Todos los datos son inventados
-//! y los montos esperados están calculados a mano.
+//! De `comun/` solo usa `Prueba`, que al terminar comprueba que el stock y las ventas cuadran. Todos
+//! los datos son inventados y los montos esperados están calculados a mano.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod comun;
 
 use std::collections::BTreeMap;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -10,6 +12,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, header};
+use comun::Prueba;
 use datos::{Base, MIGRADOR};
 use secrecy::SecretString;
 use serde_json::{Value, json};
@@ -456,6 +459,7 @@ fn responde(cuerpo: &Value, n: u32, total: i64, productos: &[Quedan]) {
 /// (CA-2, 3, 4, 6 y 9; CO-05, CO-08 y CO-09 por kilo).
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn la_semana_de_la_yuca(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let _al_final = Prueba::nueva(conexion.clone());
     let t = tienda(&mundo(&conexion), MIA, 1).await;
     let (dueno, vendedor) = (t.dueno.clone(), t.vendedor.clone());
     let yuca = datos("Yuca inventada", "kilo", 290);
@@ -625,6 +629,7 @@ async fn la_semana_de_la_yuca(_: PgPoolOptions, conexion: PgConnectOptions) {
 /// juntas en una misma venta (CA-4, 6, 8 y 9).
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn la_mortadela_pasa_a_paquete_y_vuelve(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let _al_final = Prueba::nueva(conexion.clone());
     let t = tienda(&mundo(&conexion), MIA, 1).await;
     let vendedor = t.vendedor.clone();
     let mortadela = |forma, precio| datos("Mortadela inventada", forma, precio);
@@ -777,6 +782,7 @@ async fn la_mortadela_pasa_a_paquete_y_vuelve(_: PgPoolOptions, conexion: PgConn
 /// (CA-4 a CA-7, 9 y 11).
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn la_cuenta_con_cosas_sin_codigo(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let _al_final = Prueba::nueva(conexion.clone());
     let mundo = mundo(&conexion);
     let t = tienda(&mundo, MIA, 1).await;
     let vecina = tienda(&mundo, VECINA, 2).await;
@@ -978,6 +984,7 @@ async fn la_cuenta_con_cosas_sin_codigo(_: PgPoolOptions, conexion: PgConnectOpt
 /// el redondeo (CA-3, 6, 7 y 9; topes de `valores.md`).
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn del_azafran_a_la_sal(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let _al_final = Prueba::nueva(conexion.clone());
     let t = tienda(&mundo(&conexion), MIA, 1).await;
     let vendedor = t.vendedor.clone();
     let azafran = datos("Azafrán inventado", "kilo", 1_250_000);
@@ -1099,6 +1106,7 @@ async fn del_azafran_a_la_sal(_: PgPoolOptions, conexion: PgConnectOptions) {
 /// con todos vendiendo, recibiendo y repitiendo a la vez (CA-4, 9, 11 y 13).
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn el_sabado_del_choclo(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let _al_final = Prueba::nueva(conexion.clone());
     let mundo = mundo(&conexion);
     let mia = tienda(&mundo, MIA, 1).await;
     let vecina = tienda(&mundo, VECINA, 2).await;
@@ -1207,6 +1215,7 @@ async fn el_sabado_del_choclo(_: PgPoolOptions, conexion: PgConnectOptions) {
 /// enviando y la nueva que vende por kilo lo mismo que antes iba en bolsa (CA-4, 6, 8, 9 y 12).
 #[sqlx::test(migrations = false)]
 async fn el_dia_que_se_actualiza(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let _al_final = Prueba::nueva(conexion.clone());
     let mundo = mundo(&conexion);
     MIGRADOR.run_to(6, &mundo.1).await.unwrap();
     let t = tienda(&mundo, MIA, 1).await;

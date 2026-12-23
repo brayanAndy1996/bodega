@@ -290,7 +290,7 @@ describe('CA-26 · «Salir» con ventas por enviar', () => {
     await tocar('Ingresar');
     await avanzar(1000);
     await tocable('Ajustes');
-    expect(botones(/^Ver venta/)).toEqual([]);
+    expect(botones(/^Ver venta(?!s)/)).toEqual([]);
   });
 });
 

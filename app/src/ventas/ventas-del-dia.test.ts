@@ -13,6 +13,7 @@ import {
   error,
   MENSAJE,
   prepararCelular,
+  type Respuesta,
   volverDelFondo,
 } from '../acceso/tests/apoyo';
 import { abrirCatalogo, verCatalogo } from '../productos/catalogo';
@@ -199,16 +200,33 @@ describe('CA-6 y CA-22 · traer más', () => {
     expect(suma()).toMatchObject({ ventas: 81, vendido: 8100 });
   });
 
-  it('si falla, conserva lo que hay y se puede probar otra vez', async () => {
+  // plan.md, «Contratos»: lo que falló es la página siguiente; la lista sigue siendo buena.
+  it.each<[string, Respuesta]>([
+    ['sin internet', 'sin_conexion'],
+    ['un 503', error(503, 'no_disponible', MENSAJE.noDisponible)],
+  ])('si falla (%s), lo dice `masFallo`, `estado` no cambia y se puede probar', async (_, mala) => {
+    muchasVentas(servidor, 60);
+    await entrar();
+    expect(ver().masFallo).toBe(false);
+    servidor.responder('listar_ventas', mala);
+    await hacer((d) => d.traerMas());
+    expect(ver()).toMatchObject({ estado: 'lista', masFallo: true });
+    expect(ids()).toEqual(desdeLa(60, 11));
+    expect(suma()).toMatchObject({ ventas: 60 });
+    await hacer((d) => d.traerMas());
+    expect(ver()).toMatchObject({ estado: 'lista', masFallo: false });
+    expect(ids()).toEqual(desdeLa(60));
+  });
+
+  it('`masFallo` no pasa a otro día', async () => {
+    yaVendida(servidor, 500, 100, UNA, { hora: AHORA - DIA_MS });
     muchasVentas(servidor, 60);
     await entrar();
     servidor.responder('listar_ventas', 'sin_conexion');
     await hacer((d) => d.traerMas());
-    expect(ver().estado).toBe('sin_conexion');
-    expect(ids()).toEqual(desdeLa(60, 11));
-    await hacer((d) => d.traerMas());
-    expect(ver().estado).toBe('lista');
-    expect(ids()).toEqual(desdeLa(60));
+    expect(ver().masFallo).toBe(true);
+    await hacer((d) => d.irA(AYER));
+    expect(ver()).toMatchObject({ estado: 'lista', masFallo: false, pagina: { dia: AYER } });
   });
 
   it('2 000 ventas: 40 páginas y cada una una sola vez', async () => {

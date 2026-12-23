@@ -102,7 +102,8 @@ export async function pulsar(nombre: RegExp | string) {
   await avanzar(300);
 }
 
-export const VER_VENTA = /^Ver venta/;
+/** «Ver venta · S/ …», y no «Ver ventas» (009). */
+export const VER_VENTA = /^Ver venta(?!s)/;
 export const agregar = (nombre: string) => new RegExp(`^Agregar ${escapar(nombre)}(,|$)`);
 /** La tarjeta verde del escáner. */
 export const tarjetaVerde = (nombre: string) => new RegExp(`^${escapar(nombre)}, S/`);

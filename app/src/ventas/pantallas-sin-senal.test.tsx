@@ -146,7 +146,7 @@ const PANTALLAS: Caso[] = [
   {
     nombre: '02c termina esta venta',
     abrir: () => sinSenal(servidor, TRES_DIAS, { aMedias: { cambio: TRES_DIAS - 60_000 } }),
-    aLaVista: [T.termina, { boton: /^Ver venta/ }],
+    aLaVista: [T.termina, { boton: /^Ver venta(?!s)/ }],
   },
   {
     nombre: '03e Escanear, tres días',

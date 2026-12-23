@@ -301,6 +301,27 @@ describe('CA-20 · anular', () => {
   });
 });
 
+describe('CA-20 · abrir una ya anulada', () => {
+  it('pone al día «Última venta», aunque la haya anulado otro celular', async () => {
+    const id = await vendida();
+    servidor.otroCelularAnula(id);
+    expect(ultima()?.anulada).toBeUndefined();
+    await expect(abrir(id)).resolves.toMatchObject({ estado: 'guardada', venta: { id } });
+    expect(ultima()).toMatchObject({ id, total: 1700, anulada: true });
+    app = await reencenderEntera(app);
+    expect(ultima()).toMatchObject({ id, anulada: true });
+  });
+
+  it('una anterior a la última no la toca', async () => {
+    const id = await vendida();
+    const otra = await vendida([[LECHE, 1]], YAPE);
+    servidor.otroCelularAnula(id);
+    await expect(abrir(id)).resolves.toMatchObject({ estado: 'guardada' });
+    expect(ultima()).toMatchObject({ id: otra });
+    expect(ultima()?.anulada).toBeUndefined();
+  });
+});
+
 describe('CA-19 · mala señal', () => {
   const unaVez = (id: string) => {
     expect(servidor.anulaciones()).toMatchObject([{ venta: id }]);

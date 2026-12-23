@@ -262,7 +262,7 @@ describe('CA-23 · de Escanear a «Venta registrada»', () => {
     await irAEscanear();
     for (const p of [LECHE, GASEOSA, PAN]) await escanear(p);
 
-    await pulsar(/^Ver venta/); // 1
+    await pulsar(/^Ver venta(?!s)/); // 1
     expect(app.getPathname()).toBe('/venta');
     await pulsar('Cobrar'); // 2
     expect(app.getPathname()).toBe('/cobrar');
@@ -272,7 +272,7 @@ describe('CA-23 · de Escanear a «Venta registrada»', () => {
     await pulsar('Nueva venta'); // y uno más
     expect(app.getPathname()).toBe('/escanear');
     await tocable('Escribir el número');
-    expect(botones(/^Ver venta/)).toEqual([]);
+    expect(botones(/^Ver venta(?!s)/)).toEqual([]);
     // 450 + 300 + 30.
     expect(servidor.ventas()).toMatchObject([{ total: 780, marcas: [] }]);
   });

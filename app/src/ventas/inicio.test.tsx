@@ -1,6 +1,6 @@
 // 02b Inicio (spec 006, CA-16, CA-17, CA-28 y CA-29; plan.md, «Pantallas»; valores.md, «Hora y
 // saludo»).
-import { fireEvent, screen } from 'expo-router/testing-library';
+import { act, fireEvent, screen } from 'expo-router/testing-library';
 import { writeFileSync } from 'node:fs';
 
 import {
@@ -40,8 +40,12 @@ import {
   vibraciones,
   billete,
   elegir,
+  venta,
+  HOY,
 } from './tests/pantallas';
-import { CO_01, GASEOSA, LECHE, PAN, rutaDeVentas, TIENDA, VELA } from './tests/ventas';
+import { tachados } from './tests/anular';
+import { escribirVentasDeLa006 } from './tests/archivos';
+import { CO_01, GASEOSA, laVenta, LECHE, PAN, rutaDeVentas, TIENDA, VELA } from './tests/ventas';
 
 jest.mock('expo-secure-store', () =>
   jest.requireActual<typeof import('../acceso/tests/apoyo')>('../acceso/tests/apoyo')
@@ -79,11 +83,12 @@ describe('CA-29 · lo que tiene Inicio', () => {
   });
 
   // 008: «Sin código de barras» sale siempre que haya productos, con «Otro monto».
-  it('sin venta ni nada sin código, dice qué hacer y solo se toca «Otro monto»', async () => {
+  // 009: sin venta de hoy, en el lugar de la tarjeta va la fila «Ver ventas».
+  it('sin venta ni nada sin código, dice qué hacer y se toca «Ver ventas» y «Otro monto»', async () => {
     await abrirInicio(servidor, [LECHE, GASEOSA]);
     await seLee(NADA, 'Sin código de barras');
     expect(screen.queryByText(/Última venta/)).toBeNull();
-    expect(demas()).toEqual(['Agregar otro monto']);
+    expect(demas()).toEqual(['Ver ventas', 'Agregar otro monto']);
   });
 
   it('no tiene campana, resumen, «Lo más vendido» ni «Ver todos»', async () => {
@@ -139,6 +144,7 @@ describe('02b · la cuadrícula de lo que no tiene código', () => {
     await seLee('Sin código de barras', 'Toca para agregar', 'Bolsa chica', 'Huevo', 'Pan francés');
     // El precio de lo que va por kilo puede decir «el kilo».
     expect(demas().map((n) => conEspacioComun(n).replace(/ el kilo$/, ''))).toEqual([
+      'Ver ventas',
       'Agregar Bolsa chica, S/ 0.20',
       'Agregar Camote, S/ 2.50',
       'Agregar Huevo, S/ 0.70',
@@ -257,11 +263,17 @@ describe('CA-29 · la última venta', () => {
     return app;
   }
 
-  it('dice cuánto, a qué hora y el vuelto, y no se toca', async () => {
-    await venderDiecisiete();
-    await seLee('Última venta · 10:42 a. m.', 'S/ 17.00', 'Vuelto S/ 3.00');
-    expect(botones(/Última venta|17\.00|Vuelto/)).toEqual([]);
+  // 009: la tarjeta se toca y abre «Ventas».
+  it('dice cuánto, a qué hora y el vuelto, y al tocarla abre «Ventas»', async () => {
+    const app = await venderDiecisiete();
+    await seLee('Última venta · 10:42 a. m.', 'S/ 17.00', 'Vuelto S/ 3.00', 'Ver ventas');
     expect(botones(VER_VENTA)).toEqual([]);
+    // Una sola cosa que tocar: la tarjeta entera.
+    expect(botones(/Última venta|Ver ventas/)).toHaveLength(1);
+    await pulsar(/^Última venta/);
+    expect(app.getPathname()).toBe('/ventas');
+    await pulsar('Volver');
+    expect(app.getPathname()).toBe('/inicio');
   });
 
   it('justo, sin la línea del vuelto', async () => {
@@ -279,6 +291,48 @@ describe('CA-29 · la última venta', () => {
     await tocable('Ajustes');
     expect(leido()).not.toContain('Última venta');
     expect(leido()).not.toContain('17.00');
+    // 009: sigue habiendo cómo llegar a «Ventas».
+    await tocable('Ver ventas');
+  });
+
+  it('009 · sin venta de hoy, la fila «Ver ventas» abre «Ventas»', async () => {
+    const app = await abrirInicio(servidor, CON_PROPIOS);
+    expect(screen.queryByText(/Última venta/)).toBeNull();
+    await pulsar('Ver ventas');
+    expect(app.getPathname()).toBe('/ventas');
+  });
+
+  it('009, CA-20 · anulada: el monto tachado y «Anulada» en lugar del vuelto', async () => {
+    await venderDiecisiete();
+    await seLee('Vuelto S/ 3.00');
+    expect(tachados('S/ 17.00')).toEqual([false]);
+    await act(() => laVenta().marcarAnulada(venta().ultima!.id!));
+    await avanzar(300);
+    await seLee('Última venta · 10:42 a. m.', 'S/ 17.00', 'Anulada', 'Ver ventas');
+    expect(leido()).not.toContain('Vuelto');
+    expect(tachados('S/ 17.00')).toEqual([true]);
+  });
+
+  it('009, CA-20 · si la anuló otro celular, al abrirla «Última venta» ya lo dice', async () => {
+    const app = await venderDiecisiete();
+    servidor.otroCelularAnula(servidor.ventas()[0]!.id);
+    await pulsar(/^Última venta/);
+    await pulsar(/Leche Gloria 400 g y 3 más/);
+    await seLee('Había que devolver');
+    await pulsar('Volver');
+    await pulsar('Volver');
+    expect(app.getPathname()).toBe('/inicio');
+    await seLee('Última venta', 'Anulada');
+    expect(tachados('S/ 17.00')).toEqual([true]);
+  });
+
+  it('009, CA-24 · la que dejó la app anterior se sigue leyendo y también se toca', async () => {
+    escribirVentasDeLa006({ ultima: { total: 1700, vuelto: 300, hora: HOY } });
+    const app = await abrirInicio(servidor);
+    await seLee('Última venta · 10:42 a. m.', 'S/ 17.00', 'Vuelto S/ 3.00');
+    expect(leido()).not.toContain('Anulada');
+    await pulsar(/^Última venta/);
+    expect(app.getPathname()).toBe('/ventas');
   });
 });
 

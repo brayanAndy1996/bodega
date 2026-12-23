@@ -223,7 +223,7 @@ describe('CA-26 · «Salir» y la sesión ya cerrada por una venta', () => {
     expect(filasDeCola().map((f) => f.id)).toEqual([id]);
     servidor.trabadas.delete(id);
     await volverAEntrar();
-    expect(botones(/^Ver venta/)).toEqual([]);
+    expect(botones(/^Ver venta(?!s)/)).toEqual([]);
     expect(venta().lineas).toEqual([]);
     expect(servidor.ventas().map((v) => v.id)).toEqual([id]);
   });

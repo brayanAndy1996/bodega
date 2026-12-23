@@ -294,6 +294,6 @@ describe('plan.md · abrir la app desde cero', () => {
     await avanzar(31_000);
     await pulsar(agregar('Huevo'));
     expect(lineas()).toEqual([['Huevo', 1]]);
-    expect(botones(/^Ver venta/)).toHaveLength(1);
+    expect(botones(/^Ver venta(?!s)/)).toHaveLength(1);
   });
 });

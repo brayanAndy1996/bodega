@@ -1,6 +1,7 @@
 // Lo que el servidor simulado de `apoyo.ts` sabe de stock y costo (spec 005,
 // contrato/valores.md: «Sin contar», «Costo», «Al guardar un producto», «Al recibir» y «Al
-// corregir»), con lo que cambió la 006 al recibir. No es una prueba y no importa nada de la app: redondea y limpia por su cuenta.
+// corregir»), con lo que cambió la 006 al recibir y lo que vuelve al anular (009). No es una prueba
+// y no importa nada de la app: redondea y limpia por su cuenta.
 import type {
   DatosCorreccion,
   DatosLlegadaDueno,
@@ -42,7 +43,12 @@ export type Movimiento = { id: string; productoId: string; forma: Forma; cantida
   | { tipo: 'llegada'; delDueno: boolean; pagado: number | null; proveedor: string | null }
   | { tipo: 'correccion'; motivo: string | null }
   | { tipo: 'venta'; venta: string }
+  /** `anula`: la fila de la venta que devuelve. */
+  | { tipo: 'anulacion'; venta: string; anula: string }
 );
+
+/** Una fila del libro y la `version` que tomó el producto con ella. */
+export type Anotada = { fila: string; version: number };
 
 export type Compra = {
   id: string;
@@ -83,6 +89,8 @@ export function libroDeStock({ buscar, poner }: Productos) {
   const libro = new Map<string, Movimiento>();
   const costos = new Map<string, (CostoGuardado & { forma: Forma })[]>();
   const compras: Compra[] = [];
+  /** Cuándo lo contó o corrigió una persona: ni `al_recibir` ni `cambio_de_forma`. */
+  const conteos: { productoId: string; version: number }[] = [];
   let sinId = 0;
 
   /** La última fila de `costos` contada como hoy se vende el producto. */
@@ -152,18 +160,44 @@ export function libroDeStock({ buscar, poner }: Productos) {
     },
 
     /** Una línea de una venta (006). No cambia `contado` ni `edicion`. */
-    vender(productoId: string, cantidad: number, venta: string) {
+    vender(productoId: string, cantidad: number, venta: string): Anotada {
       const actual = buscar(productoId)!;
-      anotar({
-        id: `venta-${(sinId += 1)}`,
-        productoId,
-        forma: actual.se_vende_por,
-        cantidad: -cantidad,
-        tipo: 'venta',
-        venta,
-      });
-      poner({ ...actual, stock: actual.stock - cantidad });
+      const fila = `venta-${(sinId += 1)}`;
+      const forma = actual.se_vende_por;
+      anotar({ id: fila, productoId, forma, cantidad: -cantidad, tipo: 'venta', venta });
+      const { version } = poner({ ...actual, stock: actual.stock - cantidad });
+      return { fila, version };
     },
+
+    /**
+     * Devuelve lo que movió esa fila de una venta (009), o `null` si hoy se cuenta de otra forma. No
+     * cambia `contado`.
+     */
+    devolver(vendida: string): Anotada | null {
+      const suya = libro.get(vendida);
+      if (suya?.tipo !== 'venta') throw new Error(`«${vendida}» no es una fila de venta`);
+      const { productoId, forma, cantidad, venta } = suya;
+      const actual = buscar(productoId)!;
+      if (actual.se_vende_por !== forma) return null;
+      const fila = `anulacion-${(sinId += 1)}`;
+      anotar({
+        id: fila,
+        productoId,
+        forma,
+        cantidad: -cantidad,
+        tipo: 'anulacion',
+        venta,
+        anula: vendida,
+      });
+      const { version } = poner({ ...actual, stock: actual.stock - cantidad });
+      return { fila, version };
+    },
+
+    /** Alguien contó o corrigió ese producto entre esas dos versiones (009). */
+    seConto: (productoId: string, despuesDe: number, antesDe = Infinity) =>
+      conteos.some(
+        (c) => c.productoId === productoId && c.version > despuesDe && c.version < antesDe,
+      ),
 
     recibir(id: string, datos: DatosLlegadaDueno, delDueno: boolean): Respuesta {
       const { llegada } = datos;
@@ -254,7 +288,9 @@ export function libroDeStock({ buscar, poner }: Productos) {
         tipo: 'correccion',
         motivo,
       });
-      return { status: 201, cuerpo: poner({ ...actual, stock: datos.hay, contado: true }) };
+      const quedo = poner({ ...actual, stock: datos.hay, contado: true });
+      conteos.push({ productoId: quedo.id, version: quedo.version });
+      return { status: 201, cuerpo: quedo };
     },
   };
 }

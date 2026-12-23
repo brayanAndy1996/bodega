@@ -9,6 +9,7 @@ import type { SesionAbierta } from '@mi-bodega/cliente';
 import { almacen, almacenSeguro, cripto, olvidarElProceso } from '../../acceso/tests/apoyo';
 import { correr, SESION } from '../../productos/tests/catalogo';
 import { otroProceso } from '../../tests/expo-sqlite';
+import { type Hechas, lasHechas } from './hechas';
 import { irA, terminar, type Ventas } from './ventas';
 
 /** Lo que no es de la app y no muere con ella. */
@@ -26,6 +27,8 @@ export type CatalogoDeLaApp = typeof import('../../productos/catalogo');
 
 export type Proceso = {
   ventas: Ventas;
+  /** Abrir y anular una venta ya hecha (009). */
+  hechas: Hechas;
   /** El catálogo de ese mismo proceso: el que `ventas` conoce. */
   catalogo: CatalogoDeLaApp;
   /**
@@ -34,6 +37,19 @@ export type Proceso = {
    */
   matar: () => void;
 };
+
+/** Se piden al encender, que es cuando salen de ese proceso. Si faltan, lanzan al usarlas. */
+function lasDeEsteProceso(): Hechas {
+  try {
+    return lasHechas();
+  } catch (fallo) {
+    return new Proxy({} as Hechas, {
+      get() {
+        throw fallo;
+      },
+    });
+  }
+}
 
 /** Enciende la app, sin abrir todavía ninguna sesión. */
 export function encenderSola(): Proceso {
@@ -45,6 +61,7 @@ export function encenderSola(): Proceso {
     }
     proceso = {
       ventas: jest.requireActual<Ventas>('../ventas'),
+      hechas: lasDeEsteProceso(),
       catalogo: jest.requireActual<CatalogoDeLaApp>('../../productos/catalogo'),
       matar() {
         sqlite.morir();

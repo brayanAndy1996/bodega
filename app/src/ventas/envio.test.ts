@@ -200,10 +200,11 @@ describe('confirmar', () => {
     await avanzar(60_000);
     await llenar(app.ventas, [LECHE, 1]);
     const hora = Date.now();
-    await confirmada(app.ventas, efectivo(1000));
-    expect(ver().ultima).toEqual({ total: 450, vuelto: 550, hora });
+    const id = await confirmada(app.ventas, efectivo(1000));
+    // 009: también cuál es, para saber después si se anuló.
+    expect(ver().ultima).toEqual({ id, total: 450, vuelto: 550, hora });
     app = await reencender(app);
-    expect(ver().ultima).toEqual({ total: 450, vuelto: 550, hora });
+    expect(ver().ultima).toEqual({ id, total: 450, vuelto: 550, hora });
   });
 });
 

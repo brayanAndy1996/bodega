@@ -1,4 +1,4 @@
-// Apoyo común de las pruebas de la app (specs 002 a 008). No es una prueba: Jest no la ejecuta.
+// Apoyo común de las pruebas de la app (specs 002 a 009). No es una prueba: Jest no la ejecuta.
 // Simula lo que solo existe en un celular (almacén seguro, identificadores) y el servidor; lo
 // que este sabe de stock y costo está en `stock.ts`, y lo de ventas, en `ventas.ts`.
 // El catálogo guardado y el archivo `catalogo.db` se manejan desde `productos/tests/`; la venta
@@ -11,6 +11,7 @@ import type {
   DatosVenta,
   Producto,
   ProductoDueno,
+  VentasDelDia,
 } from '@mi-bodega/cliente';
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import { Alert, AppState, type AppStateStatus, StyleSheet } from 'react-native';
@@ -21,7 +22,13 @@ import { conControl } from '../../productos/tests/datos';
 import { camara, permiso } from '../../tests/expo-camera';
 import { vaciarSqlite } from '../../tests/expo-sqlite';
 import { costoMostrado, libroDeStock, MENSAJE_STOCK, unoDe } from './stock';
-import { calcular, libroDeVentas, type LineaQueLlega, MENSAJE_VENTA } from './ventas';
+import {
+  calcular,
+  diaEnLima,
+  libroDeVentas,
+  type LineaQueLlega,
+  MENSAJE_VENTA,
+} from './ventas';
 
 // ---------------------------------------------------------------- expo-secure-store
 
@@ -130,7 +137,7 @@ export const MENSAJE = {
     'Este producto cambió mientras lo escribías. Si guardas otra vez, queda lo que escribiste.',
   // 005 · valores.md, «Errores nuevos».
   ...MENSAJE_STOCK,
-  // 006 · valores.md, «Errores nuevos».
+  // 006 y 009 · valores.md, «Errores nuevos».
   ...MENSAJE_VENTA,
 };
 
@@ -171,7 +178,10 @@ export type OperacionDeStock =
   | 'recibir_mercaderia'
   | 'corregir_stock';
 
-export type CualOperacion = Operacion | OperacionDeStock | 'vender';
+/** Las cuatro de la 006 y la 009. */
+export type OperacionDeVentas = 'vender' | 'listar_ventas' | 'ver_venta' | 'anular_venta';
+
+export type CualOperacion = Operacion | OperacionDeStock | OperacionDeVentas;
 
 export type Pedido = {
   operacion: CualOperacion;
@@ -408,14 +418,21 @@ const REVISORES: Record<string, (nombre: string, d: Record<string, unknown>) => 
     ...(d.motivo == null || MOTIVOS.includes(d.motivo as string) ? [] : [`${nombre}: motivo`]),
   ],
   DatosVenta: revisarVenta,
+  DatosAnulacion: (nombre, d) => (entre(d.hora, 0, HORA_MAXIMA) ? [] : [`${nombre}: hora`]),
 };
 
-/** La consulta solo lleva `desde`, y solo al listar. */
+/** Lo que admite la consulta de cada operación. */
+const CONSULTAS: Partial<Record<CualOperacion, Record<string, (valor: string) => boolean>>> = {
+  listar_productos: { desde: (valor) => /^\d+$/.test(valor) },
+  listar_ventas: { dia: (valor) => /^\d{4}-\d{2}-\d{2}$/.test(valor), despues_de: esUuid },
+};
+
+/** La consulta solo lleva lo de su operación. */
 function revisarConsulta(pedido: Pedido): string[] {
   const nombres = [...new URL(pedido.url).searchParams];
+  const admite = CONSULTAS[pedido.operacion] ?? {};
   const bien = nombres.every(
-    ([clave, valor]) =>
-      pedido.operacion === 'listar_productos' && clave === 'desde' && /^\d+$/.test(valor),
+    ([clave, valor]) => Object.hasOwn(admite, clave) && admite[clave]!(valor),
   );
   return bien ? [] : [`${pedido.metodo} ${pedido.url}: consulta que no está en el contrato`];
 }
@@ -425,11 +442,11 @@ function revisar(pedido: Pedido, ruta: Ruta): string[] {
   const fallas: string[] = [];
   const nombre = `${pedido.metodo} ${pedido.ruta}`;
   const conSesion = Boolean(ruta.security?.length);
-  // En estas rutas el último tramo es un identificador.
-  if (/\/(productos|llegadas|correcciones|ventas)\/[^/]*$/.test(pedido.ruta)) {
-    if (!esUuid(pedido.ruta.split('/').pop())) {
-      fallas.push(`${nombre}: el identificador no es un UUID`);
-    }
+  // En estas rutas el tramo que sigue es un identificador.
+  const conId = /\/(?:productos|llegadas|correcciones|ventas)\/([^/]*)(?:\/anulacion)?$/;
+  const id = conId.exec(pedido.ruta)?.[1];
+  if (id !== undefined && !esUuid(id)) {
+    fallas.push(`${nombre}: el identificador no es un UUID`);
   }
   if (conSesion && !/^Bearer [0-9a-f]{64}$/.test(pedido.autorizacion ?? '')) {
     fallas.push(`${nombre}: falta Authorization: Bearer`);
@@ -548,6 +565,29 @@ export function instalarServidor() {
      * demás no. Se pone aquí el `id` que devolvió `confirmar`.
      */
     trabadas: new Set<string>(),
+    /** Las filas de `anulaciones` (009). */
+    anulaciones() {
+      return ventas.anulaciones();
+    },
+    /** Otro celular la anula: el suyo ya no lo sabe hasta que pregunte. */
+    otroCelularAnula(id: string) {
+      const respuesta = ventas.anular(id, { hora: Date.now() }, 'otro celular');
+      if (typeof respuesta !== 'object' || respuesta.status !== 201) {
+        throw new Error(`No se pudo anular: ${JSON.stringify(respuesta)}`);
+      }
+    },
+    /** Lo que ahora contestaría a la primera página de ese día; sirve para una que llega tarde. */
+    listaDe(dia = diaEnLima(Date.now())): { status: number; cuerpo: VentasDelDia } {
+      const respuesta = ventas.listar(new URLSearchParams({ dia }));
+      return respuesta as { status: number; cuerpo: VentasDelDia };
+    },
+    /** Los `[dia, despues_de]` de cada pedido de la lista de ventas, en orden. */
+    paginasPedidas() {
+      return servidor.de('listar_ventas').map((p) => {
+        const { searchParams } = new URL(p.url);
+        return [searchParams.get('dia'), searchParams.get('despues_de')];
+      });
+    },
     /** Los identificadores de los `PUT` de ventas, en el orden en que salieron. */
     enviadas() {
       return servidor.de('vender').map((p) => p.ruta.split('/').pop()!);
@@ -608,7 +648,12 @@ export function instalarServidor() {
   };
   const buscarProducto = (id: string) => lista().find((p) => p.id === id);
   const libro = libroDeStock({ buscar: buscarProducto, poner: subir });
-  const ventas = libroDeVentas({ buscar: buscarProducto, restar: (...que) => libro.vender(...que) });
+  const ventas = libroDeVentas({
+    buscar: buscarProducto,
+    restar: (...que) => libro.vender(...que),
+    devolver: (fila) => libro.devolver(fila),
+    seConto: (...que) => libro.seConto(...que),
+  });
   let codigosPropios = 0;
   let ajenos = 0;
   /** Los identificadores que ponen los otros celulares. */
@@ -767,6 +812,16 @@ export function instalarServidor() {
           ? error(503, 'no_disponible', MENSAJE.noDisponible)
           : ventas.vender(id, pedido.cuerpo as unknown as DatosVenta);
       }
+      case 'listar_ventas':
+        return ventas.listar(new URL(pedido.url).searchParams);
+      case 'ver_venta':
+        return ventas.ver(pedido.ruta.split('/').pop()!);
+      case 'anular_venta':
+        return ventas.anular(
+          pedido.ruta.split('/').at(-2)!,
+          pedido.cuerpo as unknown as { hora: number },
+          'este celular',
+        );
     }
   }
 

@@ -20,8 +20,9 @@ Empieza cuando la 006 esté cerrada. Cada agente **escribe solo en las carpetas 
 | D1 | devops | Haiku · medium | B1 | — | — | ∥ A1, F2 | hecha |
 | A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ D1, F2 | hecha |
 | C1 | backend o frontend | Sonnet · high | A1, F2 | verde | — | no | hecha |
-| V1 | tester | Opus · high | C1, D1 | — | — | no | en curso |
-| R1 | arquitecto | Opus · high | V1 | — | — | no | pendiente |
+| V1 | tester | Opus · high | C1, D1 | — | — | no | hecha |
+| C2 | orquestador | — | V1 | — | — | no | hecha |
+| R1 | arquitecto | Opus · high | C2 | — | — | no | en curso |
 | D2 | devops | Haiku · medium | R1 | — | — | no | pendiente |
 
 ## Preparación
@@ -119,6 +120,9 @@ Contexto: `spec.md`, los escenarios de T5
 Escribe en: `resultados.md`; al final, los reservados pasan a `api/crates/*/tests/`
 Hacer: evidencia de cada criterio, reservados, cobertura por archivo (90 % o más), mutantes (80 % o más, también los 3 de `por_peso` que dejó la 001) y capturas comparadas con el diseño. Una base y una app de la 006, actualizadas con ventas en cola. En la versión web, contra el servidor real: CO-01 completo, medio kilo, «677» y «Otro monto», con la red cortada a la mitad.
 Hecho cuando: ningún criterio queda sin comando y salida, o sin su fila de R1.
+
+### C2 · Lo que halló V1
+Los cinco problemas de `resultados.md` y sus pruebas. Los escenarios reservados pasan a `api/crates/servidor/tests/base_escenarios_008.rs`. R1 se hace junto con la de la 007: las dos cambian los mismos archivos de la app.
 
 ### R1 · Revisión final
 Contexto: el diff completo desde `infra/ci/base-mutantes`, `spec.md`, `resultados.md`

@@ -78,7 +78,9 @@ Con el estilo de P4, 02b, 03d y 05b. Las dibuja otra persona antes de F2, marcad
   - Número dudoso: en lugar del resultado, «¿677 gramos o 677 kilos?» y sus dos botones. El elegido se ilumina y sale su resultado. Cambiar la casilla borra lo elegido.
 - Botón «Agregar a la venta», siempre encendido. Al tocarlo agrega y cierra, o dice sobre él el aviso de `valores.md`. No pide internet.
 - Con el teclado abierto se ven la casilla, el resultado y el botón; los atajos pueden quedar debajo.
-- La «X», tocar fuera y el botón de atrás cierran sin agregar ni preguntar.
+- La «X», tocar fuera y el botón de atrás cierran sin agregar ni preguntar. Al cerrarse, lo de atrás no responde por 0.3 segundos: el segundo de dos toques seguidos caía ahí.
+- Pedir que elija gramos o kilos cierra el teclado, y elegir también: si no, en un celular bajo el aviso o el botón los taparía.
+- Si el producto pasa a unidad con la hoja abierta, lo dice apenas llega el cambio.
 - **Al cambiar una línea**: abre en el lado en que se hizo, con su dato puesto; dice el precio de la línea y el botón es «Guardar cambio». Un peso de 10 kilos o más, sin decimales, abre con «kilos» ya elegido: no se pregunta lo que ya se contestó.
 - Estados por dibujar: por monto con S/ 2 elegido; por peso con «1 kilo» y «¼ kilo»; la pregunta de «677»; un aviso.
 

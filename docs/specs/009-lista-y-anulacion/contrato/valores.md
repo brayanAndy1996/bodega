@@ -77,7 +77,7 @@ El dinero sale de la caja el día en que se anula. La 015 decide si lo muestra: 
 - `hay_mas`: falta otra página.
 - `suma` es del día entero en todas las páginas: `ventas` y `vendido`, sin las anuladas; `anuladas` y `anulado`, aparte.
 - `anterior` y `siguiente`: los días con ventas más cercanos. Un día con solo ventas anuladas cuenta. Si no hay ninguno adelante y `dia` es de antes de hoy, `siguiente` es hoy.
-- Cada venta: `id`, `hora`, `primero` (nombre de su primera línea), `lineas` (cuántas), `medio`, `total` y `anulada`. Una página pesa de 7 a 13 KB, según los nombres.
+- Cada venta: `id`, `hora`, `primero` (nombre de su primera línea), `lineas` (cuántas), `medio`, `total` y `anulada`. `hora` y `en` se cortan al milisegundo, no se redondean: una venta de las 23:59:59.9999 no puede verse a las 00:00. Una página pesa de 7 a 13 KB, según los nombres.
 
 `GET /v1/ventas/{venta_id}` trae las líneas con el nombre y el precio que se guardaron. Ninguna de las tres rutas dice quién, marcas, `precio_catalogo`, total declarado ni costos.
 

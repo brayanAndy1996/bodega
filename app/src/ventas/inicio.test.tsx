@@ -317,7 +317,7 @@ describe('CA-29 · la última venta', () => {
     const app = await venderDiecisiete();
     servidor.otroCelularAnula(servidor.ventas()[0]!.id);
     await pulsar(/^Última venta/);
-    await pulsar(/Leche Gloria 400 g y 3 más/);
+    await pulsar(/^Venta anulada, S\/\s17\.00/);
     await seLee('Había que devolver');
     await pulsar('Volver');
     await pulsar('Volver');

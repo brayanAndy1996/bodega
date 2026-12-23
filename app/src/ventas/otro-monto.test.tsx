@@ -41,6 +41,7 @@ import {
   pulsar,
   seLee,
   venderDeTodo,
+  VER_VENTA,
 } from './tests/pantallas';
 import { GASEOSA, irA, LECHE, por } from './tests/ventas';
 
@@ -73,6 +74,7 @@ describe('CA-17 · «Sin código de barras»', () => {
     await seLee('Sin código de barras', 'Toca para agregar', 'Otro monto');
     // El precio de lo que va por kilo puede decir «el kilo».
     expect(demas().map((n) => n.replace(/ el kilo$/, ''))).toEqual([
+      'Ver ventas',
       'Agregar Azafrán molido, S/ 9000.00',
       'Agregar Bolsa chica, S/ 0.20',
       'Agregar Huevo, S/ 0.70',
@@ -85,13 +87,13 @@ describe('CA-17 · «Sin código de barras»', () => {
 
   it('uno por kilo con código de fábrica no sale ahí', async () => {
     await abrirInicio(servidor, [{ ...PAPA_P, codigo: LECHE.codigo }, HUEVO]);
-    expect(demas()).toEqual(['Agregar Huevo, S/ 0.70', 'Agregar otro monto']);
+    expect(demas()).toEqual(['Ver ventas', 'Agregar Huevo, S/ 0.70', 'Agregar otro monto']);
   });
 
   it('sin ninguno con código de la app, la sección tiene solo esa casilla', async () => {
     await abrirInicio(servidor, [LECHE, GASEOSA]);
     await seLee('Sin código de barras', 'Otro monto');
-    expect(demas()).toEqual(['Agregar otro monto']);
+    expect(demas()).toEqual(['Ver ventas', 'Agregar otro monto']);
   });
 
   it('sin productos no sale', async () => {
@@ -162,7 +164,7 @@ describe('CA-17 · la hoja «Otro monto»', () => {
     expect(hayHoja()).toBe(0);
     expect(app.getPathname()).toBe('/inicio');
     await boton(/^Ver venta · S\/\s2\.00$/);
-    await pulsar(/^Ver venta/);
+    await pulsar(VER_VENTA);
     await seLee('Otro monto', 'Sin producto', 'S/ 2.00');
   });
 

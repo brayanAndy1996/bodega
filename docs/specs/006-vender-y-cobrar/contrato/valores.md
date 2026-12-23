@@ -2,6 +2,8 @@
 
 Lo que aquí no aparece sigue como en `valores.md` de las specs anteriores.
 
+**Cambió después.** Los modos `peso`, `monto` y `otro`, `forma_cambiada` en los dos sentidos, el costo según la forma, el aviso de la línea 201 y cómo se guarda una línea en el celular: `valores.md` de la 008. Contar lo que falta enviar, «Probar otra vez», «Ya la anoté» y los 3 días: `plan.md` de la 007, «Valores exactos».
+
 ## Errores nuevos
 
 | HTTP | `codigo` | `mensaje` |

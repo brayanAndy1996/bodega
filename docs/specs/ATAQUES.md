@@ -72,6 +72,12 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Stock y costo | 200 pesadas de 999.999 kilos dejan −200 t → se puede contar, recibir y cambiar de forma | 008 |
 | Stock y costo | 1 g comprado a S/ 99 999.99 y casi una tonelada vendida → entra, y la respuesta es la de una bodega sin costo | 008 |
 | Acceso y sesiones | Con SQL inyectado, gramos y precio negativos que se compensan, o el movimiento de otra pesada → la base lo rechaza | 008 |
+| Acceso y sesiones | Tocar «Salir», que una venta encuentre la sesión cerrada, entrar otra vez y empezar a vender antes de que «Salir» conteste → la venta nueva sigue | 007 |
+| Acceso y sesiones | Tocar «Salir» con el almacén seguro sin responder → la venta a medias sigue y se avisa de las que faltan enviar | 007 |
+| Cola sin internet | El disco se llena justo al llegar un rechazo; hay espacio, se toca «Ya la anoté» y se abre la app de nuevo → no se envía otra vez | 007 |
+| Cola sin internet | «Probar otra vez» con el servidor en 503 y ventas más antiguas en la cola → dice que la app sigue probando, no que falta conexión | 007 |
+| Cola sin internet | El servidor rechaza con un código que esa versión de la app no conoce → queda a la vista como no aceptada, no trabada para siempre | 007, para la 014 |
+| Cola sin internet | `catalogo.db` dañado y sin señal, con una pesada a medias → «Cambiar» no promete lo que no puede hacer, y ninguna hoja se abre sola | 008 |
 | Vendedores y permisos | El vendedor llama directo a gastos, compras, descarga y vendedores → todo rechazado; el resumen responde sin ganancia ni costos (RF-099) | catálogo inicial |
 | Vendedores y permisos | Revisar todo lo que recibe y guarda el celular del vendedor, catálogo incluido → no hay costo ni ganancia, ni como campo vacío | catálogo inicial |
 | Vendedores y permisos | El dueño sale y el vendedor entra en el mismo celular → no queda ningún costo guardado | catálogo inicial |

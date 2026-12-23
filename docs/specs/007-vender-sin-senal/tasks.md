@@ -18,8 +18,9 @@ Empieza cuando la 006 esté cerrada. Cada agente **escribe solo en las carpetas 
 | C1 | frontend | Sonnet · high | A1, F3 | verde | — | no | hecha |
 | V1 | tester | Opus · high | C1 | — | — | no | hecha |
 | C2 | orquestador | — | V1 | — | — | no | hecha |
-| R1 | arquitecto | Opus · high | C2 | — | — | no | en curso |
-| D1 | devops | Haiku · medium | R1 | — | — | no | pendiente |
+| R1 | arquitecto | Opus · high | C2 | — | — | no | hecha |
+| C3 | orquestador | — | R1 | — | — | no | hecha |
+| D1 | devops | Haiku · medium | R1 | — | — | no | hecha |
 
 ## Preparación
 
@@ -103,6 +104,9 @@ Contexto: el diff completo desde `infra/ci/base-mutantes`, `spec.md`, `resultado
 Escribe en: `docs/`
 Hacer: ADR 0006 y `03-arquitectura.md`, «Sin internet» (sin pausas crecientes, qué es contacto y que se bloquea empezar); en `04-backlog.md`, lo de «Listo para lo que sigue» para la 014, la 023 y la publicación; ataques nuevos; en `POR-PROBAR.md`, lo de abajo.
 Hecho cuando: aprobada, o devuelta con la lista exacta de cambios.
+
+### C3 · Lo que pidió R1
+Las filas de `HALLAZGOS.md` que dicen «Corregido tras R1».
 
 ### D1 · Cerrar
 Contexto: `docs/specs/_plantilla/cierre.md`

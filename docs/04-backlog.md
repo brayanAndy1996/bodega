@@ -65,7 +65,7 @@ Pruebas cada etapa cuando quieras: el desarrollo no espera por ti.
 
 ### Hallazgos y controles pendientes
 
-- `por_monto` con monto 0 (Rust y TypeScript difieren) → 008.
+- `por_monto` con monto 0: cerrado en la 008. Con monto o precio 0 los dos dicen «sin resultado», y está en los vectores.
 - Avisos de `npm audit` → 002, al confirmar Expo SDK 58.
 - Controles que la 001 dejó pendientes: todos cerrados. Rutas con identificadores ajenos y mutantes, en la 002; `Costo` fuera de `/dueno/` y stock igual a su libro, en la 005. La 010 suma la deuda a esa misma comprobación.
 - ¿Pide el PIN al abrirse? → 003. Etiquetera real → 018. Tiquetera real, y cómo instalar la app sin Expo Go → 028. Consulta legal sobre el borrado → 027. Que un contador revise la leyenda del papel de la tiquetera → publicación.
@@ -101,6 +101,30 @@ Pruebas cada etapa cuando quieras: el desarrollo no espera por ti.
 - **023**: con vendedores, cada venta por enviar debe decir quién la hizo: hoy entra a nombre de quien tenga la sesión al enviarla.
 - **024**: vender no anota nada en la bitácora: quién, cuándo y desde qué celular están en `ventas`.
 - **Publicación**: la versión de la app en cada pedido (ADR 0005), y actualizar siempre primero el servidor.
+
+### Lo que la 007 deja listo, y para quién
+
+- **009**: abrir una venta que sigue en la cola, `enviarConPlazo` para enviarla antes de anular, y sus líneas escritas por `resumenDe`. Los nombres de los medios viven dentro de `por-enviar.tsx`: hay que sacarlos de ahí para no escribirlos dos veces.
+- **010**: «Ventas por enviar» no compila hasta darle nombre al medio «Fiado». `cliente_no_existe` se agrega a mano a `DEFINITIVOS`, en `ventas.ts`.
+- **014 · Un rechazo nuevo no entra solo en «no aceptadas»**, aunque el plan de la 007 lo dé por hecho. Un código que la app no conoce deja la venta trabada: «La app sigue probando», para siempre.
+  - Se agrega en `cliente/src/acceso.ts` y en `DEFINITIVOS`.
+  - A una app sin actualizar conviene contestarle con un código que ya conozca, como `venta_invalida`, y su mensaje.
+- **014 · Sesión cerrada con ventas en cola**: la cola queda en el celular. Falta decirlo en «Ingreso».
+- **014 · Tres frases para el dueño**, en el plan de la 007, «Listo para lo que sigue»: lo vendido con otra forma y lo que llegó después de contar.
+- **014 · El límite que vale**: quien cierra y abre la app en cada venta, con un wifi que no contesta, vende más de 3 días.
+- **023**: con vendedores, cada venta por enviar debe decir quién la hizo. «Salir» deja la cola de quien se va, y sale a nombre de quien entre.
+- **Publicación**: Android puede preguntar al desinstalar si se conservan los datos (`hasFragileUserData`). Si el servidor cae más de 3 días, nadie puede empezar una venta: va en los controles.
+
+### Lo que la 008 deja listo, y para quién
+
+- **009**: cada línea dice su modo y, si es por kilo, sus gramos en `cantidad`. Anular devuelve lo de `movimiento_id`; «Otro monto» no tiene. La migración 0008 entra sobre una base con ventas de los cuatro modos: comprobado.
+- **028**: los importes salen de `importeDe`. El peso solo («0.571 kg») lo escribe `pesoDe`, en `lineas.ts`, que hoy no se puede usar desde fuera: falta exportarla.
+- **010**: nada nuevo. Una pesada se fía igual, sin redondeo. La migración 0009 entra después de la 0008: comprobado.
+- **012**: escribe «0.571 kg de Papa amarilla» y «Otro monto».
+- **014**: `forma_cambiada` va en los dos sentidos: «Se vendió por kilo cuando ya se vendía por unidad…».
+- **015**: lo vendido sin costo es la suma de importes con `costo` vacío; su frase está en `valores.md` de la 008. «Otro monto» no es un producto, y kilos y unidades se comparan por soles.
+- **018**: nada. **026**: la línea de un producto oculto conserva su nombre.
+- **Publicación**: el servidor se actualiza antes que la app. Con un servidor viejo, una venta por kilo recibe 400 y queda como no aceptada; al actualizarlo, «Probar otra vez» la envía.
 
 ## Qué puede ir en paralelo
 

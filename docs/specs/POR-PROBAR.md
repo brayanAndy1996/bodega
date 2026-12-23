@@ -54,3 +54,27 @@ Lo que ninguna máquina comprueba. El usuario lo prueba cuando quiere; nada espe
 | 006 | Botón atrás de Android | En «Cobrar» vuelve a la venta; mientras se guarda, no hace nada. En «Venta lista» va a Inicio, y desde ahí no se vuelve a la venta cobrada | |
 | 006 | Almacén seguro | Vender, cerrar la app del todo y reiniciar el celular: sigue dentro, con la venta a medias y las que faltaba enviar | |
 | 006 | Escribir la cantidad | En «Venta actual», tocar el número: el teclado de números no tapa la línea ni «Cobrar» | |
+| 007 | Un día sin señal | Modo avión, vender 20, cerrar la app y apagar el celular a la mitad. Al volver la señal llegan las 20, y el aviso se va solo | |
+| 007 | ¿Se entiende? | Mostrar «Faltan enviar 3 ventas» a alguien que no usa computadora: ¿se asusta? ¿Sabe que tiene que abrir la app? | |
+| 007 | Wifi sin internet | Conectarse a un wifi que no navega y abrir la app: ¿cuánto tarda en decir «Sin internet»? | |
+| 007 | 3 días | Modo avión y adelantar la fecha 3 días: sale «Conéctate para seguir vendiendo». Quitar el modo avión: se va solo | |
+| 007 | Arreglar la hora | Modo avión, atrasar la hora 1 hora: «Arreglar la hora» abre la fecha del celular; ponerla bien y volver: se vende | |
+| 007 | Quedarse sin batería | Dejar que el celular se apague del todo, prenderlo sin señal y abrir la app: ¿conserva la hora? ¿Deja vender? | |
+| 007 | Celular lleno | Llenar la memoria y confirmar una venta dos veces: ¿se entiende el aviso? Liberar espacio y confirmar: queda una | |
+| 007 | Muchas ventas | Con 100 en cola, volver la señal y seguir vendiendo: la cámara no se traba | |
+| 007 | Letra grande y lector de pantalla | La lista, los avisos y la tarjeta de bloqueo se leen completos | |
+| 007 | «Salir» con ventas por enviar | Modo avión, vender 3 y dejar otra a medias. Volver la señal y tocar «Salir» enseguida. Al entrar otra vez, las 3 llegaron una sola vez y la que estaba a medias ya no está | |
+| 007 | Recién creado en otro celular | Crear un producto en uno y escanearlo enseguida en el otro: entra solo, vibra y lo dice | |
+| 008 | Con un cliente delante | «2 soles de papa», «medio kilo» y «1 kilo y cuarto», con una mano: ¿alcanza el pulgar? ¿Se tarda más que con la calculadora? | |
+| 008 | Balanza | Pesar 5 cosas y escribir lo que marca, con punto y sin él: ¿se entiende la pregunta de gramos o kilos? | |
+| 008 | Por monto primero | Durante un día: ¿la mayoría pide por soles o por peso? Si es por peso, conviene abrir ahí | |
+| 008 | Atajos | ¿Sirven 100 g, ¼, ½, ¾ y 1, 2, 3 y 5 kilos? ¿Cuál falta? | |
+| 008 | Teclado en un celular chico | En la hoja se ven la casilla, el resultado y el botón | |
+| 008 | Etiqueta por kilo | Escanear la papa, agregar y dejar la etiqueta ahí: la hoja no vuelve a salir | |
+| 008 | Otro monto | Cobrar algo que no está en la lista: ¿se encuentra rápido? ¿Se entiende que no baja el stock? | |
+| 008 | Actualizar desde la app anterior | Con una venta a medias y dos sin enviar en modo avión: siguen ahí y llegan | |
+| 008 | Letra grande y lector de pantalla | «¼ kilo» se lee «un cuarto de kilo»; dos pesadas iguales se distinguen por su peso | |
+| 008 | Dos toques seguidos | Tocar dos veces rápido «Agregar a la venta»: queda una línea y no se abre otra pantalla. Tocar enseguida otro producto: ¿responde? | |
+| 008 | Botón atrás de Android | Con la hoja abierta, cierra la hoja y no la pantalla. Con el teclado abierto, primero cierra el teclado | |
+| 008 | Retirar la etiqueta | Cerrar la hoja con la «X», retirar la etiqueta 1 segundo y volver a mostrarla: la hoja se abre. Al escanear vibra una vez | |
+| 008 | Almacén seguro | Con una pesada a medias y otra sin enviar, cerrar la app del todo y reiniciar el celular: siguen ahí | |

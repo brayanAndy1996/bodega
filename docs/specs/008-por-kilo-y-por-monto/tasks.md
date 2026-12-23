@@ -22,8 +22,9 @@ Empieza cuando la 006 esté cerrada. Cada agente **escribe solo en las carpetas 
 | C1 | backend o frontend | Sonnet · high | A1, F2 | verde | — | no | hecha |
 | V1 | tester | Opus · high | C1, D1 | — | — | no | hecha |
 | C2 | orquestador | — | V1 | — | — | no | hecha |
-| R1 | arquitecto | Opus · high | C2 | — | — | no | en curso |
-| D2 | devops | Haiku · medium | R1 | — | — | no | pendiente |
+| R1 | arquitecto | Opus · high | C2 | — | — | no | hecha |
+| C3 | orquestador | — | R1 | — | — | no | hecha |
+| D2 | devops | Haiku · medium | R1 | — | — | no | hecha |
 
 ## Preparación
 
@@ -129,6 +130,9 @@ Contexto: el diff completo desde `infra/ci/base-mutantes`, `spec.md`, `resultado
 Escribe en: `docs/`
 Hacer: revisar redondeos, forma, costos y permisos. Fila `venta_lineas` de `03-arquitectura.md`; en `valores.md` de la 006, una línea que remita a lo que cambió; en `04-backlog.md`, el pendiente de `por_monto` cerrado y lo de «Listo para lo que sigue»; en `HALLAZGOS.md`, las dos filas de la 001 cerradas; ataques nuevos; en `POR-PROBAR.md`, lo de abajo.
 Hecho cuando: aprobada, o devuelta con la lista exacta de cambios.
+
+### C3 · Lo que pidió R1
+Las filas de `HALLAZGOS.md` que dicen «Corregido tras R1».
 
 ### D2 · Cerrar
 Contexto: `docs/specs/_plantilla/cierre.md`

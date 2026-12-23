@@ -52,7 +52,7 @@ Es B, con ataque en un solo punto: el texto que llega a la impresora y los corte
 - CA-13: «Imprimir siempre al cobrar» está apagado al elegir una tiquetera. Encendido, el papel sale una vez, después de guardada la venta. Con una tiquetera que no contesta nunca, «Venta registrada» sale igual de rápido y «Nueva venta» responde al primer toque. Si la venta no se pudo guardar, no se imprime.
 - CA-14: En cada fallo de la tabla «Si no sale» de `plan.md` se ve su texto y su botón. La venta, la cola, `ventas.db` y el stock quedan idénticos. Nada se vuelve a imprimir solo.
 - CA-15: Dos toques seguidos en «Imprimir» sacan un papel. Dos ventas distintas salen una después de otra. Terminado uno, «Imprimir» saca otro.
-- CA-16: Conectar y cada envío esperan 10 segundos como máximo. Si la conexión se corta a la mitad, lo dice, y el siguiente papel empieza entero. Si el módulo no contesta, la app lo da por cortado y sigue con el que espera.
+- CA-16: Conectar y cada envío esperan 10 segundos como máximo. Si la conexión se corta a la mitad, lo dice, y el siguiente papel empieza entero. Si el módulo no contesta, la app lo da por cortado, el que esperaba cae con él y el siguiente que se pida sale.
 - CA-17: Si la app muere en cualquier momento, al abrirla la venta está y no se imprime nada solo.
 - CA-18: Si el papel de una venta falla y la persona ya pasó a otra pantalla, «Inicio» lo dice una vez, con el total; tocarlo abre esa venta.
 - CA-19: Sin internet se elige, se prueba y se imprime. Desde «Venta», una por enviar o no aceptada se imprime con lo que hay en el celular; una que no está en el celular no se abre, como en la 009.

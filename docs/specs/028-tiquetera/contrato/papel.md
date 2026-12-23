@@ -9,7 +9,7 @@ De arriba abajo. Lo que no toca, no sale.
 | Renglón | Cuándo |
 | --- | --- |
 | Nombre de la bodega, como está escrito, al centro y en negrita | siempre |
-| Fecha y hora de la venta: `22/12/2026   10:42 a. m.` | siempre |
+| Fecha y hora de la venta: `22/12/2026   10:42 a. m.`, con día y mes de dos cifras y la hora sin cero delante: `05/01/2027   4:05 p. m.` | siempre |
 | Uno vacío, `VENTA ANULADA` en negrita y cuándo se anuló | anulada |
 | Raya | siempre |
 | Cada línea: `3 x Gaseosa 500 ml`, `0.571 kg Papa amarilla` u `Otro monto`, y su importe sin «S/» | siempre, en el orden de la venta |

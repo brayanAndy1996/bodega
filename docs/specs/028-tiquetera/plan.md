@@ -64,7 +64,8 @@ marcarVista(id: string): void;  olvidarImpresiones(): void
 
 - **Una fila, de a una.** Si la venta ya está en la fila o imprimiéndose, `imprimir` devuelve la misma promesa.
 - **Si una falla, las que esperaban fallan con ella**, sin probar: no sale un papel tardío para otro cliente.
-- Plazos: conectar 10 s; cada trozo de 512 bytes, 10 s. **Reposo antes de cerrar: 1 000 ms + 60 por renglón** (CO-01, 1 900). Cerrar antes le corta el final a muchas ◐. La app da por cortado lo que pase de 20 s + 2 reposos (CO-01, 23.8 s) y sigue con la fila.
+- Plazos: conectar 10 s; cada trozo de 512 bytes, 10 s. **Reposo antes de cerrar: 1 000 ms + 60 por renglón** (CO-01, 1 900). Cerrar antes le corta el final a muchas ◐. La app da por cortado lo que pase de 20 s + 2 reposos (CO-01, 23.8 s), y caen también las que esperaban: el siguiente papel que se pida ya puede salir. Si contesta tarde, no cambia nada.
+- El tope de 20 es de los avisos ya terminados: se olvida el más viejo. Una venta que espera no se quita por él. Sin tiquetera elegida o sin módulo, `imprimir` contesta `olvidada` y no deja aviso.
 - La app nunca reintenta sola. `enviado` quiere decir que los bytes salieron, no que haya papel.
 
 **El módulo**, sin lógica de la app: canal serie `00001101-0000-1000-8000-00805F9B34FB`, `createRfcommSocketToServiceRecord`, una conexión por papel y siempre se cierra. `connect` y `write` no aceptan plazo: se vence cerrando el enchufe desde otro hilo. `SecurityException` es `sin_permiso`; un `IOException`, `no_conecta` o `se_corto` según si ya había conectado; si no está entre las unidas, `olvidada`. No escribe nada en el registro del celular.

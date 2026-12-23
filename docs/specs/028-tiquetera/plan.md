@@ -12,7 +12,7 @@ El servidor, la base, el contrato de la API y `vectores/` no cambian. El papel e
 | `app/src/tiquetera/textos.ts` · `BotonImprimir.tsx` · `AvisoImpresion.tsx` | Lo que se dice y se toca, igual en «Venta lista» y en «Venta» |
 | `app/src/app/tiquetera.tsx` | La pantalla nueva |
 | `app/src/app/` | `ajustes`, `cobrar`, `venta-lista`, `ventas/[id]`, `inicio` |
-| `app/src/productos/recados.ts` · `app/src/acceso/sesion.ts` | `Vendida` suma `lineas` · al salir, `olvidarImpresiones()` |
+| `app/src/productos/recados.ts` · `app/src/acceso/sesion.ts` | `Vendida` suma `lineas` · al salir y al entrar, `olvidarImpresiones()` |
 | `app/modules/tiquetera/` | El módulo: `expo-module.config.json`, `android/build.gradle`, manifiesto y un archivo Kotlin |
 | `app/app.json` · `app/package.json` · `package-lock.json` | `android.package` · `expo-dev-client` y dos comandos |
 | `.gitignore` · `.github/workflows/apk.yml` · `README.md` | `app/android/` · el archivo para instalar · cómo se instala |
@@ -64,7 +64,7 @@ marcarVista(id: string): void;  olvidarImpresiones(): void
 
 - **Una fila, de a una.** Si la venta ya está en la fila o imprimiéndose, `imprimir` devuelve la misma promesa.
 - **Si una falla, las que esperaban fallan con ella**, sin probar: no sale un papel tardío para otro cliente.
-- Plazos: conectar 10 s; cada trozo de 512 bytes, 10 s. **Reposo antes de cerrar: 1 000 ms + 60 por renglón** (CO-01, 1 900). Cerrar antes le corta el final a muchas ◐. La app da por cortado lo que pase de 20 s + 2 reposos (CO-01, 23.8 s), y caen también las que esperaban: el siguiente papel que se pida ya puede salir. Si contesta tarde, no cambia nada.
+- Plazos: conectar 10 s; cada trozo de 512 bytes, 10 s. **Reposo antes de cerrar: 1 000 ms + 60 por renglón** (CO-01, 1 900). Cerrar antes le corta el final a muchas ◐. La app da por cortado lo que pase de 10 s por paso (conectar y cada trozo) + 2 reposos (CO-01, 23.8 s; el más largo, unos 9 minutos), y caen también las que esperaban: el siguiente papel que se pida ya puede salir. Si contesta tarde, no cambia nada.
 - El tope de 20 es de los avisos ya terminados: se olvida el más viejo. Una venta que espera no se quita por él. Sin tiquetera elegida o sin módulo, `imprimir` contesta `olvidada` y no deja aviso.
 - La app nunca reintenta sola. `enviado` quiere decir que los bytes salieron, no que haya papel.
 

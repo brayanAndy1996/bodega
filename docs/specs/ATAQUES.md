@@ -127,3 +127,8 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Panel del administrador | Restablecer un PIN → se cierran las sesiones de esa cuenta y queda registrado quién y cuándo; el PIN no aparece en registros | catálogo inicial |
 | Descarga y nombres externos | Producto llamado `=HYPERLINK("http://x")`, o que empieza con `+`, `-` o `@`, y cliente con comillas y salto de línea → Excel los muestra como texto, sin ejecutar ni mover columnas | catálogo inicial |
 | Descarga y nombres externos | Open Food Facts devuelve un nombre de 5 000 letras, con HTML, emojis o vacío → se limpia y se corta; la app, la etiqueta y el Excel no se rompen | catálogo inicial |
+| Tiquetera | El módulo tarda casi su plazo en cada trozo del papel → no se da por cortado ni sale otro encima | 028 |
+| Tiquetera | Entrar con otra bodega por un enlace, sin salir, con papeles en la fila → nada de la anterior sale ni se avisa | 028 |
+| Tiquetera | La sesión se cierra mientras se guarda una venta → ningún aviso a quien entra después | 028 |
+| Tiquetera | Cambiar de tiquetera y de ancho con papeles en la fila → cada papel sale con el ancho de la que lo recibe | 028 |
+| Tiquetera | Salir y volver a imprimir la misma venta a mitad del papel → el viejo no contesta por el nuevo | 028 |

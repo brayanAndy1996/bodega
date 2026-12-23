@@ -40,6 +40,8 @@ export async function sesionGuardada(
 /** Guarda la sesión y, si se puede, el pase de ese número. */
 export async function guardarSesion({ token, bodega }: SesionAbierta, celular: string) {
   await setItemAsync(SESION, JSON.stringify({ token, bodega }));
+  // Se puede entrar sin haber salido: nada de la bodega anterior se imprime en esta.
+  olvidarImpresiones();
   const numero = ultimasNueve(celular);
   try {
     const otros = (await leerPases()).filter(([n]) => n !== numero);

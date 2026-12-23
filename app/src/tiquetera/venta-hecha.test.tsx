@@ -141,6 +141,18 @@ describe('26b · «Imprimir»', () => {
     noDice(TEXTO.enviado);
   });
 
+  it('si otro celular ya la había anulado, también se va el «Enviado» de antes', async () => {
+    const id = vendida();
+    await abrirVenta(id);
+    await imprimir();
+    await seDice(TEXTO.enviado);
+    todo.servidor.otroCelularAnula(id);
+    await anular();
+    await pulsar('Sí, anular');
+    await seLee('ya estaba anulada');
+    noDice(TEXTO.enviado);
+  });
+
   it('recién anulada: «Listo» y debajo «Imprimir», con el papel de anulada', async () => {
     await abrirVenta(vendida());
     await anular();

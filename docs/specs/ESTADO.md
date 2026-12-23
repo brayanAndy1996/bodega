@@ -36,7 +36,7 @@ El 2026-12-23 el usuario autorizó seguir con las que faltan, en este orden: 009
 | 011 Pagos de fiados | A | aprobada | — | Etapa 3. Pantallas dibujadas. Va después de la 010 |
 | 012 Mensajes por WhatsApp | C | aprobada | — | Etapa 3. Pantallas dibujadas. Va después de la 011 |
 | 013 Varios celulares | A | aprobada | — | Etapa 4. Pantallas dibujadas. Va después de la 012 |
-| 014 Ventas marcadas | A | aprobada | P1 | Etapa 4. Va después de la 013 |
+| 014 Ventas marcadas | A | aprobada | — | Etapa 4. Pantallas dibujadas. Va después de la 013 |
 | 015 Resumen y ganancia | B | pendiente | — | Etapa 4 |
 | 016 Gastos | C | pendiente | — | Etapa 4 |
 | 017 Avisos y compras | C | pendiente | — | Etapa 4 |

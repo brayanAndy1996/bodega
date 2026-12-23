@@ -12,7 +12,7 @@ P={'back':'M15 5l-7 7 7 7','next':'M9 5l7 7-7 7','arrow':'M5 12h14M13 6l6 6-6 6'
 'lock':'M6.5 11h11A1.5 1.5 0 0 1 19 12.5v6a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 18.5v-6A1.5 1.5 0 0 1 6.5 11ZM8 11V8a4 4 0 0 1 8 0v3M12 14.5v2','trash':'M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12a1.5 1.5 0 0 0 1.5 1.5h6.4a1.5 1.5 0 0 0 1.5-1.5l.8-12M10 11v5.5M14 11v5.5',
 'print':'M7 9V3.5h10V9M7 17.5H5A1.5 1.5 0 0 1 3.5 16v-5.5A1.5 1.5 0 0 1 5 9h14a1.5 1.5 0 0 1 1.5 1.5V16a1.5 1.5 0 0 1-1.5 1.5h-2M7 14h10v7H7zM17 11.7h.01',
 'phone':'M8 3h8a1.5 1.5 0 0 1 1.5 1.5v15A1.5 1.5 0 0 1 16 21H8a1.5 1.5 0 0 1-1.5-1.5v-15A1.5 1.5 0 0 1 8 3ZM11 18h2',
-'exit':'M10 4H6a1.5 1.5 0 0 0-1.5 1.5v13A1.5 1.5 0 0 0 6 20h4M15 8l4 4-4 4M19 12H9.5'}
+'eye':'M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12ZM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z','exit':'M10 4H6a1.5 1.5 0 0 0-1.5 1.5v13A1.5 1.5 0 0 0 6 20h4M15 8l4 4-4 4M19 12H9.5'}
 def ic(n,s=22,c='currentColor',w=1.9): return f'<svg width="{s}" height="{s}" viewBox="0 0 24 24" fill="none" stroke="{c}" stroke-width="{w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="{P[n]}"></path></svg>'
 def im(n,s,st='',alt=''): return f'<img src="../iconos/{n}.webp" alt="{alt}" style="width: {s}px; height: {s}px; flex: none; object-fit: contain; {st}">'
 def pic(n,box=60,s=46): return f'<div style="width: {box}px; height: {box}px; flex: none; border-radius: 16px; background: linear-gradient(145deg, #ffffff, #f6ebe0); display: flex; align-items: center; justify-content: center">{im(n,s)}</div>'
@@ -246,6 +246,23 @@ NOMBRES={
     'TopeOtraLista': '33-ya-no-entran-mas-otra-lista',
     'TopeVacia': '33-ya-no-entran-mas-lista-vacia',
     'IngresoCerrado': '20b-ingreso-entraron-con-tu-cuenta',
+    'Marcadas': '34-por-revisar',
+    'MarcadasChico': '34-por-revisar-360x640',
+    'MarcadasVarios': '34-por-revisar-dos-motivos',
+    'MarcadasVacia': '34-por-revisar-ninguna',
+    'MarcadasSinInternet': '34-por-revisar-sin-internet',
+    'InicioH': '02h-inicio-por-revisar',
+    'VentasB': '25b-ventas-por-revisar',
+    'VentasRevisadas': '25b-ventas-ya-revisadas',
+    'IngresoEnviando': '20c-ingreso-enviando',
+    'IngresoFaltan': '20c-ingreso-sin-conexion',
+    'IngresoFaltanChico': '20c-ingreso-sin-conexion-360x640',
+    'IngresoAlEntrar': '20c-ingreso-al-entrar',
+    'IngresoListo': '20c-ingreso-listo',
+    'IngresoNoEntro': '20c-ingreso-no-entro',
+    'PorEnviarYaEstaba': '24c-por-enviar-ya-estaba',
+    'PorEnviarSinSesion': '24c-por-enviar-sin-sesion',
+    'CelularesPreguntaB': '32b-celulares-pregunta',
 }
 # `tam`: el del celular chico, con «-360x640» al final del nombre del archivo.
 CHICO=(360,640)

@@ -130,7 +130,7 @@ Las horas son de `escribirCuando`; las del celular en `hora_corregida`, de `escr
 | | sin respuesta | No hay conexión con el servidor. Toca «Ya revisé las 3» otra vez. |
 | | ninguna | No hay ventas por revisar. Si una llega tarde o con algo raro, la verás aquí. |
 | | sin internet | Para ver estas ventas necesitas internet. · «Probar de nuevo» |
-| | sin internet, con la lista ya en pantalla | Sin internet. Puede haber más ventas por revisar. · el botón, apagado |
+| | sin internet, con la lista ya en pantalla | Sin internet. Puede haber más ventas por revisar. Para marcarlas necesitas internet. · el botón, apagado |
 | | 403 | el mensaje del servidor |
 
 El número del botón es `nuevas`, no cuántas se ven.
@@ -149,7 +149,9 @@ El número del botón es `nuevas`, no cuántas se ven.
 
 > Esta venta ya estaba en tus cuentas, con otros datos. Vale la de «Ventas»: mírala antes de anotar nada.
 
-Botones «Ver la que vale», solo con sesión, y «Ya la vi», que la aparta igual que «Ya la anoté». No suma en «no entraron a tus cuentas» ni pide el cuaderno.
+Botones «Ver la que vale», solo con sesión, y «Ya la vi», que la aparta igual que «Ya la anoté». No suma en «no entraron a tus cuentas» ni pide el cuaderno. Sin sesión el texto es «Esta venta ya estaba en tus cuentas, con otros datos. No la anotes otra vez.»
+
+Sin sesión, una no aceptada solo tiene «Ya la anoté»: «Probar otra vez» vuelve al entrar.
 
 **Celulares con tu cuenta** (013): en la pregunta, «Si le faltan ventas por enviar, se enviarán solas cuando tenga internet.»
 

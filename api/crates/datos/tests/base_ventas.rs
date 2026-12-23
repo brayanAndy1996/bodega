@@ -9,8 +9,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use comun::productos::{LECHE, PAN, Pedido, bajar, creado, guardar, queda};
 use comun::stock::{Cuenta, Llego, contado, corregir, recibir, recibir_en};
 use comun::ventas::{
-    ARROZ, DIA, DeVenta, GASEOSA, MINUTO, YAPE, ahora, efectivo, intentar_vender, movido, vender,
-    vender_en, vendida, venta,
+    ARROZ, DIA, DeVenta, GASEOSA, Linea, MINUTO, YAPE, ahora, efectivo, intentar_vender, movido,
+    peso, vender, vender_en, vendida, venta,
 };
 use comun::{
     A, B, DESDE_OTRO, Prueba, QUIEN_A, QUIEN_B, a_la_vez, en_ese_orden, preparar, sin_permiso,
@@ -1198,7 +1198,10 @@ async fn ca_09_cada_descuadre_de_una_venta_hace_fallar_la_prueba(
         ),
         (
             "el movimiento es de otro tipo",
-            del_libro("tipo = 'anulacion'"),
+            del_libro(
+                "tipo = 'anulacion', anula = (SELECT movimiento_id FROM venta_lineas
+                                               WHERE numero = 1 AND movimiento_id IS NOT NULL)",
+            ),
             "b|91: la línea 2, de 2 de 22, tiene el movimiento anulacion de -2 de 22, por kilo f",
         ),
         (
@@ -1295,7 +1298,8 @@ async fn ca_09_cada_descuadre_de_una_venta_hace_fallar_la_prueba(
                         total = c.total, total_declarado = c.total_declarado,
                         hora_celular = c.hora_celular
                    FROM copia.ventas c WHERE c.id = v.id;
-                 UPDATE movimientos_stock m SET tipo = c.tipo, por_kilo = c.por_kilo, cambio = c.cambio
+                 UPDATE movimientos_stock m SET tipo = c.tipo, por_kilo = c.por_kilo,
+                        cambio = c.cambio, anula = c.anula
                    FROM copia.movimientos c WHERE c.id = m.id;
                  DELETE FROM venta_lineas;
                  INSERT INTO venta_lineas SELECT * FROM copia.venta_lineas",
@@ -1701,6 +1705,17 @@ async fn ca_31_sin_contar_y_bajo_cero_parte_de_0(_: PgPoolOptions, conexion: PgC
     assert_eq!(respuesta, Movido::Nuevo(movido(&ahora, 8, 5)));
 }
 
+/// Una venta de `cantidad` a S/ 0.30, por unidad o por kilo: 500 g son S/ 0.15.
+async fn vende_sin_contar(prueba: &Prueba, pedido: Pedido, cantidad: i64) {
+    let linea = if pedido.por_kilo {
+        assert_eq!((cantidad, pedido.precio), (500, 30));
+        peso(pedido.id, 500, 30, 15)
+    } else {
+        (pedido.id, cantidad, pedido.precio).vendida()
+    };
+    prueba.sembrar_venta(QUIEN_A, None, &[linea]).await;
+}
+
 /// La tabla «Al recibir», sus límites y lo que se vende por kilo.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_31_solo_se_corrige_sin_contar_y_bajo_cero(
@@ -1729,9 +1744,11 @@ async fn ca_31_solo_se_corrige_sin_contar_y_bajo_cero(
         } else {
             creado(base, QUIEN_A, pedido).await
         };
-        // Lo de antes viene de algo que no cuenta: así también se prueba por kilo y hacia arriba.
-        if antes != 0 {
-            let sin_decir = ("anulacion", None);
+        // Lo de antes viene de una venta o, hacia arriba, de un cambio de forma: ninguno lo cuenta.
+        if antes < 0 {
+            vende_sin_contar(&prueba, pedido, -antes).await;
+        } else if antes > 0 {
+            let sin_decir = ("correccion", Some("cambio_de_forma"));
             let movida = prueba.mover(QUIEN_A, id, sin_decir, por_kilo, antes).await;
             movida.unwrap();
         }
@@ -1790,10 +1807,7 @@ async fn ca_31_solo_se_corrige_sin_contar_y_bajo_cero(
         ..PAN
     };
     let creada = creado(base, QUIEN_A, papa).await;
-    let movida = prueba
-        .mover(QUIEN_A, papa.id, ("anulacion", None), true, -500)
-        .await;
-    movida.unwrap();
+    vende_sin_contar(&prueba, papa, 500).await;
     let foto = prueba.foto().await;
     let en_unidades = Llego {
         id: 0x79,

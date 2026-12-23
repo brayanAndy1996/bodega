@@ -1,15 +1,19 @@
 //! La cuarta migración sobre una base con las tres primeras y datos (spec 004, CA-9), la quinta
 //! sobre una con las cuatro primeras (spec 005, CA-17), la sexta con las cinco primeras (spec 006,
-//! CA-13), y la séptima con las seis primeras y ventas guardadas (spec 008, CA-12).
+//! CA-13), la séptima con las seis primeras y ventas guardadas (spec 008, CA-12), y la octava con las
+//! siete primeras (spec 009, CA-14).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod comun;
 
+use comun::hechas::{anulada, ver};
 use comun::productos::{LECHE, PAN, Pedido, bajar, creado, guardar};
 use comun::stock::{Cuenta, Llego, contado, corregir, costo_de_ahora, recibir};
-use comun::ventas::{DeVenta, PAPA, YAPE, monto, movido, otro, peso, vender, vendida, venta};
+use comun::ventas::{
+    DeVenta, Linea, PAPA, YAPE, efectivo, monto, movido, otro, peso, vender, vendida, venta,
+};
 use comun::{A, B, HUELLA_A, HUELLA_B, Prueba, QUIEN_A, QUIEN_B, preparar};
-use datos::{DatosProducto, Guardado, MIGRADOR, Motivo, Movido, Producto, Vendido};
+use datos::{AlAnular, DatosProducto, Guardado, MIGRADOR, Motivo, Movido, Producto, Vendido};
 use dominio::Dinero;
 use dominio::productos::{NombreProducto, precio_de_venta};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
@@ -201,14 +205,16 @@ async fn ca_17_migrar_deja_los_productos_igual_sin_contar_y_sin_costo(
     assert_eq!(costo_de_ahora(base, A, 0x12).await, Some((4500, 20_000)));
 }
 
-/// Todo lo que había con la 005, fila por fila y con todas sus columnas.
+/// Todo lo que había con la 005, fila por fila y con todas sus columnas. La que agrega la octava al
+/// libro se deja fuera: antes no estaba.
 async fn lo_de_la_005(prueba: &Prueba) -> Vec<String> {
     let mut todo = lo_de_la_004(prueba).await;
     todo.extend(
         prueba
             .textos(
                 "SELECT 'productos' || t::text FROM productos t
-                 UNION ALL SELECT 'movimientos' || t::text FROM movimientos_stock t
+                 UNION ALL SELECT 'movimientos' || (to_jsonb(t) - 'anula')::text
+                             FROM movimientos_stock t
                  UNION ALL SELECT 'costos' || t::text FROM costos t
                  UNION ALL SELECT 'compras' || t::text FROM compras t ORDER BY 1",
             )
@@ -360,13 +366,17 @@ async fn ca_12_migrar_una_base_de_la_006_no_cambia_ninguna_venta(
                    WHERE table_name = 'venta_lineas' AND is_nullable = 'YES'";
     let permisos = "SELECT concat_ws(' ', table_name, column_name, grantee, privilege_type)
                       FROM information_schema.column_privileges
-                     WHERE table_schema = 'public' AND grantee <> 'mb_migra' ORDER BY 1";
+                     WHERE table_schema = 'public' AND grantee <> 'mb_migra'
+                       AND table_name <> 'anulaciones' AND column_name <> 'anula' ORDER BY 1";
     assert_eq!(
         prueba.texto(vacios).await,
         "costo movimiento_id precio_catalogo",
         "ya estaba la séptima"
     );
-    let antes = (prueba.foto().await, prueba.textos(permisos).await);
+    let antes = (
+        prueba.foto_sin_anular().await,
+        prueba.textos(permisos).await,
+    );
     let filas = "SELECT concat_ws(' ', (SELECT count(*) FROM ventas),
                                        (SELECT count(*) FROM venta_lineas))";
     assert_eq!(prueba.texto(filas).await, "6 12");
@@ -377,7 +387,11 @@ async fn ca_12_migrar_una_base_de_la_006_no_cambia_ninguna_venta(
         prueba.texto(vacios).await,
         "cantidad costo movimiento_id precio precio_catalogo producto_id"
     );
-    assert_eq!((prueba.foto().await, prueba.textos(permisos).await), antes);
+    let despues = (
+        prueba.foto_sin_anular().await,
+        prueba.textos(permisos).await,
+    );
+    assert_eq!(despues, antes);
     // Las reglas nuevas revisaron también las filas de antes.
     let sin_revisar = "SELECT count(*)::text FROM pg_constraint WHERE NOT convalidated";
     assert_eq!(prueba.texto(sin_revisar).await, "0");
@@ -424,6 +438,87 @@ async fn ca_12_una_base_de_la_006_ya_vende_por_kilo(_: PgPoolOptions, conexion: 
     let costos = "SELECT string_agg(coalesce(costo::text, '-'), ' ' ORDER BY numero)
                     FROM venta_lineas WHERE venta_id = '00000000-0000-0000-0000-000000000094'";
     assert_eq!(prueba.texto(costos).await, "169 143 -");
+}
+
+/// Las dos bodegas venían vendiendo con la 008, de los cuatro modos: la octava no cambia ninguna fila,
+/// la app de la 008 sigue igual y lo vendido antes se puede anular.
+#[sqlx::test(migrations = false)]
+async fn ca_14_migrar_una_base_de_la_008_no_cambia_nada_y_ya_se_anula(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = preparar(conexion);
+    MIGRADOR.run_to(7, &prueba.admin).await.unwrap();
+    prueba.abrir().await;
+    let base = &prueba.base;
+    let lineas = [
+        (PAN.id, 5, 30).vendida(),
+        peso(PAPA.id, 677, 350, 237),
+        monto(PAPA.id, 200, 350, 571),
+        otro(305),
+    ];
+    let pedida = venta(0x91, &lineas, efectivo(1000));
+    let llegan = Llego {
+        id: 0x71,
+        producto: PAN.id,
+        por_kilo: false,
+        cantidad: 10,
+        precio: None,
+        compra: Some((Some(200), Some("Panadería inventada"))),
+    };
+    for quien in [QUIEN_A, QUIEN_B] {
+        prueba.con_stock(quien, PAN, 46).await;
+        prueba.con_stock(quien, PAPA, 3000).await;
+        recibir(base, quien, llegan).await;
+        vendida(base, quien, &pedida).await;
+        // Una marcada, que no movió nada.
+        let papas = venta(0x92, &[(PAPA.id, 3, 120)], YAPE);
+        vendida(base, quien, &papas).await;
+    }
+    let nueva = "SELECT concat_ws(' ',
+                        (SELECT count(*) FROM information_schema.tables
+                          WHERE table_name = 'anulaciones'),
+                        (SELECT count(*) FROM information_schema.columns
+                          WHERE table_name = 'movimientos_stock' AND column_name = 'anula'))";
+    assert_eq!(prueba.texto(nueva).await, "0 0", "ya estaba la octava");
+    let antes = prueba.foto_sin_anular().await;
+    let (productos, _) = bajar(base, A, 0).await;
+
+    MIGRADOR.run(&prueba.admin).await.unwrap();
+
+    assert_eq!(prueba.texto(nueva).await, "1 1");
+    // Con la columna nueva vacía y la tabla nueva sin filas, `foto` no agrega nada.
+    assert_eq!(prueba.foto().await, antes);
+    assert_eq!(bajar(base, A, 0).await.0, productos);
+    let sin_revisar = "SELECT count(*)::text FROM pg_constraint WHERE NOT convalidated";
+    assert_eq!(prueba.texto(sin_revisar).await, "0");
+
+    // La app de la 008 repite una de antes y vende otra.
+    let hay = |id: u128| {
+        let id = Uuid::from_u128(id);
+        productos.iter().find(|p| p.id == id).unwrap().clone()
+    };
+    let (pan, papa) = (hay(PAN.id), hay(PAPA.id));
+    assert_eq!((pan.stock, papa.stock), (51, 1752));
+    let repetida = Vendido::Repetida {
+        // 150 + 237 + 200 + 305 = 892.
+        total: Dinero::centimos(890),
+        productos: vec![pan.clone(), papa.clone()],
+    };
+    assert_eq!(vender(base, QUIEN_A, &pedida).await, repetida);
+    assert_eq!(prueba.foto().await, antes);
+    let otra = venta(0x93, &[(PAN.id, 1, 30)], YAPE);
+    assert_eq!(vendida(base, QUIEN_A, &otra).await, [movido(&pan, 50, 8)]);
+
+    // Y las de antes se ven y se anulan.
+    let (hecha, productos) = anulada(base, QUIEN_A, 0x91).await;
+    assert_eq!(productos, [movido(&pan, 55, 9), movido(&papa, 3000, 9)]);
+    let dice: Vec<AlAnular> = hecha.lineas.iter().map(|l| l.al_anular).collect();
+    let vuelve = AlAnular::Vuelve;
+    assert_eq!(dice, [vuelve, vuelve, vuelve, AlAnular::NoVuelve]);
+    let marcada = ver(base, A, 0x92).await.unwrap();
+    assert_eq!(marcada.lineas[0].al_anular, AlAnular::NoVuelve);
+    assert_eq!(ver(base, B, 0x91).await.unwrap().anulada, None);
 }
 
 /// Borrar una bodega se lleva sus ventas y sus líneas, y no toca las de otra.

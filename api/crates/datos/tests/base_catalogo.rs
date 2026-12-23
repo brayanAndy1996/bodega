@@ -10,6 +10,7 @@ use sqlx::postgres::PgPool;
 
 /// Tablas con datos de una bodega.
 const TIENDA: &[&str] = &[
+    "anulaciones",
     "bitacora",
     "bodegas",
     "compras",

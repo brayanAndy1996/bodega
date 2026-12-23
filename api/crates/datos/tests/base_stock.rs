@@ -1169,17 +1169,20 @@ impl Prueba {
 async fn ca_25_vender_y_anular_no_cuentan(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = sin_contar(conexion).await;
     assert_eq!(prueba.pan().await, (0, false));
+    // Anular devuelve la última venta: lleva la misma cantidad.
     let (venta, anulacion) = (("venta", None), ("anulacion", None));
     let conteo = ("correccion", Some("primer_conteo"));
     let corregido = ("correccion", Some("conteo"));
     let de_forma = ("correccion", Some("cambio_de_forma"));
+    let mut ultima = 0x90;
     for (que, cambio, stock, contado) in [
         (venta, -2, -2, false),
         (anulacion, 2, 0, false),
         (conteo, 10, 10, true),
         (venta, -10, 0, true),
-        (anulacion, 1, 1, true),
-        (de_forma, -1, 0, false),
+        (anulacion, 10, 10, true),
+        (venta, -3, 7, true),
+        (de_forma, -7, 0, false),
         (anulacion, 3, 3, false),
         (("llegada", None), 5, 8, true),
         (corregido, 0, 8, true),
@@ -1187,7 +1190,11 @@ async fn ca_25_vender_y_anular_no_cuentan(_: PgPoolOptions, conexion: PgConnectO
         (corregido, 0, 0, true),
     ] {
         if que == venta {
-            prueba.vender(QUIEN_A, PAN, -cambio).await;
+            ultima += 1;
+            let lineas = [(PAN.id, -cambio, PAN.precio)];
+            prueba.sembrar_venta(QUIEN_A, Some(ultima), &lineas).await;
+        } else if que == anulacion {
+            prueba.sembrar_anulacion(QUIEN_A, ultima).await;
         } else {
             let movida = prueba.mover(QUIEN_A, PAN.id, que, false, cambio).await;
             movida.unwrap();

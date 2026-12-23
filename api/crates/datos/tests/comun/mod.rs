@@ -1,15 +1,17 @@
 //! Lo que comparten las pruebas de `datos` que necesitan PostgreSQL: dos bodegas inventadas,
 //! los dos roles del servidor y `mb_migra`, que ve todo. Al terminar cada una, [`Saldos`]
-//! comprueba que el stock es la suma de su libro y que las ventas cuadran.
+//! comprueba que el stock es la suma de su libro y que las ventas y las anulaciones cuadran.
 #![allow(dead_code)]
 
+pub mod hechas;
 pub mod productos;
 pub mod stock;
 pub mod ventas;
 
 use std::time::Duration;
 
-use datos::{Alta, Base, Huella, Quien, ResultadoAlta};
+use datos::{Alta, Base, Huella, Quien, ResultadoAlta, Suma};
+use dominio::Dinero;
 use dominio::acceso::{Celular, NombreBodega};
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
 use sqlx::{AssertSqlSafe, Connection, PgConnection, Row};
@@ -49,9 +51,10 @@ pub const QUIEN_B: Quien = Quien {
 };
 
 /// Al soltarla comprueba, en todas las bodegas, que el stock de cada producto es la suma de su
-/// libro y que `contado` es lo que ese libro dice (ADR 0007), y lo de «Siempre cuadra» de las
-/// ventas (`valores.md` de la 006, en [`ventas::DESCUADRES`]). Va dentro de [`Prueba`]; una prueba
-/// que no la usa la crea al empezar.
+/// libro y que `contado` es lo que ese libro dice (ADR 0007), lo de «Siempre cuadra» de las ventas
+/// y de las anulaciones (`valores.md` de la 006 y la 009, en [`ventas::DESCUADRES`] y
+/// [`hechas::DESCUADRES`]), y que lo vendido de cada día es lo que responde `ventas_del_dia`. Va
+/// dentro de [`Prueba`]; una prueba que no la usa la crea al empezar.
 pub struct Saldos(PgConnectOptions);
 
 /// Los productos que no cuadran. Del libro solo valen las filas en la forma en que se vende hoy.
@@ -83,6 +86,7 @@ impl Saldos {
         for (que, consulta) in [
             ("el stock no cuadra con su libro", DESCUADRES),
             ("las ventas no cuadran", ventas::DESCUADRES),
+            ("las anulaciones no cuadran", hechas::DESCUADRES),
         ] {
             let filas = sqlx::query(consulta).fetch_all(&mut directa).await?;
             dicen.extend(
@@ -91,9 +95,70 @@ impl Saldos {
                     .map(|f| format!("{que}: {}", f.get::<&str, _>(0))),
             );
         }
+        let dias = sqlx::query(hechas::POR_DIA).fetch_all(&mut directa).await?;
         directa.close().await?;
+        if !dias.is_empty() {
+            let dias = dias
+                .iter()
+                .map(|f| {
+                    let suma = Suma {
+                        ventas: f.get(2),
+                        vendido: Dinero::centimos(f.get(3)),
+                        anuladas: f.get(4),
+                        anulado: Dinero::centimos(f.get(5)),
+                    };
+                    (f.get(0), f.get(1), suma)
+                })
+                .collect();
+            dicen.extend(Self::dias_que_no_cuadran(conexion, dias).await?);
+        }
         Ok(dicen)
     }
+
+    /// Los días en que `ventas_del_dia`, con el rol de la tienda, dice otra cosa que las tablas.
+    async fn dias_que_no_cuadran(
+        conexion: &PgConnectOptions,
+        dias: Vec<(Uuid, String, Suma)>,
+    ) -> Result<Vec<String>, sqlx::Error> {
+        let grupo = PgPoolOptions::new()
+            .max_connections(1)
+            .connect_lazy_with(conexion.clone().username("mb_tienda"));
+        let base = Base::desde_grupos(grupo.clone(), grupo.clone());
+        let preguntar = tokio::spawn(async move {
+            let mut dicen = Vec::new();
+            for (bodega, dia, suma) in dias {
+                let mut lectura = base.leer(bodega).await?;
+                let pagina = lectura
+                    .ventas_del_dia(Some(hechas::dia(&dia)), None)
+                    .await?;
+                let responde = pagina.map(|p| p.suma);
+                if responde != Some(suma) {
+                    let bodega = bodega.to_string();
+                    let bodega = &bodega[bodega.len() - 1..];
+                    dicen.push(format!(
+                        "lo vendido no cuadra: {bodega}|{dia}: responde {responde:?} y es {suma:?}"
+                    ));
+                }
+            }
+            Ok(dicen)
+        });
+        let resultado = preguntar.await;
+        grupo.close().await;
+        match resultado {
+            Ok(dicen) => dicen,
+            // Hasta que B1 escriba `ventas_del_dia` no hay con qué comparar. Quitar al cerrarla.
+            Err(fallo) => match texto_de(&*fallo.into_panic()) {
+                Some("not yet implemented: spec 009") => Ok(Vec::new()),
+                otro => panic!("{otro:?}"),
+            },
+        }
+    }
+}
+
+/// Lo que dice un `panic!`.
+fn texto_de(fallo: &(dyn std::any::Any + Send)) -> Option<&str> {
+    let texto = fallo.downcast_ref::<String>().map(String::as_str);
+    texto.or_else(|| fallo.downcast_ref::<&str>().copied())
 }
 
 impl Drop for Saldos {
@@ -250,12 +315,24 @@ impl Prueba {
 
     /// Todo lo guardado, como texto.
     pub async fn foto(&self) -> Vec<String> {
+        let mut todo = self.foto_sin_anular().await;
+        let anulado = "SELECT 'anulaciones' || t::text FROM anulaciones t
+                       UNION ALL
+                       SELECT concat_ws(' ', 'devuelve', bodega_id, id, anula) FROM movimientos_stock
+                        WHERE anula IS NOT NULL ORDER BY 1";
+        todo.extend(self.textos(anulado).await);
+        todo
+    }
+
+    /// Lo mismo, sin lo que agrega la octava migración: así se compara una base de antes.
+    pub async fn foto_sin_anular(&self) -> Vec<String> {
         self.textos(
             "SELECT 'bodegas' || t::text FROM bodegas t
              UNION ALL SELECT 'usuarios' || t::text FROM usuarios t
              UNION ALL SELECT 'sesiones' || t::text FROM sesiones t
              UNION ALL SELECT 'productos' || t::text FROM productos t
-             UNION ALL SELECT 'movimientos' || t::text FROM movimientos_stock t
+             UNION ALL SELECT 'movimientos' || (to_jsonb(t) - 'anula')::text
+                         FROM movimientos_stock t
              UNION ALL SELECT 'costos' || t::text FROM costos t
              UNION ALL SELECT 'compras' || t::text FROM compras t
              UNION ALL SELECT 'ventas' || t::text FROM ventas t

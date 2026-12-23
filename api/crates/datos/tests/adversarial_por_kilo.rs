@@ -184,7 +184,7 @@ async fn migrar_con_una_venta_de_la_006_a_medias(_: PgPoolOptions, conexion: PgC
     ] {
         prueba.sembrar_venta(QUIEN_A, Some(v), &lineas).await;
     }
-    let foto = prueba.foto().await;
+    let foto = prueba.foto_sin_anular().await;
 
     // El servidor de la 006 ya guardó la línea y todavía no confirma.
     let mut vieja = prueba.directa("mb_tienda").await;
@@ -224,7 +224,7 @@ async fn migrar_con_una_venta_de_la_006_a_medias(_: PgPoolOptions, conexion: PgC
     });
     migrada.unwrap();
 
-    let mut ahora = prueba.foto().await;
+    let mut ahora = prueba.foto_sin_anular().await;
     let nuevas = ahora.len() - foto.len();
     ahora.retain(|fila| foto.contains(fila));
     assert_eq!((ahora, nuevas), (foto, 2));

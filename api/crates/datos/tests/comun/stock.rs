@@ -128,7 +128,8 @@ pub fn contado(producto: Producto, stock: i64) -> Producto {
 
 impl Prueba {
     /// Una fila del libro, puesta por `mb_tienda`: sube la versión de la bodega y agrega. Una venta
-    /// necesita además su línea: para eso está [`Prueba::vender`].
+    /// necesita además su línea, y una anulación, su venta: para eso están [`Prueba::vender`] y
+    /// [`Prueba::sembrar_anulacion`].
     pub async fn mover(
         &self,
         quien: Quien,

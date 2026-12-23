@@ -1,0 +1,170 @@
+# 014 · Valores exactos
+
+Lo que aquí no aparece sigue como en `valores.md` de la 006 a la 013. Horas de los ejemplos, en Lima.
+
+## Errores
+
+No hay códigos nuevos. Fuera de plazo, vender da 422 `venta_invalida`, que toda app ya conoce, con otro `mensaje`:
+
+> Esta venta se hizo más de 3 días después de cerrarse la sesión de este celular.
+
+## Quién puede enviar una venta
+
+Solo `PUT /v1/ventas/{venta_id}`. Toda otra ruta, también anular, sigue pidiendo una sesión abierta.
+
+| Token | Vender |
+| --- | --- |
+| Abierto | como hasta ahora |
+| Cerrado, por el motivo que sea, usado en los últimos 90 días y todavía `conocido` | entrega: 200 o 201 con `productos: []` y sin `cliente`, también en un fiado |
+| De antes de un cambio de PIN (`conocido = false`), vencido, inventado, o de una persona inactiva con la sesión sin cerrar | 401, con el mensaje de la 013 |
+
+Los demás errores son los de siempre. El orden también: 400, 401, 422 por la forma y, con el candado, ya guardada (200 o 409), **fuera de plazo (422)**, `producto_no_existe`, `cliente_no_existe`, 201. Repetir una venta que ya entró da 200 aunque el plazo haya pasado.
+
+Entregar no anota el uso de la sesión ni la abre.
+
+## De qué sesión es una venta
+
+Hora calculada = ahora − (`reloj` − `hora`), y nunca después de ahora. «Ahora» es el de la base al llegar el pedido, antes de hacer fila.
+
+1. Si es igual o posterior al inicio de la sesión que envía, es de esa.
+2. Si no, de la última sesión de **ese mismo celular, en esa bodega**, que empezó antes o en ese momento, abierta o cerrada.
+3. Si no hay, de la que envía.
+
+La venta, sus movimientos y su fiado quedan a nombre de la persona de esa sesión.
+
+## Qué hora vale
+
+La regla de la 006, con un límite más cerca: nunca antes del **inicio de esa sesión**, en lugar de cuando se creó la bodega. La tolerancia sigue en 5 minutos.
+
+Sesión desde el 21 de diciembre, 8:00 a. m.:
+
+| Celular | Venta y envío, según él | Llega | Queda |
+| --- | --- | --- | --- |
+| Bien | 10:42 y 10:52 | 10:52 | 10:42, sin marca |
+| 4 minutos atrasado | 10:38 y 10:48 | 10:52 | 10:38, sin marca |
+| 3 minutos atrasado, recién entró | 7:58 y 8:00 | 8:03 | 8:00, sin marca |
+| Adelantado 2 años | 10:42 y 10:52 de 2028 | 10:52 | 10:42, marcada |
+| Corregido entre los dos | 2028 y 10:52 | 10:52 | 10:52, marcada |
+| Prendido en 1970 y corregido después, sin otra sesión antes | 1970 y 10:52 | 10:52 | 8:00, marcada |
+
+`hora_celular` guarda siempre la original.
+
+## Tras un cierre
+
+La hora calculada se compara con el cierre de la sesión de la que es la venta. Cierre: lunes 21, 6:00 p. m.
+
+| Se hizo | `salir`, `otro_celular`, `pin_cambiado` | Le quitaron el acceso y la envía con el token cerrado |
+| --- | --- | --- |
+| Lunes, 5:00 p. m. | entra, sin marca | entra, marcada |
+| Lunes, 6:05 p. m. | entra, sin marca | entra, marcada |
+| Lunes, 6:05:01 p. m. | entra, marcada | entra, marcada |
+| Martes, 10:00 a. m. | entra, marcada | entra, marcada |
+| Jueves 24, 6:00 p. m. | entra, marcada | entra, marcada |
+| Jueves 24, 6:00:01 p. m. | 422 | 422 |
+
+- **«Le quitaron el acceso»** es `motivo_cierre` `cerrado_por_el_dueno` (013) o `retirado`, que pondrá la 023 en la misma transacción en que retira a la persona.
+- Si después vuelve a entrar con su PIN y envía con la sesión nueva, vale la columna del medio: ya probó quién es.
+- El plazo es para **hacer** la venta, no para que llegue: una del lunes a las 5:00 entra también dos semanas después.
+- Con una sesión abierta no hay plazo: llevar más de 3 días sin conexión no marca ni rechaza.
+- `ventas.cierre` guarda cuándo se cerró, solo en las marcadas.
+
+**El bloqueo por pago** (RF-006 y RF-087) usa esta misma regla: el fin de la gracia hace de cierre. La enciende la 022; hasta entonces ninguna bodega se bloquea.
+
+## Marcas
+
+| `marcas` | Cuándo | `motivo` lleva |
+| --- | --- | --- |
+| `tras_un_cierre` | la tabla de arriba | `cierre` y `despues` |
+| `hora_corregida` | como en la 006 | `hora_celular` |
+| `total_distinto` | como en la 006 | `declarado` |
+| `precio_distinto` | como en la 006 | por producto: `cobrado` y `catalogo` |
+| `forma_cambiada` | como en la 008 | por producto: `se_vendio_por` |
+| `llego_tras_contar` | una línea restó del stock y, **antes de que llegara**, alguien contó o corrigió ese producto más de 5 minutos después de la hora de la venta | por producto: cuánto restó, sumando sus líneas |
+
+Los motivos salen en ese orden. En `llego_tras_contar` no cuentan `al_recibir`, `cambio_de_forma` ni el conteo con el que se crea un producto. Productos: sin repetir, en el orden de las líneas, 3 como máximo; `mas` dice cuántos no salen.
+
+## Las marcadas
+
+`GET /v1/dueno/ventas-marcadas?despues_de=`. 400, 401, 403, 404 si la bodega no tiene esa venta, 200.
+
+- 20 por página, por `version`, de mayor a menor: primero la última que **llegó**. Salen también las anuladas y las ya revisadas.
+- `nuevas`: cuántas tienen `version` mayor que `bodegas.revisadas_hasta`, entre todas.
+- `hasta`: la `version` de la última marcada, o 0.
+- Las que ya había al actualizar salen como nuevas.
+
+`PUT /v1/dueno/ventas-marcadas/revision` con `{ "hasta": … }`, entero de 0 o más: 400, 401, 403, 200 con `nuevas`. `revisadas_hasta` pasa a `hasta`, sin volver atrás ni pasar de la `version` de ahora. Lo que llegó después de lo que vio el dueño sigue nuevo.
+
+## Textos en la app
+
+Las horas son de `escribirCuando`; las del celular en `hora_corregida`, de `escribirFechaEntera`.
+
+**Cada motivo**
+
+| `motivo` | Texto |
+| --- | --- |
+| `tras_un_cierre`, después | Se hizo después de cerrarse la sesión de ese celular, que fue ayer, 6:00 p. m. Si no la conoces, anúlala. |
+| `tras_un_cierre`, antes | Llegó de un celular al que le quitaste el acceso ayer, 6:00 p. m. Según ese celular, se hizo antes. Si no la conoces, anúlala. |
+| `hora_corregida` | La hora de ese celular estaba mal: decía 20 de diciembre de 2028, 10:42 a. m. La app puso hoy, 10:42 a. m. |
+| `total_distinto` | El celular dijo S/ 1.00 y la cuenta da S/ 17.00. En tus cuentas vale S/ 17.00. |
+| `total_distinto`, anulada | … Al anularla, la app dijo devolver S/ 17.00. |
+| `precio_distinto`, por unidad | Se cobró Leche Gloria 400 g a S/ 0.50 y en tu lista estaba a S/ 4.50. |
+| `precio_distinto`, por kilo | Se cobró Papa amarilla a S/ 3.50 el kilo y en tu lista estaba a S/ 4.00. |
+| `forma_cambiada` | Pan francés se vendió por unidad cuando ya se vendía por kilo. Se cobró, pero no se restó del stock. Cuéntalo. |
+| `llego_tras_contar` | Se hizo antes de que contaras y llegó después: restó 2 de Leche Gloria 400 g. Si al contar ya no estaban, corrige el stock. |
+| `llego_tras_contar`, anulada | Se hizo antes de que contaras y llegó después: restó 2 de Leche Gloria 400 g. Ya está anulada. |
+
+- Una frase por producto en `precio_distinto` y `forma_cambiada`; lo de cobrar y contar va una vez, al final: «… Cuéntalos.» si son varios. Con `mas`: «Y 1 producto más.» o «Y 2 productos más.»
+- Cantidades, como en «Venta»: «2 de Leche Gloria 400 g y 0.571 kg de Papa amarilla». Con `mas`, «… y 2 productos más».
+- Con `anulada`, los de `tras_un_cierre` no dicen «Si no la conoces, anúlala.»
+- Un motivo que la app no conoce: «Revísala: la app no sabe decir por qué. Actualiza la app.»
+
+**La pantalla y sus avisos**
+
+| Dónde | Pasa | Texto |
+| --- | --- | --- |
+| Inicio | hay nuevas | 1 venta por revisar. Toca para verla. · 3 ventas por revisar. Toca para verlas. |
+| Ventas | hay alguna marcada | Ventas por revisar · 3 nuevas (1: «1 nueva»; 0: «Ya las revisaste») |
+| Ventas por revisar | partes | Nuevas · Ya las revisaste |
+| | botón fijo, con nuevas | Ya la revisé · Ya revisé las 3 |
+| | mientras | Guardando… |
+| | sin respuesta | No hay conexión con el servidor. Toca «Ya revisé las 3» otra vez. |
+| | ninguna | No hay ventas por revisar. Si una llega tarde o con algo raro, la verás aquí. |
+| | sin internet | Para ver estas ventas necesitas internet. · «Probar de nuevo» |
+| | sin internet, con la lista ya en pantalla | Sin internet. Puede haber más ventas por revisar. · el botón, apagado |
+| | 403 | el mensaje del servidor |
+
+El número del botón es `nuevas`, no cuántas se ven.
+
+**Ingreso, con ventas en el celular**
+
+| Pasa | Texto |
+| --- | --- |
+| Está enviando | Enviando 6 ventas… Deja la app abierta. (1: «Enviando 1 venta…») |
+| Sin conexión, o el servidor no pudo recibirlas | Faltan enviar 6 ventas. Se enviarán solas cuando haya internet. No borres la app. |
+| 401 | Faltan enviar 6 ventas. Se enviarán cuando vuelvas a entrar. No borres la app. |
+| Entraron todas | Listo. Se enviaron las 6 ventas que faltaban. (1: «Listo. Se envió la venta que faltaba.») |
+| Alguna no aceptada | la de «Inicio»: 1 venta de S/ 12.00 no entró a tus cuentas. Toca para verla. |
+
+**Ventas por enviar**, una rechazada por `venta_ya_guardada`:
+
+> Esta venta ya estaba en tus cuentas, con otros datos. Vale la de «Ventas»: mírala antes de anotar nada.
+
+Botones «Ver la que vale», solo con sesión, y «Ya la vi», que la aparta igual que «Ya la anoté». No suma en «no entraron a tus cuentas» ni pide el cuaderno.
+
+**Celulares con tu cuenta** (013): en la pregunta, «Si le faltan ventas por enviar, se enviarán solas cuando tenga internet.»
+
+## En el celular
+
+- **`pases`** suma la bodega: `[número, token, bodega]`. La app anterior sigue leyendo los suyos, y los de ella, sin bodega, la reciben al cerrarse esa sesión.
+- **La entrega**: sin sesión guardada, «Ingreso» busca en `ventas.db` ventas sin enviar ni rechazo de una bodega que tenga pase, primero la del pase más nuevo, y las envía con ese token, en el orden de siempre. Empieza al mostrar «Ingreso», cada 30 segundos con la app a la vista y al volver a ella. Con 401 no insiste hasta que se abra la app otra vez.
+- Con una sesión abierta, todo sale con su token, como hoy.
+- Entrar mientras se entrega: la venta que iba en camino se envía otra vez y da 200.
+- **Un rechazo que la app no conoce**: al vender, un 4xx con `codigo` y `mensaje`, que no sea 401 ni 429, vale como `venta_invalida` con ese mensaje. Queda en «no aceptadas», no trabada.
+- **Un fiado sin `cliente`** en la respuesta también entró: la deuda llegará con la lista.
+- Las marcadas no se guardan en el celular. Se piden al mostrar «Inicio», «Ventas» o su pantalla y al volver a la app, una vez por minuto como máximo; al abrir su pantalla y tras revisar, siempre. Con 403 no se vuelven a pedir en esa sesión, y no se dice nada en «Inicio» ni en «Ventas».
+
+## Permisos y «Siempre cuadra»
+
+`mb_tienda` agrega `ventas.cierre` y cambia `bodegas.revisadas_hasta`. `mb_plataforma`, nada nuevo; `mb_tienda` sigue sin ver `sesiones`. La bitácora no cambia.
+
+`cierre` está si y solo si lleva `tras_un_cierre`: lo impide la base. Las pruebas comprueban además, con el resto de las marcas, que `llego_tras_contar` sale del libro según su regla.

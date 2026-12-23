@@ -1,0 +1,119 @@
+# 014 · Plan
+
+## Archivos (crear / modificar)
+
+| Dónde | Qué |
+| --- | --- |
+| `api/crates/contratos/src/marcadas.rs` | Tipos de la lista y de la revisión (en el esqueleto) |
+| `api/crates/dominio/src/horas.rs` | Hora que vale, tolerancia y plazo (firmas en el esqueleto) |
+| `api/crates/datos/` | `migrations/0012_marcadas.sql` (en el esqueleto); `src/entregas.rs` y `src/marcadas.rs`, nuevos; `src/ventas.rs`: usar `momento` y las marcas |
+| `api/crates/servidor/src/` | `marcadas.rs`, nuevo; `ventas.rs` y `sesion.rs`: quién envía; `hechas.rs`: compartir cómo se arma `VentaDeLista`; `fallo.rs`, en el esqueleto |
+| `cliente/src/acceso.ts` | Dos funciones, el código desconocido y el fiado sin `cliente` |
+| `app/src/acceso/sesion.ts` | La bodega en `pases` |
+| `app/src/ventas/` | `entrega.ts`, `useEntrega.ts`, `marcadas.ts`, `useMarcadas.ts`, `Motivos.tsx` y `NotaDeMarcadas.tsx`, nuevos; `ventas.ts`, `textos.ts` |
+| `app/src/app/` | `marcadas.tsx`, nueva; `ingreso`, `por-enviar`, `inicio`, `ventas/index`, `celulares` |
+
+## Contratos
+
+`contrato/esqueleto.patch` se aplica con `git apply --3way`. Su OpenAPI, sobre `01c64a1`, es `contrato/openapi.json`. Rutas nuevas: `ver_ventas_marcadas` y `revisar_ventas_marcadas`.
+
+```ts
+// cliente/src/acceso.ts
+ventasMarcadas(url, token, despuesDe?: string): Promise<Resultado<VentasMarcadas>>
+revisarMarcadas(url, token, hasta: number): Promise<Resultado<Revisadas>>
+// app/src/acceso/sesion.ts
+pasesConBodega(): Promise<{ bodega: string; token: string }[]>   // del más nuevo al más antiguo
+// app/src/ventas/entrega.ts · nunca lanza
+type Entrega = { estado: 'enviando' | 'esperando' | 'al_entrar' | 'listo'; faltan: number; entregadas: number }
+abrirEntrega(): Promise<void>;  cerrarEntrega(): void            // sin sesión; llena las mismas `Ventas`
+// app/src/ventas/useEntrega.ts
+useEntrega(): Entrega | null                                     // null: no hay nada que decir
+// app/src/ventas/useMarcadas.ts
+useMarcadas(): { ventas: VentaMarcada[]; nuevas: number; estado: 'cargando' | 'lista' | 'sin_conexion' | 'solo_dueno'
+  mensaje: string | null; hayMas: boolean; masFallo: boolean; traerMas(): void; refrescar(): void
+  revisar(): Promise<{ estado: 'listo' } | { estado: 'fallo'; mensaje: string }> }
+// app/src/ventas/textos.ts
+porQue(marcada: VentaMarcada): string[]                          // un texto por motivo
+```
+
+- `entrega.ts` usa el envío de `ventas.ts`; no se escribe otro. `verVentas()` da la cola y las no aceptadas también sin sesión, y nunca la venta a medias.
+- `revisar` envía el `hasta` de la primera página.
+- Una respuesta de otra sesión se descarta.
+
+**Ojo: esto compila y dice mentira.**
+- En el esqueleto, `Venta.momento` va en `None` y nadie lo mira: la hora sigue limitada a la creación de la bodega, y un token cerrado recibe 401. Lo prueban CA-1 a CA-7.
+- Con el token cerrado hay que vaciar `productos` **y** `cliente`. El compilador no avisa del segundo: CA-5 fía.
+
+## Pantallas
+
+Con el estilo de 02e, 20b, 24 y 25. Las dibuja otra persona antes de F2, «por revisar por el usuario», con el número que siga libre. Todo texto está en `valores.md`, «Textos en la app».
+
+**Ventas por revisar** (nueva, `/marcadas`)
+- «Volver» y el título. Partes «Nuevas» y «Ya las revisaste», cada una solo si tiene.
+- Una tarjeta por venta. Arriba, la fila de «Ventas» (25): «Leche Gloria 400 g y 3 más», debajo «hoy, 10:42 a. m. · Efectivo», a la derecha «S/ 17.00» y «›». Después de una línea, un párrafo por motivo, de 15, con un punto ámbar delante; en las revisadas, gris. Toda la tarjeta se toca y abre «Venta». Una anulada, como en 25: tachada y «Anulada».
+- Con lector: «Venta por revisar, S/ 17.00, hoy, 10:42 a. m.» y los motivos.
+- Fijo abajo, el botón verde; encima, el aviso si hay. Sin nuevas, no sale.
+- Estados: tres nuevas y una revisada, con un motivo distinto cada una; una con dos motivos y varios productos; ninguna; sin internet, con lista; **y a 360×640** la primera. Cargando y sin internet sin lista, como en 25, sin dibujo.
+
+**Inicio** (02e): una nota que se toca, con «›», debajo de la de no aceptadas y del mismo tamaño, en ámbar. Estado: tres nuevas.
+
+**Ventas** (25): una fila bajo la suma, con el mismo icono y «›». Estados: con nuevas; ya revisadas.
+
+**Ingreso** (20b): entre el aviso de por qué se cerró y las casillas, una tarjeta con la nube y su texto. Reemplaza al dibujo y al saludo: el botón tiene que verse **a 360×640**. La de no aceptadas va en rojo y se toca. Estados: enviando; sin conexión con el aviso «Entraron con tu cuenta…»; al entrar; listo; una no aceptada.
+
+**Ventas por enviar** (24): sin sesión, igual, y «Volver» regresa a «Ingreso». Estado nuevo: la que ya estaba en las cuentas, en gris y no en rojo.
+
+## Decisiones y alternativas descartadas
+
+- **La sesión en que se vendió la busca el servidor, por celular y hora.** Que la app guardara un token por venta obligaría a conservar varios y a mandar uno de más; y las ventas que ya están en cola no lo tienen.
+- **La misma ruta para el token cerrado**, y no una de entregas: la app sin actualizar también entrega.
+- **La hora se calcula en `dominio`** y ya no en la consulta: son dos reglas con borde, y así se prueban sin base.
+- **Lo que hace falta de `sesiones` se lee antes del candado**, con `mb_plataforma`. Si la cierran mientras la venta hace fila, se hizo antes del cierre: entra sin marca, y es verdad.
+- **`revisadas_hasta` en `bodegas`** y no una fila por venta: una `version` alcanza, porque lo que llega después siempre lleva una mayor.
+- **Un código `fuera_de_plazo`**: descartado. La app sin actualizar la enviaría para siempre.
+- **Rechazar o marcar lo vendido tras 3 días sin conexión con la sesión abierta**: descartado. Es de la bodega y ocurrió.
+
+## Lo que enseñó la sonda (PostgreSQL 16)
+
+Un prototipo del servidor entero, ya descartado, sobre `01c64a1`:
+
+- «Tras un cierre» salió fila por fila por la ruta, con cuatro motivos; las otras rutas, 401; con el PIN cambiado, 401.
+- Con 200 000 ventas, 20 000 marcadas y 50 000 sesiones cerradas en un celular: listar, 7 a 35 ms; vender una atrasada, 8 a 40; revisar, 7 a 10. Una página de una línea por venta, 6 KB.
+- Leer la hora de inicio de la sesión con `floor` deja ventas una fracción de milisegundo antes de ella. Hay que subir al milisegundo.
+- **En las pruebas viejas, casi todo lo que falló fue el montaje**: siembran la sesión y el conteo «ahora» y venden «hace 10 minutos». Está en `tasks.md`.
+- El esqueleto compila sobre `01c64a1`, clippy de los cuatro crates está limpio y el OpenAPI sale de él. **No se probó encima de la 010 a la 013**, ni nada de la app.
+
+**Dónde puede chocar el esqueleto**: `contratos/lib`, `dominio/lib`, `datos/lib` y `servidor/{lib,fallo}`, que las cuatro specs cambian agregando líneas: se conservan las dos partes. En `fallo.rs`, `mensaje` va al lado de `cliente` y `celulares`. `datos/ventas.rs` y `servidor/ventas.rs` los cambia la 010: aquí se agregan un campo a `Venta` y un caso a `Vendido`. `mover_deuda` y la 0009 a la 0011 no se tocan. `openapi.json` será la suma.
+
+## Tamaño y corte
+
+Unas 350 líneas de servidor, una pantalla y la entrega. Si se alarga, el corte es la revisión: sin ella la lista sirve y «Inicio» no avisa. Mutantes: unos 50.
+
+## Listo para lo que sigue
+
+- **015**: `dia` ya es confiable. Una marcada cuenta como las demás.
+- **022**: el fin de la gracia entra a `situar` como otro cierre; vale el primero. Decide su frase y si «solo ver» recibe `productos`: esa sesión sigue abierta.
+- **023**: retirar cierra las sesiones con motivo `retirado`. Una venta ya queda a nombre de quien la hizo en ese celular. Conviene guardar también quién la entregó: una app alterada puede elegir la hora de otro.
+- **024**: `ventas.dispositivo` y `sesiones.modelo` dicen de qué celular vino una marcada.
+- **026**: un fiado a un cliente oculto o anonimizado merece su marca: se agrega al `CHECK` y a `Motivo`.
+- **Publicación**: un token cerrado escribe ventas hasta 90 días. Cuenta para el tope de escrituras por bodega.
+
+## Riesgos
+
+- Quien tiene un celular robado puede inventar ventas y fiados hasta 3 días después del cierre. Quedan marcados y se anulan; cambiar el PIN lo corta.
+- Un celular prendido con una fecha vieja que cae justo entre dos sesiones suyas ve rechazada una venta real. Queda a la vista para el cuaderno.
+- Si nadie vuelve a abrir la app en el celular cerrado, sus ventas no salen.
+
+## Checklist de la fábrica
+
+- [x] ¿Acceso nuevo a datos de bodegas? Sí, dos rutas y el token cerrado: CA-5 a CA-7 y CA-12.
+- [x] ¿Sin internet? Revisar lo pide y lo dice: CA-23. La entrega espera y lo dice: CA-16.
+- [x] ¿Dinero? Solo se copia lo guardado. CO-09 y CO-10.
+- [x] ¿Espera algo de afuera? Base: 503 en 3 s, CA-14. App: 10 s por pedido.
+- [x] ¿Texto de una persona? Ninguno nuevo.
+- [x] ¿Secretos? El token cerrado sigue en el almacén seguro, donde ya estaba: CA-25.
+- [x] ¿Datos en la dirección? Un identificador de venta, hacia el servidor.
+- [x] ¿Qué crece? Nada nuevo: una columna por venta y un número por bodega.
+- [x] ¿Quien viene de la versión anterior? CA-15 y CA-26. Con el servidor nuevo, una app de la 013 entrega lo que alcance antes de ir a «Ingreso»; un fiado así puede quedar por enviar hasta que vuelva a entrar.
+- [x] ¿Función con permisos propios? Ninguna.
+- [x] ¿Alguien escribe mirando un dato que puede cambiar? Revisar dice hasta dónde vio: CA-11.

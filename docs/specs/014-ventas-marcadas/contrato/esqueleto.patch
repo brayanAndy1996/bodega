@@ -1,0 +1,624 @@
+diff --git a/api/crates/contratos/src/lib.rs b/api/crates/contratos/src/lib.rs
+index 3cc1d0a3cd2f2c3e6cff06fc84122b2aea1fd109..c2c2af5001b53c50884b93bd94abb3e251f5ecb7 100644
+--- a/api/crates/contratos/src/lib.rs
++++ b/api/crates/contratos/src/lib.rs
+@@ -21,12 +21,17 @@ pub struct Salud {
+ 
+ mod acceso;
+ mod errores;
++mod marcadas;
+ mod productos;
+ mod stock;
+ mod ventas;
+ 
+ pub use acceso::{BodegaPropia, CambioPin, Ingreso, Pin, Registro, SesionAbierta, Token};
+ pub use errores::{CodigoError, ErrorApi};
++pub use marcadas::{
++    ConOtroPrecio, Contado, DatosRevision, DeOtraForma, Motivo, Revisadas, VentaMarcada,
++    VentasMarcadas,
++};
+ pub use productos::{
+     Centimos, ChoqueProducto, DatosProducto, ListaProductos, Producto, SeVendePor,
+ };
+diff --git a/api/crates/contratos/src/marcadas.rs b/api/crates/contratos/src/marcadas.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..0bc41be4cb75872e3a9d45da3e27b91bcaa44ca5
+--- /dev/null
++++ b/api/crates/contratos/src/marcadas.rs
+@@ -0,0 +1,114 @@
++//! Las ventas que el dueño tiene que mirar, con su motivo (RF-091). Aquí no hay costos.
++
++use serde::{Deserialize, Serialize};
++use utoipa::ToSchema;
++
++use crate::{Centimos, SeVendePor, VentaDeLista};
++
++/// Respuesta de `GET /v1/dueno/ventas-marcadas`: primero la última que llegó.
++#[derive(Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct VentasMarcadas {
++    pub ventas: Vec<VentaMarcada>,
++    /// Cuántas faltan revisar en toda la bodega.
++    #[schema(minimum = 0, example = 3)]
++    pub nuevas: i64,
++    /// Lo que se envía al revisar: hasta dónde llegan las marcadas de ahora. Sin ninguna, 0.
++    #[schema(minimum = 0, example = 1284)]
++    pub hasta: i64,
++    /// Falta más: hay que pedir otra vez con `despues_de` y el `id` de la última.
++    pub hay_mas: bool,
++}
++
++#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct VentaMarcada {
++    /// Como en la lista del día.
++    pub venta: VentaDeLista,
++    /// Todavía no la revisó el dueño.
++    pub nueva: bool,
++    /// Uno por cada marca, en el orden en que está escrito `Motivo`.
++    #[schema(min_items = 1, max_items = 6)]
++    pub motivos: Vec<Motivo>,
++}
++
++/// Por qué hay que mirarla. Los productos son 3 como máximo; `mas` dice cuántos no salen.
++#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++#[serde(tag = "motivo", rename_all = "snake_case")]
++pub enum Motivo {
++    /// Se hizo después de cerrarse la sesión de ese celular, o la envió uno al que se le quitó el
++    /// acceso.
++    TrasUnCierre {
++        /// Cuándo se cerró: milisegundos desde 1970, en UTC.
++        #[schema(example = 1797940000000_i64)]
++        cierre: i64,
++        /// Se hizo después. Si no, se hizo antes y llegó después.
++        despues: bool,
++    },
++    /// La hora del celular estaba mal.
++    HoraCorregida {
++        /// La que marcaba: milisegundos desde 1970, en UTC.
++        #[schema(example = 1861026120000_i64)]
++        hora_celular: i64,
++    },
++    /// El celular cobró otro total. Vale el del servidor.
++    TotalDistinto { declarado: Centimos },
++    /// Se cobró un precio que no era el de la lista.
++    PrecioDistinto {
++        productos: Vec<ConOtroPrecio>,
++        #[schema(minimum = 0, example = 0)]
++        mas: i64,
++    },
++    /// Se vendió de una forma cuando ya se vendía de la otra: no se restó del stock.
++    FormaCambiada {
++        productos: Vec<DeOtraForma>,
++        #[schema(minimum = 0, example = 0)]
++        mas: i64,
++    },
++    /// Se hizo antes de contar el producto y llegó después: se restó de lo contado.
++    LlegoTrasContar {
++        productos: Vec<Contado>,
++        #[schema(minimum = 0, example = 0)]
++        mas: i64,
++    },
++}
++
++#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct ConOtroPrecio {
++    pub nombre: String,
++    pub se_vende_por: SeVendePor,
++    pub cobrado: Centimos,
++    /// El de la lista cuando llegó la venta.
++    pub catalogo: Centimos,
++}
++
++#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct DeOtraForma {
++    pub nombre: String,
++    /// Como se vendió esa vez, no como se vende ahora.
++    pub se_vendio_por: SeVendePor,
++}
++
++#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct Contado {
++    pub nombre: String,
++    pub se_vende_por: SeVendePor,
++    /// Lo que restó la venta: unidades o gramos.
++    #[schema(minimum = 1, example = 2)]
++    pub cantidad: i64,
++}
++
++/// Cuerpo de `PUT /v1/dueno/ventas-marcadas/revision`.
++#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
++#[serde(deny_unknown_fields)]
++pub struct DatosRevision {
++    /// El `hasta` de la lista que vio. Una que llegó después sigue sin revisar.
++    #[schema(minimum = 0, example = 1284)]
++    pub hasta: i64,
++}
++
++/// Ya están revisadas.
++#[derive(Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct Revisadas {
++    /// Cuántas faltan revisar todavía.
++    #[schema(minimum = 0, example = 0)]
++    pub nuevas: i64,
++}
+diff --git a/api/crates/datos/migrations/0012_marcadas.sql b/api/crates/datos/migrations/0012_marcadas.sql
+new file mode 100644
+index 0000000000000000000000000000000000000000..a666ccc28ca0fb28554ef3d3c300f81ea64acc22
+--- /dev/null
++++ b/api/crates/datos/migrations/0012_marcadas.sql
+@@ -0,0 +1,24 @@
++-- Ventas hechas tras un cierre, y las que el dueño tiene que mirar (spec 014, RF-087, RF-088 y
++-- RF-091, ADR 0006).
++
++ALTER TABLE ventas
++    -- Cuándo se cerró la sesión por la que va marcada `tras_un_cierre`.
++    ADD COLUMN cierre timestamptz,
++    DROP CONSTRAINT ventas_marcas_check,
++    ADD CONSTRAINT ventas_marcas_check CHECK (
++        marcas <@ ARRAY['total_distinto', 'precio_distinto', 'forma_cambiada', 'hora_corregida',
++                        'tras_un_cierre', 'llego_tras_contar']
++    ),
++    ADD CONSTRAINT ventas_cierre_check
++        CHECK ((cierre IS NOT NULL) = ('tras_un_cierre' = ANY (marcas)));
++GRANT INSERT (cierre) ON ventas TO mb_tienda;
++
++-- Las marcadas son pocas: se listan y se cuentan sin recorrer las demás.
++CREATE INDEX ventas_marcadas ON ventas (bodega_id, version) WHERE marcas <> '{}';
++
++-- Hasta qué `version` miró el dueño sus ventas marcadas. Lo que llega después es nuevo.
++ALTER TABLE bodegas ADD COLUMN revisadas_hasta bigint NOT NULL DEFAULT 0;
++GRANT UPDATE (revisadas_hasta) ON bodegas TO mb_tienda;
++
++-- Con qué sesión de ese celular se hizo una venta que llega con otra.
++CREATE INDEX sesiones_dispositivo ON sesiones (bodega_id, dispositivo, creada_en);
+diff --git a/api/crates/datos/src/entregas.rs b/api/crates/datos/src/entregas.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..755283c19778e3bfd1fe01ad453b2a080dd95d12
+--- /dev/null
++++ b/api/crates/datos/src/entregas.rs
+@@ -0,0 +1,42 @@
++//! Con qué sesión llega una venta y con cuál se hizo, con el rol `mb_plataforma` (spec 014,
++//! ADR 0006 y 0008). Una sesión cerrada todavía entrega lo que vendió, y no recibe nada.
++
++use dominio::horas::Tramo;
++
++use crate::{Base, Huella, Quien};
++
++/// Quién envía una venta.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct Entrega {
++    pub quien: Quien,
++    pub sesion: Tramo,
++    /// Cuándo se le quitó el acceso, si fue el dueño y no la propia persona.
++    pub apartado: Option<i64>,
++    /// La hora de la base al llegar el pedido.
++    pub ahora: i64,
++}
++
++impl Entrega {
++    /// Solo una sesión abierta recibe datos.
++    pub fn abierta(&self) -> bool {
++        self.sesion.cierre.is_none()
++    }
++}
++
++impl Base {
++    /// De quién es el token con el que llega una venta, aunque la sesión ya esté cerrada. `None` si
++    /// no existe, venció, o al cambiar el PIN dejó de ser conocida.
++    pub async fn entrega(&self, _huella: &Huella) -> Result<Option<Entrega>, sqlx::Error> {
++        todo!("spec 014")
++    }
++
++    /// Quién vendió a esa hora desde ese celular, y en qué sesión: la que envía, si ya había
++    /// empezado; si no, la última que empezó antes. Sin ninguna, la que envía.
++    pub async fn quien_vendio(
++        &self,
++        _entrega: &Entrega,
++        _calculada: i64,
++    ) -> Result<(Quien, Tramo), sqlx::Error> {
++        todo!("spec 014")
++    }
++}
+diff --git a/api/crates/datos/src/lib.rs b/api/crates/datos/src/lib.rs
+index 828226271dd8e313b5b64567c31aa83fd1815b73..198019a9860a3c40f0b4a9bf9c20a87d40f183b6 100644
+--- a/api/crates/datos/src/lib.rs
++++ b/api/crates/datos/src/lib.rs
+@@ -11,8 +11,10 @@ use uuid::Uuid;
+ 
+ mod acceso;
+ mod bitacora;
++mod entregas;
+ mod hechas;
+ mod intentos;
++mod marcadas;
+ mod permisos;
+ mod productos;
+ mod stock;
+@@ -20,8 +22,12 @@ mod ventas;
+ 
+ pub use acceso::{Alta, Cuenta, Huella, NuevoPin, Persona, Quien, ResultadoAlta};
+ pub use bitacora::{Accion, Detalle};
++pub use entregas::Entrega;
+ pub use hechas::{AlAnular, Anulada, DelDia, EnLista, Hecha, LineaHecha, Suma, VENTAS_POR_PAGINA};
+ pub use intentos::{Conteo, Tope};
++pub use marcadas::{
++    ConOtroPrecio, Contado, DeOtraForma, MARCADAS_POR_PAGINA, Marcada, Marcadas, PorQue, Varios,
++};
+ pub use productos::{DatosProducto, Guardado, PAGINA, Producto};
+ pub use sqlx::Error;
+ pub use stock::{Correccion, DeCompra, Llegada, Motivo, Movido};
+diff --git a/api/crates/datos/src/marcadas.rs b/api/crates/datos/src/marcadas.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..c8f27aea3372458c0438599b721a84f1e8cae07f
+--- /dev/null
++++ b/api/crates/datos/src/marcadas.rs
+@@ -0,0 +1,88 @@
++//! Las ventas que el dueño tiene que mirar, y hasta dónde las miró (spec 014, RF-091).
++
++use dominio::Dinero;
++use uuid::Uuid;
++
++use crate::{EnLista, Escritura, Lectura};
++
++/// Cuántas ventas lleva cada respuesta de [`Lectura::ventas_marcadas`].
++pub const MARCADAS_POR_PAGINA: i64 = 20;
++
++/// Las marcadas de la bodega, primero la última que llegó.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct Marcadas {
++    pub ventas: Vec<Marcada>,
++    /// Cuántas faltan revisar, entre todas.
++    pub nuevas: i64,
++    /// La `version` de la última que llegó, o 0.
++    pub hasta: i64,
++    pub hay_mas: bool,
++}
++
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct Marcada {
++    pub venta: EnLista,
++    pub nueva: bool,
++    /// En el orden en que está escrito [`PorQue`].
++    pub motivos: Vec<PorQue>,
++}
++
++/// Por qué está marcada, con lo que hace falta para decirlo. Las horas van en milisegundos desde
++/// 1970.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub enum PorQue {
++    TrasUnCierre { cierre: i64, despues: bool },
++    HoraCorregida { hora_celular: i64 },
++    TotalDistinto { declarado: Dinero },
++    PrecioDistinto(Varios<ConOtroPrecio>),
++    FormaCambiada(Varios<DeOtraForma>),
++    LlegoTrasContar(Varios<Contado>),
++}
++
++/// Los primeros tres productos, sin repetir, y cuántos más hay.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct Varios<T> {
++    pub productos: Vec<T>,
++    pub mas: i64,
++}
++
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct ConOtroPrecio {
++    pub nombre: String,
++    pub por_kilo: bool,
++    pub cobrado: Dinero,
++    pub catalogo: Dinero,
++}
++
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct DeOtraForma {
++    pub nombre: String,
++    /// Como se vendió esa vez.
++    pub por_kilo: bool,
++}
++
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct Contado {
++    pub nombre: String,
++    pub por_kilo: bool,
++    /// Unidades o gramos que restó la venta.
++    pub cantidad: i64,
++}
++
++impl Lectura {
++    /// Las marcadas, o las que siguen a `despues_de`. `None` si la bodega no tiene esa venta.
++    pub async fn ventas_marcadas(
++        &mut self,
++        _despues_de: Option<Uuid>,
++    ) -> Result<Option<Marcadas>, sqlx::Error> {
++        todo!("spec 014")
++    }
++}
++
++impl Escritura {
++    /// El dueño ya miró las que llegaron hasta esa `version`. Nunca vuelve atrás ni pasa de ahora.
++    /// Da cuántas faltan revisar.
++    pub async fn revisar_marcadas(&mut self, _hasta: i64) -> Result<i64, sqlx::Error> {
++        todo!("spec 014")
++    }
++}
+diff --git a/api/crates/datos/src/ventas.rs b/api/crates/datos/src/ventas.rs
+index 5b0c637a1f214066b30e7d1594de8817d1040ec3..345fbafaa3bcb02a965ae6759ff6245eddaef7f0 100644
+--- a/api/crates/datos/src/ventas.rs
++++ b/api/crates/datos/src/ventas.rs
+@@ -2,6 +2,7 @@
+ 
+ use std::collections::HashMap;
+ 
++use dominio::horas::Momento;
+ use dominio::stock::{Compra, costo_de};
+ use dominio::ventas::{Cuenta, Medio};
+ use dominio::{Costo, Dinero};
+@@ -23,6 +24,8 @@ pub struct Venta<'a> {
+     /// Milisegundos desde 1970: cuándo se confirmó y cuándo se envió, según el celular.
+     pub hora: i64,
+     pub reloj: i64,
++    /// Cuándo se hizo, según el servidor. `None`: fuera de plazo.
++    pub momento: Option<Momento>,
+ }
+ 
+ /// Una línea de la venta, con su importe ya calculado.
+@@ -155,6 +158,8 @@ pub enum Vendido {
+         total: Dinero,
+         productos: Vec<Producto>,
+     },
++    /// Se hizo cuando ya no se podía vender, y habían pasado más de 3 días.
++    FueraDePlazo,
+     /// Ese identificador ya es de otra venta.
+     YaGuardada,
+     /// La bodega no tiene alguno de los productos.
+diff --git a/api/crates/dominio/src/horas.rs b/api/crates/dominio/src/horas.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..32c40ef2cdf5a029d96a8a16c6a08c9b7481fb63
+--- /dev/null
++++ b/api/crates/dominio/src/horas.rs
+@@ -0,0 +1,54 @@
++//! Cuándo se hizo una venta y si todavía se podía vender (RF-087 y RF-088, ADR 0006).
++//!
++//! Todas las horas son milisegundos desde 1970. El reloj de un celular no es de fiar: de él solo
++//! se usa cuánto tiempo pasó entre vender y enviar.
++
++/// Hasta cuánto pueden diferir dos relojes sin que se diga nada: 5 minutos.
++pub const TOLERANCIA: i64 = 5 * 60 * 1000;
++
++/// Hasta cuándo se aceptan las ventas hechas después de cerrarse la sesión: 3 días.
++pub const PLAZO: i64 = 3 * 24 * 60 * 60 * 1000;
++
++/// Lo que dicen los dos relojes de una venta.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct Relojes {
++    /// El del celular al confirmar y al enviar.
++    pub al_vender: i64,
++    pub al_enviar: i64,
++    /// El del servidor al recibirla.
++    pub ahora: i64,
++}
++
++/// Una sesión, de cuándo a cuándo.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct Tramo {
++    pub inicio: i64,
++    /// Vacío: sigue abierta.
++    pub cierre: Option<i64>,
++}
++
++/// La hora que vale para una venta, y lo que hay que decirle al dueño de ella.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct Momento {
++    pub hora: i64,
++    /// Se aleja más de [`TOLERANCIA`] de la que marcaba el celular.
++    pub corregida: bool,
++    /// El cierre por el que va marcada «hecha tras un cierre».
++    pub cierre: Option<i64>,
++}
++
++impl Relojes {
++    /// Cuándo se vendió según el servidor: ahora, menos lo que pasó en el celular entre vender y
++    /// enviar. Nunca en el futuro.
++    pub fn calculada(self) -> i64 {
++        todo!("spec 014")
++    }
++}
++
++/// Sitúa una venta en la sesión en que se hizo (`valores.md` de la 014, «Qué hora vale» y «Tras un
++/// cierre»). `None`: se hizo más de [`PLAZO`] después del cierre y no se acepta.
++///
++/// `apartado` es cuándo se le quitó el acceso a quien la envía. Con él se marca siempre.
++pub fn situar(_relojes: Relojes, _sesion: Tramo, _apartado: Option<i64>) -> Option<Momento> {
++    todo!("spec 014")
++}
+diff --git a/api/crates/dominio/src/lib.rs b/api/crates/dominio/src/lib.rs
+index 889a0c14f85fe99271fe1b244d6d82c39c9f376b..b4db6506c8796ea939e05f968e1064071d158f91 100644
+--- a/api/crates/dominio/src/lib.rs
++++ b/api/crates/dominio/src/lib.rs
+@@ -12,6 +12,7 @@
+ 
+ pub mod acceso;
+ pub mod dia;
++pub mod horas;
+ pub mod productos;
+ pub mod stock;
+ pub mod ventas;
+diff --git a/api/crates/servidor/src/fallo.rs b/api/crates/servidor/src/fallo.rs
+index 98e2076c12f469af1abc86e1a8d0b9f94ea6e286..df5f2b0cf075b317392a4edda45fdb5bfaedde5b 100644
+--- a/api/crates/servidor/src/fallo.rs
++++ b/api/crates/servidor/src/fallo.rs
+@@ -20,6 +20,8 @@ pub(crate) struct Fallo {
+     pub(crate) interno: bool,
+     /// El producto que choca, en los 409 de guardar.
+     producto: Option<Box<Producto>>,
++    /// En lugar del texto de siempre de ese código.
++    mensaje: Option<&'static str>,
+ }
+ 
+ impl From<CodigoError> for Fallo {
+@@ -29,6 +31,7 @@ impl From<CodigoError> for Fallo {
+             espera_segundos: None,
+             interno: false,
+             producto: None,
++            mensaje: None,
+         }
+     }
+ }
+@@ -42,6 +45,17 @@ impl Fallo {
+         }
+     }
+ 
++    /// Una venta hecha cuando ya no se podía vender. Lleva un código que toda app conoce: con uno
++    /// nuevo, una sin actualizar la enviaría para siempre.
++    pub(crate) fn fuera_de_plazo() -> Self {
++        Self {
++            mensaje: Some(
++                "Esta venta se hizo más de 3 días después de cerrarse la sesión de este celular.",
++            ),
++            ..CodigoError::VentaInvalida.into()
++        }
++    }
++
+     /// Algo falló por dentro. `que` va al registro y no lleva datos de nadie.
+     pub(crate) fn interno(que: &str) -> Self {
+         eprintln!("Fallo: {que}");
+@@ -227,7 +241,8 @@ impl IntoResponse for Fallo {
+                 "El servidor no responde. Prueba de nuevo en un minuto.",
+             ),
+         };
+-        let (codigo, mensaje) = (self.codigo, mensaje.to_owned());
++        let codigo = self.codigo;
++        let mensaje = self.mensaje.unwrap_or(mensaje).to_owned();
+         match self.producto {
+             Some(producto) => {
+                 let cuerpo = ChoqueProducto {
+diff --git a/api/crates/servidor/src/lib.rs b/api/crates/servidor/src/lib.rs
+index 06ebecf4632d207c97b94626ddff328fd338ac8a..f76f96cd9c317eb8bb8125ad410ed643b9d60ac2 100644
+--- a/api/crates/servidor/src/lib.rs
++++ b/api/crates/servidor/src/lib.rs
+@@ -30,6 +30,7 @@ mod fallo;
+ mod filas;
+ mod hechas;
+ mod intentos;
++mod marcadas;
+ mod pines;
+ mod productos;
+ mod sesion;
+@@ -140,6 +141,8 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
+         stock::recibir_como_dueno,
+         stock::corregir,
+         ventas::vender,
++        marcadas::listar,
++        marcadas::revisar,
+         hechas::listar,
+         hechas::ver,
+         hechas::anular
+@@ -221,6 +224,8 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
+             put(stock::recibir_como_dueno),
+         )
+         .route("/v1/correcciones/{correccion_id}", put(stock::corregir))
++        .route("/v1/dueno/ventas-marcadas", get(marcadas::listar))
++        .route("/v1/dueno/ventas-marcadas/revision", put(marcadas::revisar))
+         .route("/v1/ventas", get(hechas::listar))
+         .route(
+             "/v1/ventas/{venta_id}",
+diff --git a/api/crates/servidor/src/marcadas.rs b/api/crates/servidor/src/marcadas.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..e091cb986bd72fd124b7f40086a98de5986673b8
+--- /dev/null
++++ b/api/crates/servidor/src/marcadas.rs
+@@ -0,0 +1,65 @@
++//! El dueño ve las ventas marcadas, con su motivo, y dice que ya las miró (RF-091).
++
++use std::collections::HashMap;
++
++use axum::Json;
++use axum::extract::rejection::{JsonRejection, QueryRejection};
++use axum::extract::{Query, State};
++use contratos::{DatosRevision, ErrorApi, Revisadas, VentasMarcadas};
++
++use crate::Estado;
++use crate::fallo::Fallo;
++use crate::sesion::Dueno;
++
++/// Las ventas que hay que mirar, con su motivo: primero la última que llegó. Solo el dueño.
++#[utoipa::path(
++    get,
++    path = "/v1/dueno/ventas-marcadas",
++    operation_id = "ver_ventas_marcadas",
++    tag = "dueno",
++    security(("sesion" = [])),
++    params(
++        ("despues_de" = Option<uuid::Uuid>, Query, description = "El `id` de la última venta ya recibida")
++    ),
++    responses(
++        (status = 200, description = "Las marcadas y cuántas faltan revisar", body = VentasMarcadas),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 403, description = "solo_dueno", body = ErrorApi),
++        (status = 404, description = "venta_no_existe", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn listar(
++    State(_estado): State<Estado>,
++    _dueno: Result<Dueno, Fallo>,
++    _consulta: Result<Query<HashMap<String, String>>, QueryRejection>,
++) -> Result<Json<VentasMarcadas>, Fallo> {
++    todo!("spec 014")
++}
++
++/// El dueño ya miró las marcadas que tenía delante. Las que llegaron después siguen nuevas.
++///
++/// Repetirlo, o enviar un `hasta` más viejo, no cambia nada. Solo el dueño.
++#[utoipa::path(
++    put,
++    path = "/v1/dueno/ventas-marcadas/revision",
++    operation_id = "revisar_ventas_marcadas",
++    tag = "dueno",
++    security(("sesion" = [])),
++    request_body = DatosRevision,
++    responses(
++        (status = 200, description = "Cuántas faltan revisar todavía", body = Revisadas),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 403, description = "solo_dueno", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn revisar(
++    State(_estado): State<Estado>,
++    _dueno: Result<Dueno, Fallo>,
++    _cuerpo: Result<Json<DatosRevision>, JsonRejection>,
++) -> Result<Json<Revisadas>, Fallo> {
++    todo!("spec 014")
++}
+diff --git a/api/crates/servidor/src/ventas.rs b/api/crates/servidor/src/ventas.rs
+index 04de9adbc9ea74668df7e7ef50352cc2b55eab76..6bef52fc673d57f5fc05c3db028bd5b9cb2c87bd 100644
+--- a/api/crates/servidor/src/ventas.rs
++++ b/api/crates/servidor/src/ventas.rs
+@@ -97,6 +97,9 @@ fn revisar(pedido: &DatosVenta) -> Option<(Vec<LineaVendida>, datos::Pago, Cuent
+ }
+ 
+ /// Guarda una venta que ya ocurrió. Repetir el mismo pedido no la guarda otra vez.
++///
++/// Es la única ruta que acepta el token de una sesión cerrada: el celular entrega lo que vendió, y
++/// la respuesta va sin `productos`. Lo hecho más de 3 días después del cierre se rechaza.
+ #[utoipa::path(
+     put,
+     path = "/v1/ventas/{venta_id}",
+@@ -137,6 +140,7 @@ pub async fn vender(
+         total_declarado: Dinero::centimos(pedido.total.0),
+         hora: pedido.hora,
+         reloj: pedido.reloj,
++        momento: None, // Spec 014: por ahora no se mira, y la hora la calcula la base.
+     };
+     let guardar = async {
+         let mut escritura = estado.base.escribir(quien.bodega).await?;
+@@ -158,6 +162,7 @@ pub async fn vender(
+             (StatusCode::CREATED, cuenta.total, productos)
+         }
+         Vendido::Repetida { total, productos } => (StatusCode::OK, total, productos),
++        Vendido::FueraDePlazo => return Err(Fallo::fuera_de_plazo()),
+         Vendido::YaGuardada => return Err(CodigoError::VentaYaGuardada.into()),
+         Vendido::NoExiste => return Err(CodigoError::ProductoNoExiste.into()),
+     };

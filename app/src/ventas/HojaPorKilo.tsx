@@ -1,7 +1,7 @@
 // 04b Por kilo o monto: cuánto pesa o cuántos soles quiere (spec 008, RF-021 y RF-022).
 import type { Producto } from '@mi-bodega/cliente';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
   ATAJOS_DE_PESO,
@@ -37,6 +37,8 @@ import { guardarPesada } from './ventas';
 
 type Lado = Cuanto['modo'];
 type Unidad = 'gramos' | 'kilos';
+
+const POR_UNIDAD = 'Ahora se vende por unidad. Cierra y agrégalo otra vez.';
 
 const LADOS = [
   ['peso', 'Por peso'],
@@ -95,6 +97,8 @@ export function HojaPorKilo({
     setEstado((antes) => ({ ...antes, ...cambios, aviso: null }));
   const avisar = (texto: string) => setEstado((antes) => ({ ...antes, aviso: texto }));
   const compacta = useCompacta();
+  // Otro celular pudo cambiarlo con la hoja abierta. Una línea que se cambia sigue como estaba.
+  const yaNoVa = !cambia && producto.se_vende_por === 'unidad';
 
   // Al cambiar una línea vale el precio que tenía.
   const precio = centimos(
@@ -119,7 +123,11 @@ export function HojaPorKilo({
       if (typeof soles !== 'number') return avisoDeMonto(soles, 'Escribe cuántos soles quiere.');
       return { modo: 'monto', monto: soles };
     }
-    if (dudoso && !elegido) return 'Toca si son gramos o kilos.';
+    if (dudoso && !elegido) {
+      // Con el teclado abierto, en un celular bajo el aviso taparía esos dos botones.
+      Keyboard.dismiss();
+      return 'Toca si son gramos o kilos.';
+    }
     if (pesa !== null) return { modo: 'peso', gramos: pesa };
     if (leido === 'forma') return 'Escribe los kilos con números. Medio kilo es 0.5';
     if (leido === 'alto') return 'Lo más que puedes vender de una vez es 999.999 kilos.';
@@ -133,9 +141,7 @@ export function HojaPorKilo({
     if (resultado === 'listo') return alAgregar();
     // La pantalla muestra la pregunta o el bloqueo en su lugar.
     if (resultado === 'olvidada' || resultado === 'sin_permiso') return alCerrar();
-    if (resultado === 'por_unidad') {
-      return avisar('Ahora se vende por unidad. Cierra y agrégalo otra vez.');
-    }
+    if (resultado === 'por_unidad') return avisar(POR_UNIDAD);
     avisar(AVISO_DE_TOPE[resultado]);
   }
 
@@ -146,10 +152,10 @@ export function HojaPorKilo({
       dibujo={producto.nombre}
       titulo={producto.nombre}
       detalle={sinCortar(
-        `${escribirSoles(precio)} el kilo · ${textoDeStock(producto).texto.toLowerCase()}`,
+        `${escribirSoles(precio)}${yaNoVa ? '' : ' el kilo'} · ${textoDeStock(producto).texto.toLowerCase()}`,
       )}
       boton={cambia ? 'Guardar cambio' : 'Agregar a la venta'}
-      aviso={aviso}
+      aviso={yaNoVa ? POR_UNIDAD : aviso}
       alTocar={guardar}
       alCerrar={alCerrar}
     >
@@ -176,7 +182,7 @@ export function HojaPorKilo({
           valor={monto}
           alCambiar={(texto) => cambiar({ monto: texto })}
           resultado={
-            typeof salen === 'number'
+            typeof salen === 'number' && !yaNoVa
               ? `Pesa ${sinCortar(escribirCantidad(salen, 'kilo'))}`
               : null
           }
@@ -207,13 +213,17 @@ export function HojaPorKilo({
                       lado={compacta}
                       texto={`${peso.trim()} ${unidad} · ${importeDe(dudoso[unidad])}`}
                       elegido={elegido === unidad}
-                      alTocar={() => cambiar({ elegido: unidad })}
+                      alTocar={() => {
+                        // Ya terminó de escribir: que se vea lo que sale.
+                        Keyboard.dismiss();
+                        cambiar({ elegido: unidad });
+                      }}
                     />
                   ))}
                 </View>
               </>
             ) : null}
-            {pesa === null ? null : (
+            {pesa === null || yaNoVa ? null : (
               <Resultado texto={`${enPalabras(pesa)} · ${importeDe(pesa)}`} />
             )}
           </Cifra>

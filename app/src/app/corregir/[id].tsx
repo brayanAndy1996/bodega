@@ -1,7 +1,7 @@
 // 23 Corregir el stock y, si nadie lo ha contado, Contar: una hoja sobre el detalle.
 import { corregirStock, type MotivoCorreccion, type Producto } from '@mi-bodega/cliente';
 import { useLocalSearchParams } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { estiloTarjeta } from '../../acceso/Tarjeta';
 import { escribirCantidad, leerCantidad, uno } from '../../calculo';
@@ -71,7 +71,11 @@ function HojaDeCorregir({
 
   function guardar() {
     if (typeof hay !== 'number') return hoja.avisar(avisoDeCantidad(hay, b.forma, 'hay'));
-    if (b.contado && !b.motivo) return hoja.avisar('Elige por qué cambió.');
+    if (b.contado && !b.motivo) {
+      // Con el teclado abierto, en un celular bajo el aviso taparía las opciones.
+      Keyboard.dismiss();
+      return hoja.avisar('Elige por qué cambió.');
+    }
     void hoja.enviar(
       (token) =>
         corregirStock(direccionDelServidor(), token, b.id, {

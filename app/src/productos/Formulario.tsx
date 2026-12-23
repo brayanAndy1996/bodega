@@ -237,6 +237,8 @@ export function Formulario({
     );
   }
 
+  const nota = notaDeForma();
+
   // Fijo abajo: en un celular bajo, el aviso empujaba el botón fuera de la vista.
   const pie = (
     <Pie>
@@ -274,7 +276,7 @@ export function Formulario({
   );
 
   return (
-    <Fondo barra={pie}>
+    <Fondo barra={pie} bajarSi={nota !== null}>
       <Stack.Screen options={{ gestureEnabled: !enviando }} />
       <View style={estilos.formulario}>
         <Encabezado titulo={original ? 'Editar producto' : 'Producto nuevo'} sinVolver={enviando} />
@@ -381,7 +383,7 @@ export function Formulario({
             <Pista>No pudimos ver lo que te costó. Si lo dejas vacío, queda igual.</Pista>
           ) : null}
         </View>
-        {notaDeForma()}
+        {nota}
         {original ? null : edicion ? (
           <Pista>Para cambiar cuánto hay, guarda y toca «Corregir».</Pista>
         ) : (

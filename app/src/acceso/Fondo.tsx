@@ -1,5 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { type ComponentRef, type ReactNode, useRef } from 'react';
+import { type ComponentRef, type ReactNode, useEffect, useRef } from 'react';
 import {
   KeyboardAvoidingView,
   ScrollView,
@@ -14,21 +14,26 @@ import { degradado, espacio, lineal } from '../diseno';
 /**
  * Fondo del diseño. Se desplaza para que el teclado no tape los campos ni el botón.
  * `fijo`: la pantalla se desplaza sola. `alFinal`: al salir el teclado, muestra lo de abajo.
- * `barra`: va pegada abajo, encima del contenido.
+ * `barra`: va pegada abajo, encima del contenido. `bajarSi`: al volverse cierto, muestra lo de abajo.
  */
 export function Fondo({
   children,
   fijo = false,
   alFinal = false,
+  bajarSi = false,
   barra,
 }: {
   children: ReactNode;
   fijo?: boolean;
   alFinal?: boolean;
+  bajarSi?: boolean;
   barra?: ReactNode;
 }) {
   const { width, height } = useWindowDimensions();
   const desplazable = useRef<ComponentRef<typeof ScrollView>>(null);
+  useEffect(() => {
+    if (bajarSi) desplazable.current?.scrollToEnd();
+  }, [bajarSi]);
   return (
     <LinearGradient {...lineal(degradado.fondo, width, height)} style={estilos.todo}>
       <SafeAreaView

@@ -1,7 +1,7 @@
 // Una pantalla de vender con su hoja encima.
 import type { Producto } from '@mi-bodega/cliente';
 import { randomUUID } from 'expo-crypto';
-import { type ReactNode, useCallback } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { Keyboard, StyleSheet, View } from 'react-native';
 
 import { HojaOtroMonto } from './HojaOtroMonto';
@@ -33,6 +33,9 @@ export function sePuedeAgregar(): boolean {
   return !olvidada && (lineas.length > 0 || permiso.estado === 'puede');
 }
 
+/** Cuánto no se toca lo de atrás al cerrarse la hoja: el segundo toque caería ahí. */
+const REPOSO_MS = 300;
+
 export function ConHoja({
   abierta,
   productos,
@@ -46,17 +49,30 @@ export function ConHoja({
   alAgregar?: (abierta: Abierta) => void;
   children: ReactNode;
 }) {
+  const [reposa, setReposa] = useState(false);
+  const reloj = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(reloj.current), []);
+  const reposar = useCallback(() => {
+    clearTimeout(reloj.current);
+    setReposa(true);
+    reloj.current = setTimeout(setReposa, REPOSO_MS, false);
+  }, []);
+  const cerrar = useCallback(() => {
+    reposar();
+    alCerrar();
+  }, [reposar, alCerrar]);
   const agregado = useCallback(() => {
     Keyboard.dismiss();
+    reposar();
     if (abierta) alAgregar(abierta);
-  }, [abierta, alAgregar]);
+  }, [abierta, alAgregar, reposar]);
   const producto = abierta && productos.find((p) => p.id === abierta.productoId);
   const hoja = !abierta ? null : abierta.productoId === null ? (
     <HojaOtroMonto
       key={abierta.clave}
       clave={abierta.clave}
       cambia={abierta.cambia}
-      alCerrar={alCerrar}
+      alCerrar={cerrar}
       alAgregar={agregado}
     />
   ) : producto ? (
@@ -65,14 +81,18 @@ export function ConHoja({
       clave={abierta.clave}
       producto={producto}
       cambia={abierta.cambia}
-      alCerrar={alCerrar}
+      alCerrar={cerrar}
       alAgregar={agregado}
     />
   ) : null;
   return (
     <View style={estilos.todo}>
       {/* Con la hoja abierta, el lector de pantalla no anda por lo de atrás. */}
-      <View style={estilos.todo} importantForAccessibility={hoja ? 'no-hide-descendants' : 'auto'}>
+      <View
+        style={estilos.todo}
+        importantForAccessibility={hoja ? 'no-hide-descendants' : 'auto'}
+        pointerEvents={reposa ? 'none' : 'auto'}
+      >
         {children}
       </View>
       {hoja}

@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Hasta Android 11. Se concede al instalar, sin preguntar. -->
+  <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+  <!-- Desde Android 12. El celular lo pregunta como «Dispositivos cercanos». -->
+  <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+  <!-- Un celular sin Bluetooth también instala la app: solo no imprime. -->
+  <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+</manifest>

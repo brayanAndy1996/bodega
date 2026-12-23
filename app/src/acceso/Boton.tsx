@@ -12,6 +12,7 @@ export function Boton({
   apagado = false,
   anchoMinimo,
   icono,
+  sinFlecha = false,
 }: {
   texto: string;
   alTocar: () => void;
@@ -20,6 +21,8 @@ export function Boton({
   apagado?: boolean;
   anchoMinimo?: number;
   icono?: NombreDeIcono;
+  /** El texto solo, al centro. */
+  sinFlecha?: boolean;
 }) {
   return (
     <Pressable
@@ -37,11 +40,11 @@ export function Boton({
     >
       <LinearGradient
         {...lineal(degradado.boton, 350, tactil.boton)}
-        style={[estilos.relleno, icono && estilos.centrado]}
+        style={[estilos.relleno, (icono || sinFlecha) && estilos.centrado]}
       >
         {icono ? <Icono nombre={icono} tamano={21} color={color.blanco} grosor={1.9} /> : null}
         <Text style={[estilos.texto, icono && estilos.textoCentrado]}>{texto}</Text>
-        {icono ? null : (
+        {icono || sinFlecha ? null : (
           <View style={estilos.circulo}>
             {ocupado ? (
               <ActivityIndicator color={color.verde} />

@@ -25,9 +25,17 @@ type Lista = {
   estado: 'cargando' | 'lista' | 'sin_conexion';
   /** No se pudo traer la página siguiente. */
   masFallo: boolean;
+  /** Se está trayendo la página siguiente. */
+  trayendoMas: boolean;
 };
 
-const VACIA: Lista = { pagina: null, ventas: [], estado: 'cargando', masFallo: false };
+const VACIA: Lista = {
+  pagina: null,
+  ventas: [],
+  estado: 'cargando',
+  masFallo: false,
+  trayendoMas: false,
+};
 
 function crearLista() {
   /** Lo que se ve y de qué sesión es. */
@@ -86,7 +94,13 @@ function crearLista() {
     if (nueva === primera) return publicar({ estado: 'lista' });
     primera = nueva;
     pedidoDeMas = null;
-    publicar({ pagina, ventas: alDia(pagina.ventas), estado: 'lista', masFallo: false });
+    publicar({
+      pagina,
+      ventas: alDia(pagina.ventas),
+      estado: 'lista',
+      masFallo: false,
+      trayendoMas: false,
+    });
   }
 
   function irA(otro: string) {
@@ -100,7 +114,7 @@ function crearLista() {
     const ultima = lista.ventas.at(-1);
     if (!sesion || !lista.pagina?.hay_mas || !ultima || pedidoDeMas) return;
     const mio = (pedidoDeMas = {});
-    if (lista.masFallo) publicar({ masFallo: false });
+    publicar({ masFallo: false, trayendoMas: true });
     const resultado = await ventasDelDia(direccionDelServidor(), sesion.token, {
       // El que se ve, aunque mientras tanto sea medianoche.
       dia: lista.pagina.dia,
@@ -110,13 +124,14 @@ function crearLista() {
     if (mio !== pedidoDeMas || sesion !== sesionDeVentas()) return;
     pedidoDeMas = null;
     if (seCerro(sesion, resultado)) return;
-    if (resultado.estado !== 'listo') return publicar({ masFallo: true });
+    if (resultado.estado !== 'listo') return publicar({ masFallo: true, trayendoMas: false });
     const { ventas, estado } = visto.lista;
     const yaEstan = new Set(ventas.map((v) => v.id));
     const nuevas = resultado.datos.ventas.filter((v) => !yaEstan.has(v.id));
     publicar({
       pagina: resultado.datos,
       ventas: [...ventas, ...alDia(nuevas)],
+      trayendoMas: false,
       // Contestó: ya hay internet.
       estado: estado === 'sin_conexion' ? 'lista' : estado,
     });

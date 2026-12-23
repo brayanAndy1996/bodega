@@ -31,7 +31,8 @@ export type Anulada =
   | { estado: 'cerrada' };
 
 const IDENTIFICADOR = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-const NO_EXISTE = 'Esa venta no está en tus cuentas.';
+/** La pantalla también la reconoce cuando `anular` la recibe del servidor. */
+export const NO_EXISTE = 'Esa venta no está en tus cuentas.';
 
 const suscritos = new Set<(id: string) => void>();
 

@@ -131,6 +131,8 @@ export function preguntaPor({ desde, productos, total }: NonNullable<Ventas['olv
 
 // ---------------------------------------------------------------- las ventas hechas (spec 009)
 
+export const MEDIOS = { efectivo: 'Efectivo', yape_plin: 'Yape / Plin', tarjeta: 'Tarjeta' };
+
 export const SIGUE_EN_LA_COLA =
   'Esta venta todavía no llegó a internet. La podrás anular cuando llegue. Si ya devolviste el dinero, acuérdate de anularla: la verás en «Ventas».';
 export const NO_HACE_FALTA_ANULARLA =

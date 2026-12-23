@@ -1,7 +1,7 @@
 // 08b Venta lista.
 import { LinearGradient } from 'expo-linear-gradient';
-import { Redirect, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { Redirect, useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { Aviso } from '../acceso/Aviso';
@@ -12,8 +12,9 @@ import { estiloTarjeta } from '../acceso/Tarjeta';
 import { centimos, escribirSoles } from '../calculo';
 import { color, conAlfa, degradado, espacio, letra, lineal, tamanos } from '../diseno';
 import { NotaSinInternet } from '../productos/Destacado';
-import { type Vendida, useRecado } from '../productos/recados';
-import { useCatalogo } from '../productos/useCatalogo';
+import { dejar, type Vendida, useRecado } from '../productos/recados';
+import { useSinInternet } from '../productos/useSinInternet';
+import { BotonAnular } from '../ventas/BotonAnular';
 import { Pie } from '../ventas/Pie';
 import {
   cuantosProductos,
@@ -37,7 +38,7 @@ export default function VentaLista() {
 
 function Registrada({ vendida }: { vendida: Vendida }) {
   const router = useRouter();
-  useCatalogo();
+  const sinInternet = useSinInternet();
   const { porEnviar, noAceptadas, permiso } = useVentas();
   const [tarde, setTarde] = useState(false);
   // En un celular bajo el sello se achica: el aviso de abajo tiene que verse.
@@ -49,6 +50,24 @@ function Registrada({ vendida }: { vendida: Vendida }) {
     void envio.then(() => setTarde(true));
     return () => clearTimeout(reloj);
   }, [envio]);
+
+  // Si no llegó y el envío ya falló, tampoco hay internet para anularla.
+  const sinSenal =
+    sinInternet || (tarde && porEnviar.some((venta) => venta.id === id && !venta.trabada));
+  const noEntro = noAceptadas.some((venta) => venta.id === id);
+  // Dos toques seguidos la abren una sola vez.
+  const pedida = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      pedida.current = false;
+    }, []),
+  );
+  function anular() {
+    if (pedida.current) return;
+    pedida.current = true;
+    dejar('preguntar', id);
+    router.navigate(`/ventas/${id}`);
+  }
 
   const rechazo = noAceptadas.find((venta) => venta.id === id && !venta.anotada);
   const limite = permiso.estado === 'puede' ? permiso.hasta : null;
@@ -73,6 +92,12 @@ function Registrada({ vendida }: { vendida: Vendida }) {
         <Pie>
           <Boton texto="Nueva venta" alTocar={() => router.replace('/escanear')} />
           <BotonClaro texto="Volver al inicio" alTocar={() => router.dismissTo('/inicio')} />
+          {noEntro ? null : (
+            <View style={estilos.anular}>
+              <BotonAnular apagado={sinSenal} alTocar={anular} />
+              {sinSenal ? <Text style={estilos.porque}>Necesita internet</Text> : null}
+            </View>
+          )}
         </Pie>
       }
     >
@@ -190,5 +215,12 @@ const estilos = StyleSheet.create({
   fila: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
   filaTexto: { fontFamily: letra.normal, fontSize: 15, color: color.tintaSuave },
   filaValor: { fontFamily: letra.normal, fontSize: 15, color: color.tinta },
+  anular: { marginTop: -2, marginBottom: -10 },
+  porque: {
+    textAlign: 'center',
+    fontFamily: letra.normal,
+    fontSize: tamanos.detalle,
+    color: color.tintaSuave,
+  },
   motivo: { fontFamily: letra.normal, fontSize: 15, color: color.rojo },
 });

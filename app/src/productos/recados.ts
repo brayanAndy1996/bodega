@@ -27,6 +27,8 @@ type Recados = {
   guardado?: { id: string; aviso: string };
   /** La venta recién confirmada. */
   vendida?: Vendida;
+  /** De «Venta lista» a «Venta»: la venta que se abre con la pregunta de anular puesta. */
+  preguntar?: string;
 };
 
 let recados: Recados = {};

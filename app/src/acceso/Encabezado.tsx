@@ -32,9 +32,9 @@ export function BotonRedondo({
   );
 }
 
-export function Volver({ apagado }: { apagado?: boolean }) {
+export function Volver({ apagado, alVolver }: { apagado?: boolean; alVolver?: () => void }) {
   const router = useRouter();
-  const volver = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  const volver = alVolver ?? (() => (router.canGoBack() ? router.back() : router.replace('/')));
   return <BotonRedondo icono="atras" etiqueta="Volver" alTocar={volver} apagado={apagado} />;
 }
 
@@ -43,15 +43,18 @@ export function Encabezado({
   titulo,
   derecha,
   sinVolver,
+  alVolver,
 }: {
   titulo: string;
   derecha?: ReactNode;
   /** Todavía no se puede volver. */
   sinVolver?: boolean;
+  /** Cuando «Volver» no va a la pantalla de antes. */
+  alVolver?: () => void;
 }) {
   return (
     <View style={estilos.encabezado}>
-      <Volver apagado={sinVolver} />
+      <Volver apagado={sinVolver} alVolver={alVolver} />
       <Text style={estilos.titulo} accessibilityRole="header">
         {titulo}
       </Text>

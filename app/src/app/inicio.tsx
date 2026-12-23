@@ -257,7 +257,7 @@ export default function Inicio() {
           ListHeaderComponent={
             <View style={estilos.sobreLaLista}>
               {notasArriba ? null : notas}
-              <UltimaVenta ultima={ultima} />
+              <UltimaVenta ultima={ultima} alVer={() => router.navigate('/ventas')} />
               {celdas.length > 0 ? (
                 <View style={estilos.seccion}>
                   <Text style={estilos.tituloSeccion} accessibilityRole="header">
@@ -296,33 +296,59 @@ function useTeclado(): boolean {
   return abierto;
 }
 
-/** Solo si es de hoy en Lima. No se toca: es para no cobrar dos veces. */
-function UltimaVenta({ ultima }: { ultima: Ventas['ultima'] }) {
-  if (!ultima || diaDeLima(ultima.hora) !== diaDeLima(Date.now())) return null;
+/** La de hoy en Lima; si no hay, una fila. Las dos abren «Ventas». */
+function UltimaVenta({ ultima, alVer }: { ultima: Ventas['ultima']; alVer: () => void }) {
+  if (!ultima || diaDeLima(ultima.hora) !== diaDeLima(Date.now())) {
+    return (
+      <Pressable
+        onPress={alVer}
+        accessibilityRole="button"
+        accessibilityLabel="Ver ventas"
+        style={({ pressed }) => [estilos.verVentas, pressed && estilos.apagado]}
+      >
+        <Text style={estilos.enlace}>Ver ventas</Text>
+        <Icono nombre="adelante" tamano={20} color={color.verde} grosor={2.4} />
+      </Pressable>
+    );
+  }
   const total = escribirSoles(ultima.total);
+  const { anulada } = ultima;
   return (
-    <LinearGradient {...lineal(degradado.destacado, 350, 126)} style={estilos.ultima}>
-      {/* Con un monto largo, el dibujo lo taparía. */}
-      {total.length > 9 ? null : (
-        <View
-          style={StyleSheet.absoluteFill}
-          pointerEvents="none"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          <Image source={lechuga} resizeMode="contain" style={estilos.lechuga} />
-          <Image source={baguette} resizeMode="contain" style={estilos.baguette} />
-          <Image source={canasta} resizeMode="contain" style={estilos.canasta} />
+    <Pressable
+      onPress={alVer}
+      accessibilityRole="button"
+      accessibilityLabel={`Última venta, ${total}${anulada ? ', anulada' : ''}. Ver ventas`}
+      style={({ pressed }) => [estilos.tarjetaUltima, pressed && estilos.apagado]}
+    >
+      <LinearGradient {...lineal(degradado.destacado, 350, 148)} style={estilos.ultima}>
+        {/* Con un monto largo, el dibujo lo taparía. */}
+        {total.length > 9 ? null : (
+          <View
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            <Image source={lechuga} resizeMode="contain" style={estilos.lechuga} />
+            <Image source={baguette} resizeMode="contain" style={estilos.baguette} />
+            <Image source={canasta} resizeMode="contain" style={estilos.canasta} />
+          </View>
+        )}
+        <Text style={estilos.cuando}>{`Última venta · ${escribirHora(ultima.hora)}`}</Text>
+        <Text style={[estilos.total, anulada && estilos.tachado]}>{total}</Text>
+        {anulada ? (
+          <Text style={estilos.vuelto}>Anulada</Text>
+        ) : ultima.vuelto > 0 ? (
+          <Text style={estilos.vuelto}>
+            Vuelto <Text style={estilos.cuanto}>{escribirSoles(ultima.vuelto)}</Text>
+          </Text>
+        ) : null}
+        <View style={estilos.ver}>
+          <Text style={estilos.enlace}>Ver ventas</Text>
+          <Icono nombre="adelante" tamano={17} color={color.verde} grosor={2.4} />
         </View>
-      )}
-      <Text style={estilos.cuando}>{`Última venta · ${escribirHora(ultima.hora)}`}</Text>
-      <Text style={estilos.total}>{total}</Text>
-      {ultima.vuelto > 0 ? (
-        <Text style={estilos.vuelto}>
-          Vuelto <Text style={estilos.cuanto}>{escribirSoles(ultima.vuelto)}</Text>
-        </Text>
-      ) : null}
-    </LinearGradient>
+      </LinearGradient>
+    </Pressable>
   );
 }
 
@@ -432,8 +458,9 @@ const estilos = StyleSheet.create({
   hallado: { gap: 12 },
   nota: { paddingVertical: 12, paddingHorizontal: 16 },
   textoNota: { fontFamily: letra.normal, fontSize: 15, lineHeight: 21, color: color.tinta },
+  tarjetaUltima: { minHeight: 148 },
   ultima: {
-    minHeight: 126,
+    minHeight: 148,
     paddingVertical: 16,
     paddingHorizontal: 18,
     borderRadius: 22,
@@ -445,7 +472,7 @@ const estilos = StyleSheet.create({
   lechuga: {
     position: 'absolute',
     right: 74,
-    top: 8,
+    top: 20,
     width: 62,
     height: 62,
     transform: [{ rotate: '-12deg' }],
@@ -453,16 +480,28 @@ const estilos = StyleSheet.create({
   baguette: {
     position: 'absolute',
     right: 4,
-    top: 2,
+    top: 14,
     width: 70,
     height: 70,
     transform: [{ rotate: '-28deg' }],
   },
-  canasta: { position: 'absolute', right: 16, top: 22, width: 112, height: 112 },
+  canasta: { position: 'absolute', right: 16, top: 34, width: 112, height: 112 },
   cuando: { fontFamily: letra.normal, fontSize: tamanos.detalle, color: color.tinta },
   total: { fontFamily: letra.negrita, fontSize: 31, lineHeight: 39, color: color.tinta },
   vuelto: { marginTop: 4, fontFamily: letra.normal, fontSize: 15, color: color.tintaSuave },
   cuanto: { fontFamily: letra.semi, color: color.verde },
+  tachado: { color: color.tintaSuave, textDecorationLine: 'line-through' },
+  ver: { marginTop: 6, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  enlace: { fontFamily: letra.semi, fontSize: 15, color: color.verde },
+  verVentas: {
+    ...estiloTarjeta,
+    minHeight: 52,
+    paddingHorizontal: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
   seccion: {
     flexDirection: 'row',
     flexWrap: 'wrap',

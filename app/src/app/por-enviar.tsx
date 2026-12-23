@@ -21,6 +21,7 @@ import {
   escribirCuando,
   faltanEnviar,
   ILEGIBLE,
+  MEDIOS,
   noEntraron,
   TODAVIA_NO,
 } from '../ventas/textos';
@@ -43,8 +44,6 @@ const AVISALE = 'Avísale a quien te alquila la app.';
 const TAMPOCO = 'Tampoco entró esta vez. Anótala en tu cuaderno y toca «Ya la anoté».';
 const NO_PUDO_ANOTAR = 'Tu celular no pudo guardarlo. Toca otra vez.';
 const DIA_MS = 24 * 60 * 60 * 1000;
-
-const MEDIOS = { efectivo: 'Efectivo', yape_plin: 'Yape / Plin', tarjeta: 'Tarjeta' };
 
 const tituloDe = (venta: PorEnviar | NoAceptada) =>
   `${escribirSoles(venta.total)} · ${MEDIOS[venta.pago.medio]}`;

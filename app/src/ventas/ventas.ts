@@ -258,11 +258,15 @@ function cambiar(mio: Abierto, lineas: Linea[]) {
 /** Por qué no entró: la venta quedó como estaba. */
 type Tope = 'tope_lineas' | 'tope_total' | NonNullable<ReturnType<typeof fallaDe>>;
 
-function cambiarSiCabe(mio: Abierto, lineas: Linea[]): 'listo' | Tope {
+function topeDe(lineas: Linea[]): Tope | null {
   if (lineas.length > LINEAS_MAXIMAS) return 'tope_lineas';
   const falla = lineas.map(fallaDe).find((f) => f !== null);
-  if (falla) return falla;
-  if (montoExacto(lineas) > MONTO_MAXIMO) return 'tope_total';
+  return falla ?? (montoExacto(lineas) > MONTO_MAXIMO ? 'tope_total' : null);
+}
+
+function cambiarSiCabe(mio: Abierto, lineas: Linea[]): 'listo' | Tope {
+  const tope = topeDe(lineas);
+  if (tope) return tope;
   cambiar(mio, lineas);
   return 'listo';
 }
@@ -311,7 +315,9 @@ export function guardarPesada(
   if (typeof mio === 'string') return mio;
   if (!habia && producto.se_vende_por === 'unidad') return 'por_unidad';
   const nueva: Linea = { ...deProducto(clave, producto), ...cuanto };
-  if (habia && habia.modo !== 'otro') nueva.precio = habia.precio;
+  if (habia && habia.modo !== 'otro' && habia.producto_id === producto.id) {
+    nueva.precio = habia.precio;
+  }
   return cambiarSiCabe(mio, poner(mio.actual.lineas, nueva));
 }
 
@@ -397,8 +403,9 @@ export function confirmar(pago: DatosVenta['pago']): Promise<{ id: string } | 'f
   if (!mio || mio.actual.lineas.length === 0) return Promise.resolve('fallo');
   const venta = mio.actual;
   const { total } = cuentaDe(importesDe(venta.lineas), pago.medio);
-  // La pantalla no lo deja: cobrar S/ 0.00, o menos de lo que es.
-  if (total === 0 || (pago.medio === 'efectivo' && pago.paga_con < total)) {
+  // La pantalla no lo deja: cobrar S/ 0.00, menos de lo que es, o más de lo que el servidor acepta.
+  const falta = pago.medio === 'efectivo' && pago.paga_con < total;
+  if (total === 0 || falta || topeDe(venta.lineas)) {
     return Promise.resolve('fallo');
   }
   mio.actual = NINGUNA;

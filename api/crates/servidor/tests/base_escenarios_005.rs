@@ -1,9 +1,11 @@
 //! Escenarios de la spec 005: cada uno junta varios criterios, como en un día real.
 //!
-//! No usa `comun/`: así no depende de lo que cambien otras pruebas. Todos los datos son inventados
-//! y los montos esperados están calculados a mano. Todo lo que se vende, por unidad o por kilo, va por
-//! su ruta.
+//! De `comun/` solo usa `Prueba`, que al terminar comprueba que el stock y las ventas cuadran. Todos
+//! los datos son inventados y los montos esperados están calculados a mano. Todo lo que se vende, por
+//! unidad o por kilo, va por su ruta.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod comun;
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -13,6 +15,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, header};
+use comun::Prueba;
 use datos::Base;
 use secrecy::SecretString;
 use serde_json::{Value, json};
@@ -33,6 +36,8 @@ const DE_COSTOS: [&str; 4] = ["costo", "pagado", "proveedor", "ganancia"];
 struct Mundo {
     app: Router,
     admin: PgPool,
+    /// Al terminar comprueba que el stock y las ventas cuadran, como en todas las pruebas con base.
+    _al_final: Prueba,
 }
 
 /// Una bodega con su dueño, su vendedor y un tercer celular que baja los cambios de a pocos.
@@ -144,6 +149,7 @@ impl Mundo {
             admin: PgPoolOptions::new()
                 .max_connections(4)
                 .connect_lazy_with(conexion.clone()),
+            _al_final: Prueba::nueva(conexion.clone()),
         }
     }
 
@@ -449,7 +455,8 @@ macro_rules! sin_cambios {
 /// CO-08 con otros números).
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn la_semana_del_yogur(_: PgPoolOptions, conexion: PgConnectOptions) {
-    let t = Mundo::nuevo(&conexion).tienda(MIA, 1).await;
+    let mundo = Mundo::nuevo(&conexion);
+    let t = mundo.tienda(MIA, 1).await;
     let yogur = id(1);
     let nuevo = con(datos("Yogur inventado", "unidad", 520), "stock", 8);
     let creado = json!({ "datos": nuevo, "costo": 410 });
@@ -598,7 +605,8 @@ async fn la_semana_del_yogur(_: PgPoolOptions, conexion: PgConnectOptions) {
 /// tarde (CA-4, 5, 8, 9, 12, 14, 17 y 25).
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn el_queso_pasa_a_kilo_y_vuelve(_: PgPoolOptions, conexion: PgConnectOptions) {
-    let t = Mundo::nuevo(&conexion).tienda(MIA, 1).await;
+    let mundo = Mundo::nuevo(&conexion);
+    let t = mundo.tienda(MIA, 1).await;
     let queso = id(1);
     let nuevo = con(datos("Queso inventado", "unidad", 1290), "stock", 14);
     t.pone_dueno("productos", 1, json!({ "datos": nuevo, "costo": 935 }))
@@ -774,7 +782,8 @@ async fn el_queso_pasa_a_kilo_y_vuelve(_: PgPoolOptions, conexion: PgConnectOpti
 /// (CA-5, 8, 9, 13, 14, 17 y 25).
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn el_inventario_del_domingo(_: PgPoolOptions, conexion: PgConnectOptions) {
-    let t = Mundo::nuevo(&conexion).tienda(MIA, 1).await;
+    let mundo = Mundo::nuevo(&conexion);
+    let t = mundo.tienda(MIA, 1).await;
     let atun = id(1);
     t.pone("productos", 1, datos("Atún inventado", "unidad", 610))
         .await
@@ -1034,7 +1043,8 @@ async fn el_dueno_el_vendedor_y_la_vecina(_: PgPoolOptions, conexion: PgConnectO
 /// baja los cambios (CA-4, 5, 6, 7, 9, 14 y 16).
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn el_sabado_a_mediodia(_: PgPoolOptions, conexion: PgConnectOptions) {
-    let t = Mundo::nuevo(&conexion).tienda(MIA, 1).await;
+    let mundo = Mundo::nuevo(&conexion);
+    let t = mundo.tienda(MIA, 1).await;
     let cerveza = id(1);
     let nuevo = con(datos("Cerveza inventada", "unidad", 650), "stock", 30);
     t.pone_dueno("productos", 1, json!({ "datos": nuevo, "costo": 480 }))
@@ -1222,7 +1232,8 @@ async fn el_sabado_a_mediodia(_: PgPoolOptions, conexion: PgConnectOptions) {
 /// o se corrigió (CA-7, 9, 10, 11, 13, 14, 17 y 25).
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn crear_con_mala_senal(_: PgPoolOptions, conexion: PgConnectOptions) {
-    let t = Mundo::nuevo(&conexion).tienda(MIA, 1).await;
+    let mundo = Mundo::nuevo(&conexion);
+    let t = mundo.tienda(MIA, 1).await;
     let (galleta, sal, fideo) = (id(1), id(2), id(3));
     let sin_stock = con(
         datos("Galleta inventada", "unidad", 110),

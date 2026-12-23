@@ -1091,7 +1091,8 @@ async fn ca_09_cada_descuadre_hace_fallar_la_prueba(_: PgPoolOptions, conexion: 
             "venta 01, línea 1: 1 de 01 y en el libro venta -2 de 01 por unidad".to_owned(),
         ),
         (
-            format!("{de_leche} tipo = 'anulacion' {la_venta}"),
+            // Devuelta por sí misma: la base no deja una anulación que no diga cuál devuelve.
+            format!("{de_leche} tipo = 'anulacion', anula = id {la_venta}"),
             "venta 01, línea 1: 1 de 01 y en el libro anulacion -1 de 01 por unidad".to_owned(),
         ),
         (
@@ -1161,8 +1162,8 @@ async fn ca_09_cada_descuadre_hace_fallar_la_prueba(_: PgPoolOptions, conexion: 
     }
     let regreso = "
         DELETE FROM venta_lineas;
-        UPDATE movimientos_stock m SET (producto_id, tipo, por_kilo, cambio)
-             = (a.producto_id, a.tipo, a.por_kilo, a.cambio)
+        UPDATE movimientos_stock m SET (producto_id, tipo, por_kilo, cambio, anula)
+             = (a.producto_id, a.tipo, a.por_kilo, a.cambio, a.anula)
           FROM antes_movimientos_stock a WHERE a.id = m.id;
         UPDATE productos p SET stock = a.stock FROM antes_productos a WHERE a.id = p.id;
         UPDATE ventas v SET (monto_exacto, total, total_declarado, hora_celular, marcas)
@@ -1390,7 +1391,9 @@ async fn ca_13_migrar_una_base_de_la_005(_: PgPoolOptions, conexion: PgConnectOp
         sembrar(&prueba, bodega).await;
         prueba.costo(bodega, &id(1), 380, 1).await;
         // En la 005 ya podía haber quedado uno sin contar y bajo cero.
-        prueba.mover(bodega, &id(3), "anulacion", "", -14).await;
+        prueba
+            .mover(bodega, &id(3), "correccion", "cambio_de_forma", -14)
+            .await;
         prueba
             .sql(&format!(
                 "INSERT INTO compras (bodega_id, id, pagado)
@@ -1407,6 +1410,7 @@ async fn ca_13_migrar_una_base_de_la_005(_: PgPoolOptions, conexion: PgConnectOp
 
     datos::MIGRADOR.run(&prueba.admin).await.unwrap();
 
+    let antes = con_la_columna_de_la_009(antes);
     assert_eq!(prueba.foto(None).await, antes);
     let app = prueba.servidor(CLAVE);
     for token in &tokens {

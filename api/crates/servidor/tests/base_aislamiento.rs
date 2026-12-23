@@ -350,6 +350,42 @@ fn caso(operacion: &str) -> Option<Caso> {
                 ],
             }
         }
+        // Otro parámetro no hace nada: el de B sobra.
+        "listar_ventas" => {
+            let listar = |despues_de: &str| Pedido {
+                metodo: "GET",
+                ruta: format!("/v1/ventas?despues_de={despues_de}&bodega_id={}", B.id),
+                cuerpo: None,
+            };
+            Caso {
+                propio: (listar(A.venta), 200),
+                ajenos: vec![("despues_de", listar(B.venta))],
+            }
+        }
+        "ver_venta" => {
+            let ver = |id: &str| Pedido {
+                metodo: "GET",
+                ruta: format!("/v1/ventas/{id}?bodega_id={}", B.id),
+                cuerpo: None,
+            };
+            Caso {
+                propio: (ver(A.venta), 200),
+                ajenos: vec![("venta_id", ver(B.venta))],
+            }
+        }
+        "anular_venta" => {
+            let anular = |id: &str| Pedido {
+                metodo: "PUT",
+                ruta: format!("/v1/ventas/{id}/anulacion?bodega_id={}", B.id),
+                cuerpo: Some(json!({ "hora": reloj() })),
+            };
+            let mut con_bodega = anular(A.venta);
+            con_bodega.cuerpo = con_bodega.cuerpo.map(|c| con(c, "bodega_id", B.id));
+            Caso {
+                propio: (anular(A.venta), 201),
+                ajenos: vec![("venta_id", anular(B.venta)), ("bodega_id", con_bodega)],
+            }
+        }
         _ => return None,
     };
     Some(caso)
@@ -446,7 +482,7 @@ fn ca_08_toda_ruta_del_contrato_tiene_su_caso() {
 fn ca_08_una_ruta_o_un_identificador_nuevos_se_denuncian() {
     let mut contrato = contrato();
     let id = json!({ "type": "string", "format": "uuid" });
-    contrato["paths"]["/v1/ventas/{venta_id}"]["get"] = json!({ "operationId": "ver_venta" });
+    contrato["paths"]["/v1/ventas/{venta_id}"]["delete"] = json!({ "operationId": "borrar_venta" });
     contrato["paths"]["/v1/productos"]["get"]["parameters"] =
         json!([{ "name": "proveedor_id", "in": "query", "schema": id }]);
     contrato["components"]["schemas"]["Ingreso"]["properties"]["lineas"] = json!({
@@ -458,7 +494,7 @@ fn ca_08_una_ruta_o_un_identificador_nuevos_se_denuncian() {
         [
             "GET /v1/productos: sin caso para proveedor_id",
             "POST /v1/sesiones: sin caso para producto_id",
-            "GET /v1/ventas/{venta_id}: sin caso",
+            "DELETE /v1/ventas/{venta_id}: sin caso",
         ]
     );
 }
@@ -542,10 +578,16 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
     );
 
     let contrato = contrato();
-    // Cambiar el PIN de A va al final: cierra sus otras sesiones, y las demás rutas usan el PIN
-    // de siempre.
+    // Ver la venta de A y anularla van después de venderla. Cambiar el PIN va al final: cierra sus
+    // otras sesiones, y las demás rutas usan el PIN de siempre.
     let mut operaciones = operaciones(&contrato);
-    operaciones.sort_by_key(|(_, _, operacion)| operacion["operationId"] == "cambiar_pin");
+    operaciones.sort_by_key(
+        |(_, _, operacion)| match operacion["operationId"].as_str() {
+            Some("cambiar_pin") => 2,
+            Some("listar_ventas" | "ver_venta" | "anular_venta") => 1,
+            _ => 0,
+        },
+    );
     for (n, (metodo, ruta, operacion)) in operaciones.into_iter().enumerate() {
         let nombre = operacion["operationId"].as_str().unwrap();
         let caso = caso(nombre).unwrap();
@@ -628,6 +670,11 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
                 280,
             ),
         ),
+        // Y anular la suya no toca la de B, que tiene el mismo identificador.
+        (
+            format!("/v1/ventas/{}/anulacion", B.venta),
+            json!({ "hora": reloj() }),
+        ),
     ] {
         let respuesta = poner(&app, &token_de_a, &ruta, cuerpo).await;
         respuesta.json(201);
@@ -656,12 +703,11 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
         })
     };
     // En el orden del contrato: contó 2.5 kg, compró 1 kg, creó uno con costo, recibió 1 kg,
-    // creó otro y vendió 2 de ese, sin haberlo contado.
-    let mut fideo = creado(B.producto, "2413860000031", "Fideo inventado", 280, 11);
-    fideo["stock"] = json!(3);
+    // creó otro, vendió 2 de ese y los devolvió al anular. Del fideo vendió 1 y también la anuló.
+    let mut fideo = creado(B.producto, "2413860000031", "Fideo inventado", 280, 13);
+    fideo["stock"] = json!(4);
     fideo["contado"] = json!(true);
-    let mut vendido = creado(NUEVO_DE_A, "2413860000024", "Producto inventado", 100, 7);
-    vendido["stock"] = json!(-2);
+    let vendido = creado(NUEVO_DE_A, "2413860000024", "Producto inventado", 100, 8);
     let de_a = [
         creado(
             CON_COSTO_DE_A,

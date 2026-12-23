@@ -1,5 +1,5 @@
 //! Montaje de las pruebas del servidor: base, pedidos, conexiones fingidas, errores esperados y
-//! la comprobación de saldos y ventas que corre al terminar cada prueba con base.
+//! la comprobación de saldos, ventas y anulaciones que corre al terminar cada prueba con base.
 // Cada archivo de pruebas usa solo una parte.
 #![allow(dead_code)]
 
@@ -148,6 +148,15 @@ pub const VENTA_INVALIDA: Fallo = (
 pub const VENTA_YA_GUARDADA: Fallo = (
     409,
     r#"{"codigo":"venta_ya_guardada","mensaje":"Esta venta ya se había guardado con otros datos. Vale la primera."}"#,
+);
+
+pub const VENTA_NO_EXISTE: Fallo = (
+    404,
+    r#"{"codigo":"venta_no_existe","mensaje":"Esa venta no está en tus cuentas."}"#,
+);
+pub const VENTA_YA_ANULADA: Fallo = (
+    409,
+    r#"{"codigo":"venta_ya_anulada","mensaje":"Esta venta ya estaba anulada. Antes de devolver el dinero, pregunta si ya se devolvió."}"#,
 );
 
 /// Los 429: código y mensaje. Su cuerpo lleva además la espera.
@@ -482,6 +491,26 @@ pub async fn vender(app: &Router, token: &str, v: u32, cuerpo: Value) -> Respues
     poner(app, token, &ruta_venta(v), cuerpo).await
 }
 
+pub fn ruta_anulacion(v: u32) -> String {
+    format!("{}/anulacion", ruta_venta(v))
+}
+
+/// Anula la venta `v` ahora mismo, desde un celular con buena hora.
+pub async fn anular(app: &Router, token: &str, v: u32) -> Respuesta {
+    poner(app, token, &ruta_anulacion(v), json!({ "hora": reloj() })).await
+}
+
+/// Lo que contesta `GET /v1/ventas/{id}` de la venta `v`.
+pub async fn ver_venta(app: &Router, token: &str, v: u32) -> Respuesta {
+    pedir(app, "GET", &ruta_venta(v), Some(token), None).await
+}
+
+/// `GET /v1/ventas` con esa consulta, como `dia=2026-12-22`. Vacía, sin ninguna.
+pub async fn ventas_del_dia(app: &Router, token: &str, consulta: &str) -> Respuesta {
+    let ruta = format!("/v1/ventas?{consulta}");
+    pedir(app, "GET", ruta.trim_end_matches('?'), Some(token), None).await
+}
+
 /// La lista de una bodega sin productos.
 pub const SIN_PRODUCTOS: (u16, &str) = (200, r#"{"productos":[],"hay_mas":false}"#);
 
@@ -510,10 +539,14 @@ impl Prueba {
     }
 
     pub fn servidor_con(&self, ajustes: Ajustes) -> Router {
+        Self::servidor_de(&self.conexion, ajustes)
+    }
+
+    fn servidor_de(conexion: &PgConnectOptions, ajustes: Ajustes) -> Router {
         let grupo = |rol, maximo| {
             PgPoolOptions::new()
                 .max_connections(maximo)
-                .connect_lazy_with(self.conexion.clone().username(rol))
+                .connect_lazy_with(conexion.clone().username(rol))
         };
         let base = Base::desde_grupos(grupo("mb_tienda", 4), grupo("mb_plataforma", 8));
         servidor::rutas(base, ajustes).unwrap()
@@ -692,6 +725,34 @@ impl Prueba {
         .await
     }
 
+    /// Las anulaciones, por versión: `venta|versión|quién|celular|lo que marcaba el celular`, ese en
+    /// milisegundos.
+    pub async fn anulaciones(&self) -> Vec<String> {
+        self.filas(
+            "SELECT concat_ws('|', right(a.venta_id::text, 2), a.version, u.celular, a.dispositivo,
+                              round(extract(epoch FROM a.hora_celular) * 1000)::bigint)
+               FROM anulaciones a
+               JOIN usuarios u ON u.bodega_id = a.bodega_id AND u.id = a.usuario_id
+              ORDER BY a.version, a.venta_id",
+        )
+        .await
+    }
+
+    /// Lo que devolvió el libro, por versión: `venta.número|producto|cambio@versión`, y el cambio
+    /// con `kg` si va en gramos. Cada fila va por la línea que devuelve.
+    pub async fn devuelto(&self) -> Vec<String> {
+        self.filas(
+            "SELECT concat_ws('|', right(l.venta_id::text, 2) || '.' || l.numero,
+                              right(m.producto_id::text, 2),
+                              m.cambio || CASE WHEN m.por_kilo THEN 'kg' ELSE '' END
+                                       || '@' || m.version)
+               FROM movimientos_stock m
+               LEFT JOIN venta_lineas l ON l.bodega_id = m.bodega_id AND l.movimiento_id = m.anula
+              WHERE m.tipo = 'anulacion' ORDER BY m.version, l.venta_id, l.numero",
+        )
+        .await
+    }
+
     /// Las líneas con todo lo que se guarda, por venta: `venta.número|modo|producto|cantidad|precio|
     /// el del catálogo|importe|costo|movimiento|nombre`. Lo vacío va como `-`, y el movimiento es
     /// `cambio@versión`, con `kg` si va en gramos.
@@ -817,6 +878,18 @@ impl Prueba {
     }
 }
 
+/// La foto de una base anterior a la 009, como debe verse al migrarla: el libro gana una columna,
+/// vacía, y no cambia nada más.
+pub fn con_la_columna_de_la_009(mut foto: Vec<String>) -> Vec<String> {
+    for fila in &mut foto {
+        if fila.starts_with("movimientos_stock (") {
+            assert_eq!(fila.pop(), Some(')'));
+            fila.push_str(",)");
+        }
+    }
+    foto
+}
+
 /// Hace que la base rechace toda fila nueva de esa tabla, con un error que trae la fila entera.
 pub async fn romper(prueba: &Prueba, tabla: &str) {
     prueba
@@ -906,44 +979,166 @@ const VENTAS_QUE_NO_CUADRAN: &str = "
                         WHERE l.bodega_id = m.bodega_id AND l.movimiento_id = m.id)
      ORDER BY 1";
 
-/// Lo que no cuadra del stock y de las ventas. Se conecta por su cuenta: la prueba puede haber
-/// dejado ocupada su única conexión.
-fn descuadres(conexion: &PgConnectOptions) -> Result<[Vec<String>; 2], String> {
-    let consultar = async {
-        let mut base = conexion.connect().await?;
-        let mut hallados = [vec![], vec![]];
-        for (que, consulta) in hallados.iter_mut().zip([DESCUADRES, VENTAS_QUE_NO_CUADRAN]) {
-            let filas = sqlx::query(consulta).fetch_all(&mut base).await?;
-            *que = filas.iter().map(|fila| fila.get(0)).collect();
-        }
-        base.close().await?;
-        Ok::<_, sqlx::Error>(hallados)
-    };
-    tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap()
-        .block_on(async { tokio::time::timeout(Duration::from_secs(5), consultar).await })
-        .map_err(|_| "la base no contestó en 5 segundos".to_owned())?
-        .map_err(|error| error.to_string())
+/// Lo que no cuadra de las anulaciones (spec 009, `contrato/valores.md`, «Siempre cuadra»): cada fila
+/// `anulacion` devuelve la de una línea de una venta anulada, entera, en esa anulación y de esa
+/// persona; y la línea que no volvió es de un producto que cambió de forma.
+///
+/// Lo que no ve: uno sin contar y en 0 cambia de forma sin dejar fila. Si se anula en ese momento y
+/// después vuelve a su forma, parece sin devolver. Ninguna prueba debe terminar así.
+const ANULACIONES_QUE_NO_CUADRAN: &str = "
+    WITH devueltas AS (
+        SELECT a.cambio, a.version, a.usuario_id, a.producto_id, a.por_kilo, m.cambio AS vendido,
+               m.producto_id AS de_producto, m.por_kilo AS de_kilo,
+               'venta ' || right(l.venta_id::text, 2) || ', línea ' || l.numero || ': ' AS donde,
+               n.version AS anulada, n.usuario_id AS anulo
+          FROM movimientos_stock a
+          LEFT JOIN movimientos_stock m
+                 ON m.bodega_id = a.bodega_id AND m.id = a.anula AND m.tipo = 'venta'
+          LEFT JOIN venta_lineas l ON l.bodega_id = m.bodega_id AND l.movimiento_id = m.id
+          LEFT JOIN anulaciones n ON n.bodega_id = l.bodega_id AND n.venta_id = l.venta_id
+         WHERE a.tipo = 'anulacion'
+    )
+    SELECT concat_ws(' ', 'el libro devuelve', cambio, 'de', right(producto_id::text, 2),
+                     'sin ninguna venta anulada')
+      FROM devueltas WHERE anulada IS NULL
+    UNION ALL
+    SELECT concat_ws(' ', donde || 'vendió', vendido, 'de', right(de_producto::text, 2),
+                     CASE WHEN de_kilo THEN 'por kilo' ELSE 'por unidad' END, 'y volvió', cambio,
+                     'de', right(producto_id::text, 2),
+                     CASE WHEN por_kilo THEN 'por kilo' ELSE 'por unidad' END)
+      FROM devueltas
+     WHERE anulada IS NOT NULL AND (cambio, producto_id, por_kilo) IS DISTINCT FROM
+                                   (-vendido, de_producto, de_kilo)
+    UNION ALL
+    SELECT donde || 'volvió en la versión ' || version || ' y se anuló en la ' || anulada
+      FROM devueltas WHERE version <> anulada
+    UNION ALL
+    SELECT donde || 'la devolvió otra persona' FROM devueltas WHERE usuario_id <> anulo
+    UNION ALL
+    SELECT 'venta ' || right(l.venta_id::text, 2) || ', línea ' || l.numero
+           || ': no volvió, y su producto no cambió de forma'
+      FROM anulaciones n
+      JOIN venta_lineas l ON l.bodega_id = n.bodega_id AND l.venta_id = n.venta_id
+      JOIN movimientos_stock m ON m.bodega_id = l.bodega_id AND m.id = l.movimiento_id
+      JOIN productos p ON p.bodega_id = m.bodega_id AND p.id = m.producto_id
+     WHERE (p.se_vende_por = 'kilo') = m.por_kilo
+       AND NOT EXISTS (SELECT FROM movimientos_stock a
+                        WHERE a.bodega_id = m.bodega_id AND a.anula = m.id)
+       AND NOT EXISTS (SELECT FROM movimientos_stock c
+                        WHERE c.bodega_id = m.bodega_id AND c.producto_id = m.producto_id
+                          AND c.motivo = 'cambio_de_forma'
+                          AND c.version > m.version AND c.version < n.version)
+     ORDER BY 1";
+
+/// Lo que no cuadra del stock, de las ventas y de las anulaciones. Se conecta por su cuenta: la prueba
+/// puede haber dejado ocupada su única conexión.
+async fn descuadres(conexion: &PgConnectOptions) -> Result<[Vec<String>; 3], sqlx::Error> {
+    let mut base = conexion.connect().await?;
+    let mut hallados = [vec![], vec![], vec![]];
+    let consultas = [
+        DESCUADRES,
+        VENTAS_QUE_NO_CUADRAN,
+        ANULACIONES_QUE_NO_CUADRAN,
+    ];
+    for (que, consulta) in hallados.iter_mut().zip(consultas) {
+        let filas = sqlx::query(consulta).fetch_all(&mut base).await?;
+        *que = filas.iter().map(|fila| fila.get(0)).collect();
+    }
+    base.close().await?;
+    Ok(hallados)
 }
 
-/// Al terminar cada prueba se comprueban los saldos (spec 005, CA-14) y las ventas (specs 006 y 008,
-/// CA-9). Va en otro hilo porque `drop` no puede esperar a la base dentro del reactor de la prueba.
+/// Los días cuya suma por la ruta no es la que sale de las tablas (spec 009, «Siempre cuadra»), en
+/// cada bodega donde se anuló algo. Mira hasta 31 días por bodega, primero los que tienen anuladas.
+/// Entra con una sesión propia, que borra al salir.
+async fn dias_distintos(conexion: &PgConnectOptions) -> Result<Vec<String>, sqlx::Error> {
+    const TOKEN: &str = "5a1d05";
+    let mut base = conexion.connect().await?;
+    let bodegas = "SELECT DISTINCT bodega_id::text FROM anulaciones ORDER BY 1";
+    let bodegas = sqlx::query(bodegas).fetch_all(&mut base).await?;
+    let mut distintos = Vec::new();
+    for bodega in bodegas {
+        let bodega: String = bodega.get(0);
+        let token = format!("{TOKEN:0>64}");
+        let abrir = format!(
+            "INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella)
+             SELECT bodega_id, id, gen_random_uuid(), sha256('{token}')
+               FROM usuarios WHERE bodega_id = '{bodega}' AND rol = 'dueno' AND activo LIMIT 1"
+        );
+        sqlx::raw_sql(AssertSqlSafe(abrir))
+            .execute(&mut base)
+            .await?;
+        let dias = format!(
+            "SELECT v.dia::text, count(*) FILTER (WHERE a.en IS NULL),
+                    coalesce(sum(v.total) FILTER (WHERE a.en IS NULL), 0)::bigint,
+                    count(a.en), coalesce(sum(v.total) FILTER (WHERE a.en IS NOT NULL), 0)::bigint
+               FROM ventas v
+               LEFT JOIN anulaciones a ON a.bodega_id = v.bodega_id AND a.venta_id = v.id
+              WHERE v.bodega_id = '{bodega}'
+              GROUP BY v.dia ORDER BY count(a.en) = 0, v.dia DESC LIMIT 31"
+        );
+        let dias = sqlx::query(AssertSqlSafe(dias))
+            .fetch_all(&mut base)
+            .await?;
+        let app = Prueba::servidor_de(conexion, ajustes(CLAVE));
+        for dia in dias {
+            let cual: String = dia.get(0);
+            let [ventas, vendido, anuladas, anulado] = [1, 2, 3, 4].map(|n| dia.get::<i64, _>(n));
+            let tablas = json!({
+                "ventas": ventas, "vendido": vendido, "anuladas": anuladas, "anulado": anulado,
+            });
+            let respuesta = ventas_del_dia(&app, &token, &format!("dia={cual}")).await;
+            let ruta: Value = serde_json::from_str(&respuesta.texto).unwrap_or_default();
+            if ruta["suma"] != tablas {
+                let dice = &respuesta.texto[..respuesta.texto.len().min(300)];
+                distintos.push(format!("el {cual} suma {tablas} y la ruta dice {dice}"));
+            }
+        }
+        let cerrar = format!("DELETE FROM sesiones WHERE huella = sha256('{token}')");
+        sqlx::raw_sql(AssertSqlSafe(cerrar))
+            .execute(&mut base)
+            .await?;
+    }
+    base.close().await?;
+    Ok(distintos)
+}
+
+/// Lo que da `consulta`, en otro hilo y con su propio reactor: `drop` no puede esperar a la base
+/// dentro del de la prueba.
+fn aparte<T: Send>(
+    segundos: u64,
+    consulta: impl Future<Output = Result<T, sqlx::Error>> + Send,
+) -> T {
+    let correr = || {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async { tokio::time::timeout(Duration::from_secs(segundos), consulta).await })
+            .unwrap_or_else(|_| panic!("sin comprobar: la base no contestó en {segundos} segundos"))
+            .unwrap_or_else(|error| panic!("sin comprobar: {error}"))
+    };
+    std::thread::scope(|hilos| hilos.spawn(correr).join()).unwrap_or_else(|fallo| {
+        // Con su mensaje, para que se lea por qué no se pudo.
+        std::panic::resume_unwind(fallo)
+    })
+}
+
+/// Al terminar cada prueba se comprueban los saldos (spec 005, CA-14), las ventas (specs 006 y 008,
+/// CA-9) y las anulaciones (spec 009, CA-11).
 impl Drop for Prueba {
     fn drop(&mut self) {
         // La prueba ya falló: otro pánico taparía el motivo.
         if std::thread::panicking() {
             return;
         }
-        let hay = std::thread::scope(|hilos| {
-            let hilo = hilos.spawn(|| descuadres(&self.conexion));
-            hilo.join().unwrap()
-        });
-        let [stock, ventas] = hay.unwrap_or_else(|motivo| panic!("sin comprobar: {motivo}"));
+        let [stock, ventas, anulaciones] = aparte(5, descuadres(&self.conexion));
         let nada = Vec::<String>::new();
         assert_eq!(stock, nada, "el stock no cuadra con su libro");
         assert_eq!(ventas, nada, "las ventas no cuadran");
+        assert_eq!(anulaciones, nada, "las anulaciones no cuadran");
+        let dias = aparte(20, dias_distintos(&self.conexion));
+        assert_eq!(dias, nada, "lo vendido de un día no cuadra con la ruta");
     }
 }
 

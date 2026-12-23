@@ -1103,6 +1103,15 @@ fn ca_14_ninguna_prueba_con_base_se_la_salta() {
             );
             vistas += 1;
         }
+        // Un montaje la lleva de verdad, y no se suelta en la misma línea en que se crea.
+        let monta = codigo.contains("\nfn montar(") || codigo.contains("\nstruct Mundo {");
+        let lleva =
+            codigo.contains("Prueba::nueva(") && !codigo.contains("Mundo::nuevo(&conexion).");
+        assert!(
+            !monta || lleva,
+            "{}: el montaje no la lleva",
+            ruta.display()
+        );
     }
     assert!(vistas > 100, "solo encontró {vistas}");
 }
@@ -1323,8 +1332,7 @@ async fn ca_17_lo_rechazado_no_anota_nada(_: PgPoolOptions, conexion: PgConnectO
 
 // --- CA-25 ---
 
-/// La tabla «Sin contar», paso a paso. Se vende por la ruta; anular todavía no tiene la suya y va en
-/// el libro.
+/// La tabla «Sin contar», paso a paso. Se vende y se anula por la ruta.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_25_sin_contar(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
@@ -1332,23 +1340,24 @@ async fn ca_25_sin_contar(_: PgPoolOptions, conexion: PgConnectOptions) {
     let cola = datos(Some("7750000000014"), "Pan francés", 30);
     let respuesta = guardar(&app, &token, &id(1), cola).await;
     assert_eq!(respuesta.json(201), pan(Value::Null, 1));
-    let mut ventas = 0;
-    let mut mover = async |tipo: &str, cambio: i64| {
-        if tipo == "venta" {
-            ventas += 1;
-            let suya = venta(&[linea(1, -cambio, 30)], yape(), -cambio * 30);
-            vender(&app, &token, ventas, suya).await.json(201);
-        } else {
-            prueba.mover(BODEGA, &id(1), tipo, "", cambio).await;
-        }
+    let mira = async || {
         let visto = ahora(&app, &token).await;
         (visto["stock"].as_i64().unwrap(), visto["contado"] == true)
     };
+    let vende = async |v: u32, cantidad: i64| {
+        let suya = venta(&[linea(1, cantidad, 30)], yape(), cantidad * 30);
+        vender(&app, &token, v, suya).await.json(201);
+        mira().await
+    };
+    let anula = async |v: u32| {
+        anular(&app, &token, v).await.json(201);
+        mira().await
+    };
 
-    assert_eq!(mover("venta", -2).await, (-2, false));
-    assert_eq!(mover("anulacion", 2).await, (0, false));
+    assert_eq!(vende(1, 2).await, (-2, false));
+    assert_eq!(anula(1).await, (0, false));
     // Se cuenta con 2 vendidos: `habia` es −2, y no hace falta motivo.
-    assert_eq!(mover("venta", -2).await, (-2, false));
+    assert_eq!(vende(2, 2).await, (-2, false));
     let vistas = prueba.anotado(0).await.len();
     let respuesta = corregir(&app, &token, 1, correccion(1, -2, 10, None)).await;
     assert_eq!(respuesta.json(201), pan(10, 5));
@@ -1360,9 +1369,9 @@ async fn ca_25_sin_contar(_: PgPoolOptions, conexion: PgConnectOptions) {
         prueba.anotado(vistas).await,
         ["stock_corregido|900480317|01|-|10"]
     );
-    assert_eq!(mover("venta", -10).await, (0, true));
-    assert_eq!(mover("venta", -1).await, (-1, true));
-    assert_eq!(mover("anulacion", 1).await, (0, true));
+    assert_eq!(vende(3, 10).await, (0, true));
+    assert_eq!(vende(4, 1).await, (-1, true));
+    assert_eq!(anula(4).await, (0, true));
 
     // Crear con 0 es haber contado, y contar 0 también.
     let vacio = con(

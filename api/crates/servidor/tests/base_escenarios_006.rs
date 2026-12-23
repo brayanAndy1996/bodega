@@ -1,8 +1,10 @@
 //! Escenarios de la spec 006: cada uno junta varios criterios, como en un día real.
 //!
-//! No usa `comun/`: así no depende de lo que cambien otras pruebas. Todos los datos son inventados
-//! y los montos esperados están calculados a mano.
+//! De `comun/` solo usa `Prueba`, que al terminar comprueba que el stock y las ventas cuadran. Todos
+//! los datos son inventados y los montos esperados están calculados a mano.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod comun;
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -11,6 +13,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, header};
+use comun::Prueba;
 use datos::Base;
 use secrecy::SecretString;
 use serde_json::{Value, json};
@@ -31,6 +34,8 @@ const DE_COSTOS: [&str; 4] = ["costo", "pagado", "proveedor", "ganancia"];
 struct Mundo {
     app: Router,
     admin: PgPool,
+    /// Al terminar comprueba que el stock y las ventas cuadran, como en todas las pruebas con base.
+    _al_final: Prueba,
 }
 
 /// Una bodega con su dueño, su vendedor y un tercer celular que baja los cambios de a pocos.
@@ -143,6 +148,7 @@ impl Mundo {
             admin: PgPoolOptions::new()
                 .max_connections(4)
                 .connect_lazy_with(conexion.clone()),
+            _al_final: Prueba::nueva(conexion.clone()),
         }
     }
 
@@ -535,7 +541,8 @@ macro_rules! sin_cambios {
 /// 4, 5, 7, 9, 12 y 31).
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn la_quincena_del_aceite(_: PgPoolOptions, conexion: PgConnectOptions) {
-    let t = Mundo::nuevo(&conexion).tienda(MIA, 1).await;
+    let mundo = Mundo::nuevo(&conexion);
+    let t = mundo.tienda(MIA, 1).await;
     let (dueno, vendedor) = (t.dueno.clone(), t.vendedor.clone());
     let aceite = id(1);
     let nuevo = con(datos("Aceite inventado", "unidad", 895), "stock", 6);
@@ -686,7 +693,8 @@ async fn la_quincena_del_aceite(_: PgPoolOptions, conexion: PgConnectOptions) {
 /// redondeo de CO-02 con otros números).
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn la_cuenta_del_cumpleanos(_: PgPoolOptions, conexion: PgConnectOptions) {
-    let t = Mundo::nuevo(&conexion).tienda(MIA, 1).await;
+    let mundo = Mundo::nuevo(&conexion);
+    let t = mundo.tienda(MIA, 1).await;
     let (dueno, vendedor) = (t.dueno.clone(), t.vendedor.clone());
     for (n, nombre, precio) in [
         (1, "Gaseosa inventada", 129),
@@ -821,7 +829,8 @@ async fn la_cuenta_del_cumpleanos(_: PgPoolOptions, conexion: PgConnectOptions) 
 /// 31).
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn el_frejol_pasa_a_kilo_y_vuelve(_: PgPoolOptions, conexion: PgConnectOptions) {
-    let t = Mundo::nuevo(&conexion).tienda(MIA, 1).await;
+    let mundo = Mundo::nuevo(&conexion);
+    let t = mundo.tienda(MIA, 1).await;
     let (dueno, vendedor) = (t.dueno.clone(), t.vendedor.clone());
     let frejol = id(1);
     let nuevo = con(datos("Frejol inventado", "unidad", 640), "stock", 9);
@@ -943,7 +952,8 @@ async fn dos_dias_sin_senal(_: PgPoolOptions, conexion: PgConnectOptions) {
     /// El último milisegundo que acepta el contrato.
     const LO_ULTIMO: i64 = 253_402_300_799_999;
 
-    let t = Mundo::nuevo(&conexion).tienda(MIA, 1).await;
+    let mundo = Mundo::nuevo(&conexion);
+    let t = mundo.tienda(MIA, 1).await;
     let nuevo = con(datos("Café inventado", "unidad", 1150), "stock", 20);
     t.pone_dueno("productos", 1, json!({ "datos": nuevo, "costo": 800 }))
         .await

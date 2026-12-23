@@ -197,6 +197,7 @@ fn ca_15_un_costo_sembrado_se_denuncia() {
             "GET /v1/productos: costo",
             "PUT /v1/productos/{producto_id}: costo",
             "PUT /v1/ventas/{venta_id}: costo",
+            "PUT /v1/ventas/{venta_id}/anulacion: costo",
         ]
     );
 }
@@ -243,22 +244,26 @@ fn ca_10_vender_no_lleva_costos_ni_es_solo_del_dueno() {
         assert_eq!(*campos, esperados, "{modo}");
     }
     assert_eq!(modos.len(), 4);
-    for donde in [
-        "LineaDeVenta/oneOf/0",
-        "LineaDeVenta/oneOf/1",
-        "LineaDeVenta/oneOf/2",
-        "LineaDeVenta/oneOf/3",
-        "Pago/oneOf/0",
-        "VentaGuardada",
+    let solo_al_vender = ["PUT /v1/ventas/{venta_id}: costo"].as_slice();
+    // El pago también sale al ver una venta y al anularla (spec 009).
+    let con_el_pago = [
+        "GET /v1/ventas/{venta_id}: costo",
+        "PUT /v1/ventas/{venta_id}: costo",
+        "PUT /v1/ventas/{venta_id}/anulacion: costo",
+    ]
+    .as_slice();
+    for (donde, sale) in [
+        ("LineaDeVenta/oneOf/0", solo_al_vender),
+        ("LineaDeVenta/oneOf/1", solo_al_vender),
+        ("LineaDeVenta/oneOf/2", solo_al_vender),
+        ("LineaDeVenta/oneOf/3", solo_al_vender),
+        ("Pago/oneOf/0", con_el_pago),
+        ("VentaGuardada", solo_al_vender),
     ] {
         let mut contrato = contrato.clone();
         let esquema = format!("/components/schemas/{donde}/properties");
         contrato.pointer_mut(&esquema).unwrap()["costo"] = json!({ "type": "integer" });
-        assert_eq!(
-            fugas(&contrato),
-            ["PUT /v1/ventas/{venta_id}: costo"],
-            "{donde}"
-        );
+        assert_eq!(fugas(&contrato), sale, "{donde}");
     }
     // Uno puesto en los errores, que comparten todas las rutas, también se nota en esta.
     let mut contrato = contrato.clone();
@@ -266,6 +271,96 @@ fn ca_10_vender_no_lleva_costos_ni_es_solo_del_dueno() {
     error.unwrap()["costo"] = json!({ "type": "integer" });
     let en_vender = "PUT /v1/ventas/{venta_id}: costo".to_owned();
     assert!(fugas(&contrato).contains(&en_vender));
+}
+
+/// Ver ventas y anular son de los dos (spec 009, CA-9): sus respuestas no tienen dónde decir un costo,
+/// una marca, el precio del catálogo, lo que declaró el celular ni quién vendió o anuló.
+#[test]
+fn ca_09_las_ventas_hechas_solo_dicen_esto() {
+    let contrato = contrato();
+    let campos = |esquema: &Value| -> Vec<String> {
+        let campos = esquema["properties"].as_object().unwrap().keys();
+        let mut campos: Vec<String> = campos.cloned().collect();
+        campos.sort();
+        campos
+    };
+    let esquemas = &contrato["components"]["schemas"];
+    for (cual, dice) in [
+        (
+            "VentasDelDia",
+            [
+                "anterior",
+                "dia",
+                "hay_mas",
+                "hoy",
+                "siguiente",
+                "suma",
+                "ventas",
+            ]
+            .as_slice(),
+        ),
+        ("SumaDelDia", &["anuladas", "anulado", "vendido", "ventas"]),
+        (
+            "VentaDeLista",
+            &[
+                "anulada", "hora", "id", "lineas", "medio", "primero", "total",
+            ],
+        ),
+        (
+            "VentaDetalle",
+            &[
+                "anulada",
+                "hora",
+                "id",
+                "lineas",
+                "monto_exacto",
+                "pago",
+                "redondeo",
+                "total",
+            ],
+        ),
+        ("VentaAnulada", &["productos", "venta"]),
+        ("DatosAnulacion", &["hora"]),
+    ] {
+        assert_eq!(campos(&esquemas[cual]), dice, "{cual}");
+    }
+    let modos = esquemas["LineaGuardada"]["oneOf"].as_array().unwrap();
+    let modos: Vec<Vec<String>> = modos.iter().map(campos).collect();
+    let con_producto = |cuanto: &'static str| {
+        let mut campos = ["al_anular", "importe", "modo", "nombre", "precio", cuanto];
+        campos.sort_unstable();
+        campos.to_vec()
+    };
+    assert_eq!(
+        modos,
+        [
+            con_producto("cantidad"),
+            con_producto("gramos"),
+            con_producto("gramos"),
+            vec!["importe", "modo"],
+        ]
+    );
+    for (ruta, metodo, contesta) in [
+        (
+            "/v1/ventas",
+            "get",
+            ["200", "400", "401", "404", "503"].as_slice(),
+        ),
+        (
+            "/v1/ventas/{venta_id}",
+            "get",
+            &["200", "400", "401", "404", "503"],
+        ),
+        (
+            "/v1/ventas/{venta_id}/anulacion",
+            "put",
+            &["200", "201", "400", "401", "404", "409", "503"],
+        ),
+    ] {
+        let respuestas = contrato["paths"][ruta][metodo]["responses"].as_object();
+        let estados: Vec<&String> = respuestas.unwrap().keys().collect();
+        assert_eq!(estados, contesta, "{ruta}");
+    }
 }
 
 /// La app sabe por el contrato qué rutas pueden dar «solo el dueño».

@@ -1,6 +1,6 @@
 //! Escenarios de la spec 008: cada uno junta varios criterios, como en un día real.
 //!
-//! De `comun/` solo usa `Prueba`, que al terminar comprueba que el stock y las ventas cuadran. Todos
+//! De `comun/` usa `Prueba`, que al terminar comprueba que el stock y las ventas cuadran. Todos
 //! los datos son inventados y los montos esperados están calculados a mano.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -12,7 +12,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, header};
-use comun::Prueba;
+use comun::{Prueba, con_la_columna_de_la_009};
 use datos::{Base, MIGRADOR};
 use secrecy::SecretString;
 use serde_json::{Value, json};
@@ -1254,7 +1254,7 @@ async fn el_dia_que_se_actualiza(_: PgPoolOptions, conexion: PgConnectOptions) {
         ),
     )
     .await;
-    let antes = t.foto().await;
+    let antes = con_la_columna_de_la_009(t.foto().await);
     MIGRADOR.run(&t.admin).await.unwrap();
     assert_eq!(t.foto().await, antes, "migrar cambió una fila");
     t.cuadra().await;

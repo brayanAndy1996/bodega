@@ -1,0 +1,760 @@
+diff --git a/api/crates/contratos/src/acceso.rs b/api/crates/contratos/src/acceso.rs
+index 6798441b5c86640918e58715d7a342f2ca1e5120..4a7864a0c16b6ca8ad8ed004b89a4d98dd932e06 100644
+--- a/api/crates/contratos/src/acceso.rs
++++ b/api/crates/contratos/src/acceso.rs
+@@ -40,6 +40,10 @@ pub struct Registro {
+     pub pin: Pin,
+     /// Identificador del celular físico; lo crea la app una sola vez.
+     pub dispositivo: Uuid,
++    /// Marca y modelo, para que el dueño lo reconozca. Se limpia y se corta en 40 letras; si no
++    /// sirve se pasa por alto.
++    #[schema(example = "Samsung SM-A145M")]
++    pub modelo: Option<String>,
+ }
+ 
+ /// Cuerpo de `POST /v1/sesiones`.
+@@ -50,9 +54,16 @@ pub struct Ingreso {
+     pub pin: Pin,
+     /// Identificador del celular físico; lo crea la app una sola vez.
+     pub dispositivo: Uuid,
++    /// Marca y modelo, para que el dueño lo reconozca. Se limpia y se corta en 40 letras; si no
++    /// sirve se pasa por alto.
++    #[schema(example = "Samsung SM-A145M")]
++    pub modelo: Option<String>,
+     /// Token de la última sesión de este celular, aunque ya esté cerrada. Prueba que el celular
+     /// ya entró a esa cuenta. Si no sirve se pasa por alto.
+     pub pase: Option<Token>,
++    /// El celular que el dueño eligió cerrar para entrar en este, del 409 `tope_de_celulares`. Uno
++    /// que ya estaba cerrado, o que no es suyo, se pasa por alto.
++    pub cerrar: Option<Uuid>,
+ }
+ 
+ /// Cuerpo de `PUT /v1/pin`.
+diff --git a/api/crates/contratos/src/celulares.rs b/api/crates/contratos/src/celulares.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..825d629abbca715b55481f2bb50099b3cc70aa78
+--- /dev/null
++++ b/api/crates/contratos/src/celulares.rs
+@@ -0,0 +1,46 @@
++//! Los celulares que usan una bodega a la vez.
++
++use serde::{Deserialize, Serialize};
++use utoipa::ToSchema;
++use uuid::Uuid;
++
++use crate::CodigoError;
++
++/// Un celular con la sesión abierta.
++#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct CelularAbierto {
++    /// Para cerrarlo. Cambia cada vez que ese celular vuelve a entrar.
++    pub id: Uuid,
++    /// Marca y modelo, según el celular. Vacío: no lo dijo.
++    #[schema(example = "Samsung SM-A145M")]
++    pub modelo: Option<String>,
++    /// Cuándo entró: milisegundos desde 1970, en UTC.
++    #[schema(example = 1797954120000_i64)]
++    pub entro: i64,
++    /// Cuándo se usó por última vez, con 10 minutos de margen.
++    #[schema(example = 1797957720000_i64)]
++    pub usado: i64,
++    /// Es el celular que lo pregunta.
++    pub este: bool,
++}
++
++/// Respuesta de `/v1/dueno/celulares`.
++#[derive(Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct CelularesAbiertos {
++    /// Primero el que lo pregunta; después, del último usado al más antiguo.
++    pub celulares: Vec<CelularAbierto>,
++    /// Cuántos permite el plan a la vez.
++    #[schema(example = 5)]
++    pub tope: u32,
++}
++
++/// Cuerpo del 409 al ingresar: un error con los celulares que ocupan los lugares.
++#[derive(Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct TopeDeCelulares {
++    /// `tope_de_celulares`.
++    pub codigo: CodigoError,
++    /// Texto listo para mostrar.
++    pub mensaje: String,
++    /// Los que puede cerrar para entrar. Vacío si quien entra no es el dueño.
++    pub celulares: Vec<CelularAbierto>,
++}
+diff --git a/api/crates/contratos/src/errores.rs b/api/crates/contratos/src/errores.rs
+index b46075d94db60536380ab3915c872f13a21e586a..64cd8c0f0ab3cb7c69a730ef5fa6b0012d528ca7 100644
+--- a/api/crates/contratos/src/errores.rs
++++ b/api/crates/contratos/src/errores.rs
+@@ -62,6 +62,10 @@ pub enum CodigoError {
+     VentaNoExiste,
+     /// 409: otra persona, u otro celular, la anuló antes.
+     VentaYaAnulada,
++    /// 409: el plan no deja entrar otro celular más. Al ingresar va con los que hay.
++    TopeDeCelulares,
++    /// 404: esa bodega nunca tuvo ese celular.
++    CelularNoExiste,
+     /// 429: demasiados PIN errados en esta cuenta desde este celular, o en este número desde
+     /// celulares que nunca entraron.
+     DemasiadosIntentos,
+diff --git a/api/crates/contratos/src/lib.rs b/api/crates/contratos/src/lib.rs
+index 3cc1d0a3cd2f2c3e6cff06fc84122b2aea1fd109..c257dc410e8a8f7e844a6753fbe36608825586c0 100644
+--- a/api/crates/contratos/src/lib.rs
++++ b/api/crates/contratos/src/lib.rs
+@@ -20,12 +20,14 @@ pub struct Salud {
+ }
+ 
+ mod acceso;
++mod celulares;
+ mod errores;
+ mod productos;
+ mod stock;
+ mod ventas;
+ 
+ pub use acceso::{BodegaPropia, CambioPin, Ingreso, Pin, Registro, SesionAbierta, Token};
++pub use celulares::{CelularAbierto, CelularesAbiertos, TopeDeCelulares};
+ pub use errores::{CodigoError, ErrorApi};
+ pub use productos::{
+     Centimos, ChoqueProducto, DatosProducto, ListaProductos, Producto, SeVendePor,
+diff --git a/api/crates/datos/migrations/0011_celulares.sql b/api/crates/datos/migrations/0011_celulares.sql
+new file mode 100644
+index 0000000000000000000000000000000000000000..ff097d2c2aa5665f0dd791f26dddf0cc39cb51f7
+--- /dev/null
++++ b/api/crates/datos/migrations/0011_celulares.sql
+@@ -0,0 +1,14 @@
++-- Cuántos celulares usa una bodega a la vez, y cómo se llama cada uno (spec 013, RF-085 y RF-086,
++-- ADR 0008).
++
++-- La marca y el modelo que dice el celular, para reconocerlo en la lista. No prueba nada. Lo que
++-- entró antes de esta migración queda vacío.
++ALTER TABLE sesiones
++    ADD COLUMN modelo text CHECK (char_length(modelo) BETWEEN 1 AND 40);
++
++-- Contar y listar los abiertos sin recorrer todo lo que ya se cerró.
++CREATE INDEX sesiones_abiertas ON sesiones (bodega_id, dispositivo) WHERE cerrada_en IS NULL;
++
++-- Entrar, cerrar un celular y cambiar el PIN toman el candado de la bodega (ADR 0007), y para
++-- bloquear su fila hace falta poder cambiar una columna. Cambiar el plan (spec 020) bloquea la misma.
++GRANT UPDATE (version) ON bodegas TO mb_plataforma;
+diff --git a/api/crates/datos/src/acceso.rs b/api/crates/datos/src/acceso.rs
+index c7dcbe8d668096c0767d0fa7c74054424f5a2511..8a53f121cc8261abd3a0b4667f50ba299c00458e 100644
+--- a/api/crates/datos/src/acceso.rs
++++ b/api/crates/datos/src/acceso.rs
+@@ -1,10 +1,11 @@
+ //! Cuentas y sesiones, con el rol `mb_plataforma` (ADR 0008).
+ 
+ use dominio::acceso::{Celular, NombreBodega};
++use dominio::celulares::Modelo;
+ use uuid::Uuid;
+ 
+ use crate::bitacora::insertar;
+-use crate::{Accion, Base, Detalle};
++use crate::{Accion, Base, CelularAbierto, Detalle};
+ 
+ /// Huella SHA-256 de un token.
+ pub type Huella = [u8; 32];
+@@ -16,6 +17,7 @@ pub struct Alta<'a> {
+     pub celular: &'a Celular,
+     pub pin_hash: &'a str,
+     pub dispositivo: Uuid,
++    pub modelo: Option<&'a Modelo>,
+     pub huella: &'a Huella,
+ }
+ 
+@@ -43,6 +45,28 @@ pub struct Quien {
+     pub dispositivo: Uuid,
+ }
+ 
++/// Lo que hace falta para entrar con el PIN correcto. Sin `Debug`: lleva el PIN cifrado.
++#[derive(Clone, Copy)]
++pub struct Entrada<'a> {
++    pub quien: Quien,
++    /// El PIN cifrado contra el que se comparó.
++    pub pin_hash: &'a str,
++    pub huella: &'a Huella,
++    pub modelo: Option<&'a Modelo>,
++    /// El celular que se cierra para hacer lugar. Solo cuenta si entra el dueño.
++    pub cerrar: Option<Uuid>,
++}
++
++/// Qué pasó al entrar. Solo con `Abierta` se guardó algo.
++#[derive(Debug, PartialEq, Eq)]
++pub enum Apertura {
++    Abierta,
++    /// La persona ya no está activa o su PIN ya no es el que se comparó.
++    NoEntra,
++    /// Plan Negocio con todos los celulares ocupados. Van solo si quien entra es el dueño.
++    Llena(Vec<CelularAbierto>),
++}
++
+ /// Con qué entra una persona activa. Sin `Debug`: lleva el PIN cifrado.
+ pub struct Persona {
+     pub celular: String,
+@@ -146,16 +170,16 @@ impl Base {
+         .await
+     }
+ 
+-    /// Abre una sesión más y lo anota. No cierra ninguna.
+-    ///
+-    /// Da `false`, sin guardar nada, si la persona ya no está activa o su PIN ya no es
+-    /// `pin_hash`, el que se comparó.
+-    pub async fn abrir_sesion(
+-        &self,
+-        quien: Quien,
+-        pin_hash: &str,
+-        huella: &Huella,
+-    ) -> Result<bool, sqlx::Error> {
++    /// Abre una sesión y lo anota, si el plan deja entrar a ese celular (`valores.md` de la 013,
++    /// «Entrar»).
++    pub async fn abrir_sesion(&self, entrada: Entrada<'_>) -> Result<Apertura, sqlx::Error> {
++        // Falta la spec 013: por ahora entra siempre, sin guardar el modelo ni cerrar ninguno.
++        let Entrada {
++            quien,
++            pin_hash,
++            huella,
++            ..
++        } = entrada;
+         let mut tx = self.plataforma.begin().await?;
+         // El bloqueo compartido espera a un cambio de PIN a medias y vuelve a mirar la fila.
+         let abiertas = sqlx::query!(
+@@ -173,11 +197,11 @@ impl Base {
+         .await?
+         .rows_affected();
+         if abiertas == 0 {
+-            return Ok(false);
++            return Ok(Apertura::NoEntra);
+         }
+         insertar(&mut *tx, quien, Accion::Ingreso, Detalle::default()).await?;
+         tx.commit().await?;
+-        Ok(true)
++        Ok(Apertura::Abierta)
+     }
+ 
+     /// La persona que hace el pedido, si sigue activa.
+diff --git a/api/crates/datos/src/bitacora.rs b/api/crates/datos/src/bitacora.rs
+index 9ba03b2638bb063d4fd5e0d5e8a3cd00bb316842..00b43e8ca12cccf9eb6f8b813a6dd7766861a46d 100644
+--- a/api/crates/datos/src/bitacora.rs
++++ b/api/crates/datos/src/bitacora.rs
+@@ -31,6 +31,8 @@ pub enum Accion {
+     StockCorregido,
+     /// El monto no se escribe aquí: está en `costos`, que solo lee el dueño.
+     CostoCambiado,
++    /// El dueño cerró un celular. `objeto`: el identificador con el que lo pidió.
++    CelularCerrado,
+ }
+ 
+ impl Accion {
+@@ -50,6 +52,7 @@ impl Accion {
+             Accion::MercaderiaRecibida => "mercaderia_recibida",
+             Accion::StockCorregido => "stock_corregido",
+             Accion::CostoCambiado => "costo_cambiado",
++            Accion::CelularCerrado => "celular_cerrado",
+         }
+     }
+ }
+diff --git a/api/crates/datos/src/celulares.rs b/api/crates/datos/src/celulares.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..eacb7d3c9b36f59cbe0f162fc6c09db204d1684e
+--- /dev/null
++++ b/api/crates/datos/src/celulares.rs
+@@ -0,0 +1,75 @@
++//! Los celulares con la sesión abierta en una bodega, con el rol `mb_plataforma` (spec 013,
++//! ADR 0008). Un celular es un `dispositivo`, aunque tenga varias sesiones o entren varias personas.
++
++use uuid::Uuid;
++
++use crate::{Base, Huella, Quien};
++
++/// Un celular con alguna sesión que sirve. No dice su `dispositivo`: quien lo copie entraría como él.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct CelularAbierto {
++    /// El de su sesión más nueva.
++    pub id: Uuid,
++    pub modelo: Option<String>,
++    /// Cuándo empezó esa sesión: milisegundos desde 1970.
++    pub entro: i64,
++    /// El último uso de cualquiera de sus sesiones: milisegundos desde 1970.
++    pub usado: i64,
++    /// Es el que lo pregunta.
++    pub este: bool,
++}
++
++/// Los de una bodega, como los ve el dueño: primero el suyo y después del último usado al más
++/// antiguo.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct Abiertos {
++    pub celulares: Vec<CelularAbierto>,
++    pub tope: u32,
++}
++
++/// Qué pasó al cerrar un celular.
++#[derive(Debug, PartialEq, Eq)]
++pub enum Cerrado {
++    /// Los que quedan. También si ya estaba cerrado.
++    Listo(Abiertos),
++    /// La bodega nunca tuvo esa sesión.
++    NoExiste,
++    /// Quien lo pide ya no tiene la suya: alguien lo cerró mientras esperaba. No se cerró nada.
++    SesionCerrada,
++}
++
++/// Por qué se cerró una sesión, cuando a la persona le sirve saberlo.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum Cierre {
++    /// Plan Básico: entraron desde otro celular.
++    OtroCelular,
++    /// El dueño lo cerró desde otro.
++    Dueno,
++}
++
++impl Base {
++    /// Los celulares abiertos de la bodega de `quien`. `sesion` dice cuál es el suyo.
++    pub async fn celulares(
++        &self,
++        _quien: Quien,
++        _sesion: &Huella,
++    ) -> Result<Abiertos, sqlx::Error> {
++        todo!("spec 013")
++    }
++
++    /// Cierra todas las sesiones del celular de `celular` y lo anota (`valores.md`, «Cerrar un
++    /// celular»).
++    pub async fn cerrar_celular(
++        &self,
++        _quien: Quien,
++        _sesion: &Huella,
++        _celular: Uuid,
++    ) -> Result<Cerrado, sqlx::Error> {
++        todo!("spec 013")
++    }
++
++    /// Por qué ya no sirve ese token, si hay algo que contar y la persona sigue activa.
++    pub async fn por_que_se_cerro(&self, _sesion: &Huella) -> Result<Option<Cierre>, sqlx::Error> {
++        todo!("spec 013")
++    }
++}
+diff --git a/api/crates/datos/src/lib.rs b/api/crates/datos/src/lib.rs
+index 828226271dd8e313b5b64567c31aa83fd1815b73..e2b63408ba594d04c1c5248375cf8c8a10cb44fe 100644
+--- a/api/crates/datos/src/lib.rs
++++ b/api/crates/datos/src/lib.rs
+@@ -11,6 +11,7 @@ use uuid::Uuid;
+ 
+ mod acceso;
+ mod bitacora;
++mod celulares;
+ mod hechas;
+ mod intentos;
+ mod permisos;
+@@ -18,8 +19,11 @@ mod productos;
+ mod stock;
+ mod ventas;
+ 
+-pub use acceso::{Alta, Cuenta, Huella, NuevoPin, Persona, Quien, ResultadoAlta};
++pub use acceso::{
++    Alta, Apertura, Cuenta, Entrada, Huella, NuevoPin, Persona, Quien, ResultadoAlta,
++};
+ pub use bitacora::{Accion, Detalle};
++pub use celulares::{Abiertos, CelularAbierto, Cerrado, Cierre};
+ pub use hechas::{AlAnular, Anulada, DelDia, EnLista, Hecha, LineaHecha, Suma, VENTAS_POR_PAGINA};
+ pub use intentos::{Conteo, Tope};
+ pub use productos::{DatosProducto, Guardado, PAGINA, Producto};
+diff --git a/api/crates/dominio/src/celulares.rs b/api/crates/dominio/src/celulares.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..b7c9faaea2391721bd29ca4b72dcbe89e513b61a
+--- /dev/null
++++ b/api/crates/dominio/src/celulares.rs
+@@ -0,0 +1,37 @@
++//! Cuántos celulares usa una bodega a la vez y cómo se reconoce cada uno (RF-085 y RF-086).
++
++/// Lo que alquila la bodega.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum Plan {
++    Basico,
++    Negocio,
++}
++
++/// Marca y modelo de un celular, según él mismo: de 1 a 40 caracteres. Sirve para reconocerlo, no
++/// para probar nada.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct Modelo(String);
++
++impl Plan {
++    /// Como está guardado: `basico` o `negocio`.
++    pub fn leer(_texto: &str) -> Option<Self> {
++        todo!("spec 013")
++    }
++
++    /// Cuántos celulares pueden tener la sesión abierta a la vez (S10).
++    pub fn tope_de_celulares(self) -> u32 {
++        todo!("spec 013")
++    }
++}
++
++impl Modelo {
++    /// Limpio como un nombre y cortado en 40. `None` si no queda nada que leer: no saber el modelo
++    /// no impide entrar.
++    pub fn leer(_texto: &str) -> Option<Self> {
++        todo!("spec 013")
++    }
++
++    pub fn texto(&self) -> &str {
++        &self.0
++    }
++}
+diff --git a/api/crates/dominio/src/lib.rs b/api/crates/dominio/src/lib.rs
+index 889a0c14f85fe99271fe1b244d6d82c39c9f376b..0cff37931fd24f1c6daefa6ffdf11d010f6f119e 100644
+--- a/api/crates/dominio/src/lib.rs
++++ b/api/crates/dominio/src/lib.rs
+@@ -11,6 +11,7 @@
+ )]
+ 
+ pub mod acceso;
++pub mod celulares;
+ pub mod dia;
+ pub mod productos;
+ pub mod stock;
+diff --git a/api/crates/servidor/src/acceso.rs b/api/crates/servidor/src/acceso.rs
+index 80f789a60f4a6dbbcabf1c658d2f902366e6c154..468af15cb2ed2fd1a2f42656f3d6c3da630b24b1 100644
+--- a/api/crates/servidor/src/acceso.rs
++++ b/api/crates/servidor/src/acceso.rs
+@@ -4,14 +4,17 @@ use axum::extract::{Path, State};
+ use axum::http::StatusCode;
+ use contratos::{
+     BodegaPropia, CambioPin, CodigoError, ErrorApi, Ingreso, Registro, SesionAbierta, Token,
++    TopeDeCelulares,
+ };
+-use datos::{Alta, Cuenta, Huella, NuevoPin, Quien, ResultadoAlta};
++use datos::{Alta, Apertura, Cuenta, Entrada, Huella, NuevoPin, Quien, ResultadoAlta};
+ use dominio::acceso::{Celular, NombreBodega, PinRechazado, revisar_pin_nuevo, tiene_forma_de_pin};
++use dominio::celulares::Modelo;
+ use tokio::task::JoinHandle;
+ use tokio::time::timeout;
+ use uuid::Uuid;
+ 
+ use crate::Estado;
++use crate::celulares::para_la_app;
+ use crate::conexion::Conexion;
+ use crate::fallo::{Fallo, PLAZO_BASE, a_tiempo};
+ use crate::filas::con_filas;
+@@ -36,28 +39,44 @@ fn pin_rechazado(rechazo: PinRechazado) -> Fallo {
+     .into()
+ }
+ 
+-/// Abre la sesión de quien acertó su PIN, mientras se devuelve su intento. Da `false` si el PIN
+-/// cambió en medio, y un 429 si ya abrió demasiadas.
++/// El celular desde el que se entra.
++struct Desde<'a> {
++    dispositivo: Uuid,
++    modelo: Option<&'a Modelo>,
++    /// El que se cierra para hacer lugar.
++    cerrar: Option<Uuid>,
++}
++
++/// Abre la sesión de quien acertó su PIN, mientras se devuelve su intento. Da un 429 si ya abrió
++/// demasiadas.
+ async fn abrir(
+     estado: &Estado,
+     cuenta: &Cuenta,
+-    dispositivo: Uuid,
++    desde: Desde<'_>,
+     huella: &Huella,
+     devuelto: JoinHandle<()>,
+-) -> Result<bool, Fallo> {
++) -> Result<Apertura, Fallo> {
+     let quien = Quien {
+         bodega: cuenta.bodega,
+         usuario: cuenta.usuario,
+-        dispositivo,
++        dispositivo: desde.dispositivo,
+     };
+     let (base, intentos) = (estado.base.clone(), estado.intentos.clone());
+     let (pin_hash, huella) = (cuenta.pin_hash.clone(), *huella);
++    let (modelo, cerrar) = (desde.modelo.cloned(), desde.cerrar);
+     // En una tarea aparte: si el pedido se corta, no queda contada una sesión que no se abrió.
+     let sesion = tokio::spawn(async move {
+         let ingresos = [intentos.de_ingresos(quien.usuario)];
+         intentos.contar(&ingresos).await?;
+-        let abierta = a_tiempo(base.abrir_sesion(quien, &pin_hash, &huella)).await;
+-        if !matches!(abierta, Ok(true)) {
++        let entrada = Entrada {
++            quien,
++            pin_hash: &pin_hash,
++            huella: &huella,
++            modelo: modelo.as_ref(),
++            cerrar,
++        };
++        let abierta = a_tiempo(base.abrir_sesion(entrada)).await;
++        if !matches!(abierta, Ok(Apertura::Abierta)) {
+             intentos.devolver(&ingresos, vec![]);
+         }
+         abierta
+@@ -89,7 +108,7 @@ async fn terminar(devuelto: JoinHandle<()>) {
+         (status = 200, description = "Ya estaba registrada con estos datos", body = SesionAbierta),
+         (status = 201, description = "Bodega creada", body = SesionAbierta),
+         (status = 400, description = "pedido_invalido", body = ErrorApi),
+-        (status = 409, description = "celular_registrado", body = ErrorApi),
++        (status = 409, description = "celular_registrado o tope_de_celulares", body = ErrorApi),
+         (status = 422, description = "nombre_invalido, celular_invalido, pin_invalido o pin_facil", body = ErrorApi),
+         (status = 429, description = "demasiados_intentos, demasiados_ingresos, conexion_frenada o registros_frenados", body = ErrorApi),
+         (status = 503, description = "no_disponible", body = ErrorApi)
+@@ -107,6 +126,7 @@ pub async fn registrar(
+     let celular = Celular::leer(&pedido.celular).ok_or(CodigoError::CelularInvalido)?;
+     let pin = pedido.pin.texto();
+     revisar_pin_nuevo(pin, &celular).map_err(pin_rechazado)?;
++    let modelo = pedido.modelo.as_deref().and_then(Modelo::leer);
+     let (token, huella) = token_nuevo()?;
+ 
+     let intentos = &estado.intentos;
+@@ -128,6 +148,7 @@ pub async fn registrar(
+         celular: &celular,
+         pin,
+         dispositivo: pedido.dispositivo,
++        modelo: modelo.as_ref(),
+         huella: &huella,
+     };
+     let alta = crear_o_comparar(&estado, pedido_de_alta, &cupos, espera);
+@@ -137,8 +158,15 @@ pub async fn registrar(
+             (StatusCode::CREATED, nombre.texto().to_owned())
+         }
+         Ok(Registrado::Repetida(cuenta, devuelto)) => {
+-            if !abrir(&estado, &cuenta, pedido.dispositivo, &huella, devuelto).await? {
+-                return Err(CodigoError::CelularRegistrado.into());
++            let desde = Desde {
++                dispositivo: pedido.dispositivo,
++                modelo: modelo.as_ref(),
++                cerrar: None,
++            };
++            match abrir(&estado, &cuenta, desde, &huella, devuelto).await? {
++                Apertura::Abierta => {}
++                Apertura::NoEntra => return Err(CodigoError::CelularRegistrado.into()),
++                Apertura::Llena(_) => return Err(CodigoError::TopeDeCelulares.into()),
+             }
+             (StatusCode::OK, cuenta.nombre_bodega)
+         }
+@@ -162,6 +190,7 @@ struct PorCrear<'a> {
+     celular: &'a Celular,
+     pin: &'a str,
+     dispositivo: Uuid,
++    modelo: Option<&'a Modelo>,
+     huella: &'a Huella,
+ }
+ 
+@@ -187,6 +216,7 @@ async fn crear_o_comparar(
+         celular: pedido.celular,
+         pin_hash: &estado.pines.cifrar(pedido.pin, espera).await?,
+         dispositivo: pedido.dispositivo,
++        modelo: pedido.modelo,
+         huella: pedido.huella,
+     };
+     if a_tiempo(estado.base.dar_de_alta(alta)).await? == ResultadoAlta::Creada {
+@@ -225,6 +255,7 @@ async fn crear_o_comparar(
+         (status = 201, description = "Sesión abierta", body = SesionAbierta),
+         (status = 400, description = "pedido_invalido", body = ErrorApi),
+         (status = 401, description = "credenciales_invalidas", body = ErrorApi),
++        (status = 409, description = "tope_de_celulares", body = TopeDeCelulares),
+         (status = 422, description = "celular_invalido o pin_invalido", body = ErrorApi),
+         (status = 429, description = "demasiados_intentos, demasiados_ingresos o conexion_frenada", body = ErrorApi),
+         (status = 503, description = "no_disponible", body = ErrorApi)
+@@ -286,8 +317,19 @@ pub async fn ingresar(
+         }
+     };
+     let cuenta = cuenta.ok_or(CodigoError::CredencialesInvalidas)?;
+-    if !abrir(&estado, &cuenta, pedido.dispositivo, &huella, devuelto).await? {
+-        return Err(CodigoError::CredencialesInvalidas.into());
++    let modelo = pedido.modelo.as_deref().and_then(Modelo::leer);
++    let desde = Desde {
++        dispositivo: pedido.dispositivo,
++        modelo: modelo.as_ref(),
++        cerrar: pedido.cerrar,
++    };
++    match abrir(&estado, &cuenta, desde, &huella, devuelto).await? {
++        Apertura::Abierta => {}
++        Apertura::NoEntra => return Err(CodigoError::CredencialesInvalidas.into()),
++        Apertura::Llena(celulares) => {
++            let celulares = celulares.into_iter().map(para_la_app).collect();
++            return Err(Fallo::tope(celulares));
++        }
+     }
+     let respuesta = abierta(token, cuenta.bodega, cuenta.nombre_bodega);
+     Ok((StatusCode::CREATED, respuesta))
+diff --git a/api/crates/servidor/src/celulares.rs b/api/crates/servidor/src/celulares.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..244c530c4de8abf15b325e3ec9b5a747509af649
+--- /dev/null
++++ b/api/crates/servidor/src/celulares.rs
+@@ -0,0 +1,71 @@
++//! El dueño ve los celulares que usan su bodega y cierra cualquiera (RF-085).
++
++use axum::Json;
++use axum::extract::rejection::PathRejection;
++use axum::extract::{Path, State};
++use contratos::{CelularAbierto, CelularesAbiertos, ErrorApi};
++use uuid::Uuid;
++
++use crate::Estado;
++use crate::fallo::Fallo;
++use crate::sesion::{Dueno, Sesion};
++
++pub(crate) fn para_la_app(celular: datos::CelularAbierto) -> CelularAbierto {
++    CelularAbierto {
++        id: celular.id,
++        modelo: celular.modelo,
++        entro: celular.entro,
++        usado: celular.usado,
++        este: celular.este,
++    }
++}
++
++/// Los celulares con la sesión abierta en esta bodega. Solo el dueño.
++#[utoipa::path(
++    get,
++    path = "/v1/dueno/celulares",
++    operation_id = "ver_celulares",
++    tag = "dueno",
++    security(("sesion" = [])),
++    responses(
++        (status = 200, description = "Los abiertos y cuántos permite el plan", body = CelularesAbiertos),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 403, description = "solo_dueno", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn ver(
++    State(_estado): State<Estado>,
++    _dueno: Dueno,
++    _sesion: Sesion,
++) -> Result<Json<CelularesAbiertos>, Fallo> {
++    todo!("spec 013")
++}
++
++/// Cierra la sesión de un celular: desde ese momento no recibe nada. Solo el dueño.
++///
++/// Cerrarlo otra vez no cambia nada. Para volver a entrar en él hacen falta el celular y el PIN.
++#[utoipa::path(
++    delete,
++    path = "/v1/dueno/celulares/{celular_id}",
++    operation_id = "cerrar_celular",
++    tag = "dueno",
++    security(("sesion" = [])),
++    params(("celular_id" = Uuid, Path)),
++    responses(
++        (status = 200, description = "Cerrado: los que quedan", body = CelularesAbiertos),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 403, description = "solo_dueno", body = ErrorApi),
++        (status = 404, description = "celular_no_existe", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn cerrar(
++    State(_estado): State<Estado>,
++    _dueno: Result<Dueno, Fallo>,
++    _sesion: Result<Sesion, Fallo>,
++    _celular: Result<Path<Uuid>, PathRejection>,
++) -> Result<Json<CelularesAbiertos>, Fallo> {
++    todo!("spec 013")
++}
+diff --git a/api/crates/servidor/src/fallo.rs b/api/crates/servidor/src/fallo.rs
+index 98e2076c12f469af1abc86e1a8d0b9f94ea6e286..abe0516323f9bd2b04d9b3b93a994bd65d81f160 100644
+--- a/api/crates/servidor/src/fallo.rs
++++ b/api/crates/servidor/src/fallo.rs
+@@ -6,7 +6,7 @@ use axum::Json;
+ use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
+ use axum::http::StatusCode;
+ use axum::response::{IntoResponse, Response};
+-use contratos::{ChoqueProducto, CodigoError, ErrorApi, Producto};
++use contratos::{CelularAbierto, ChoqueProducto, CodigoError, ErrorApi, Producto, TopeDeCelulares};
+ 
+ /// Plazo para cada paso con la base. Se cuenta aquí: una base congelada no cumple
+ /// `statement_timeout`.
+@@ -20,6 +20,8 @@ pub(crate) struct Fallo {
+     pub(crate) interno: bool,
+     /// El producto que choca, en los 409 de guardar.
+     producto: Option<Box<Producto>>,
++    /// Los que ocupan los lugares, en el 409 de ingresar.
++    celulares: Option<Vec<CelularAbierto>>,
+ }
+ 
+ impl From<CodigoError> for Fallo {
+@@ -29,6 +31,7 @@ impl From<CodigoError> for Fallo {
+             espera_segundos: None,
+             interno: false,
+             producto: None,
++            celulares: None,
+         }
+     }
+ }
+@@ -42,6 +45,14 @@ impl Fallo {
+         }
+     }
+ 
++    /// No entra otro celular: van los que hay, para elegir cuál cerrar.
++    pub(crate) fn tope(celulares: Vec<CelularAbierto>) -> Self {
++        Self {
++            celulares: Some(celulares),
++            ..CodigoError::TopeDeCelulares.into()
++        }
++    }
++
+     /// Algo falló por dentro. `que` va al registro y no lleva datos de nadie.
+     pub(crate) fn interno(que: &str) -> Self {
+         eprintln!("Fallo: {que}");
+@@ -222,12 +233,25 @@ impl IntoResponse for Fallo {
+                 StatusCode::CONFLICT,
+                 "Esta venta ya estaba anulada. Antes de devolver el dinero, pregunta si ya se devolvió.",
+             ),
++            C::TopeDeCelulares => (
++                StatusCode::CONFLICT,
++                "Tu bodega ya usa todos los celulares que permite su plan. Para entrar en este, hay que cerrar uno.",
++            ),
++            C::CelularNoExiste => (StatusCode::NOT_FOUND, "Ese celular ya no está en tu lista."),
+             C::NoDisponible => (
+                 StatusCode::SERVICE_UNAVAILABLE,
+                 "El servidor no responde. Prueba de nuevo en un minuto.",
+             ),
+         };
+         let (codigo, mensaje) = (self.codigo, mensaje.to_owned());
++        if let Some(celulares) = self.celulares {
++            let cuerpo = TopeDeCelulares {
++                codigo,
++                mensaje,
++                celulares,
++            };
++            return (estado, Json(cuerpo)).into_response();
++        }
+         match self.producto {
+             Some(producto) => {
+                 let cuerpo = ChoqueProducto {
+diff --git a/api/crates/servidor/src/lib.rs b/api/crates/servidor/src/lib.rs
+index 06ebecf4632d207c97b94626ddff328fd338ac8a..32b963c30dbd353da9b04cfa8fbfee16e5308585 100644
+--- a/api/crates/servidor/src/lib.rs
++++ b/api/crates/servidor/src/lib.rs
+@@ -25,6 +25,7 @@ use crate::intentos::Intentos;
+ use crate::pines::{Pines, limite_de_espera};
+ 
+ mod acceso;
++mod celulares;
+ mod conexion;
+ mod fallo;
+ mod filas;
+@@ -132,6 +133,8 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
+         acceso::ingresar,
+         acceso::salir,
+         acceso::cambiar_pin,
++        celulares::ver,
++        celulares::cerrar,
+         productos::listar,
+         productos::guardar,
+         stock::ver_como_dueno,
+@@ -209,6 +212,11 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
+         .route("/v1/sesiones", post(acceso::ingresar))
+         .route("/v1/sesiones/actual", delete(acceso::salir))
+         .route("/v1/pin", put(acceso::cambiar_pin))
++        .route("/v1/dueno/celulares", get(celulares::ver))
++        .route(
++            "/v1/dueno/celulares/{celular_id}",
++            delete(celulares::cerrar),
++        )
+         .route("/v1/productos", get(productos::listar))
+         .route("/v1/productos/{producto_id}", put(productos::guardar))
+         .route(

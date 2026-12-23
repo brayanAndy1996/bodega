@@ -21,6 +21,20 @@ Cuando bajes una versión nueva, corre otra vez los tres pasos en orden: primero
 
 Aparece un código QR. Escanéalo con Expo Go en el celular. Al abrir la app se ve la bienvenida. Cuando entras con tu cuenta, la primera pantalla es **Inicio**.
 
+## Cómo instalar la app que imprime
+
+Para usar la tiquetera hace falta instalar **Mi Bodega** en el celular. Expo Go no puede imprimir; lo demás funciona igual en las dos.
+
+1. En **Expo Go**, mira que no falte enviar ninguna venta. La app nueva es otra: empieza vacía y entras con tu cuenta.
+2. En el navegador del celular, entra a GitHub con tu cuenta y abre este proyecto. Toca **Actions** y luego **App para instalar**.
+3. Abre la primera de la lista con la marca verde. Abajo, en **Artifacts**, toca **mi-bodega.apk**. Pesa más de 100 MB: usa wifi.
+4. Abre el archivo desde **Descargas**. Si el celular pregunta, permite instalar desde el navegador y vuelve.
+5. Si sale un aviso de que no conoce la app, toca **Más detalles** y **Instalar de todos modos**.
+6. En la computadora, corre `npm run app:instalada`. Abre **Mi Bodega** en el celular y escanea el código QR.
+7. Entra a **Ajustes**, **Tiquetera**, y sigue los pasos.
+
+Vuelve a instalarla solo si este archivo lo dice.
+
 ## Cómo registrar una bodega de prueba
 
 Usa datos inventados. No escribas datos de una bodega real.

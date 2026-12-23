@@ -1,0 +1,106 @@
+# El archivo para instalar la app que imprime (app de desarrollo, con la tiquetera).
+name: App para instalar
+
+on:
+  push:
+    paths:
+      - 'app/modules/**'
+      - 'app/app.json'
+      - 'app/package.json'
+      - '.github/workflows/apk.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      EXPO_NO_TELEMETRY: 1
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - name: Generar el proyecto de Android
+        working-directory: app
+        run: npx expo prebuild --platform android --no-install
+      - name: Compilar
+        working-directory: app/android
+        # -PreactNativeDevServerIp=localhost: sin esto el archivo guarda la dirección de esta máquina.
+        # Maven Central a veces contesta 429 (demasiados pedidos): se espera y se repite, del mismo sitio.
+        # Lo ya descargado queda, así que cada intento avanza. Otro fallo no se repite.
+        run: |
+          set -o pipefail
+          for intento in 1 2 3 4; do
+            if ./gradlew assembleDebug -PreactNativeDevServerIp=localhost \
+              -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --console=plain 2>&1 |
+              tee "$RUNNER_TEMP/gradle.log"; then
+              exit 0
+            fi
+            if [ "$intento" = 4 ] || ! grep -qE 'status code 429|Too Many Requests' "$RUNNER_TEMP/gradle.log"; then
+              exit 1
+            fi
+            echo "Demasiados pedidos (429). Se repite en $((intento * 2)) minutos."
+            sleep $((intento * 120))
+          done
+      - name: Revisar permisos, direcciones y firma
+        run: |
+          set -euo pipefail
+          apk="$RUNNER_TEMP/mi-bodega.apk"
+          cp app/android/app/build/outputs/apk/debug/app-debug.apk "$apk"
+          herramientas="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          falla() { echo "::error::$1"; exit 1; }
+
+          "$herramientas/aapt2" dump permissions "$apk" | tee "$RUNNER_TEMP/permisos.txt"
+          if grep -qE 'LOCATION|BLUETOOTH_SCAN' "$RUNNER_TEMP/permisos.txt"; then
+            falla "El archivo pide ubicación o BLUETOOTH_SCAN."
+          fi
+          grep -qF "uses-permission: name='android.permission.BLUETOOTH_CONNECT'" "$RUNNER_TEMP/permisos.txt" ||
+            falla "Al archivo le falta BLUETOOTH_CONNECT."
+
+          # Direcciones: el servidor de desarrollo debe decir «localhost», y ninguna dirección de
+          # red de esta máquina puede estar en el manifiesto, los recursos ni los demás archivos.
+          mkdir "$RUNNER_TEMP/dentro"
+          unzip -q "$apk" -d "$RUNNER_TEMP/dentro"
+          "$herramientas/aapt2" dump resources "$apk" > "$RUNNER_TEMP/dentro/recursos.txt"
+          "$herramientas/aapt2" dump xmltree --file AndroidManifest.xml "$apk" > "$RUNNER_TEMP/dentro/manifiesto.txt"
+          servidor=$(awk '/^ *resource /{dentro = /string\/react_native_dev_server_ip( |$)/; next} dentro && /^ *\(/' \
+            "$RUNNER_TEMP/dentro/recursos.txt")
+          [ -n "$servidor" ] || falla "No se encontró react_native_dev_server_ip en los recursos."
+          if grep -vqE '^ *\([^)]*\) "localhost"$' <<< "$servidor"; then
+            falla "react_native_dev_server_ip no es «localhost»."
+          fi
+          direcciones=$(hostname -I | tr ' ' '\n' | grep -F . || true)
+          [ -n "$direcciones" ] || falla "No se pudo saber la dirección de esta máquina."
+          for direccion in $direcciones; do
+            # La dirección no se escribe en el registro; solo en qué archivo apareció.
+            if grep -rlawF -- "$direccion" "$RUNNER_TEMP/dentro"; then
+              falla "El archivo lleva dentro una dirección de red de la máquina que compila."
+            fi
+          done
+
+          # Firma: la clave de pruebas pública de la plantilla de Expo (android/app/debug.keystore).
+          plantilla=fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c
+          firmas=$("$herramientas/apksigner" verify --print-certs "$apk" |
+            sed -n 's/.*certificate SHA-256 digest: //p' | sort -u)
+          echo "Firma: $firmas"
+          [ "$firmas" = "$plantilla" ] || falla "La firma no es la clave de pruebas de la plantilla."
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          # Sin comprimir: el celular baja el .apk tal cual, y el nombre es el del archivo.
+          path: ${{ runner.temp }}/mi-bodega.apk
+          archive: false
+          if-no-files-found: error

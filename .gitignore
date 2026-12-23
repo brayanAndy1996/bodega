@@ -10,3 +10,4 @@ dist/
 .claude/settings.local.json
 .claude/worktrees/
 __pycache__/
+app/android/

@@ -134,6 +134,11 @@ describe('CA-18 · «Inicio» lo dice', () => {
     await boton(elAviso('4\\.50'));
     expect(botones(AVISO)).toHaveLength(1);
     expect(todo.bluetooth.envios).toHaveLength(1);
+    // Al tocarla no sale después la de la anterior.
+    await pulsar(elAviso('4\\.50'));
+    await pulsar('Volver');
+    await avanzar(1000);
+    expect(botones(AVISO)).toEqual([]);
   });
 });
 

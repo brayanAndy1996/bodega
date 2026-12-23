@@ -19,7 +19,7 @@ use crate::productos::para_la_app;
 use crate::sesion::Sesion;
 
 /// Las horas que admite el contrato: milisegundos desde 1970 hasta el fin del año 9999.
-const HORAS: RangeInclusive<i64> = 0..=253_402_300_799_999;
+pub(crate) const HORAS: RangeInclusive<i64> = 0..=253_402_300_799_999;
 
 /// Con cuánto se puede pagar en efectivo, en céntimos.
 const PAGA_CON: RangeInclusive<i64> = 1..=99_999_999;

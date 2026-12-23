@@ -33,6 +33,31 @@ pub struct LineaVendida {
     pub importe: Dinero,
 }
 
+/// Fila de `venta_lineas`, con lo que se vendió.
+pub(crate) struct LineaGuardada {
+    pub modo: String,
+    pub producto_id: Option<Uuid>,
+    pub cantidad: Option<i64>,
+    pub precio: Option<i64>,
+    pub importe: i64,
+}
+
+impl From<LineaGuardada> for LineaVendida {
+    fn from(fila: LineaGuardada) -> Self {
+        Self {
+            de: Modo::leer(&fila.modo).and_then(|modo| {
+                Some(DeProducto {
+                    id: fila.producto_id?,
+                    modo,
+                    cantidad: fila.cantidad?,
+                    precio: Dinero::centimos(fila.precio?),
+                })
+            }),
+            importe: Dinero::centimos(fila.importe),
+        }
+    }
+}
+
 /// Lo que se llevó el cliente de un producto.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DeProducto {
@@ -99,6 +124,18 @@ impl Pago {
         }
     }
 
+    /// El pago como se guardó. `None` si no es ninguno de estos.
+    pub(crate) fn leer(medio: &str, paga_con: Option<i64>) -> Option<Self> {
+        let pago = match paga_con {
+            Some(paga_con) => Pago::Efectivo {
+                paga_con: Dinero::centimos(paga_con),
+            },
+            None if medio == Pago::YapePlin.nombre() => Pago::YapePlin,
+            None => Pago::Tarjeta,
+        };
+        (pago.nombre() == medio).then_some(pago)
+    }
+
     fn paga_con(self) -> Option<i64> {
         match self {
             Pago::Efectivo { paga_con } => Some(paga_con.en_centimos()),
@@ -158,7 +195,8 @@ impl Lectura {
     }
 
     async fn lineas_guardadas(&mut self, venta: Uuid) -> Result<Vec<LineaVendida>, sqlx::Error> {
-        let filas = sqlx::query!(
+        let filas = sqlx::query_as!(
+            LineaGuardada,
             "SELECT modo, producto_id, cantidad, precio, importe
                FROM venta_lineas
               WHERE bodega_id = $1 AND venta_id = $2 ORDER BY numero",
@@ -167,20 +205,7 @@ impl Lectura {
         )
         .fetch_all(&mut *self.tx)
         .await?;
-        Ok(filas
-            .into_iter()
-            .map(|fila| LineaVendida {
-                de: Modo::leer(&fila.modo).and_then(|modo| {
-                    Some(DeProducto {
-                        id: fila.producto_id?,
-                        modo,
-                        cantidad: fila.cantidad?,
-                        precio: Dinero::centimos(fila.precio?),
-                    })
-                }),
-                importe: Dinero::centimos(fila.importe),
-            })
-            .collect())
+        Ok(filas.into_iter().map(LineaVendida::from).collect())
     }
 
     /// Lo último que se pagó por cada producto, contado como se vendió: la clave es el producto y si

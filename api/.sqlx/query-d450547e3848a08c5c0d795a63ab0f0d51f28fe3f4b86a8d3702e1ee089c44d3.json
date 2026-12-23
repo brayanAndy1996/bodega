@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (SELECT to_char(max(dia), 'YYYY-MM-DD') FROM ventas\n                      WHERE bodega_id = $1 AND dia < $2::text::date) AS anterior,\n                    (SELECT to_char(min(dia), 'YYYY-MM-DD') FROM ventas\n                      WHERE bodega_id = $1 AND dia > $2::text::date) AS siguiente",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "anterior",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "siguiente",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "d450547e3848a08c5c0d795a63ab0f0d51f28fe3f4b86a8d3702e1ee089c44d3"
+}

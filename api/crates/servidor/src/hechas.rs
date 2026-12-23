@@ -7,12 +7,110 @@ use axum::Json;
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use contratos::{DatosAnulacion, ErrorApi, VentaAnulada, VentaDetalle, VentasDelDia};
+use contratos::{
+    AlAnular, Centimos, CodigoError, DatosAnulacion, ErrorApi, LineaGuardada, MedioDePago, Pago,
+    SumaDelDia, VentaAnulada, VentaDeLista, VentaDetalle, VentasDelDia,
+};
+use datos::{Anulada, DelDia, Hecha, LineaHecha, Modo};
+use dominio::Dinero;
+use dominio::dia::Dia;
+use dominio::ventas::Medio;
 use uuid::Uuid;
 
 use crate::Estado;
-use crate::fallo::Fallo;
+use crate::fallo::{Fallo, a_tiempo};
+use crate::productos::para_la_app;
 use crate::sesion::Sesion;
+use crate::ventas::HORAS;
+
+fn centimos(dinero: Dinero) -> Centimos {
+    Centimos(dinero.en_centimos())
+}
+
+fn la_lista(del_dia: DelDia) -> VentasDelDia {
+    let ventas = del_dia.ventas.into_iter().map(|venta| VentaDeLista {
+        id: venta.id,
+        hora: venta.hora,
+        primero: venta.primero,
+        lineas: venta.lineas,
+        medio: match venta.medio {
+            Medio::Efectivo => MedioDePago::Efectivo,
+            Medio::YapePlin => MedioDePago::YapePlin,
+            Medio::Tarjeta => MedioDePago::Tarjeta,
+        },
+        total: centimos(venta.total),
+        anulada: venta.anulada,
+    });
+    VentasDelDia {
+        ventas: ventas.collect(),
+        dia: del_dia.dia,
+        hoy: del_dia.hoy,
+        anterior: del_dia.anterior,
+        siguiente: del_dia.siguiente,
+        suma: SumaDelDia {
+            ventas: del_dia.suma.ventas,
+            vendido: centimos(del_dia.suma.vendido),
+            anuladas: del_dia.suma.anuladas,
+            anulado: centimos(del_dia.suma.anulado),
+        },
+        hay_mas: del_dia.hay_mas,
+    }
+}
+
+fn una_linea(linea: LineaHecha) -> LineaGuardada {
+    let importe = centimos(linea.vendida.importe);
+    let Some(de) = linea.vendida.de else {
+        return LineaGuardada::Otro { importe };
+    };
+    let (nombre, precio) = (linea.nombre, centimos(de.precio));
+    let al_anular = match linea.al_anular {
+        datos::AlAnular::Vuelve => AlAnular::Vuelve,
+        datos::AlAnular::VuelveYSeConto => AlAnular::VuelveYSeConto,
+        datos::AlAnular::NoVuelve => AlAnular::NoVuelve,
+    };
+    match de.modo {
+        Modo::Unidad => LineaGuardada::Unidad {
+            nombre,
+            cantidad: de.cantidad,
+            precio,
+            importe,
+            al_anular,
+        },
+        Modo::Peso => LineaGuardada::Peso {
+            nombre,
+            gramos: de.cantidad,
+            precio,
+            importe,
+            al_anular,
+        },
+        Modo::Monto => LineaGuardada::Monto {
+            nombre,
+            gramos: de.cantidad,
+            precio,
+            importe,
+            al_anular,
+        },
+    }
+}
+
+fn el_detalle(hecha: Hecha) -> VentaDetalle {
+    VentaDetalle {
+        id: hecha.id,
+        hora: hecha.hora,
+        lineas: hecha.lineas.into_iter().map(una_linea).collect(),
+        pago: match hecha.pago {
+            datos::Pago::Efectivo { paga_con } => Pago::Efectivo {
+                paga_con: centimos(paga_con),
+            },
+            datos::Pago::YapePlin => Pago::YapePlin {},
+            datos::Pago::Tarjeta => Pago::Tarjeta {},
+        },
+        monto_exacto: centimos(hecha.cuenta.monto_exacto),
+        redondeo: centimos(hecha.cuenta.redondeo),
+        total: centimos(hecha.cuenta.total),
+        anulada: hecha.anulada,
+    }
+}
 
 /// Las ventas de un día, de la más nueva a la más antigua, y cuánto suman.
 #[utoipa::path(
@@ -34,11 +132,26 @@ use crate::sesion::Sesion;
     )
 )]
 pub async fn listar(
-    State(_estado): State<Estado>,
-    _sesion: Result<Sesion, Fallo>,
-    _consulta: Result<Query<HashMap<String, String>>, QueryRejection>,
+    State(estado): State<Estado>,
+    sesion: Result<Sesion, Fallo>,
+    consulta: Result<Query<HashMap<String, String>>, QueryRejection>,
 ) -> Result<Json<VentasDelDia>, Fallo> {
-    todo!("spec 009")
+    let Query(consulta) = consulta?;
+    // Lo que venga tiene que servir; lo que no venga no hace falta.
+    let dia = consulta.get("dia").map(|dia| Dia::leer(dia));
+    let despues_de = consulta.get("despues_de").map(|id| id.parse().ok());
+    if dia == Some(None) || despues_de == Some(None) {
+        return Err(CodigoError::PedidoInvalido.into());
+    }
+    let bodega = sesion?.quien.bodega;
+    let del_dia = a_tiempo(async {
+        let mut lectura = estado.base.leer(bodega).await?;
+        lectura
+            .ventas_del_dia(dia.flatten(), despues_de.flatten())
+            .await
+    })
+    .await?;
+    Ok(Json(la_lista(del_dia.ok_or(CodigoError::VentaNoExiste)?)))
 }
 
 /// Una venta con sus líneas, esté anulada o no.
@@ -58,11 +171,14 @@ pub async fn listar(
     )
 )]
 pub async fn ver(
-    State(_estado): State<Estado>,
-    _sesion: Result<Sesion, Fallo>,
-    _venta: Result<Path<Uuid>, PathRejection>,
+    State(estado): State<Estado>,
+    sesion: Result<Sesion, Fallo>,
+    venta: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<VentaDetalle>, Fallo> {
-    todo!("spec 009")
+    let Path(id) = venta?;
+    let bodega = sesion?.quien.bodega;
+    let hecha = a_tiempo(async { estado.base.leer(bodega).await?.venta(id).await }).await?;
+    Ok(Json(el_detalle(hecha.ok_or(CodigoError::VentaNoExiste)?)))
 }
 
 /// Deja una venta sin efecto y devuelve al stock lo que movió. No la borra ni se puede deshacer.
@@ -87,10 +203,36 @@ pub async fn ver(
     )
 )]
 pub async fn anular(
-    State(_estado): State<Estado>,
-    _sesion: Result<Sesion, Fallo>,
-    _venta: Result<Path<Uuid>, PathRejection>,
-    _cuerpo: Result<Json<DatosAnulacion>, JsonRejection>,
+    State(estado): State<Estado>,
+    sesion: Result<Sesion, Fallo>,
+    venta: Result<Path<Uuid>, PathRejection>,
+    cuerpo: Result<Json<DatosAnulacion>, JsonRejection>,
 ) -> Result<(StatusCode, Json<VentaAnulada>), Fallo> {
-    todo!("spec 009")
+    let Path(id) = venta?;
+    let Json(DatosAnulacion { hora }) = cuerpo?;
+    if !HORAS.contains(&hora) {
+        return Err(CodigoError::PedidoInvalido.into());
+    }
+    let quien = sesion?.quien;
+    let anular = async {
+        let mut escritura = estado.base.escribir(quien.bodega).await?;
+        let anulada = escritura.anular(quien, id, hora).await?;
+        if matches!(anulada, Anulada::Nueva(..)) {
+            escritura.confirmar().await?;
+        }
+        Ok(anulada)
+    };
+    let (http, hecha, productos) = match estado.en_su_turno(quien.bodega, anular).await? {
+        Anulada::Nueva(hecha, productos) => (StatusCode::CREATED, hecha, productos),
+        Anulada::Repetida(hecha, productos) => (StatusCode::OK, hecha, productos),
+        Anulada::PorOtro => return Err(CodigoError::VentaYaAnulada.into()),
+        Anulada::NoExiste => return Err(CodigoError::VentaNoExiste.into()),
+    };
+    Ok((
+        http,
+        Json(VentaAnulada {
+            venta: el_detalle(hecha),
+            productos: productos.into_iter().map(para_la_app).collect(),
+        }),
+    ))
 }

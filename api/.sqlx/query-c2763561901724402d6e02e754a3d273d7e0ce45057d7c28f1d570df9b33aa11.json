@@ -1,0 +1,103 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT l.nombre, l.modo, l.producto_id, l.cantidad, l.precio, l.importe,\n                      CASE WHEN a.venta_id IS NULL\n                           THEN l.movimiento_id IS NOT NULL\n                                AND (p.se_vende_por = 'unidad') = (l.modo = 'unidad')\n                           ELSE d.id IS NOT NULL END AS \"vuelve!\",\n                      EXISTS (SELECT FROM movimientos_stock m\n                               WHERE m.bodega_id = l.bodega_id AND m.producto_id = l.producto_id\n                                 AND m.version > v.version\n                                 AND (a.version IS NULL OR m.version < a.version)\n                                 AND m.motivo NOT IN ('al_recibir', 'cambio_de_forma'))\n                          AS \"se_conto!\"\n                 FROM ventas v\n                 JOIN venta_lineas l ON l.bodega_id = v.bodega_id AND l.venta_id = v.id\n                 LEFT JOIN anulaciones a ON a.bodega_id = v.bodega_id AND a.venta_id = v.id\n                 LEFT JOIN productos p ON p.bodega_id = l.bodega_id AND p.id = l.producto_id\n                 LEFT JOIN movimientos_stock d\n                      ON d.bodega_id = l.bodega_id AND d.anula = l.movimiento_id\n                WHERE v.bodega_id = $1 AND v.id = $2 ORDER BY l.numero",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "nombre",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "venta_lineas",
+            "name": "nombre"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "modo",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "venta_lineas",
+            "name": "modo"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "producto_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "venta_lineas",
+            "name": "producto_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "cantidad",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "venta_lineas",
+            "name": "cantidad"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "precio",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "venta_lineas",
+            "name": "precio"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "importe",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "venta_lineas",
+            "name": "importe"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "vuelve!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "se_conto!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "c2763561901724402d6e02e754a3d273d7e0ce45057d7c28f1d570df9b33aa11"
+}

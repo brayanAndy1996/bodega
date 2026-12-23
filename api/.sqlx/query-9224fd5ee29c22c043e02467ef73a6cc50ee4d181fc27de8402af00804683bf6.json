@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT to_char(now() AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS \"hoy!\",\n                      $2::uuid IS NULL\n                      OR EXISTS (SELECT FROM ventas WHERE bodega_id = $1 AND id = $2) AS \"sigue!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "hoy!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "sigue!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "9224fd5ee29c22c043e02467ef73a6cc50ee4d181fc27de8402af00804683bf6"
+}

@@ -1,0 +1,100 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT v.id, floor(extract(epoch FROM v.hora) * 1000)::bigint AS \"hora!\",\n                      v.medio, v.paga_con, v.total, a.venta_id IS NOT NULL AS \"anulada!\",\n                      l.nombre AS primero,\n                      (SELECT count(*) FROM venta_lineas\n                        WHERE bodega_id = $1 AND venta_id = v.id) AS \"lineas!\"\n                 FROM (SELECT id, hora, medio, paga_con, total FROM ventas\n                        WHERE bodega_id = $1 AND dia = $2::text::date\n                          AND ($3::uuid IS NULL\n                               OR (hora, id) < (SELECT hora, id FROM ventas\n                                                 WHERE bodega_id = $1 AND id = $3))\n                        ORDER BY hora DESC, id DESC LIMIT $4) AS v\n                 JOIN venta_lineas l ON l.bodega_id = $1 AND l.venta_id = v.id AND l.numero = 1\n                 LEFT JOIN anulaciones a ON a.bodega_id = $1 AND a.venta_id = v.id\n                ORDER BY v.hora DESC, v.id DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ventas",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "hora!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "medio",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ventas",
+            "name": "medio"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "paga_con",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ventas",
+            "name": "paga_con"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "total",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ventas",
+            "name": "total"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "anulada!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "primero",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "venta_lineas",
+            "name": "nombre"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "lineas!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      false,
+      true,
+      false,
+      null,
+      false,
+      null
+    ]
+  },
+  "hash": "8830da6d39b5d73a8d8e3a62e3ad9988ceba0b31b7b85a17d9648c08f5f54f7a"
+}

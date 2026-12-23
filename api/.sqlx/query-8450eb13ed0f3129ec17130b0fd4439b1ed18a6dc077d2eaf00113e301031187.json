@@ -1,0 +1,45 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) FILTER (WHERE a.venta_id IS NULL) AS \"ventas!\",\n                      coalesce(sum(v.total) FILTER (WHERE a.venta_id IS NULL), 0)::bigint\n                          AS \"vendido!\",\n                      count(a.venta_id) AS \"anuladas!\",\n                      coalesce(sum(v.total) FILTER (WHERE a.venta_id IS NOT NULL), 0)::bigint\n                          AS \"anulado!\"\n                 FROM ventas v\n                 LEFT JOIN anulaciones a ON a.bodega_id = v.bodega_id AND a.venta_id = v.id\n                WHERE v.bodega_id = $1 AND v.dia = $2::text::date",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ventas!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "vendido!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "anuladas!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "anulado!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "8450eb13ed0f3129ec17130b0fd4439b1ed18a6dc077d2eaf00113e301031187"
+}

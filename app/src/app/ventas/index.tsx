@@ -94,6 +94,8 @@ export default function Ventas() {
           onEndReached={() => {
             if (!masFallo) traerMas();
           }}
+          // Con `gap` en la lista, la versión web calcula mal cada fila y se atasca al bajar mucho.
+          ItemSeparatorComponent={Separador}
           ListHeaderComponent={
             <View style={estilos.arriba}>
               {sinInternet || estado === 'sin_conexion' ? (
@@ -121,13 +123,17 @@ export default function Ventas() {
           }
           ListFooterComponent={
             trayendoMas ? (
-              <ActivityIndicator color={color.verde} accessibilityLabel="Cargando" />
+              <ActivityIndicator
+                style={estilos.trayendo}
+                color={color.verde}
+                accessibilityLabel="Cargando"
+              />
             ) : masFallo && !cargando ? (
               <Pressable
                 onPress={traerMas}
                 accessibilityRole="button"
                 accessibilityLabel={NO_MAS}
-                style={({ pressed }) => [estilos.noMas, pressed && estilos.tocado]}
+                style={({ pressed }) => [estilos.noMas, estilos.trayendo, pressed && estilos.tocado]}
               >
                 <Text style={estilos.textoNoMas}>{NO_MAS}</Text>
               </Pressable>
@@ -310,15 +316,18 @@ function SinVentas({
   );
 }
 
+const Separador = () => <View style={estilos.separador} />;
+
 const estilos = StyleSheet.create({
   cabeza: { paddingTop: 26, paddingHorizontal: espacio.margen },
   lista: {
     paddingTop: espacio.entre,
     paddingHorizontal: espacio.margen,
     paddingBottom: 24,
-    gap: espacio.entre,
   },
-  arriba: { gap: espacio.entre },
+  arriba: { gap: espacio.entre, paddingBottom: espacio.entre },
+  separador: { height: espacio.entre },
+  trayendo: { marginTop: espacio.entre },
   dias: {
     ...estiloTarjeta,
     borderRadius: 26,

@@ -9,10 +9,10 @@ Empieza cuando la 009 esté cerrada. Cada agente **escribe solo en las carpetas 
 | P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F3 | hecha |
 | K2 | frontend | Sonnet · medium | 009 cerrada | — | — | ∥ T1, P1 | hecha |
 | T1 | tester | Opus · high | 009 cerrada | rojo | — | ∥ K2, D1, P1 | hecha |
-| T2 | tester | Sonnet · high | T1, P1 | rojo | — | ∥ F1, F2, D1 | en curso |
+| T2 | tester | Sonnet · high | T1, P1 | rojo | — | ∥ F1, F2, D1 | hecha |
 | F1 | frontend | Opus · medium | T1, K2 | verde | — | ∥ T2, F2, D1 | hecha |
 | F2 | frontend | Opus · high | K2 | — | — | ∥ T1, T2, F1 | hecha |
-| F3 | frontend | Sonnet · high | F1, T2, P1 | verde | — | ∥ D1, A1 | pendiente |
+| F3 | frontend | Sonnet · high | F1, T2, P1 | verde | — | ∥ D1, A1 | en curso |
 | D1 | devops | Sonnet · medium | K2, F2 | — | — | ∥ T1, T2, F1, F3 | hecha |
 | A1 | adversario | Opus · high | F1 | — | sí | ∥ F3, D1 | hecha |
 | C1 | frontend | Sonnet · high | A1, F3 | verde | — | no | pendiente |

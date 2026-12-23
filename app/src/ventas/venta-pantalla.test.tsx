@@ -3,6 +3,7 @@
 import {
   avanzar,
   conEspacioComun,
+  error,
   MENSAJE,
   prepararCelular,
 } from '../acceso/tests/apoyo';
@@ -232,6 +233,33 @@ describe('CA-17 · la venta que no ha llegado', () => {
   });
 });
 
+describe('CA-25 · un enlace con el identificador en mayúsculas', () => {
+  it('a una venta que falta enviar: la muestra sin pedirla una y otra vez, y al llegar se anula', async () => {
+    const enCola = ventaDeLa008(1, 1700, CO_01_COMPLETO, {
+      hora: HOY - 5_000,
+      pago: efectivo(2000),
+    });
+    expect(enCola.id.toUpperCase()).not.toBe(enCola.id);
+    servidor.cortado = true;
+    escribirVentasDeLa006({ cola: [enCola] });
+    await abrir(enCola.id.toUpperCase());
+    await avanzar(4000);
+    dice('Cobraste S/ 17.00', T.enCola);
+    // Quieta: solo quedan los intentos de cada 30 segundos.
+    const antes = servidor.de('vender').length;
+    await avanzar(20_000);
+    expect(servidor.de('vender').length - antes).toBeLessThanOrEqual(1);
+    servidor.cortado = false;
+    await avanzar(31_000);
+    noDice(T.enCola);
+    await pulsar('Anular venta');
+    await avanzar(700);
+    await pulsar('Sí, anular');
+    await seLee('Venta anulada');
+    expect(servidor.anulaciones()).toMatchObject([{ venta: enCola.id }]);
+  });
+});
+
 describe('CA-18 · sin internet', () => {
   it('con la venta a la vista: lo dice, «Anular venta» apagado, y al volver se enciende solo', async () => {
     await abrir(coOne());
@@ -265,6 +293,22 @@ describe('CA-18 · sin internet', () => {
     await avanzar(31_000);
     if (hayBoton('Probar de nuevo')) await pulsar('Probar de nuevo');
     await seLee('Cobraste');
+    expect(apagado('Anular venta')).toBe(false);
+  });
+
+  it('con «Probar de nuevo» se pide otra vez sin esperar, y se abre si ya contesta', async () => {
+    const id = coOne();
+    for (let i = 0; i < 2; i += 1) {
+      servidor.responder('ver_venta', error(503, 'no_disponible', MENSAJE.noDisponible));
+    }
+    await abrir(id);
+    await seLee('Necesitas internet para ver esta venta.');
+    await pulsar('Probar de nuevo');
+    await seLee('Necesitas internet para ver esta venta.');
+    noDice('Cobraste');
+    await pulsar('Probar de nuevo');
+    await seLee('Cobraste');
+    expect(servidor.de('ver_venta')).toHaveLength(3);
     expect(apagado('Anular venta')).toBe(false);
   });
 });

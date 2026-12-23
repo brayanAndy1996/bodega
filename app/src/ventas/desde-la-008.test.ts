@@ -3,7 +3,7 @@
 // `id`, y la cola con sus cuatro modos.
 import { MENSAJE, prepararCelular } from '../acceso/tests/apoyo';
 import { correr, delDuenoEnElCelular } from '../productos/tests/catalogo';
-import { falla } from '../tests/expo-sqlite';
+import { disco, falla } from '../tests/expo-sqlite';
 import {
   escribirVentasDeLa006,
   filasDeCola,
@@ -62,6 +62,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   falla.sinEspacio = false;
+  disco.espera = null;
   await correr();
   app.matar();
   expect(servidor.violaciones).toEqual([]);
@@ -157,6 +158,27 @@ describe('`marcarAnulada`', () => {
     await correr();
     expect(ultima()).toEqual(nueva);
     expect(guardada()).toEqual([nueva]);
+  });
+
+  it('si otra venta se está guardando justo entonces, la marca no cae en la nueva', async () => {
+    let seguir!: () => void;
+    disco.espera = new Promise((listo) => (seguir = listo));
+    await llevar(app.ventas, [LECHE, 1]);
+    const confirmando = app.ventas.confirmar(YAPE);
+    await correr();
+    // «Última venta» todavía es la de antes, y así se ve al anularla.
+    expect(ultima()).toEqual(suya());
+    app.ventas.marcarAnulada(id);
+    disco.espera = null;
+    seguir();
+    await correr();
+    const nueva = { id: expect.any(String) as string, total: 450, vuelto: 0 };
+    await expect(confirmando).resolves.not.toBe('fallo');
+    expect(guardada()).toMatchObject([nueva]);
+    expect(guardada()[0]).not.toHaveProperty('anulada');
+    app = await reencenderEntera(app);
+    expect(ultima()).toMatchObject(nueva);
+    expect(ultima()).not.toHaveProperty('anulada');
   });
 
   it('con el celular lleno se ve igual, y no lanza', async () => {

@@ -576,9 +576,14 @@ export function instalarServidor() {
         throw new Error(`No se pudo anular: ${JSON.stringify(respuesta)}`);
       }
     },
-    /** Lo que ahora contestaría a la primera página de ese día; sirve para una que llega tarde. */
-    listaDe(dia = diaEnLima(Date.now())): { status: number; cuerpo: VentasDelDia } {
-      const respuesta = ventas.listar(new URLSearchParams({ dia }));
+    /** Lo que ahora contestaría a esa página, la primera sin `despuesDe`; sirve para una que llega tarde. */
+    listaDe(
+      dia = diaEnLima(Date.now()),
+      despuesDe?: string,
+    ): { status: number; cuerpo: VentasDelDia } {
+      const respuesta = ventas.listar(
+        new URLSearchParams({ dia, ...(despuesDe ? { despues_de: despuesDe } : {}) }),
+      );
       return respuesta as { status: number; cuerpo: VentasDelDia };
     },
     /** Los `[dia, despues_de]` de cada pedido de la lista de ventas, en orden. */

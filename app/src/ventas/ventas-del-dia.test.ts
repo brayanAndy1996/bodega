@@ -442,6 +442,21 @@ describe('CA-20 · al anular', () => {
     expect(anulada(idDeVenta(2))).toBe(true);
     expect(suma()).toEqual({ ventas: 2, vendido: 200, anuladas: 1, anulado: 100 });
   });
+
+  it('tampoco si es la segunda página y no hay señal para pedir la primera otra vez', async () => {
+    muchasVentas(servidor, 60);
+    await entrar();
+    const vieja = servidor.listaDe(HOY, idDeVenta(11));
+    const soltar = servidor.retener('listar_ventas');
+    await hacer((d) => d.traerMas());
+    servidor.responder('listar_ventas', 'sin_conexion');
+    await anular(idDeVenta(5));
+    soltar(vieja);
+    await correr();
+    expect(ids()).toEqual(desdeLa(60));
+    expect(anulada(idDeVenta(5))).toBe(true);
+    expect(anulada(idDeVenta(6))).toBe(false);
+  });
 });
 
 describe('sin sesión, o con otra', () => {

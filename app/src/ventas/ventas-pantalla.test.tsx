@@ -330,6 +330,23 @@ describe('CA-18 · sin internet', () => {
     await seLee('Vendiste');
     noDice(T.puedeHaberMas);
   });
+
+  it('sin salir de la pantalla, al volver la señal la pide sola y trae lo que se vendió mientras', async () => {
+    lasTresDeHoy();
+    await abrir();
+    await seLee('Vendiste');
+    servidor.cortado = true;
+    await avanzar(31_000);
+    await seLee(T.puedeHaberMas);
+    yaVendida(servidor, 4, 500, [['otro', 500]], { hora: HOY + MINUTO / 2 });
+    const pedidas = servidor.de('listar_ventas').length;
+    servidor.cortado = false;
+    await avanzar(6000);
+    noDice(T.puedeHaberMas);
+    dice('Vendiste S/ 25.80 4 ventas');
+    // Una vez: al volver, no cada 5 segundos.
+    expect(servidor.de('listar_ventas').length - pedidas).toBe(1);
+  });
 });
 
 describe('CA-23 · con ventas por enviar', () => {

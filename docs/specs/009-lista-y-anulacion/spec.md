@@ -1,6 +1,6 @@
 # 009 · Lista y anulación
 
-Nivel: A · Estado: aprobada · Requerimientos: RF-026 (sin lo fiado, que es de la 011), RF-027, RF-061, RF-062 (anulaciones), RNF-03, RNF-10; S5; ADR 0002, 0005 a 0007
+Nivel: A · Estado: hecha · Requerimientos: RF-026 (sin lo fiado, que es de la 011), RF-027, RF-061, RF-062 (anulaciones), RNF-03, RNF-10; S5; ADR 0002, 0005 a 0007
 
 ## Objetivo
 

@@ -9,7 +9,7 @@ La app crece en seis etapas. Cada una termina en algo que abres en tu celular, c
 | Etapa | Al terminar, en tu celular |
 | --- | --- |
 | 1 · Tu bodega y tus productos | Registras tu bodega, escaneas un producto y ves su precio, cuánto queda y cuánto ganas |
-| 2 · Vender y cobrar | Vendes por unidad, por kilo o «2 soles de papa», cobras, también en modo avión; anulas una venta y la imprimes en tu tiquetera |
+| 2 · Vender y cobrar | Vendes por unidad, por kilo o «2 soles de papa» y cobras, también en modo avión. Con internet, ves las ventas de cada día y anulas una. Las imprimes en tu tiquetera |
 | 3 · Fiados | Le fías a una clienta, recibes parte del pago y le recuerdas el resto por WhatsApp |
 | 4 · Tu negocio al día | Ves cuánto ganaste hoy, qué se acaba y qué vence; imprimes etiquetas y usas dos celulares |
 | 5 · Alquiler y vendedores | Activas una bodega desde tu panel web, y un vendedor vende sin ver tus ganancias |
@@ -125,6 +125,26 @@ Pruebas cada etapa cuando quieras: el desarrollo no espera por ti.
 - **015**: lo vendido sin costo es la suma de importes con `costo` vacío; su frase está en `valores.md` de la 008. «Otro monto» no es un producto, y kilos y unidades se comparan por soles.
 - **018**: nada. **026**: la línea de un producto oculto conserva su nombre.
 - **Publicación**: el servidor se actualiza antes que la app. Con un servidor viejo, una venta por kilo recibe 400 y queda como no aceptada; al actualizarlo, «Probar otra vez» la envía.
+
+### Lo que la 009 deja listo, y para quién
+
+- **028**: `verVenta` y `VentaDetalle` traen todo lo que lleva el papel, también si está anulada. Los medios están en `MEDIOS`, en `textos.ts`. `pesoDe` sigue sin exportarse.
+- **010**:
+  - Con el medio nuevo no compilan `el_detalle` ni `la_lista` en el servidor, ni `devuelve`, `habiaQueDevolver` y `MEDIOS` en la app. **`anular` sí compila, y dejaría la deuda sin corregir**: responde un 409 suyo hasta la 011.
+  - Una app anterior muestra «undefined» como medio de una venta fiada en la lista, y al abrirla dice que falta internet: `esPago` rechaza un medio que no conoce.
+  - La 0008 lleva un índice más que su contrato, `movimientos_stock_conteos`. La migración 0009 entra después.
+- **011**: anular un fiado agrega su fila en `movimientos_cuenta`, en la misma transacción de `anular`. `Dinero`, en `PreguntaAnular.tsx`, pone siempre el total en grande: si no hay que devolver nada, esa pieza cambia.
+- **012**: el botón va en «Venta» y en «Venta lista». Una anulada no se envía.
+- **014**: una venta marcada también se anula. Le interesa una anulada con `total_distinto`: se devolvió el total del servidor. La no aceptada que ya estaba en las cuentas lleva `enCuentas`: «Venta» muestra la del servidor, pero «Ventas por enviar» todavía pide anotarla en el cuaderno.
+- **015**: lo vendido es `suma.vendido`. La ganancia y los más vendidos salen de las mismas ventas, sin las que tienen fila en `anulaciones`, con el índice `ventas_dia`. «Hoy vendiste» reemplaza a «Última venta» y conserva «Ver ventas».
+  - Por decidir ahí: el dinero devuelto hoy por una venta de ayer sale de la caja de hoy, no de lo vendido hoy. `anulaciones.en` permite decirlo aparte.
+- **022**: en «solo ver» se mira la lista y no se anula.
+- **023**: se reconoce una anulación repetida por persona y celular. Con vendedores, si otro la repite desde el mismo celular recibe 409.
+- **024**: quién, cuándo y cuánto salen de `anulaciones` y `ventas`, por `/v1/dueno/`. Conviene decir cuánto tiempo pasó entre vender y anular. Anular no anota nada en la bitácora.
+- **025**: una columna «Anulada» con su fecha; la venta sigue en el archivo.
+- **026**: anular la venta de un producto oculto le devuelve su stock.
+- **Quien toque «Productos» o «Ventas por enviar»**: cambiar `gap` por un separador entre filas, como en «Ventas». Con `gap`, la versión web calcula mal una lista larga.
+- **Publicación**: el servidor se actualiza antes que la app. Con uno anterior, «Ventas» dice que falta internet.
 
 ## Qué puede ir en paralelo
 

@@ -19,7 +19,7 @@ Las 18 pantallas que aprobó el usuario el 2026-12-22. «P5» en los requerimien
 | 02b Inicio (4), 03d Escanear vendiendo (4), 05b Venta actual (2), 06b Cobrar (3), 08b Venta lista (2); barra nueva en 09d Productos y 10d Detalle | 006 |
 | 24 Ventas por enviar (3), 02c Inicio (con ventas por enviar, 2 días, 3 días y reloj), 03e Escanear, 08c Venta lista, 09e Productos, 11d Producto nuevo, 18c Ajustes y 22b Cambiar PIN, sin internet | 007 |
 | 04b Por kilo o monto (5), 04c Otro monto, 02d Inicio, 03f Escanear y 05c Venta actual, con lo que va por kilo | 008 |
-| 25 Ventas (4), 26 Venta (6), 08d Venta lista con «Anular venta» y 02e Inicio con «Ver ventas» | 009 |
+| 25 Ventas (4), 26 Venta (6), 08d Venta lista con «Anular venta» y 02e Inicio con «Ver ventas». Sin dibujo, con el mismo estilo: Inicio sin venta de hoy y con la última anulada; en «Venta», sin internet, mala señal al anular y «ya estaba anulada» | 009 |
 | 08e Venta lista (5), 26b Venta (4), 18d Ajustes (2), 27 Tiquetera (8), 02f Inicio, y el papel de 58 y de 80 mm y el de una anulada. En «tras la prueba», la llave y la nota siguen abajo, al desplazar | 028 |
 | 07b Cobrar con «Fiado» (6), 07c buscar cliente (2), 28 Cliente nuevo y Corregir (5), 08f Venta lista fiada (2), 14b Fiados (3), 15b Cuenta (4), 26c Venta fiada, 02g Inicio y 24b Ventas por enviar. Cuatro son de 360×640: su nombre lo dice | 010 |
 | 15c Cuenta con pagos (5), 29 Registrar pago (11, con «Pago anotado»), 30 Pago (3), 26d Venta fiada con «Anular venta» (4), 08g Venta lista fiada (2), y con saldo a favor: 07d Cobrar, 07e buscar cliente y 14c Fiados. Cuatro son de 360×640: ahí todo va más junto, y en «Venta lista» el visto va al lado del título | 011 |

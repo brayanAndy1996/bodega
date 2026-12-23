@@ -78,3 +78,13 @@ Lo que ninguna máquina comprueba. El usuario lo prueba cuando quiere; nada espe
 | 008 | Botón atrás de Android | Con la hoja abierta, cierra la hoja y no la pantalla. Con el teclado abierto, primero cierra el teclado | |
 | 008 | Retirar la etiqueta | Cerrar la hoja con la «X», retirar la etiqueta 1 segundo y volver a mostrarla: la hoja se abre. Al escanear vibra una vez | |
 | 008 | Almacén seguro | Con una pesada a medias y otra sin enviar, cerrar la app del todo y reiniciar el celular: siguen ahí | |
+| 009 | Se equivocó recién | Vender y anular desde «Venta registrada»: ¿se encuentra el botón? ¿Se entiende cuánto devolver? | |
+| 009 | Sin querer | Tocar rápido y con el pulgar donde está «Anular venta»: no se anula | |
+| 009 | Buscar la de hace rato | Con 30 ventas del día, encontrar una por su primer producto y su monto: ¿alcanza? En un celular angosto, un nombre largo tapa cuántos más lleva | |
+| 009 | Mala señal | Tocar «Sí, anular» y poner modo avión; volver y tocar otra vez: se anula una sola vez | |
+| 009 | Sin internet | Vender en modo avión e intentar anular: ¿se entiende que hay que esperar? | |
+| 009 | Yape y tarjeta | ¿Queda claro que la app no devuelve el dinero sola? | |
+| 009 | Dos celulares | Anular en uno la venta que el otro tiene abierta: el segundo no devuelve el dinero otra vez | |
+| 009 | Letra grande y lector de pantalla | La pregunta entera, con el monto y los dos botones, se lee y se ve sin cortar | |
+| 009 | Botón atrás de Android y gesto de volver | Con la pregunta puesta, la cierra y no anula. Mientras dice «Anulando…», no hace nada. Después de anular, va a «Ventas», o a «Inicio» si se vino de «Venta registrada» | |
+| 009 | Lista larga | En un día con muchas ventas, bajar con el dedo sin parar: trae más y no se traba | |

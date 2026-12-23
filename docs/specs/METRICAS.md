@@ -12,3 +12,4 @@ Una fila por spec cerrada. Lo que no se midió se escribe «sin dato».
 | 006 | A | 5.1 | 4.5 M tokens | 0 | 18/4/0 | 16/19 | 98 % | 0 |
 | 007 | A | 7.4, a la vez que la 008 | 2.6 M tokens | 0 | 13/1/0 | 12/15 | no aplica | 0 |
 | 008 | A | 7.4, a la vez que la 007 | 4.0 M tokens | 0 | 10/1/0 | 17/19 | 100 % | 0 |
+| 009 | A | 2.6 | 3.5 M tokens | 0 | 8/1/0 | 15/17 | 100 % | 0 |

@@ -54,8 +54,6 @@ function Registrada({ vendida }: { vendida: Vendida }) {
   const sesion = useSesion();
   const tiquetera = useTiquetera();
   const falla = fallaDe(useImpresiones().find((una) => una.id === id));
-  // Con botón, el recuadro es alto: la pantalla se acomoda como en un celular bajo.
-  const apretada = bajo || (tiquetera !== null && falla !== null && botonPara(falla) !== null);
 
   useEffect(() => {
     const reloj = setTimeout(setTarde, ESPERA_MS, true);
@@ -102,6 +100,8 @@ function Registrada({ vendida }: { vendida: Vendida }) {
   ) : null;
   // Si el papel no salió, eso va primero: en un celular bajo, detrás de la nota no se vería.
   const noSalio = tiquetera !== null && falla !== null;
+  // Con botón, o con la nota de la cola detrás, no entra todo: se acomoda como en un celular bajo.
+  const apretada = bajo || (noSalio && (botonPara(falla) !== null || aviso !== null));
   const avisos = (
     <>
       {noSalio ? papel : null}

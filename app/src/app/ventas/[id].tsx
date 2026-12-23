@@ -138,6 +138,7 @@ export default function Venta() {
         setRecien(resultado.venta);
         return setPreguntando(false);
       case 'ya_anulada': {
+        olvidarAviso(id);
         setYaEstaba(resultado.mensaje);
         setPreguntando(false);
         const como = await abrirVenta(id);

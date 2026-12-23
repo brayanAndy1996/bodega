@@ -99,7 +99,7 @@ El borrador (08e, 26b, 18d, 27 y papel) sirve de base. **Lo que cambia y lo que 
 - Con tiquetera: «Nueva venta»; «Imprimir» e «Ir al inicio» en una fila; «Anular venta». Sin tiquetera, igual que 08d.
 - Falta: **imprimiendo**, con giro y «Imprimiendo…» en el botón, apagado; **enviado**, con la nota verde; y **un fallo con botón** (`apagado`), que va dentro del recuadro rojo.
 - En un celular bajo, el recuadro va antes que las filas, como los demás avisos.
-- La nota «Guardada en tu celular…» y el recuadro pueden salir juntos: primero la nota.
+- La nota «Guardada en tu celular…» y el recuadro pueden salir juntos: primero el recuadro rojo, que en un celular bajo no se vería detrás. Ahí, además, el visto va al lado del título.
 
 **Venta** (26b)
 - «Imprimir» sobre «Anular venta», y los mismos cuatro estados, con el recuadro encima del botón.

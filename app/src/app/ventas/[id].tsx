@@ -24,6 +24,7 @@ import { useReintento } from '../../productos/useEnvio';
 import { AvisoImpresion } from '../../tiquetera/AvisoImpresion';
 import { BotonImprimir } from '../../tiquetera/BotonImprimir';
 import { useTiquetera } from '../../tiquetera/elegida';
+import { olvidarAviso } from '../../tiquetera/imprimir';
 import { deEsteCelular, delServidor } from '../../tiquetera/venta';
 import { BotonAnular } from '../../ventas/BotonAnular';
 import { type Abierta, abrirVenta, anular, NO_EXISTE } from '../../ventas/hechas';
@@ -133,6 +134,7 @@ export default function Venta() {
     setAnulando(false);
     switch (resultado.estado) {
       case 'anulada':
+        olvidarAviso(id);
         setRecien(resultado.venta);
         return setPreguntando(false);
       case 'ya_anulada': {

@@ -75,6 +75,11 @@ export function marcarVista(id: string): void {
   poner(impresiones.map((una) => (una.id === id ? { ...una, vista: true } : una)));
 }
 
+/** La venta cambió: cómo salió el papel de antes ya no dice nada del de ahora. */
+export function olvidarAviso(id: string): void {
+  poner(impresiones.filter((una) => una.id !== id || una.estado === 'imprimiendo'));
+}
+
 /** Las demás, sin la de ese identificador. */
 const menos = (id: string | null) => impresiones.filter((una) => una.id !== id);
 

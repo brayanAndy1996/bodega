@@ -97,15 +97,20 @@ function Registrada({ vendida }: { vendida: Vendida }) {
       }
     />
   ) : null;
-  // Primero la nota de la cola y después cómo salió el papel.
+  const papel = tiquetera ? (
+    <AvisoImpresion id={id} nombre={tiquetera.nombre} guardada={!noEntro} />
+  ) : null;
+  // Si el papel no salió, eso va primero: en un celular bajo, detrás de la nota no se vería.
+  const noSalio = tiquetera !== null && falla !== null;
   const avisos = (
     <>
+      {noSalio ? papel : null}
       {aviso}
-      {tiquetera ? (
-        <AvisoImpresion id={id} nombre={tiquetera.nombre} guardada={!noEntro} />
-      ) : null}
+      {noSalio ? null : papel}
     </>
   );
+  // Y ahí el sello va al lado del título, para que entre el botón que lo arregla.
+  const enFila = bajo && noSalio;
   const volver = () => router.dismissTo('/inicio');
 
   return (
@@ -146,8 +151,12 @@ function Registrada({ vendida }: { vendida: Vendida }) {
       }
     >
       <View style={estilos.contenido}>
-        <View style={[estilos.arriba, apretada && estilos.arribaBajo]}>
-          <View style={[estilos.halo, apretada && estilos.haloBajo]}>
+        <View
+          style={[estilos.arriba, apretada && estilos.arribaBajo, enFila && estilos.arribaEnFila]}
+        >
+          <View
+            style={[estilos.halo, apretada && estilos.haloBajo, enFila && estilos.haloEnFila]}
+          >
             <LinearGradient
               {...lineal(degradado.boton, 80, 80)}
               style={[estilos.sello, apretada && estilos.selloBajo]}
@@ -220,6 +229,7 @@ const estilos = StyleSheet.create({
   contenido: { gap: 14, paddingBottom: 12 },
   arriba: { alignItems: 'center', gap: 12, paddingTop: 34 },
   arribaBajo: { gap: 6, paddingTop: 0 },
+  arribaEnFila: { flexDirection: 'row', justifyContent: 'center', gap: 10 },
   halo: {
     width: 112,
     height: 112,
@@ -229,6 +239,7 @@ const estilos = StyleSheet.create({
     justifyContent: 'center',
   },
   haloBajo: { width: 72, height: 72, borderRadius: 36 },
+  haloEnFila: { width: 52, height: 52, borderRadius: 26 },
   selloBajo: { width: 52, height: 52, borderRadius: 26 },
   sello: {
     width: 80,

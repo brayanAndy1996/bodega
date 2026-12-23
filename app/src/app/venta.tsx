@@ -267,6 +267,7 @@ function TarjetaLinea({
   const otraForma = cambioDeForma(linea, producto);
   const cuesta = producto && `${precioDe(producto)}${cantidad === null ? ' el kilo' : ''}`;
   const pesa = gramosDe(linea);
+  const sinHoja = pesa !== null && !producto;
   // Con esto el lector distingue dos pesadas del mismo producto.
   const cual = pesa === null ? escribirSoles(importeDe(linea)) : escribirCantidad(pesa, 'kilo');
   return (
@@ -289,13 +290,16 @@ function TarjetaLinea({
           <View style={estilos.deKilo}>
             <Pressable
               onPress={alCambiarPesada}
+              // Sin la lista guardada no hay de dónde sacar la hoja, y se abriría sola al llegar.
+              disabled={sinHoja}
               accessibilityRole="button"
+              accessibilityState={{ disabled: sinHoja }}
               accessibilityLabel={
                 pesa === null
                   ? `Cambiar ${nombre}, ${cual}`
                   : `Cambiar ${nombre}, ${cual}, ${escribirSoles(importeDe(linea))}`
               }
-              style={({ pressed }) => [estilos.cambiar, pressed && estilos.apagado]}
+              style={({ pressed }) => [estilos.cambiar, (pressed || sinHoja) && estilos.apagado]}
             >
               <Text style={estilos.textoCambiar}>Cambiar</Text>
             </Pressable>

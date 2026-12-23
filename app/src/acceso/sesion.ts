@@ -23,6 +23,19 @@ export async function leerSesion(): Promise<SesionAbierta | null> {
   }
 }
 
+/** Qué sesión hay guardada, frente a la de ese token. No poder leerla no es no tenerla. */
+export async function sesionGuardada(
+  token: string,
+): Promise<'esa' | 'otra' | 'ninguna' | 'fallo'> {
+  try {
+    const texto = await getItemAsync(SESION);
+    if (!texto) return 'ninguna';
+    return (JSON.parse(texto) as Partial<SesionAbierta>).token === token ? 'esa' : 'otra';
+  } catch {
+    return 'fallo';
+  }
+}
+
 /** Guarda la sesión y, si se puede, el pase de ese número. */
 export async function guardarSesion({ token, bodega }: SesionAbierta, celular: string) {
   await setItemAsync(SESION, JSON.stringify({ token, bodega }));
@@ -67,9 +80,8 @@ export async function olvidarSesion(
   quien: 'persona' | 'servidor' = 'persona',
 ): Promise<'borrada' | 'ninguna' | 'otra' | 'fallo'> {
   try {
-    const texto = await getItemAsync(SESION);
-    if (!texto) return 'ninguna';
-    if ((JSON.parse(texto) as Partial<SesionAbierta>).token !== token) return 'otra';
+    const cual = await sesionGuardada(token);
+    if (cual !== 'esa') return cual;
     await deleteItemAsync(SESION);
     await borrarCatalogo();
     if (quien === 'persona') await olvidarVentaActual();

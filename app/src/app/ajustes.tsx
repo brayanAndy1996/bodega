@@ -17,7 +17,7 @@ import {
   recibirAvisoDelPin,
   useSesion,
 } from '../acceso/navegacion';
-import { leerSesion, olvidarSesion } from '../acceso/sesion';
+import { olvidarSesion, sesionGuardada } from '../acceso/sesion';
 import { estiloTarjeta, Marco } from '../acceso/Tarjeta';
 import { escribirSoles } from '../calculo';
 import { direccionDelServidor } from '../conexion/direccion';
@@ -38,12 +38,14 @@ const HAY_PENDIENTES =
 
 /**
  * Un envío encontró la sesión cerrada antes que «Salir». El fallo se olvida al borrar el catálogo,
- * y para entonces la sesión ya no está guardada: una de las dos cosas se ve siempre.
+ * y para entonces la sesión ya no está guardada: una de las dos cosas se ve siempre. Si hay otra, la
+ * persona ya volvió a entrar: esa venta a medias es de ahora y no se toca.
  */
 async function cerradaPorUnaVenta(token: string) {
   const { fallo } = verCatalogo();
-  if (fallo?.estado === 'rechazado' && fallo.codigo === 'sesion_cerrada') return true;
-  return (await leerSesion())?.token !== token;
+  const hay = await sesionGuardada(token);
+  const cerrada = fallo?.estado === 'rechazado' && fallo.codigo === 'sesion_cerrada';
+  return hay === 'ninguna' || (hay === 'esa' && cerrada);
 }
 
 export default function Ajustes() {

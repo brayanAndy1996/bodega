@@ -95,6 +95,8 @@ type Abierto = {
   cola: EnCola[];
   /** Los identificadores de las que no se pudieron enviar; al final, la que falló hace menos. */
   fallaron: string[];
+  /** La de «Probar otra vez»: alguien la está mirando y va antes que todas. */
+  pedida: string | null;
   /** Ya se leyó el archivo. */
   leido: boolean;
   recorrido: Promise<void> | null;
@@ -176,6 +178,7 @@ export async function abrirVentas(sesion: SesionAbierta): Promise<void> {
       confirmando: null,
       cola: [],
       fallaron: [],
+      pedida: null,
       leido: false,
       recorrido: null,
       dejarDeSeguir: () => oyente.remove(),
@@ -523,10 +526,15 @@ async function recorrer(mio: Abierto): Promise<void> {
 }
 
 /** Primero la más antigua de las que nunca fallaron; si no hay, la que falló hace más. */
-function siguiente({ cola, fallaron }: Abierto, probadas: Set<string>): EnCola | undefined {
-  return cola
-    .filter((venta) => venta.rechazo === null && !probadas.has(venta.id))
-    .sort((a, b) => fallaron.indexOf(a.id) - fallaron.indexOf(b.id))[0];
+function siguiente(
+  { cola, fallaron, pedida }: Abierto,
+  probadas: Set<string>,
+): EnCola | undefined {
+  const quedan = cola.filter((venta) => venta.rechazo === null && !probadas.has(venta.id));
+  return (
+    quedan.find((venta) => venta.id === pedida) ??
+    quedan.sort((a, b) => fallaron.indexOf(a.id) - fallaron.indexOf(b.id))[0]
+  );
 }
 
 const paraEnviar = ({ lineas, pago, total, hora }: EnCola): DatosVenta => ({
@@ -551,13 +559,15 @@ export async function probarOtraVez(id: string): Promise<'listo' | 'fallo'> {
     // Primero el archivo: si entra y la app muere, no puede quedar como no aceptada.
     await db.runAsync('UPDATE cola SET rechazo = NULL WHERE id = ?', id);
     cambiarEnCola(mio, id, { rechazo: null });
+    mio.pedida = id;
   });
   if (!vuelve) return 'fallo';
   // En cuanto se sabe de esta, contesta: con una cola larga, el envío sigue varios minutos.
   let dejar = () => {};
   const seSupo = new Promise<void>((listo) => {
     const mirar = () => {
-      if (!visto.porEnviar.some((venta) => venta.id === id)) listo();
+      // Entró, la rechazaron o quedó trabada.
+      if (!visto.porEnviar.some((venta) => venta.id === id && !venta.trabada)) listo();
     };
     dejar = suscribirVentas(mirar);
     mirar();
@@ -566,6 +576,7 @@ export async function probarOtraVez(id: string): Promise<'listo' | 'fallo'> {
   const recorridos = Promise.resolve(mio.recorrido).then(enviarPendientes);
   await Promise.race([seSupo, recorridos]);
   dejar();
+  if (mio.pedida === id) mio.pedida = null;
   return 'listo';
 }
 
@@ -575,11 +586,12 @@ export async function yaLaAnote(id: string): Promise<'listo' | 'fallo'> {
   if (!mio) return 'fallo';
   const guardada = await enFila(async () => {
     const { db } = await leerArchivo(mio);
-    if (!mio.cola.some((venta) => venta.id === id && venta.rechazo !== null)) {
-      throw new Error('Se está enviando');
-    }
+    const rechazo = mio.cola.find((venta) => venta.id === id)?.rechazo;
+    if (typeof rechazo !== 'string') throw new Error('Se está enviando');
+    // El rechazo también: si no se pudo guardar en su momento, al abrir la app se enviaría otra vez.
     await db.runAsync(
-      "UPDATE cola SET datos = json_set(datos, '$.anotada', json('true')) WHERE id = ?",
+      "UPDATE cola SET rechazo = ?, datos = json_set(datos, '$.anotada', json('true')) WHERE id = ?",
+      rechazo,
       id,
     );
     cambiarEnCola(mio, id, { anotada: true });

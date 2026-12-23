@@ -66,6 +66,9 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Vender y cobrar | Dos bodegas con los mismos identificadores y formas opuestas, vendiendo a la vez → cada una con su costo y su stock | 008 |
 | Vender y cobrar | Migrar con una venta de la versión anterior a medio guardar → la migración espera y la venta queda | 008 |
 | Vender y cobrar | Un producto llamado «Otro monto» → en la lista no se confunde con uno sin producto | 008, para la 009 |
+| Vender y cobrar | Guardar una pesada de queso con la clave de una de papa → nunca el nombre de uno con el precio del otro | 008 |
+| Vender y cobrar | Abrir con «Cambiar» una línea de 25 kilos y guardar sin tocar nada → siguen 25 kilos, sin preguntar | 008 |
+| Cola sin internet | El disco falla al abrir con 200 líneas a medias, se agrega una y vuelve → no se confirma una venta que el servidor no acepta | 008 |
 | Stock y costo | 200 pesadas de 999.999 kilos dejan −200 t → se puede contar, recibir y cambiar de forma | 008 |
 | Stock y costo | 1 g comprado a S/ 99 999.99 y casi una tonelada vendida → entra, y la respuesta es la de una bodega sin costo | 008 |
 | Acceso y sesiones | Con SQL inyectado, gramos y precio negativos que se compensan, o el movimiento de otra pesada → la base lo rechaza | 008 |

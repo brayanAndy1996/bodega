@@ -57,7 +57,7 @@ quitarLinea(clave: string): void
 usarPrecio(producto): … | 'tope_peso' | 'en_cero'
 ```
 
-- **`guardarPesada` y `guardarOtroMonto` agregan si la `clave` es nueva y cambian esa línea si ya está.** La hoja crea la clave al abrirse. Por eso dos toques no hacen dos líneas, y cambiar usa el mismo camino. Al cambiar, el precio es el de la línea y no se mira la forma.
+- **`guardarPesada` y `guardarOtroMonto` agregan si la `clave` es nueva y cambian esa línea si ya está.** La hoja crea la clave al abrirse, una por apertura. Por eso dos toques no hacen dos líneas, y cambiar usa el mismo camino. Al cambiar, el precio es el de la línea y no se mira la forma.
 - Se guarda el dato que dio la persona; importe y gramos se calculan al mostrarlos y nunca se escriben en `ventas.db`.
 - `cambiarCantidad` sigue siendo solo de las líneas por unidad.
 - **Pasado de tope**: `guardarPesada` contesta `tope_peso`, y `guardarOtroMonto`, `tope_total`. La hoja lo dice antes, al leer lo escrito; esto es por si no lo hizo.
@@ -79,7 +79,7 @@ Con el estilo de P4, 02b, 03d y 05b. Las dibuja otra persona antes de F2, marcad
 - Botón «Agregar a la venta», siempre encendido. Al tocarlo agrega y cierra, o dice sobre él el aviso de `valores.md`. No pide internet.
 - Con el teclado abierto se ven la casilla, el resultado y el botón; los atajos pueden quedar debajo.
 - La «X», tocar fuera y el botón de atrás cierran sin agregar ni preguntar.
-- **Al cambiar una línea**: abre en el lado en que se hizo, con su dato puesto; dice el precio de la línea y el botón es «Guardar cambio».
+- **Al cambiar una línea**: abre en el lado en que se hizo, con su dato puesto; dice el precio de la línea y el botón es «Guardar cambio». Un peso de 10 kilos o más, sin decimales, abre con «kilos» ya elegido: no se pregunta lo que ya se contestó.
 - Estados por dibujar: por monto con S/ 2 elegido; por peso con «1 kilo» y «¼ kilo»; la pregunta de «677»; un aviso.
 
 **Hoja «Otro monto»**: la misma, sin elegir lado. Título «Otro monto» y «Para cobrar algo que no está en tu lista. No cambia el stock.» «¿Cuánto vas a cobrar?», la cifra grande y los mismos cinco atajos. Botón «Agregar a la venta».

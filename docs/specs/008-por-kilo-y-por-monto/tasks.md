@@ -18,7 +18,7 @@ Empieza cuando la 006 esté cerrada. Cada agente **escribe solo en las carpetas 
 | F1 | frontend | Opus · high | T3 | verde | — | ∥ B1, T4 | hecha |
 | F2 | frontend | Sonnet · high | F1, T4, P1 | verde | — | ∥ B1, D1, A1 | pendiente |
 | D1 | devops | Haiku · medium | B1 | — | — | ∥ A1, F2 | hecha |
-| A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ D1, F2 | en curso |
+| A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ D1, F2 | hecha |
 | C1 | backend o frontend | Sonnet · high | A1, F2 | verde | — | no | pendiente |
 | V1 | tester | Opus · high | C1, D1 | — | — | no | pendiente |
 | R1 | arquitecto | Opus · high | V1 | — | — | no | pendiente |

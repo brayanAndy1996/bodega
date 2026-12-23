@@ -1,0 +1,671 @@
+diff --git a/api/crates/contratos/src/clientes.rs b/api/crates/contratos/src/clientes.rs
+index 8de5600..ca6b1cf 100644
+--- a/api/crates/contratos/src/clientes.rs
++++ b/api/crates/contratos/src/clientes.rs
+@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
+ use utoipa::ToSchema;
+ use uuid::Uuid;
+ 
+-use crate::CodigoError;
++use crate::{Centimos, CodigoError, MedioDeCobro};
+ 
+ /// Céntimos con signo. En una deuda, bajo cero es saldo a favor del cliente.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+@@ -68,10 +68,10 @@ pub struct DatosClienteDueno {
+     pub edicion: i32,
+ }
+ 
+-/// Cuerpo de los 409 al guardar un cliente: un error con el cliente como está ahora.
++/// Cuerpo de los 409 al guardar un cliente o un pago suyo: un error con el cliente como está ahora.
+ #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+ pub struct ChoqueCliente {
+-    /// `cliente_ya_guardado` o `cliente_cambiado`.
++    /// `cliente_ya_guardado`, `cliente_cambiado`, `pago_ya_guardado` o `pago_mayor_que_la_deuda`.
+     pub codigo: CodigoError,
+     /// Texto listo para mostrar. No lleva el nombre.
+     pub mensaje: String,
+@@ -88,7 +88,9 @@ pub struct CuentaCliente {
+     pub hay_mas: bool,
+ }
+ 
+-/// Algo que cambió la deuda. No dice quién lo anotó: eso lo ve solo el dueño.
++/// Un fiado o un pago. No dice quién lo anotó: eso lo ve solo el dueño.
++///
++/// La deuda es la suma de los `cambio` menos los `redondeo`, sin los anulados.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+ pub struct MovimientoDeCuenta {
+     pub id: Uuid,
+@@ -96,16 +98,25 @@ pub struct MovimientoDeCuenta {
+     /// La que vale: milisegundos desde 1970, en UTC.
+     #[schema(example = 1797954120000_i64)]
+     pub hora: i64,
+-    /// Lo que subió la deuda, o lo que bajó si es menor que cero.
++    /// Lo que subió la deuda. En un pago, lo que entregó, bajo cero.
+     pub cambio: Saldo,
+-    /// La venta que se fió. Vacío en lo que no es una venta.
++    /// La venta que se fió. Vacío en un pago.
+     pub venta_id: Option<Uuid>,
++    /// Con qué pagó. Vacío en un fiado.
++    pub medio: Option<MedioDeCobro>,
++    /// Lo que se le perdonó al pagar en efectivo todo lo que debía, de 0 a 9 céntimos. 0 si ya no
++    /// vale.
++    pub redondeo: Centimos,
++    /// Cuándo se anuló, según el servidor. Vacío: vale.
++    #[schema(example = json!(null))]
++    pub anulado: Option<i64>,
+ }
+ 
+ #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+ #[serde(rename_all = "snake_case")]
+ pub enum TipoDeMovimiento {
+     Fiado,
++    Pago,
+ }
+ 
+ // A mano: el nombre y el celular no deben llegar a un registro ni al mensaje de una prueba.
+diff --git a/api/crates/contratos/src/errores.rs b/api/crates/contratos/src/errores.rs
+index 6e220f6..1803e71 100644
+--- a/api/crates/contratos/src/errores.rs
++++ b/api/crates/contratos/src/errores.rs
+@@ -62,8 +62,6 @@ pub enum CodigoError {
+     VentaNoExiste,
+     /// 409: otra persona, u otro celular, la anuló antes.
+     VentaYaAnulada,
+-    /// 409: la venta se fió. Anularla y corregir la deuda es de la spec 011.
+-    FiadoNoSeAnula,
+     /// 422: el nombre de un cliente queda vacío o pasa de 40 caracteres.
+     NombreDeClienteInvalido,
+     /// 404: la bodega no tiene ese cliente.
+@@ -72,6 +70,14 @@ pub enum CodigoError {
+     ClienteYaGuardado,
+     /// 409: el cliente ya no está como lo veía quien lo corrige. Va con el de ahora.
+     ClienteCambiado,
++    /// 422: el monto de un pago no es mayor que cero o, en efectivo, no termina en cero.
++    PagoInvalido,
++    /// 404: la bodega no tiene ese pago.
++    PagoNoExiste,
++    /// 409: ese identificador ya es de un pago con otros datos. Va con el cliente como está ahora.
++    PagoYaGuardado,
++    /// 409: ahora debe menos que lo que se quiere anotar. Va con el cliente como está ahora.
++    PagoMayorQueLaDeuda,
+     /// 429: demasiados PIN errados en esta cuenta desde este celular, o en este número desde
+     /// celulares que nunca entraron.
+     DemasiadosIntentos,
+diff --git a/api/crates/contratos/src/lib.rs b/api/crates/contratos/src/lib.rs
+index f0f197b..9108186 100644
+--- a/api/crates/contratos/src/lib.rs
++++ b/api/crates/contratos/src/lib.rs
+@@ -22,6 +22,7 @@ pub struct Salud {
+ mod acceso;
+ mod clientes;
+ mod errores;
++mod pagos;
+ mod productos;
+ mod stock;
+ mod ventas;
+@@ -32,6 +33,7 @@ pub use clientes::{
+     MovimientoDeCuenta, Saldo, TipoDeMovimiento,
+ };
+ pub use errores::{CodigoError, ErrorApi};
++pub use pagos::{AnularPago, DatosPago, MedioDeCobro, PagoGuardado};
+ pub use productos::{
+     Centimos, ChoqueProducto, DatosProducto, ListaProductos, Producto, SeVendePor,
+ };
+diff --git a/api/crates/contratos/src/pagos.rs b/api/crates/contratos/src/pagos.rs
+new file mode 100644
+index 0000000..d8ce483
+--- /dev/null
++++ b/api/crates/contratos/src/pagos.rs
+@@ -0,0 +1,36 @@
++//! Lo que un cliente paga de lo que debe.
++
++use serde::{Deserialize, Serialize};
++use utoipa::ToSchema;
++
++use crate::{Centimos, Cliente, MovimientoDeCuenta};
++
++/// Con qué pagó.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++#[serde(rename_all = "snake_case")]
++pub enum MedioDeCobro {
++    Efectivo,
++    YapePlin,
++    Tarjeta,
++}
++
++/// Cuerpo de `PUT /v1/clientes/{cliente_id}/pagos/{pago_id}`: un pago que ya se recibió.
++#[derive(Clone, Copy, Debug, Serialize, Deserialize, ToSchema)]
++#[serde(deny_unknown_fields)]
++pub struct DatosPago {
++    /// Lo que entregó, sin el vuelto. En efectivo termina en cero: no hay monedas más chicas.
++    pub monto: Centimos,
++    pub medio: MedioDeCobro,
++}
++
++/// Cuerpo de `PUT /v1/dueno/pagos/{pago_id}/anulacion`: va vacío, `{}`.
++#[derive(Clone, Copy, Debug, Serialize, Deserialize, ToSchema)]
++#[serde(deny_unknown_fields)]
++pub struct AnularPago {}
++
++/// El pago como está ahora, y a quién y cuánto le queda.
++#[derive(Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct PagoGuardado {
++    pub pago: MovimientoDeCuenta,
++    pub cliente: Cliente,
++}
+diff --git a/api/crates/contratos/src/ventas.rs b/api/crates/contratos/src/ventas.rs
+index cd9c35f..c7429d4 100644
+--- a/api/crates/contratos/src/ventas.rs
++++ b/api/crates/contratos/src/ventas.rs
+@@ -173,7 +173,7 @@ pub struct VentaDetalle {
+     pub pago: Pago,
+     pub monto_exacto: Centimos,
+     pub redondeo: Centimos,
+-    /// Lo que se cobró, y lo que hay que devolver si se anula.
++    /// Lo que se cobró, y lo que hay que devolver si se anula. En un fiado, lo que se le anotó.
+     pub total: Centimos,
+     /// Cuándo se anuló, según el servidor. Vacío: la venta vale.
+     #[schema(example = json!(null))]
+@@ -240,4 +240,8 @@ pub struct VentaAnulada {
+     pub venta: VentaDetalle,
+     /// Los productos de la venta como están ahora, una vez cada uno, para poner al día el catálogo.
+     pub productos: Vec<Producto>,
++    /// A quién se le había fiado, con su deuda de ahora. Solo va en un fiado.
++    #[serde(skip_serializing_if = "Option::is_none")]
++    #[schema(nullable = false)]
++    pub cliente: Option<Cliente>,
+ }
+diff --git a/api/crates/datos/migrations/0010_pagos.sql b/api/crates/datos/migrations/0010_pagos.sql
+new file mode 100644
+index 0000000..4ff1e84
+--- /dev/null
++++ b/api/crates/datos/migrations/0010_pagos.sql
+@@ -0,0 +1,80 @@
++-- Pagos de lo fiado, y anular un pago o una venta fiada (spec 011, RF-026, RF-032, RF-093, RF-096 y
++-- RF-097, ADR 0007).
++
++-- Todo sigue en el mismo libro, que solo se agrega: `deuda` es la suma de sus `cambio`. Lo que se
++-- anula no se toca: una fila `anulacion` lo devuelve entero.
++ALTER TABLE movimientos_cuenta
++    -- Con qué pagó.
++    ADD COLUMN medio text CHECK (medio IN ('efectivo', 'yape_plin', 'tarjeta')),
++    -- El pago al que se le perdonaron estos céntimos.
++    ADD COLUMN de_pago uuid,
++    -- El fiado, el pago o el redondeo que devuelve esta fila. Lleva la `hora` de lo que devuelve;
++    -- cuándo se anuló lo dice `en`.
++    ADD COLUMN anula uuid,
++    -- Desde qué celular: lo lee el dueño (spec 024). El de un fiado está en su venta.
++    ADD COLUMN dispositivo uuid,
++    DROP CONSTRAINT movimientos_cuenta_tipo_check,
++    ADD CONSTRAINT movimientos_cuenta_tipo_check
++        CHECK (tipo IN ('fiado', 'pago', 'redondeo', 'anulacion')),
++    ADD CONSTRAINT movimientos_cuenta_de_pago_fkey
++        FOREIGN KEY (bodega_id, de_pago) REFERENCES movimientos_cuenta ON DELETE CASCADE,
++    ADD CONSTRAINT movimientos_cuenta_anula_fkey
++        FOREIGN KEY (bodega_id, anula) REFERENCES movimientos_cuenta ON DELETE CASCADE,
++    ADD CONSTRAINT movimientos_cuenta_con_medio_check
++        CHECK ((tipo = 'pago') = (medio IS NOT NULL)),
++    ADD CONSTRAINT movimientos_cuenta_de_pago_check
++        CHECK ((tipo = 'redondeo') = (de_pago IS NOT NULL)),
++    ADD CONSTRAINT movimientos_cuenta_anula_check CHECK ((tipo = 'anulacion') = (anula IS NOT NULL)),
++    ADD CONSTRAINT movimientos_cuenta_dispositivo_check
++        CHECK ((tipo = 'fiado') = (dispositivo IS NULL)),
++    -- En efectivo no hay monedas de menos de 10 céntimos.
++    ADD CONSTRAINT movimientos_cuenta_pago_check
++        CHECK (tipo <> 'pago' OR (cambio <= -1 AND (medio <> 'efectivo' OR cambio % 10 = 0))),
++    ADD CONSTRAINT movimientos_cuenta_redondeo_check
++        CHECK (tipo <> 'redondeo' OR cambio BETWEEN -9 AND -1);
++-- Un pago tiene un redondeo como máximo, y nada se devuelve dos veces.
++CREATE UNIQUE INDEX movimientos_cuenta_de_pago ON movimientos_cuenta (bodega_id, de_pago)
++    WHERE de_pago IS NOT NULL;
++CREATE UNIQUE INDEX movimientos_cuenta_anula ON movimientos_cuenta (bodega_id, anula)
++    WHERE anula IS NOT NULL;
++
++-- El identificador de un pago nace en el celular: repetir el pedido no anota otro.
++GRANT INSERT (id, medio, de_pago, anula, dispositivo) ON movimientos_cuenta TO mb_tienda;
++
++-- Lo de la 010, y además lo que un pago y una anulación no pueden hacer, entren por donde entren.
++-- Reemplazarla conserva su permiso retirado.
++CREATE OR REPLACE FUNCTION mover_deuda() RETURNS trigger LANGUAGE plpgsql
++    SECURITY DEFINER SET search_path = '' AS $$
++DECLARE
++    queda bigint;
++BEGIN
++    UPDATE public.clientes
++       SET deuda = deuda + NEW.cambio, version = NEW.version,
++           ultima_vez = greatest(ultima_vez, NEW.hora)
++     WHERE bodega_id = NEW.bodega_id AND id = NEW.cliente_id
++    RETURNING deuda INTO queda;
++    IF NOT FOUND THEN
++        RAISE EXCEPTION 'el movimiento no es de un cliente de la bodega';
++    END IF;
++    IF NEW.tipo = 'pago' AND queda < 0 THEN
++        RAISE EXCEPTION 'el pago es mayor que la deuda';
++    END IF;
++    IF NEW.tipo = 'redondeo' AND (queda <> 0 OR NOT EXISTS (
++        SELECT FROM public.movimientos_cuenta
++         WHERE bodega_id = NEW.bodega_id AND id = NEW.de_pago AND cliente_id = NEW.cliente_id
++           AND medio = 'efectivo' AND version = NEW.version)) THEN
++        RAISE EXCEPTION 'solo se redondea el pago en efectivo que deja la cuenta en cero';
++    END IF;
++    IF NEW.tipo = 'anulacion' AND NOT EXISTS (
++        SELECT FROM public.movimientos_cuenta
++         WHERE bodega_id = NEW.bodega_id AND id = NEW.anula AND cliente_id = NEW.cliente_id
++           AND tipo <> 'anulacion' AND cambio = -NEW.cambio) THEN
++        RAISE EXCEPTION 'una anulación devuelve entero un movimiento de ese cliente';
++    END IF;
++    RETURN NULL;
++END
++$$;
++
++-- La función ve el libro de la bodega fijada, igual que ya ve sus clientes.
++CREATE POLICY libro_de_cuenta ON movimientos_cuenta FOR SELECT TO CURRENT_USER
++    USING (bodega_id = nullif(current_setting('app.bodega_id', true), '')::uuid);
+diff --git a/api/crates/datos/src/clientes.rs b/api/crates/datos/src/clientes.rs
+index edf5c77..3a99c60 100644
+--- a/api/crates/datos/src/clientes.rs
++++ b/api/crates/datos/src/clientes.rs
+@@ -4,6 +4,7 @@ use std::fmt;
+ 
+ use dominio::acceso::Celular;
+ use dominio::clientes::NombreCliente;
++use dominio::ventas::Medio;
+ use uuid::Uuid;
+ 
+ use crate::{Escritura, Lectura, Quien};
+@@ -69,21 +70,29 @@ pub struct CuentaDeCliente {
+     pub hay_mas: bool,
+ }
+ 
+-/// Fila de `movimientos_cuenta`.
++/// Un fiado o un pago de `movimientos_cuenta`. Los redondeos y las anulaciones no salen sueltos:
++/// van en la fila que tocan.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ pub struct DeCuenta {
+     pub id: Uuid,
+     pub tipo: TipoDeCuenta,
+     /// Milisegundos desde 1970.
+     pub hora: i64,
+-    /// En céntimos.
++    /// En céntimos. En un pago, lo que entregó, bajo cero.
+     pub cambio: i64,
+     pub venta: Option<Uuid>,
++    /// Con qué pagó. Nunca `Fiado`; vacío en un fiado.
++    pub medio: Option<Medio>,
++    /// En céntimos: lo que se le perdonó en ese pago y sigue valiendo.
++    pub redondeo: i64,
++    /// Cuándo se anuló: milisegundos desde 1970.
++    pub anulado: Option<i64>,
+ }
+ 
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ pub enum TipoDeCuenta {
+     Fiado,
++    Pago,
+ }
+ 
+ impl Lectura {
+diff --git a/api/crates/datos/src/hechas.rs b/api/crates/datos/src/hechas.rs
+index 66fe0b1..1c61ff4 100644
+--- a/api/crates/datos/src/hechas.rs
++++ b/api/crates/datos/src/hechas.rs
+@@ -86,8 +86,6 @@ pub enum Anulada {
+     Repetida(Hecha, Vec<Producto>),
+     /// La anuló otra persona u otro celular.
+     PorOtro,
+-    /// Es un fiado: hasta la spec 011 no se anula, y la deuda queda como estaba.
+-    Fiada,
+     NoExiste,
+ }
+ 
+diff --git a/api/crates/datos/src/lib.rs b/api/crates/datos/src/lib.rs
+index c5b63c4..7d061c9 100644
+--- a/api/crates/datos/src/lib.rs
++++ b/api/crates/datos/src/lib.rs
+@@ -14,6 +14,7 @@ mod bitacora;
+ mod clientes;
+ mod hechas;
+ mod intentos;
++mod pagos;
+ mod permisos;
+ mod productos;
+ mod stock;
+@@ -27,6 +28,7 @@ pub use clientes::{
+ };
+ pub use hechas::{AlAnular, Anulada, DelDia, EnLista, Hecha, LineaHecha, Suma, VENTAS_POR_PAGINA};
+ pub use intentos::{Conteo, Tope};
++pub use pagos::{Pagado, PagoAnulado, PagoDeCliente};
+ pub use productos::{DatosProducto, Guardado, PAGINA, Producto};
+ pub use sqlx::Error;
+ pub use stock::{Correccion, DeCompra, Llegada, Motivo, Movido};
+diff --git a/api/crates/datos/src/pagos.rs b/api/crates/datos/src/pagos.rs
+new file mode 100644
+index 0000000..9fe76e6
+--- /dev/null
++++ b/api/crates/datos/src/pagos.rs
+@@ -0,0 +1,62 @@
++//! Pagos de lo fiado y su anulación (spec 011, ADR 0007).
++
++use dominio::Dinero;
++use dominio::ventas::Medio;
++use uuid::Uuid;
++
++use crate::{Cliente, DeCuenta, Escritura, Quien};
++
++/// Un pago que ya se recibió.
++#[derive(Clone, Copy, Debug)]
++pub struct PagoDeCliente {
++    /// Lo crea el celular: repetirlo no anota otro.
++    pub id: Uuid,
++    pub cliente: Uuid,
++    pub monto: Dinero,
++    /// Nunca `Fiado`.
++    pub medio: Medio,
++}
++
++/// Qué pasó al anotar un pago. Solo con `Nuevo` hay cambios que confirmar. El cliente va como está
++/// ahora.
++#[derive(Debug, PartialEq, Eq)]
++pub enum Pagado {
++    Nuevo(DeCuenta, Cliente),
++    /// El mismo pedido otra vez. Si alguien lo anuló en medio, sigue anulado.
++    Repetido(DeCuenta, Cliente),
++    /// Ese identificador ya es de otro movimiento.
++    YaGuardado(Cliente),
++    MayorQueLaDeuda(Cliente),
++    /// La bodega no tiene ese cliente.
++    NoExiste,
++}
++
++/// Qué pasó al anular un pago. Solo con `Nuevo` hay cambios que confirmar.
++#[derive(Debug, PartialEq, Eq)]
++pub enum PagoAnulado {
++    Nuevo(DeCuenta, Cliente),
++    /// Ya estaba anulado.
++    Repetido(DeCuenta, Cliente),
++    /// La bodega no tiene ese pago.
++    NoExiste,
++}
++
++impl Escritura {
++    /// Anota el pago y, si con él deja la cuenta en cero, su redondeo (`valores.md`, «Pagar»).
++    pub async fn pagar(
++        &mut self,
++        _quien: Quien,
++        _pago: PagoDeCliente,
++    ) -> Result<Pagado, sqlx::Error> {
++        todo!("spec 011")
++    }
++
++    /// La deuda vuelve. El pago no se borra (`valores.md`, «Anular un pago»).
++    pub async fn anular_pago(
++        &mut self,
++        _quien: Quien,
++        _pago: Uuid,
++    ) -> Result<PagoAnulado, sqlx::Error> {
++        todo!("spec 011")
++    }
++}
+diff --git a/api/crates/dominio/src/lib.rs b/api/crates/dominio/src/lib.rs
+index b90bfbc..5bd08d9 100644
+--- a/api/crates/dominio/src/lib.rs
++++ b/api/crates/dominio/src/lib.rs
+@@ -13,6 +13,7 @@
+ pub mod acceso;
+ pub mod clientes;
+ pub mod dia;
++pub mod pagos;
+ pub mod productos;
+ pub mod stock;
+ pub mod ventas;
+diff --git a/api/crates/dominio/src/pagos.rs b/api/crates/dominio/src/pagos.rs
+new file mode 100644
+index 0000000..4ffe84e
+--- /dev/null
++++ b/api/crates/dominio/src/pagos.rs
+@@ -0,0 +1,26 @@
++//! Lo que un cliente paga de lo que debe (RF-032, RF-096 y S5).
++
++use crate::Dinero;
++use crate::ventas::Medio;
++
++/// Cómo queda la cuenta después de un pago.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct Pagada {
++    /// Lo que se le perdona, de 0 a 9 céntimos: solo en efectivo y solo si paga todo lo que debe.
++    pub redondeo: Dinero,
++    pub queda: Dinero,
++}
++
++/// Lo que entregó: más de S/ 0.00 y, en efectivo, terminado en cero.
++///
++/// `None` si no sirve, o si el medio es `Fiado`: nadie paga fiando.
++pub fn monto_de_pago(_centimos: i64, _medio: Medio) -> Option<Dinero> {
++    todo!("spec 011")
++}
++
++/// Paga todo quien entrega la deuda entera o, en efectivo, la deuda bajada a la decena.
++///
++/// `None` si el monto no sirve como [`monto_de_pago`] o es mayor que la deuda.
++pub fn pagar(_deuda: Dinero, _monto: Dinero, _medio: Medio) -> Option<Pagada> {
++    todo!("spec 011")
++}
+diff --git a/api/crates/servidor/src/fallo.rs b/api/crates/servidor/src/fallo.rs
+index 96eaecd..eb3e200 100644
+--- a/api/crates/servidor/src/fallo.rs
++++ b/api/crates/servidor/src/fallo.rs
+@@ -234,10 +234,6 @@ impl IntoResponse for Fallo {
+                 StatusCode::CONFLICT,
+                 "Esta venta ya estaba anulada. Antes de devolver el dinero, pregunta si ya se devolvió.",
+             ),
+-            C::FiadoNoSeAnula => (
+-                StatusCode::CONFLICT,
+-                "Una venta fiada todavía no se puede anular. Anótalo en tu cuaderno.",
+-            ),
+             C::NombreDeClienteInvalido => (
+                 StatusCode::UNPROCESSABLE_ENTITY,
+                 "Escribe el nombre del cliente con letras o números, 40 como máximo.",
+@@ -251,6 +247,19 @@ impl IntoResponse for Fallo {
+                 StatusCode::CONFLICT,
+                 "Este cliente cambió mientras lo escribías. Si guardas otra vez, queda lo que escribiste.",
+             ),
++            C::PagoInvalido => (
++                StatusCode::UNPROCESSABLE_ENTITY,
++                "Escribe cuánto te pagó. En efectivo, sin céntimos sueltos: S/ 8.50, no S/ 8.57.",
++            ),
++            C::PagoNoExiste => (StatusCode::NOT_FOUND, "Ese pago no está en tu bodega."),
++            C::PagoYaGuardado => (
++                StatusCode::CONFLICT,
++                "El pago que tocaste antes sí se anotó. Revisa la cuenta antes de anotar otro.",
++            ),
++            C::PagoMayorQueLaDeuda => (
++                StatusCode::CONFLICT,
++                "Ahora debe menos que eso. Mira cuánto debe y anota el pago otra vez.",
++            ),
+             C::NoDisponible => (
+                 StatusCode::SERVICE_UNAVAILABLE,
+                 "El servidor no responde. Prueba de nuevo en un minuto.",
+diff --git a/api/crates/servidor/src/hechas.rs b/api/crates/servidor/src/hechas.rs
+index 13a3fc0..7f32618 100644
+--- a/api/crates/servidor/src/hechas.rs
++++ b/api/crates/servidor/src/hechas.rs
+@@ -181,7 +181,8 @@ pub async fn ver(
+     Ok(Json(el_detalle(hecha.ok_or(CodigoError::VentaNoExiste)?)))
+ }
+ 
+-/// Deja una venta sin efecto y devuelve al stock lo que movió. No la borra ni se puede deshacer.
++/// Deja una venta sin efecto y devuelve al stock lo que movió. Si se fió, también la resta de la
++/// deuda. No la borra ni se puede deshacer.
+ ///
+ /// Repetirlo desde el mismo celular no la anula otra vez.
+ #[utoipa::path(
+@@ -198,7 +199,7 @@ pub async fn ver(
+         (status = 400, description = "pedido_invalido", body = ErrorApi),
+         (status = 401, description = "sesion_cerrada", body = ErrorApi),
+         (status = 404, description = "venta_no_existe", body = ErrorApi),
+-        (status = 409, description = "venta_ya_anulada o fiado_no_se_anula", body = ErrorApi),
++        (status = 409, description = "venta_ya_anulada", body = ErrorApi),
+         (status = 503, description = "no_disponible", body = ErrorApi)
+     )
+ )]
+@@ -233,6 +234,7 @@ pub async fn anular(
+         Json(VentaAnulada {
+             venta: el_detalle(hecha),
+             productos: productos.into_iter().map(para_la_app).collect(),
++            cliente: None, // Spec 011: a quién se le fió, leído en la misma transacción.
+         }),
+     ))
+ }
+diff --git a/api/crates/servidor/src/lib.rs b/api/crates/servidor/src/lib.rs
+index 0d180ed..97f4e0c 100644
+--- a/api/crates/servidor/src/lib.rs
++++ b/api/crates/servidor/src/lib.rs
+@@ -31,6 +31,7 @@ mod fallo;
+ mod filas;
+ mod hechas;
+ mod intentos;
++mod pagos;
+ mod pines;
+ mod productos;
+ mod sesion;
+@@ -147,7 +148,9 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
+         clientes::listar,
+         clientes::crear,
+         clientes::corregir,
+-        clientes::cuenta
++        clientes::cuenta,
++        pagos::pagar,
++        pagos::anular
+     ),
+     modifiers(&Seguridad)
+ )]
+@@ -236,6 +239,11 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
+         .route("/v1/clientes/{cliente_id}", put(clientes::crear))
+         .route("/v1/clientes/{cliente_id}/cuenta", get(clientes::cuenta))
+         .route("/v1/dueno/clientes/{cliente_id}", put(clientes::corregir))
++        .route(
++            "/v1/clientes/{cliente_id}/pagos/{pago_id}",
++            put(pagos::pagar),
++        )
++        .route("/v1/dueno/pagos/{pago_id}/anulacion", put(pagos::anular))
+         .layer(middleware::from_fn(recibir_cuerpo))
+         .with_state(estado))
+ }
+diff --git a/api/crates/servidor/src/pagos.rs b/api/crates/servidor/src/pagos.rs
+new file mode 100644
+index 0000000..bf4813c
+--- /dev/null
++++ b/api/crates/servidor/src/pagos.rs
+@@ -0,0 +1,76 @@
++//! Recibir y anular pagos de lo fiado. Igual que en `clientes`, ningún nombre ni celular va al
++//! registro, a un error o a una dirección.
++
++use axum::Json;
++use axum::extract::rejection::{JsonRejection, PathRejection};
++use axum::extract::{Path, State};
++use axum::http::StatusCode;
++use contratos::{AnularPago, ChoqueCliente, DatosPago, ErrorApi, PagoGuardado};
++use uuid::Uuid;
++
++use crate::Estado;
++use crate::fallo::Fallo;
++use crate::sesion::{Dueno, Sesion};
++
++/// Anota lo que un cliente pagó de lo que debe. Repetir el mismo pedido no anota otro.
++///
++/// Si paga en efectivo todo lo que debe, los céntimos que no se pueden dar se le perdonan.
++#[utoipa::path(
++    put,
++    path = "/v1/clientes/{cliente_id}/pagos/{pago_id}",
++    operation_id = "registrar_pago",
++    tag = "clientes",
++    security(("sesion" = [])),
++    params(
++        ("cliente_id" = Uuid, Path),
++        ("pago_id" = Uuid, Path, description = "Lo crea la app")
++    ),
++    request_body = DatosPago,
++    responses(
++        (status = 200, description = "Ya estaba anotado", body = PagoGuardado),
++        (status = 201, description = "Anotado", body = PagoGuardado),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 404, description = "cliente_no_existe", body = ErrorApi),
++        (status = 409, description = "pago_ya_guardado o pago_mayor_que_la_deuda", body = ChoqueCliente),
++        (status = 422, description = "pago_invalido", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn pagar(
++    State(_estado): State<Estado>,
++    _sesion: Result<Sesion, Fallo>,
++    _ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
++    _cuerpo: Result<Json<DatosPago>, JsonRejection>,
++) -> Result<(StatusCode, Json<PagoGuardado>), Fallo> {
++    todo!("spec 011")
++}
++
++/// Deja sin efecto un pago mal anotado: la deuda vuelve. No lo borra ni se puede deshacer. Solo el
++/// dueño.
++#[utoipa::path(
++    put,
++    path = "/v1/dueno/pagos/{pago_id}/anulacion",
++    operation_id = "anular_pago",
++    tag = "dueno",
++    security(("sesion" = [])),
++    params(("pago_id" = Uuid, Path)),
++    request_body = AnularPago,
++    responses(
++        (status = 200, description = "Ya estaba anulado", body = PagoGuardado),
++        (status = 201, description = "Anulado", body = PagoGuardado),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 403, description = "solo_dueno", body = ErrorApi),
++        (status = 404, description = "pago_no_existe", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn anular(
++    State(_estado): State<Estado>,
++    _dueno: Result<Dueno, Fallo>,
++    _pago: Result<Path<Uuid>, PathRejection>,
++    _cuerpo: Result<Json<AnularPago>, JsonRejection>,
++) -> Result<(StatusCode, Json<PagoGuardado>), Fallo> {
++    todo!("spec 011")
++}
+diff --git a/vectores/calculo.json b/vectores/calculo.json
+index 652523f..a4cc042 100644
+--- a/vectores/calculo.json
++++ b/vectores/calculo.json
+@@ -1260,6 +1260,30 @@
+     {"id": "venta-fiado-no-se-redondea", "regla": "venta", "entrada": {"medio": "fiado", "lineas": [[1, 237]]}, "esperado": {"monto_exacto": 237, "redondeo": 0, "total": 237}},
+     {"id": "venta-fiado-un-centimo", "regla": "venta", "entrada": {"medio": "fiado", "lineas": [[1, 1]]}, "esperado": {"monto_exacto": 1, "redondeo": 0, "total": 1}},
+     {"id": "venta-fiado-suma-antes", "regla": "venta", "entrada": {"medio": "fiado", "lineas": [[1, 53], [1, 53]]}, "esperado": {"monto_exacto": 106, "redondeo": 0, "total": 106}},
+-    {"id": "venta-fiado-el-mayor", "regla": "venta", "entrada": {"medio": "fiado", "lineas": [[10, 9999999], [9, 1]]}, "esperado": {"monto_exacto": 99999999, "redondeo": 0, "total": 99999999}}
++    {"id": "venta-fiado-el-mayor", "regla": "venta", "entrada": {"medio": "fiado", "lineas": [[10, 9999999], [9, 1]]}, "esperado": {"monto_exacto": 99999999, "redondeo": 0, "total": 99999999}},
++    {"id": "pago-co-06", "regla": "pago", "entrada": {"medio": "efectivo", "deuda": 2250, "monto": 1000}, "esperado": {"redondeo": 0, "queda": 1250}},
++    {"id": "pago-co-07", "regla": "pago", "entrada": {"medio": "efectivo", "deuda": 1700, "monto": 1000}, "esperado": {"redondeo": 0, "queda": 700}},
++    {"id": "pago-todo-con-redondeo", "regla": "pago", "entrada": {"medio": "efectivo", "deuda": 857, "monto": 850}, "esperado": {"redondeo": 7, "queda": 0}},
++    {"id": "pago-yape-no-redondea", "regla": "pago", "entrada": {"medio": "yape_plin", "deuda": 857, "monto": 850}, "esperado": {"redondeo": 0, "queda": 7}},
++    {"id": "pago-todo-con-yape", "regla": "pago", "entrada": {"medio": "yape_plin", "deuda": 857, "monto": 857}, "esperado": {"redondeo": 0, "queda": 0}},
++    {"id": "pago-todo-con-tarjeta", "regla": "pago", "entrada": {"medio": "tarjeta", "deuda": 857, "monto": 857}, "esperado": {"redondeo": 0, "queda": 0}},
++    {"id": "pago-tarjeta-no-redondea", "regla": "pago", "entrada": {"medio": "tarjeta", "deuda": 857, "monto": 850}, "esperado": {"redondeo": 0, "queda": 7}},
++    {"id": "pago-parcial-no-redondea", "regla": "pago", "entrada": {"medio": "efectivo", "deuda": 857, "monto": 840}, "esperado": {"redondeo": 0, "queda": 17}},
++    {"id": "pago-falta-una-decena", "regla": "pago", "entrada": {"medio": "efectivo", "deuda": 860, "monto": 850}, "esperado": {"redondeo": 0, "queda": 10}},
++    {"id": "pago-ya-exacto", "regla": "pago", "entrada": {"medio": "efectivo", "deuda": 850, "monto": 850}, "esperado": {"redondeo": 0, "queda": 0}},
++    {"id": "pago-redondeo-1", "regla": "pago", "entrada": {"medio": "efectivo", "deuda": 851, "monto": 850}, "esperado": {"redondeo": 1, "queda": 0}},
++    {"id": "pago-redondeo-9", "regla": "pago", "entrada": {"medio": "efectivo", "deuda": 859, "monto": 850}, "esperado": {"redondeo": 9, "queda": 0}},
++    {"id": "pago-efectivo-con-centimos", "regla": "pago", "entrada": {"medio": "efectivo", "deuda": 857, "monto": 857}, "esperado": null},
++    {"id": "pago-efectivo-de-mas", "regla": "pago", "entrada": {"medio": "efectivo", "deuda": 857, "monto": 860}, "esperado": null},
++    {"id": "pago-yape-de-mas", "regla": "pago", "entrada": {"medio": "yape_plin", "deuda": 857, "monto": 858}, "esperado": null},
++    {"id": "pago-siete-centimos-yape", "regla": "pago", "entrada": {"medio": "yape_plin", "deuda": 7, "monto": 7}, "esperado": {"redondeo": 0, "queda": 0}},
++    {"id": "pago-siete-centimos-efectivo", "regla": "pago", "entrada": {"medio": "efectivo", "deuda": 7, "monto": 10}, "esperado": null},
++    {"id": "pago-cero", "regla": "pago", "entrada": {"medio": "efectivo", "deuda": 7, "monto": 0}, "esperado": null},
++    {"id": "pago-negativo", "regla": "pago", "entrada": {"medio": "efectivo", "deuda": 857, "monto": -10}, "esperado": null},
++    {"id": "pago-sin-deuda", "regla": "pago", "entrada": {"medio": "yape_plin", "deuda": 0, "monto": 1}, "esperado": null},
++    {"id": "pago-con-saldo-a-favor", "regla": "pago", "entrada": {"medio": "yape_plin", "deuda": -1000, "monto": 1}, "esperado": null},
++    {"id": "pago-nadie-paga-fiando", "regla": "pago", "entrada": {"medio": "fiado", "deuda": 857, "monto": 857}, "esperado": null},
++    {"id": "pago-el-mayor", "regla": "pago", "entrada": {"medio": "efectivo", "deuda": 99999999, "monto": 99999990}, "esperado": {"redondeo": 9, "queda": 0}},
++    {"id": "pago-el-mayor-yape", "regla": "pago", "entrada": {"medio": "yape_plin", "deuda": 99999999, "monto": 99999999}, "esperado": {"redondeo": 0, "queda": 0}}
+   ]
+ }

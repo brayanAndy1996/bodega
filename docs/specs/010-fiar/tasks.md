@@ -44,8 +44,8 @@ Hecho cuando: calza entero. Todavía no compila.
 
 ### K2 · Que compile con la 009
 Contexto: `api/crates/{datos,servidor}/src/hechas.rs`, `api/crates/datos/src/ventas.rs`
-Escribe en: `api/crates/{datos,servidor}/src/hechas.rs`
-Hacer: los brazos que faltan. `Pago::Fiado` y `MedioDePago::Fiado` al leer y al responder, con el `cliente_id` de la venta; `Anulada::Fiada` responde `fiado_no_se_anula`. Un medio guardado que no se conoce es un error, nunca «tarjeta»: sin `_ =>`.
+Escribe en: `api/crates/{datos,servidor}/src/hechas.rs`, `api/crates/datos/src/ventas.rs`, `api/.sqlx/`
+Hacer: `Pago::leer`, en `datos/src/ventas.rs`, no conoce `fiado` y compila igual: ver un fiado daría 503. La consulta debe traer `cliente_id`. Además, los brazos que faltan. `Pago::Fiado` y `MedioDePago::Fiado` al leer y al responder, con el `cliente_id` de la venta; `Anulada::Fiada` responde `fiado_no_se_anula`. Un medio guardado que no se conoce es un error, nunca «tarjeta»: sin `_ =>`.
 Hecho cuando: `cargo clippy -p servidor -- -D warnings` limpio.
 
 ### K3 · El cliente generado

@@ -18,6 +18,10 @@ export type DatosVenta = components['schemas']['DatosVenta'];
 export type LineaDeVenta = components['schemas']['LineaDeVenta'];
 export type Pago = components['schemas']['Pago'];
 export type VentaGuardada = components['schemas']['VentaGuardada'];
+export type VentasDelDia = components['schemas']['VentasDelDia'];
+export type VentaDeLista = components['schemas']['VentaDeLista'];
+export type VentaDetalle = components['schemas']['VentaDetalle'];
+export type VentaAnulada = components['schemas']['VentaAnulada'];
 export type CodigoError = components['schemas']['CodigoError'];
 
 export type Resultado<T> =
@@ -76,6 +80,8 @@ const CODIGOS: Record<CodigoError, true> = {
   ya_guardado: true,
   venta_invalida: true,
   venta_ya_guardada: true,
+  venta_no_existe: true,
+  venta_ya_anulada: true,
 };
 
 type Respuesta = { data?: unknown; error?: unknown; response: Response };

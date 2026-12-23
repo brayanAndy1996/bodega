@@ -146,11 +146,7 @@ impl Saldos {
         grupo.close().await;
         match resultado {
             Ok(dicen) => dicen,
-            // Hasta que B1 escriba `ventas_del_dia` no hay con qué comparar. Quitar al cerrarla.
-            Err(fallo) => match texto_de(&*fallo.into_panic()) {
-                Some("not yet implemented: spec 009") => Ok(Vec::new()),
-                otro => panic!("{otro:?}"),
-            },
+            Err(fallo) => panic!("{:?}", texto_de(&*fallo.into_panic())),
         }
     }
 }

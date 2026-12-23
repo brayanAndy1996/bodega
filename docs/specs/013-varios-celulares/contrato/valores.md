@@ -128,12 +128,13 @@ El nombre es `modelo` o, si no hay, «Celular sin nombre». Las horas las escrib
 | Una fila | es este | Samsung SM-A145M · Este celular |
 | Una fila | los demás | Redmi 23053RN02A · Se usó ayer, 6:15 p. m. · Entró el 2 de diciembre · «Cerrar» |
 | Una fila | entró hoy o ayer | Entró hoy · Entró ayer |
-| La lista | solo este | No hay otro celular abierto. |
+| La lista | solo este, con tope de más de 1 | No hay otro celular abierto. |
 | La pregunta | | ¿Cerrar Redmi 23053RN02A? · Dejará de ver tus ventas y tus datos. Para volver a entrar pedirá el PIN. · Si le faltan ventas por enviar, se enviarán cuando vuelva a entrar. · «Sí, cerrar» · «No» |
 | La pregunta | mientras | Cerrando… |
 | Listo | | Redmi 23053RN02A quedó cerrado. · ¿Lo perdiste? Cambia también tu PIN. · «Cambiar mi PIN» |
-| Sin respuesta | al cerrar | No hay conexión con el servidor. Toca «Sí, cerrar» otra vez. |
+| Sin respuesta | al cerrar, encima de «Sí, cerrar» | No hay conexión con el servidor. Toca «Sí, cerrar» otra vez. |
 | Sin respuesta | al abrir la lista | el `SIN_CONEXION` de siempre · «Probar de nuevo» |
+| El último uso | otro día | Se usó **el** 20 de diciembre, 4:40 p. m. `escribirCuando` no pone «el»: solo sirve igual con hoy y ayer. La hora no se parte |
 | Sin internet | | Necesitas internet para cerrar un celular. |
 | 403, 404 o 503 | | el mensaje del servidor. Con 404 la lista se pide otra vez |
 | Tope, al ingresar | título | Ya no entran más celulares |

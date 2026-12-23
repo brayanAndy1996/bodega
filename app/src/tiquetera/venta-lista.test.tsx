@@ -260,14 +260,14 @@ describe('CA-14 · si no sale', () => {
     await boton('Imprimir');
   });
 
-  it('CA-19 · por enviar: primero la nota de la cola y después el fallo', async () => {
+  it('CA-19 · por enviar: primero el fallo y después la nota de la cola', async () => {
     await dejarElegida();
     todo.servidor.cortado = true;
     await ventaLista(todo);
     await avanzar(4000);
     await seDice('Guardada en tu celular');
     await fallar('no_conecta');
-    diceEnOrden('Guardada en tu celular', TEXTO.noSePudo);
+    diceEnOrden(TEXTO.noSePudo, 'Guardada en tu celular');
     expect(venta().porEnviar).toHaveLength(1);
   });
 

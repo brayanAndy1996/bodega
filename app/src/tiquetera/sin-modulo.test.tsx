@@ -2,7 +2,7 @@
 import { waitFor } from 'expo-router/testing-library';
 
 import { nombresTocables } from '../acceso/tests/apoyo';
-import { noDice, nombresEnOrden } from '../ventas/tests/anular';
+import { noDice, nombresEnOrden, toqueSeco } from '../ventas/tests/anular';
 import { arrancar, botones, HOY, pulsar, seLee } from '../ventas/tests/pantallas';
 import {
   guardarSesion,
@@ -59,6 +59,28 @@ describe('CA-12 · sin el módulo', () => {
     await pulsar('Tiquetera');
     await waitFor(() => expect(app.getPathname()).toBe('/tiquetera'));
     await seDice(TEXTO.sinModulo);
+  });
+
+  /** El botón grande; el otro «Volver» es la flecha de arriba. */
+  async function volverConElDeAbajo() {
+    await seDice(TEXTO.sinModulo);
+    await toqueSeco(botones('Volver').at(-1)!);
+    await muchoDespues();
+  }
+
+  it('«Volver» regresa a Ajustes', async () => {
+    guardarSesion();
+    const app = await arrancar(HOY);
+    await pulsar('Ajustes');
+    await pulsar('Tiquetera');
+    await volverConElDeAbajo();
+    expect(app.getPathname()).toBe('/ajustes');
+  });
+
+  it('CA-22 · abierta por un enlace, «Volver» va a «Inicio»', async () => {
+    const app = await irATiquetera(todo);
+    await volverConElDeAbajo();
+    expect(app.getPathname()).toBe('/inicio');
   });
 
   it('se vende igual y «Venta lista» no tiene «Imprimir»', async () => {

@@ -33,6 +33,7 @@ describe('CA-7 · «Qué letras se imprimen»', () => {
     ['¼ ½ ¾', '1/4 1/2 3/4'],
     ['⅓ kilo y ⅛', '1/3 kilo y 1/8'],
     ['1½ kilo', '1 1/2 kilo'],
+    ['2⅓ y 3⅞', '2 1/3 y 3 7/8'],
     ['Ø Æ Œ ẞ', 'O AE OE SS'],
     ['2 € ß ø æ œ', '2 EUR ss o ae oe'],
     ['a\tb\nc\rd\u0000e\u007ff\u0085g', 'a b c d e f g'],

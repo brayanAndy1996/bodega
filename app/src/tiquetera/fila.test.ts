@@ -264,6 +264,16 @@ describe('CA-13 · «Imprimir siempre al cobrar»', () => {
     await expect(estados()).resolves.toEqual({ 1: 'enviado', 2: 'enviado', 3: 'enviado' });
   });
 
+  it('CA-20 · si se sale de la cuenta antes de saber cuál es la tiquetera, no sale ni deja aviso', async () => {
+    yaElegida({ siempre: true });
+    app = encender(bluetooth);
+    cobrar(1);
+    app.imprimir.olvidarImpresiones();
+    await muchoDespues();
+    expect(mandadas(bluetooth)).toEqual([]);
+    await expect(app.impresiones()).resolves.toEqual([]);
+  });
+
   it('cobrar y tocar «Imprimir» enseguida es un solo papel', async () => {
     yaElegida({ siempre: true });
     app = encender(bluetooth);

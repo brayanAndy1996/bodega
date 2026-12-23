@@ -131,6 +131,16 @@ describe('26b · «Imprimir»', () => {
     expect(papel(todo.bluetooth)).toEqual(ANULADO);
   });
 
+  it('al anularla se va el «Enviado» del papel de antes: el de anulada todavía no salió', async () => {
+    await abrirVenta(vendida());
+    await imprimir();
+    await seDice(TEXTO.enviado);
+    await anular();
+    await pulsar('Sí, anular');
+    await seLee('Venta anulada');
+    noDice(TEXTO.enviado);
+  });
+
   it('recién anulada: «Listo» y debajo «Imprimir», con el papel de anulada', async () => {
     await abrirVenta(vendida());
     await anular();

@@ -1,5 +1,6 @@
 // El aviso de «Inicio» cuando un papel no salió (spec 028, CA-18 y CA-20; plan.md, «Pantallas»,
 // «Inicio»; docs/diseno/pantallas/02f-*).
+import { router } from 'expo-router';
 import { act, screen, waitFor } from 'expo-router/testing-library';
 
 import { abrirApp, avanzar, montosQueSeCortan, tocar } from '../acceso/tests/apoyo';
@@ -12,6 +13,7 @@ import {
   pulsar,
   seLee,
   vender,
+  venta,
 } from '../ventas/tests/pantallas';
 import { LECHE } from '../ventas/tests/ventas';
 import {
@@ -121,6 +123,18 @@ describe('CA-18 · «Inicio» lo dice', () => {
     await muchoDespues();
     expect(botones(AVISO)).toHaveLength(0);
     noDice('No salió el papel');
+  });
+
+  it('si su pantalla estaba tapada por otra, el fallo no cuenta como visto', async () => {
+    todo.servidor.cortado = true;
+    const app = await cobrarYSalir();
+    const { id } = venta().porEnviar[0]!;
+    await act(() => router.push(`/ventas/${id}`));
+    await pulsar('Ver ventas por enviar');
+    await waitFor(() => expect(app.getPathname()).toBe('/por-enviar'));
+    await noConecto();
+    await act(() => router.dismissTo('/inicio'));
+    await boton(elAviso('17\\.00'));
   });
 
   it('con dos sin ver, solo la más nueva', async () => {

@@ -52,6 +52,7 @@ anular(id: string): Promise<
   | { estado: 'ya_anulada' | 'fallo'; mensaje: string } | { estado: 'sin_conexion' } | { estado: 'cerrada' }>
 // app/src/ventas/useVentasDelDia.ts
 useVentasDelDia(): { pagina: VentasDelDia | null; ventas: VentaDeLista[]; estado: 'cargando' | 'lista' | 'sin_conexion';
+  masFallo: boolean;   // falló traer la página siguiente; `estado` no cambia por eso
   irA(dia: string): void; traerMas(): void; refrescar(): void }
 // app/src/ventas/ventas.ts · en Ventas
 ultima: { id?: string; anulada?: true; total: Centimos; vuelto: Centimos; hora: number } | null
@@ -62,6 +63,12 @@ marcarAnulada(id: string): void                     // solo si es la última
 - Dos toques en «Sí, anular» hacen un solo pedido a la vez.
 - La app no suma dinero: totales y sumas vienen del servidor.
 - Una respuesta tardía de otro día o de otra cuenta se descarta.
+
+- En `textos.ts`: `devuelve(venta)`, `habiaQueDevolver(venta)` y `nombreDelDia(dia, hoy)` dan `string`; `avisosAlPreguntar(venta)` y `avisosAlTerminar(venta)`, `string[]`.
+- Un enlace que no es un identificador da `no_existe` con «Esa venta no está en tus cuentas.», sin pedir nada. Un 503 al abrir o al listar es `sin_conexion`.
+- Con varios productos: «Se contaron A y B después de esta venta. Cuando anules, revisa cuánto queda.» y «Revisa cuánto queda de A y B: se contaron después de esta venta.»
+- En la pregunta, «ayer» sale del reloj del celular, porque el detalle no trae `hoy`; no decide nada. De otro año: «… el 20 de diciembre de 2025.»
+- `abrirVenta` llama a `marcarAnulada` si la venta llega anulada: así «Última venta» se pone al día aunque la app haya muerto al anular.
 
 ## Pantallas
 

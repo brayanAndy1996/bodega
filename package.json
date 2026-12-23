@@ -12,6 +12,7 @@
   },
   "scripts": {
     "app": "npm run start -w app",
+    "app:instalada": "npm run instalada -w app",
     "panel": "npm run dev -w panel",
     "generar": "npm run generar -w cliente",
     "lint": "npm run lint --workspaces --if-present",

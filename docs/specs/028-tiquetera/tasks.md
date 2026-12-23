@@ -7,7 +7,7 @@ Empieza cuando la 009 esté cerrada. Cada agente **escribe solo en las carpetas 
 | ID | Rol | Modelo · esfuerzo | Depende de | TDD | ADV | ∥ | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F3 | hecha |
-| K2 | frontend | Sonnet · medium | 009 cerrada | — | — | ∥ T1, P1 | pendiente |
+| K2 | frontend | Sonnet · medium | 009 cerrada | — | — | ∥ T1, P1 | hecha |
 | T1 | tester | Opus · high | 009 cerrada | rojo | — | ∥ K2, D1, P1 | pendiente |
 | T2 | tester | Sonnet · high | T1, P1 | rojo | — | ∥ F1, F2, D1 | pendiente |
 | F1 | frontend | Opus · medium | T1, K2 | verde | — | ∥ T2, F2, D1 | pendiente |

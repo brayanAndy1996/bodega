@@ -92,6 +92,18 @@ Para cambiarla, toca **Cambiar** en **Venta actual**, cambia el dato y toca **Gu
 
 Si en efectivo el total queda en S/ 0.00, cobra con **Yape / Plin** o agrega algo más.
 
+## Cómo ver las ventas y anular una
+
+Necesitas internet para ver las ventas y para anular.
+
+1. En **Inicio**, toca **Ver ventas**.
+2. Salen las ventas del día, de la más nueva a la más antigua. Arriba está cuánto se vendió. Las anuladas no suman. Para ver otro día, usa los dos botones de al lado de la fecha.
+3. Toca una venta para verla. Si está anulada, sale tachada y con **Anulada**.
+4. Para anularla, toca **Anular venta**. La app pregunta «¿Anular esta venta?» y dice cuánto devolver: en efectivo, con Yape o Plin, o anular el cobro de la tarjeta. La app no devuelve el dinero sola.
+5. Toca **Sí, anular**. Sale «Venta anulada» con lo que hay que devolver. Toca **Listo**. Si no era, toca **No** y no pasa nada.
+
+Anular no se puede deshacer. Si te equivocas, tendrás que vender otra vez. Si un producto se contó después de la venta, la app lo dice: revisa cuánto queda.
+
 ## Qué pasa si no hay internet
 
 - Puedes seguir vendiendo. Las ventas se guardan en tu celular.

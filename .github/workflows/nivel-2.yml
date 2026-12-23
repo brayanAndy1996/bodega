@@ -298,6 +298,52 @@ jobs:
             -H "Authorization: Bearer $token" "$url/v1/dueno/productos/$queso")
           test "$codigo" = "200"
           jq -e '.producto.stock == 2773' "$RUNNER_TEMP/queso.json" > /dev/null
+      - name: Vender 3 en efectivo, anular y repetir la anulación; la lista suma 2 ventas y 1 anulada
+        # Datos inventados. Gaseosa 0b0d0000-…-000000000106 con 24 contados. Venta 0b0d0000-…-000000000403.
+        # Antes en este trabajo: venta 401 (100) y venta 402 (500), sin anular: 2 ventas que suman 600.
+        # «hora» de la venta es la misma en los dos intentos; «reloj» sale de date en cada uno.
+        run: |
+          url=http://127.0.0.1:8080
+          token=$(jq -re '.token' "$RUNNER_TEMP/registro.json")
+          producto=0b0d0000-0000-4000-8000-000000000106
+          venta=0b0d0000-0000-4000-8000-000000000403
+          hora=$(date +%s%3N)
+          pedido() {
+            printf '%s' '{"lineas":[{"producto_id":"'"$producto"'","cantidad":3,"precio":50,"modo":"unidad"}],"pago":{"medio":"efectivo","paga_con":200},"total":150,"hora":'"$hora"',"reloj":'"$1"'}'
+          }
+          codigo=$(curl -s -o "$RUNNER_TEMP/gaseosa.json" -w '%{http_code}' -X PUT \
+            -H 'Content-Type: application/json' -H "Authorization: Bearer $token" \
+            --data '{"nombre":"Gaseosa de prueba","se_vende_por":"unidad","precio":50,"stock":24}' \
+            "$url/v1/productos/$producto")
+          test "$codigo" = "201"
+          jq -e --arg id "$producto" '.id == $id and .stock == 24 and .contado == true' "$RUNNER_TEMP/gaseosa.json" > /dev/null
+          codigo=$(curl -s -o "$RUNNER_TEMP/venta.json" -w '%{http_code}' -X PUT \
+            -H 'Content-Type: application/json' -H "Authorization: Bearer $token" \
+            --data "$(pedido "$(date +%s%3N)")" "$url/v1/ventas/$venta")
+          test "$codigo" = "201"
+          jq -e --arg id "$venta" --arg producto "$producto" '.id == $id and .total == 150 and (.productos | length == 1 and .[0].id == $producto and .[0].stock == 21)' "$RUNNER_TEMP/venta.json" > /dev/null
+          codigo=$(curl -s -o "$RUNNER_TEMP/anulada.json" -w '%{http_code}' -X PUT \
+            -H 'Content-Type: application/json' -H "Authorization: Bearer $token" \
+            --data '{"hora":'"$(date +%s%3N)"'}' "$url/v1/ventas/$venta/anulacion")
+          test "$codigo" = "201"
+          jq -e --arg id "$venta" --arg producto "$producto" '.venta.id == $id and .venta.anulada != null and (.productos | length == 1 and .[0].id == $producto and .[0].stock == 24)' "$RUNNER_TEMP/anulada.json" > /dev/null
+          codigo=$(curl -s -o "$RUNNER_TEMP/gaseosa.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $token" "$url/v1/dueno/productos/$producto")
+          test "$codigo" = "200"
+          jq -e '.producto.stock == 24' "$RUNNER_TEMP/gaseosa.json" > /dev/null
+          codigo=$(curl -s -o "$RUNNER_TEMP/repetida.json" -w '%{http_code}' -X PUT \
+            -H 'Content-Type: application/json' -H "Authorization: Bearer $token" \
+            --data '{"hora":'"$(date +%s%3N)"'}' "$url/v1/ventas/$venta/anulacion")
+          test "$codigo" = "200"
+          jq -e --arg id "$venta" --arg producto "$producto" '.venta.id == $id and .venta.anulada != null and (.productos | length == 1 and .[0].id == $producto and .[0].stock == 24)' "$RUNNER_TEMP/repetida.json" > /dev/null
+          codigo=$(curl -s -o "$RUNNER_TEMP/gaseosa.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $token" "$url/v1/dueno/productos/$producto")
+          test "$codigo" = "200"
+          jq -e '.producto.stock == 24' "$RUNNER_TEMP/gaseosa.json" > /dev/null
+          codigo=$(curl -s -o "$RUNNER_TEMP/lista.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $token" "$url/v1/ventas")
+          test "$codigo" = "200"
+          jq -e --arg id "$venta" '.suma.ventas == 2 and .suma.vendido == 600 and .suma.anuladas == 1 and .suma.anulado == 150 and ([.ventas[] | select(.id == $id and .anulada == true)] | length == 1)' "$RUNNER_TEMP/lista.json" > /dev/null
       - name: Reiniciar el servidor y entrar otra vez con el mismo PIN
         run: |
           url=http://127.0.0.1:8080

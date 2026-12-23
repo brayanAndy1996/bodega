@@ -59,7 +59,14 @@ export type NoAceptada = Omit<PorEnviar, 'trabada'> & {
 export type Ventas = {
   /** La venta a medias. */
   lineas: Linea[];
-  ultima: { total: Centimos; vuelto: Centimos; hora: number } | null;
+  /** Sin `id`, la dejó la app de la 008: no se sabe cuál es. `anulada`, solo desde este celular. */
+  ultima: {
+    id?: string;
+    anulada?: true;
+    total: Centimos;
+    vuelto: Centimos;
+    hora: number;
+  } | null;
   /** La venta a medias es de hace rato: hay que preguntar antes de seguir. */
   olvidada: { desde: number; productos: number; total: Centimos } | null;
   /** De la más antigua a la más nueva, como `noAceptadas`. */
@@ -130,6 +137,8 @@ let abierto: Abierto | null = null;
 const suscritos = new Set<() => void>();
 
 export const verVentas = (): Ventas => visto;
+/** La sesión de esas ventas; siempre el mismo objeto mientras no se cierre. */
+export const sesionDeVentas = (): SesionAbierta | null => abierto?.sesion ?? null;
 
 export function suscribirVentas(avisar: () => void): () => void {
   suscritos.add(avisar);
@@ -183,6 +192,8 @@ export async function abrirVentas(sesion: SesionAbierta): Promise<void> {
       recorrido: null,
       dejarDeSeguir: () => oyente.remove(),
     };
+    // Quien espera la sesión no depende de que el archivo se pueda leer.
+    publicar(abierto, {});
   }
   await leer(abierto);
 }
@@ -426,6 +437,7 @@ async function guardarConfirmada(
   const { id, lineas } = venta;
   const datos: Confirmada = { lineas, pago, total, hora: Date.now() };
   const ultima = {
+    id,
     total,
     vuelto:
       pago.medio === 'efectivo' ? vuelto(total, centimos(pago.paga_con)).monto : centimos(0),
@@ -463,6 +475,24 @@ async function guardarConfirmada(
   publicar(mio, { ...comoSeVe(mio), ...colaQueSeVe(mio), ultima });
   void enviarPendientes();
   return { id };
+}
+
+/** «Última venta» ya no vale. Si es otra, no hace nada. */
+export function marcarAnulada(id: string): void {
+  const mio = abierto;
+  const { ultima } = visto;
+  if (!mio || ultima?.id !== id || ultima.anulada) return;
+  publicar(mio, { ultima: { ...ultima, anulada: true } });
+  void enFila(async () => {
+    const { db } = await leerArchivo(mio);
+    // Mientras esperaba su turno pudo guardarse otra venta: esa no se toca.
+    await db.runAsync(
+      `UPDATE ultima SET datos = json_set(datos, '$.anulada', json('true'))
+       WHERE bodega = ? AND json_extract(datos, '$.id') = ?`,
+      mio.sesion.bodega.id,
+      id,
+    );
+  });
 }
 
 // ---------------------------------------------------------------- el envío
@@ -546,6 +576,38 @@ const paraEnviar = ({ lineas, pago, total, hora }: EnCola): DatosVenta => ({
 });
 
 /**
+ * Espera a que se envíe esa, que va antes que las demás. Termina en cuanto se sabe de ella: con una
+ * cola larga, el envío sigue varios minutos. También a los `ms`, si se dan.
+ */
+async function esperarPor(mio: Abierto, id: string, ms?: number): Promise<void> {
+  mio.pedida = id;
+  const buscar = () => visto.porEnviar.find((venta) => venta.id === id);
+  const esa = buscar();
+  let dejar = () => {};
+  let plazo: ReturnType<typeof setTimeout> | undefined;
+  const seSupo = new Promise<void>((listo) => {
+    // Entró, la rechazaron o quedó trabada.
+    const mirar = () => {
+      if (!esa || buscar() !== esa) listo();
+    };
+    dejar = suscribirVentas(mirar);
+    mirar();
+    if (ms !== undefined) plazo = setTimeout(listo, ms);
+  });
+  // El que está en curso no repite las que ya probó: puede faltar otro.
+  const recorridos = Promise.resolve(mio.recorrido).then(enviarPendientes);
+  await Promise.race([seSupo, recorridos]);
+  dejar();
+  clearTimeout(plazo);
+  if (mio.pedida === id) mio.pedida = null;
+}
+
+/** Envía una que falta enviar, antes que las demás, y espera a lo más ese plazo. */
+export async function enviarEsta(id: string, ms = 3000): Promise<void> {
+  if (abierto) await esperarPor(abierto, id, ms);
+}
+
+/**
  * «Probar otra vez» una no aceptada: vuelve a la cola con su identificador y sus datos. Con
  * «listo» ya se probó; con «fallo» no salió, porque el celular no pudo guardarlo.
  */
@@ -562,21 +624,7 @@ export async function probarOtraVez(id: string): Promise<'listo' | 'fallo'> {
     mio.pedida = id;
   });
   if (!vuelve) return 'fallo';
-  // En cuanto se sabe de esta, contesta: con una cola larga, el envío sigue varios minutos.
-  let dejar = () => {};
-  const seSupo = new Promise<void>((listo) => {
-    const mirar = () => {
-      // Entró, la rechazaron o quedó trabada.
-      if (!visto.porEnviar.some((venta) => venta.id === id && !venta.trabada)) listo();
-    };
-    dejar = suscribirVentas(mirar);
-    mirar();
-  });
-  // El que está en curso no repite las que ya probó: puede faltar otro.
-  const recorridos = Promise.resolve(mio.recorrido).then(enviarPendientes);
-  await Promise.race([seSupo, recorridos]);
-  dejar();
-  if (mio.pedida === id) mio.pedida = null;
+  await esperarPor(mio, id);
   return 'listo';
 }
 

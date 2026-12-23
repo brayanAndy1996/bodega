@@ -202,6 +202,83 @@ function leerVenta(id: string, cuerpo: unknown): VentaGuardada | undefined {
   return cuerpo.productos.every(esProducto) ? (cuerpo as VentaGuardada) : undefined;
 }
 
+const esEntero = (v: unknown) => Number.isSafeInteger(v);
+
+function esVentaDeLista(v: unknown): v is VentaDeLista {
+  return (
+    esObjeto(v) &&
+    typeof v.id === 'string' &&
+    esEntero(v.hora) &&
+    typeof v.primero === 'string' &&
+    esEntero(v.lineas) &&
+    // Un medio de pago nuevo no deja sin lista a una app anterior.
+    typeof v.medio === 'string' &&
+    esEntero(v.total) &&
+    typeof v.anulada === 'boolean'
+  );
+}
+
+/** `null`, o sin el campo: no hay. */
+const esDiaONada = (v: unknown) => v == null || typeof v === 'string';
+
+function leerVentasDelDia(cuerpo: unknown): VentasDelDia | undefined {
+  if (!esObjeto(cuerpo)) return undefined;
+  const { dia, hoy, anterior, siguiente, suma, ventas, hay_mas } = cuerpo;
+  const bien =
+    typeof dia === 'string' &&
+    typeof hoy === 'string' &&
+    esDiaONada(anterior) &&
+    esDiaONada(siguiente) &&
+    esObjeto(suma) &&
+    [suma.ventas, suma.vendido, suma.anuladas, suma.anulado].every(esEntero) &&
+    Array.isArray(ventas) &&
+    ventas.every(esVentaDeLista) &&
+    typeof hay_mas === 'boolean';
+  return bien ? (cuerpo as VentasDelDia) : undefined;
+}
+
+const AL_ANULAR: unknown[] = ['vuelve', 'vuelve_y_se_conto', 'no_vuelve'];
+
+function esLineaGuardada(v: unknown): boolean {
+  if (!esObjeto(v) || !esEntero(v.importe)) return false;
+  if (v.modo === 'otro') return true;
+  const cuanto = v.modo === 'unidad' ? v.cantidad : v.gramos;
+  return (
+    (v.modo === 'unidad' || v.modo === 'peso' || v.modo === 'monto') &&
+    typeof v.nombre === 'string' &&
+    esEntero(cuanto) &&
+    esEntero(v.precio) &&
+    AL_ANULAR.includes(v.al_anular)
+  );
+}
+
+/** De aquí sale cuánto dinero devolver y cómo: un medio que no se conoce no sirve. */
+function esPago(v: unknown): v is Pago {
+  if (!esObjeto(v)) return false;
+  if (v.medio === 'efectivo') return esEntero(v.paga_con);
+  return v.medio === 'yape_plin' || v.medio === 'tarjeta';
+}
+
+/** La de esa venta, como `leerVenta`. */
+function leerDetalle(id: string, cuerpo: unknown): VentaDetalle | undefined {
+  if (!esObjeto(cuerpo) || cuerpo.id !== id) return undefined;
+  const { hora, lineas, pago, monto_exacto, redondeo, total, anulada } = cuerpo;
+  const bien =
+    [hora, monto_exacto, redondeo, total].every(esEntero) &&
+    Array.isArray(lineas) &&
+    lineas.every(esLineaGuardada) &&
+    esPago(pago) &&
+    (anulada == null || esEntero(anulada));
+  return bien ? (cuerpo as VentaDetalle) : undefined;
+}
+
+function leerAnulada(id: string, cuerpo: unknown): VentaAnulada | undefined {
+  if (!esObjeto(cuerpo) || !Array.isArray(cuerpo.productos)) return undefined;
+  // Si no dice cuándo se anuló, no lo está.
+  if (!esEntero(leerDetalle(id, cuerpo.venta)?.anulada)) return undefined;
+  return cuerpo.productos.every(esProducto) ? (cuerpo as VentaAnulada) : undefined;
+}
+
 const conSesion = (token: string) => ({ authorization: `Bearer ${token}` });
 
 export function registrarBodega(
@@ -396,5 +473,60 @@ export function vender(
       }),
     [200, 201],
     (cuerpo) => leerVenta(id, cuerpo),
+  );
+}
+
+/** Una página de las ventas de un día: sin `dia`, hoy; con `despuesDe`, las que siguen a esa. */
+export function ventasDelDia(
+  url: string,
+  token: string,
+  { dia, despuesDe }: { dia?: string; despuesDe?: string },
+): Promise<Resultado<VentasDelDia>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).GET('/v1/ventas', {
+        headers: conSesion(token),
+        params: { query: { dia, despues_de: despuesDe } },
+        signal,
+      }),
+    [200],
+    leerVentasDelDia,
+  );
+}
+
+export function verVenta(
+  url: string,
+  token: string,
+  id: string,
+): Promise<Resultado<VentaDetalle>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).GET('/v1/ventas/{venta_id}', {
+        headers: conSesion(token),
+        params: { path: { venta_id: id } },
+        signal,
+      }),
+    [200],
+    (cuerpo) => leerDetalle(id, cuerpo),
+  );
+}
+
+/** Repetirla desde el mismo celular no la anula dos veces. `hora`: lo que marca el celular. */
+export function anularVenta(
+  url: string,
+  token: string,
+  id: string,
+  hora: number,
+): Promise<Resultado<VentaAnulada>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).PUT('/v1/ventas/{venta_id}/anulacion', {
+        headers: conSesion(token),
+        params: { path: { venta_id: id } },
+        body: { hora },
+        signal,
+      }),
+    [200, 201],
+    (cuerpo) => leerAnulada(id, cuerpo),
   );
 }

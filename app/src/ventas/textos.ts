@@ -1,5 +1,5 @@
 // Lo que dicen las pantallas de vender (spec 006: plan.md, «Pantallas», y valores.md).
-import type { Producto } from '@mi-bodega/cliente';
+import type { Producto, VentaDetalle } from '@mi-bodega/cliente';
 
 import {
   centimos,
@@ -127,4 +127,113 @@ export function preguntaPor({ desde, productos, total }: NonNullable<Ventas['olv
         ? 'de ayer'
         : `del ${diaYMes(fecha)}`;
   return `Quedó una venta a medias ${dia}, ${escribirHora(desde)}: ${cuantosProductos(productos)}, ${escribirSoles(total)}.`;
+}
+
+// ---------------------------------------------------------------- las ventas hechas (spec 009)
+
+export const SIGUE_EN_LA_COLA =
+  'Esta venta todavía no llegó a internet. La podrás anular cuando llegue. Si ya devolviste el dinero, acuérdate de anularla: la verás en «Ventas».';
+export const NO_HACE_FALTA_ANULARLA =
+  'Esta venta no entró a tus cuentas y no hace falta anularla. Si devuelves el dinero, táchala de tu cuaderno.';
+
+/**
+ * «Hoy», «Ayer», «20 de diciembre» o, si es de otro año, «20 de diciembre de 2025». Los dos días van
+ * como los escribe el servidor: «2026-12-22».
+ */
+export function nombreDelDia(dia: string, hoy: string): string {
+  const fecha = new Date(dia);
+  const hace = (Date.parse(hoy) - fecha.getTime()) / DIA_MS;
+  if (hace === 0) return 'Hoy';
+  if (hace === 1) return 'Ayer';
+  const deEsteAnio = dia.slice(0, 4) === hoy.slice(0, 4);
+  return deEsteAnio ? diaYMes(fecha) : `${diaYMes(fecha)} de ${fecha.getUTCFullYear()}`;
+}
+
+type Cobrada = Pick<VentaDetalle, 'pago' | 'total'>;
+
+/** Qué hacer con el dinero al anular. Siempre es lo que se cobró, no el monto exacto. */
+export function devuelve({ pago, total }: Cobrada): string {
+  const monto = escribirSoles(centimos(total));
+  switch (pago.medio) {
+    case 'efectivo':
+      return `Devuelve ${monto} en efectivo.`;
+    case 'yape_plin':
+      return `Devuelve ${monto} con tu Yape o Plin. La app no lo hace sola.`;
+    case 'tarjeta':
+      return `Anula el cobro de ${monto} en tu máquina de tarjetas. La app no lo hace sola.`;
+  }
+}
+
+/** Lo mismo, al abrir después una anulada. */
+export function habiaQueDevolver({ pago, total }: Cobrada): string {
+  const monto = escribirSoles(centimos(total));
+  switch (pago.medio) {
+    case 'efectivo':
+      return `Había que devolver ${monto} en efectivo.`;
+    case 'yape_plin':
+      return `Había que devolver ${monto} con Yape o Plin.`;
+    case 'tarjeta':
+      return `Había que anular el cobro de ${monto} en la máquina de tarjetas.`;
+  }
+}
+
+const NOMBRES_A_LA_VISTA = 3;
+
+/** Los productos a los que les pasa eso: cada nombre una vez, hasta tres, y cuántos más. */
+function aQuienes({ lineas }: VentaDetalle, pasa: 'vuelve_y_se_conto' | 'no_vuelve') {
+  const nombres = new Set(
+    lineas.flatMap((l) => (l.modo !== 'otro' && l.al_anular === pasa ? [l.nombre] : [])),
+  );
+  const vistos = [...nombres].slice(0, NOMBRES_A_LA_VISTA);
+  const faltan = nombres.size - vistos.length;
+  const ultimo = faltan > 0 ? `${faltan} más` : vistos.pop();
+  return {
+    cuantos: nombres.size,
+    nombres: vistos.length > 0 ? `${vistos.join(', ')} y ${ultimo}` : ultimo,
+  };
+}
+
+function noVuelven(venta: VentaDetalle): string[] {
+  const { cuantos, nombres } = aQuienes(venta, 'no_vuelve');
+  if (cuantos === 0) return [];
+  return [
+    cuantos === 1
+      ? `${nombres} no vuelve solo al stock. Cuéntalo después.`
+      : `${nombres} no vuelven solos al stock. Cuéntalos después.`,
+  ];
+}
+
+/** Lo que dice la pregunta después del dinero, en orden. */
+export function avisosAlPreguntar(venta: VentaDetalle): string[] {
+  const contados = aQuienes(venta, 'vuelve_y_se_conto');
+  const vuelve = venta.lineas.some((l) => l.modo !== 'otro' && l.al_anular !== 'no_vuelve');
+  // El detalle no trae el `hoy` del servidor: este aviso sale del reloj del celular.
+  const comoIso = (instante: number) => enLima(instante).toISOString().slice(0, 10);
+  const dia = nombreDelDia(comoIso(venta.hora), comoIso(Date.now()));
+  return [
+    ...(vuelve ? ['Los productos vuelven al stock.'] : []),
+    ...(contados.cuantos > 0
+      ? [
+          `Se ${contados.cuantos === 1 ? 'contó' : 'contaron'} ${contados.nombres} después de esta venta. Cuando anules, revisa cuánto queda.`,
+        ]
+      : []),
+    ...noVuelven(venta),
+    ...(dia === 'Hoy'
+      ? []
+      : [`Se restará de lo que vendiste ${dia === 'Ayer' ? 'ayer' : `el ${dia}`}.`]),
+    'No se puede deshacer. Si te equivocas, tendrás que vender otra vez.',
+  ];
+}
+
+/** Lo que queda por revisar en una recién anulada. */
+export function avisosAlTerminar(venta: VentaDetalle): string[] {
+  const contados = aQuienes(venta, 'vuelve_y_se_conto');
+  return [
+    ...(contados.cuantos > 0
+      ? [
+          `Revisa cuánto queda de ${contados.nombres}: se ${contados.cuantos === 1 ? 'contó' : 'contaron'} después de esta venta.`,
+        ]
+      : []),
+    ...noVuelven(venta),
+  ];
 }

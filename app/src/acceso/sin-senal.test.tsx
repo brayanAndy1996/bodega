@@ -125,6 +125,17 @@ describe('CA-8 · la tarjeta de la nube con ventas por enviar', () => {
     expect(leido()).not.toContain('Falta enviar');
   });
 
+  it('al avisar que falta enviar una recién hecha, la tarjeta no dice lo contrario', async () => {
+    await conSenal(servidor, HOY);
+    await ventaTrabada(servidor, [GASEOSA, 1]);
+    await aAjustes();
+    await seLee(NUBE);
+    await pulsar('Salir');
+    await avanzar(4000);
+    await seLee('Hay ventas que todavía no se enviaron.', 'Falta enviar 1 venta');
+    expect(leido()).not.toContain(NUBE);
+  });
+
   it('con internet y una de hace un minuto, sí', async () => {
     servidor.responder('vender', ...Array.from({ length: 20 }, () => 'sin_conexion' as const));
     const cola = [ventaGuardada(1, 300, [[GASEOSA, 1]], { hora: HOY - HORA })];
@@ -212,6 +223,19 @@ describe('CA-26 · «Salir» y la sesión ya cerrada por una venta', () => {
     servidor.trabadas.delete(id);
     await volverAEntrar();
     expect(botones(/^Ver venta/)).toEqual([]);
+    expect(venta().lineas).toEqual([]);
+    expect(servidor.ventas().map((v) => v.id)).toEqual([id]);
+  });
+
+  it('si la venta la recibe durante el primer toque, también', async () => {
+    const id = await conVentaAMedias();
+    servidor.responder('vender', cerrada);
+    await pulsar('Salir');
+    await avanzar(4000);
+    expect(leido()).not.toContain(AVISO);
+    expect(filasDeCola().map((f) => f.id)).toEqual([id]);
+    servidor.trabadas.delete(id);
+    await volverAEntrar();
     expect(venta().lineas).toEqual([]);
     expect(servidor.ventas().map((v) => v.id)).toEqual([id]);
   });

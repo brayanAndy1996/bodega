@@ -2,7 +2,7 @@
 //
 // Nombres para el lector de pantalla que estas pruebas dan por hechos: cada venta por enviar es un
 // botón cuyo nombre incluye su total y su medio («S/ 17.00 · Yape / Plin»).
-import { fireEvent, screen } from 'expo-router/testing-library';
+import { act, fireEvent, screen, waitFor } from 'expo-router/testing-library';
 
 import { avanzar, MENSAJE, prepararCelular, error } from '../acceso/tests/apoyo';
 import { cerrarApp } from '../productos/tests/catalogo';
@@ -206,6 +206,12 @@ describe('CA-4 · trabadas', () => {
     expect(leido()).not.toContain(T.avisale);
   });
 
+  it('a las 23:59:59 todavía no dice a quién avisar', async () => {
+    await conUnaDe(DIA - 2000);
+    await seLee(T.trabada);
+    expect(leido()).not.toContain(T.avisale);
+  });
+
   it('de hace 24 horas o más dice además a quién avisar', async () => {
     await conUnaDe(DIA);
     await seLee(T.trabada, T.avisale);
@@ -324,6 +330,29 @@ describe('CA-6 · «Probar otra vez»', () => {
     expect(leido()).not.toContain(T.anotadas);
   });
 
+  it('dos toques en el mismo instante no la muestran dos veces ni la dejan pegada', async () => {
+    const otra = noAceptada(2, HOY - 60_000);
+    await conSenal(servidor, HOY, { cola: [MALA, otra] }, RUTA);
+    const soltar = servidor.retener('vender');
+    await waitFor(() => expect(botones('Probar otra vez')).toHaveLength(2));
+    const [primero] = botones('Probar otra vez');
+    await act(() => {
+      const { onClick: tocar } = primero!.props as { onClick: (evento: object) => void };
+      const evento = { persist: () => {}, stopPropagation: () => {}, nativeEvent: {} };
+      tocar(evento);
+      tocar(evento);
+    });
+    await avanzar(300);
+    await seLee('2 ventas, S/ 24.00, no entraron a tus cuentas');
+    // La que se prueba sigue arriba: no se cuenta también en las que faltan enviar.
+    expect(leido()).not.toMatch(/Faltan? enviar \d/);
+    soltar('normal');
+    await avanzar(1000);
+    await seLee('1 venta de S/ 12.00 no entró a tus cuentas');
+    expect(leido()).not.toContain('Enviando…');
+    expect(servidor.ventas()).toHaveLength(1);
+  });
+
   it('si el celular no puede guardarlo, lo dice, sin decir que no entró; con espacio, sale', async () => {
     await abrirConLaMala();
     falla.sinEspacio = true;
@@ -363,6 +392,15 @@ describe('CA-6 · «Probar otra vez»', () => {
     expect(botones('Probar otra vez')).toEqual([]);
     expect(botones('Ya la anoté')).toEqual([]);
     expect(filasDeCola()).toMatchObject([{ id: MALA.id, rechazo: null }]);
+  });
+
+  it('sin red y con otra no aceptada, lo dice también arriba, donde se tocó', async () => {
+    await sinSenal(servidor, HOY, { cola: [MALA, noAceptada(2, HOY - 60_000)] }, RUTA);
+    await waitFor(() => expect(botones('Probar otra vez')).toHaveLength(2));
+    await fireEvent.press(botones('Probar otra vez')[0]!);
+    await avanzar(1000);
+    await seLee('1 venta de S/ 12.00 no entró a tus cuentas', 'Falta enviar 1 venta');
+    expect(leido().split(T.todaviaNo)).toHaveLength(3);
   });
 
   it('cerrar la app en medio no la pierde ni la repite', async () => {

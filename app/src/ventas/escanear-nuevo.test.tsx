@@ -91,6 +91,15 @@ describe('CA-25 · entra al aparecer', () => {
     await boton(tarjetaVerde(LECHE.nombre));
   });
 
+  it('si tocó «Escribir el número», tampoco', async () => {
+    await escaner();
+    const llega = await escanearSinQueHayaBajado('listar_productos');
+    await avanzar(3000);
+    await pulsar('Escribir el número');
+    await llega();
+    expect(lineas()).toEqual([]);
+  });
+
   it('si tocó «Crear producto», tampoco', async () => {
     await escaner();
     await escanear(NUEVO);

@@ -43,7 +43,9 @@ const SIN_RESPUESTA =
   'No hay conexión con el servidor. Toca «Sí, anular» otra vez: no se anula dos veces.';
 
 export default function Venta() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id: pedida } = useLocalSearchParams<{ id: string }>();
+  // Un enlace puede traerlo en mayúsculas.
+  const id = pedida.toLowerCase();
   const router = useRouter();
   const { sesion, sinInternet } = useCatalogo();
   useReintento(sinInternet);

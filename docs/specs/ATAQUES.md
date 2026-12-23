@@ -74,6 +74,8 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Acceso y sesiones | Con SQL inyectado, gramos y precio negativos que se compensan, o el movimiento de otra pesada → la base lo rechaza | 008 |
 | Acceso y sesiones | Tocar «Salir», que una venta encuentre la sesión cerrada, entrar otra vez y empezar a vender antes de que «Salir» conteste → la venta nueva sigue | 007 |
 | Acceso y sesiones | Tocar «Salir» con el almacén seguro sin responder → la venta a medias sigue y se avisa de las que faltan enviar | 007 |
+| Acceso y sesiones | Un enlace con el identificador en mayúsculas, y actuar desde ahí → funciona igual que en minúsculas | 009 |
+| Acceso y sesiones | Con SQL inyectado, devolver un movimiento sin anular la venta → hoy entra, e impediría la anulación de verdad; como la línea suelta de la 006 | 009 |
 | Cola sin internet | El disco se llena justo al llegar un rechazo; hay espacio, se toca «Ya la anoté» y se abre la app de nuevo → no se envía otra vez | 007 |
 | Cola sin internet | «Probar otra vez» con el servidor en 503 y ventas más antiguas en la cola → dice que la app sigue probando, no que falta conexión | 007 |
 | Cola sin internet | El servidor rechaza con un código que esa versión de la app no conoce → queda a la vista como no aceptada, no trabada para siempre | 007, para la 014 |
@@ -86,6 +88,7 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Vendedores y permisos | El vendedor cobra S/ 17.00 en efectivo, anula una hora después y se queda el dinero → el dueño ve quién, cuándo y cuánto; la venta sigue en la lista, marcada | catálogo inicial |
 | Vendedores y permisos | El vendedor baja la leche de 4.50 a 0.50, vende 10 y repone el precio → el dueño ve los dos cambios y la venta a 0.50, con su nombre | catálogo inicial |
 | Vendedores y permisos | Quitar a un vendedor con la app abierta y con internet → en 1 minuto se cierra su sesión y sus pedidos se rechazan | catálogo inicial |
+| Vendedores y permisos | Retirar al vendedor, o cerrarle la sesión, con anulaciones en la fila → entran a su nombre o dan 401; el dueño que repite recibe 409 si ya entró | 009 |
 | Vender y cobrar | Dos pesadas de 157 g de papa a S/ 3.50 el kilo, en efectivo → cobra S/ 1.10 con redondeo 0.00; redondear por línea daría S/ 1.00 | catálogo inicial |
 | Vender y cobrar | 1 g de papa a S/ 3.50 el kilo (S/ 0.00), o una venta en efectivo de S/ 0.05 → no se registra una venta de S/ 0.00 | catálogo inicial |
 | Vender y cobrar | S/ 0.10 de azafrán a S/ 9 000 el kilo (0.011 g) → guarda 1 g y cobra S/ 0.10 | catálogo inicial |
@@ -93,8 +96,16 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Vender y cobrar | 999 999 999 unidades a S/ 99 999.99 → mensaje claro de tope; nunca un total negativo ni un error del servidor | catálogo inicial |
 | Vender y cobrar | Líneas que suman S/ 17.00 con total enviado de S/ 1.00 → el servidor guarda la venta con S/ 17.00, anota el total declarado y la marca para el dueño (RF-090) | catálogo inicial |
 | Vender y cobrar | Dos celulares anulan la misma venta a la vez → una sola anulación; el stock vuelve una vez | catálogo inicial |
+| Vender y cobrar | Un celular abre 30 veces a la vez una venta antigua de 200 líneas de un producto muy vendido → otra bodega sigue vendiendo en menos de 1 segundo | 009 |
+| Vender y cobrar | Ver o anular una venta de 200 líneas con 200 000 movimientos detrás → 1 segundo o menos | 009 |
+| Vender y cobrar | La anulación llega antes que su venta, o cruzada con su reenvío → 404 y luego 201; una venta, una anulación y el stock una vez | 009 |
+| Vender y cobrar | El mismo identificador de venta en dos bodegas, anulado a la vez → cada una la suya | 009 |
+| Vender y cobrar | Mirar la lista sin parar mientras otro anula → la suma y las filas son del mismo instante | 009 |
+| Vender y cobrar | Cientos de ventas a microsegundos de la medianoche, pidiendo la página desde cualquiera → ninguna falta, se repite ni cambia de día | 009 |
+| Vender y cobrar | Migrar con una venta de la versión anterior a medio guardar → espera, nada cambia y todo se puede anular | 009 |
 | Stock y costo | Hay 1 gaseosa y dos celulares con internet la venden a la vez → entran ambas ventas; stock −1, no 0 | catálogo inicial |
 | Stock y costo | Se corrige el stock mientras entra una venta de 2 → la suma de movimientos es igual al stock final; la venta no se pierde | catálogo inicial |
+| Stock y costo | Anular ventas de una tonelada después de contar el tope → entra, avisa que se contó y se puede contar de nuevo | 009 |
 | Códigos propios | Dos celulares crean a la vez un código propio, o guardan el mismo código en dos productos → nunca quedan dos productos con el mismo código en la bodega | catálogo inicial |
 | Fiados y pagos | Debe S/ 20.00 y llegan a la vez dos pagos de S/ 15.00 → entra uno, el otro se rechaza; debe S/ 5.00 | catálogo inicial |
 | Fiados y pagos | Debe S/ 8.57 y paga S/ 8.50 → en efectivo queda en 0.00 con redondeo 0.07; con Yape debe S/ 0.07 | catálogo inicial |
@@ -108,6 +119,9 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Cola sin internet | Vendedor retirado con 8 ventas en cola → entran marcadas para el dueño; él no recibe datos | catálogo inicial |
 | Cola sin internet | Leche vendida sin internet a 4.50; antes del envío sube a 5.00 → se guarda S/ 4.50, con el costo vigente al llegar | catálogo inicial |
 | Cola sin internet | Producto quitado del catálogo antes del envío → la venta entra con su nombre y su precio | catálogo inicial |
+| Cola sin internet | Una venta rechazada con `venta_ya_guardada`, abierta desde la lista → no dice que no entró a las cuentas | 009 |
+| Cola sin internet | El disco falla al abrir, se anula la última venta y el disco vuelve → «Última venta» dice «Anulada» | 009 |
+| Cola sin internet | Páginas, días y anulaciones cuyas respuestas llegan en cualquier orden o se pierden → nunca mezcla días, repite ni revive una anulada | 009 |
 | Panel del administrador | Una sesión de dueño, o ninguna, llama a cada ruta del panel → todo rechazado; con la clave correcta pero sin el segundo paso, tampoco se entra | catálogo inicial |
 | Panel del administrador | El administrador pide ventas, clientes o deudas de una bodega → no hay ruta que los entregue | catálogo inicial |
 | Panel del administrador | Restablecer un PIN → se cierran las sesiones de esa cuenta y queda registrado quién y cuándo; el PIN no aparece en registros | catálogo inicial |

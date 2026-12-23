@@ -53,6 +53,8 @@ function yaNoVale(id: string) {
 function enElCelular(id: string): Abierta | null {
   const { porEnviar, noAceptadas } = verVentas();
   const rechazada = noAceptadas.find((venta) => venta.id === id);
+  // Con ese identificador ya hay una en las cuentas: se ve y se anula la del servidor.
+  if (rechazada?.enCuentas) return null;
   if (rechazada) return { estado: 'no_aceptada', venta: rechazada };
   const falta = porEnviar.find((venta) => venta.id === id);
   return falta ? { estado: 'por_enviar', venta: falta } : null;
@@ -96,7 +98,8 @@ const enCurso = new Map<string, Promise<Anulada>>();
  * Pide anularla, y al saberlo pone al día el stock y «Última venta». Sin respuesta, repetirla no la
  * anula dos veces.
  */
-export function anular(id: string): Promise<Anulada> {
+export function anular(pedida: string): Promise<Anulada> {
+  const id = pedida.toLowerCase();
   const sesion = sesionDeVentas();
   if (!sesion) return Promise.resolve({ estado: 'cerrada' });
   const cual = `${sesion.token} ${id}`;

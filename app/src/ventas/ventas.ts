@@ -54,6 +54,8 @@ export type NoAceptada = Omit<PorEnviar, 'trabada'> & {
   mensaje: string;
   /** La persona ya la escribió en su cuaderno. */
   anotada: boolean;
+  /** El servidor ya tenía ese identificador, con otros datos: la suya es la que vale. */
+  enCuentas?: true;
 };
 
 export type Ventas = {
@@ -88,8 +90,9 @@ type EnCola = Confirmada & {
   /** Por qué no la aceptó el servidor. `null`: falta enviarla. */
   rechazo: string | null;
   trabada: boolean;
-  /** Se guarda en `datos`. */
+  /** Se guarda en `datos`, como `enCuentas`. */
   anotada: boolean;
+  enCuentas?: true;
 };
 
 /** Las ventas de una sesión. Al salir o cambiar de cuenta se crea otro. */
@@ -104,6 +107,8 @@ type Abierto = {
   fallaron: string[];
   /** La de «Probar otra vez»: alguien la está mirando y va antes que todas. */
   pedida: string | null;
+  /** Las que se anularon desde aquí: el archivo pudo no leerse a tiempo para marcar la última. */
+  anuladas: Set<string>;
   /** Ya se leyó el archivo. */
   leido: boolean;
   recorrido: Promise<void> | null;
@@ -160,15 +165,22 @@ const comoSeVe = ({ actual }: Abierto) => ({
 
 const colaQueSeVe = ({ cola }: Abierto) => ({
   porEnviar: cola.filter((venta) => venta.rechazo === null),
-  noAceptadas: cola.flatMap(({ id, lineas, pago, total, hora, rechazo, anotada }) =>
-    rechazo === null ? [] : [{ id, lineas, pago, total, hora, mensaje: rechazo, anotada }],
+  noAceptadas: cola.flatMap(({ id, lineas, pago, total, hora, rechazo, anotada, enCuentas }) =>
+    rechazo === null
+      ? []
+      : [
+          {
+            ...{ id, lineas, pago, total, hora, mensaje: rechazo, anotada },
+            ...(enCuentas ? { enCuentas } : {}),
+          },
+        ],
   ),
 });
 
 function cambiarEnCola(
   mio: Abierto,
   id: string,
-  cambios: Partial<Pick<EnCola, 'rechazo' | 'trabada' | 'anotada'>>,
+  cambios: Partial<Pick<EnCola, 'rechazo' | 'trabada' | 'anotada' | 'enCuentas'>>,
 ) {
   mio.cola = mio.cola.map((venta) => (venta.id === id ? { ...venta, ...cambios } : venta));
   publicar(mio, colaQueSeVe(mio));
@@ -188,6 +200,7 @@ export async function abrirVentas(sesion: SesionAbierta): Promise<void> {
       cola: [],
       fallaron: [],
       pedida: null,
+      anuladas: new Set(),
       leido: false,
       recorrido: null,
       dejarDeSeguir: () => oyente.remove(),
@@ -480,20 +493,25 @@ async function guardarConfirmada(
 /** «Última venta» ya no vale. Si es otra, no hace nada. */
 export function marcarAnulada(id: string): void {
   const mio = abierto;
+  if (!mio) return;
+  // Sin leer el archivo no se sabe cuál es la última: se marca al leerlo.
+  if (!mio.leido) mio.anuladas.add(id);
   const { ultima } = visto;
-  if (!mio || ultima?.id !== id || ultima.anulada) return;
+  if (ultima?.id !== id || ultima.anulada) return;
   publicar(mio, { ultima: { ...ultima, anulada: true } });
   void enFila(async () => {
-    const { db } = await leerArchivo(mio);
-    // Mientras esperaba su turno pudo guardarse otra venta: esa no se toca.
-    await db.runAsync(
-      `UPDATE ultima SET datos = json_set(datos, '$.anulada', json('true'))
-       WHERE bodega = ? AND json_extract(datos, '$.id') = ?`,
-      mio.sesion.bodega.id,
-      id,
-    );
+    await escribirAnulada((await leerArchivo(mio)).db, mio, id);
   });
 }
+
+/** Mientras esperaba su turno pudo guardarse otra venta: esa no se toca. */
+const escribirAnulada = (db: Archivo['db'], mio: Abierto, id: string) =>
+  db.runAsync(
+    `UPDATE ultima SET datos = json_set(datos, '$.anulada', json('true'))
+     WHERE bodega = ? AND json_extract(datos, '$.id') = ?`,
+    mio.sesion.bodega.id,
+    id,
+  );
 
 // ---------------------------------------------------------------- el envío
 
@@ -538,10 +556,21 @@ async function recorrer(mio: Abierto): Promise<void> {
     } else if (resultado.estado === 'rechazado' && DEFINITIVOS.includes(resultado.codigo)) {
       fallosSeguidos = 0;
       const rechazo = resultado.mensaje;
-      cambiarEnCola(mio, venta.id, { rechazo, trabada: false });
+      const enCuentas = resultado.codigo === 'venta_ya_guardada';
+      cambiarEnCola(mio, venta.id, {
+        rechazo,
+        trabada: false,
+        ...(enCuentas ? { enCuentas } : {}),
+      });
       await enFila(async () => {
         const { db } = await leerArchivo(mio);
-        await db.runAsync('UPDATE cola SET rechazo = ? WHERE id = ?', rechazo, venta.id);
+        await db.runAsync(
+          enCuentas
+            ? "UPDATE cola SET rechazo = ?, datos = json_set(datos, '$.enCuentas', json('true')) WHERE id = ?"
+            : 'UPDATE cola SET rechazo = ? WHERE id = ?',
+          rechazo,
+          venta.id,
+        );
       });
     } else if (resultado.estado === 'rechazado' && resultado.codigo === 'sesion_cerrada') {
       return perderSesion(token, resultado);
@@ -685,17 +714,22 @@ async function leerArchivo(mio: Abierto): Promise<Archivo> {
   mio.actual = juntar(entender<Actual>(actual?.datos) ?? NINGUNA, mio.actual);
   mio.cola = cola
     .flatMap(({ id, datos, rechazo }) => {
-      const venta = entender<Confirmada & { anotada?: boolean }>(datos);
+      const venta = entender<Confirmada & Partial<Pick<EnCola, 'anotada' | 'enCuentas'>>>(datos);
       return venta
         ? [{ ...venta, id, rechazo, trabada: false, anotada: venta.anotada ?? false }]
         : [];
     })
     .sort((a, b) => a.hora - b.hora);
   mio.leido = true;
+  let laUltima = leerJson<Ventas['ultima']>(ultima?.datos);
+  if (laUltima?.id && mio.anuladas.has(laUltima.id)) {
+    await escribirAnulada(db, mio, laUltima.id).catch(() => {});
+    laUltima = { ...laUltima, anulada: true };
+  }
   publicar(mio, {
     ...comoSeVe(mio),
     ...colaQueSeVe(mio),
-    ultima: leerJson<Ventas['ultima']>(ultima?.datos),
+    ultima: laUltima,
     ilegible: ilegible || mio.cola.length < cola.length,
   });
   if (sinGuardar) guardarActual(mio);

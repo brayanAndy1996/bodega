@@ -40,3 +40,8 @@ GRANT INSERT (anula) ON movimientos_stock TO mb_tienda;
 
 -- La lista de un día, de la más nueva a la más antigua, y el día con ventas de antes o de después.
 CREATE INDEX ventas_dia ON ventas (bodega_id, dia, hora, id);
+
+-- Saber si alguien contó un producto después de una venta sin recorrer todo lo que se movió desde
+-- entonces. Vender no lo toca. La condición es la misma que la de la consulta.
+CREATE INDEX movimientos_stock_conteos ON movimientos_stock (bodega_id, producto_id, version)
+    WHERE motivo NOT IN ('al_recibir', 'cambio_de_forma');

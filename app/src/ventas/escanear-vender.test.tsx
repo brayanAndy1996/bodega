@@ -54,7 +54,6 @@ afterEach(() => {
 /** Un código que la bodega no tiene, y uno que puso otra tienda. */
 const NUEVO = '7750182002837';
 const AJENO = '2000000000015';
-const KILO = 'Se vende por kilo. Todavía no se puede vender así desde la app.';
 
 async function escaner(lista = TIENDA) {
   const app = await abrirInicio(servidor, lista);
@@ -295,22 +294,24 @@ describe('CA-17 · lo que no entra', () => {
     ]);
   });
 
-  it('por kilo: el nombre, por qué, «Ver producto», y la venta igual', async () => {
+  // 008: por kilo ya no hay recuadro: se abre la hoja y nada entra hasta agregar.
+  it('por kilo: se abre la hoja con su nombre, vibra como al entrar y la venta igual', async () => {
     const { app, vibro } = await conLeche();
     await escanear(PAPA);
-    await seLee(PAPA.nombre, KILO);
-    expect(screen.queryByText(/^Van /)).toBeNull();
-    expect(botones('Quitar uno')).toEqual([]);
-    expect(vibro()).toEqual(['no entró']);
+    await seLee(PAPA.nombre, '¿Cuántos soles quiere?', 'Agregar a la venta');
+    expect(leido()).not.toContain('Todavía no se puede');
+    expect(botones('Ver producto')).toEqual([]);
+    expect(vibro()).toEqual(['entró']);
+    expect(lineas()).toEqual([[LECHE.nombre, 1]]);
+    await pulsar('Cerrar');
     await sigueLaVenta();
-    await pulsar('Ver producto');
-    expect(app.getPathname()).toBe(`/producto/${PAPA.id}`);
+    expect(app.getPathname()).toBe('/escanear');
   });
 
   it('por kilo con la venta vacía no la empieza', async () => {
     await escaner();
     await escanear(PAPA);
-    await seLee(KILO);
+    await seLee('¿Cuántos soles quiere?');
     expect(lineas()).toEqual([]);
     expect(conVenta()).toBe(0);
   });

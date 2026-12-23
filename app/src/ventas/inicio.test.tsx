@@ -65,7 +65,6 @@ const NADA = 'Escanea o busca lo que se lleva tu cliente.';
 const PAPA_PROPIA = propio(63, 'Camote', { se_vende_por: 'kilo', precio: 250 });
 /** Con código de la app y por unidad: Bolsa chica, Huevo y Pan francés. */
 const CON_PROPIOS = [...TIENDA, HUEVO, BOLSA, PAPA_PROPIA];
-const PAPA_NO = 'Papa amarilla se vende por kilo. Todavía no se puede vender así desde la app.';
 
 /** Lo que se toca en Inicio, sin la barra ni lo de arriba. */
 const demas = () => nombresTocables().filter((n) => ![...BARRA, 'Ajustes', BUSCAR].includes(n));
@@ -79,20 +78,20 @@ describe('CA-29 · lo que tiene Inicio', () => {
     for (const nombre of [...BARRA, 'Ajustes']) await tocable(nombre);
   });
 
-  it('sin venta ni cuadrícula, dice qué hacer y nada más se toca', async () => {
+  // 008: «Sin código de barras» sale siempre que haya productos, con «Otro monto».
+  it('sin venta ni nada sin código, dice qué hacer y solo se toca «Otro monto»', async () => {
     await abrirInicio(servidor, [LECHE, GASEOSA]);
-    await seLee(NADA);
-    expect(screen.queryByText('Sin código de barras')).toBeNull();
+    await seLee(NADA, 'Sin código de barras');
     expect(screen.queryByText(/Última venta/)).toBeNull();
-    expect(demas()).toEqual([]);
+    expect(demas()).toEqual(['Agregar otro monto']);
   });
 
-  it('no tiene campana, resumen, «Otro monto», «Lo más vendido» ni «Ver todos»', async () => {
+  it('no tiene campana, resumen, «Lo más vendido» ni «Ver todos»', async () => {
     await abrirInicio(servidor, CON_PROPIOS);
     await vender(...CO_01);
     await seLee('Sin código de barras');
     const todo = [leido(), ...nombresTocables()].join(' ');
-    expect(todo).not.toMatch(/resumen|otro monto|más vendido|ver todos|fiad|campana|avisos/i);
+    expect(todo).not.toMatch(/resumen|más vendido|ver todos|fiad|campana|avisos/i);
   });
 
   it('en la barra, «Productos» lleva a la lista y «Inicio» vuelve', async () => {
@@ -135,13 +134,16 @@ describe('CA-29 · lo que tiene Inicio', () => {
 });
 
 describe('02b · la cuadrícula de lo que no tiene código', () => {
-  it('solo lo de código de la app y por unidad, por nombre', async () => {
+  it('solo lo de código de la app, por unidad o por kilo, por nombre; al final, «Otro monto»', async () => {
     await abrirInicio(servidor, CON_PROPIOS);
     await seLee('Sin código de barras', 'Toca para agregar', 'Bolsa chica', 'Huevo', 'Pan francés');
-    expect(demas().map(conEspacioComun)).toEqual([
+    // El precio de lo que va por kilo puede decir «el kilo».
+    expect(demas().map((n) => conEspacioComun(n).replace(/ el kilo$/, ''))).toEqual([
       'Agregar Bolsa chica, S/ 0.20',
+      'Agregar Camote, S/ 2.50',
       'Agregar Huevo, S/ 0.70',
       'Agregar Pan francés, S/ 0.30',
+      'Agregar otro monto',
     ]);
     expect(screen.queryByText(NADA)).toBeNull();
   });
@@ -164,9 +166,10 @@ describe('02b · la cuadrícula de lo que no tiene código', () => {
     await boton(/^Ver venta · S\/\s1\.60$/);
   });
 
-  it('CA-17 · sin ninguno, la sección no sale', async () => {
-    await abrirInicio(servidor, [LECHE, PAPA_PROPIA]);
+  it('008 · sin productos, la sección no sale', async () => {
+    await abrirInicio(servidor, []);
     expect(screen.queryByText('Sin código de barras')).toBeNull();
+    expect(demas()).not.toContain('Agregar otro monto');
   });
 });
 
@@ -221,12 +224,12 @@ describe('02b · buscar', () => {
     expect(lineas()).toEqual([[LECHE.nombre, 1]]);
   });
 
-  it('CA-17 · uno por kilo no entra y se dice por qué', async () => {
+  it('008 · tocar uno por kilo abre la hoja; nada entra ni vibra «entró» hasta agregar', async () => {
     const vibro = vibraciones();
     await buscar('papa');
-    expect(screen.queryByText(PAPA_NO)).toBeNull();
     await pulsar(new RegExp('Papa amarilla'));
-    await seLee(PAPA_NO);
+    await seLee('¿Cuántos soles quiere?', 'Agregar a la venta');
+    expect(leido()).not.toContain('Todavía no se puede');
     expect(lineas()).toEqual([]);
     expect(botones(VER_VENTA)).toEqual([]);
     expect(vibro()).not.toContain('entró');

@@ -19,7 +19,7 @@ import {
   vender,
   venta,
 } from './tests/pantallas';
-import { CO_01, GASEOSA, LECHE, PAN, TIENDA, VELA } from './tests/ventas';
+import { CO_01, GASEOSA, LECHE, PAN, sueltas, TIENDA, VELA } from './tests/ventas';
 
 jest.mock('expo-secure-store', () =>
   jest.requireActual<typeof import('../acceso/tests/apoyo')>('../acceso/tests/apoyo')
@@ -213,7 +213,7 @@ describe('CA-19 · el precio cambia con la venta abierta', () => {
     await total(nuevo);
     await seLee(`${escrito} c/u`);
     expect(screen.queryByText(/Ahora cuesta/)).toBeNull();
-    expect(venta().lineas[0]!.precio).toBe(precio);
+    expect(sueltas(venta().lineas)[0]!.precio).toBe(precio);
   });
 
   it('sin tocar el aviso se cobra el de antes', async () => {

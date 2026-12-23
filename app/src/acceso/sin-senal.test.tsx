@@ -23,7 +23,7 @@ import {
   tresVentas,
   ventaGuardada,
 } from '../ventas/tests/sin-senal';
-import { GASEOSA, PAN } from '../ventas/tests/ventas';
+import { GASEOSA, PAN, sueltas } from '../ventas/tests/ventas';
 import {
   avanzar,
   cambiarEstado,
@@ -223,7 +223,7 @@ describe('CA-26 · «Salir» y la sesión ya cerrada por una venta', () => {
     await screen.findByText(MENSAJE.sesionCerrada);
     expect(filasDeCola().map((f) => f.id)).toEqual([id]);
     await volverAEntrar();
-    expect(venta().lineas.map((l) => [l.nombre, l.cantidad])).toEqual([[PAN.nombre, 3]]);
+    expect(sueltas(venta().lineas).map((l) => [l.nombre, l.cantidad])).toEqual([[PAN.nombre, 3]]);
   });
 
   it('tocar «Salir» una vez y quedarse tampoco la borra cuando después se cierra la sesión', async () => {
@@ -236,7 +236,7 @@ describe('CA-26 · «Salir» y la sesión ya cerrada por una venta', () => {
     await avanzar(1000);
     await screen.findByText(MENSAJE.sesionCerrada);
     await volverAEntrar();
-    expect(venta().lineas.map((l) => [l.nombre, l.cantidad])).toEqual([[PAN.nombre, 3]]);
+    expect(sueltas(venta().lineas).map((l) => [l.nombre, l.cantidad])).toEqual([[PAN.nombre, 3]]);
   });
 });
 

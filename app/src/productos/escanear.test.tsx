@@ -1,6 +1,6 @@
 // 03b Escanear (spec 004): CA-16, CA-17 y CA-18. Textos: plan.md, «Pantallas»; reglas:
 // valores.md, «Al escanear». Desde la 006 escanear vende (`ventas/escanear-vender.test.tsx`): la
-// tarjeta es la verde y lo de por kilo no entra.
+// tarjeta es la verde. Desde la 008 lo de por kilo abre la hoja.
 import { act, fireEvent, screen } from 'expo-router/testing-library';
 import { Linking } from 'react-native';
 
@@ -18,7 +18,7 @@ import {
   volverDelFondo,
 } from '../acceso/tests/apoyo';
 import { camara, enfocar, permiso } from '../tests/expo-camera';
-import { laVenta } from '../ventas/tests/ventas';
+import { laVenta, sueltas } from '../ventas/tests/ventas';
 import { CAFE, DE_LA_TABLA, FRANCES, GLORIA, PINA, unProducto } from './tests/datos';
 import {
   abrirEscaner,
@@ -86,17 +86,19 @@ describe('CA-16 · un producto guardado', () => {
     expect(crear()).toBeNull();
   });
 
-  it('006 · uno por kilo no entra: su nombre, por qué y «Ver producto», sin tarjeta verde', async () => {
+  it('008 · uno por kilo abre la hoja: nada entra solo, y al agregar su tarjeta abre el producto', async () => {
     const papa = unProducto(9, { nombre: 'Papa amarilla', se_vende_por: 'kilo', precio: 350 });
     const app = await abrirEscaner(servidor, [papa]);
     await leer(papa.codigo);
     expect(screen.getByText('Papa amarilla')).toBeOnTheScreen();
-    expect(
-      screen.getByText('Se vende por kilo. Todavía no se puede vender así desde la app.'),
-    ).toBeOnTheScreen();
+    expect(screen.getByText('¿Cuántos soles quiere?')).toBeOnTheScreen();
+    expect(screen.queryByText(/Todavía no se puede/)).toBeNull();
     expect(verdes('Papa amarilla')).toEqual([]);
     expect(laVenta().verVentas().lineas).toEqual([]);
-    await tocar('Ver producto');
+    await fireEvent.changeText(screen.getByLabelText('¿Cuántos soles quiere?'), '2');
+    await tocar('Agregar a la venta');
+    await avanzar(300);
+    await fireEvent.press(screen.getByRole('button', { name: /^Papa amarilla, 0\.571\skg · S\/\s3\.50 el kilo$/ }));
     await tocable('Editar producto');
     expect(app.getPathname()).toBe(`/producto/${papa.id}`);
   });
@@ -144,7 +146,7 @@ describe('CA-16 · un producto guardado', () => {
     await avanzar(300);
     expect(verdes(GLORIA.nombre)).toHaveLength(1);
     // 006: una sola tarjeta, y en la venta entra una sola.
-    expect(laVenta().verVentas().lineas.map((l) => l.cantidad)).toEqual([1]);
+    expect(sueltas(laVenta().verVentas().lineas).map((l) => l.cantidad)).toEqual([1]);
     expect(pedidas()).toBe(antes);
   });
 

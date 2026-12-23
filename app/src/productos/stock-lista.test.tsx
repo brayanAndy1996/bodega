@@ -80,16 +80,14 @@ describe('CA-19 · 09c, la lista', () => {
 describe('CA-19 · 03c, al escanear', () => {
   const POR_KILO = CASOS.filter((c) => c.forma === 'kilo');
 
-  // 006: por kilo todavía no se vende: no hay tarjeta verde ni se dice su stock.
-  it.each(POR_KILO)('$caso no entra: sin stock a la vista y con «Ver producto»', async ({ producto }) => {
+  // 008: por kilo abre la hoja, que dice el stock junto al precio. Nada entra solo.
+  it.each(POR_KILO)('$caso abre la hoja y dice «$escaner»', async ({ producto, escaner }) => {
     await abrirEscaner(servidor, [producto]);
     await enfocar(producto.codigo);
     await avanzar(300);
-    expect(
-      screen.getByText('Se vende por kilo. Todavía no se puede vender así desde la app.'),
-    ).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Ver producto' })).toBeOnTheScreen();
-    expect(screen.queryByText(/ · |registrar|agotado|sin contar/i)).toBeNull();
+    expect(screen.getByText(`S/ 3.50 el kilo · ${escaner}`)).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Agregar a la venta' })).toBeOnTheScreen();
+    expect(screen.queryByText(/Todavía no se puede/)).toBeNull();
     expect(verdes(producto.nombre)).toEqual([]);
   });
 

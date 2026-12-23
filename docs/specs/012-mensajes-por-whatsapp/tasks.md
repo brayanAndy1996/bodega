@@ -4,7 +4,7 @@ Empieza cuando la 011 esté cerrada; P1 puede ir ya. Cada agente **escribe solo 
 
 | ID | Rol | Modelo · esfuerzo | Depende de | TDD | ADV | ∥ | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F1 | pendiente |
+| P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F1 | hecha |
 | F1 | frontend | Sonnet · high | 011 cerrada, P1 | — | — | no | pendiente |
 | T1 | tester | Sonnet · high | F1 | después | — | no | pendiente |
 | V1 | tester | Sonnet · high | T1 | — | — | no | pendiente |

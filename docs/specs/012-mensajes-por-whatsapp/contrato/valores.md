@@ -113,7 +113,7 @@ Un día no laborable solo para el Estado no cuenta.
 | --- | --- |
 | «Venta lista» y «Venta» | Enviar detalle por WhatsApp |
 | «Venta lista» con menos de 750 de alto | WhatsApp · Imprimir · Inicio |
-| Las dos, sin internet, bajo «Anular venta» | Enviar y anular necesitan internet |
+| Las dos, sin internet, bajo «Anular venta» | WhatsApp y anular necesitan internet |
 | «Cuenta» | Recordar por WhatsApp |
 | No se abrió | No se pudo abrir WhatsApp. Revisa que esté instalado en este celular. |
 

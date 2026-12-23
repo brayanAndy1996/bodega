@@ -23,6 +23,7 @@ Las 18 pantallas que aprobó el usuario el 2026-12-22. «P5» en los requerimien
 | 08e Venta lista (5), 26b Venta (4), 18d Ajustes (2), 27 Tiquetera (8), 02f Inicio, y el papel de 58 y de 80 mm y el de una anulada. En «tras la prueba», la llave y la nota siguen abajo, al desplazar | 028 |
 | 07b Cobrar con «Fiado» (6), 07c buscar cliente (2), 28 Cliente nuevo y Corregir (5), 08f Venta lista fiada (2), 14b Fiados (3), 15b Cuenta (4), 26c Venta fiada, 02g Inicio y 24b Ventas por enviar. Cuatro son de 360×640: su nombre lo dice | 010 |
 | 15c Cuenta con pagos (5), 29 Registrar pago (11, con «Pago anotado»), 30 Pago (3), 26d Venta fiada con «Anular venta» (4), 08g Venta lista fiada (2), y con saldo a favor: 07d Cobrar, 07e buscar cliente y 14c Fiados. Cuatro son de 360×640: ahí todo va más junto, y en «Venta lista» el visto va al lado del título | 011 |
+| 08h Venta lista con WhatsApp (5), 26e Venta (2), 15d Cuenta con «Recordar por WhatsApp» (5) y 31 ¿Recordarle ahora? (2). Tres son de 360×640: en «Venta lista», «WhatsApp», «Imprimir» e «Inicio» van en una fila, con su dibujo encima | 012 |
 
 ## Cambios aprobados que aún no están dibujados
 

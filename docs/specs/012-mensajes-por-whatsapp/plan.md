@@ -42,7 +42,7 @@ Con el estilo de P8, P15, 08g, 15c, 26 y 26d. Por revisar por el usuario. Los te
 **Venta lista** (08e, 08g)
 - Orden: «Nueva venta»; «Enviar detalle por WhatsApp», ancho entero como en P8; la fila «Imprimir» e «Ir al inicio», o «Volver al inicio» sin tiquetera; «Anular venta».
 - Con menos de 750 de alto, una sola fila bajo «Nueva venta»: «WhatsApp», «Imprimir» e «Inicio», cada uno con su dibujo encima. Sin tiquetera, los otros dos. El lector dice «Enviar detalle por WhatsApp».
-- Sin internet, WhatsApp y «Anular venta» se apagan juntos, y abajo queda una sola línea: «Enviar y anular necesitan internet».
+- Sin internet, WhatsApp y «Anular venta» se apagan juntos, y abajo queda una sola línea: «WhatsApp y anular necesitan internet».
 - Si WhatsApp no se abre, un recuadro rojo donde va el de imprimir.
 - Estados: en efectivo, con tiquetera; sin tiquetera; no se abrió; **a 360×640**: fiada, sin internet y con la nota «Guardada en tu celular…», y en efectivo con internet.
 
@@ -52,7 +52,7 @@ Con el estilo de P8, P15, 08g, 15c, 26 y 26d. Por revisar por el usuario. Los te
 - Estados: normal; sin internet.
 
 **Cuenta** (15c)
-- «Recordar por WhatsApp» debajo de «Registrar pago», como en P15. Debajo, un solo renglón gris, lo primero que se cumpla de «Bajo el botón». Sin internet, uno para los dos botones.
+- «Recordar por WhatsApp» debajo de «Registrar pago», como en P15. Debajo, una sola frase gris, de uno o dos renglones, lo primero que se cumpla de «Bajo el botón». Sin internet, uno para los dos botones.
 - Si WhatsApp no se abre, el recuadro rojo va entre el botón y «Movimientos».
 - Estados: normal; sin celular; con un fiado por enviar; sin internet; no se abrió.
 

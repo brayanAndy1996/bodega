@@ -215,6 +215,20 @@ NOMBRES={
     'FiarC': '07d-fiar-a-favor',
     'BuscarClienteC': '07e-buscar-cliente-a-favor',
     'FiadosC': '14c-fiados-a-favor',
+    'ListoH': '08h-venta-lista',
+    'ListoSinTiquetera': '08h-venta-lista-sin-tiquetera',
+    'ListoNoAbre': '08h-venta-lista-no-se-abrio',
+    'ListoHChico': '08h-venta-lista-360x640',
+    'ListoHChicoFiada': '08h-venta-lista-fiada-sin-internet-360x640',
+    'VentaWhatsapp': '26e-venta',
+    'VentaWhatsappSinInternet': '26e-venta-sin-internet',
+    'CuentaRecordar': '15d-cuenta',
+    'CuentaSinCelular': '15d-cuenta-sin-celular',
+    'CuentaFaltaEnviar': '15d-cuenta-falta-enviar',
+    'CuentaRecordarSinInternet': '15d-cuenta-sin-internet',
+    'CuentaNoAbre': '15d-cuenta-no-se-abrio',
+    'RecordarFeriado': '31-recordarle-ahora-feriado',
+    'RecordarNocheChico': '31-recordarle-ahora-noche-360x640',
 }
 # `tam`: el del celular chico, con «-360x640» al final del nombre del archivo.
 CHICO=(360,640)

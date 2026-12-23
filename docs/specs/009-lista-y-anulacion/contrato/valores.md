@@ -144,7 +144,7 @@ Con varios productos: «Leche Gloria 400 g y Pan francés no vuelven solos al st
 - `ultima`, en `ventas.db`, suma `id` y, al anularla desde este celular, `anulada: true`. La tabla no cambia. La que dejó una app anterior no tiene `id`: se muestra igual y no se marca. Dura un día.
 - Si la anula otro celular, «Última venta» no se entera; la lista sí.
 - Al recibir 200 o 201, los productos entran al catálogo en el mismo instante, como los de una venta. Lo que falta enviar se sigue restando.
-- **Pide otra vez la primera página**: al mostrar «Ventas», al volver a la app, al anular y cuando una venta de este celular termina de enviarse. No cada 30 segundos.
+- **Pide otra vez la primera página**: al mostrar «Ventas», al volver a la app, al anular, al volver la señal y cuando una venta de este celular termina de enviarse. No cada 30 segundos.
 - Al sumar una página se salta lo que ya está, por `id`.
 - «Hoy» y «Ayer» salen de `hoy` y `dia`, no del reloj del celular. Las horas, de `hora`, en Lima.
 

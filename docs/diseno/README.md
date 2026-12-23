@@ -5,7 +5,7 @@ Las 18 pantallas que aprobó el usuario el 2026-12-22. «P5» en los requerimien
 - `pantallas/`: cómo se ve cada una (390×844, al doble de resolución). Los datos son de ejemplo.
 - `fuente/`: la misma pantalla en HTML, para copiar medidas y textos exactos. No es código de la app.
 - `tokens.json`: colores, letra, radios y espacios. La app los toma de aquí; no se escriben colores a mano.
-- `generar/`: cómo se hacen. `python3 spec_NNN.py` escribe el HTML con las piezas de `kit.py`; `NODE_PATH=$(npm root -g) node capturar.cjs 19-registro` saca la imagen.
+- `generar/`: cómo se hacen. `python3 spec_NNN.py` escribe el HTML con las piezas de `kit.py`; `NODE_PATH=$(npm root -g) node capturar.cjs 19-registro` saca la imagen. Un nombre que termina en `-360x640` se captura en ese tamaño.
 - `iconos/`: ilustraciones de productos (licencia MIT). Se usan cuando el producto no tiene foto.
 
 ## Agregadas por el equipo, por revisar por el usuario
@@ -21,6 +21,7 @@ Las 18 pantallas que aprobó el usuario el 2026-12-22. «P5» en los requerimien
 | 04b Por kilo o monto (5), 04c Otro monto, 02d Inicio, 03f Escanear y 05c Venta actual, con lo que va por kilo | 008 |
 | 25 Ventas (4), 26 Venta (6), 08d Venta lista con «Anular venta» y 02e Inicio con «Ver ventas» | 009 |
 | 08e Venta lista (5), 26b Venta (4), 18d Ajustes (2), 27 Tiquetera (8), 02f Inicio, y el papel de 58 y de 80 mm y el de una anulada. En «tras la prueba», la llave y la nota siguen abajo, al desplazar | 028 |
+| 07b Cobrar con «Fiado» (6), 07c buscar cliente (2), 28 Cliente nuevo y Corregir (5), 08f Venta lista fiada (2), 14b Fiados (3), 15b Cuenta (4), 26c Venta fiada, 02g Inicio y 24b Ventas por enviar. Cuatro son de 360×640: su nombre lo dice | 010 |
 
 ## Cambios aprobados que aún no están dibujados
 

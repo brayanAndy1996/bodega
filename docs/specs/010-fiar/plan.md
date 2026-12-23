@@ -84,7 +84,7 @@ elegido?: string;  nombreEscrito?: string                    // entre «Cobrar»
 
 ## Pantallas
 
-Con el estilo de P7, P14, P15, 06b y 11b. Las dibuja otra persona antes de F2 y F3, «por revisar por el usuario», con la letra o el número que siga libre. Todo texto y mensaje está en `valores.md`, «Textos». Un monto dentro de una frase no se parte. Un nombre largo ocupa hasta dos renglones; en un botón, uno, cortado con «…», y el lector lo dice entero.
+Con el estilo de P7, P14, P15, 06b y 11b. Las dibuja otra persona antes de F2 y F3, «por revisar por el usuario», con la letra o el número que siga libre. Todo texto y mensaje está en `valores.md`, «Textos». Un monto dentro de una frase no se parte, ni una hora («6:40 p. m.»). Un nombre largo ocupa hasta dos renglones; en un botón, uno, cortado con «…», y el lector lo dice entero.
 
 **Cobrar, con «Fiado»** (07)
 - Cuarto medio: «Fiado», «Se anota en su cuenta», con el cuaderno. Sin redondeo ni vuelto.
@@ -102,6 +102,7 @@ Con el estilo de P7, P14, P15, 06b y 11b. Las dibuja otra persona antes de F2 y 
 - «¿Cómo se llama?», y debajo, en gris, «Como tú le dices: Sra. Carmen, Don Julio del 302.»
 - «Celular (opcional)», con teclado de números; debajo, «Solo si te lo dio.»
 - Fijos abajo: el aviso, si hay, con su botón, y «Guardar cliente»; mientras tanto, «Guardando…». Se ven con el teclado abierto.
+- Con menos de 750 de alto, las dos ayudas en gris no salen: con el teclado abierto taparían la casilla.
 - Sin internet: el aviso arriba y el botón apagado; lo escrito sigue.
 - Al guardar: desde «Cobrar», vuelve con esa persona elegida; desde «Fiados», abre su cuenta.
 - Estados: vacío; nombre repetido, desde «Cobrar»; sin internet; 360×640 con teclado y un aviso.
@@ -122,6 +123,7 @@ Con el estilo de P7, P14, P15, 06b y 11b. Las dibuja otra persona antes de F2 y 
 - Tarjeta de P15. Su celular debajo del nombre, si tiene: «987 654 321».
 - **Sin «Registrar pago» ni «Recordar por WhatsApp»**: llegan con la 011 y la 012. La tarjeta de movimientos sube a su lugar.
 - «Movimientos»: filas de P15 con «›», que abren «Venta». Lo por enviar, primero y con la palabra en verde. Al final trae más; si falla, como en «Ventas».
+- No existe: «Ese cliente no está en tu bodega.» y «Ver mis fiados».
 - Estados: como P15 sin sus dos botones; sin internet, con uno por enviar; sin deuda ni movimientos; no existe.
 
 **Barra** (14): «Inicio», «Productos», escanear y «Fiados». Queda libre el lugar de «Resumen» (015), para que escanear no se corra.

@@ -162,8 +162,35 @@ NOMBRES={
     'Tiquetera': '27-tiquetera',
     'TiqueteraPrueba': '27-tiquetera-tras-la-prueba',
     'InicioF': '02f-inicio-no-salio-el-papel',
+    'FiarB': '07b-fiar',
+    'FiarNadie': '07b-fiar-nadie-elegido',
+    'FiarSinInternet': '07b-fiar-sin-internet',
+    'FiarSinClientes': '07b-fiar-sin-clientes',
+    'FiarChico': '07b-fiar-360x640',
+    'FiarChicoSinInternet': '07b-fiar-sin-internet-360x640',
+    'BuscarCliente': '07c-buscar-cliente',
+    'BuscarClienteNada': '07c-buscar-cliente-no-hay',
+    'ClienteNuevo': '28-cliente-nuevo',
+    'ClienteRepetido': '28-cliente-nuevo-repetido',
+    'ClienteSinInternet': '28-cliente-nuevo-sin-internet',
+    'ClienteChico': '28-cliente-nuevo-360x640',
+    'ClienteCorregir': '28-corregir-cliente',
+    'ListoF': '08f-venta-lista-fiada',
+    'ListoFChico': '08f-venta-lista-fiada-360x640',
+    'FiadosB': '14b-fiados',
+    'FiadosSinInternet': '14b-fiados-sin-internet',
+    'FiadosVacia': '14b-fiados-vacia',
+    'Cuenta': '15b-cuenta',
+    'CuentaSinInternet': '15b-cuenta-sin-internet',
+    'CuentaAlDia': '15b-cuenta-al-dia',
+    'CuentaNoExiste': '15b-cuenta-no-existe',
+    'VentaFiada': '26c-venta-fiada',
+    'InicioG': '02g-inicio-ultima-fiada',
+    'PorEnviarFiado': '24b-por-enviar-fiado',
 }
-def screen(file,title,body,active=None,gap=16,over=''):
+# `tam`: el del celular chico, con «-360x640» al final del nombre del archivo.
+CHICO=(360,640)
+def screen(file,title,body,active=None,gap=16,over='',tam=(W,H)):
     S[file]=title
     body,over=[re.sub(r'(\d) (g|kg|ml|L)(?=[<" /])',r'\1&nbsp;\2',x) for x in (body,over)]
     html=f'''<!doctype html>
@@ -179,7 +206,7 @@ input::placeholder{{color:#5b7068}}
 </style>
 </head>
 <body>
-<div style="position: relative; width: {W}px; height: {H}px; box-sizing: border-box; overflow: hidden; font-family: Poppins, system-ui, sans-serif; color: {INK}; background: {BG}">
+<div style="position: relative; width: {tam[0]}px; height: {tam[1]}px; box-sizing: border-box; overflow: hidden; font-family: Poppins, system-ui, sans-serif; color: {INK}; background: {BG}">
 <main style="box-sizing: border-box; padding: 26px 20px 0; display: flex; flex-direction: column; gap: {gap}px">
 {body}
 </main>

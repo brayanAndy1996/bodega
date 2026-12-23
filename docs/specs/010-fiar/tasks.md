@@ -8,7 +8,7 @@ Empieza cuando la 009 y la 028 estén cerradas. Cada agente **escribe solo en la
 
 | ID | Rol | Modelo · esfuerzo | Depende de | TDD | ADV | ∥ | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F2 y F3 | pendiente |
+| P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F2 y F3 | hecha |
 | K1 | orquestador | — | 009 cerrada | — | — | ∥ P1 | pendiente |
 | K2 | backend | Sonnet · low | K1 | — | — | ∥ P1 | pendiente |
 | K3 | frontend | Sonnet · low | K2; 028 cerrada | — | — | ∥ T1, T2, T5 | pendiente |

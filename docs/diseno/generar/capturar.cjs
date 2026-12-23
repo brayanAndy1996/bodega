@@ -15,7 +15,7 @@ const nombres = pedidas.length ? pedidas : fs.readdirSync(`${base}/fuente`).map(
 (async () => {
   const navegador = await chromium.launch();
   await Promise.all(nombres.map(async (nombre) => {
-    const pagina = await navegador.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+    const pagina = await navegador.newPage({ viewport: nombre.endsWith('-360x640') ? { width: 360, height: 640 } : { width: 390, height: 844 }, deviceScaleFactor: 2 });
     await pagina.route('https://fonts.googleapis.com/**', (r) => r.fulfill({ contentType: 'text/css', body: letra }));
     await pagina.goto(pathToFileURL(`${base}/fuente/${nombre}.html`).href);
     await pagina.evaluate(() => document.fonts.ready);

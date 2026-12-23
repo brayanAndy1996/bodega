@@ -17,7 +17,7 @@ import {
   recibirAvisoDelPin,
   useSesion,
 } from '../acceso/navegacion';
-import { olvidarSesion } from '../acceso/sesion';
+import { leerSesion, olvidarSesion } from '../acceso/sesion';
 import { estiloTarjeta, Marco } from '../acceso/Tarjeta';
 import { escribirSoles } from '../calculo';
 import { direccionDelServidor } from '../conexion/direccion';
@@ -36,10 +36,14 @@ const LO_DEMAS =
 const HAY_PENDIENTES =
   'Hay ventas que todavía no se enviaron. Si sales, se enviarán cuando vuelvas a entrar con esta cuenta. Toca «Salir» otra vez para salir.';
 
-/** Un envío encontró la sesión cerrada antes que «Salir». */
-function cerradaPorUnaVenta() {
+/**
+ * Un envío encontró la sesión cerrada antes que «Salir». El fallo se olvida al borrar el catálogo,
+ * y para entonces la sesión ya no está guardada: una de las dos cosas se ve siempre.
+ */
+async function cerradaPorUnaVenta(token: string) {
   const { fallo } = verCatalogo();
-  return fallo?.estado === 'rechazado' && fallo.codigo === 'sesion_cerrada';
+  if (fallo?.estado === 'rechazado' && fallo.codigo === 'sesion_cerrada') return true;
+  return (await leerSesion())?.token !== token;
 }
 
 export default function Ajustes() {
@@ -72,7 +76,7 @@ export default function Ajustes() {
     if (!avisado.current && verVentas().porEnviar.length > 0) {
       await enviarConPlazo();
       // El envío pudo encontrar la sesión cerrada: quien sale igual no deja la venta a medias.
-      if (cerradaPorUnaVenta()) {
+      if (await cerradaPorUnaVenta(token)) {
         await olvidarVentaActual().catch(() => {});
       } else if (verVentas().porEnviar.length > 0) {
         avisado.current = true;
@@ -82,7 +86,7 @@ export default function Ajustes() {
 
     const resultado = await salir(direccionDelServidor(), token);
     // Una venta pudo encontrarla cerrada mientras tanto (spec 007, CA-26).
-    if (cerradaPorUnaVenta()) await olvidarVentaActual().catch(() => {});
+    if (await cerradaPorUnaVenta(token)) await olvidarVentaActual().catch(() => {});
     if (resultado.estado === 'sin_conexion') return fallar(SIN_CONEXION);
     if (resultado.estado === 'rechazado' && resultado.codigo !== 'sesion_cerrada') {
       return fallar(resultado.mensaje);
@@ -114,7 +118,7 @@ export default function Ajustes() {
         <Encabezado titulo="Ajustes" />
         {sesion ? (
           <>
-            {seCuenta(porEnviar, sinInternet) ? (
+            {seCuenta(porEnviar, sinInternet) || aviso?.texto === HAY_PENDIENTES ? (
               <Pressable
                 onPress={() => router.push('/por-enviar')}
                 accessibilityRole="button"

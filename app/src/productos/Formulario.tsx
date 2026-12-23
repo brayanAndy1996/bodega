@@ -43,6 +43,7 @@ import {
 import type { useCatalogo } from './useCatalogo';
 import { useCosto } from './useCosto';
 import { useReintento, useSinVolver } from './useEnvio';
+import { Pie } from '../ventas/Pie';
 import { enviarConPlazo } from '../ventas/useVentas';
 
 const SIN_RESPUESTA =
@@ -236,8 +237,44 @@ export function Formulario({
     );
   }
 
+  // Fijo abajo: en un celular bajo, el aviso empujaba el botón fuera de la vista.
+  const pie = (
+    <Pie>
+      {noPudoCerrar ? <Aviso texto={NO_PUDO_CERRAR} /> : null}
+      {aviso ? (
+        <Aviso texto={aviso}>
+          {cambiado ? (
+            <Text style={estilos.ahora}>
+              {`Ahora está así: ${cambiado.nombre}, por ${cambiado.se_vende_por}, ${precioDe(cambiado)}${original ? '' : `, ${resumenDeStock(cambiado)}`}.${costoDeAhora(cambiado)}`}
+            </Text>
+          ) : null}
+        </Aviso>
+      ) : null}
+      {repetido ? (
+        <Aviso texto={`Ese código ya es de «${repetido.nombre}».`}>
+          <Pressable
+            onPress={() => router.navigate(`/producto/${repetido.id}`)}
+            disabled={enviando}
+            accessibilityRole="link"
+            accessibilityLabel="Ver ese producto"
+            style={({ pressed }) => [estilos.ver, pressed && estilos.apagado]}
+          >
+            <Text style={estilos.textoVer}>Ver ese producto</Text>
+            <Icono nombre="flecha" tamano={18} color={color.verde} grosor={2.2} />
+          </Pressable>
+        </Aviso>
+      ) : null}
+      <Boton
+        texto="Guardar producto"
+        alTocar={() => void guardar()}
+        ocupado={enviando}
+        apagado={sinInternet}
+      />
+    </Pie>
+  );
+
   return (
-    <Fondo>
+    <Fondo barra={pie}>
       <Stack.Screen options={{ gestureEnabled: !enviando }} />
       <View style={estilos.formulario}>
         <Encabezado titulo={original ? 'Editar producto' : 'Producto nuevo'} sinVolver={enviando} />
@@ -365,45 +402,12 @@ export function Formulario({
           </CampoCantidad>
         )}
       </View>
-
-      <View style={estilos.abajo}>
-        {noPudoCerrar ? <Aviso texto={NO_PUDO_CERRAR} /> : null}
-        {aviso ? (
-          <Aviso texto={aviso}>
-            {cambiado ? (
-              <Text style={estilos.ahora}>
-                {`Ahora está así: ${cambiado.nombre}, por ${cambiado.se_vende_por}, ${precioDe(cambiado)}${original ? '' : `, ${resumenDeStock(cambiado)}`}.${costoDeAhora(cambiado)}`}
-              </Text>
-            ) : null}
-          </Aviso>
-        ) : null}
-        {repetido ? (
-          <Aviso texto={`Ese código ya es de «${repetido.nombre}».`}>
-            <Pressable
-              onPress={() => router.navigate(`/producto/${repetido.id}`)}
-              disabled={enviando}
-              accessibilityRole="link"
-              accessibilityLabel="Ver ese producto"
-              style={({ pressed }) => [estilos.ver, pressed && estilos.apagado]}
-            >
-              <Text style={estilos.textoVer}>Ver ese producto</Text>
-              <Icono nombre="flecha" tamano={18} color={color.verde} grosor={2.2} />
-            </Pressable>
-          </Aviso>
-        ) : null}
-        <Boton
-          texto="Guardar producto"
-          alTocar={() => void guardar()}
-          ocupado={enviando}
-          apagado={sinInternet}
-        />
-      </View>
     </Fondo>
   );
 }
 
 const estilos = StyleSheet.create({
-  formulario: { gap: 15 },
+  formulario: { gap: 15, paddingBottom: 8 },
   conAyuda: { gap: 8 },
   escanear: { width: 48, height: 48, borderRadius: 14 },
   relleno: { flex: 1, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
@@ -432,7 +436,6 @@ const estilos = StyleSheet.create({
   monto: { flex: 1, minWidth: 0 },
   nota: { paddingVertical: 12, paddingHorizontal: 16 },
   textoNota: { fontFamily: letra.normal, fontSize: 15, lineHeight: 22, color: color.tinta },
-  abajo: { marginTop: 'auto', paddingTop: 16, paddingBottom: 20, gap: 12 },
   ahora: { fontFamily: letra.media, fontSize: 15, color: color.rojo },
   // Con esto el aviso queda con su aire de abajo, como en el diseño.
   ver: { minHeight: 48, marginBottom: -12, flexDirection: 'row', alignItems: 'center', gap: 8 },

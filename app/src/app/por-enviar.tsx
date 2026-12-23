@@ -65,8 +65,11 @@ export default function VentasPorEnviar() {
   const ocupado = useRef(false);
   /** Cómo quedó el último intento; vale mientras sigan faltando las mismas. */
   const [quedo, setQuedo] = useState<{ texto: string; cuantas: number } | null>(null);
+  /** Una que se probó sin red: se dice también arriba, que es donde se tocó. */
+  const [sinRed, setSinRed] = useState(false);
   // Las que se están probando siguen con las no aceptadas hasta que se sepa en qué quedaron.
   const [probando, setProbando] = useState<NoAceptada[]>([]);
+  const enCurso = useRef(new Set<string>());
   const [avisos, setAvisos] = useState<Record<string, string>>({});
 
   // Sin sesión no se muestra nada: `useCatalogo` ya está llevando a la bienvenida.
@@ -101,14 +104,15 @@ export default function VentasPorEnviar() {
     ocupado.current = true;
     setEnviando(true);
     setQuedo(null);
+    setSinRed(false);
     const antes = verVentas().porEnviar.length;
     await enviarPendientes();
     const quedan = verVentas().porEnviar;
     if (quedan.length > 0) {
-      const sinRed =
+      const noHayRed =
         !quedan.some((venta) => venta.trabada) ||
         (quedan.length === antes && verCatalogo().fallo?.estado === 'sin_conexion');
-      setQuedo({ texto: sinRed ? TODAVIA_NO : NO_TODAS, cuantas: quedan.length });
+      setQuedo({ texto: noHayRed ? TODAVIA_NO : NO_TODAS, cuantas: quedan.length });
     }
     ocupado.current = false;
     setEnviando(false);
@@ -117,15 +121,21 @@ export default function VentasPorEnviar() {
   const avisar = (id: string, texto: string) => setAvisos((a) => ({ ...a, [id]: texto }));
 
   async function probar(venta: NoAceptada) {
+    // El segundo toque puede llegar antes de que el botón se apague.
+    if (enCurso.current.has(venta.id)) return;
+    enCurso.current.add(venta.id);
     setProbando((p) => [...p, venta]);
+    setSinRed(false);
     avisar(venta.id, '');
     const resultado = await probarOtraVez(venta.id);
+    enCurso.current.delete(venta.id);
     setProbando((p) => p.filter((v) => v.id !== venta.id));
     if (resultado === 'fallo') return avisar(venta.id, NO_PUDO_ANOTAR);
     const { noAceptadas: rechazadas, porEnviar: faltan } = verVentas();
     if (rechazadas.some((v) => v.id === venta.id)) return avisar(venta.id, TAMPOCO);
     if (faltan.some((v) => v.id === venta.id && !v.trabada)) {
       setQuedo({ texto: TODAVIA_NO, cuantas: faltan.length });
+      setSinRed(true);
     }
   }
 
@@ -167,6 +177,7 @@ export default function VentasPorEnviar() {
                       ? 'Anótala en tu cuaderno.'
                       : 'Anótalas en tu cuaderno.'}
                   </Text>
+                  {sinRed ? <Text style={estilos.textoRojo}>{TODAVIA_NO}</Text> : null}
                 </View>
                 {noAceptadas.map((venta) => (
                   <NoEntro

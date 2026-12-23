@@ -314,10 +314,28 @@ export function Hoja({
   children: ReactNode;
 }) {
   const { borrador, enviando, yaGuardado, cerrar, sinInternet, noPudoCerrar } = hoja;
+  const pie = yaGuardado ? (
+    <>
+      <Aviso texto={yaGuardado} />
+      <Boton texto="Entendido" alTocar={cerrar} />
+    </>
+  ) : (
+    <>
+      {noPudoCerrar ? <Aviso texto={NO_PUDO_CERRAR} /> : null}
+      {borrador.aviso ? <Aviso texto={borrador.aviso} /> : null}
+      {sinInternet ? <Aviso texto="Necesitas internet para guardar." /> : null}
+      <Boton
+        texto={boton}
+        alTocar={alTocar}
+        ocupado={enviando}
+        apagado={sinInternet || apagado}
+      />
+    </>
+  );
   return (
     <>
       <Stack.Screen options={{ gestureEnabled: !enviando }} />
-      <Ventana alCerrar={cerrar} bloqueada={enviando}>
+      <Ventana alCerrar={cerrar} bloqueada={enviando} pie={pie}>
         <Cabeza
           dibujo={producto.nombre}
           titulo={titulo}
@@ -325,27 +343,7 @@ export function Hoja({
           alCerrar={cerrar}
           bloqueada={enviando}
         />
-        {yaGuardado ? (
-          <>
-            <Aviso texto={yaGuardado} />
-            <Boton texto="Entendido" alTocar={cerrar} />
-          </>
-        ) : (
-          <>
-            {children}
-            <View style={estilos.abajo}>
-              {noPudoCerrar ? <Aviso texto={NO_PUDO_CERRAR} /> : null}
-              {borrador.aviso ? <Aviso texto={borrador.aviso} /> : null}
-              {sinInternet ? <Aviso texto="Necesitas internet para guardar." /> : null}
-              <Boton
-                texto={boton}
-                alTocar={alTocar}
-                ocupado={enviando}
-                apagado={sinInternet || apagado}
-              />
-            </View>
-          </>
-        )}
+        {yaGuardado ? null : children}
       </Ventana>
     </>
   );
@@ -386,5 +384,4 @@ const estilos = StyleSheet.create({
     color: color.tinta,
   },
   detalle: { fontFamily: letra.normal, fontSize: 15, color: color.tintaSuave },
-  abajo: { gap: 12 },
 });

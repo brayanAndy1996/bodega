@@ -97,6 +97,7 @@ Con el estilo de P4, 02b, 03d y 05b. Las dibuja otra persona antes de F2, marcad
 **Venta actual** (05b)
 - Línea por kilo: nombre, «0.571 kg · S/ 3.50 el kilo», «S/ 2.00» y, en el lugar de «− 1 +», «Cambiar» y un tacho, «Quitar». «Cambiar» abre la hoja.
 - «Otro monto»: su nombre, «Sin producto», el importe, «Cambiar» y el tacho.
+- Si un producto cambió de forma, «Cobrar» se apaga y encima dice «Para cobrar, quita Papa amarilla: ahora se vende por unidad.» (o «por kilo»): en un celular bajo su línea puede no estar a la vista.
 - Dos pesadas son dos tarjetas, en el orden en que entraron. Con lector de pantalla: «Cambiar Papa amarilla, 0.15 kg, S/ 0.53».
 - Avisos de precio, de forma y de stock, como dice `valores.md`.
 - Estado por dibujar: leche, dos pesadas de papa con el aviso de stock y «Otro monto».

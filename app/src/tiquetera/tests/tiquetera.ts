@@ -59,7 +59,8 @@ export function crearBluetooth() {
       colgados.splice(0).forEach((contestar) => contestar(salio));
     },
     modulo: {
-      bluetooth: () => (bluetooth.pasa === 'apagado' ? 'apagado' : 'prendido'),
+      bluetooth: (): 'prendido' | 'apagado' | 'no_hay' =>
+        bluetooth.pasa === 'apagado' ? 'apagado' : 'prendido',
       unidas: () =>
         Promise.resolve(
           bluetooth.pasa === 'sin_permiso'

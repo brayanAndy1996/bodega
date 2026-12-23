@@ -32,6 +32,9 @@ const TEXTOS = [
   'Si pierdes o cambias tu celular, entra con tu número y tu PIN.',
   NOMBRE,
   'Nombre de tu bodega',
+  // 028, CA-9: la fila de la tiquetera.
+  'Tiquetera',
+  'Conecta una para imprimir tus ventas',
   'Cambiar mi PIN',
   'Te pedirá el PIN de ahora',
   'Salir',
@@ -65,9 +68,9 @@ describe('CA-17 · Ajustes', () => {
     expect(expuestoEnAlgunLado(TOKEN)).toEqual([]);
   });
 
-  it('solo se tocan «Volver», «Cambiar mi PIN» y «Salir»: ni la bodega ni una barra inferior', async () => {
+  it('solo se tocan «Volver», «Tiquetera», «Cambiar mi PIN» y «Salir»: ni la bodega ni una barra inferior', async () => {
     await irAAjustes();
-    expect(nombresTocables().sort()).toEqual(['Cambiar mi PIN', 'Salir', 'Volver']);
+    expect(nombresTocables().sort()).toEqual(['Cambiar mi PIN', 'Salir', 'Tiquetera', 'Volver']);
   });
 
   it('sin conexión abre igual y muestra el nombre guardado', async () => {

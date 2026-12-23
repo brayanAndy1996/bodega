@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 
 import { cerradaPorElServidor, irSinVuelta } from '../acceso/navegacion';
 import { leerSesion } from '../acceso/sesion';
+import { loQueSeLleva } from '../ventas/lineas';
 import { abrirVentas, suscribirVentas, type Ventas, verVentas } from '../ventas/ventas';
 import { abrirCatalogo, suscribirCatalogo, verCatalogo } from './catalogo';
 
@@ -13,14 +14,11 @@ const cierres = new WeakMap<object, ReturnType<typeof cerradaPorElServidor>>();
 
 /** El stock que se ve: el del servidor menos lo vendido que falta enviar. */
 function conLoVendido(productos: Producto[], porEnviar: Ventas['porEnviar']): Producto[] {
-  const vendido = new Map<string, number>();
-  for (const { producto_id: id, cantidad } of porEnviar.flatMap((venta) => venta.lineas)) {
-    vendido.set(id, (vendido.get(id) ?? 0) + cantidad);
-  }
-  if (vendido.size === 0) return productos;
+  if (porEnviar.length === 0) return productos;
+  const vendidoDe = loQueSeLleva(porEnviar.flatMap((venta) => venta.lineas));
   return productos.map((p) => {
-    const cantidad = vendido.get(p.id);
-    return cantidad && p.se_vende_por === 'unidad' ? { ...p, stock: p.stock - cantidad } : p;
+    const vendido = vendidoDe(p);
+    return vendido ? { ...p, stock: p.stock - vendido } : p;
   });
 }
 

@@ -18,22 +18,29 @@ import { Encabezado } from '../acceso/Encabezado';
 import { Fondo } from '../acceso/Fondo';
 import { Icono, type NombreDeIcono } from '../acceso/Iconos';
 import { estiloTarjeta, Marco } from '../acceso/Tarjeta';
-import { escribirSoles, leerCantidad, porUnidad } from '../calculo';
+import { escribirSoles, leerCantidad } from '../calculo';
 import { color, conAlfa, espacio, letra, radio, tactil, tamanos } from '../diseno';
 import { Ilustracion } from '../productos/Ilustracion';
 import { precioDe } from '../productos/TarjetaProducto';
 import { avisoDeCantidad } from '../productos/textos';
 import { useCatalogo } from '../productos/useCatalogo';
+import {
+  cambioDeForma,
+  detalleDe,
+  importeDe,
+  type Linea,
+  nombreDe,
+} from '../ventas/lineas';
 import { Pie } from '../ventas/Pie';
 import {
   AVISO_DE_TOPE,
   avisoDeStock,
+  cambioAForma,
   NADA_EN_LA_VENTA,
-  PASO_A_KILO,
-  quitaLoDeKilo,
+  quitaPorForma,
 } from '../ventas/textos';
 import { montoExactoDe, useVentas, useVentasLeidas } from '../ventas/useVentas';
-import { cambiarCantidad, type Linea, usarPrecio, vaciar } from '../ventas/ventas';
+import { cambiarCantidad, quitarLinea, usarPrecio, vaciar } from '../ventas/ventas';
 
 export default function VentaActual() {
   const router = useRouter();
@@ -50,7 +57,10 @@ export default function VentaActual() {
 
   const { lineas, olvidada } = ventas;
   const productos = new Map(catalogo.productos.map((p) => [p.id, p]));
-  const pasoAKilo = lineas.find((l) => productos.get(l.producto_id)?.se_vende_por === 'kilo');
+  const productoDe = (l: Linea) =>
+    l.modo === 'otro' ? undefined : productos.get(l.producto_id);
+  const deOtraForma = lineas.find((l) => cambioDeForma(l, productoDe(l)));
+  const cambiado = deOtraForma && productoDe(deOtraForma);
 
   // De hace rato: pregunta «Inicio».
   useEffect(() => {
@@ -85,12 +95,12 @@ export default function VentaActual() {
     return false;
   }
 
-  function conPrecioNuevo(producto: Producto) {
+  function conPrecioNuevo(id: string, producto: Producto) {
     const resultado = usarPrecio(producto);
     setAviso(
       resultado === 'listo' || resultado === 'por_kilo'
         ? null
-        : { id: producto.id, texto: AVISO_DE_TOPE[resultado] },
+        : { id, texto: AVISO_DE_TOPE[resultado] },
     );
   }
 
@@ -116,14 +126,14 @@ export default function VentaActual() {
           </View>
         ) : (
           <>
-            {pasoAKilo ? <Aviso texto={quitaLoDeKilo(pasoAKilo.nombre)} /> : null}
+            {cambiado ? <Aviso texto={quitaPorForma(cambiado)} /> : null}
             <View style={estilos.total} accessible>
               <Text style={estilos.rotulo}>Total</Text>
               <Text style={estilos.monto}>{escribirSoles(montoExactoDe(lineas))}</Text>
             </View>
             <Boton
               texto="Cobrar"
-              apagado={pasoAKilo !== undefined}
+              apagado={cambiado !== undefined}
               alTocar={() => {
                 if (terminar()) router.navigate('/cobrar');
               }}
@@ -167,22 +177,22 @@ export default function VentaActual() {
           <>
             {lineas.map((linea) => (
               <TarjetaLinea
-                key={linea.producto_id}
+                key={linea.clave}
                 linea={linea}
-                producto={productos.get(linea.producto_id)}
-                escrita={escrita?.id === linea.producto_id ? escrita.texto : null}
-                aviso={aviso?.id === linea.producto_id ? aviso.texto : null}
-                alAbrir={() => {
+                producto={productoDe(linea)}
+                escrita={escrita?.id === linea.clave ? escrita.texto : null}
+                aviso={aviso?.id === linea.clave ? aviso.texto : null}
+                alAbrir={(cantidad) => {
                   terminar();
                   setAviso(null);
-                  escribir({ id: linea.producto_id, texto: String(linea.cantidad) });
+                  escribir({ id: linea.clave, texto: String(cantidad) });
                 }}
-                alEscribir={(texto) => escribir({ id: linea.producto_id, texto })}
+                alEscribir={(texto) => escribir({ id: linea.clave, texto })}
                 alTerminar={terminar}
-                alSumar={(cuanto) => {
-                  if (terminar()) cambiar(linea.producto_id, linea.cantidad + cuanto);
+                alCambiar={(cantidad) => {
+                  if (terminar()) cambiar(linea.clave, cantidad);
                 }}
-                alCambiarPrecio={conPrecioNuevo}
+                alCambiarPrecio={(producto) => conPrecioNuevo(linea.clave, producto)}
               />
             ))}
             <BotonClaro
@@ -205,7 +215,7 @@ function TarjetaLinea({
   alAbrir,
   alEscribir,
   alTerminar,
-  alSumar,
+  alCambiar,
   alCambiarPrecio,
 }: {
   linea: Linea;
@@ -213,16 +223,20 @@ function TarjetaLinea({
   producto: Producto | undefined;
   escrita: string | null;
   aviso: string | null;
-  alAbrir: () => void;
+  alAbrir: (cantidad: number) => void;
   alEscribir: (texto: string) => void;
   alTerminar: () => void;
-  alSumar: (cuanto: number) => void;
+  /** Solo por unidad. */
+  alCambiar: (cantidad: number) => void;
   alCambiarPrecio: (producto: Producto) => void;
 }) {
-  const { nombre, cantidad, precio } = linea;
+  const nombre = nombreDe(linea);
+  const cantidad = linea.modo === 'unidad' ? linea.cantidad : null;
   const chico = useWindowDimensions().width < 380;
-  const kilo = producto?.se_vende_por === 'kilo';
-  const sinStock = producto && !kilo ? avisoDeStock(producto, cantidad) : null;
+  const otraForma = cambioDeForma(linea, producto);
+  const cuesta = producto && `${precioDe(producto)}${cantidad === null ? ' el kilo' : ''}`;
+  const sinStock =
+    producto && !otraForma && cantidad !== null ? avisoDeStock(producto, cantidad) : null;
   return (
     <View style={estilos.linea}>
       {/* Si no caben al lado, los botones bajan. */}
@@ -232,23 +246,29 @@ function TarjetaLinea({
         </Marco>
         <View style={estilos.datos}>
           <Text style={estilos.nombre}>{nombre}</Text>
-          <Text style={estilos.cada}>{`${escribirSoles(precio)} c/u`}</Text>
-          <Text style={estilos.importe}>{escribirSoles(porUnidad(cantidad, precio))}</Text>
+          <Text style={estilos.cada}>
+            {linea.modo === 'unidad' ? `${escribirSoles(linea.precio)} c/u` : detalleDe(linea)}
+          </Text>
+          <Text style={estilos.importe}>{escribirSoles(importeDe(linea))}</Text>
         </View>
         <View style={estilos.pasos}>
-          {cantidad === 1 ? (
+          {cantidad === null || cantidad === 1 ? (
             <Paso
               icono="tacho"
               tinte={color.rojo}
               etiqueta={`Quitar ${nombre}`}
-              alTocar={() => alSumar(-1)}
+              alTocar={() => (cantidad === null ? quitarLinea(linea.clave) : alCambiar(0))}
             />
           ) : (
-            <Paso icono="menos" etiqueta={`Quitar uno de ${nombre}`} alTocar={() => alSumar(-1)} />
+            <Paso
+              icono="menos"
+              etiqueta={`Quitar uno de ${nombre}`}
+              alTocar={() => alCambiar(cantidad - 1)}
+            />
           )}
-          {escrita === null ? (
+          {cantidad === null ? null : escrita === null ? (
             <Pressable
-              onPress={alAbrir}
+              onPress={() => alAbrir(cantidad)}
               accessibilityRole="button"
               accessibilityLabel={`Cantidad de ${nombre}, ${cantidad}`}
               hitSlop={{ left: 8, right: 8 }}
@@ -270,20 +290,26 @@ function TarjetaLinea({
               style={[estilos.cantidad, estilos.casilla]}
             />
           )}
-          <Paso icono="mas" etiqueta={`Agregar uno de ${nombre}`} alTocar={() => alSumar(1)} />
+          {cantidad === null ? null : (
+            <Paso
+              icono="mas"
+              etiqueta={`Agregar uno de ${nombre}`}
+              alTocar={() => alCambiar(cantidad + 1)}
+            />
+          )}
         </View>
       </View>
       {aviso ? <Aviso texto={aviso} /> : null}
-      {kilo ? <Aviso texto={PASO_A_KILO} /> : null}
-      {producto && !kilo && producto.precio !== precio ? (
+      {producto && otraForma ? <Aviso texto={cambioAForma(producto.se_vende_por)} /> : null}
+      {producto && linea.modo !== 'otro' && !otraForma && producto.precio !== linea.precio ? (
         <Pressable
           onPress={() => alCambiarPrecio(producto)}
           accessibilityRole="button"
-          accessibilityLabel={`Ahora cuesta ${precioDe(producto)}. Toca aquí para cambiarlo.`}
+          accessibilityLabel={`Ahora cuesta ${cuesta}. Toca aquí para cambiarlo.`}
           style={({ pressed }) => [estilos.subio, pressed && estilos.apagado]}
         >
           <Text style={estilos.textoSubio}>
-            {`Ahora cuesta ${precioDe(producto)}. Toca aquí para cambiarlo.`}
+            {`Ahora cuesta ${cuesta}. Toca aquí para cambiarlo.`}
           </Text>
         </Pressable>
       ) : null}

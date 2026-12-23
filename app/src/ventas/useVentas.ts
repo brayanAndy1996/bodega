@@ -5,12 +5,12 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { Vibration } from 'react-native';
 
 import { cuentaDe, type Centimos } from '../calculo';
+import type { Linea } from './lineas';
 import {
   abrirVentas,
   agregar,
   enviarPendientes,
   importesDe,
-  type Linea,
   revisarVenta,
   suscribirVentas,
   verVentas,

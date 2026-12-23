@@ -33,7 +33,7 @@ import { Fondo } from '../acceso/Fondo';
 import { Icono } from '../acceso/Iconos';
 import { NO_PUDO_CERRAR } from '../acceso/navegacion';
 import { estiloTarjeta, Marco } from '../acceso/Tarjeta';
-import { escribirSoles, porUnidad, textoDeStock } from '../calculo';
+import { escribirSoles, textoDeStock } from '../calculo';
 import {
   color,
   conAlfa,
@@ -52,6 +52,7 @@ import { dejar, useRecado } from '../productos/recados';
 import { precioDe } from '../productos/TarjetaProducto';
 import { useCatalogo } from '../productos/useCatalogo';
 import { crearLector } from '../ventas/lector';
+import { detalleDe as detalleDeLinea, importeDe, type Linea, nombreDe } from '../ventas/lineas';
 import { Pie } from '../ventas/Pie';
 import { Pregunta } from '../ventas/Pregunta';
 import { TarjetaBloqueo } from '../ventas/SinSenal';
@@ -62,7 +63,7 @@ import {
   SE_VENDE_POR_KILO,
 } from '../ventas/textos';
 import { agregarYVibrar, montoExactoDe, useVentas, vibrar } from '../ventas/useVentas';
-import { cambiarCantidad, type Linea } from '../ventas/ventas';
+import { cambiarCantidad } from '../ventas/ventas';
 
 const OTRA_TIENDA =
   'Ese código lo puso otra tienda y puede repetirse. Déjalo vacío y la app crea uno.';
@@ -266,7 +267,8 @@ export default function Escanear() {
 
   const codigo = ultimo?.codigo ?? null;
   const producto = codigo ? catalogo.productos.find((p) => p.codigo === codigo) : undefined;
-  const linea = ventas.lineas.find((l) => l.producto_id === producto?.id);
+  // La de unidades: su `clave` es el producto.
+  const linea = ventas.lineas.find((l) => l.clave === producto?.id);
   const porKilo = !alFormulario && producto?.se_vende_por === 'kilo';
   const vendiendo = !alFormulario && !olvidada && ventas.lineas.length > 0;
   // El alto del diseño; en un celular más bajo, la cámara cede parte de lo que falta.
@@ -294,14 +296,14 @@ export default function Escanear() {
     setNumeroMal(false);
   };
 
-  function quitarUno({ producto_id: id, cantidad }: Linea) {
+  function quitarUno(id: string, cantidad: number) {
     cambiarCantidad(id, cantidad - 1);
     setUltimo((u) => u && { ...u, aviso: null });
   }
 
   /** La tarjeta verde de lo que entró, con lo que haya que avisar. */
   function entrada(p: Producto) {
-    const van = ultimo?.entro || ultimo?.aviso ? linea : undefined;
+    const van = linea?.modo === 'unidad' && (ultimo?.entro || ultimo?.aviso) ? linea : undefined;
     const sinStock = van ? avisoDeStock(p, van.cantidad) : null;
     return (
       <>
@@ -328,7 +330,7 @@ export default function Escanear() {
             <View style={estilos.cuantos}>
               <Text style={estilos.van} accessibilityLiveRegion="polite">{`Van ${van.cantidad}`}</Text>
               <Pressable
-                onPress={() => quitarUno(van)}
+                onPress={() => quitarUno(p.id, van.cantidad)}
                 accessibilityRole="button"
                 accessibilityLabel="Quitar uno"
                 style={({ pressed }) => [estilos.quitar, pressed && estilos.apagado]}
@@ -545,12 +547,13 @@ function EnEstaVenta({ lineas, alTocar }: { lineas: Linea[]; alTocar: () => void
         </Text>
         <Text style={estilos.explicacion}>{cuantosProductos(lineas.length)}</Text>
       </View>
-      {[...lineas].reverse().map(({ producto_id: id, nombre, cantidad, precio }) => {
-        const cuenta = `${cantidad} × ${escribirSoles(precio)}`;
-        const importe = escribirSoles(porUnidad(cantidad, precio));
+      {[...lineas].reverse().map((linea) => {
+        const nombre = nombreDe(linea);
+        const cuenta = detalleDeLinea(linea);
+        const importe = escribirSoles(importeDe(linea));
         return (
           <Pressable
-            key={id}
+            key={linea.clave}
             onPress={alTocar}
             accessibilityRole="button"
             accessibilityLabel={`${nombre}, ${cuenta}, ${importe}`}

@@ -35,6 +35,7 @@ import { Ilustracion } from '../productos/Ilustracion';
 import { SinTarjetas } from '../productos/SinTarjetas';
 import { precioDe, TarjetaProducto } from '../productos/TarjetaProducto';
 import { useCatalogo } from '../productos/useCatalogo';
+import { cuantosVan } from '../ventas/lineas';
 import { Pregunta } from '../ventas/Pregunta';
 import { NotaDeConexion, NotaDeNoAceptadas, TarjetaBloqueo } from '../ventas/SinSenal';
 import {
@@ -79,10 +80,7 @@ export default function Inicio() {
     () => (buscando ? buscar(catalogo.productos, buscado) : []),
     [catalogo.productos, buscado, buscando],
   );
-  const van = useMemo(
-    () => new Map(ventas.lineas.map((l) => [l.producto_id, l.cantidad])),
-    [ventas.lineas],
-  );
+  const van = useMemo(() => cuantosVan(ventas.lineas), [ventas.lineas]);
 
   // Las tarjetas están en `memo`: tocar tiene que ser siempre la misma función.
   const productos = useRef(catalogo.productos);

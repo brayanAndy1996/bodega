@@ -37,6 +37,7 @@ import { dejar } from '../productos/recados';
 import { AVISO_DE_COSTO } from '../productos/textos';
 import { useCatalogo } from '../productos/useCatalogo';
 import { useSinVolver } from '../productos/useEnvio';
+import { cambioDeForma } from '../ventas/lineas';
 import { Pie } from '../ventas/Pie';
 import { CERO_EN_EFECTIVO, escribirBillete, escribirRedondeo } from '../ventas/textos';
 import { useVentas, useVentasLeidas } from '../ventas/useVentas';
@@ -72,17 +73,22 @@ export default function Cobrar() {
   const ocupado = useRef(false);
 
   const { lineas, olvidada } = ventas;
-  const pasoAKilo = lineas.some((l) =>
-    catalogo.productos.some((p) => p.id === l.producto_id && p.se_vende_por === 'kilo'),
+  const otraForma = lineas.some(
+    (l) =>
+      l.modo !== 'otro' &&
+      cambioDeForma(
+        l,
+        catalogo.productos.find((p) => p.id === l.producto_id),
+      ),
   );
 
   useSinVolver(guardando);
-  // Sin venta, o de hace rato, a «Inicio»; con algo que pasó a kilo, a quitarlo.
+  // Sin venta, o de hace rato, a «Inicio»; con algo que cambió de forma, a quitarlo.
   useEffect(() => {
     if (!enfocada || ocupado.current) return;
     if (olvidada || (leidas && lineas.length === 0)) router.dismissTo('/inicio');
-    else if (pasoAKilo) router.dismissTo('/venta');
-  }, [enfocada, olvidada, leidas, lineas.length, pasoAKilo, router]);
+    else if (otraForma) router.dismissTo('/venta');
+  }, [enfocada, olvidada, leidas, lineas.length, otraForma, router]);
 
   const cuenta = cuentaDe(importesDe(lineas), medio);
   const { total } = cuenta;

@@ -9,10 +9,11 @@ import { Encabezado } from '../acceso/Encabezado';
 import { Fondo } from '../acceso/Fondo';
 import { Icono } from '../acceso/Iconos';
 import { estiloTarjeta } from '../acceso/Tarjeta';
-import { escribirSoles, porUnidad, type Centimos } from '../calculo';
+import { escribirSoles, type Centimos } from '../calculo';
 import { color, conAlfa, degradado, espacio, letra, lineal, tamanos } from '../diseno';
 import { verCatalogo } from '../productos/catalogo';
 import { useCatalogo } from '../productos/useCatalogo';
+import { importeDe, type Linea, resumenDe } from '../ventas/lineas';
 import {
   cuantasVentas,
   cuantosProductos,
@@ -25,7 +26,6 @@ import {
 import { sumaDe, useVentas, useVentasLeidas } from '../ventas/useVentas';
 import {
   enviarPendientes,
-  type Linea,
   type NoAceptada,
   type PorEnviar,
   probarOtraVez,
@@ -277,10 +277,10 @@ function Venta({
 function Lineas({ lineas }: { lineas: Linea[] }) {
   return (
     <View style={estilos.lineas}>
-      {lineas.map(({ producto_id: id, nombre, cantidad, precio }) => (
-        <View key={id} style={estilos.linea} accessible>
-          <Text style={estilos.producto}>{`${cantidad} × ${nombre}`}</Text>
-          <Text style={estilos.importe}>{escribirSoles(porUnidad(cantidad, precio))}</Text>
+      {lineas.map((linea) => (
+        <View key={linea.clave} style={estilos.linea} accessible>
+          <Text style={estilos.producto}>{resumenDe(linea)}</Text>
+          <Text style={estilos.importe}>{escribirSoles(importeDe(linea))}</Text>
         </View>
       ))}
     </View>

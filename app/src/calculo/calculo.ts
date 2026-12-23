@@ -7,6 +7,7 @@ export function porPeso(peso: Gramos, precioKilo: Centimos): Centimos {
 
 /** Regla 3: gramos = monto ÷ precio por kilo, redondeado al gramo, mínimo 1 g. */
 export function porMonto(monto: Centimos, precioKilo: Centimos): Gramos {
+  if (monto === 0) throw new RangeError('Con un monto de 0 no hay gramos');
   return gramos(Math.max(1, dividirRedondeando(monto * 1000, precioKilo)));
 }
 

@@ -1,6 +1,8 @@
 // Cantidades: unidades, o gramos si el producto es por kilo; siempre enteros.
 import type { Producto } from '@mi-bodega/cliente';
 
+import { gramos, type Gramos } from './tipos';
+
 type Forma = Producto['se_vende_por'];
 
 /** Lo más que se anota de una vez, y lo más que puede haber al contar. */
@@ -29,6 +31,40 @@ export function leerCantidad(
   const cantidad = Number(forma === 'kilo' ? enteros + decimales.padEnd(3, '0') : enteros);
   if (cantidad === 0 && para === 'llega') return 'cero';
   return cantidad > TOPES[para][forma] ? 'alto' : cantidad;
+}
+
+/** Por peso. Sin punto, de 10 a 999 no se sabe si son gramos o kilos: vuelven los dos. */
+export function leerPeso(
+  texto: string,
+): Gramos | { gramos: Gramos; kilos: Gramos } | 'vacio' | 'forma' | 'cero' | 'alto' {
+  const escrito = texto.trim();
+  const sinPunto = /^[0-9]+$/.test(escrito) ? Number(escrito) : 0;
+  if (sinPunto >= 1000) return sinPunto > TOPES.llega.kilo ? 'alto' : gramos(sinPunto);
+  const kilos = leerCantidad(escrito, 'kilo', 'llega');
+  if (typeof kilos !== 'number') return kilos;
+  return sinPunto >= 10
+    ? { gramos: gramos(sinPunto), kilos: gramos(kilos) }
+    : gramos(kilos);
+}
+
+/** Las dos filas de «Por peso», en gramos. Se elige uno de cada una y se suman. */
+export const ATAJOS_DE_PESO: readonly (readonly Gramos[])[] = [
+  [100, 250, 500, 750].map(gramos),
+  [1000, 2000, 3000, 5000].map(gramos),
+];
+
+/** Los atajos que forman ese peso, uno de cada fila a lo más. Si no sale de ellos, ninguno. */
+export function atajosDe(peso: Gramos): Gramos[] {
+  const chico = peso % 1000;
+  const partes = [chico, peso - chico].filter((parte) => parte > 0).map(gramos);
+  return partes.every((parte) => ATAJOS_DE_PESO.flat().includes(parte)) ? partes : [];
+}
+
+/** El peso tras tocar un atajo: se quita si estaba, y si no reemplaza al de su fila. */
+export function conAtajo(habia: Gramos, atajo: Gramos): Gramos {
+  const puestos = atajosDe(habia);
+  const deLaOtraFila = puestos.find((puesto) => puesto < 1000 !== atajo < 1000) ?? 0;
+  return gramos(deLaOtraFila + (puestos.includes(atajo) ? 0 : atajo));
 }
 
 /** Como va en casillas y botones: «46», «2.5 kg». */

@@ -1,24 +1,35 @@
 // Lo que dicen las pantallas de vender (spec 006: plan.md, «Pantallas», y valores.md).
 import type { Producto } from '@mi-bodega/cliente';
 
-import { centimos, escribirSoles, MONTO_MAXIMO, type Centimos } from '../calculo';
+import {
+  centimos,
+  escribirCantidad,
+  escribirSoles,
+  MONTO_MAXIMO,
+  uno,
+  type Centimos,
+} from '../calculo';
 import type { Ventas } from './ventas';
 
 /** Por qué no entró a la venta. */
 export const AVISO_DE_TOPE = {
   tope_cantidad: 'Lo más que puedes vender de un producto es 9999.',
-  tope_lineas: 'Una venta puede tener hasta 200 productos distintos. Cóbrala y empieza otra.',
+  tope_lineas: 'Esta venta ya está llena. Cóbrala y empieza otra.',
   tope_total: `Una venta llega hasta ${escribirSoles(MONTO_MAXIMO)}. Cóbrala y empieza otra.`,
+  tope_peso: 'Con ese monto serían demasiados kilos. Revísalo.',
+  en_cero: `Con ese peso saldría ${escribirSoles(centimos(0))}. Pesa un poco más, o véndelo por monto.`,
 };
 
 const AUN_NO = 'Todavía no se puede vender así desde la app.';
 export const SE_VENDE_POR_KILO = `Se vende por kilo. ${AUN_NO}`;
 export const porKilo = (nombre: string) => `${nombre} se vende por kilo. ${AUN_NO}`;
 
-export const PASO_A_KILO = 'Ahora se vende por kilo. Quítalo para poder cobrar.';
+/** Bajo la línea de un producto que ahora se vende de la otra forma. */
+export const cambioAForma = (forma: Producto['se_vende_por']) =>
+  `Ahora se vende por ${forma}. Quítalo y agrégalo otra vez para cobrar.`;
 /** Junto a «Cobrar»: el aviso de arriba puede no estar a la vista. */
-export const quitaLoDeKilo = (nombre: string) =>
-  `Para cobrar, quita ${nombre}: ahora se vende por kilo.`;
+export const quitaPorForma = ({ nombre, se_vende_por: forma }: Producto) =>
+  `Para cobrar, quita ${nombre}: ahora se vende por ${forma}.`;
 
 export const NADA_EN_LA_VENTA = 'Escanea o busca lo que se lleva tu cliente.';
 
@@ -37,19 +48,19 @@ export const noEntraron = (n: number, suma: Centimos) =>
     ? `1 venta de ${escribirSoles(suma)} no entró a tus cuentas`
     : `${n} ventas, ${escribirSoles(suma)}, no entraron a tus cuentas`;
 
-/** El aviso de stock de lo que se lleva, o `null`. Con el stock que se ve (RF-025). */
+/** El aviso de stock de todo lo que se lleva, o `null`. Con el stock que se ve (RF-025). */
 export function avisoDeStock(
-  { stock, contado }: Pick<Producto, 'stock' | 'contado'>,
+  { stock, contado, se_vende_por: forma }: Pick<Producto, 'stock' | 'contado' | 'se_vende_por'>,
   lleva: number,
 ): string | null {
   if (!contado || lleva <= stock) return null;
   const falta = -stock;
   const dice =
     stock > 0
-      ? `La app dice que ${stock === 1 ? 'queda' : 'quedan'} ${stock}.`
+      ? `La app dice que ${stock === uno(forma) ? 'queda' : 'quedan'} ${escribirCantidad(stock, forma)}.`
       : stock === 0
-        ? 'La app dice que no queda ninguno.'
-        : `Ya ${falta === 1 ? 'falta' : 'faltan'} registrar ${falta}.`;
+        ? `La app dice que no queda ${forma === 'kilo' ? 'nada' : 'ninguno'}.`
+        : `Ya ${falta === uno(forma) ? 'falta' : 'faltan'} registrar ${escribirCantidad(falta, forma)}.`;
   return `${dice} Puedes venderlo igual.`;
 }
 

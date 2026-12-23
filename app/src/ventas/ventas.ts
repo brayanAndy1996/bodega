@@ -16,7 +16,6 @@ import {
   centimos,
   cuentaDe,
   MONTO_MAXIMO,
-  porUnidad,
   vuelto,
   type Centimos,
 } from '../calculo';
@@ -31,9 +30,16 @@ import {
 } from '../productos/catalogo';
 import { crearFila } from '../productos/fila';
 import { abrirArchivo, type Archivo } from './archivo';
+import {
+  type Cuanto,
+  entenderLinea,
+  esDe,
+  fallaDe,
+  importeDe,
+  type Linea,
+  paraEnviarla,
+} from './lineas';
 import { type Permiso, permisoDe } from './permiso';
-
-export type Linea = { producto_id: string; nombre: string; precio: Centimos; cantidad: number };
 
 export type PorEnviar = {
   id: string;
@@ -95,7 +101,6 @@ type Abierto = {
   dejarDeSeguir: () => void;
 };
 
-const CANTIDAD_MAXIMA = 9999;
 const LINEAS_MAXIMAS = 200;
 const HACE_RATO_MS = 3 * 60 * 60 * 1000;
 /** Con estos códigos el servidor no la aceptará nunca. */
@@ -206,8 +211,7 @@ export async function olvidarVentaActual(): Promise<void> {
 // ---------------------------------------------------------------- la venta a medias
 
 /** Los importes de esas líneas, para `cuentaDe`. */
-export const importesDe = (lineas: Linea[]): Centimos[] =>
-  lineas.map(({ cantidad, precio }) => porUnidad(cantidad, precio));
+export const importesDe = (lineas: Linea[]): Centimos[] => lineas.map(importeDe);
 
 const montoExacto = (lineas: Linea[]) => cuentaDe(importesDe(lineas), 'tarjeta').montoExacto;
 
@@ -216,12 +220,18 @@ function olvidadaDe({ lineas, cambio }: Actual): Ventas['olvidada'] {
   return { desde: cambio, productos: lineas.length, total: montoExacto(lineas) };
 }
 
+/** Al final si su `clave` es nueva; si no, en el lugar de la que había. */
+const poner = (lineas: Linea[], nueva: Linea): Linea[] =>
+  lineas.some((l) => l.clave === nueva.clave)
+    ? lineas.map((l) => (l.clave === nueva.clave ? nueva : l))
+    : [...lineas, nueva];
+
+/** Como `poner`, pero las unidades de un mismo producto se suman. */
 function sumar(lineas: Linea[], nueva: Linea): Linea[] {
-  if (!lineas.some((l) => l.producto_id === nueva.producto_id)) return [...lineas, nueva];
+  const habia = lineas.find((l) => l.clave === nueva.clave);
+  if (habia?.modo !== 'unidad' || nueva.modo !== 'unidad') return poner(lineas, nueva);
   // Sigue con el precio que tenía: es el que ya se le dijo al cliente.
-  return lineas.map((l) =>
-    l.producto_id === nueva.producto_id ? { ...l, cantidad: l.cantidad + nueva.cantidad } : l,
-  );
+  return poner(lineas, { ...habia, cantidad: habia.cantidad + nueva.cantidad });
 }
 
 /** Lo guardado y lo que se agregó sin haberlo leído. Si lo guardado es de hace rato, se pregunta. */
@@ -245,38 +255,83 @@ function cambiar(mio: Abierto, lineas: Linea[]) {
   guardarActual(mio);
 }
 
-function cambiarSiCabe(mio: Abierto, lineas: Linea[]): 'listo' | 'tope_cantidad' | 'tope_total' {
-  if (lineas.some((l) => l.cantidad > CANTIDAD_MAXIMA)) return 'tope_cantidad';
+/** Por qué no entró: la venta quedó como estaba. */
+type Tope = 'tope_lineas' | 'tope_total' | NonNullable<ReturnType<typeof fallaDe>>;
+
+function cambiarSiCabe(mio: Abierto, lineas: Linea[]): 'listo' | Tope {
+  if (lineas.length > LINEAS_MAXIMAS) return 'tope_lineas';
+  const falla = lineas.map(fallaDe).find((f) => f !== null);
+  if (falla) return falla;
   if (montoExacto(lineas) > MONTO_MAXIMO) return 'tope_total';
   cambiar(mio, lineas);
   return 'listo';
 }
 
-/** Suma 1. Si no contesta «listo», la venta no cambió. `sin_permiso`: no se puede empezar otra. */
-export function agregar(
-  producto: Producto,
-):
-  | 'listo'
-  | 'por_kilo'
-  | 'olvidada'
-  | 'sin_permiso'
-  | 'tope_cantidad'
-  | 'tope_lineas'
-  | 'tope_total' {
+/** La venta a la que se agrega, o por qué no se puede. `sin_permiso`: no se puede empezar otra. */
+function paraAgregar(): Abierto | 'olvidada' | 'sin_permiso' {
   revisarVenta();
   // Sin sesión no hay a quién venderle: la pantalla ya está yendo al ingreso.
   if (!abierto || visto.olvidada) return 'olvidada';
-  if (abierto.actual.lineas.length === 0 && visto.permiso.estado !== 'puede') {
-    return 'sin_permiso';
-  }
+  const vacia = abierto.actual.lineas.length === 0;
+  return vacia && visto.permiso.estado !== 'puede' ? 'sin_permiso' : abierto;
+}
+
+const deProducto = (clave: string, { id, nombre, precio }: Producto) => ({
+  clave,
+  producto_id: id,
+  nombre,
+  precio: centimos(precio),
+});
+
+/** Suma 1. Si no contesta «listo», la venta no cambió. */
+export function agregar(
+  producto: Producto,
+): 'listo' | 'por_kilo' | 'olvidada' | 'sin_permiso' | Tope {
+  const mio = paraAgregar();
+  if (typeof mio === 'string') return mio;
   if (producto.se_vende_por === 'kilo') return 'por_kilo';
-  const lineas = sumar(abierto.actual.lineas, {
-    producto_id: producto.id,
-    nombre: producto.nombre,
-    precio: centimos(producto.precio),
-    cantidad: 1,
-  });
-  return lineas.length > LINEAS_MAXIMAS ? 'tope_lineas' : cambiarSiCabe(abierto, lineas);
+  const una: Linea = { ...deProducto(producto.id, producto), modo: 'unidad', cantidad: 1 };
+  return cambiarSiCabe(mio, sumar(mio.actual.lineas, una));
+}
+
+const lineaCon = (clave: string) => abierto?.actual.lineas.find((l) => l.clave === clave);
+
+/**
+ * Agrega una línea por kilo, o cambia la que ya tiene esa `clave`: dos toques no hacen dos. Al
+ * cambiarla sigue con su precio, y no se mira la forma, el permiso ni si es de hace rato.
+ */
+export function guardarPesada(
+  clave: string,
+  producto: Producto,
+  cuanto: Cuanto,
+): 'listo' | 'por_unidad' | 'olvidada' | 'sin_permiso' | Tope {
+  const habia = lineaCon(clave);
+  const mio = habia ? abierto : paraAgregar();
+  if (!mio) return 'olvidada';
+  if (typeof mio === 'string') return mio;
+  if (!habia && producto.se_vende_por === 'unidad') return 'por_unidad';
+  const nueva: Linea = { ...deProducto(clave, producto), ...cuanto };
+  if (habia && habia.modo !== 'otro') nueva.precio = habia.precio;
+  return cambiarSiCabe(mio, poner(mio.actual.lineas, nueva));
+}
+
+/** «Otro monto»: lo agrega, o cambia el que ya tiene esa `clave`. */
+export function guardarOtroMonto(
+  clave: string,
+  monto: Centimos,
+): 'listo' | 'olvidada' | 'sin_permiso' | Tope {
+  const mio = lineaCon(clave) ? abierto : paraAgregar();
+  if (!mio) return 'olvidada';
+  if (typeof mio === 'string') return mio;
+  return cambiarSiCabe(mio, poner(mio.actual.lineas, { clave, modo: 'otro', monto }));
+}
+
+export function quitarLinea(clave: string): void {
+  if (!abierto || !lineaCon(clave)) return;
+  cambiar(
+    abierto,
+    abierto.actual.lineas.filter((l) => l.clave !== clave),
+  );
 }
 
 /** Mira si la venta a medias ya es de hace rato y si se puede empezar otra. */
@@ -303,30 +358,32 @@ export function seguirConLaVenta(): void {
   if (abierto) cambiar(abierto, abierto.actual.lineas);
 }
 
-/** Con 0 se quita la línea. */
-export function cambiarCantidad(
-  productoId: string,
-  cantidad: number,
-): 'listo' | 'tope_cantidad' | 'tope_total' {
-  if (!abierto) return 'listo';
-  const lineas = abierto.actual.lineas
-    .map((l) => (l.producto_id === productoId ? { ...l, cantidad } : l))
-    .filter((l) => l.cantidad > 0);
-  return cambiarSiCabe(abierto, lineas);
+/** La línea por unidad de ese producto. Con 0 se quita. */
+export function cambiarCantidad(productoId: string, cantidad: number): 'listo' | Tope {
+  const habia = lineaCon(productoId);
+  if (!abierto || habia?.modo !== 'unidad') return 'listo';
+  if (cantidad > 0) {
+    return cambiarSiCabe(abierto, poner(abierto.actual.lineas, { ...habia, cantidad }));
+  }
+  quitarLinea(productoId);
+  return 'listo';
 }
 
-/** La línea de ese producto pasa a su precio de ahora. Si no contesta «listo», no cambió. */
-export function usarPrecio({
-  id,
-  precio,
-  se_vende_por: forma,
-}: Producto): 'listo' | 'por_kilo' | 'tope_cantidad' | 'tope_total' {
+/**
+ * Todas las líneas de ese producto, de la forma en que se vende hoy, pasan a su precio de ahora. Si
+ * no contesta «listo», no cambió ninguna. `por_kilo`: solo las hay por unidad, y ya va por kilo.
+ */
+export function usarPrecio(producto: Producto): 'listo' | 'por_kilo' | Tope {
   if (!abierto) return 'listo';
-  if (forma === 'kilo') return 'por_kilo';
-  const lineas = abierto.actual.lineas.map((l) =>
-    l.producto_id === id ? { ...l, precio: centimos(precio) } : l,
+  const { lineas } = abierto.actual;
+  if (!lineas.some((l) => esDe(l, producto))) {
+    return producto.se_vende_por === 'kilo' ? 'por_kilo' : 'listo';
+  }
+  const precio = centimos(producto.precio);
+  return cambiarSiCabe(
+    abierto,
+    lineas.map((l) => (esDe(l, producto) ? { ...l, precio } : l)),
   );
-  return cambiarSiCabe(abierto, lineas);
 }
 
 export function vaciar(): void {
@@ -466,12 +523,7 @@ function siguiente({ cola, fallaron }: Abierto, probadas: Set<string>): EnCola |
 }
 
 const paraEnviar = ({ lineas, pago, total, hora }: EnCola): DatosVenta => ({
-  lineas: lineas.map(({ producto_id, cantidad, precio }) => ({
-    modo: 'unidad',
-    producto_id,
-    cantidad,
-    precio,
-  })),
+  lineas: lineas.map(paraEnviarla),
   pago,
   total,
   hora,
@@ -595,17 +647,9 @@ function leerJson<T>(texto: string | undefined): T | null {
 /** Una venta guardada, o `null` si no se entiende: una fila rota no deja sin vender al resto. */
 function entender<T extends { lineas: Linea[] }>(datos: string | undefined): T | null {
   const venta = leerJson<Partial<T>>(datos);
-  const lineas: Partial<Linea>[] | undefined = venta?.lineas;
-  const bien =
-    Array.isArray(lineas) &&
-    lineas.every(
-      (l) =>
-        typeof l.producto_id === 'string' &&
-        typeof l.nombre === 'string' &&
-        Number.isSafeInteger(l.precio) &&
-        Number.isSafeInteger(l.cantidad),
-    );
-  return bien ? (venta as T) : null;
+  if (!Array.isArray(venta?.lineas)) return null;
+  const lineas = venta.lineas.map(entenderLinea);
+  return lineas.includes(null) ? null : ({ ...venta, lineas } as T);
 }
 
 /** Guarda la venta a medias como esté cuando le toque su turno. */

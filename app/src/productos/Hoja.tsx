@@ -39,7 +39,9 @@ export const VENTA_POR_ENVIAR =
   'Una venta de este producto todavía se está guardando. Espera un momento y toca el botón otra vez.';
 
 export const faltaEnviar = (productoId: string) =>
-  verVentas().porEnviar.some((v) => v.lineas.some((l) => l.producto_id === productoId));
+  verVentas().porEnviar.some((v) =>
+    v.lineas.some((l) => l.modo !== 'otro' && l.producto_id === productoId),
+  );
 
 const FONDO = {
   angulo: 160,

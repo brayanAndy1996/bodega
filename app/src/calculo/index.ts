@@ -1,8 +1,21 @@
 export { porMonto, porPeso, redondeoEfectivo } from './calculo';
-export { enPalabras, escribirCantidad, leerCantidad, textoDeStock, uno } from './cantidad';
+export {
+  ATAJOS_DE_PESO,
+  atajosDe,
+  conAtajo,
+  enPalabras,
+  escribirCantidad,
+  leerCantidad,
+  leerPeso,
+  textoDeStock,
+  uno,
+} from './cantidad';
 export {
   billetesPara,
   cuentaDe,
+  lineaPorMonto,
+  lineaPorPeso,
+  MONTO_DE_LINEA_MAXIMO,
   MONTO_MAXIMO,
   porUnidad,
   vuelto,

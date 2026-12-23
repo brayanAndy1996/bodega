@@ -91,7 +91,7 @@ Con el estilo de 02b, 08b, 09b y 18b. Las dibuja otra persona antes de F2, «por
 **Ventas por enviar** (nueva, `/por-enviar`)
 - «Volver» y «Ventas por enviar».
 - **No aceptadas**, si hay sin anotar, arriba y en rojo: «1 venta de S/ 12.00 no entró a tus cuentas» (o «2 ventas, S/ 30.00, no entraron a tus cuentas») y «Anótala en tu cuaderno.» («Anótalas…»). Cada una: «hoy, 10:42 a. m. · 3 productos», «S/ 12.00 · Efectivo», sus líneas siempre abiertas («3 × Gaseosa 500 ml» y «S/ 9.00»), el mensaje del servidor y dos botones, «Probar otra vez» y «Ya la anoté».
-  - «Probar otra vez» dice «Enviando…» mientras tanto, y los dos botones quedan apagados. Si el celular no pudo guardarlo: «Tu celular no pudo guardarlo. Toca otra vez.» Si no entra: «Tampoco entró esta vez. Anótala en tu cuaderno y toca «Ya la anoté».»
+  - «Probar otra vez» dice «Enviando…» mientras tanto, y los dos botones quedan apagados. Si el celular no pudo guardarlo: «Tu celular no pudo guardarlo. Toca otra vez.» Sin red, «Todavía no hay conexión…» sale en la tarjeta de abajo y, si queda otra no aceptada, también arriba, donde se tocó. Si no entra: «Tampoco entró esta vez. Anótala en tu cuaderno y toca «Ya la anoté».»
   - «Ya la anoté» cambia los dos botones por «¿Ya está en tu cuaderno?», «Sí, ya la anoté» y «No». Si no se pudo guardar: «Tu celular no pudo guardarlo. Toca otra vez.»
 - **Por enviar**: tarjeta con «Faltan enviar 3 ventas», «S/ 45.50» y «Están guardadas en tu celular. Se envían solas cuando hay internet y la app está abierta.» Botón «Enviar ahora»; mientras envía, «Enviando…».
   - Sin conexión, debajo: «Todavía no hay conexión. Prende los datos o acércate a un wifi.» Si quedaron trabadas: «No todas entraron. La app sigue probando sola.»

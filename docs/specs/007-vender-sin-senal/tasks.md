@@ -16,8 +16,9 @@ Empieza cuando la 006 esté cerrada. Cada agente **escribe solo en las carpetas 
 | F3 | frontend | Sonnet · medium | F2 | verde | — | ∥ A1 | hecha |
 | A1 | adversario | Opus · high | F1 | — | sí | ∥ F2, F3 | hecha |
 | C1 | frontend | Sonnet · high | A1, F3 | verde | — | no | hecha |
-| V1 | tester | Opus · high | C1 | — | — | no | en curso |
-| R1 | arquitecto | Opus · high | V1 | — | — | no | pendiente |
+| V1 | tester | Opus · high | C1 | — | — | no | hecha |
+| C2 | orquestador | — | V1 | — | — | no | hecha |
+| R1 | arquitecto | Opus · high | C2 | — | — | no | pendiente |
 | D1 | devops | Haiku · medium | R1 | — | — | no | pendiente |
 
 ## Preparación
@@ -93,6 +94,9 @@ Contexto: `spec.md`, los escenarios de T3
 Escribe en: `resultados.md`; al final, los reservados pasan a `app/src/ventas/`
 Hacer: evidencia de cada criterio, reservados, cobertura de los archivos que cambian (90 % o más) y capturas comparadas con el diseño. En la versión web y contra el servidor real: cortar la red, vender 20, volver y verlas llegar con el stock que toca. Una app de la 006 con ventas en cola, actualizada.
 Hecho cuando: ningún criterio queda sin comando y salida, o sin su fila de R1.
+
+### C2 · Lo que halló V1
+Los cinco problemas de `resultados.md` y las pruebas que faltaban. Los escenarios reservados pasan a `app/src/ventas/escenarios-007*.test.ts*`.
 
 ### R1 · Revisión final
 Contexto: el diff completo desde `infra/ci/base-mutantes`, `spec.md`, `resultados.md`

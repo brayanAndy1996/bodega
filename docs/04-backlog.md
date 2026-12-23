@@ -32,7 +32,7 @@ Pruebas cada etapa cuando quieras: el desarrollo no espera por ti.
 | 008 Por kilo y por monto | 2 | A | «2 soles de papa», otro monto y topes | 021, 022, 094, 095 | — | 006 | P2, P4 ✎ |
 | 009 Lista y anulación | 2 | A | Ver las ventas y anular una | 026*, 027 | — | 006 | P8 ✎ |
 | 028 Tiquetera | 2 | B | Imprimir una venta por Bluetooth, en papel de 58 u 80 mm | 114 a 118 | — | 009 | P8, P18, 26, 27 ✎ |
-| 010 Fiar | 3 | A | Crear clientes, fiarles y ver cuánto deben | 023*, 030, 031 | — | 007 | P7, P14, P15 ✎ |
+| 010 Fiar | 3 | A | Crear clientes, corregirlos, fiarles y ver cuánto deben | 023*, 030, 031, 108 | — | 007 | P7, P14, P15 ✎ |
 | 011 Pagos de fiados | 3 | A | Recibir y anular pagos; anular una venta fiada | 026*, 032, 093, 096, 097 | — | 009, 010 | P15 ✎ |
 | 012 Mensajes por WhatsApp | 3 | C | Enviar el detalle de una venta y recordar una deuda | 028, 033, 113 | — | 011 | P8, P15 ✎ |
 | 013 Varios celulares | 4 | A | Uno en Básico, cinco en Negocio; ver y cerrar cualquiera | 085, 086 | — | 003 | ✎ |
@@ -48,7 +48,7 @@ Pruebas cada etapa cuando quieras: el desarrollo no espera por ti.
 | 023 Vendedores | 5 | A | Crear y quitar vendedores, que nunca reciben costos | 060, 061, 099, 100, 101, 102 | 06, 08 | 013, 015, 020 | P2, P10, P11, P12, P16 ✎ |
 | 024 Quién hizo qué | 5 | A | Historial y aviso de anulaciones y bajas de precio | 062, 103 | — | 009, 023 | ✎ |
 | 025 Descargar mis datos | 6 | A | Excel con productos, ventas, fiados y gastos | 005*, 007 | — | 011, 016, 022 | P18 ✎ |
-| 026 Ocultar y corregir | 6 | A | Ocultar productos y clientes; corregir, anonimizar o entregar los datos de un cliente | 107, 108, 109, 110 | — | 011, 025 | P10, P15 ✎ |
+| 026 Ocultar y corregir | 6 | A | Ocultar productos y clientes; anonimizar o entregar los datos de un cliente | 107, 109, 110 | — | 011, 025 | P10, P15 ✎ |
 | 027 Privacidad y borrar cuenta | 6 | A | Aviso de privacidad y borrado de cuenta desde la app o la web | 111, 112 | — | 019, 022 | P18 ✎ |
 
 **Casos de oro**: 005, 008 y 009 en la spec 006; 010 en la 007; 001 a 004 en la 008; 006 y 007 en la 011.

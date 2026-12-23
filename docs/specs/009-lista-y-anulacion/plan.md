@@ -20,6 +20,8 @@
 | --- | --- | --- |
 | `datos/tests/base_catalogo.rs` | La tabla nueva en `TIENDA`: fallan sus tres pruebas | T1 |
 | `datos/tests/base_migracion.rs` · `ca_13_…_005…` | La foto del libro tiene una columna más, vacía | T1 |
+| `datos/tests/adversarial_permisos.rs` · `los_permisos_son_exactamente_estos` | La tabla nueva (lo vio la sonda de la 010) | T1 |
+| `datos/tests/base_migracion.rs` y `servidor/tests/base_por_kilo.rs` · `ca_12_migrar…006` | La foto del libro, igual que arriba | T1 y T2 |
 | `datos/tests/base_stock.rs` · `ca_25_vender_y_anular_no_cuentan` | Anulaciones sueltas | T1 |
 | `datos/tests/base_ventas.rs` · `ca_09_cada_descuadre…`, `ca_31_solo_se_corrige…` | Lo mismo; `DESCUADRES` en `comun/ventas.rs` | T1 |
 | `servidor/tests/base_aislamiento.rs` | Tres rutas sin caso; y en `ca_08_una_ruta_o_un_identificador_nuevos…`, el ejemplo de ruta nueva es justo `GET /v1/ventas/{venta_id}`: usa otro | T2 |

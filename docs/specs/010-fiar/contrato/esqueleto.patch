@@ -1,0 +1,963 @@
+diff --git a/api/crates/contratos/src/clientes.rs b/api/crates/contratos/src/clientes.rs
+new file mode 100644
+index 0000000..8de5600
+--- /dev/null
++++ b/api/crates/contratos/src/clientes.rs
+@@ -0,0 +1,121 @@
++//! Clientes a los que se les fía. Su nombre y su celular son datos personales: aquí nada que los
++//! lleve se puede imprimir entero.
++
++use std::fmt;
++
++use serde::{Deserialize, Serialize};
++use utoipa::ToSchema;
++use uuid::Uuid;
++
++use crate::CodigoError;
++
++/// Céntimos con signo. En una deuda, bajo cero es saldo a favor del cliente.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++#[schema(value_type = i64, example = 2950)]
++pub struct Saldo(pub i64);
++
++/// Un cliente y cuánto debe.
++#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct Cliente {
++    pub id: Uuid,
++    #[schema(example = "Cliente de ejemplo")]
++    pub nombre: String,
++    /// 9 cifras que empiezan en 9.
++    #[schema(pattern = "^9[0-9]{8}$", example = json!(null))]
++    pub celular: Option<String>,
++    pub deuda: Saldo,
++    /// La hora de su movimiento más nuevo: milisegundos desde 1970, en UTC. Vacío si no tiene.
++    #[schema(example = 1797954120000_i64)]
++    pub ultima_vez: Option<i64>,
++    /// Sube con cualquier cambio. De dos copias vale la mayor, y la más alta que se haya bajado
++    /// va en `desde`.
++    pub version: i64,
++    /// Sube cada vez que alguien corrige sus datos. Se envía al corregirlos.
++    pub edicion: i32,
++}
++
++/// Respuesta de `GET /v1/clientes`: lo que cambió, de lo más antiguo a lo más reciente.
++#[derive(Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct ListaClientes {
++    pub clientes: Vec<Cliente>,
++    /// Falta más: hay que pedir otra vez desde la `version` del último.
++    pub hay_mas: bool,
++}
++
++/// Cuerpo de `PUT /v1/clientes/{cliente_id}`: un cliente nuevo.
++#[derive(Clone, Serialize, Deserialize, ToSchema)]
++#[serde(deny_unknown_fields)]
++pub struct DatosCliente {
++    /// De 1 a 40 caracteres.
++    #[schema(example = "Cliente de ejemplo")]
++    pub nombre: String,
++    /// Un celular peruano, o nada.
++    #[schema(example = json!(null))]
++    pub celular: Option<String>,
++}
++
++/// Cuerpo de `PUT /v1/dueno/clientes/{cliente_id}`: los datos corregidos de uno que ya existe.
++#[derive(Clone, Serialize, Deserialize, ToSchema)]
++#[serde(deny_unknown_fields)]
++pub struct DatosClienteDueno {
++    /// De 1 a 40 caracteres.
++    #[schema(example = "Cliente de ejemplo")]
++    pub nombre: String,
++    /// Sin él, se queda sin celular.
++    #[schema(example = json!(null))]
++    pub celular: Option<String>,
++    /// La `edicion` que se estaba viendo.
++    pub edicion: i32,
++}
++
++/// Cuerpo de los 409 al guardar un cliente: un error con el cliente como está ahora.
++#[derive(Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct ChoqueCliente {
++    /// `cliente_ya_guardado` o `cliente_cambiado`.
++    pub codigo: CodigoError,
++    /// Texto listo para mostrar. No lleva el nombre.
++    pub mensaje: String,
++    pub cliente: Cliente,
++}
++
++/// Respuesta de `GET /v1/clientes/{cliente_id}/cuenta`: el cliente como está ahora y sus
++/// movimientos, del más nuevo al más antiguo.
++#[derive(Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct CuentaCliente {
++    pub cliente: Cliente,
++    pub movimientos: Vec<MovimientoDeCuenta>,
++    /// Falta más: hay que pedir otra vez con `despues_de` y el `id` del último.
++    pub hay_mas: bool,
++}
++
++/// Algo que cambió la deuda. No dice quién lo anotó: eso lo ve solo el dueño.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct MovimientoDeCuenta {
++    pub id: Uuid,
++    pub tipo: TipoDeMovimiento,
++    /// La que vale: milisegundos desde 1970, en UTC.
++    #[schema(example = 1797954120000_i64)]
++    pub hora: i64,
++    /// Lo que subió la deuda, o lo que bajó si es menor que cero.
++    pub cambio: Saldo,
++    /// La venta que se fió. Vacío en lo que no es una venta.
++    pub venta_id: Option<Uuid>,
++}
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++#[serde(rename_all = "snake_case")]
++pub enum TipoDeMovimiento {
++    Fiado,
++}
++
++// A mano: el nombre y el celular no deben llegar a un registro ni al mensaje de una prueba.
++impl fmt::Debug for Cliente {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        f.debug_struct("Cliente")
++            .field("id", &self.id)
++            .field("deuda", &self.deuda.0)
++            .field("version", &self.version)
++            .field("edicion", &self.edicion)
++            .finish_non_exhaustive()
++    }
++}
+diff --git a/api/crates/contratos/src/errores.rs b/api/crates/contratos/src/errores.rs
+index b46075d..6e220f6 100644
+--- a/api/crates/contratos/src/errores.rs
++++ b/api/crates/contratos/src/errores.rs
+@@ -62,6 +62,16 @@ pub enum CodigoError {
+     VentaNoExiste,
+     /// 409: otra persona, u otro celular, la anuló antes.
+     VentaYaAnulada,
++    /// 409: la venta se fió. Anularla y corregir la deuda es de la spec 011.
++    FiadoNoSeAnula,
++    /// 422: el nombre de un cliente queda vacío o pasa de 40 caracteres.
++    NombreDeClienteInvalido,
++    /// 404: la bodega no tiene ese cliente.
++    ClienteNoExiste,
++    /// 409: ese identificador ya es de un cliente con otros datos. Va con el de ahora.
++    ClienteYaGuardado,
++    /// 409: el cliente ya no está como lo veía quien lo corrige. Va con el de ahora.
++    ClienteCambiado,
+     /// 429: demasiados PIN errados en esta cuenta desde este celular, o en este número desde
+     /// celulares que nunca entraron.
+     DemasiadosIntentos,
+diff --git a/api/crates/contratos/src/lib.rs b/api/crates/contratos/src/lib.rs
+index 3cc1d0a..f0f197b 100644
+--- a/api/crates/contratos/src/lib.rs
++++ b/api/crates/contratos/src/lib.rs
+@@ -20,12 +20,17 @@ pub struct Salud {
+ }
+ 
+ mod acceso;
++mod clientes;
+ mod errores;
+ mod productos;
+ mod stock;
+ mod ventas;
+ 
+ pub use acceso::{BodegaPropia, CambioPin, Ingreso, Pin, Registro, SesionAbierta, Token};
++pub use clientes::{
++    ChoqueCliente, Cliente, CuentaCliente, DatosCliente, DatosClienteDueno, ListaClientes,
++    MovimientoDeCuenta, Saldo, TipoDeMovimiento,
++};
+ pub use errores::{CodigoError, ErrorApi};
+ pub use productos::{
+     Centimos, ChoqueProducto, DatosProducto, ListaProductos, Producto, SeVendePor,
+diff --git a/api/crates/contratos/src/ventas.rs b/api/crates/contratos/src/ventas.rs
+index 6e6aec9..cd9c35f 100644
+--- a/api/crates/contratos/src/ventas.rs
++++ b/api/crates/contratos/src/ventas.rs
+@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
+ use utoipa::ToSchema;
+ use uuid::Uuid;
+ 
+-use crate::{Centimos, Producto};
++use crate::{Centimos, Cliente, Producto};
+ 
+ /// Una línea de la venta. `modo` dice cómo se vendió. Dos pesadas del mismo producto son dos líneas.
+ ///
+@@ -54,6 +54,11 @@ pub enum Pago {
+     },
+     YapePlin {},
+     Tarjeta {},
++    /// No pagó: la venta se anota en su cuenta. No se redondea.
++    Fiado {
++        /// Solo su identificador: su nombre no viaja con la venta.
++        cliente_id: Uuid,
++    },
+ }
+ 
+ /// Cuerpo de `PUT /v1/ventas/{venta_id}`: una venta que ya ocurrió.
+@@ -91,6 +96,10 @@ pub struct VentaGuardada {
+     /// Los productos de la venta como están ahora, una vez cada uno, para poner al día el catálogo.
+     /// Vacío si todo fue «Otro monto».
+     pub productos: Vec<Producto>,
++    /// A quién se le fió, con su deuda de ahora. Solo va en un fiado: lo demás responde como antes.
++    #[serde(skip_serializing_if = "Option::is_none")]
++    #[schema(nullable = false)]
++    pub cliente: Option<Cliente>,
+ }
+ 
+ /// Con qué se pagó, sin los montos.
+@@ -100,6 +109,7 @@ pub enum MedioDePago {
+     Efectivo,
+     YapePlin,
+     Tarjeta,
++    Fiado,
+ }
+ 
+ /// Respuesta de `GET /v1/ventas`: las ventas de un día de Lima, de la más nueva a la más antigua.
+diff --git a/api/crates/datos/migrations/0009_fiados.sql b/api/crates/datos/migrations/0009_fiados.sql
+new file mode 100644
+index 0000000..aab0d29
+--- /dev/null
++++ b/api/crates/datos/migrations/0009_fiados.sql
+@@ -0,0 +1,108 @@
++-- Clientes y lo que se les fía (spec 010, RF-023, RF-030 y RF-031, ADR 0002 y 0007).
++
++-- El nombre y el celular son datos personales: no van a registros, errores ni direcciones.
++CREATE TABLE clientes (
++    bodega_id uuid NOT NULL REFERENCES bodegas ON DELETE CASCADE,
++    -- Nace en el celular: repetir el pedido no crea otro.
++    id uuid NOT NULL,
++    nombre text NOT NULL,
++    celular text CHECK (celular ~ '^9[0-9]{8}$'),
++    -- En céntimos. Bajo cero será saldo a favor (spec 011). Nadie escribe estas dos: las mueve el
++    -- libro de abajo.
++    deuda bigint NOT NULL DEFAULT 0,
++    ultima_vez timestamptz,
++    -- La de la bodega en la escritura que tocó la fila por última vez: ordena lo que baja el celular.
++    version bigint NOT NULL,
++    -- Cuenta las veces que alguien guardó sus datos. Fiarle no la sube.
++    edicion integer NOT NULL DEFAULT 1,
++    PRIMARY KEY (bodega_id, id)
++);
++CREATE INDEX clientes_version ON clientes (bodega_id, version);
++
++-- Fiar es un medio más, con su cliente. No se redondea: esa regla ya valía solo para el efectivo.
++ALTER TABLE ventas
++    ADD COLUMN cliente_id uuid,
++    DROP CONSTRAINT ventas_medio_check,
++    ADD CONSTRAINT ventas_medio_check
++        CHECK (medio IN ('efectivo', 'yape_plin', 'tarjeta', 'fiado')),
++    ADD CONSTRAINT ventas_cliente_fkey FOREIGN KEY (bodega_id, cliente_id) REFERENCES clientes,
++    ADD CONSTRAINT ventas_cliente_check CHECK ((medio = 'fiado') = (cliente_id IS NOT NULL));
++GRANT INSERT (cliente_id) ON ventas TO mb_tienda;
++-- Solo lo fiado. Sin él, borrar una bodega mira todas sus ventas por cada cliente.
++CREATE INDEX ventas_cliente ON ventas (bodega_id, cliente_id) WHERE cliente_id IS NOT NULL;
++
++-- El libro de la cuenta: solo se agrega. Su suma es la `deuda`.
++CREATE TABLE movimientos_cuenta (
++    bodega_id uuid NOT NULL REFERENCES bodegas ON DELETE CASCADE,
++    id uuid NOT NULL DEFAULT gen_random_uuid(),
++    cliente_id uuid NOT NULL,
++    -- Por ahora, solo lo fiado. Los pagos y las anulaciones son de la spec 011.
++    tipo text NOT NULL CHECK (tipo IN ('fiado')),
++    -- La venta que se fió. Ninguna se anota dos veces.
++    venta_id uuid,
++    -- En céntimos: lo que sube la deuda.
++    cambio bigint NOT NULL,
++    -- La que vale, igual a la de su venta: ordena la cuenta como la ve la persona.
++    hora timestamptz NOT NULL,
++    -- La de la bodega en esa escritura: ordena los movimientos como llegaron.
++    version bigint NOT NULL,
++    usuario_id uuid NOT NULL,
++    en timestamptz NOT NULL DEFAULT now(),
++    PRIMARY KEY (bodega_id, id),
++    UNIQUE (bodega_id, venta_id),
++    FOREIGN KEY (bodega_id, cliente_id) REFERENCES clientes,
++    FOREIGN KEY (bodega_id, venta_id) REFERENCES ventas,
++    FOREIGN KEY (bodega_id, usuario_id) REFERENCES usuarios,
++    CHECK ((tipo = 'fiado') = (venta_id IS NOT NULL)),
++    CHECK (tipo <> 'fiado' OR cambio >= 1)
++);
++CREATE INDEX movimientos_cuenta_cliente ON movimientos_cuenta (bodega_id, cliente_id, hora, id);
++
++DO $$
++DECLARE
++    tabla text;
++BEGIN
++    FOREACH tabla IN ARRAY ARRAY['clientes', 'movimientos_cuenta'] LOOP
++        EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', tabla);
++        EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', tabla);
++        EXECUTE format(
++            $p$CREATE POLICY bodega_fijada ON %I TO mb_tienda
++                USING (bodega_id = nullif(current_setting('app.bodega_id', true), '')::uuid)
++                WITH CHECK (bodega_id = nullif(current_setting('app.bodega_id', true), '')::uuid)$p$,
++            tabla);
++    END LOOP;
++END
++$$;
++
++-- Un cliente no se borra, y `deuda` y `ultima_vez` no se escriben a mano. El libro no se cambia ni
++-- se borra, y cuándo se anotó lo dice la base. `mb_plataforma` no lee ninguna de las dos.
++GRANT SELECT, INSERT (bodega_id, id, nombre, celular, version),
++      UPDATE (nombre, celular, version, edicion)
++    ON clientes TO mb_tienda;
++GRANT SELECT, INSERT (bodega_id, cliente_id, tipo, venta_id, cambio, hora, version, usuario_id)
++    ON movimientos_cuenta TO mb_tienda;
++
++-- Igual que `mover_stock` (spec 005): después de agregar la fila y con los permisos del dueño de las
++-- tablas. La versión sube para que la deuda nueva llegue a los celulares.
++CREATE FUNCTION mover_deuda() RETURNS trigger LANGUAGE plpgsql
++    SECURITY DEFINER SET search_path = '' AS $$
++BEGIN
++    UPDATE public.clientes
++       SET deuda = deuda + NEW.cambio, version = NEW.version,
++           ultima_vez = greatest(ultima_vez, NEW.hora)
++     WHERE bodega_id = NEW.bodega_id AND id = NEW.cliente_id;
++    IF NOT FOUND THEN
++        RAISE EXCEPTION 'el movimiento no es de un cliente de la bodega';
++    END IF;
++    RETURN NULL;
++END
++$$;
++CREATE TRIGGER mover_deuda AFTER INSERT ON movimientos_cuenta
++    FOR EACH ROW EXECUTE FUNCTION mover_deuda();
++
++-- Nadie más la usa: con SQL inyectado movería una deuda sin dejar fila en el libro.
++REVOKE EXECUTE ON FUNCTION mover_deuda() FROM PUBLIC;
++
++-- El dueño de las tablas tampoco se salta la seguridad por fila: ve solo la bodega fijada.
++CREATE POLICY libro_de_cuenta ON clientes TO CURRENT_USER
++    USING (bodega_id = nullif(current_setting('app.bodega_id', true), '')::uuid);
+diff --git a/api/crates/datos/src/bitacora.rs b/api/crates/datos/src/bitacora.rs
+index 9ba03b2..d93909a 100644
+--- a/api/crates/datos/src/bitacora.rs
++++ b/api/crates/datos/src/bitacora.rs
+@@ -31,6 +31,10 @@ pub enum Accion {
+     StockCorregido,
+     /// El monto no se escribe aquí: está en `costos`, que solo lee el dueño.
+     CostoCambiado,
++    /// `objeto`: el cliente. Ni su nombre ni su celular caben aquí.
++    ClienteCreado,
++    /// Igual: solo se sabe quién y cuándo (RF-108).
++    ClienteCorregido,
+ }
+ 
+ impl Accion {
+@@ -50,6 +54,8 @@ impl Accion {
+             Accion::MercaderiaRecibida => "mercaderia_recibida",
+             Accion::StockCorregido => "stock_corregido",
+             Accion::CostoCambiado => "costo_cambiado",
++            Accion::ClienteCreado => "cliente_creado",
++            Accion::ClienteCorregido => "cliente_corregido",
+         }
+     }
+ }
+diff --git a/api/crates/datos/src/clientes.rs b/api/crates/datos/src/clientes.rs
+new file mode 100644
+index 0000000..edf5c77
+--- /dev/null
++++ b/api/crates/datos/src/clientes.rs
+@@ -0,0 +1,135 @@
++//! Clientes de una bodega y la cuenta de cada uno (spec 010, ADR 0006 y 0007).
++
++use std::fmt;
++
++use dominio::acceso::Celular;
++use dominio::clientes::NombreCliente;
++use uuid::Uuid;
++
++use crate::{Escritura, Lectura, Quien};
++
++/// Cuántos movimientos lleva cada respuesta de [`Lectura::cuenta_de`].
++pub const MOVIMIENTOS_POR_PAGINA: i64 = 50;
++
++/// Fila de `clientes`.
++#[derive(Clone, PartialEq, Eq)]
++pub struct Cliente {
++    pub id: Uuid,
++    pub nombre: String,
++    /// 9 cifras.
++    pub celular: Option<String>,
++    /// En céntimos. La mueve la base, igual que `ultima_vez`.
++    pub deuda: i64,
++    /// Milisegundos desde 1970.
++    pub ultima_vez: Option<i64>,
++    pub version: i64,
++    pub edicion: i32,
++}
++
++// A mano: el nombre y el celular no deben llegar a un registro ni al mensaje de una prueba.
++impl fmt::Debug for Cliente {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        f.debug_struct("Cliente")
++            .field("id", &self.id)
++            .field("deuda", &self.deuda)
++            .field("version", &self.version)
++            .field("edicion", &self.edicion)
++            .finish_non_exhaustive()
++    }
++}
++
++/// Lo que una persona escribió de un cliente.
++#[derive(Clone, Copy)]
++pub struct DatosCliente<'a> {
++    pub id: Uuid,
++    pub nombre: &'a NombreCliente,
++    pub celular: Option<&'a Celular>,
++}
++
++/// Qué pasó al crear o corregir. Solo con `Creado` y `Corregido` hay cambios que confirmar.
++#[derive(Debug, PartialEq, Eq)]
++pub enum ClienteGuardado {
++    Creado(Cliente),
++    Corregido(Cliente),
++    /// Ya estaba guardado así: es el mismo pedido otra vez.
++    Igual(Cliente),
++    /// Se quiso crear con un identificador que ya tiene otros datos. Va el de ahora.
++    YaGuardado(Cliente),
++    /// Se quiso corregir y la edición no es la actual. Va el de ahora.
++    Cambiado(Cliente),
++    /// Se quiso corregir uno que esta bodega no tiene.
++    NoExiste,
++}
++
++/// Un cliente con una página de sus movimientos, del más nuevo al más antiguo.
++#[derive(Debug, PartialEq, Eq)]
++pub struct CuentaDeCliente {
++    pub cliente: Cliente,
++    pub movimientos: Vec<DeCuenta>,
++    pub hay_mas: bool,
++}
++
++/// Fila de `movimientos_cuenta`.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct DeCuenta {
++    pub id: Uuid,
++    pub tipo: TipoDeCuenta,
++    /// Milisegundos desde 1970.
++    pub hora: i64,
++    /// En céntimos.
++    pub cambio: i64,
++    pub venta: Option<Uuid>,
++}
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum TipoDeCuenta {
++    Fiado,
++}
++
++impl Lectura {
++    /// Los clientes que cambiaron después de `version`, en ese orden, y si falta pedir más. Igual
++    /// que [`Lectura::productos_desde`], también en el tamaño de la página.
++    pub async fn clientes_desde(
++        &mut self,
++        _version: i64,
++    ) -> Result<(Vec<Cliente>, bool), sqlx::Error> {
++        todo!("spec 010")
++    }
++
++    /// La cuenta de un cliente. Con `despues_de`, los movimientos que siguen a ese.
++    ///
++    /// `None` si la bodega no tiene ese cliente o `despues_de` no es de su cuenta.
++    pub async fn cuenta_de(
++        &mut self,
++        _cliente: Uuid,
++        _despues_de: Option<Uuid>,
++    ) -> Result<Option<CuentaDeCliente>, sqlx::Error> {
++        todo!("spec 010")
++    }
++}
++
++impl Escritura {
++    /// Un cliente nuevo. Lo anota en la bitácora sin su nombre.
++    pub async fn crear_cliente(
++        &mut self,
++        _quien: Quien,
++        _datos: DatosCliente<'_>,
++    ) -> Result<ClienteGuardado, sqlx::Error> {
++        todo!("spec 010")
++    }
++
++    /// Corrige su nombre y su celular. La bitácora dice que cambió, no qué decía (RF-108).
++    pub async fn corregir_cliente(
++        &mut self,
++        _quien: Quien,
++        _datos: DatosCliente<'_>,
++        _edicion: i32,
++    ) -> Result<ClienteGuardado, sqlx::Error> {
++        todo!("spec 010")
++    }
++
++    /// El cliente como está ahora, con lo que esta transacción ya cambió. `None` si no es de aquí.
++    pub async fn cliente(&mut self, _id: Uuid) -> Result<Option<Cliente>, sqlx::Error> {
++        todo!("spec 010")
++    }
++}
+diff --git a/api/crates/datos/src/hechas.rs b/api/crates/datos/src/hechas.rs
+index 6892bc9..5247907 100644
+--- a/api/crates/datos/src/hechas.rs
++++ b/api/crates/datos/src/hechas.rs
+@@ -85,6 +85,8 @@ pub enum Anulada {
+     Repetida(Hecha, Vec<Producto>),
+     /// La anuló otra persona u otro celular.
+     PorOtro,
++    /// Es un fiado: hasta la spec 011 no se anula, y la deuda queda como estaba.
++    Fiada,
+     NoExiste,
+ }
+ 
+diff --git a/api/crates/datos/src/lib.rs b/api/crates/datos/src/lib.rs
+index 8282262..c5b63c4 100644
+--- a/api/crates/datos/src/lib.rs
++++ b/api/crates/datos/src/lib.rs
+@@ -11,6 +11,7 @@ use uuid::Uuid;
+ 
+ mod acceso;
+ mod bitacora;
++mod clientes;
+ mod hechas;
+ mod intentos;
+ mod permisos;
+@@ -20,6 +21,10 @@ mod ventas;
+ 
+ pub use acceso::{Alta, Cuenta, Huella, NuevoPin, Persona, Quien, ResultadoAlta};
+ pub use bitacora::{Accion, Detalle};
++pub use clientes::{
++    Cliente, ClienteGuardado, CuentaDeCliente, DatosCliente, DeCuenta, MOVIMIENTOS_POR_PAGINA,
++    TipoDeCuenta,
++};
+ pub use hechas::{AlAnular, Anulada, DelDia, EnLista, Hecha, LineaHecha, Suma, VENTAS_POR_PAGINA};
+ pub use intentos::{Conteo, Tope};
+ pub use productos::{DatosProducto, Guardado, PAGINA, Producto};
+diff --git a/api/crates/datos/src/ventas.rs b/api/crates/datos/src/ventas.rs
+index fa7d4c1..13a7e1d 100644
+--- a/api/crates/datos/src/ventas.rs
++++ b/api/crates/datos/src/ventas.rs
+@@ -76,9 +76,15 @@ impl Modo {
+ 
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ pub enum Pago {
+-    Efectivo { paga_con: Dinero },
++    Efectivo {
++        paga_con: Dinero,
++    },
+     YapePlin,
+     Tarjeta,
++    /// Se anota en la cuenta de ese cliente.
++    Fiado {
++        cliente: Uuid,
++    },
+ }
+ 
+ impl Pago {
+@@ -87,6 +93,7 @@ impl Pago {
+             Pago::Efectivo { .. } => Medio::Efectivo,
+             Pago::YapePlin => Medio::YapePlin,
+             Pago::Tarjeta => Medio::Tarjeta,
++            Pago::Fiado { .. } => Medio::Fiado,
+         }
+     }
+ 
+@@ -96,13 +103,14 @@ impl Pago {
+             Pago::Efectivo { .. } => "efectivo",
+             Pago::YapePlin => "yape_plin",
+             Pago::Tarjeta => "tarjeta",
++            Pago::Fiado { .. } => "fiado",
+         }
+     }
+ 
+     fn paga_con(self) -> Option<i64> {
+         match self {
+             Pago::Efectivo { paga_con } => Some(paga_con.en_centimos()),
+-            Pago::YapePlin | Pago::Tarjeta => None,
++            Pago::YapePlin | Pago::Tarjeta | Pago::Fiado { .. } => None,
+         }
+     }
+ }
+@@ -122,6 +130,8 @@ pub enum Vendido {
+     YaGuardada,
+     /// La bodega no tiene alguno de los productos.
+     NoExiste,
++    /// Se fió a un cliente que la bodega no tiene.
++    ClienteNoExiste,
+ }
+ 
+ /// Una venta ya guardada, con lo que se compara al repetirla.
+diff --git a/api/crates/dominio/src/clientes.rs b/api/crates/dominio/src/clientes.rs
+new file mode 100644
+index 0000000..eed59f9
+--- /dev/null
++++ b/api/crates/dominio/src/clientes.rs
+@@ -0,0 +1,16 @@
++//! Nombre de un cliente: qué se acepta (RF-030). El celular es el de `acceso`.
++
++/// De 1 a 40 caracteres, sin marcas invisibles ni espacios de sobra. Sin `Debug`: no debe llegar a
++/// un registro.
++#[derive(Clone, PartialEq, Eq)]
++pub struct NombreCliente(String);
++
++impl NombreCliente {
++    pub fn leer(_texto: &str) -> Option<Self> {
++        todo!("spec 010")
++    }
++
++    pub fn texto(&self) -> &str {
++        &self.0
++    }
++}
+diff --git a/api/crates/dominio/src/lib.rs b/api/crates/dominio/src/lib.rs
+index 889a0c1..b90bfbc 100644
+--- a/api/crates/dominio/src/lib.rs
++++ b/api/crates/dominio/src/lib.rs
+@@ -11,6 +11,7 @@
+ )]
+ 
+ pub mod acceso;
++pub mod clientes;
+ pub mod dia;
+ pub mod productos;
+ pub mod stock;
+diff --git a/api/crates/dominio/src/ventas.rs b/api/crates/dominio/src/ventas.rs
+index 79b960f..818e9d6 100644
+--- a/api/crates/dominio/src/ventas.rs
++++ b/api/crates/dominio/src/ventas.rs
+@@ -23,6 +23,8 @@ pub enum Medio {
+     Efectivo,
+     YapePlin,
+     Tarjeta,
++    /// Se anota en la cuenta del cliente.
++    Fiado,
+ }
+ 
+ /// Lo que se cobra: `total` es `monto_exacto` menos `redondeo`.
+@@ -85,7 +87,7 @@ pub fn cuenta(importes: &[Dinero], medio: Medio) -> Option<Cuenta> {
+         .map(Dinero)?;
+     let total = match medio {
+         Medio::Efectivo => redondeo_efectivo(monto_exacto),
+-        Medio::YapePlin | Medio::Tarjeta => monto_exacto,
++        Medio::YapePlin | Medio::Tarjeta | Medio::Fiado => monto_exacto,
+     };
+     // Sin líneas, el total también es 0.
+     if monto_exacto > MONTO_MAXIMO || total.0 == 0 {
+diff --git a/api/crates/servidor/src/clientes.rs b/api/crates/servidor/src/clientes.rs
+new file mode 100644
+index 0000000..16e15a7
+--- /dev/null
++++ b/api/crates/servidor/src/clientes.rs
+@@ -0,0 +1,129 @@
++//! Clientes a los que se les fía y su cuenta. Ni el nombre ni el celular de nadie van al registro,
++//! a un error o a una dirección (docs/03b).
++
++use std::collections::HashMap;
++
++use axum::Json;
++use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
++use axum::extract::{Path, Query, State};
++use axum::http::StatusCode;
++use contratos::{
++    ChoqueCliente, Cliente, CuentaCliente, DatosCliente, DatosClienteDueno, ErrorApi, ListaClientes,
++};
++use uuid::Uuid;
++
++use crate::Estado;
++use crate::fallo::Fallo;
++use crate::sesion::{Dueno, Sesion};
++
++/// Los clientes que cambiaron en la bodega que hace el pedido, del cambio más antiguo al más
++/// reciente. Que le fíen a uno también lo cambia.
++#[utoipa::path(
++    get,
++    path = "/v1/clientes",
++    operation_id = "listar_clientes",
++    tag = "clientes",
++    security(("sesion" = [])),
++    params(
++        ("desde" = Option<i64>, Query, minimum = 0,
++            description = "La `version` más alta que ya se bajó. Sin ella, todos")
++    ),
++    responses(
++        (status = 200, description = "Hasta 200, y los que empaten con el último", body = ListaClientes),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn listar(
++    State(_estado): State<Estado>,
++    _sesion: Result<Sesion, Fallo>,
++    _consulta: Result<Query<HashMap<String, String>>, QueryRejection>,
++) -> Result<Json<ListaClientes>, Fallo> {
++    todo!("spec 010")
++}
++
++/// Crea un cliente. Repetir el mismo pedido no crea otro.
++#[utoipa::path(
++    put,
++    path = "/v1/clientes/{cliente_id}",
++    operation_id = "crear_cliente",
++    tag = "clientes",
++    security(("sesion" = [])),
++    params(("cliente_id" = Uuid, Path, description = "Lo crea la app")),
++    request_body = DatosCliente,
++    responses(
++        (status = 200, description = "Ya estaba guardado así", body = Cliente),
++        (status = 201, description = "Creado", body = Cliente),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 409, description = "cliente_ya_guardado", body = ChoqueCliente),
++        (status = 422, description = "nombre_de_cliente_invalido o celular_invalido", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn crear(
++    State(_estado): State<Estado>,
++    _sesion: Result<Sesion, Fallo>,
++    _cliente: Result<Path<Uuid>, PathRejection>,
++    _cuerpo: Result<Json<DatosCliente>, JsonRejection>,
++) -> Result<(StatusCode, Json<Cliente>), Fallo> {
++    todo!("spec 010")
++}
++
++/// Corrige el nombre y el celular de un cliente. Solo el dueño.
++#[utoipa::path(
++    put,
++    path = "/v1/dueno/clientes/{cliente_id}",
++    operation_id = "corregir_cliente",
++    tag = "dueno",
++    security(("sesion" = [])),
++    params(("cliente_id" = Uuid, Path)),
++    request_body = DatosClienteDueno,
++    responses(
++        (status = 200, description = "Corregido, o ya estaba así", body = Cliente),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 403, description = "solo_dueno", body = ErrorApi),
++        (status = 404, description = "cliente_no_existe", body = ErrorApi),
++        (status = 409, description = "cliente_cambiado", body = ChoqueCliente),
++        (status = 422, description = "nombre_de_cliente_invalido o celular_invalido", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn corregir(
++    State(_estado): State<Estado>,
++    _dueno: Result<Dueno, Fallo>,
++    _cliente: Result<Path<Uuid>, PathRejection>,
++    _cuerpo: Result<Json<DatosClienteDueno>, JsonRejection>,
++) -> Result<Json<Cliente>, Fallo> {
++    todo!("spec 010")
++}
++
++/// La cuenta de un cliente: cuánto debe y sus movimientos, del más nuevo al más antiguo.
++#[utoipa::path(
++    get,
++    path = "/v1/clientes/{cliente_id}/cuenta",
++    operation_id = "ver_cuenta",
++    tag = "clientes",
++    security(("sesion" = [])),
++    params(
++        ("cliente_id" = Uuid, Path),
++        ("despues_de" = Option<Uuid>, Query, description = "El `id` del último movimiento ya recibido")
++    ),
++    responses(
++        (status = 200, description = "Hasta 50 movimientos", body = CuentaCliente),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 404, description = "cliente_no_existe", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn cuenta(
++    State(_estado): State<Estado>,
++    _sesion: Result<Sesion, Fallo>,
++    _cliente: Result<Path<Uuid>, PathRejection>,
++    _consulta: Result<Query<HashMap<String, String>>, QueryRejection>,
++) -> Result<Json<CuentaCliente>, Fallo> {
++    todo!("spec 010")
++}
+diff --git a/api/crates/servidor/src/fallo.rs b/api/crates/servidor/src/fallo.rs
+index 98e2076..96eaecd 100644
+--- a/api/crates/servidor/src/fallo.rs
++++ b/api/crates/servidor/src/fallo.rs
+@@ -6,7 +6,7 @@ use axum::Json;
+ use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
+ use axum::http::StatusCode;
+ use axum::response::{IntoResponse, Response};
+-use contratos::{ChoqueProducto, CodigoError, ErrorApi, Producto};
++use contratos::{ChoqueCliente, ChoqueProducto, Cliente, CodigoError, ErrorApi, Producto};
+ 
+ /// Plazo para cada paso con la base. Se cuenta aquí: una base congelada no cumple
+ /// `statement_timeout`.
+@@ -20,6 +20,8 @@ pub(crate) struct Fallo {
+     pub(crate) interno: bool,
+     /// El producto que choca, en los 409 de guardar.
+     producto: Option<Box<Producto>>,
++    /// Lo mismo con un cliente.
++    cliente: Option<Box<Cliente>>,
+ }
+ 
+ impl From<CodigoError> for Fallo {
+@@ -29,6 +31,7 @@ impl From<CodigoError> for Fallo {
+             espera_segundos: None,
+             interno: false,
+             producto: None,
++            cliente: None,
+         }
+     }
+ }
+@@ -42,6 +45,15 @@ impl Fallo {
+         }
+     }
+ 
++    /// Como [`Fallo::choque`], con un cliente. El mensaje no lleva su nombre.
++    #[allow(dead_code)] // Lo usa la spec 010 al implementarse: quitar esta línea entonces.
++    pub(crate) fn choque_de_cliente(codigo: CodigoError, cliente: Cliente) -> Self {
++        Self {
++            cliente: Some(Box::new(cliente)),
++            ..codigo.into()
++        }
++    }
++
+     /// Algo falló por dentro. `que` va al registro y no lleva datos de nadie.
+     pub(crate) fn interno(que: &str) -> Self {
+         eprintln!("Fallo: {que}");
+@@ -222,12 +234,37 @@ impl IntoResponse for Fallo {
+                 StatusCode::CONFLICT,
+                 "Esta venta ya estaba anulada. Antes de devolver el dinero, pregunta si ya se devolvió.",
+             ),
++            C::FiadoNoSeAnula => (
++                StatusCode::CONFLICT,
++                "Una venta fiada todavía no se puede anular. Anótalo en tu cuaderno.",
++            ),
++            C::NombreDeClienteInvalido => (
++                StatusCode::UNPROCESSABLE_ENTITY,
++                "Escribe el nombre del cliente con letras o números, 40 como máximo.",
++            ),
++            C::ClienteNoExiste => (StatusCode::NOT_FOUND, "Ese cliente no está en tu bodega."),
++            C::ClienteYaGuardado => (
++                StatusCode::CONFLICT,
++                "Este cliente ya se había guardado con otros datos. Quedaron los primeros.",
++            ),
++            C::ClienteCambiado => (
++                StatusCode::CONFLICT,
++                "Este cliente cambió mientras lo escribías. Si guardas otra vez, queda lo que escribiste.",
++            ),
+             C::NoDisponible => (
+                 StatusCode::SERVICE_UNAVAILABLE,
+                 "El servidor no responde. Prueba de nuevo en un minuto.",
+             ),
+         };
+         let (codigo, mensaje) = (self.codigo, mensaje.to_owned());
++        if let Some(cliente) = self.cliente {
++            let cuerpo = ChoqueCliente {
++                codigo,
++                mensaje,
++                cliente: *cliente,
++            };
++            return (estado, Json(cuerpo)).into_response();
++        }
+         match self.producto {
+             Some(producto) => {
+                 let cuerpo = ChoqueProducto {
+diff --git a/api/crates/servidor/src/hechas.rs b/api/crates/servidor/src/hechas.rs
+index 81f5fc3..24909f0 100644
+--- a/api/crates/servidor/src/hechas.rs
++++ b/api/crates/servidor/src/hechas.rs
+@@ -82,7 +82,7 @@ pub async fn ver(
+         (status = 400, description = "pedido_invalido", body = ErrorApi),
+         (status = 401, description = "sesion_cerrada", body = ErrorApi),
+         (status = 404, description = "venta_no_existe", body = ErrorApi),
+-        (status = 409, description = "venta_ya_anulada", body = ErrorApi),
++        (status = 409, description = "venta_ya_anulada o fiado_no_se_anula", body = ErrorApi),
+         (status = 503, description = "no_disponible", body = ErrorApi)
+     )
+ )]
+diff --git a/api/crates/servidor/src/lib.rs b/api/crates/servidor/src/lib.rs
+index 06ebecf..0d180ed 100644
+--- a/api/crates/servidor/src/lib.rs
++++ b/api/crates/servidor/src/lib.rs
+@@ -25,6 +25,7 @@ use crate::intentos::Intentos;
+ use crate::pines::{Pines, limite_de_espera};
+ 
+ mod acceso;
++mod clientes;
+ mod conexion;
+ mod fallo;
+ mod filas;
+@@ -142,7 +143,11 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
+         ventas::vender,
+         hechas::listar,
+         hechas::ver,
+-        hechas::anular
++        hechas::anular,
++        clientes::listar,
++        clientes::crear,
++        clientes::corregir,
++        clientes::cuenta
+     ),
+     modifiers(&Seguridad)
+ )]
+@@ -227,6 +232,10 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
+             get(hechas::ver).put(ventas::vender),
+         )
+         .route("/v1/ventas/{venta_id}/anulacion", put(hechas::anular))
++        .route("/v1/clientes", get(clientes::listar))
++        .route("/v1/clientes/{cliente_id}", put(clientes::crear))
++        .route("/v1/clientes/{cliente_id}/cuenta", get(clientes::cuenta))
++        .route("/v1/dueno/clientes/{cliente_id}", put(clientes::corregir))
+         .layer(middleware::from_fn(recibir_cuerpo))
+         .with_state(estado))
+ }
+diff --git a/api/crates/servidor/src/ventas.rs b/api/crates/servidor/src/ventas.rs
+index 22091c0..21ad844 100644
+--- a/api/crates/servidor/src/ventas.rs
++++ b/api/crates/servidor/src/ventas.rs
+@@ -90,6 +90,9 @@ fn revisar(pedido: &DatosVenta) -> Option<(Vec<LineaVendida>, datos::Pago, Cuent
+         },
+         Pago::YapePlin {} => datos::Pago::YapePlin,
+         Pago::Tarjeta {} => datos::Pago::Tarjeta,
++        Pago::Fiado { cliente_id } => datos::Pago::Fiado {
++            cliente: cliente_id,
++        },
+     };
+     let importes: Vec<Dinero> = lineas.iter().map(|linea| linea.importe).collect();
+     let cuenta = cuenta(&importes, pago.medio())?;
+@@ -110,7 +113,7 @@ fn revisar(pedido: &DatosVenta) -> Option<(Vec<LineaVendida>, datos::Pago, Cuent
+         (status = 201, description = "Guardada", body = VentaGuardada),
+         (status = 400, description = "pedido_invalido", body = ErrorApi),
+         (status = 401, description = "sesion_cerrada", body = ErrorApi),
+-        (status = 404, description = "producto_no_existe", body = ErrorApi),
++        (status = 404, description = "producto_no_existe o cliente_no_existe", body = ErrorApi),
+         (status = 409, description = "venta_ya_guardada", body = ErrorApi),
+         (status = 422, description = "venta_invalida", body = ErrorApi),
+         (status = 503, description = "no_disponible", body = ErrorApi)
+@@ -160,6 +163,7 @@ pub async fn vender(
+         Vendido::Repetida { total, productos } => (StatusCode::OK, total, productos),
+         Vendido::YaGuardada => return Err(CodigoError::VentaYaGuardada.into()),
+         Vendido::NoExiste => return Err(CodigoError::ProductoNoExiste.into()),
++        Vendido::ClienteNoExiste => return Err(CodigoError::ClienteNoExiste.into()),
+     };
+     Ok((
+         http,
+@@ -167,6 +171,7 @@ pub async fn vender(
+             id,
+             total: Centimos(total.en_centimos()),
+             productos: productos.into_iter().map(para_la_app).collect(),
++            cliente: None, // Spec 010: a quién se le fió, leído en la misma transacción.
+         }),
+     ))
+ }
+diff --git a/vectores/calculo.json b/vectores/calculo.json
+index 3bac2da..652523f 100644
+--- a/vectores/calculo.json
++++ b/vectores/calculo.json
+@@ -1255,6 +1255,11 @@
+     {"id": "venta_mixta-azar-197", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "unidad", "cantidad": 3, "precio": 4891}, {"modo": "unidad", "cantidad": 22, "precio": 2907}, {"modo": "unidad", "cantidad": 2, "precio": 1050}, {"modo": "otro", "monto": 2886}, {"modo": "monto", "monto": 3024, "precio": 1190}]}, "esperado": {"importes": [14673, 63954, 2100, 2886, 3024], "gramos": [null, null, null, null, 2541], "monto_exacto": 86637, "redondeo": 0, "total": 86637}},
+     {"id": "venta_mixta-azar-198", "regla": "venta_mixta", "entrada": {"medio": "tarjeta", "lineas": [{"modo": "monto", "monto": 1721, "precio": 3813}, {"modo": "otro", "monto": 2121}, {"modo": "unidad", "cantidad": 19, "precio": 2622}]}, "esperado": {"importes": [1721, 2121, 49818], "gramos": [451, null, null], "monto_exacto": 53660, "redondeo": 0, "total": 53660}},
+     {"id": "venta_mixta-azar-199", "regla": "venta_mixta", "entrada": {"medio": "efectivo", "lineas": [{"modo": "otro", "monto": 1190}, {"modo": "otro", "monto": 1414}]}, "esperado": {"importes": [1190, 1414], "gramos": [null, null], "monto_exacto": 2604, "redondeo": 4, "total": 2600}},
+-    {"id": "venta_mixta-azar-200", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "otro", "monto": 589}, {"modo": "unidad", "cantidad": 17, "precio": 4128}]}, "esperado": {"importes": [589, 70176], "gramos": [null, null], "monto_exacto": 70765, "redondeo": 0, "total": 70765}}
++    {"id": "venta_mixta-azar-200", "regla": "venta_mixta", "entrada": {"medio": "yape_plin", "lineas": [{"modo": "otro", "monto": 589}, {"modo": "unidad", "cantidad": 17, "precio": 4128}]}, "esperado": {"importes": [589, 70176], "gramos": [null, null], "monto_exacto": 70765, "redondeo": 0, "total": 70765}},
++    {"id": "venta-fiado-co-06", "regla": "venta", "entrada": {"medio": "fiado", "lineas": [[5, 450]]}, "esperado": {"monto_exacto": 2250, "redondeo": 0, "total": 2250}},
++    {"id": "venta-fiado-no-se-redondea", "regla": "venta", "entrada": {"medio": "fiado", "lineas": [[1, 237]]}, "esperado": {"monto_exacto": 237, "redondeo": 0, "total": 237}},
++    {"id": "venta-fiado-un-centimo", "regla": "venta", "entrada": {"medio": "fiado", "lineas": [[1, 1]]}, "esperado": {"monto_exacto": 1, "redondeo": 0, "total": 1}},
++    {"id": "venta-fiado-suma-antes", "regla": "venta", "entrada": {"medio": "fiado", "lineas": [[1, 53], [1, 53]]}, "esperado": {"monto_exacto": 106, "redondeo": 0, "total": 106}},
++    {"id": "venta-fiado-el-mayor", "regla": "venta", "entrada": {"medio": "fiado", "lineas": [[10, 9999999], [9, 1]]}, "esperado": {"monto_exacto": 99999999, "redondeo": 0, "total": 99999999}}
+   ]
+ }

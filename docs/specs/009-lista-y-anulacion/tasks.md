@@ -8,14 +8,14 @@ Empieza cuando la 006 esté cerrada y el servidor de la 008 (su B1) esté puesto
 
 | ID | Rol | Modelo · esfuerzo | Depende de | TDD | ADV | ∥ | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| K1 | orquestador | — | 008: B1 | — | — | ∥ P1 | pendiente |
+| K1 | orquestador | — | 008: B1 | — | — | ∥ P1 | hecha |
 | P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F2 | hecha |
-| K2 | frontend | Sonnet · low | K1 | — | — | ∥ T1, T2, T5, P1 | pendiente |
-| T1 | tester | Opus · high | K1 | rojo | — | ∥ T2, T3, T5 | pendiente |
-| T2 | tester | Opus · high | K1 | rojo | — | ∥ T1, T3, T5 | pendiente |
+| K2 | frontend | Sonnet · low | K1 | — | — | ∥ T1, T2, T5, P1 | hecha |
+| T1 | tester | Opus · high | K1 | rojo | — | ∥ T2, T3, T5 | hecha |
+| T2 | tester | Opus · high | K1 | rojo | — | ∥ T1, T3, T5 | hecha |
 | T3 | tester | Opus · high | K2; 007 y 008: F2 | rojo | — | ∥ T1, T2, T5, B1 | pendiente |
 | T4 | tester | Sonnet · high | T3 | rojo | — | ∥ B1, F1 | pendiente |
-| T5 | tester | Opus · high | K1 | ocultos | — | ∥ T1, T2, T3 | pendiente |
+| T5 | tester | Opus · high | K1 | ocultos | — | ∥ T1, T2, T3 | hecha |
 | B1 | backend | Opus · medium | T1, T2 | verde | — | ∥ T3, T4, F1, F2 | pendiente |
 | F1 | frontend | Opus · high | T3 | verde | — | ∥ B1, T4 | pendiente |
 | F2 | frontend | Sonnet · high | F1, T4, P1 | verde | — | ∥ B1, D1, A1 | pendiente |

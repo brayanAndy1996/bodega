@@ -18,7 +18,7 @@ Diseño aprobado: https://claude.ai/artifact/4aa92CcHJRR7EXTK9J7Jr9 (privado del
 
 ## Specs
 
-El 2026-12-23 el usuario pidió terminar lo que estaba en curso (007 y 008) y no empezar otra. La siguiente es la 009, desde su tarea K1, cuando el usuario lo diga.
+El 2026-12-23 el usuario autorizó seguir con las que faltan, en este orden: 009, 028, 010, 011 y luego de la 012 a la 027. Una se termina y se sube antes de programar la siguiente.
 
 | Spec | Nivel | Estado | Tarea actual | Nota |
 | --- | --- | --- | --- | --- |
@@ -30,7 +30,7 @@ El 2026-12-23 el usuario pidió terminar lo que estaba en curso (007 y 008) y no
 | 006 Vender y cobrar | A | hecha | — | Lo del celular, en `POR-PROBAR.md` |
 | 007 Vender sin señal | A | hecha | — | Lo del celular, en `POR-PROBAR.md` |
 | 008 Por kilo y por monto | A | hecha | — | Lo del celular, en `POR-PROBAR.md` |
-| 009 Lista y anulación | A | aprobada | — | Etapa 2. Pantallas dibujadas. Va después de la 008 |
+| 009 Lista y anulación | A | en curso | T1, T2, T3, T5 | Etapa 2. Pantallas dibujadas |
 | 028 Tiquetera | B | aprobada | — | Etapa 2. La pidió el usuario. Pantallas dibujadas. Va después de la 009 |
 | 010 Fiar | A | aprobada | — | Etapa 3. Pantallas dibujadas. Va después de la 009 y la 028. La 011 debe ir enseguida |
 | 011 Pagos de fiados | A | pendiente | — | Etapa 3 |

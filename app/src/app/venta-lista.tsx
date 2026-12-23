@@ -8,12 +8,19 @@ import { Aviso } from '../acceso/Aviso';
 import { Boton, BotonClaro } from '../acceso/Boton';
 import { Fondo } from '../acceso/Fondo';
 import { Icono } from '../acceso/Iconos';
+import { useSesion } from '../acceso/navegacion';
 import { estiloTarjeta } from '../acceso/Tarjeta';
 import { centimos, escribirSoles } from '../calculo';
 import { color, conAlfa, degradado, espacio, letra, lineal, tamanos } from '../diseno';
 import { NotaSinInternet } from '../productos/Destacado';
 import { dejar, type Vendida, useRecado } from '../productos/recados';
 import { useSinInternet } from '../productos/useSinInternet';
+import { AvisoImpresion, fallaDe } from '../tiquetera/AvisoImpresion';
+import { BotonImprimir } from '../tiquetera/BotonImprimir';
+import { useTiquetera } from '../tiquetera/elegida';
+import { useImpresiones } from '../tiquetera/imprimir';
+import { botonPara } from '../tiquetera/textos';
+import { deEsteCelular } from '../tiquetera/venta';
 import { BotonAnular } from '../ventas/BotonAnular';
 import { Pie } from '../ventas/Pie';
 import {
@@ -44,6 +51,11 @@ function Registrada({ vendida }: { vendida: Vendida }) {
   // En un celular bajo el sello se achica: el aviso de abajo tiene que verse.
   const bajo = useWindowDimensions().height < 750;
   const { id, productos, montoExacto, redondeo, total, pago, vuelto, hora, envio } = vendida;
+  const sesion = useSesion();
+  const tiquetera = useTiquetera();
+  const falla = fallaDe(useImpresiones().find((una) => una.id === id));
+  // Con botón, el recuadro es alto: la pantalla se acomoda como en un celular bajo.
+  const apretada = bajo || (tiquetera !== null && falla !== null && botonPara(falla) !== null);
 
   useEffect(() => {
     const reloj = setTimeout(setTarde, ESPERA_MS, true);
@@ -85,13 +97,45 @@ function Registrada({ vendida }: { vendida: Vendida }) {
       }
     />
   ) : null;
+  // Primero la nota de la cola y después cómo salió el papel.
+  const avisos = (
+    <>
+      {aviso}
+      {tiquetera ? (
+        <AvisoImpresion id={id} nombre={tiquetera.nombre} guardada={!noEntro} />
+      ) : null}
+    </>
+  );
+  const volver = () => router.dismissTo('/inicio');
 
   return (
     <Fondo
       barra={
         <Pie>
           <Boton texto="Nueva venta" alTocar={() => router.replace('/escanear')} />
-          <BotonClaro texto="Volver al inicio" alTocar={() => router.dismissTo('/inicio')} />
+          {tiquetera ? (
+            <View style={estilos.dos}>
+              <View style={estilos.mitad}>
+                <BotonImprimir
+                  id={id}
+                  venta={() =>
+                    sesion &&
+                    deEsteCelular(sesion.bodega.nombre, {
+                      lineas: vendida.lineas,
+                      pago,
+                      total,
+                      hora,
+                    })
+                  }
+                />
+              </View>
+              <View style={estilos.mitad}>
+                <BotonClaro texto="Ir al inicio" alTocar={volver} />
+              </View>
+            </View>
+          ) : (
+            <BotonClaro texto="Volver al inicio" alTocar={volver} />
+          )}
           {noEntro ? null : (
             <View style={estilos.anular}>
               <BotonAnular apagado={sinSenal} alTocar={anular} />
@@ -102,13 +146,13 @@ function Registrada({ vendida }: { vendida: Vendida }) {
       }
     >
       <View style={estilos.contenido}>
-        <View style={[estilos.arriba, bajo && estilos.arribaBajo]}>
-          <View style={[estilos.halo, bajo && estilos.haloBajo]}>
+        <View style={[estilos.arriba, apretada && estilos.arribaBajo]}>
+          <View style={[estilos.halo, apretada && estilos.haloBajo]}>
             <LinearGradient
               {...lineal(degradado.boton, 80, 80)}
-              style={[estilos.sello, bajo && estilos.selloBajo]}
+              style={[estilos.sello, apretada && estilos.selloBajo]}
             >
-              <Icono nombre="bien" tamano={bajo ? 30 : 42} color={color.blanco} grosor={2.8} />
+              <Icono nombre="bien" tamano={apretada ? 30 : 42} color={color.blanco} grosor={2.8} />
             </LinearGradient>
           </View>
           <Text style={estilos.titulo} accessibilityRole="header">
@@ -127,7 +171,7 @@ function Registrada({ vendida }: { vendida: Vendida }) {
         </View>
 
         {/* En un celular bajo, el aviso va antes que las filas: tiene que verse sin desplazar. */}
-        {bajo ? aviso : null}
+        {apretada ? avisos : null}
 
         <View style={estilos.filas}>
           <Fila texto={cuantosProductos(productos)} valor={escribirSoles(montoExacto)} />
@@ -147,7 +191,7 @@ function Registrada({ vendida }: { vendida: Vendida }) {
           <Fila texto="Hora" valor={escribirHora(hora)} />
         </View>
 
-        {bajo ? null : aviso}
+        {apretada ? null : avisos}
       </View>
     </Fondo>
   );
@@ -215,6 +259,8 @@ const estilos = StyleSheet.create({
   fila: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
   filaTexto: { fontFamily: letra.normal, fontSize: 15, color: color.tintaSuave },
   filaValor: { fontFamily: letra.normal, fontSize: 15, color: color.tinta },
+  dos: { flexDirection: 'row', gap: 10 },
+  mitad: { flex: 1 },
   anular: { marginTop: -2, marginBottom: -10 },
   porque: {
     textAlign: 'center',

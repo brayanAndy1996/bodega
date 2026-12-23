@@ -35,6 +35,7 @@ import { Ilustracion } from '../productos/Ilustracion';
 import { SinTarjetas } from '../productos/SinTarjetas';
 import { precioDe, TarjetaProducto } from '../productos/TarjetaProducto';
 import { useCatalogo } from '../productos/useCatalogo';
+import { NotaNoSalio } from '../tiquetera/AvisoImpresion';
 import {
   type Abierta,
   ConHoja,
@@ -139,6 +140,7 @@ export default function Inicio() {
         hayProductos={catalogo.productos.length > 0}
         aMedias={lineas.length > 0}
       />
+      <NotaNoSalio />
       <NotaDeNoAceptadas noAceptadas={ventas.noAceptadas} />
       {ventas.ilegible ? <Aviso texto={ILEGIBLE} /> : null}
     </>

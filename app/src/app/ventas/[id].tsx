@@ -21,6 +21,10 @@ import { useRecado } from '../../productos/recados';
 import { sinCortar } from '../../productos/textos';
 import { useCatalogo } from '../../productos/useCatalogo';
 import { useReintento } from '../../productos/useEnvio';
+import { AvisoImpresion } from '../../tiquetera/AvisoImpresion';
+import { BotonImprimir } from '../../tiquetera/BotonImprimir';
+import { useTiquetera } from '../../tiquetera/elegida';
+import { deEsteCelular, delServidor } from '../../tiquetera/venta';
 import { BotonAnular } from '../../ventas/BotonAnular';
 import { type Abierta, abrirVenta, anular, NO_EXISTE } from '../../ventas/hechas';
 import { importeDe, resumenDe } from '../../ventas/lineas';
@@ -50,6 +54,7 @@ export default function Venta() {
   const { sesion, sinInternet } = useCatalogo();
   useReintento(sinInternet);
   const { porEnviar } = useVentas();
+  const tiquetera = useTiquetera();
   const desdeVentaLista = useRecado('preguntar') === id;
 
   /** `null`: todavía se está abriendo. */
@@ -153,9 +158,30 @@ export default function Venta() {
   }
 
   const hora = venta?.hora ?? local?.hora;
+  // Una que anuló otro y todavía no se volvió a leer no se imprime: el papel no lo diría.
+  const hayPapel = venta ? !anulada || venta.anulada != null : local !== null;
+  const imprimir =
+    tiquetera && sesion && hayPapel ? (
+      <>
+        <AvisoImpresion
+          id={id}
+          nombre={tiquetera.nombre}
+          guardada={abierta?.estado !== 'no_aceptada'}
+        />
+        <BotonImprimir
+          id={id}
+          venta={() =>
+            venta
+              ? delServidor(sesion.bodega.nombre, venta)
+              : local && deEsteCelular(sesion.bodega.nombre, local)
+          }
+        />
+      </>
+    ) : null;
   const barra = recien ? (
     <Pie>
       <Boton texto="Listo" alTocar={salir} />
+      {imprimir}
     </Pie>
   ) : local ? (
     <Pie>
@@ -165,13 +191,17 @@ export default function Venta() {
         <Aviso texto={NO_HACE_FALTA_ANULARLA} />
       )}
       <BotonClaro texto="Ver ventas por enviar" alTocar={() => router.navigate('/por-enviar')} />
+      {imprimir}
     </Pie>
-  ) : venta && !anulada && !pregunta ? (
+  ) : venta && !pregunta && (!anulada || imprimir) ? (
     <Pie>
-      <View>
-        <BotonAnular apagado={sinInternet} alTocar={() => setPreguntando(true)} />
-        {sinInternet ? <Text style={estilos.porque}>{PARA_ANULAR}</Text> : null}
-      </View>
+      {imprimir}
+      {anulada ? null : (
+        <View>
+          <BotonAnular apagado={sinInternet} alTocar={() => setPreguntando(true)} />
+          {sinInternet ? <Text style={estilos.porque}>{PARA_ANULAR}</Text> : null}
+        </View>
+      )}
     </Pie>
   ) : undefined;
 

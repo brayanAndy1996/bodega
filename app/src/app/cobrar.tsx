@@ -37,6 +37,8 @@ import { dejar } from '../productos/recados';
 import { AVISO_DE_COSTO } from '../productos/textos';
 import { useCatalogo } from '../productos/useCatalogo';
 import { useSinVolver } from '../productos/useEnvio';
+import { imprimirAlCobrar } from '../tiquetera/imprimir';
+import { deEsteCelular } from '../tiquetera/venta';
 import { cambioDeForma } from '../ventas/lineas';
 import { Pie } from '../ventas/Pie';
 import { CERO_EN_EFECTIVO, escribirBillete, escribirRedondeo } from '../ventas/textos';
@@ -118,13 +120,21 @@ export default function Cobrar() {
     // El envío que ya empezó: si falla, «Venta registrada» lo sabe sin esperar.
     const envio = enviarPendientes();
     const { ultima } = verVentas();
+    const hora = ultima?.hora ?? Date.now();
+    // La venta ya está guardada: el papel sale por su lado, sin esperarlo.
+    if (sesion) {
+      const bodega = sesion.bodega.nombre;
+      const papel = deEsteCelular(bodega, { lineas, pago, total, hora });
+      imprimirAlCobrar(resultado.id, papel);
+    }
     dejar('vendida', {
       ...cuenta,
       id: resultado.id,
+      lineas,
       productos,
       pago,
       vuelto: ultima?.vuelto ?? centimos(0),
-      hora: ultima?.hora ?? Date.now(),
+      hora,
       envio,
     });
     // Atrás no queda nada de la venta cobrada.

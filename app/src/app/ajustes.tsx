@@ -24,6 +24,8 @@ import { direccionDelServidor } from '../conexion/direccion';
 import { color, degradado, letra, lineal, tactil, tamanos } from '../diseno';
 import { verCatalogo } from '../productos/catalogo';
 import { useSinInternet } from '../productos/useSinInternet';
+import { useTiquetera } from '../tiquetera/elegida';
+import { enAjustes } from '../tiquetera/textos';
 import { Pie } from '../ventas/Pie';
 import { seCuenta } from '../ventas/SinSenal';
 import { cuantasVentas, faltanEnviar } from '../ventas/textos';
@@ -53,6 +55,7 @@ export default function Ajustes() {
   const sesion = useSesion();
   const sinInternet = useSinInternet();
   const { porEnviar, noAceptadas } = useVentas();
+  const tiquetera = useTiquetera();
   const [aviso, setAviso] = useState<AvisoDelPin | null>(null);
   const [saliendo, setSaliendo] = useState(false);
   const ocupado = useRef(false);
@@ -144,6 +147,14 @@ export default function Ajustes() {
                 </Marco>
                 <Textos titulo={sesion.bodega.nombre} detalle="Nombre de tu bodega" />
               </View>
+              <Fila
+                icono="impresora"
+                titulo="Tiquetera"
+                detalle={enAjustes(tiquetera)}
+                alTocar={() => router.push('/tiquetera')}
+              >
+                <Icono nombre="adelante" tamano={20} color={color.tinta} grosor={1.9} />
+              </Fila>
               {noAceptadas.length > 0 ? (
                 <Fila
                   icono="lapiz"
@@ -227,7 +238,7 @@ function Fila({
   apagado = false,
   children,
 }: {
-  icono: 'candado' | 'salida' | 'lapiz';
+  icono: 'candado' | 'salida' | 'lapiz' | 'impresora';
   titulo: string;
   detalle: string;
   alTocar: () => void;

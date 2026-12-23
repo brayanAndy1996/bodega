@@ -3,10 +3,13 @@ import type { Pago } from '@mi-bodega/cliente';
 import { useEffect, useState } from 'react';
 
 import type { Centimos } from '../calculo';
+import type { Linea } from '../ventas/lineas';
 
 /** Lo que «Cobrar» le cuenta a «Venta lista». */
 export type Vendida = {
   id: string;
+  /** Lo vendido, para el papel de la tiquetera. */
+  lineas: Linea[];
   productos: number;
   montoExacto: Centimos;
   redondeo: Centimos;

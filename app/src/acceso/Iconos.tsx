@@ -29,6 +29,8 @@ const trazos = {
     'M4 8h3l1.6-2.5h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1ZM12 16.5a3.3 3.3 0 1 0 0-6.6 3.3 3.3 0 0 0 0 6.6Z',
   sinInternet:
     'M4 13a11 11 0 0 1 4-2.6M20 13a11 11 0 0 0-7-3M7.5 16.5a6.5 6.5 0 0 1 9 0M12 20h.01M4 4l16 16',
+  impresora:
+    'M7 9V3.5h10V9M7 17.5H5A1.5 1.5 0 0 1 3.5 16v-5.5A1.5 1.5 0 0 1 5 9h14a1.5 1.5 0 0 1 1.5 1.5V16a1.5 1.5 0 0 1-1.5 1.5h-2M7 14h10v7H7zM17 11.7h.01',
 };
 
 export type NombreDeIcono = keyof typeof trazos;

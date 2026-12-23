@@ -58,6 +58,10 @@ pub enum CodigoError {
     VentaInvalida,
     /// 409: ese identificador ya es de otra venta. Queda la primera, sin cambios.
     VentaYaGuardada,
+    /// 404: la bodega no tiene esa venta.
+    VentaNoExiste,
+    /// 409: otra persona, u otro celular, la anuló antes.
+    VentaYaAnulada,
     /// 429: demasiados PIN errados en esta cuenta desde este celular, o en este número desde
     /// celulares que nunca entraron.
     DemasiadosIntentos,

@@ -217,6 +217,11 @@ impl IntoResponse for Fallo {
                 StatusCode::CONFLICT,
                 "Esta venta ya se había guardado con otros datos. Vale la primera.",
             ),
+            C::VentaNoExiste => (StatusCode::NOT_FOUND, "Esa venta no está en tus cuentas."),
+            C::VentaYaAnulada => (
+                StatusCode::CONFLICT,
+                "Esta venta ya estaba anulada. Antes de devolver el dinero, pregunta si ya se devolvió.",
+            ),
             C::NoDisponible => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 "El servidor no responde. Prueba de nuevo en un minuto.",

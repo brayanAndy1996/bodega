@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 mod acceso;
 mod bitacora;
+mod hechas;
 mod intentos;
 mod permisos;
 mod productos;
@@ -19,6 +20,7 @@ mod ventas;
 
 pub use acceso::{Alta, Cuenta, Huella, NuevoPin, Persona, Quien, ResultadoAlta};
 pub use bitacora::{Accion, Detalle};
+pub use hechas::{AlAnular, Anulada, DelDia, EnLista, Hecha, LineaHecha, Suma, VENTAS_POR_PAGINA};
 pub use intentos::{Conteo, Tope};
 pub use productos::{DatosProducto, Guardado, PAGINA, Producto};
 pub use sqlx::Error;

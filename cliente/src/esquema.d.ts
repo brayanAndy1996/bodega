@@ -201,6 +201,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/ventas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Las ventas de un día, de la más nueva a la más antigua, y cuánto suman. */
+        get: operations["listar_ventas"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/ventas/{venta_id}": {
         parameters: {
             query?: never;
@@ -208,9 +225,30 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Una venta con sus líneas, esté anulada o no. */
+        get: operations["ver_venta"];
         /** Guarda una venta que ya ocurrió. Repetir el mismo pedido no la guarda otra vez. */
         put: operations["vender"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ventas/{venta_id}/anulacion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Deja una venta sin efecto y devuelve al stock lo que movió. No la borra ni se puede deshacer.
+         * @description Repetirlo desde el mismo celular no la anula otra vez.
+         */
+        put: operations["anular_venta"];
         post?: never;
         delete?: never;
         options?: never;
@@ -222,6 +260,11 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description Qué pasa con el stock de una línea si se anula la venta; o qué pasó, si ya se anuló.
+         * @enum {string}
+         */
+        AlAnular: "vuelve" | "vuelve_y_se_conto" | "no_vuelve";
         /** @description Lo que ve cada persona de su bodega. */
         BodegaPropia: {
             /** Format: uuid */
@@ -253,7 +296,7 @@ export interface components {
          * @description Qué salió mal. La app decide con esto; el texto es para la persona.
          * @enum {string}
          */
-        CodigoError: "pedido_invalido" | "credenciales_invalidas" | "sesion_cerrada" | "pin_actual_errado" | "celular_registrado" | "nombre_invalido" | "celular_invalido" | "pin_invalido" | "pin_facil" | "pin_igual" | "nombre_de_producto_invalido" | "codigo_invalido" | "codigo_de_otra_tienda" | "precio_invalido" | "producto_no_existe" | "codigo_repetido" | "producto_cambiado" | "cantidad_invalida" | "costo_invalido" | "proveedor_invalido" | "solo_dueno" | "stock_cambiado" | "forma_cambiada" | "ya_guardado" | "venta_invalida" | "venta_ya_guardada" | "demasiados_intentos" | "demasiados_ingresos" | "conexion_frenada" | "registros_frenados" | "no_disponible";
+        CodigoError: "pedido_invalido" | "credenciales_invalidas" | "sesion_cerrada" | "pin_actual_errado" | "celular_registrado" | "nombre_invalido" | "celular_invalido" | "pin_invalido" | "pin_facil" | "pin_igual" | "nombre_de_producto_invalido" | "codigo_invalido" | "codigo_de_otra_tienda" | "precio_invalido" | "producto_no_existe" | "codigo_repetido" | "producto_cambiado" | "cantidad_invalida" | "costo_invalido" | "proveedor_invalido" | "solo_dueno" | "stock_cambiado" | "forma_cambiada" | "ya_guardado" | "venta_invalida" | "venta_ya_guardada" | "venta_no_existe" | "venta_ya_anulada" | "demasiados_intentos" | "demasiados_ingresos" | "conexion_frenada" | "registros_frenados" | "no_disponible";
         /**
          * @description Lo que se pagó y lo que llegó, sin dividir: el costo de cada uno sale de aquí sin perder
          *     céntimos.
@@ -266,6 +309,16 @@ export interface components {
              */
             cantidad: number;
             pagado: components["schemas"]["Centimos"];
+        };
+        /** @description Cuerpo de `PUT /v1/ventas/{venta_id}/anulacion`. */
+        DatosAnulacion: {
+            /**
+             * Format: int64
+             * @description Lo que marca el celular al anular: milisegundos desde 1970, en UTC. Solo se guarda; la hora
+             *     que vale es la del servidor.
+             * @example 1797957720000
+             */
+            hora: number;
         };
         /** @description Cuerpo de `PUT /v1/correcciones/{correccion_id}`. */
         DatosCorreccion: {
@@ -443,12 +496,50 @@ export interface components {
             /** @description Hasta S/ 99 999.99. */
             monto: components["schemas"]["Centimos"];
         };
+        /** @description Una línea como quedó guardada, con los nombres y precios de ese momento. */
+        LineaGuardada: {
+            al_anular: components["schemas"]["AlAnular"];
+            /** Format: int64 */
+            cantidad: number;
+            importe: components["schemas"]["Centimos"];
+            /** @enum {string} */
+            modo: "unidad";
+            nombre: string;
+            precio: components["schemas"]["Centimos"];
+        } | {
+            al_anular: components["schemas"]["AlAnular"];
+            /** Format: int64 */
+            gramos: number;
+            importe: components["schemas"]["Centimos"];
+            /** @enum {string} */
+            modo: "peso";
+            nombre: string;
+            precio: components["schemas"]["Centimos"];
+        } | {
+            al_anular: components["schemas"]["AlAnular"];
+            /** Format: int64 */
+            gramos: number;
+            importe: components["schemas"]["Centimos"];
+            /** @enum {string} */
+            modo: "monto";
+            nombre: string;
+            precio: components["schemas"]["Centimos"];
+        } | {
+            importe: components["schemas"]["Centimos"];
+            /** @enum {string} */
+            modo: "otro";
+        };
         /** @description Respuesta de `GET /v1/productos`: lo que cambió, de lo más antiguo a lo más reciente. */
         ListaProductos: {
             /** @description Falta más: hay que pedir otra vez desde la `version` del último. */
             hay_mas: boolean;
             productos: components["schemas"]["Producto"][];
         };
+        /**
+         * @description Con qué se pagó, sin los montos.
+         * @enum {string}
+         */
+        MedioDePago: "efectivo" | "yape_plin" | "tarjeta";
         /**
          * @description Por qué se corrige el stock.
          * @enum {string}
@@ -543,8 +634,77 @@ export interface components {
             /** @description Va en `Authorization: Bearer …`. Solo se entrega aquí. */
             token: components["schemas"]["Token"];
         };
+        SumaDelDia: {
+            /**
+             * Format: int64
+             * @description Cuántas se anularon, y cuánto se había cobrado por ellas.
+             * @example 1
+             */
+            anuladas: number;
+            anulado: components["schemas"]["Centimos"];
+            vendido: components["schemas"]["Centimos"];
+            /**
+             * Format: int64
+             * @description Cuántas valen, sin las anuladas, y cuánto se cobró por ellas.
+             * @example 42
+             */
+            ventas: number;
+        };
         /** @description Token de una sesión: 64 cifras hexadecimales. Sin `Debug`. */
         Token: string;
+        /** @description La venta ya está anulada. */
+        VentaAnulada: {
+            /** @description Los productos de la venta como están ahora, una vez cada uno, para poner al día el catálogo. */
+            productos: components["schemas"]["Producto"][];
+            venta: components["schemas"]["VentaDetalle"];
+        };
+        /** @description Una venta en la lista. No dice quién la hizo: eso lo ve solo el dueño. */
+        VentaDeLista: {
+            anulada: boolean;
+            /**
+             * Format: int64
+             * @description La que vale: milisegundos desde 1970, en UTC.
+             * @example 1797954120000
+             */
+            hora: number;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int64
+             * @description Cuántas líneas tiene.
+             * @example 3
+             */
+            lineas: number;
+            medio: components["schemas"]["MedioDePago"];
+            /**
+             * @description El nombre de su primera línea.
+             * @example Leche de ejemplo 400 g
+             */
+            primero: string;
+            total: components["schemas"]["Centimos"];
+        };
+        /** @description Una venta con sus líneas, en el orden en que se vendieron. */
+        VentaDetalle: {
+            /**
+             * Format: int64
+             * @description Cuándo se anuló, según el servidor. Vacío: la venta vale.
+             * @example null
+             */
+            anulada?: number | null;
+            /**
+             * Format: int64
+             * @example 1797954120000
+             */
+            hora: number;
+            /** Format: uuid */
+            id: string;
+            lineas: components["schemas"]["LineaGuardada"][];
+            monto_exacto: components["schemas"]["Centimos"];
+            pago: components["schemas"]["Pago"];
+            redondeo: components["schemas"]["Centimos"];
+            /** @description Lo que se cobró, y lo que hay que devolver si se anula. */
+            total: components["schemas"]["Centimos"];
+        };
         /** @description La venta ya está en el servidor. */
         VentaGuardada: {
             /** Format: uuid */
@@ -556,6 +716,31 @@ export interface components {
             productos: components["schemas"]["Producto"][];
             /** @description El que vale, calculado por el servidor. */
             total: components["schemas"]["Centimos"];
+        };
+        /** @description Respuesta de `GET /v1/ventas`: las ventas de un día de Lima, de la más nueva a la más antigua. */
+        VentasDelDia: {
+            /**
+             * @description El día con ventas más cercano hacia atrás. Vacío si no hay.
+             * @example 2026-12-20
+             */
+            anterior?: string | null;
+            /** @example 2026-12-22 */
+            dia: string;
+            /** @description Falta más: hay que pedir otra vez con `despues_de` y el `id` de la última. */
+            hay_mas: boolean;
+            /**
+             * @description El día de ahora según el servidor.
+             * @example 2026-12-22
+             */
+            hoy: string;
+            /**
+             * @description El más cercano hacia adelante. Si no hay y `dia` es de antes de hoy, hoy.
+             * @example null
+             */
+            siguiente?: string | null;
+            /** @description Del día entero, no solo de lo que va en esta respuesta. */
+            suma: components["schemas"]["SumaDelDia"];
+            ventas: components["schemas"]["VentaDeLista"][];
         };
     };
     responses: never;
@@ -1441,6 +1626,125 @@ export interface operations {
             };
         };
     };
+    listar_ventas: {
+        parameters: {
+            query?: {
+                /** @description Un día de Lima, como 2026-12-22. Sin él, hoy */
+                dia?: string;
+                /** @description El `id` de la última venta ya recibida */
+                despues_de?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Las ventas de ese día */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VentasDelDia"];
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description venta_no_existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    ver_venta: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                venta_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description La venta */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VentaDetalle"];
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description venta_no_existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
     vender: {
         parameters: {
             query?: never;
@@ -1513,6 +1817,86 @@ export interface operations {
             };
             /** @description venta_invalida */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    anular_venta: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                venta_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DatosAnulacion"];
+            };
+        };
+        responses: {
+            /** @description Ya la había anulado la misma persona desde este celular */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VentaAnulada"];
+                };
+            };
+            /** @description Anulada */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VentaAnulada"];
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description venta_no_existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description venta_ya_anulada */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

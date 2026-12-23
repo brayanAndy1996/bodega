@@ -1116,7 +1116,169 @@
         ]
       }
     },
+    "/v1/ventas": {
+      "get": {
+        "tags": [
+          "ventas"
+        ],
+        "summary": "Las ventas de un día, de la más nueva a la más antigua, y cuánto suman.",
+        "operationId": "listar_ventas",
+        "parameters": [
+          {
+            "name": "dia",
+            "in": "query",
+            "description": "Un día de Lima, como 2026-12-22. Sin él, hoy",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "despues_de",
+            "in": "query",
+            "description": "El `id` de la última venta ya recibida",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Las ventas de ese día",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VentasDelDia"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "venta_no_existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
     "/v1/ventas/{venta_id}": {
+      "get": {
+        "tags": [
+          "ventas"
+        ],
+        "summary": "Una venta con sus líneas, esté anulada o no.",
+        "operationId": "ver_venta",
+        "parameters": [
+          {
+            "name": "venta_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "La venta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VentaDetalle"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "venta_no_existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      },
       "put": {
         "tags": [
           "ventas"
@@ -1233,10 +1395,127 @@
           }
         ]
       }
+    },
+    "/v1/ventas/{venta_id}/anulacion": {
+      "put": {
+        "tags": [
+          "ventas"
+        ],
+        "summary": "Deja una venta sin efecto y devuelve al stock lo que movió. No la borra ni se puede deshacer.",
+        "description": "Repetirlo desde el mismo celular no la anula otra vez.",
+        "operationId": "anular_venta",
+        "parameters": [
+          {
+            "name": "venta_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosAnulacion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Ya la había anulado la misma persona desde este celular",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VentaAnulada"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Anulada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VentaAnulada"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "venta_no_existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "venta_ya_anulada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
     }
   },
   "components": {
     "schemas": {
+      "AlAnular": {
+        "type": "string",
+        "description": "Qué pasa con el stock de una línea si se anula la venta; o qué pasó, si ya se anuló.",
+        "enum": [
+          "vuelve",
+          "vuelve_y_se_conto",
+          "no_vuelve"
+        ]
+      },
       "BodegaPropia": {
         "type": "object",
         "description": "Lo que ve cada persona de su bodega.",
@@ -1331,6 +1610,8 @@
           "ya_guardado",
           "venta_invalida",
           "venta_ya_guardada",
+          "venta_no_existe",
+          "venta_ya_anulada",
           "demasiados_intentos",
           "demasiados_ingresos",
           "conexion_frenada",
@@ -1357,6 +1638,24 @@
             "$ref": "#/components/schemas/Centimos"
           }
         }
+      },
+      "DatosAnulacion": {
+        "type": "object",
+        "description": "Cuerpo de `PUT /v1/ventas/{venta_id}/anulacion`.",
+        "required": [
+          "hora"
+        ],
+        "properties": {
+          "hora": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Lo que marca el celular al anular: milisegundos desde 1970, en UTC. Solo se guarda; la hora\nque vale es la del servidor.",
+            "example": 1797957720000,
+            "maximum": 253402300799999,
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
       },
       "DatosCorreccion": {
         "type": "object",
@@ -1789,6 +2088,135 @@
         ],
         "description": "Una línea de la venta. `modo` dice cómo se vendió. Dos pesadas del mismo producto son dos líneas.\n\nSolo viaja lo que pasó en el mostrador. Lo que se calcula (el importe de un peso, los gramos de\nun monto) lo hace el servidor con las mismas reglas que la app."
       },
+      "LineaGuardada": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "nombre",
+              "cantidad",
+              "precio",
+              "importe",
+              "al_anular",
+              "modo"
+            ],
+            "properties": {
+              "al_anular": {
+                "$ref": "#/components/schemas/AlAnular"
+              },
+              "cantidad": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "importe": {
+                "$ref": "#/components/schemas/Centimos"
+              },
+              "modo": {
+                "type": "string",
+                "enum": [
+                  "unidad"
+                ]
+              },
+              "nombre": {
+                "type": "string"
+              },
+              "precio": {
+                "$ref": "#/components/schemas/Centimos"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "nombre",
+              "gramos",
+              "precio",
+              "importe",
+              "al_anular",
+              "modo"
+            ],
+            "properties": {
+              "al_anular": {
+                "$ref": "#/components/schemas/AlAnular"
+              },
+              "gramos": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "importe": {
+                "$ref": "#/components/schemas/Centimos"
+              },
+              "modo": {
+                "type": "string",
+                "enum": [
+                  "peso"
+                ]
+              },
+              "nombre": {
+                "type": "string"
+              },
+              "precio": {
+                "$ref": "#/components/schemas/Centimos"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "nombre",
+              "gramos",
+              "precio",
+              "importe",
+              "al_anular",
+              "modo"
+            ],
+            "properties": {
+              "al_anular": {
+                "$ref": "#/components/schemas/AlAnular"
+              },
+              "gramos": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "importe": {
+                "$ref": "#/components/schemas/Centimos"
+              },
+              "modo": {
+                "type": "string",
+                "enum": [
+                  "monto"
+                ]
+              },
+              "nombre": {
+                "type": "string"
+              },
+              "precio": {
+                "$ref": "#/components/schemas/Centimos"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Otro monto»: no movió stock, así que nada vuelve.",
+            "required": [
+              "importe",
+              "modo"
+            ],
+            "properties": {
+              "importe": {
+                "$ref": "#/components/schemas/Centimos"
+              },
+              "modo": {
+                "type": "string",
+                "enum": [
+                  "otro"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Una línea como quedó guardada, con los nombres y precios de ese momento."
+      },
       "ListaProductos": {
         "type": "object",
         "description": "Respuesta de `GET /v1/productos`: lo que cambió, de lo más antiguo a lo más reciente.",
@@ -1808,6 +2236,15 @@
             }
           }
         }
+      },
+      "MedioDePago": {
+        "type": "string",
+        "description": "Con qué se pagó, sin los montos.",
+        "enum": [
+          "efectivo",
+          "yape_plin",
+          "tarjeta"
+        ]
       },
       "MotivoCorreccion": {
         "type": "string",
@@ -2027,10 +2464,160 @@
           }
         }
       },
+      "SumaDelDia": {
+        "type": "object",
+        "required": [
+          "ventas",
+          "vendido",
+          "anuladas",
+          "anulado"
+        ],
+        "properties": {
+          "anuladas": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cuántas se anularon, y cuánto se había cobrado por ellas.",
+            "example": 1,
+            "minimum": 0
+          },
+          "anulado": {
+            "$ref": "#/components/schemas/Centimos"
+          },
+          "vendido": {
+            "$ref": "#/components/schemas/Centimos"
+          },
+          "ventas": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cuántas valen, sin las anuladas, y cuánto se cobró por ellas.",
+            "example": 42,
+            "minimum": 0
+          }
+        }
+      },
       "Token": {
         "type": "string",
         "description": "Token de una sesión: 64 cifras hexadecimales. Sin `Debug`.",
         "pattern": "^[0-9a-f]{64}$"
+      },
+      "VentaAnulada": {
+        "type": "object",
+        "description": "La venta ya está anulada.",
+        "required": [
+          "venta",
+          "productos"
+        ],
+        "properties": {
+          "productos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Producto"
+            },
+            "description": "Los productos de la venta como están ahora, una vez cada uno, para poner al día el catálogo."
+          },
+          "venta": {
+            "$ref": "#/components/schemas/VentaDetalle"
+          }
+        }
+      },
+      "VentaDeLista": {
+        "type": "object",
+        "description": "Una venta en la lista. No dice quién la hizo: eso lo ve solo el dueño.",
+        "required": [
+          "id",
+          "hora",
+          "primero",
+          "lineas",
+          "medio",
+          "total",
+          "anulada"
+        ],
+        "properties": {
+          "anulada": {
+            "type": "boolean"
+          },
+          "hora": {
+            "type": "integer",
+            "format": "int64",
+            "description": "La que vale: milisegundos desde 1970, en UTC.",
+            "example": 1797954120000
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lineas": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cuántas líneas tiene.",
+            "example": 3,
+            "maximum": 200,
+            "minimum": 1
+          },
+          "medio": {
+            "$ref": "#/components/schemas/MedioDePago"
+          },
+          "primero": {
+            "type": "string",
+            "description": "El nombre de su primera línea.",
+            "example": "Leche de ejemplo 400 g"
+          },
+          "total": {
+            "$ref": "#/components/schemas/Centimos"
+          }
+        }
+      },
+      "VentaDetalle": {
+        "type": "object",
+        "description": "Una venta con sus líneas, en el orden en que se vendieron.",
+        "required": [
+          "id",
+          "hora",
+          "lineas",
+          "pago",
+          "monto_exacto",
+          "redondeo",
+          "total"
+        ],
+        "properties": {
+          "anulada": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Cuándo se anuló, según el servidor. Vacío: la venta vale.",
+            "example": null
+          },
+          "hora": {
+            "type": "integer",
+            "format": "int64",
+            "example": 1797954120000
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lineas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineaGuardada"
+            }
+          },
+          "monto_exacto": {
+            "$ref": "#/components/schemas/Centimos"
+          },
+          "pago": {
+            "$ref": "#/components/schemas/Pago"
+          },
+          "redondeo": {
+            "$ref": "#/components/schemas/Centimos"
+          },
+          "total": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "Lo que se cobró, y lo que hay que devolver si se anula."
+          }
+        }
       },
       "VentaGuardada": {
         "type": "object",
@@ -2055,6 +2642,60 @@
           "total": {
             "$ref": "#/components/schemas/Centimos",
             "description": "El que vale, calculado por el servidor."
+          }
+        }
+      },
+      "VentasDelDia": {
+        "type": "object",
+        "description": "Respuesta de `GET /v1/ventas`: las ventas de un día de Lima, de la más nueva a la más antigua.",
+        "required": [
+          "dia",
+          "hoy",
+          "suma",
+          "ventas",
+          "hay_mas"
+        ],
+        "properties": {
+          "anterior": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "El día con ventas más cercano hacia atrás. Vacío si no hay.",
+            "example": "2026-12-20"
+          },
+          "dia": {
+            "type": "string",
+            "example": "2026-12-22",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "hay_mas": {
+            "type": "boolean",
+            "description": "Falta más: hay que pedir otra vez con `despues_de` y el `id` de la última."
+          },
+          "hoy": {
+            "type": "string",
+            "description": "El día de ahora según el servidor.",
+            "example": "2026-12-22",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "siguiente": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "El más cercano hacia adelante. Si no hay y `dia` es de antes de hoy, hoy.",
+            "example": null
+          },
+          "suma": {
+            "$ref": "#/components/schemas/SumaDelDia",
+            "description": "Del día entero, no solo de lo que va en esta respuesta."
+          },
+          "ventas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VentaDeLista"
+            }
           }
         }
       }

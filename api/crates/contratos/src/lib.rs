@@ -34,4 +34,7 @@ pub use stock::{
     Costo, DatosCorreccion, DatosLlegada, DatosLlegadaDueno, DatosProductoDueno, MotivoCorreccion,
     ProductoDueno,
 };
-pub use ventas::{DatosVenta, LineaDeVenta, Pago, VentaGuardada};
+pub use ventas::{
+    AlAnular, DatosAnulacion, DatosVenta, LineaDeVenta, LineaGuardada, MedioDePago, Pago,
+    SumaDelDia, VentaAnulada, VentaDeLista, VentaDetalle, VentaGuardada, VentasDelDia,
+};

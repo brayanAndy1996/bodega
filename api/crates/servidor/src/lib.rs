@@ -28,6 +28,7 @@ mod acceso;
 mod conexion;
 mod fallo;
 mod filas;
+mod hechas;
 mod intentos;
 mod pines;
 mod productos;
@@ -138,7 +139,10 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
         stock::recibir,
         stock::recibir_como_dueno,
         stock::corregir,
-        ventas::vender
+        ventas::vender,
+        hechas::listar,
+        hechas::ver,
+        hechas::anular
     ),
     modifiers(&Seguridad)
 )]
@@ -163,7 +167,11 @@ impl Modify for Seguridad {
 async fn recibir_cuerpo(pedido: Request, siguiente: Next) -> Response {
     let (cabecera, cuerpo) = pedido.into_parts();
     let lleva_cuerpo = matches!(cabecera.method, Method::POST | Method::PUT);
-    let tope = if cabecera.uri.path().starts_with("/v1/ventas/") {
+    let ruta = cabecera.uri.path();
+    let es_de_venta = ruta
+        .strip_prefix("/v1/ventas/")
+        .is_some_and(|id| !id.contains('/'));
+    let tope = if es_de_venta {
         CUERPO_MAXIMO_DE_VENTA
     } else {
         CUERPO_MAXIMO
@@ -213,7 +221,12 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
             put(stock::recibir_como_dueno),
         )
         .route("/v1/correcciones/{correccion_id}", put(stock::corregir))
-        .route("/v1/ventas/{venta_id}", put(ventas::vender))
+        .route("/v1/ventas", get(hechas::listar))
+        .route(
+            "/v1/ventas/{venta_id}",
+            get(hechas::ver).put(ventas::vender),
+        )
+        .route("/v1/ventas/{venta_id}/anulacion", put(hechas::anular))
         .layer(middleware::from_fn(recibir_cuerpo))
         .with_state(estado))
 }

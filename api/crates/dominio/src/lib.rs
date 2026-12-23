@@ -11,6 +11,7 @@
 )]
 
 pub mod acceso;
+pub mod dia;
 pub mod productos;
 pub mod stock;
 pub mod ventas;

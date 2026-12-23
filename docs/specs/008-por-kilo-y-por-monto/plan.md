@@ -60,6 +60,9 @@ usarPrecio(producto): … | 'tope_peso' | 'en_cero'
 - **`guardarPesada` y `guardarOtroMonto` agregan si la `clave` es nueva y cambian esa línea si ya está.** La hoja crea la clave al abrirse. Por eso dos toques no hacen dos líneas, y cambiar usa el mismo camino. Al cambiar, el precio es el de la línea y no se mira la forma.
 - Se guarda el dato que dio la persona; importe y gramos se calculan al mostrarlos y nunca se escriben en `ventas.db`.
 - `cambiarCantidad` sigue siendo solo de las líneas por unidad.
+- **Pasado de tope**: `guardarPesada` contesta `tope_peso`, y `guardarOtroMonto`, `tope_total`. La hoja lo dice antes, al leer lo escrito; esto es por si no lo hizo.
+- **Cambiar una línea** no mira si la venta es de hace rato ni el permiso, igual que `cambiarCantidad`. Agregar, sí.
+- `usarPrecio` cambia solo las líneas de la forma en que se vende hoy el producto. Si no hay ninguna: `por_kilo` si pasó a kilo, como en la 006; si pasó a unidad, `listo` y nada cambia.
 
 **Con la 007.** Las dos cambian `ventas.ts`, `inicio`, `escanear` y `cobrar`: las partes de app van una después de la otra. La que llegue segunda agrega: `guardarPesada` y `guardarOtroMonto` responden `sin_permiso` si la venta está vacía y vencieron los 3 días; en «Ventas por enviar», una línea se lee «0.571 kg · Papa amarilla» u «Otro monto»; y pasar de kilo a unidad espera la cola igual que pasar a kilo. El servidor de esta spec no toca nada de la 007.
 

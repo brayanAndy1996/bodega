@@ -11,11 +11,11 @@ Empieza cuando la 006 esté cerrada. Cada agente **escribe solo en las carpetas 
 | P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F2 | hecha |
 | T1 | tester | Opus · high | K1 | rojo | — | ∥ T2, T3, T5 | hecha |
 | T2 | tester | Opus · high | K1 | rojo | — | ∥ T1, T3, T5 | hecha |
-| T3 | tester | Opus · high | K2 | rojo | — | ∥ T1, T2, T5, B1 | en curso |
-| T4 | tester | Sonnet · high | T3 | rojo | — | ∥ B1, F1 | pendiente |
+| T3 | tester | Opus · high | K2 | rojo | — | ∥ T1, T2, T5, B1 | hecha |
+| T4 | tester | Sonnet · high | T3 | rojo | — | ∥ B1, F1 | en curso |
 | T5 | tester | Opus · high | K1 | ocultos | — | ∥ T1, T2, T3 | hecha |
 | B1 | backend | Opus · medium | T1, T2 | verde | — | ∥ T3, T4, F1, F2 | hecha |
-| F1 | frontend | Opus · high | T3 | verde | — | ∥ B1, T4 | pendiente |
+| F1 | frontend | Opus · high | T3 | verde | — | ∥ B1, T4 | en curso |
 | F2 | frontend | Sonnet · high | F1, T4, P1 | verde | — | ∥ B1, D1, A1 | pendiente |
 | D1 | devops | Haiku · medium | B1 | — | — | ∥ A1, F2 | hecha |
 | A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ D1, F2 | en curso |

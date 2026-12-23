@@ -14,6 +14,7 @@ import leche from '../../../docs/diseno/iconos/leche.webp';
 import lechuga from '../../../docs/diseno/iconos/lechuga.webp';
 import limon from '../../../docs/diseno/iconos/limon.webp';
 import manzana from '../../../docs/diseno/iconos/manzana.webp';
+import monedas from '../../../docs/diseno/iconos/monedas.webp';
 import naranja from '../../../docs/diseno/iconos/naranja.webp';
 import palta from '../../../docs/diseno/iconos/palta.webp';
 import papa from '../../../docs/diseno/iconos/papa.webp';
@@ -31,11 +32,11 @@ const IMAGENES: Record<string, number> = {
   zanahoria,
 };
 
-/** El dibujo que le toca a un producto por su nombre. */
-export function Ilustracion({ nombre, lado }: { nombre: string; lado: number }) {
+/** El dibujo que le toca a un producto por su nombre; `null`: «Otro monto», sin producto. */
+export function Ilustracion({ nombre, lado }: { nombre: string | null; lado: number }) {
   return (
     <Image
-      source={IMAGENES[dibujoDe(nombre)]}
+      source={nombre === null ? monedas : IMAGENES[dibujoDe(nombre)]}
       resizeMode="contain"
       style={{ width: lado, height: lado }}
     />

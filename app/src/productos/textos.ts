@@ -42,6 +42,13 @@ export function avisoDeCantidad(
     : 'Escribe cuánto hay. Si no queda nada, escribe 0.';
 }
 
+/** El peso y el precio del kilo no se parten; la línea se corta en el punto. */
+export const sinCortar = (texto: string) =>
+  texto
+    .replace(/(\d) kg/g, '$1\u00a0kg')
+    .replace(/ el kilo/g, '\u00a0el\u00a0kilo')
+    .replace(/ · /g, '\u00a0· ');
+
 /** El monto como va en una casilla, que ya tiene el «S/». */
 export const enCasilla = (monto: number) => soles(monto).slice(3);
 

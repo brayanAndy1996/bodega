@@ -50,9 +50,17 @@ import { Destacado } from '../productos/Destacado';
 import { Ilustracion } from '../productos/Ilustracion';
 import { dejar, useRecado } from '../productos/recados';
 import { precioDe } from '../productos/TarjetaProducto';
+import { sinCortar } from '../productos/textos';
 import { useCatalogo } from '../productos/useCatalogo';
+import { type Abierta, ConHoja, paraAgregar } from '../ventas/ConHoja';
 import { crearLector } from '../ventas/lector';
-import { detalleDe as detalleDeLinea, importeDe, type Linea, nombreDe } from '../ventas/lineas';
+import {
+  detalleDe as detalleDeLinea,
+  importeDe,
+  type Linea,
+  loQueSeLleva,
+  nombreDe,
+} from '../ventas/lineas';
 import { Pie } from '../ventas/Pie';
 import { Pregunta } from '../ventas/Pregunta';
 import { TarjetaBloqueo } from '../ventas/SinSenal';
@@ -60,10 +68,9 @@ import {
   AVISO_DE_TOPE,
   avisoDeStock,
   cuantosProductos,
-  SE_VENDE_POR_KILO,
 } from '../ventas/textos';
 import { agregarYVibrar, montoExactoDe, useVentas, vibrar } from '../ventas/useVentas';
-import { cambiarCantidad } from '../ventas/ventas';
+import { cambiarCantidad, quitarLinea } from '../ventas/ventas';
 
 const OTRA_TIENDA =
   'Ese código lo puso otra tienda y puede repetirse. Déjalo vacío y la app crea uno.';
@@ -103,8 +110,11 @@ const Camara = memo(function Camara({
   );
 });
 
-/** Lo último que se leyó. `entro`: sumó a la venta. `aviso`: el tope que lo impidió. */
-type Ultimo = { codigo: string; entro: boolean; aviso: string | null };
+/**
+ * Lo último que se leyó. `entro`: sumó a la venta. `aviso`: el tope que lo impidió. `clave`: la línea
+ * por kilo que entró desde la hoja.
+ */
+type Ultimo = { codigo: string; entro: boolean; aviso: string | null; clave?: string };
 
 export default function Escanear() {
   const router = useRouter();
@@ -133,6 +143,13 @@ export default function Escanear() {
   const volvio = useRef(false);
   const preguntoPermiso = useRef(false);
   const reloj = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const [abierta, setAbierta] = useState<Abierta | null>(null);
+  // La cámara puede leer antes de que se vuelva a pintar.
+  const hayHoja = useRef(false);
+  const cerrarHoja = useCallback(() => {
+    hayHoja.current = false;
+    setAbierta(null);
+  }, []);
 
   const esperarLectura = useCallback(() => {
     clearTimeout(reloj.current);
@@ -183,12 +200,18 @@ export default function Escanear() {
 
   function entrar(producto: Producto) {
     const resultado = agregarYVibrar(producto);
+    // Por kilo no entra nada solo: la pantalla queda como estaba, con la hoja encima.
+    if (resultado === 'por_kilo') {
+      vibrar(true);
+      porEntrar.current.clear();
+      hayHoja.current = true;
+      return setAbierta(paraAgregar(producto.id));
+    }
     setUltimo({
       codigo: producto.codigo,
       entro: resultado === 'listo',
       aviso:
         resultado === 'listo' ||
-        resultado === 'por_kilo' ||
         resultado === 'olvidada' ||
         resultado === 'sin_permiso'
           ? null
@@ -242,13 +265,20 @@ export default function Escanear() {
     else if (consultas[nuevo] !== 'buscando') vibrar(false);
   }
 
+  function porKiloAgregado({ clave, productoId }: Abierta) {
+    cerrarHoja();
+    const agregado = verCatalogo().productos.find((p) => p.id === productoId);
+    if (agregado) setUltimo({ codigo: agregado.codigo, entro: true, aviso: null, clave });
+  }
+
   function escaneado({ data }: { data: string }) {
     const leido = leerCodigo(data);
     // Una lectura dañada no cuenta.
     if (!leido) return;
     esperarLectura();
     if (noLee) setNoLee(false);
-    if (lector(leido)) recibir(leido);
+    // Con la hoja abierta cuenta como visto y nada más.
+    if (lector(leido) && !hayHoja.current) recibir(leido);
   }
 
   // A la cámara le llega siempre la misma función, que llama a la de ahora.
@@ -269,14 +299,13 @@ export default function Escanear() {
   const producto = codigo ? catalogo.productos.find((p) => p.codigo === codigo) : undefined;
   // La de unidades: su `clave` es el producto.
   const linea = ventas.lineas.find((l) => l.clave === producto?.id);
-  const porKilo = !alFormulario && producto?.se_vende_por === 'kilo';
   const vendiendo = !alFormulario && !olvidada && ventas.lineas.length > 0;
   // El alto del diseño; en un celular más bajo, la cámara cede parte de lo que falta.
   const altoDelDiseno = vendiendo
     ? 250
     : numero !== null
       ? 296
-      : codigo !== null && (!producto || porKilo)
+      : codigo !== null && !producto
         ? 376
         : 430;
   const altoCamara = Math.max(160, Math.round(altoDelDiseno - Math.max(0, 844 - height) * 0.7));
@@ -303,16 +332,22 @@ export default function Escanear() {
 
   /** La tarjeta verde de lo que entró, con lo que haya que avisar. */
   function entrada(p: Producto) {
-    const van = linea?.modo === 'unidad' && (ultimo?.entro || ultimo?.aviso) ? linea : undefined;
-    const sinStock = van ? avisoDeStock(p, van.cantidad) : null;
+    const unidad =
+      p.se_vende_por === 'unidad' && linea?.modo === 'unidad' && (ultimo?.entro || ultimo?.aviso)
+        ? linea
+        : undefined;
+    const pesada = ventas.lineas.find((l) => l.clave === ultimo?.clave);
+    const entrado = unidad ?? pesada;
+    const dice = pesada ? detalleDeLinea(pesada) : detalleDe(p);
+    const sinStock = entrado ? avisoDeStock(p, loQueSeLleva(ventas.lineas)(p)) : null;
     return (
       <>
-        {van ? (
+        {entrado ? (
           <LinearGradient {...lineal(degradado.boton, 350, 126)} style={estilos.encontrado}>
             <Pressable
               onPress={() => router.navigate(`/producto/${p.id}`)}
               accessibilityRole="button"
-              accessibilityLabel={`${p.nombre}, ${detalleDe(p)}`}
+              accessibilityLabel={`${p.nombre}, ${dice}`}
               accessibilityLiveRegion="polite"
               style={({ pressed }) => [estilos.verde, pressed && estilos.apagado]}
             >
@@ -321,22 +356,28 @@ export default function Escanear() {
               </Marco>
               <View style={estilos.datos}>
                 <Text style={estilos.nombre}>{p.nombre}</Text>
-                <Text style={estilos.detalle}>{detalleDe(p)}</Text>
+                <Text style={estilos.detalle}>{sinCortar(dice)}</Text>
               </View>
               <View style={estilos.bien}>
                 <Icono nombre="bien" tamano={19} color={color.verde} grosor={3} />
               </View>
             </Pressable>
             <View style={estilos.cuantos}>
-              <Text style={estilos.van} accessibilityLiveRegion="polite">{`Van ${van.cantidad}`}</Text>
+              <Text style={estilos.van} accessibilityLiveRegion="polite">
+                {unidad ? `Van ${unidad.cantidad}` : `Va ${escribirSoles(importeDe(entrado))}`}
+              </Text>
               <Pressable
-                onPress={() => quitarUno(p.id, van.cantidad)}
+                onPress={() => {
+                  if (unidad) return quitarUno(p.id, unidad.cantidad);
+                  quitarLinea(entrado.clave);
+                  setUltimo(null);
+                }}
                 accessibilityRole="button"
-                accessibilityLabel="Quitar uno"
+                accessibilityLabel={unidad ? 'Quitar uno' : 'Quitar'}
                 style={({ pressed }) => [estilos.quitar, pressed && estilos.apagado]}
               >
                 <Icono nombre="menos" tamano={17} color={color.blanco} grosor={2.4} />
-                <Text style={estilos.textoQuitar}>Quitar uno</Text>
+                <Text style={estilos.textoQuitar}>{unidad ? 'Quitar uno' : 'Quitar'}</Text>
               </Pressable>
             </View>
           </LinearGradient>
@@ -348,28 +389,6 @@ export default function Escanear() {
           </Destacado>
         ) : null}
       </>
-    );
-  }
-
-  function deKilo(p: Producto) {
-    return (
-      <View style={estilos.recuadro}>
-        <View style={estilos.esperando}>
-          <Marco lado={56}>
-            <Ilustracion nombre={p.nombre} lado={43} />
-          </Marco>
-          <View style={estilos.datos} accessibilityLiveRegion="polite">
-            <Text style={estilos.titulo}>{p.nombre}</Text>
-            <Text style={estilos.explicacion}>{SE_VENDE_POR_KILO}</Text>
-          </View>
-        </View>
-        <BotonClaro
-          texto="Ver producto"
-          suave
-          alto
-          alTocar={() => router.navigate(`/producto/${p.id}`)}
-        />
-      </View>
     );
   }
 
@@ -433,6 +452,12 @@ export default function Escanear() {
     ) : undefined;
 
   return (
+    <ConHoja
+      abierta={abierta}
+      productos={catalogo.productos}
+      alCerrar={cerrarHoja}
+      alAgregar={porKiloAgregado}
+    >
     <Fondo alFinal={numero !== null} barra={pie}>
       <View style={estilos.contenido}>
         <Encabezado
@@ -520,8 +545,6 @@ export default function Escanear() {
                 {numeroMal ? <Aviso texto={NUMERO_MAL} /> : null}
                 <Boton texto="Buscar" alTocar={buscarEscrito} />
               </View>
-            ) : porKilo ? (
-              deKilo(producto)
             ) : producto ? (
               entrada(producto)
             ) : (
@@ -534,6 +557,7 @@ export default function Escanear() {
         )}
       </View>
     </Fondo>
+    </ConHoja>
   );
 }
 
@@ -560,11 +584,11 @@ function EnEstaVenta({ lineas, alTocar }: { lineas: Linea[]; alTocar: () => void
             style={({ pressed }) => [estilos.vendida, pressed && estilos.apagado]}
           >
             <Marco lado={48}>
-              <Ilustracion nombre={nombre} lado={36} />
+              <Ilustracion nombre={linea.modo === 'otro' ? null : nombre} lado={36} />
             </Marco>
             <View style={estilos.datos}>
               <Text style={estilos.nombreVendida}>{nombre}</Text>
-              <Text style={estilos.cuenta}>{cuenta}</Text>
+              <Text style={estilos.cuenta}>{sinCortar(cuenta)}</Text>
             </View>
             <Text style={estilos.importe}>{importe}</Text>
           </Pressable>

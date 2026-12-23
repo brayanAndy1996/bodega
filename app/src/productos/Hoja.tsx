@@ -1,5 +1,5 @@
-// La hoja sobre el detalle: lo que comparten «Llegó mercadería», «Corregir el stock» y «Contar»
-// (plan.md, «Las dos hojas»).
+// Las hojas que suben sobre una pantalla: cómo se ven, y cómo envían las del detalle («Llegó
+// mercadería», «Corregir el stock» y «Contar»; plan.md, «Las dos hojas»).
 import type { Producto, Resultado } from '@mi-bodega/cliente';
 import { randomUUID } from 'expo-crypto';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -193,6 +193,106 @@ export function useHoja<T extends object>(
   };
 }
 
+/** El velo y la hoja. Lo de `pie` queda fijo abajo; lo demás se desplaza. */
+export function Ventana({
+  children,
+  pie,
+  compacta = false,
+  encima = false,
+  alCerrar,
+  bloqueada = false,
+}: {
+  children: ReactNode;
+  pie?: ReactNode;
+  /** En un celular bajo: menos aire, para que con el teclado quepa lo que importa. */
+  compacta?: boolean;
+  /** Va dentro de la pantalla, por encima de lo demás, y no como otra ruta. */
+  encima?: boolean;
+  alCerrar: () => void;
+  bloqueada?: boolean;
+}) {
+  const { width, height } = useWindowDimensions();
+  const { top, bottom } = useSafeAreaInsets();
+  const abajo = compacta
+    ? Math.max(espacio.entre, bottom + 8)
+    : Math.max(26, bottom + espacio.entre);
+  return (
+    <View
+      style={[estilos.velo, encima && estilos.encima]}
+      accessibilityViewIsModal={encima || undefined}
+    >
+      {/* El lector de pantalla cierra con «Cerrar»; tocar fuera es lo mismo. */}
+      <Pressable
+        style={StyleSheet.absoluteFill}
+        onPress={alCerrar}
+        disabled={bloqueada}
+        accessible={false}
+      />
+      <KeyboardAvoidingView
+        behavior="padding"
+        pointerEvents="box-none"
+        style={[estilos.lugar, { paddingTop: top + espacio.entre }]}
+      >
+        <LinearGradient {...lineal(FONDO, width, height * 0.7)} style={estilos.hoja}>
+          <ScrollView
+            style={estilos.desplazable}
+            contentContainerStyle={[
+              estilos.contenido,
+              compacta && estilos.compacto,
+              { paddingBottom: pie ? 4 : abajo },
+            ]}
+            keyboardShouldPersistTaps="handled"
+          >
+            {compacta ? null : <View style={estilos.asa} />}
+            {children}
+          </ScrollView>
+          {pie ? (
+            <View style={[estilos.pie, compacta && estilos.pieCompacto, { paddingBottom: abajo }]}>
+              {pie}
+            </View>
+          ) : null}
+        </LinearGradient>
+      </KeyboardAvoidingView>
+    </View>
+  );
+}
+
+/** El dibujo, de qué es la hoja y la «X». */
+export function Cabeza({
+  dibujo,
+  compacta = false,
+  titulo,
+  detalle,
+  alCerrar,
+  bloqueada,
+}: {
+  /** El nombre del que sale; `null`, las monedas. */
+  dibujo: string | null;
+  compacta?: boolean;
+  titulo: string;
+  detalle: string;
+  alCerrar: () => void;
+  bloqueada?: boolean;
+}) {
+  return (
+    <View style={[estilos.cabeza, compacta && estilos.cabezaCompacta]}>
+      <Marco lado={compacta ? 40 : 60}>
+        <Ilustracion nombre={dibujo} lado={compacta ? 30 : 46} />
+      </Marco>
+      <View style={estilos.titulos}>
+        <Text
+          style={[estilos.titulo, compacta && estilos.tituloCompacto]}
+          accessibilityRole="header"
+        >
+          {titulo}
+        </Text>
+        <Text style={[estilos.detalle, compacta && estilos.detalleCompacto]}>{detalle}</Text>
+      </View>
+      <BotonRedondo icono="cerrar" etiqueta="Cerrar" alTocar={alCerrar} apagado={bloqueada} />
+    </View>
+  );
+}
+
 export function Hoja({
   hoja,
   producto,
@@ -214,75 +314,46 @@ export function Hoja({
   children: ReactNode;
 }) {
   const { borrador, enviando, yaGuardado, cerrar, sinInternet, noPudoCerrar } = hoja;
-  const { width, height } = useWindowDimensions();
-  const { top, bottom } = useSafeAreaInsets();
   return (
-    <View style={estilos.velo}>
+    <>
       <Stack.Screen options={{ gestureEnabled: !enviando }} />
-      {/* El lector de pantalla cierra con «Cerrar»; tocar fuera es lo mismo. */}
-      <Pressable
-        style={StyleSheet.absoluteFill}
-        onPress={cerrar}
-        disabled={enviando}
-        accessible={false}
-      />
-      <KeyboardAvoidingView
-        behavior="padding"
-        pointerEvents="box-none"
-        style={[estilos.lugar, { paddingTop: top + espacio.entre }]}
-      >
-        <LinearGradient {...lineal(FONDO, width, height * 0.7)} style={estilos.hoja}>
-          <ScrollView
-            style={estilos.desplazable}
-            contentContainerStyle={[
-              estilos.contenido,
-              { paddingBottom: Math.max(26, bottom + espacio.entre) },
-            ]}
-            keyboardShouldPersistTaps="handled"
-          >
-            <View style={estilos.asa} />
-            <View style={estilos.cabeza}>
-              <Marco lado={60}>
-                <Ilustracion nombre={producto.nombre} lado={46} />
-              </Marco>
-              <View style={estilos.titulos}>
-                <Text style={estilos.titulo} accessibilityRole="header">
-                  {titulo}
-                </Text>
-                <Text style={estilos.detalle}>{detalle}</Text>
-              </View>
-              <BotonRedondo icono="cerrar" etiqueta="Cerrar" alTocar={cerrar} apagado={enviando} />
+      <Ventana alCerrar={cerrar} bloqueada={enviando}>
+        <Cabeza
+          dibujo={producto.nombre}
+          titulo={titulo}
+          detalle={detalle}
+          alCerrar={cerrar}
+          bloqueada={enviando}
+        />
+        {yaGuardado ? (
+          <>
+            <Aviso texto={yaGuardado} />
+            <Boton texto="Entendido" alTocar={cerrar} />
+          </>
+        ) : (
+          <>
+            {children}
+            <View style={estilos.abajo}>
+              {noPudoCerrar ? <Aviso texto={NO_PUDO_CERRAR} /> : null}
+              {borrador.aviso ? <Aviso texto={borrador.aviso} /> : null}
+              {sinInternet ? <Aviso texto="Necesitas internet para guardar." /> : null}
+              <Boton
+                texto={boton}
+                alTocar={alTocar}
+                ocupado={enviando}
+                apagado={sinInternet || apagado}
+              />
             </View>
-            {yaGuardado ? (
-              <>
-                <Aviso texto={yaGuardado} />
-                <Boton texto="Entendido" alTocar={cerrar} />
-              </>
-            ) : (
-              <>
-                {children}
-                <View style={estilos.abajo}>
-                  {noPudoCerrar ? <Aviso texto={NO_PUDO_CERRAR} /> : null}
-                  {borrador.aviso ? <Aviso texto={borrador.aviso} /> : null}
-                  {sinInternet ? <Aviso texto="Necesitas internet para guardar." /> : null}
-                  <Boton
-                    texto={boton}
-                    alTocar={alTocar}
-                    ocupado={enviando}
-                    apagado={sinInternet || apagado}
-                  />
-                </View>
-              </>
-            )}
-          </ScrollView>
-        </LinearGradient>
-      </KeyboardAvoidingView>
-    </View>
+          </>
+        )}
+      </Ventana>
+    </>
   );
 }
 
 const estilos = StyleSheet.create({
   velo: { flex: 1, backgroundColor: conAlfa(color.tinta, 0.45) },
+  encima: { ...StyleSheet.absoluteFill, zIndex: 10 },
   lugar: { flex: 1, justifyContent: 'flex-end' },
   hoja: {
     flexShrink: 1,
@@ -293,6 +364,9 @@ const estilos = StyleSheet.create({
   // Mide lo que su contenido y, si no cabe, se desplaza.
   desplazable: { flexGrow: 0 },
   contenido: { paddingTop: 14, paddingHorizontal: espacio.margen, gap: 16 },
+  compacto: { paddingTop: 10, gap: 10 },
+  pie: { paddingTop: espacio.entre, paddingHorizontal: espacio.margen, gap: espacio.entre },
+  pieCompacto: { paddingTop: 8, gap: 8 },
   asa: {
     alignSelf: 'center',
     width: 44,
@@ -301,7 +375,10 @@ const estilos = StyleSheet.create({
     backgroundColor: conAlfa(color.tinta, 0.22),
   },
   cabeza: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  cabezaCompacta: { gap: 10 },
   titulos: { flex: 1, minWidth: 0 },
+  tituloCompacto: { fontSize: 18, lineHeight: 22 },
+  detalleCompacto: { fontSize: 14, lineHeight: 18 },
   titulo: {
     fontFamily: letra.semi,
     fontSize: tamanos.encabezado,

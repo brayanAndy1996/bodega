@@ -35,6 +35,12 @@ import { Ilustracion } from '../productos/Ilustracion';
 import { SinTarjetas } from '../productos/SinTarjetas';
 import { precioDe, TarjetaProducto } from '../productos/TarjetaProducto';
 import { useCatalogo } from '../productos/useCatalogo';
+import {
+  type Abierta,
+  ConHoja,
+  paraAgregar,
+  sePuedeAgregar,
+} from '../ventas/ConHoja';
 import { cuantosVan } from '../ventas/lineas';
 import { Pregunta } from '../ventas/Pregunta';
 import { NotaDeConexion, NotaDeNoAceptadas, TarjetaBloqueo } from '../ventas/SinSenal';
@@ -44,7 +50,6 @@ import {
   escribirHora,
   ILEGIBLE,
   NADA_EN_LA_VENTA,
-  porKilo,
   saludo,
 } from '../ventas/textos';
 import { agregarYVibrar, montoExactoDe, useVentas } from '../ventas/useVentas';
@@ -67,11 +72,13 @@ export default function Inicio() {
   const buscando = buscado.trim() !== '';
   /** Por qué no entró lo último que se tocó. */
   const [aviso, setAviso] = useState<{ id: string; texto: string } | null>(null);
+  const [abierta, setAbierta] = useState<Abierta | null>(null);
+  const cerrarHoja = useCallback(() => setAbierta(null), []);
 
   const sueltos = useMemo(
     () =>
       buscar(
-        catalogo.productos.filter((p) => p.se_vende_por === 'unidad' && p.codigo.startsWith('2')),
+        catalogo.productos.filter((p) => p.codigo.startsWith('2')),
         '',
       ),
     [catalogo.productos],
@@ -81,6 +88,13 @@ export default function Inicio() {
     [catalogo.productos, buscado, buscando],
   );
   const van = useMemo(() => cuantosVan(ventas.lineas), [ventas.lineas]);
+  // La cuadrícula: los sueltos y, siempre al final, «Otro monto» (`null`).
+  const sinTarjetas =
+    catalogo.productos.length === 0 || (sueltos.length === 0 && deCatalogo.noPudoCerrar);
+  const celdas = useMemo<(Producto | null)[]>(
+    () => (sinTarjetas ? [] : [...sueltos, null]),
+    [sueltos, sinTarjetas],
+  );
 
   // Las tarjetas están en `memo`: tocar tiene que ser siempre la misma función.
   const productos = useRef(catalogo.productos);
@@ -95,13 +109,15 @@ export default function Inicio() {
     if (resultado === 'listo' || resultado === 'olvidada' || resultado === 'sin_permiso') {
       return setAviso(null);
     }
-    setAviso({
-      id,
-      texto:
-        resultado === 'por_kilo'
-          ? porKilo(producto.nombre)
-          : AVISO_DE_TOPE[resultado],
-    });
+    if (resultado === 'por_kilo') {
+      setAviso(null);
+      return setAbierta(paraAgregar(id));
+    }
+    setAviso({ id, texto: AVISO_DE_TOPE[resultado] });
+  }, []);
+  const otroMonto = useCallback(() => {
+    setAviso(null);
+    if (sePuedeAgregar()) setAbierta(paraAgregar(null));
   }, []);
 
   const { olvidada, lineas, ultima } = ventas;
@@ -145,6 +161,7 @@ export default function Inicio() {
   );
 
   return (
+    <ConHoja abierta={abierta} productos={catalogo.productos} alCerrar={cerrarHoja}>
     <Fondo fijo barra={barra}>
       <View style={estilos.cabeza}>
         <View style={estilos.encabezado}>
@@ -223,13 +240,17 @@ export default function Inicio() {
       ) : (
         <FlatList
           key="sueltos"
-          data={sueltos}
-          keyExtractor={(producto) => producto.id}
+          data={celdas}
+          keyExtractor={(producto) => producto?.id ?? 'otro'}
           numColumns={COLUMNAS}
           extraData={van}
-          renderItem={({ item }) => (
-            <Suelto producto={item} van={van.get(item.id) ?? 0} ancho={ancho} alTocar={tocar} />
-          )}
+          renderItem={({ item }) =>
+            item ? (
+              <Suelto producto={item} van={van.get(item.id) ?? 0} ancho={ancho} alTocar={tocar} />
+            ) : (
+              <OtroMonto ancho={ancho} alTocar={otroMonto} />
+            )
+          }
           columnWrapperStyle={estilos.fila}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={estilos.lista}
@@ -237,7 +258,7 @@ export default function Inicio() {
             <View style={estilos.sobreLaLista}>
               {notasArriba ? null : notas}
               <UltimaVenta ultima={ultima} />
-              {sueltos.length > 0 ? (
+              {celdas.length > 0 ? (
                 <View style={estilos.seccion}>
                   <Text style={estilos.tituloSeccion} accessibilityRole="header">
                     Sin código de barras
@@ -247,19 +268,19 @@ export default function Inicio() {
               ) : null}
             </View>
           }
+          ListFooterComponent={
+            !sinTarjetas && sueltos.length === 0 && lineas.length === 0 ? <Nada /> : undefined
+          }
           ListEmptyComponent={
-            catalogo.productos.length === 0 || deCatalogo.noPudoCerrar ? (
-              <SinTarjetas
-                deCatalogo={deCatalogo}
-                alAgregar={() => router.navigate('/producto/nuevo')}
-              />
-            ) : lineas.length === 0 ? (
-              <Nada />
-            ) : undefined
+            <SinTarjetas
+              deCatalogo={deCatalogo}
+              alAgregar={() => router.navigate('/producto/nuevo')}
+            />
           }
         />
       )}
     </Fondo>
+    </ConHoja>
   );
 }
 
@@ -320,7 +341,9 @@ function Suelto({
     <Pressable
       onPress={() => alTocar(producto.id)}
       accessibilityRole="button"
-      accessibilityLabel={`Agregar ${producto.nombre}, ${precioDe(producto)}${van ? `, van ${van}` : ''}`}
+      accessibilityLabel={`Agregar ${producto.nombre}, ${precioDe(producto)}${
+        producto.se_vende_por === 'kilo' ? ' el kilo' : ''
+      }${van ? `, van ${van}` : ''}`}
       style={({ pressed }) => [estilos.suelto, { width: ancho }, pressed && estilos.apagado]}
     >
       <View style={[estilos.marco, van > 0 && estilos.elegido]}>
@@ -340,7 +363,24 @@ function Suelto({
   );
 }
 
-/** Sin venta y sin nada que tocar. */
+/** Para cobrar algo que no está en la lista. */
+function OtroMonto({ ancho, alTocar }: { ancho: number; alTocar: () => void }) {
+  return (
+    <Pressable
+      onPress={alTocar}
+      accessibilityRole="button"
+      accessibilityLabel="Agregar otro monto"
+      style={({ pressed }) => [estilos.suelto, { width: ancho }, pressed && estilos.apagado]}
+    >
+      <View style={estilos.punteado}>
+        <Icono nombre="mas" tamano={24} color={color.verde} grosor={2.2} />
+      </View>
+      <Text style={estilos.nombre}>Otro monto</Text>
+    </Pressable>
+  );
+}
+
+/** Sin venta y sin nada sin código. */
 function Nada() {
   // En un celular bajo el dibujo se achica, para que la frase quepa.
   const lado = Math.max(96, Math.min(190, useWindowDimensions().height - 560));
@@ -436,6 +476,16 @@ const estilos = StyleSheet.create({
   suelto: { minHeight: 88, alignItems: 'center', gap: 5 },
   apagado: { opacity: 0.7 },
   marco: { borderRadius: 16 },
+  punteado: {
+    width: 64,
+    height: 64,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: color.verde,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   elegido: { boxShadow: `0px 0px 0px 2px ${color.verde}` },
   cuantos: {
     position: 'absolute',

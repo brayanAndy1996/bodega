@@ -20,10 +20,6 @@ export const AVISO_DE_TOPE = {
   en_cero: `Con ese peso saldría ${escribirSoles(centimos(0))}. Pesa un poco más, o véndelo por monto.`,
 };
 
-const AUN_NO = 'Todavía no se puede vender así desde la app.';
-export const SE_VENDE_POR_KILO = `Se vende por kilo. ${AUN_NO}`;
-export const porKilo = (nombre: string) => `${nombre} se vende por kilo. ${AUN_NO}`;
-
 /** Bajo la línea de un producto que ahora se vende de la otra forma. */
 export const cambioAForma = (forma: Producto['se_vende_por']) =>
   `Ahora se vende por ${forma}. Quítalo y agrégalo otra vez para cobrar.`;

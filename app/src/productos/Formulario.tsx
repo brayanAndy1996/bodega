@@ -165,8 +165,8 @@ export function Formulario({
       setAviso(texto);
     };
 
-    // La venta por enviar se hizo por unidad: entra antes de que pase a kilo (spec 007, CA-22).
-    if (forma === 'kilo' && actual?.se_vende_por === 'unidad' && faltaEnviar(id)) {
+    // La venta por enviar se hizo con la forma de antes: entra antes de que cambie.
+    if (actual && forma !== actual.se_vende_por && faltaEnviar(id)) {
       await enviarConPlazo();
       if (faltaEnviar(id)) return fallar(VENTA_POR_ENVIAR);
     }

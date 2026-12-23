@@ -50,7 +50,8 @@ export function vibrar(entro: boolean) {
 
 export function agregarYVibrar(producto: Producto): ReturnType<typeof agregar> {
   const resultado = agregar(producto);
-  vibrar(resultado === 'listo');
+  // Con «por_kilo» la pantalla abre la hoja: todavía no entró ni falló.
+  if (resultado !== 'por_kilo') vibrar(resultado === 'listo');
   return resultado;
 }
 

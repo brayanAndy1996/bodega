@@ -18,17 +18,21 @@ import { Encabezado } from '../acceso/Encabezado';
 import { Fondo } from '../acceso/Fondo';
 import { Icono, type NombreDeIcono } from '../acceso/Iconos';
 import { estiloTarjeta, Marco } from '../acceso/Tarjeta';
-import { escribirSoles, leerCantidad } from '../calculo';
+import { escribirCantidad, escribirSoles, leerCantidad } from '../calculo';
 import { color, conAlfa, espacio, letra, radio, tactil, tamanos } from '../diseno';
 import { Ilustracion } from '../productos/Ilustracion';
 import { precioDe } from '../productos/TarjetaProducto';
-import { avisoDeCantidad } from '../productos/textos';
+import { avisoDeCantidad, sinCortar } from '../productos/textos';
 import { useCatalogo } from '../productos/useCatalogo';
+import { type Abierta, ConHoja, paraCambiar } from '../ventas/ConHoja';
 import {
   cambioDeForma,
   detalleDe,
+  esDe,
+  gramosDe,
   importeDe,
   type Linea,
+  loQueSeLleva,
   nombreDe,
 } from '../ventas/lineas';
 import { Pie } from '../ventas/Pie';
@@ -49,6 +53,7 @@ export default function VentaActual() {
   const ventas = useVentas();
   const leidas = useVentasLeidas(sesion);
   const [preguntando, setPreguntando] = useState(false);
+  const [abierta, setAbierta] = useState<Abierta | null>(null);
   /** La cantidad que se está escribiendo. */
   const [escrita, setEscrita] = useState<{ id: string; texto: string } | null>(null);
   const [aviso, setAviso] = useState<{ id: string; texto: string } | null>(null);
@@ -61,6 +66,19 @@ export default function VentaActual() {
     l.modo === 'otro' ? undefined : productos.get(l.producto_id);
   const deOtraForma = lineas.find((l) => cambioDeForma(l, productoDe(l)));
   const cambiado = deOtraForma && productoDe(deOtraForma);
+  const lleva = loQueSeLleva(lineas);
+  // El aviso de stock suma todas las pesadas y va una vez, bajo la última de cada producto.
+  const ultimas = new Map<string, string>();
+  for (const linea of lineas) {
+    const producto = productoDe(linea);
+    if (producto && esDe(linea, producto)) ultimas.set(producto.id, linea.clave);
+  }
+  /** El aviso que va bajo esa línea. */
+  function sinStockBajo(linea: Linea): string | null {
+    const producto = productoDe(linea);
+    if (!producto || ultimas.get(producto.id) !== linea.clave) return null;
+    return avisoDeStock(producto, lleva(producto));
+  }
 
   // De hace rato: pregunta «Inicio».
   useEffect(() => {
@@ -144,6 +162,7 @@ export default function VentaActual() {
     );
 
   return (
+    <ConHoja abierta={abierta} productos={catalogo.productos} alCerrar={() => setAbierta(null)}>
     <Fondo barra={pie}>
       <View style={estilos.contenido}>
         <Encabezado
@@ -193,6 +212,12 @@ export default function VentaActual() {
                   if (terminar()) cambiar(linea.clave, cantidad);
                 }}
                 alCambiarPrecio={(producto) => conPrecioNuevo(linea.clave, producto)}
+                sinStock={sinStockBajo(linea)}
+                alCambiarPesada={() => {
+                  terminar();
+                  setAviso(null);
+                  setAbierta(paraCambiar(linea));
+                }}
               />
             ))}
             <BotonClaro
@@ -204,6 +229,7 @@ export default function VentaActual() {
         )}
       </View>
     </Fondo>
+    </ConHoja>
   );
 }
 
@@ -217,6 +243,8 @@ function TarjetaLinea({
   alTerminar,
   alCambiar,
   alCambiarPrecio,
+  sinStock,
+  alCambiarPesada,
 }: {
   linea: Linea;
   /** El del catálogo, con el stock que se ve. */
@@ -229,75 +257,102 @@ function TarjetaLinea({
   /** Solo por unidad. */
   alCambiar: (cantidad: number) => void;
   alCambiarPrecio: (producto: Producto) => void;
+  sinStock: string | null;
+  /** Abre su hoja: las de kilo y «Otro monto». */
+  alCambiarPesada: () => void;
 }) {
   const nombre = nombreDe(linea);
   const cantidad = linea.modo === 'unidad' ? linea.cantidad : null;
   const chico = useWindowDimensions().width < 380;
   const otraForma = cambioDeForma(linea, producto);
   const cuesta = producto && `${precioDe(producto)}${cantidad === null ? ' el kilo' : ''}`;
-  const sinStock =
-    producto && !otraForma && cantidad !== null ? avisoDeStock(producto, cantidad) : null;
+  const pesa = gramosDe(linea);
+  // Con esto el lector distingue dos pesadas del mismo producto.
+  const cual = pesa === null ? escribirSoles(importeDe(linea)) : escribirCantidad(pesa, 'kilo');
   return (
-    <View style={estilos.linea}>
+    <View style={[estilos.linea, cantidad === null && estilos.lineaConCambiar]}>
       {/* Si no caben al lado, los botones bajan. */}
       <View style={[estilos.fila, chico && estilos.junta]}>
         <Marco lado={chico ? 48 : 60}>
-          <Ilustracion nombre={nombre} lado={chico ? 36 : 46} />
+          <Ilustracion nombre={linea.modo === 'otro' ? null : nombre} lado={chico ? 36 : 46} />
         </Marco>
         <View style={estilos.datos}>
           <Text style={estilos.nombre}>{nombre}</Text>
           <Text style={estilos.cada}>
-            {linea.modo === 'unidad' ? `${escribirSoles(linea.precio)} c/u` : detalleDe(linea)}
+            {linea.modo === 'unidad'
+              ? `${escribirSoles(linea.precio)} c/u`
+              : sinCortar(detalleDe(linea))}
           </Text>
           <Text style={estilos.importe}>{escribirSoles(importeDe(linea))}</Text>
         </View>
-        <View style={estilos.pasos}>
-          {cantidad === null || cantidad === 1 ? (
+        {cantidad === null ? (
+          <View style={estilos.deKilo}>
+            <Pressable
+              onPress={alCambiarPesada}
+              accessibilityRole="button"
+              accessibilityLabel={
+                pesa === null
+                  ? `Cambiar ${nombre}, ${cual}`
+                  : `Cambiar ${nombre}, ${cual}, ${escribirSoles(importeDe(linea))}`
+              }
+              style={({ pressed }) => [estilos.cambiar, pressed && estilos.apagado]}
+            >
+              <Text style={estilos.textoCambiar}>Cambiar</Text>
+            </Pressable>
             <Paso
               icono="tacho"
               tinte={color.rojo}
-              etiqueta={`Quitar ${nombre}`}
-              alTocar={() => (cantidad === null ? quitarLinea(linea.clave) : alCambiar(0))}
+              etiqueta={`Quitar ${nombre}, ${cual}`}
+              alTocar={() => quitarLinea(linea.clave)}
             />
-          ) : (
-            <Paso
-              icono="menos"
-              etiqueta={`Quitar uno de ${nombre}`}
-              alTocar={() => alCambiar(cantidad - 1)}
-            />
-          )}
-          {cantidad === null ? null : escrita === null ? (
-            <Pressable
-              onPress={() => alAbrir(cantidad)}
-              accessibilityRole="button"
-              accessibilityLabel={`Cantidad de ${nombre}, ${cantidad}`}
-              hitSlop={{ left: 8, right: 8 }}
-              style={estilos.cantidad}
-            >
-              <Text style={estilos.numero}>{cantidad}</Text>
-            </Pressable>
-          ) : (
-            <TextInput
-              value={escrita}
-              onChangeText={alEscribir}
-              onSubmitEditing={alTerminar}
-              onBlur={alTerminar}
-              onEndEditing={alTerminar}
-              accessibilityLabel={`Cantidad de ${nombre}`}
-              keyboardType="number-pad"
-              autoFocus
-              selectTextOnFocus
-              style={[estilos.cantidad, estilos.casilla]}
-            />
-          )}
-          {cantidad === null ? null : (
+          </View>
+        ) : (
+          <View style={estilos.pasos}>
+            {cantidad === 1 ? (
+              <Paso
+                icono="tacho"
+                tinte={color.rojo}
+                etiqueta={`Quitar ${nombre}`}
+                alTocar={() => alCambiar(0)}
+              />
+            ) : (
+              <Paso
+                icono="menos"
+                etiqueta={`Quitar uno de ${nombre}`}
+                alTocar={() => alCambiar(cantidad - 1)}
+              />
+            )}
+            {escrita === null ? (
+              <Pressable
+                onPress={() => alAbrir(cantidad)}
+                accessibilityRole="button"
+                accessibilityLabel={`Cantidad de ${nombre}, ${cantidad}`}
+                hitSlop={{ left: 8, right: 8 }}
+                style={estilos.cantidad}
+              >
+                <Text style={estilos.numero}>{cantidad}</Text>
+              </Pressable>
+            ) : (
+              <TextInput
+                value={escrita}
+                onChangeText={alEscribir}
+                onSubmitEditing={alTerminar}
+                onBlur={alTerminar}
+                onEndEditing={alTerminar}
+                accessibilityLabel={`Cantidad de ${nombre}`}
+                keyboardType="number-pad"
+                autoFocus
+                selectTextOnFocus
+                style={[estilos.cantidad, estilos.casilla]}
+              />
+            )}
             <Paso
               icono="mas"
               etiqueta={`Agregar uno de ${nombre}`}
               alTocar={() => alCambiar(cantidad + 1)}
             />
-          )}
-        </View>
+          </View>
+        )}
       </View>
       {aviso ? <Aviso texto={aviso} /> : null}
       {producto && otraForma ? <Aviso texto={cambioAForma(producto.se_vende_por)} /> : null}
@@ -390,6 +445,18 @@ const estilos = StyleSheet.create({
     borderRadius: 24,
     backgroundColor: conAlfa(color.blanco, 0.9),
   },
+  lineaConCambiar: { paddingRight: 4 },
+  deKilo: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center' },
+  cambiar: {
+    minHeight: tactil.minimo,
+    minWidth: tactil.minimo,
+    paddingHorizontal: 12,
+    borderRadius: 24,
+    backgroundColor: color.verdeSuave,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  textoCambiar: { fontFamily: letra.semi, fontSize: 15, color: color.verde },
   paso: { width: 44, height: tactil.minimo, alignItems: 'center', justifyContent: 'center' },
   cantidad: {
     minWidth: 32,

@@ -13,6 +13,7 @@ import { escribirSoles, type Centimos } from '../calculo';
 import { color, conAlfa, degradado, espacio, letra, lineal, tamanos } from '../diseno';
 import { verCatalogo } from '../productos/catalogo';
 import { useCatalogo } from '../productos/useCatalogo';
+import { sinCortar } from '../productos/textos';
 import { importeDe, type Linea, resumenDe } from '../ventas/lineas';
 import {
   cuantasVentas,
@@ -279,7 +280,7 @@ function Lineas({ lineas }: { lineas: Linea[] }) {
     <View style={estilos.lineas}>
       {lineas.map((linea) => (
         <View key={linea.clave} style={estilos.linea} accessible>
-          <Text style={estilos.producto}>{resumenDe(linea)}</Text>
+          <Text style={estilos.producto}>{sinCortar(resumenDe(linea))}</Text>
           <Text style={estilos.importe}>{escribirSoles(importeDe(linea))}</Text>
         </View>
       ))}

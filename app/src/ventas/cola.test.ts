@@ -14,6 +14,7 @@ import {
 import { correr, SESION } from '../productos/tests/catalogo';
 import { falla } from '../tests/expo-sqlite';
 import {
+  alLeer,
   colaDe,
   type EnCola,
   escribirVentasDeLa006,
@@ -104,7 +105,7 @@ const VEINTICUATRO = ventaGuardada(3, 2400, [[GASEOSA, 8]], {
 /** Una venta de `porEnviar` como tiene que verse. */
 const comoSeVe = ({ id, lineas, pago, total, hora }: EnCola, trabada = false) => ({
   id,
-  lineas,
+  lineas: alLeer(lineas),
   pago,
   total,
   hora,
@@ -113,7 +114,7 @@ const comoSeVe = ({ id, lineas, pago, total, hora }: EnCola, trabada = false) =>
 /** Una no aceptada como tiene que verse. */
 const noAceptada = ({ id, lineas, pago, total, hora, rechazo }: EnCola, anotada = false) => ({
   id,
-  lineas,
+  lineas: alLeer(lineas),
   pago,
   total,
   hora,

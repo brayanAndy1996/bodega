@@ -11,7 +11,7 @@ import {
 } from '../productos/tests/catalogo';
 import { conexionGuardada, HORA, LUNES } from '../productos/tests/conexion';
 import { recibido } from '../tests/expo-sqlite';
-import { escribirVentasDeLa006, filasDeCola, tablasDe, ventaGuardada } from './tests/archivos';
+import { alLeer, escribirVentasDeLa006, filasDeCola, tablasDe, ventaGuardada } from './tests/archivos';
 import { encenderEntera, type Proceso, reencenderEntera } from './tests/proceso';
 import {
   confirmada,
@@ -21,6 +21,7 @@ import {
   irA,
   LECHE,
   linea,
+  lineaDeLa006,
   llenar,
   PAN,
   rutaDeVentas,
@@ -61,7 +62,7 @@ beforeEach(async () => {
   escribirVentasDeLa006({
     actual: {
       id: A_MEDIAS,
-      lineas: [linea(LECHE, 2), linea(PAN, 4)],
+      lineas: [lineaDeLa006(LECHE, 2), lineaDeLa006(PAN, 4)],
       cambio: LUNES - 5 * MINUTO,
     },
     ultima: ULTIMA,
@@ -88,7 +89,7 @@ it('CA-23 · siguen la venta a medias, la cola, las no aceptadas y la lista', ()
     porEnviar: [
       {
         id: PRIMERA.id,
-        lineas: PRIMERA.lineas,
+        lineas: alLeer(PRIMERA.lineas),
         pago: { medio: 'efectivo', paga_con: 2000 },
         total: 1500,
         hora: PRIMERA.hora,
@@ -96,7 +97,7 @@ it('CA-23 · siguen la venta a medias, la cola, las no aceptadas y la lista', ()
       },
       {
         id: SEGUNDA.id,
-        lineas: SEGUNDA.lineas,
+        lineas: alLeer(SEGUNDA.lineas),
         pago: { medio: 'yape_plin' },
         total: 300,
         hora: SEGUNDA.hora,
@@ -106,7 +107,7 @@ it('CA-23 · siguen la venta a medias, la cola, las no aceptadas y la lista', ()
     noAceptadas: [
       {
         id: MALA.id,
-        lineas: MALA.lineas,
+        lineas: alLeer(MALA.lineas),
         pago: { medio: 'yape_plin' },
         total: 1200,
         hora: MALA.hora,

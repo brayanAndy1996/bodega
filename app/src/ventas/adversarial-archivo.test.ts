@@ -25,6 +25,7 @@ import {
   llenar,
   PAN,
   rutaDeVentas,
+  sueltas,
   terminar,
   TIENDA,
   VELA,
@@ -60,7 +61,7 @@ const llegaron = () =>
   servidor.ventas().map((v) => ({
     total: v.total,
     marcas: v.marcas,
-    lineas: v.datos.lineas.map((l) => [l.producto_id, l.cantidad]),
+    lineas: sueltas(v.datos.lineas).map((l) => [l.producto_id, l.cantidad]),
   }));
 const DE_LINEAS = {
   total: 1200,
@@ -142,18 +143,22 @@ describe('tocar mientras la app abre', () => {
     const resultado = await terminar(app.ventas.confirmar(YAPE));
     await correr();
     app = await reencender(app);
-    const suya = servidor.ventas().find((v) => v.datos.lineas.some((l) => l.producto_id === VELA.id));
+    const suya = servidor
+      .ventas()
+      .find((v) => sueltas(v.datos.lineas).some((l) => l.producto_id === VELA.id));
     if (typeof resultado === 'object') {
       expect(suya?.id).toBe(resultado.id);
-      expect(suya?.datos.lineas.map((l) => [l.producto_id, l.cantidad])).toEqual(
-        vistas.map((l) => [l.producto_id, l.cantidad]),
+      expect(sueltas(suya!.datos.lineas).map((l) => [l.producto_id, l.cantidad])).toEqual(
+        sueltas(vistas).map((l) => [l.producto_id, l.cantidad]),
       );
     } else {
       expect(suya).toBeUndefined();
     }
     // Lo que estaba a medias se cobró o sigue a medias: nunca las dos ni ninguna.
-    const leches = servidor.ventas().flatMap((v) => v.datos.lineas).filter((l) => l.producto_id === LECHE.id);
-    const aMedias = app.ventas.verVentas().lineas.filter((l) => l.producto_id === LECHE.id);
+    const deLeche = (lineas: readonly object[]) =>
+      sueltas(lineas).filter((l) => l.producto_id === LECHE.id);
+    const leches = deLeche(servidor.ventas().flatMap((v) => v.datos.lineas));
+    const aMedias = deLeche(app.ventas.verVentas().lineas);
     expect([...leches, ...aMedias].map((l) => l.cantidad)).toEqual([2]);
     expect(stock(PAN.id)).toBe(45);
   });

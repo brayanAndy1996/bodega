@@ -36,6 +36,7 @@ import {
   llenar,
   PAN,
   rutaDeVentas,
+  sueltas,
   terminar,
   TIENDA,
   YAPE,
@@ -269,8 +270,8 @@ describe('una tarde cualquiera, al azar', () => {
     /** Lo que dijo «Venta registrada», y lo que se confirmó sin saber en qué quedó. */
     const dichas = new Map<string, { de: string; lineas: unknown }>();
     const dudosas: string[] = [];
-    const comoTexto = (lineas: { producto_id: string; cantidad: number; precio: number }[]) =>
-      JSON.stringify(lineas.map((l) => [l.producto_id, l.cantidad, l.precio]));
+    const comoTexto = (lineas: readonly object[]) =>
+      JSON.stringify(sueltas(lineas).map((l) => [l.producto_id, l.cantidad, l.precio]));
 
     for (let paso = 0; paso < 25; paso += 1) {
       const que = sale();
@@ -321,11 +322,9 @@ describe('una tarde cualquiera, al azar', () => {
       if (venta) expect(p.autorizacion).toBe(`Bearer ${venta.de}`);
     }
     for (const p of [LECHE, GASEOSA, PAN]) {
-      const vendidas = servidor
-        .ventas()
-        .flatMap((v) => v.datos.lineas)
+      const vendidas = sueltas(servidor.ventas().flatMap((v) => v.datos.lineas))
         .filter((l) => l.producto_id === p.id)
-        .reduce((suma, l) => suma + l.cantidad, 0);
+        .reduce((suma, l) => suma + l.cantidad!, 0);
       expect(servidor.producto(p.id).stock).toBe(p.stock - vendidas);
     }
   });

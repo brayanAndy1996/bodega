@@ -11,7 +11,19 @@ import { escribirCatalogoAnterior } from '../../productos/tests/catalogo';
 import { DIA, escribirConexion, type Horas, HORA, LUNES } from '../../productos/tests/conexion';
 import { colaDe, type EnCola, escribirVentasDeLa006, idDeVenta, ventaGuardada } from './archivos';
 import { arrancar, BOLSA, botones, HUEVO, leido } from './pantallas';
-import { efectivo, GASEOSA, LECHE, linea, PAN, TARJETA, TIENDA, VELA, YAPE } from './ventas';
+import {
+  comoSeGuardan,
+  efectivo,
+  GASEOSA,
+  LECHE,
+  lineaDeLa006,
+  PAN,
+  type Pedida,
+  TARJETA,
+  TIENDA,
+  VELA,
+  YAPE,
+} from './ventas';
 
 type Servidor = ReturnType<typeof instalarServidor>;
 
@@ -81,9 +93,19 @@ export type Historia = {
   /** Lo que queda anotado de la conexión; `null`: nada, como quien viene de la 006. */
   conexion?: (Pick<Horas, 'contacto'> & Partial<Horas>) | null;
   cola?: EnCola[];
-  /** La venta a medias: de cuándo es su último cambio y qué lleva. */
-  aMedias?: { cambio: number; lineas?: [Producto, number][] };
+  /**
+   * La venta a medias: de cuándo es su último cambio y qué lleva. Con solo unidades queda como la
+   * dejaba la 006; con algo por kilo u «Otro monto», como la deja la 008.
+   */
+  aMedias?: { cambio: number; lineas?: Pedida[] };
 };
+
+function comoQuedaron(pedidas: Pedida[]): object[] {
+  const porUnidad = pedidas.filter((p): p is [Producto, number] => typeof p[0] === 'object');
+  return porUnidad.length === pedidas.length
+    ? porUnidad.map(([producto, cantidad]) => lineaDeLa006(producto, cantidad))
+    : comoSeGuardan(...pedidas);
+}
 
 /** Con la sesión guardada y la app cerrada, deja esa historia en el celular. */
 export function prepararHistoria(servidor: Servidor, historia: Historia = {}) {
@@ -96,7 +118,7 @@ export function prepararHistoria(servidor: Servidor, historia: Historia = {}) {
     cola,
     actual: aMedias && {
       id: idDeVenta(900),
-      lineas: (aMedias.lineas ?? [[LECHE, 1]]).map(([p, n]) => linea(p, n)),
+      lineas: comoQuedaron(aMedias.lineas ?? [[LECHE, 1]]),
       cambio: aMedias.cambio,
     },
   });
@@ -162,7 +184,7 @@ export const noAceptada = (n: number, ahora: number, cambios: Partial<EnCola> = 
 
 /** La misma, ya anotada en el cuaderno (plan.md, «La cola»: va dentro de `datos`). */
 export const anotada = (n: number, ahora: number) =>
-  noAceptada(n, ahora, { anotada: true } as Partial<EnCola>);
+  noAceptada(n, ahora, { anotada: true });
 
 /** Si ese botón está a la vista y apagado para el lector de pantalla. */
 export function apagado(nombre: string): boolean {

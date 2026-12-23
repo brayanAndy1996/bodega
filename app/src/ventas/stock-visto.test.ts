@@ -1,5 +1,5 @@
 // Las ventas junto al catálogo (spec 006, CA-25, CA-26, CA-27 y CA-28; contrato/valores.md,
-// «Envío» y «Stock que se ve»): lo que ve cualquier pantalla y cuándo se envía solo. Al final, la
+// «Envío» y «Stock que se ve»; por kilo, spec 008, CA-23): lo que ve cualquier pantalla y cuándo se envía solo. Al final, la
 // app de verdad: abrirla, «Salir» y `sesion_cerrada`.
 import { corregirStock, type Producto } from '@mi-bodega/cliente';
 import { screen } from 'expo-router/testing-library';
@@ -24,21 +24,31 @@ import {
   uuid,
   volverDelFondo,
 } from '../acceso/tests/apoyo';
+import { textoDeStock } from '../calculo';
 import { guardarEnCatalogo, verCatalogo } from '../productos/catalogo';
 import { AJENA, cerrarApp, correr, enElArchivo } from '../productos/tests/catalogo';
 import { falla } from '../tests/expo-sqlite';
-import { abrirPantalla, seVe, stocksVistos } from './tests/app';
+import { abrirPantalla, seVe, stocksPintados, stocksVistos } from './tests/app';
 import {
+  COMPRA,
   confirmada,
   GASEOSA,
   laVenta,
   LECHE,
   linea,
   llenar,
+  llevar,
   PAN,
   PAPA,
+  PAPA_3,
+  PAPA_TRAS_COMPRA,
+  type Pedida,
+  pesa,
+  por,
+  QUESO,
   terminar,
   TIENDA,
+  TIENDA_POR_KILO,
   VELA,
   YAPE,
 } from './tests/ventas';
@@ -228,6 +238,112 @@ describe('CA-27 · el stock que se ve', () => {
     expect(servidor.producto(PAN.id).stock).toBe(hay);
     expect(seVe(PAN)?.stock).toBe(hay);
   }
+});
+
+describe('008 · CA-23 · el stock que se ve, por kilo', () => {
+  beforeEach(() => {
+    servidor.productos = TIENDA_POR_KILO;
+  });
+
+  async function vendeDeTodo(...pedidas: Pedida[]): Promise<string> {
+    await llevar(laVenta(), ...pedidas);
+    return confirmada(laVenta(), YAPE);
+  }
+
+  it('3 kilos y «2 soles» por enviar: 2.429 kg, y no salta al llegar la respuesta', async () => {
+    await abrirPantalla();
+    const soltar = servidor.retener('vender');
+    await llevar(laVenta(), ['a', PAPA_3, por(200)]);
+    // A medias todavía no resta.
+    expect(seVe(PAPA_3)).toEqual(PAPA_3);
+    await confirmada(laVenta(), YAPE);
+    expect(seVe(PAPA_3)?.stock).toBe(2429);
+    expect(textoDeStock(seVe(PAPA_3)!)).toEqual({ texto: 'Quedan 2.429 kg', tono: 'normal' });
+    await avanzar(5_000);
+    soltar('normal');
+    await correr();
+    expect(guardadas()).toHaveLength(1);
+    expect(servidor.producto(PAPA_3.id).stock).toBe(2429);
+    expect(stocksVistos(PAPA_3)).toEqual([3000, 2429]);
+    expect(stocksPintados(PAPA_3)).toEqual([3000, 2429]);
+  });
+
+  it('dos pesadas y un monto se restan sumados, también en varias ventas y tras cerrar', async () => {
+    await abrirPantalla();
+    servidor.cortado = true;
+    await vendeDeTodo(...COMPRA);
+    expect(seVe(PAPA_3)?.stock).toBe(PAPA_TRAS_COMPRA);
+    await vendeDeTodo(['a', PAPA_3, pesa(150)], ['b', PAPA_3, pesa(150)], ['c', QUESO, por(500)]);
+    const esperados = [1452, 2773, 23];
+    const seVen = () => [PAPA_3, QUESO, LECHE].map((p) => seVe(p)?.stock);
+    expect(seVen()).toEqual(esperados);
+    await screen.unmount();
+    await cerrarApp();
+    await abrirPantalla();
+    expect(seVen()).toEqual(esperados);
+    servidor.cortado = false;
+    await avanzar(31_000);
+    expect(pendientes()).toEqual([]);
+    expect(seVen()).toEqual(esperados);
+    expect([PAPA_3, QUESO, LECHE].map((p) => servidor.producto(p.id).stock)).toEqual(esperados);
+    expect(stocksPintados(PAPA_3)).toEqual([1452]);
+  });
+
+  it('«Otro monto» no cambia ningún stock', async () => {
+    await abrirPantalla();
+    servidor.cortado = true;
+    await vendeDeTodo(['a', 305]);
+    for (const producto of TIENDA_POR_KILO) expect(seVe(producto)).toEqual(producto);
+  });
+
+  it('más de lo que hay queda bajo cero, y uno sin contar sigue sin contar', async () => {
+    const sinContar = { ...QUESO, stock: 0, contado: false };
+    servidor.productos = [PAPA_3, sinContar];
+    await abrirPantalla();
+    servidor.cortado = true;
+    await vendeDeTodo(['a', PAPA_3, pesa(3500)], ['b', sinContar, pesa(500)]);
+    expect(textoDeStock(seVe(PAPA_3)!).texto).toBe('Faltan registrar 0.5 kg');
+    expect(seVe(QUESO)).toEqual({ ...sinContar, stock: -500 });
+    expect(textoDeStock(seVe(QUESO)!).texto).toBe('Sin contar');
+  });
+
+  it('las líneas de la otra forma no restan, en ningún sentido', async () => {
+    await abrirPantalla();
+    servidor.responder('vender', 'sin_conexion', 'sin_conexion');
+    const id = await vendeDeTodo(['a', PAPA_3, por(200)], ['b', PAPA_3, pesa(677)], [GASEOSA, 2]);
+    servidor.otroCelular({ id: PAPA_3.id, se_vende_por: 'unidad', stock: 30, contado: true });
+    servidor.otroCelular({ id: GASEOSA.id, se_vende_por: 'kilo', stock: 5000, contado: true });
+    await avanzar(31_000);
+    expect(pendientes()).toEqual([id]);
+    expect([seVe(PAPA_3)?.stock, seVe(GASEOSA)?.stock]).toEqual([30, 5000]);
+    // Al llegar se cobra y no mueve ninguno.
+    await avanzar(31_000);
+    expect(servidor.ventas()).toMatchObject([{ id, marcas: ['forma_cambiada'] }]);
+    expect([seVe(PAPA_3)?.stock, seVe(GASEOSA)?.stock]).toEqual([30, 5000]);
+  });
+
+  it('con las dos formas en la misma venta resta solo la de ahora', async () => {
+    const porUnidad = { ...PAPA_3, se_vende_por: 'unidad' as const, precio: 60, stock: 30 };
+    servidor.productos = [porUnidad];
+    await abrirPantalla();
+    servidor.cortado = true;
+    await vendeDeTodo(['a', PAPA_3, pesa(677)], [porUnidad, 4], ['b', PAPA_3, por(200)]);
+    expect(seVe(PAPA_3)?.stock).toBe(26);
+    servidor.cortado = false;
+    await avanzar(31_000);
+    expect(servidor.producto(PAPA_3.id).stock).toBe(26);
+    expect(seVe(PAPA_3)?.stock).toBe(26);
+  });
+
+  it('una no aceptada deja de restar', async () => {
+    await abrirPantalla();
+    const soltar = servidor.retener('vender');
+    await vendeDeTodo(['a', PAPA_3, por(200)]);
+    soltar(error(422, 'venta_invalida', MENSAJE.ventaInvalida));
+    await correr();
+    expect(venta()).toMatchObject({ porEnviar: [], noAceptadas: [{ total: 200 }] });
+    expect(stocksPintados(PAPA_3)).toEqual([3000, 2429, 3000]);
+  });
 });
 
 describe('CA-25 · se envía sola', () => {

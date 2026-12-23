@@ -1,4 +1,4 @@
-// Apoyo común de las pruebas de la app (specs 002 a 006). No es una prueba: Jest no la ejecuta.
+// Apoyo común de las pruebas de la app (specs 002 a 008). No es una prueba: Jest no la ejecuta.
 // Simula lo que solo existe en un celular (almacén seguro, identificadores) y el servidor; lo
 // que este sabe de stock y costo está en `stock.ts`, y lo de ventas, en `ventas.ts`.
 // El catálogo guardado y el archivo `catalogo.db` se manejan desde `productos/tests/`; la venta
@@ -21,7 +21,7 @@ import { conControl } from '../../productos/tests/datos';
 import { camara, permiso } from '../../tests/expo-camera';
 import { vaciarSqlite } from '../../tests/expo-sqlite';
 import { costoMostrado, libroDeStock, MENSAJE_STOCK, unoDe } from './stock';
-import { libroDeVentas, MENSAJE_VENTA } from './ventas';
+import { calcular, libroDeVentas, type LineaQueLlega, MENSAJE_VENTA } from './ventas';
 
 // ---------------------------------------------------------------- expo-secure-store
 
@@ -182,6 +182,8 @@ export type Pedido = {
   autorizacion: string | null;
   tipo: string | null;
   cuerpo: Record<string, string> | null;
+  /** El cuerpo tal como salió, para compararlo letra por letra (008, CA-24). */
+  texto: string;
 };
 
 /**
@@ -345,7 +347,15 @@ function revisarLlegada(nombre: string, objeto: unknown): string[] {
   return fallas;
 }
 
-/** `DatosVenta` por dentro (006): sus líneas, su pago y sus topes. */
+/** Hasta dónde va lo que trae una línea de una venta (006 y 008, «Topes»). */
+const TOPES_DE_LINEA: Record<string, [campo: string, hasta: number][]> = {
+  unidad: [['cantidad', 9_999], ['precio', MONTO_MAXIMO]],
+  peso: [['gramos', 999_999], ['precio', MONTO_MAXIMO]],
+  monto: [['monto', MONTO_MAXIMO], ['precio', MONTO_MAXIMO]],
+  otro: [['monto', MONTO_MAXIMO]],
+};
+
+/** `DatosVenta` por dentro (006 y 008): sus líneas, su pago y sus topes. */
 function revisarVenta(nombre: string, d: Record<string, unknown>): string[] {
   const lineas = Array.isArray(d.lineas) ? (d.lineas as Record<string, unknown>[]) : [];
   const pago = (d.pago ?? {}) as Record<string, unknown>;
@@ -353,9 +363,12 @@ function revisarVenta(nombre: string, d: Record<string, unknown>): string[] {
     ...(entre(lineas.length, 1, 200) ? [] : [`${nombre}: ${lineas.length} líneas`]),
     ...lineas.flatMap((l, i) => [
       ...revisarCampos(`${nombre}: línea ${i + 1}`, 'LineaDeVenta', l, 'modo'),
-      ...(esUuid(l.producto_id) ? [] : [`${nombre}: línea ${i + 1}: producto_id`]),
-      ...(entre(l.cantidad, 1, 9_999) ? [] : [`${nombre}: línea ${i + 1}: cantidad`]),
-      ...(entre(l.precio, 1, MONTO_MAXIMO) ? [] : [`${nombre}: línea ${i + 1}: precio`]),
+      ...(l.modo === 'otro' || esUuid(l.producto_id)
+        ? []
+        : [`${nombre}: línea ${i + 1}: producto_id`]),
+      ...(TOPES_DE_LINEA[String(l.modo)] ?? []).flatMap(([campo, hasta]) =>
+        entre(l[campo], 1, hasta) ? [] : [`${nombre}: línea ${i + 1}: ${campo}`],
+      ),
     ]),
     ...revisarCampos(`${nombre}: pago`, 'Pago', pago, 'medio'),
     ...(pago.medio !== 'efectivo' || entre(pago.paga_con, 1, TOTAL_MAXIMO)
@@ -539,14 +552,25 @@ export function instalarServidor() {
     enviadas() {
       return servidor.de('vender').map((p) => p.ruta.split('/').pop()!);
     },
-    /** Otro celular vende: el stock baja y queda su venta. */
+    /** Esa venta ya había entrado y el celular no lo supo. `datos`, como viajaron. */
+    yaTenia(id: string, datos: DatosVenta) {
+      const respuesta = ventas.vender(id, datos);
+      if (typeof respuesta !== 'object' || respuesta.status !== 201) {
+        throw new Error(`El servidor no aceptó la venta: ${JSON.stringify(respuesta)}`);
+      }
+    },
+    /** Otro celular vende esas unidades o esos gramos: el stock baja y queda su venta. */
     otroCelularVende(id: string, cantidad: number): Producto {
-      const { precio } = servidor.producto(id);
+      const { precio, se_vende_por } = servidor.producto(id);
       const ahora = Date.now();
-      ventas.vender(deOtro(), {
-        lineas: [{ modo: 'unidad', producto_id: id, cantidad, precio }],
+      const linea: LineaQueLlega =
+        se_vende_por === 'kilo'
+          ? { modo: 'peso', producto_id: id, gramos: cantidad, precio }
+          : { modo: 'unidad', producto_id: id, cantidad, precio };
+      servidor.yaTenia(deOtro(), {
+        lineas: [linea],
         pago: { medio: 'tarjeta' },
-        total: cantidad * precio,
+        total: calcular(linea).importe,
         hora: ahora,
         reloj: ahora,
       });
@@ -584,7 +608,7 @@ export function instalarServidor() {
   };
   const buscarProducto = (id: string) => lista().find((p) => p.id === id);
   const libro = libroDeStock({ buscar: buscarProducto, poner: subir });
-  const ventas = libroDeVentas({ buscar: buscarProducto, restar: (...linea) => libro.vender(...linea) });
+  const ventas = libroDeVentas({ buscar: buscarProducto, restar: (...que) => libro.vender(...que) });
   let codigosPropios = 0;
   let ajenos = 0;
   /** Los identificadores que ponen los otros celulares. */
@@ -763,6 +787,7 @@ export function instalarServidor() {
       autorizacion: request.headers.get('authorization'),
       tipo: request.headers.get('content-type'),
       cuerpo: texto ? (JSON.parse(texto) as Record<string, string>) : null,
+      texto,
     };
     servidor.pedidos.push(pedido);
     servidor.violaciones.push(...revisar(pedido, declarada), ...revisarConsulta(pedido));

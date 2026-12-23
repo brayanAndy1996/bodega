@@ -1,6 +1,7 @@
-// Las tablas de spec 006 · contrato/valores.md, copiadas fila por fila: las usan las pruebas del
+// Las tablas de spec 006 · contrato/valores.md, con lo que cambió la 008, copiadas fila por fila: las usan las pruebas del
 // cálculo, de la venta y de las pantallas. No es una prueba. Todo escrito a mano, sin importar la
-// app. Los montos van con el espacio común: la pantalla los muestra con uno que no corta.
+// app. Los montos van con el espacio común: la pantalla los muestra con uno que no corta. Lo que se
+// vende por kilo o por monto está en `valores-kilo.ts`.
 
 // ---------------------------------------------------------------- «Billetes»
 
@@ -37,11 +38,12 @@ export const AVISO_DE_PAGO = {
 
 export const AVISO_DE_VENTA = {
   topeCantidad: 'Lo más que puedes vender de un producto es 9999.',
-  topeLineas: 'Una venta puede tener hasta 200 productos distintos. Cóbrala y empieza otra.',
+  // 008: ahora un producto puede ser varias líneas.
+  topeLineas: 'Esta venta ya está llena. Cóbrala y empieza otra.',
   topeTotal: 'Una venta llega hasta S/ 999999.99. Cóbrala y empieza otra.',
   cantidadMal: 'Escribe un número entero, sin puntos ni comas. Así: 12',
   precioNuevo: 'Ahora cuesta S/ 5.00. Toca aquí para cambiarlo.',
-  pasoAKilo: 'Ahora se vende por kilo. Quítalo para poder cobrar.',
+  pasoAKilo: 'Ahora se vende por kilo. Quítalo y agrégalo otra vez para cobrar.',
   noPudoGuardar:
     'Tu celular no pudo guardar la venta. Toca «Confirmar venta» otra vez.',
   ilegible: 'Tu celular no pudo leer algunas ventas que faltaba enviar.',

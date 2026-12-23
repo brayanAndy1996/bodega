@@ -1,4 +1,5 @@
-// Los 3 días sin internet y el reloj (spec 007, CA-9 a CA-15; plan.md, «Valores exactos»). La app
+// Los 3 días sin internet y el reloj (spec 007, CA-9 a CA-15; plan.md, «Valores exactos»; y con lo
+// que se vende por kilo, spec 008, plan.md, «Con la 007»). La app
 // entera menos las pantallas: ventas y catálogo en un proceso que puede morir. La regla sola está
 // en `permiso.test.ts` y las horas que se guardan, en `productos/conexion.test.ts`.
 import {
@@ -9,18 +10,24 @@ import {
   prepararCelular,
   type Respuesta,
 } from '../acceso/tests/apoyo';
+import { centimos } from '../calculo';
 import { correr } from '../productos/tests/catalogo';
 import { DIA, HORA, LUNES, MINUTO, SEGUNDO } from '../productos/tests/conexion';
 import { colaDe, escribirVentasDeLa006 } from './tests/archivos';
 import { encenderEntera, type Proceso, reencenderEntera } from './tests/proceso';
 import {
+  comoSeGuardan,
   confirmada,
   GASEOSA,
   irA,
   LECHE,
   linea,
   llenar,
+  llevar,
   PAN,
+  PAPA,
+  pesa,
+  por,
   terminar,
   TIENDA,
   TRES_HORAS,
@@ -84,10 +91,13 @@ async function sinSenalDesdeElLunes(): Promise<number> {
 }
 
 /** No se empieza ninguna venta, y lo que hay por enviar no cambia. */
-function bloqueada(por: object) {
+function bloqueada(motivo: object) {
   const antes = ver().porEnviar;
-  expect(permiso()).toEqual(por);
+  expect(permiso()).toEqual(motivo);
   expect(app.ventas.agregar(LECHE)).toBe('sin_permiso');
+  expect(app.ventas.guardarPesada('a', PAPA, pesa(677))).toBe('sin_permiso');
+  expect(app.ventas.guardarPesada('b', PAPA, por(200))).toBe('sin_permiso');
+  expect(app.ventas.guardarOtroMonto('c', centimos(200))).toBe('sin_permiso');
   expect(ver().lineas).toEqual([]);
   expect(ver().porEnviar).toEqual(antes);
 }
@@ -96,6 +106,11 @@ function bloqueada(por: object) {
 async function deja(hasta: number | null = null) {
   expect(permiso()).toEqual({ estado: 'puede', hasta });
   expect(app.ventas.agregar(LECHE)).toBe('listo');
+  app.ventas.vaciar();
+  // Por kilo y con «Otro monto», lo mismo.
+  expect(app.ventas.guardarPesada('a', PAPA, por(200))).toBe('listo');
+  app.ventas.vaciar();
+  expect(app.ventas.guardarOtroMonto('b', centimos(200))).toBe('listo');
   app.ventas.vaciar();
   await correr();
 }
@@ -176,6 +191,40 @@ describe('CA-10 · se bloquea empezar, no terminar', () => {
     const id = await confirmada(app.ventas, YAPE);
     expect(ver()).toMatchObject({ lineas: [], ultima: { total: 1900 }, porEnviar: [{ id }] });
     bloqueada(SIN_CONTACTO);
+  });
+
+  it('008 · con una a medias también entra lo que va por kilo y «Otro monto»', async () => {
+    const contacto = await sinSenalDesdeElLunes();
+    await aLas(contacto + 72 * HORA - MINUTO);
+    await llevar(app.ventas, ['a', PAPA, pesa(677)]);
+    await aLas(contacto + 72 * HORA + MINUTO);
+    expect(permiso()).toEqual(SIN_CONTACTO);
+    await llevar(app.ventas, ['b', PAPA, por(200)], ['c', 305], ['a', PAPA, pesa(150)]);
+    expect(ver().lineas).toEqual(
+      comoSeGuardan(['a', PAPA, pesa(150)], ['b', PAPA, por(200)], ['c', 305]),
+    );
+    const id = await confirmada(app.ventas, YAPE);
+    // 0.53 + 2.00 + 3.05.
+    expect(ver()).toMatchObject({ lineas: [], ultima: { total: 558 }, porEnviar: [{ id }] });
+    bloqueada(SIN_CONTACTO);
+  });
+
+  it('008 · al quitar la única pesada, ya no se empieza otra', async () => {
+    const contacto = await sinSenalDesdeElLunes();
+    await aLas(contacto + 72 * HORA - MINUTO);
+    await llevar(app.ventas, ['a', PAPA, pesa(677)]);
+    await aLas(contacto + 72 * HORA);
+    app.ventas.quitarLinea('a');
+    await correr();
+    bloqueada(SIN_CONTACTO);
+  });
+
+  it('008 · se cumplen con la hoja abierta y nadie lo revisó: tampoco empieza', async () => {
+    const contacto = await sinSenalDesdeElLunes();
+    await aLas(contacto + 72 * HORA - SEGUNDO);
+    irA(contacto + 72 * HORA);
+    expect(app.ventas.guardarPesada('a', PAPA, por(200))).toBe('sin_permiso');
+    expect(permiso()).toEqual(SIN_CONTACTO);
   });
 
   it('también por el reloj, y tras cerrar la app con la venta a medias', async () => {

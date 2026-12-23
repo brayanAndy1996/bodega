@@ -1,13 +1,14 @@
-// Las ventas junto con el catálogo que ven las pantallas (spec 006, CA-25 y CA-27). No es una
+// Las ventas junto con el catálogo que ven las pantallas (spec 006, CA-25 y CA-27; spec 008, CA-23). No es una
 // prueba. Usa los mismos módulos que la app dibujada: aquí la app se cierra con `cerrarApp`.
 import type { Producto, SesionAbierta } from '@mi-bodega/cliente';
 import { renderRouter } from 'expo-router/testing-library';
 
 import { almacen } from '../../acceso/tests/apoyo';
+import { gramosDeMonto } from '../../acceso/tests/ventas';
 import { suscribirCatalogo, verCatalogo } from '../../productos/catalogo';
 import { correr, SESION } from '../../productos/tests/catalogo';
 import { useCatalogo } from '../../productos/useCatalogo';
-import { laVenta, type Ventas } from './ventas';
+import { laVenta, type LineaSuelta, sueltas, type Ventas } from './ventas';
 
 let vistos: Producto[][] = [];
 /** Lo que decía el servidor y lo que faltaba enviar, cada vez que algo cambió. */
@@ -54,12 +55,22 @@ export const stocksPintados = ({ id }: Producto): number[] =>
     .flatMap((lista) => lista.filter((p) => p.id === id).map((p) => p.stock))
     .filter((stock, i, todos) => stock !== todos[i - 1]);
 
+/** Lo que esa línea resta de algo que se vende así. La cuenta se hace aparte de la app. */
+function resta({ cantidad, gramos, monto, precio }: LineaSuelta, forma: Producto['se_vende_por']) {
+  if (forma === 'unidad') return cantidad ?? 0;
+  if (gramos !== undefined) return gramos;
+  return monto === undefined ? 0 : gramosDeMonto(monto, precio!);
+}
+
 /** Los stocks por los que pasó ese producto, en orden y sin repetir los seguidos. */
 export const stocksVistos = ({ id }: Producto): number[] =>
   instantes
     .flatMap(({ catalogo, porEnviar }) => {
-      const vendidas = porEnviar.flatMap((v) => v.lineas).filter((l) => l.producto_id === id);
-      const menos = vendidas.reduce((suma, l) => suma + l.cantidad, 0);
-      return catalogo.filter((p) => p.id === id).map((p) => p.stock - menos);
+      const vendidas = sueltas(porEnviar.flatMap((v) => v.lineas)).filter(
+        (l) => l.producto_id === id,
+      );
+      return catalogo
+        .filter((p) => p.id === id)
+        .map((p) => vendidas.reduce((queda, l) => queda - resta(l, p.se_vende_por), p.stock));
     })
     .filter((stock, i, todos) => stock !== todos[i - 1]);

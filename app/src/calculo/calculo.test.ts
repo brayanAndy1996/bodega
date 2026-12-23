@@ -6,6 +6,8 @@ import {
   costoDe,
   cuentaDe,
   gramos,
+  lineaPorMonto,
+  lineaPorPeso,
   porMonto,
   porPeso,
   porUnidad,
@@ -14,9 +16,22 @@ import {
 } from '.';
 
 type Campos = Record<string, number>;
-/** La regla `venta` es la única que no lleva solo números. */
+/** Las reglas `venta` y `venta_mixta` son las únicas que no llevan solo números. */
 type EntradaVenta = { medio: Medio; lineas: [cantidad: number, precio: number][] };
-type Caso = { id: string; regla: string; entrada: Campos | EntradaVenta; esperado: Campos };
+/** Una línea de `venta_mixta`: como viaja y sin producto (spec 008). */
+type LineaMixta =
+  | { modo: 'unidad'; cantidad: number; precio: number }
+  | { modo: 'peso'; gramos: number; precio: number }
+  | { modo: 'monto'; monto: number; precio: number }
+  | { modo: 'otro'; monto: number };
+type EntradaMixta = { medio: Medio; lineas: LineaMixta[] };
+type Caso = {
+  id: string;
+  regla: string;
+  entrada: Campos | EntradaVenta | EntradaMixta;
+  /** Nulo: con esos datos no hay resultado, y la función lanza `RangeError` (spec 008). */
+  esperado: Record<string, unknown> | null;
+};
 
 // Las rutas relativas se cuentan desde app/.
 const archivo = path.resolve(__dirname, '../..', (process.env.VECTORES as string | undefined) || '../vectores/calculo.json');
@@ -35,6 +50,36 @@ function venta({ medio, lineas }: EntradaVenta): Campos {
   const importes = lineas.map(([cantidad, precio]) => porUnidad(cantidad, centimos(precio)));
   const { montoExacto, redondeo, total } = cuentaDe(importes, medio);
   return { monto_exacto: montoExacto, redondeo, total };
+}
+
+/** El importe y los gramos de una línea; `null` si no pesa. */
+function cuentaDeLinea(linea: LineaMixta): [importe: unknown, gramos: unknown] {
+  switch (linea.modo) {
+    case 'unidad':
+      return [porUnidad(linea.cantidad, centimos(linea.precio)), null];
+    case 'peso':
+      return [lineaPorPeso(gramos(linea.gramos), centimos(linea.precio)), linea.gramos];
+    case 'monto':
+      return [linea.monto, lineaPorMonto(centimos(linea.monto), centimos(linea.precio))];
+    case 'otro':
+      return [linea.monto, null];
+  }
+}
+
+function ventaMixta({ medio, lineas }: EntradaMixta): Record<string, unknown> {
+  const cuentas = lineas.map(cuentaDeLinea);
+  const importes = cuentas.map(([importe]) => importe);
+  const { montoExacto, redondeo, total } = cuentaDe(
+    importes.map((importe) => centimos(importe as number)),
+    medio,
+  );
+  return {
+    importes,
+    gramos: cuentas.map(([, pesa]) => pesa),
+    monto_exacto: montoExacto,
+    redondeo,
+    total,
+  };
 }
 
 const reglas: Record<string, (entrada: Campos) => Campos> = {
@@ -66,12 +111,31 @@ test('los casos de la regla `venta` son 209', () => {
   expect(casos.filter((c) => c.regla === 'venta')).toHaveLength(209);
 });
 
+// Spec 008, CA-1: los 1 031 de antes y los 224 nuevos.
+test('son 1 255 casos: 212 de `venta_mixta`, y 7 sin resultado', () => {
+  expect(casos).toHaveLength(1255);
+  expect(casos.filter((c) => c.regla === 'venta_mixta')).toHaveLength(212);
+  expect(casos.filter((c) => c.esperado === null).map((c) => c.id)).toEqual([
+    'por_peso-negativo',
+    'por_peso-precio-negativo',
+    'por_monto-monto-cero',
+    'por_monto-precio-cero',
+    'por_monto-los-dos-cero',
+    'por_monto-negativo',
+    'por_monto-precio-negativo',
+  ]);
+});
+
 test.each(casos)('$id', ({ regla, entrada, esperado }) => {
   if ('lineas' in entrada) {
+    if (regla === 'venta_mixta') {
+      return expect(ventaMixta(entrada as EntradaMixta)).toEqual(esperado);
+    }
     expect(regla).toBe('venta');
     return expect(venta(entrada as EntradaVenta)).toEqual(esperado);
   }
   const calcular = reglas[regla];
   if (!calcular) throw new Error(`Regla desconocida: ${regla}`);
+  if (esperado === null) return expect(() => calcular(entrada)).toThrow(RangeError);
   expect(calcular(entrada)).toEqual(esperado);
 });

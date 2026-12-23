@@ -1,4 +1,4 @@
-// Apoyo de las pruebas de las pantallas de vender (spec 006). No es una prueba. Quien lo use
+// Apoyo de las pruebas de las pantallas de vender (specs 006 y 008). No es una prueba. Quien lo use
 // declara los `jest.mock` de `expo-secure-store` y `expo-crypto`.
 //
 // Nombres para el lector de pantalla que estas pruebas dan por hechos (los del diseño de P1):
@@ -27,7 +27,7 @@ import { conControl, unProducto } from '../../productos/tests/datos';
 import { abrirEn, escapar } from '../../productos/tests/pantallas';
 import { textos } from '../../productos/tests/stock';
 import { enfocar } from '../../tests/expo-camera';
-import { irA, laVenta, llenar, TIENDA } from './ventas';
+import { irA, laVenta, llenar, llevar, type Pedida, sueltas, TIENDA } from './ventas';
 
 type Servidor = ReturnType<typeof instalarServidor>;
 
@@ -128,12 +128,25 @@ export const BARRA = ['Inicio', 'Escanear', 'Productos'];
 // ---------------------------------------------------------------- vender
 
 export const venta = () => laVenta().verVentas();
-/** `[nombre, cantidad]` de cada línea de la venta a medias. */
-export const lineas = () => venta().lineas.map((l) => [l.nombre, l.cantidad]);
+/**
+ * Cada línea de la venta a medias: `[nombre, cantidad]`; por kilo, `[nombre, { gramos }]` o
+ * `[nombre, { monto }]`; y «Otro monto», `['Otro monto', { monto }]`.
+ */
+export const lineas = () =>
+  sueltas(venta().lineas).map(({ nombre = 'Otro monto', cantidad, gramos, monto }) => [
+    nombre,
+    cantidad ?? (gramos === undefined ? { monto } : { gramos }),
+  ]);
 
 /** Arma la venta sin pasar por las pantallas. */
 export async function vender(...que: [Producto, number][]) {
   await llenar(laVenta(), ...que);
+  await avanzar(100);
+}
+
+/** Lo mismo con los cuatro modos: `await venderDeTodo(...COMPRA)`. */
+export async function venderDeTodo(...que: Pedida[]) {
+  await llevar(laVenta(), ...que);
   await avanzar(100);
 }
 
@@ -213,7 +226,7 @@ export function cantidadDe(nombre: string): string {
   const name = new RegExp(`^Cantidad de ${escapar(nombre)}`);
   const casilla = screen.queryAllByLabelText(name).find((e) => e.type === 'TextInput');
   if (casilla) return String(casilla.props.value);
-  const venta_ = venta().lineas.find((l) => l.nombre === nombre);
+  const venta_ = sueltas(venta().lineas).find((l) => l.nombre === nombre);
   const hallados = botones(name);
   if (hallados.length !== 1) throw new Error(`No se ve la cantidad de «${nombre}»`);
   const contenido = (e: TestInstance): string =>

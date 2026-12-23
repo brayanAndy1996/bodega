@@ -54,6 +54,7 @@ Vuelve lo que movió cada línea, con el signo opuesto, si el producto se cuenta
 
 - **`vuelve_y_se_conto`**: después de la venta, y antes de la anulación si la hay, alguien corrigió o contó ese producto. Se compara `version`, no la hora: una venta atrasada que entró después del conteo ya se restó de lo contado, y ahí `vuelve` está bien. No cuentan `al_recibir` ni `cambio_de_forma`, que los pone el servidor.
 - `contado` nunca cambia por anular.
+- Un conteo hecho mientras el producto se vendía de la otra forma también es `vuelve_y_se_conto`.
 
 ## De qué día se resta
 
@@ -75,7 +76,7 @@ El dinero sale de la caja el día en que se anula. La 015 decide si lo muestra: 
 - **50 por página**, por `hora` y luego por `id`, de mayor a menor. `despues_de` es la última recibida: siguen las menores que ella. Si no es de la bodega, 404. Vale una de otro día: igual solo salen las de `dia`.
 - `hay_mas`: falta otra página.
 - `suma` es del día entero en todas las páginas: `ventas` y `vendido`, sin las anuladas; `anuladas` y `anulado`, aparte.
-- `anterior` y `siguiente`: los días con ventas más cercanos. Si no hay ninguno adelante y `dia` es de antes de hoy, `siguiente` es hoy.
+- `anterior` y `siguiente`: los días con ventas más cercanos. Un día con solo ventas anuladas cuenta. Si no hay ninguno adelante y `dia` es de antes de hoy, `siguiente` es hoy.
 - Cada venta: `id`, `hora`, `primero` (nombre de su primera línea), `lineas` (cuántas), `medio`, `total` y `anulada`. Una página pesa de 7 a 13 KB, según los nombres.
 
 `GET /v1/ventas/{venta_id}` trae las líneas con el nombre y el precio que se guardaron. Ninguna de las tres rutas dice quién, marcas, `precio_catalogo`, total declarado ni costos.
@@ -86,6 +87,7 @@ Lo de la 008, y además:
 
 - Cada fila `anulacion` del libro devuelve la fila `venta` de una línea de una venta anulada: mismo producto, misma forma, cambio opuesto, y la `version` y la persona de esa anulación.
 - En una venta anulada, cada línea con movimiento tiene la suya. Si no la tiene, el producto cambió de forma: hoy se cuenta de otra manera, o tiene un `cambio_de_forma` entre la venta y la anulación.
+  Límite de esta comprobación, no del servidor: un producto sin contar y en 0 cambia de forma sin dejar fila. Si se anula en ese momento y después vuelve a la forma de antes, parece sin devolver. Ninguna prueba debe terminar así.
 - Lo vendido de cada día, sumado desde las tablas, es lo que responde la ruta.
 
 La base impide además: dos anulaciones de una venta, dos filas que devuelvan la misma, una `anulacion` que no diga cuál devuelve, y cambiar o borrar cualquiera.

@@ -1,6 +1,7 @@
 // La hoja «Por kilo o monto» (spec 008, CA-14, CA-15, CA-16, CA-19, CA-22 y CA-27; plan.md,
 // «Pantallas»; valores.md, «Por peso: atajos», «Por peso: lo escrito» y «Avisos»).
 import { act, fireEvent, screen } from 'expo-router/testing-library';
+import { Keyboard } from 'react-native';
 
 import { avanzar, prepararCelular } from '../acceso/tests/apoyo';
 import {
@@ -316,6 +317,20 @@ describe('CA-16 · lo escrito por peso', () => {
     expect(await estaMarcado(soles(PREGUNTA_677.gramos))).toBe(false);
   });
 
+  it('al pedir que elija se cierra el teclado: el aviso no tapa los dos botones; escribir lo quita', async () => {
+    const cerrarTeclado = jest.spyOn(Keyboard, 'dismiss');
+    await enPeso();
+    await teclear(PESO, '677');
+    cerrarTeclado.mockClear();
+    await guardar();
+    await seLee(AVISO_DE_HOJA.faltaElegir);
+    expect(cerrarTeclado).toHaveBeenCalledTimes(1);
+    await teclear(PESO, '67');
+    expect(leido()).not.toContain(AVISO_DE_HOJA.faltaElegir);
+    await elegir(/^67 gramos ·/);
+    expect(cerrarTeclado).toHaveBeenCalledTimes(2);
+  });
+
   it('cambiar la casilla borra lo elegido', async () => {
     await enPeso();
     await teclear(PESO, '677');
@@ -538,6 +553,24 @@ describe('plan.md · buscando', () => {
   });
 });
 
+describe('dos toques seguidos en el botón de la hoja', () => {
+  it('el segundo no toca lo que quedó detrás; medio segundo después, sí', async () => {
+    const app = await abrirHoja();
+    await elegir(soles('S/ 2'));
+    const [agregarla] = botones('Agregar a la venta');
+    await fireEvent.press(agregarla!);
+    await avanzar(100);
+    expect(hayHoja()).toBe(0);
+    // Donde estaba el botón ahora está la barra.
+    await fireEvent.press(await boton('Escanear'));
+    await avanzar(300);
+    expect(app.getPathname()).toBe('/inicio');
+    expect(lineas()).toHaveLength(1);
+    await pulsar('Escanear');
+    expect(app.getPathname()).toBe('/escanear');
+  });
+});
+
 describe('CA-22 · el producto pasa a unidad con la hoja abierta', () => {
   it('no se agrega y se dice', async () => {
     await abrirHoja();
@@ -545,6 +578,9 @@ describe('CA-22 · el producto pasa a unidad con la hoja abierta', () => {
     servidor.otroCelular({ id: PAPA_P.id, se_vende_por: 'unidad' });
     await avanzar(31_000);
     expect(hayHoja()).toBe(1);
+    // Se dice al llegar, sin esperar el toque, y ya no habla de kilos.
+    await seLee(AVISO_DE_HOJA.pasoAUnidad);
+    expect(leido()).not.toMatch(/el kilo ·|Pesa/);
     await guardar();
     await seLee(AVISO_DE_HOJA.pasoAUnidad);
     expect(lineas()).toEqual([]);

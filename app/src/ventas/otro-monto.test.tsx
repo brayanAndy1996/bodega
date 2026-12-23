@@ -40,8 +40,9 @@ import {
   lineas,
   pulsar,
   seLee,
+  venderDeTodo,
 } from './tests/pantallas';
-import { GASEOSA, LECHE } from './tests/ventas';
+import { GASEOSA, irA, LECHE, por } from './tests/ventas';
 
 jest.mock('expo-secure-store', () =>
   jest.requireActual<typeof import('../acceso/tests/apoyo')>('../acceso/tests/apoyo')
@@ -186,6 +187,46 @@ describe('CA-17 · la hoja «Otro monto»', () => {
     expect(await escritoEn(COBRAR_OTRO)).toBe(escrito);
     expect(lineas()).toEqual([]);
     expect(hayHoja()).toBe(1);
+  });
+
+  it('el aviso se va al volver a escribir', async () => {
+    await abrir();
+    await guardar();
+    await seLee(AVISO_DE_HOJA.otroNada);
+    await teclear(COBRAR_OTRO, '1');
+    expect(leido()).not.toContain(AVISO_DE_HOJA.otroNada);
+  });
+
+  it('con la venta llena, o pasada del tope, lo dice y no agrega', async () => {
+    await abrirInicio(servidor, BODEGA_KILO);
+    await venderDeTodo(...Array.from({ length: 200 }, (_, i): [string, number] => [`p${i}`, 100]));
+    await pulsar(OTRO_MONTO);
+    await teclear(COBRAR_OTRO, '1');
+    await guardar();
+    await seLee(AVISO_DE_HOJA.topeLineas);
+    expect(lineas()).toHaveLength(200);
+  });
+
+  it('pasada de S/ 999999.99 tampoco', async () => {
+    await abrirInicio(servidor, BODEGA_KILO);
+    await venderDeTodo(...Array.from({ length: 10 }, (_, i): [string, number] => [`p${i}`, 9_999_999]));
+    await pulsar(OTRO_MONTO);
+    await teclear(COBRAR_OTRO, '1');
+    await guardar();
+    await seLee(AVISO_DE_HOJA.topeTotal);
+    expect(lineas()).toHaveLength(10);
+  });
+
+  it('CA-27 · si la venta cumple 3 horas con la hoja abierta, sale la pregunta y no se agrega', async () => {
+    await abrirInicio(servidor, BODEGA_KILO);
+    await venderDeTodo(['antes', PAPA_P, por(100)]);
+    await pulsar(OTRO_MONTO);
+    await teclear(COBRAR_OTRO, '1');
+    irA(Date.now() + 3 * 3_600_000 + 1000);
+    await guardar();
+    await seLee('Quedó una venta a medias');
+    expect(hayHoja()).toBe(0);
+    expect(lineas()).toEqual([['Papa amarilla', { monto: 100 }]]);
   });
 
   it('S/ 99999.99 entra', async () => {

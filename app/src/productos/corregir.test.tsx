@@ -2,6 +2,7 @@
 // Textos: plan.md, «Pantallas»; lo que viaja y los motivos: valores.md. Lo común con «Llegó
 // mercadería» (sin internet, sin respuesta, doble toque) está en `hojas.test.tsx`.
 import { screen } from 'expo-router/testing-library';
+import { Keyboard } from 'react-native';
 
 import {
   avanzar,
@@ -127,10 +128,12 @@ describe('CA-20 · «Corregir el stock»', () => {
     expect(enviados()).toEqual([]);
   });
 
-  it('sin elegir el motivo lo pide y no envía', async () => {
+  it('sin elegir el motivo lo pide, cierra el teclado que lo taparía y no envía', async () => {
     await abrirCorregir(servidor);
     await escribirCuanto('40');
+    const cerrarTeclado = jest.spyOn(Keyboard, 'dismiss');
     await enviar();
+    expect(cerrarTeclado).toHaveBeenCalledTimes(1);
     expect(encima().getByText(TXT.eligeMotivo)).toBeOnTheScreen();
     expect(enviados()).toEqual([]);
     expect(await cuantoEscrito()).toBe('40');

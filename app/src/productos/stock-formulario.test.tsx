@@ -1,6 +1,7 @@
 // 11c Producto nuevo y Editar producto (spec 005): CA-20, CA-18, CA-11 y CA-12 en la pantalla.
 // Textos: plan.md, «Pantallas»; lo que viaja y los avisos: valores.md.
 import { screen, waitFor } from 'expo-router/testing-library';
+import { ScrollView } from 'react-native';
 
 import {
   avanzar,
@@ -516,8 +517,10 @@ describe('CA-12 · pasar de unidad a kilo, o al revés', () => {
     return app;
   }
 
-  it('avisa lo que se pierde y vacía «Te costó»', async () => {
+  it('avisa lo que se pierde, a la vista aunque la pantalla sea baja, y vacía «Te costó»', async () => {
+    const bajar = jest.spyOn(ScrollView.prototype, 'scrollToEnd').mockImplementation(() => {});
     await aKilo();
+    expect(bajar).toHaveBeenCalledTimes(1);
     expect(screen.getByText(NOTA)).toBeOnTheScreen();
     expect(await escrito('Te costó el kilo')).toBe('');
     expect(await escrito('Precio del kilo')).toBe('3.00');

@@ -411,6 +411,30 @@ describe('CA-6 · «Probar otra vez»', () => {
     expect(pendientes()).toEqual([BUENA.id]);
   });
 
+  it('si queda trabada también contesta enseguida, aunque falten muchas', async () => {
+    await con([MALA, ...colaDe(5, GASEOSA)]);
+    servidor.cortado = false;
+    servidor.responder('vender', NO_DISPONIBLE, 'colgado');
+    let contesto: string | null = null;
+    void app.ventas.probarOtraVez(MALA.id).then((resultado) => (contesto = resultado));
+    await avanzar(1000);
+    expect(contesto).toBe('listo');
+    expect(ver().porEnviar.find((v) => v.id === MALA.id)).toMatchObject({ trabada: true });
+  });
+
+  it('va antes que las demás: con 503 para todas, igual se prueba', async () => {
+    const mayores = [41, 42, 43].map((n) =>
+      ventaGuardada(n, 300, [[GASEOSA, 1]], { hora: MALA.hora - n * 60_000 }),
+    );
+    await con([...mayores, MALA]);
+    servidor.cortado = false;
+    servidor.responder('vender', ...Array.from({ length: 20 }, () => NO_DISPONIBLE));
+    const antes = servidor.enviadas().length;
+    await terminar(app.ventas.probarOtraVez(MALA.id));
+    expect(servidor.enviadas()[antes]).toBe(MALA.id);
+    expect(ver().porEnviar.find((v) => v.id === MALA.id)).toMatchObject({ trabada: true });
+  });
+
   it('nunca lanza: con el disco fallando la venta sigue en un solo lugar', async () => {
     await con([MALA], false);
     servidor.cortado = true;
@@ -556,6 +580,26 @@ describe('CA-7 · «Ya la anoté»', () => {
     // Si se le dijo que sí, quedó.
     if (resultado === 'listo') expect(mala!.anotada).toBe(true);
     if (operaciones === PASOS - 1) expect(resultado).toBe('listo');
+  });
+
+  it('si el rechazo no se pudo guardar, anotarla lo guarda: al abrir no se envía otra vez', async () => {
+    const venta = { ...MALA, rechazo: null };
+    await con([venta]);
+    servidor.cortado = false;
+    servidor.responder('vender', NO_EXISTE);
+    falla.sinEspacio = true;
+    await recorrer();
+    falla.sinEspacio = false;
+    expect(ver().noAceptadas).toHaveLength(1);
+    expect(filasDeCola()).toMatchObject([{ rechazo: null }]);
+    expect(await terminar(app.ventas.yaLaAnote(venta.id))).toBe('listo');
+    app = await reencender(app);
+    await recorrer();
+    // Está en el cuaderno: no puede sumarse también en las cuentas.
+    expect(guardadas()).toEqual([]);
+    expect(ver().noAceptadas).toMatchObject([
+      { id: venta.id, anotada: true, mensaje: MENSAJE.productoNoExiste },
+    ]);
   });
 });
 

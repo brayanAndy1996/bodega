@@ -1,5 +1,7 @@
 // Lo que va por kilo sin señal y con ventas por enviar (spec 008, CA-23 y CA-28; plan.md, «Con la
 // 007»; spec 007, los 3 días y CA-22).
+import { rmSync } from 'node:fs';
+
 import { act, fireEvent, screen } from 'expo-router/testing-library';
 
 import {
@@ -11,6 +13,7 @@ import {
   tocable,
 } from '../acceso/tests/apoyo';
 import { elegir as elegirForma, tarjeta } from '../productos/tests/pantallas';
+import { carpeta } from '../tests/expo-sqlite';
 import { filasDeCola, ventaDeLa008 } from './tests/archivos';
 import {
   AGREGAR,
@@ -28,6 +31,7 @@ import {
 import {
   abrirInicio,
   agregar,
+  arrancar,
   boton,
   botones,
   confirmar,
@@ -46,6 +50,7 @@ import {
   HORA,
   LISTA,
   LUNES,
+  prepararHistoria,
   sinSenal,
   TEXTO_007 as T,
   vuelveLaSenal,
@@ -263,4 +268,23 @@ describe('spec 007 · con los 3 días vencidos la hoja no se abre', () => {
     await pulsar(OTRO_MONTO);
     await casilla(COBRAR_OTRO);
   });
+});
+
+it('sin la lista guardada y sin señal, «Cambiar» se apaga y la hoja no se abre sola al volver', async () => {
+  prepararHistoria(servidor, {
+    lista: CON_PAPA,
+    aMedias: { cambio: HOY - 60_000, lineas: [['k1', PAPA_3P, pesa(571)]] },
+  });
+  rmSync(`${carpeta}/catalogo.db`, { force: true });
+  servidor.cortado = true;
+  await arrancar(HOY, '/venta');
+  await seLee('Papa amarilla', 'S/ 2.00');
+  const [cambiar] = botones(/^Cambiar Papa amarilla/);
+  expect(cambiar).toBeDisabled();
+  await fireEvent.press(cambiar!);
+  servidor.cortado = false;
+  await avanzar(31_000);
+  expect(hayHoja()).toBe(0);
+  await pulsar(/^Cambiar Papa amarilla/);
+  expect(hayHoja()).toBe(1);
 });

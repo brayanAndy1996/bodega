@@ -23,11 +23,12 @@ import {
   tresVentas,
   ventaGuardada,
 } from '../ventas/tests/sin-senal';
-import { GASEOSA, PAN, sueltas } from '../ventas/tests/ventas';
+import { GASEOSA, LECHE, PAN, sueltas } from '../ventas/tests/ventas';
 import {
   avanzar,
   cambiarEstado,
   error,
+  fallas,
   llenarIngreso,
   MENSAJE,
   prepararCelular,
@@ -238,6 +239,39 @@ describe('CA-26 · «Salir» y la sesión ya cerrada por una venta', () => {
     await volverAEntrar();
     expect(venta().lineas).toEqual([]);
     expect(servidor.ventas().map((v) => v.id)).toEqual([id]);
+  });
+
+  it.each([
+    ['un 204', { status: 204 }],
+    ['«sesion_cerrada»', cerrada],
+    ['nada: se cortó', 'sin_conexion' as const],
+  ])('si contesta %s cuando la persona ya entró otra vez, su venta nueva no se toca', async (_, respuesta) => {
+    const id = await conVentaAMedias();
+    await pulsar('Salir');
+    await avanzar(3000);
+    await seLee(AVISO);
+    const soltar = servidor.retener('salir');
+    await pulsar('Salir');
+    await laVentaRecibeSesionCerrada();
+    servidor.trabadas.delete(id);
+    await volverAEntrar();
+    const habia = venta().lineas.length;
+    await vender([LECHE, 2]);
+    soltar(respuesta);
+    await avanzar(1000);
+    expect(venta().lineas).toHaveLength(habia + 1);
+    await tocable('Ajustes');
+  });
+
+  it('si el celular no puede leer su almacén, avisa de lo que falta enviar y no borra nada', async () => {
+    await conVentaAMedias();
+    fallas.leer.add('sesion');
+    await pulsar('Salir');
+    await avanzar(4000);
+    fallas.leer.clear();
+    await seLee(AVISO);
+    expect(venta().lineas).toHaveLength(1);
+    expect(servidor.de('salir')).toEqual([]);
   });
 
   it('si no se tocó «Salir», la venta a medias sigue', async () => {

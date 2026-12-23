@@ -143,7 +143,7 @@ La prueba. Cada renglón numerado va con sus letras; el 3 sale `3   Compro maiz,
 `limpiar(texto)` deja solo lo que está del espacio a `~` en ASCII y las 19 de la tabla. Así una letra es siempre un byte, y ningún texto escrito por una persona puede dar una orden a la impresora.
 
 1. Se junta cada letra con su tilde (NFC).
-2. Se cambia lo parecido: comillas `“ ” „ « »` por `"`, `‘ ’ ´` y el acento grave por `'`, rayas y puntos medios `– — − · •` por `-`, `…` por `...`, `×` por `x`, `½ ¼ ¾` por `1/2 1/4 3/4`, `€` por `EUR`, y `ß ø æ œ` por `ss o ae oe`.
+2. Se cambia lo parecido: comillas `“ ” „ « »` por `"`, `‘ ’ ´` y el acento grave por `'`, rayas y puntos medios `– — − · •` por `-`, `…` por `...`, `×` por `x`, `½ ¼ ¾` por `1/2 1/4 3/4`, `€` por `EUR`, y `ß ø æ œ` por `ss o ae oe`, también en mayúscula. Las demás fracciones igual: `⅓` es `1/3`. Un número pegado a una fracción se separa: `1½` es `1 1/2`.
 3. Un control o cualquier espacio raro pasa a espacio.
 4. De lo demás queda lo que tenga de ASCII al separarlo (NFKD): `ç` es `c`. Si no tiene nada, se quita.
 5. Los espacios seguidos quedan en uno, y se quitan los de las puntas.

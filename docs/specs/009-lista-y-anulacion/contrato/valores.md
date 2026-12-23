@@ -132,6 +132,8 @@ Con varios productos: «Leche Gloria 400 g y Pan francés no vuelven solos al st
 | Sin internet, en «Ventas» | Para ver tus ventas necesitas internet. |
 | Sin internet, con la lista ya en pantalla | Sin internet. Puede haber ventas más nuevas. |
 | Sin internet, en «Venta» y bajo su botón | Necesitas internet para anular. |
+| Sin internet, bajo el botón de «Venta lista» | Necesita internet |
+| Abrir sin internet una venta ya enviada | Necesitas internet para ver esta venta. Botón «Probar de nuevo», como en «Ventas» |
 | Sigue en la cola | Esta venta todavía no llegó a internet. La podrás anular cuando llegue. Si ya devolviste el dinero, acuérdate de anularla: la verás en «Ventas». |
 | No aceptada | Esta venta no entró a tus cuentas y no hace falta anularla. Si devuelves el dinero, táchala de tu cuaderno. |
 | Día sin ventas · hoy | Ese día no hubo ventas. · Hoy todavía no hay ventas. |

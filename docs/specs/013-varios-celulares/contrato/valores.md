@@ -82,7 +82,7 @@ Un token cerrado sigue dando 401 `sesion_cerrada`. Cambia solo el `mensaje`:
 | `cerrado_por_el_dueno` | El dueño cerró la sesión de este celular. |
 | `salir`, `pin_cambiado`, vencida, no existe, o la persona no está activa | Vuelve a entrar con tu celular y tu PIN. |
 
-Si una ya había vencido y después la cerraron, manda el motivo guardado. Vale en todas las rutas con sesión, también en `salir`, en `PUT /v1/pin` y cuando a quien cierra lo cerraron mientras esperaba.
+Si una ya había vencido y después la cerraron, manda el motivo guardado. Vale en todas las rutas con sesión, también en `salir`, en `PUT /v1/pin` y cuando a quien cierra lo cerraron mientras esperaba. Si a quien cambia su PIN lo cerraron mientras esperaba, también es 401 con su motivo, no «Ese no es tu PIN de ahora».
 
 ## Bitácora
 

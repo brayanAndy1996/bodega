@@ -66,6 +66,12 @@ const UNO: MovimientoDeCuenta = {
   hora: AHORA,
   cambio: 1250,
   venta_id: idDeVenta(1),
+  medio: null,
+  redondeo: 0,
+  anulado: null,
+};
+const MINIMO: MovimientoDeCuenta = {
+  id: UNO.id, tipo: 'fiado', hora: AHORA, cambio: 1250, redondeo: 0,
 };
 const LISTA: ListaClientes = { clientes: [CARMEN, JULIO], hay_mas: false };
 const CUENTA: CuentaCliente = { cliente: CARMEN, movimientos: [UNO], hay_mas: false };
@@ -274,11 +280,26 @@ describe.each<{
       ['con uno sin `cambio`', con({ ...CUENTA, movimientos: [{ ...UNO, cambio: undefined }] })],
       ['con un `cambio` con decimales', con({ ...CUENTA, movimientos: [{ ...UNO, cambio: 1.5 }] })],
       ['con la venta en número', con({ ...CUENTA, movimientos: [{ ...UNO, venta_id: 7 }] })],
+      // 011
+      ['con uno sin `redondeo`', con({ ...CUENTA, movimientos: [{ ...UNO, redondeo: undefined }] })],
+      ['con un `redondeo` con decimales', con({ ...CUENTA, movimientos: [{ ...UNO, redondeo: 0.5 }] })],
+      ['con «anulado» en texto', con({ ...CUENTA, movimientos: [{ ...UNO, anulado: 'ayer' }] })],
       ...conMalos((malo) => ({ ...CUENTA, cliente: malo })),
     ],
     buenas: [
       ['una cuenta sin movimientos', { ...CUENTA, movimientos: [] }],
       ['un `cambio` bajo cero', { ...CUENTA, movimientos: [{ ...UNO, cambio: -500 }] }],
+      [
+        'un pago con su redondeo, y otro anulado',
+        {
+          ...CUENTA,
+          movimientos: [
+            { ...UNO, tipo: 'pago', cambio: -850, venta_id: null, medio: 'efectivo', redondeo: 7 },
+            { ...UNO, tipo: 'pago', cambio: -850, venta_id: null, medio: 'tarjeta', anulado: AHORA },
+          ],
+        },
+      ],
+      ['un movimiento sin los campos que pueden faltar', { ...CUENTA, movimientos: [MINIMO] }],
       ['un campo nuevo', { ...CUENTA, otro: 1 }],
       ...BUENOS.map(([como, c]): [string, unknown] => [`un cliente ${como}`, { ...CUENTA, cliente: c }]),
     ],

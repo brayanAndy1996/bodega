@@ -1,9 +1,10 @@
-// Apoyo de las pruebas de clientes y fiados (spec 010). No es una prueba. Sirve con y sin
+// Apoyo de las pruebas de clientes y fiados (specs 010 y 011). No es una prueba. Sirve con y sin
 // pantallas; todos los nombres, celulares y deudas son inventados. Quien lo use declara los
 // `jest.mock` de `expo-secure-store` y `expo-crypto`, y usa relojes simulados.
 //
 // - El servidor: `servidor.clientes = CLIENTES` y ya se bajan, se corrigen y se les fía. Lo que hace
 //   otro celular: `otroCelularFia`, `otroCelularAgrega` y `otroCelularCorrige`.
+// - Pagar y anular un pago: `pagos.ts`.
 // - Fiar: `await confirmada(ventas, fiadoA(CARMEN))`, con `fiadoA` de `ventas/tests/ventas.ts`.
 // - Un hook dentro de una pantalla vacía: `await pintar(() => usarClientes()())`.
 // - Lo que quedó en el celular: `rastrosDe('Carmen', '987654321')`.
@@ -13,6 +14,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { almacen } from '../../acceso/tests/apoyo';
+import type { Saldo } from '../../calculo';
 import { correr, SESION } from '../../productos/tests/catalogo';
 import { useCatalogo } from '../../productos/useCatalogo';
 import { carpeta } from '../../tests/expo-sqlite';
@@ -31,6 +33,8 @@ export const usarCuenta = () =>
 
 /** Un cliente como lo entrega `useClientes`. */
 export type ClienteQueSeVe = import('../useClientes').ClienteQueSeVe;
+/** El mismo, con la deuda del servidor: contra ella se paga (011). */
+type ConLaGuardada = ClienteQueSeVe & { deudaGuardada: Saldo };
 
 // ---------------------------------------------------------------- personas inventadas
 
@@ -82,16 +86,21 @@ export const muchosClientes = (cuantos: number): Cliente[] =>
   Array.from({ length: cuantos }, (_, i) => unCliente(i + 1));
 
 /** El mismo, como lo entrega `useClientes` si no tiene nada por enviar. */
-export const seVeComo = (cliente: Cliente, cambios: Partial<ClienteQueSeVe> = {}): ClienteQueSeVe => ({
-  id: cliente.id,
-  nombre: cliente.nombre,
-  celular: cliente.celular ?? null,
-  deuda: laDeuda().saldo(cliente.deuda),
-  ultimaVez: cliente.ultima_vez ?? null,
-  edicion: cliente.edicion,
-  porEnviar: [],
-  ...cambios,
-});
+export function seVeComo(cliente: Cliente, cambios: Partial<ConLaGuardada> = {}): ClienteQueSeVe {
+  const deuda = laDeuda().saldo(cliente.deuda);
+  const visto: ConLaGuardada = {
+    id: cliente.id,
+    nombre: cliente.nombre,
+    celular: cliente.celular ?? null,
+    deuda,
+    deudaGuardada: deuda,
+    ultimaVez: cliente.ultima_vez ?? null,
+    edicion: cliente.edicion,
+    porEnviar: [],
+    ...cambios,
+  };
+  return visto;
+}
 
 // ---------------------------------------------------------------- en memoria
 

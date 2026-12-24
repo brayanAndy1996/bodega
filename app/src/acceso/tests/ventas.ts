@@ -1,9 +1,10 @@
 // Lo que el servidor simulado de `apoyo.ts` sabe de ventas (specs 006 y 008, contrato/valores.md:
 // «Lo que se cobra», «Las cuatro líneas», «Topes», «Al llegar», «Marcas» y «Hora»; spec 009: «Al
-// anular», «Qué vuelve» y «La lista»; spec 010: «Vender fiado», con `clientes.ts`). No es una prueba
-// y no importa nada de la app: suma, pesa y redondea por su cuenta. Que lo haga bien lo comprueban
-// `ventas/servidor-simulado.test.ts`, con los vectores, `ventas/servidor-anula.test.ts` y
-// `clientes/servidor-simulado.test.ts`.
+// anular», «Qué vuelve» y «La lista»; spec 010: «Vender fiado», con `clientes.ts`; spec 011:
+// «Anular una venta fiada»). No es una prueba y no importa nada de la app: suma, pesa y redondea por
+// su cuenta. Que lo haga bien lo comprueban `ventas/servidor-simulado.test.ts`, con los vectores,
+// `ventas/servidor-anula.test.ts`, `clientes/servidor-simulado.test.ts` y
+// `clientes/servidor-paga.test.ts`.
 import type {
   Cliente,
   DatosVenta,
@@ -124,6 +125,8 @@ type Almacen = {
   buscarCliente: (id: string) => Cliente | undefined;
   /** Le suma ese fiado a su cuenta (010). */
   fiar: (cliente: string, venta: { id: string; total: number; hora: number }) => void;
+  /** Devuelve el fiado de esa venta (011). */
+  devolverFiado: (venta: string) => void;
 };
 
 /** Los campos de su medio, ni uno más (010: el fiado lleva a quién, y nada de con cuánto paga). */
@@ -189,6 +192,7 @@ export function libroDeVentas({
   seConto,
   buscarCliente,
   fiar,
+  devolverFiado,
 }: Almacen) {
   const guardadas = new Map<string, VentaDelServidor>();
   const anulaciones = new Map<string, AnulacionDelServidor>();
@@ -288,9 +292,7 @@ export function libroDeVentas({
     anular(id: string, { hora }: { hora: number }, quien: string): Respuesta {
       const venta = guardadas.get(id);
       if (!venta) return noExiste();
-      if (venta.datos.pago.medio === 'fiado') {
-        return fallo(409, 'fiado_no_se_anula', MENSAJE_CLIENTE.fiadoNoSeAnula);
-      }
+      const fiadoA = aQuienSeFia(venta.datos.pago);
       const anterior = anulaciones.get(id);
       if (anterior && anterior.quien !== quien) {
         return fallo(409, 'venta_ya_anulada', MENSAJE_VENTA.ventaYaAnulada);
@@ -301,11 +303,14 @@ export function libroDeVentas({
           id,
           vendido.get(id)!.map((salio) => salio && devolver(salio.fila)),
         );
+        if (fiadoA !== null) devolverFiado(id);
       }
       const suyos = venta.lineas.map((l) => l.producto_id).filter((p) => p !== null);
       const cuerpo: VentaAnulada = {
         venta: detalle(venta),
         productos: [...new Set(suyos)].map((p) => buscar(p)!),
+        // Como está ahora; en otro medio no va.
+        ...(fiadoA === null ? {} : { cliente: buscarCliente(fiadoA)! }),
       };
       return { status: anterior ? 200 : 201, cuerpo };
     },

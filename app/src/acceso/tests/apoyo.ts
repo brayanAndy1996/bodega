@@ -1,7 +1,7 @@
-// Apoyo común de las pruebas de la app (specs 002 a 010). No es una prueba: Jest no la ejecuta.
+// Apoyo común de las pruebas de la app (specs 002 a 011). No es una prueba: Jest no la ejecuta.
 // Simula lo que solo existe en un celular (almacén seguro, identificadores) y el servidor; lo
-// que este sabe de stock y costo está en `stock.ts`; lo de ventas, en `ventas.ts`; y lo de clientes
-// y fiados, en `clientes.ts`.
+// que este sabe de stock y costo está en `stock.ts`; lo de ventas, en `ventas.ts`; y lo de clientes,
+// fiados y pagos, en `clientes.ts`.
 // El catálogo guardado y el archivo `catalogo.db` se manejan desde `productos/tests/`; la venta
 // a medias, la cola y `ventas.db`, desde `ventas/tests/`.
 import type {
@@ -10,9 +10,11 @@ import type {
   DatosClienteDueno,
   DatosCorreccion,
   DatosLlegadaDueno,
+  DatosPago,
   DatosProducto,
   DatosProductoDueno,
   DatosVenta,
+  MedioDeCobro,
   Producto,
   ProductoDueno,
   VentasDelDia,
@@ -144,7 +146,7 @@ export const MENSAJE = {
   ...MENSAJE_STOCK,
   // 006 y 009 · valores.md, «Errores nuevos».
   ...MENSAJE_VENTA,
-  // 010 · valores.md, «Errores nuevos».
+  // 010 y 011 · valores.md, «Errores nuevos».
   ...MENSAJE_CLIENTE,
 };
 
@@ -195,11 +197,15 @@ export type OperacionDeClientes =
   | 'corregir_cliente'
   | 'ver_cuenta';
 
+/** Las dos de la 011. */
+export type OperacionDePagos = 'registrar_pago' | 'anular_pago';
+
 export type CualOperacion =
   | Operacion
   | OperacionDeStock
   | OperacionDeVentas
-  | OperacionDeClientes;
+  | OperacionDeClientes
+  | OperacionDePagos;
 
 export type Pedido = {
   operacion: CualOperacion;
@@ -447,6 +453,13 @@ const REVISORES: Record<string, (nombre: string, d: Record<string, unknown>) => 
     ...revisarCliente(nombre, d),
     ...(entre(d.edicion, 1, 2_147_483_647) ? [] : [`${nombre}: edicion`]),
   ],
+  // Un monto que no sirve lo dice el 422, como en `DatosCliente`.
+  DatosPago: (nombre, d) => [
+    ...(Number.isSafeInteger(d.monto) ? [] : [`${nombre}: monto no son céntimos enteros`]),
+    ...(['efectivo', 'yape_plin', 'tarjeta'].includes(d.medio as string)
+      ? []
+      : [`${nombre}: medio`]),
+  ],
   DatosAnulacion: (nombre, d) => (entre(d.hora, 0, HORA_MAXIMA) ? [] : [`${nombre}: hora`]),
 };
 
@@ -474,9 +487,8 @@ function revisar(pedido: Pedido, ruta: Ruta): string[] {
   const nombre = `${pedido.metodo} ${pedido.ruta}`;
   const conSesion = Boolean(ruta.security?.length);
   // En estas rutas el tramo que sigue es un identificador.
-  const conId = /\/(?:productos|llegadas|correcciones|ventas|clientes)\/([^/]*)(?:\/(?:anulacion|cuenta))?$/;
-  const id = conId.exec(pedido.ruta)?.[1];
-  if (id !== undefined && !esUuid(id)) {
+  const conId = /\/(?:productos|llegadas|correcciones|ventas|clientes|pagos)\/([^/]*)/g;
+  if ([...pedido.ruta.matchAll(conId)].some(([, id]) => !esUuid(id))) {
     fallas.push(`${nombre}: el identificador no es un UUID`);
   }
   if (conSesion && !/^Bearer [0-9a-f]{64}$/.test(pedido.autorizacion ?? '')) {
@@ -539,12 +551,12 @@ export function instalarServidor() {
     },
     /** Otro celular crea a un cliente. */
     otroCelularAgrega(id: string, nombre: string, celular: string | null = null): Cliente {
-      return exito(deClientes.crear(id, { nombre, celular }));
+      return exito<Cliente>(deClientes.crear(id, { nombre, celular }));
     },
     /** Otro celular corrige su nombre o su celular: sube la `edicion`. */
     otroCelularCorrige(id: string, cambios: Partial<DatosCliente>): Cliente {
       const { nombre, celular, edicion } = servidor.cliente(id);
-      return exito(deClientes.corregir(id, { nombre, celular, ...cambios, edicion }));
+      return exito<Cliente>(deClientes.corregir(id, { nombre, celular, ...cambios, edicion }));
     },
     /**
      * Otro celular le fía ese monto, en céntimos: deja su venta de «Otro monto» y su movimiento, y
@@ -560,6 +572,28 @@ export function instalarServidor() {
         reloj: Date.now(),
       });
       return venta;
+    },
+    /**
+     * Otro celular le cobra ese monto, en céntimos: deja su pago, y su redondeo si toca. Devuelve el
+     * identificador del pago (011).
+     */
+    otroCelularPaga(
+      id: string,
+      monto: number,
+      medio: MedioDeCobro = 'efectivo',
+      hora = Date.now(),
+    ): string {
+      const pago = deOtro();
+      exito(deClientes.pagar(id, pago, { monto, medio }, hora));
+      return pago;
+    },
+    /** Otro celular del dueño anula ese pago (011). */
+    otroCelularAnulaPago(pago: string) {
+      exito(deClientes.anularPago(pago, {}));
+    },
+    /** Ese pago ya había entrado y el celular no lo supo (011). `datos`, como viajaron. */
+    yaPago(cliente: string, pago: string, datos: DatosPago) {
+      exito(deClientes.pagar(cliente, pago, datos));
     },
     /** Lo que ahora contestaría a esa página de su cuenta; sirve para una que llega tarde. */
     cuentaDe(id: string, despuesDe: string | null = null): Respuesta {
@@ -729,11 +763,11 @@ export function instalarServidor() {
     [...lista(), ...servidor.clientes].reduce((mayor, { version }) => Math.max(mayor, version), 0) +
     1;
   /** Lo que devolvió, o la prueba está mal armada. */
-  const exito = (respuesta: Respuesta): Cliente => {
+  const exito = <T>(respuesta: Respuesta): T => {
     if (typeof respuesta !== 'object' || respuesta.status >= 300) {
       throw new Error(`El otro celular no pudo: ${JSON.stringify(respuesta)}`);
     }
-    return respuesta.cuerpo as Cliente;
+    return respuesta.cuerpo as T;
   };
   const poner = (producto: Producto) => {
     servidor.productos = [...lista().filter((p) => p.id !== producto.id), producto];
@@ -752,6 +786,7 @@ export function instalarServidor() {
     seConto: (...que) => libro.seConto(...que),
     buscarCliente: (id) => deClientes.buscar(id),
     fiar: (...que) => void deClientes.fiar(...que),
+    devolverFiado: (venta) => deClientes.devolverFiado(venta),
   });
   let movimientos = 0;
   const deClientes = libroDeClientes({
@@ -952,6 +987,14 @@ export function instalarServidor() {
           pedido.ruta.split('/').at(-2)!,
           new URL(pedido.url).searchParams.get('despues_de'),
         );
+      case 'registrar_pago':
+        return deClientes.pagar(
+          pedido.ruta.split('/').at(-3)!,
+          pedido.ruta.split('/').pop()!,
+          pedido.cuerpo as unknown as DatosPago,
+        );
+      case 'anular_pago':
+        return deClientes.anularPago(pedido.ruta.split('/').at(-2)!, pedido.cuerpo ?? {});
     }
   }
 

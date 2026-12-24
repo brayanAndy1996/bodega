@@ -1,6 +1,6 @@
 // `useClientes`: la lista con la deuda que se ve (spec 010, CA-8, CA-21 a CA-23, CA-25 y CA-26;
 // plan.md, «Contratos»; contrato/valores.md, «La deuda que se ve»). Lo usa una pantalla vacía: cómo
-// se ve está en las pruebas de las pantallas.
+// se ve está en las pruebas de las pantallas. `deudaGuardada`, spec 011, CA-22.
 import { act } from 'expo-router/testing-library';
 
 import {
@@ -139,6 +139,27 @@ it('CA-22 · un fiado de hace días que falta enviar no atrasa la última vez', 
   servidor.cortado = true;
   await fiar(CARMEN, [LECHE, 1]);
   expect(pantalla.ahora().de(CARMEN.id)!.ultimaVez).toBe(AHORA + 3_600_000);
+});
+
+describe('spec 011, CA-22 · `deudaGuardada` es la del servidor: contra ella se paga', () => {
+  it('no cuenta lo que falta enviar, y se pone al día cuando entra', async () => {
+    const pantalla = await abrir();
+    const soltar = servidor.retener('vender');
+    await fiar(CARMEN, ...CO_01_COMPLETO);
+    expect(pantalla.ahora().de(CARMEN.id)).toMatchObject({ deuda: 2950, deudaGuardada: 1250 });
+    expect(pantalla.ahora().de(JULIO.id)).toMatchObject({ deuda: 850, deudaGuardada: 850 });
+    soltar('normal');
+    await correr();
+    expect(pantalla.ahora().de(CARMEN.id)).toMatchObject({ deuda: 2950, deudaGuardada: 2950 });
+  });
+
+  it('un saldo a favor también se entrega como es', async () => {
+    servidor.clientes = [{ ...LUCIA, deuda: -1000 }];
+    const pantalla = await abrir();
+    servidor.cortado = true;
+    await fiar(LUCIA, [LECHE, 1]);
+    expect(pantalla.ahora().de(LUCIA.id)).toMatchObject({ deuda: -550, deudaGuardada: -1000 });
+  });
 });
 
 it('CA-23 · un saldo a favor se entrega como es, y no resta de lo que te deben', async () => {

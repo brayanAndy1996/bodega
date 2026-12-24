@@ -10,6 +10,7 @@ import { almacen, almacenSeguro, cripto, olvidarElProceso } from '../../acceso/t
 import { correr, SESION } from '../../productos/tests/catalogo';
 import { otroProceso } from '../../tests/expo-sqlite';
 import { type Clientes, losClientes } from '../../clientes/tests/clientes';
+import { losPagos, type Pagos } from '../../clientes/tests/pagos';
 import { type Hechas, lasHechas } from './hechas';
 import { irA, terminar, type Ventas } from './ventas';
 
@@ -32,6 +33,8 @@ export type Proceso = {
   hechas: Hechas;
   /** `clientes.ts` entero: crear, corregir, ordenar y buscar (010). */
   clientes: Clientes;
+  /** `pagos.ts` entero: anotar y anular un pago (011). */
+  pagos: Pagos;
   /** El catálogo de ese mismo proceso: el que `ventas` conoce. */
   catalogo: CatalogoDeLaApp;
   /**
@@ -66,6 +69,7 @@ export function encenderSola(): Proceso {
       ventas: jest.requireActual<Ventas>('../ventas'),
       hechas: deEsteProceso(lasHechas),
       clientes: deEsteProceso(losClientes),
+      pagos: deEsteProceso(losPagos),
       catalogo: jest.requireActual<CatalogoDeLaApp>('../../productos/catalogo'),
       matar() {
         sqlite.morir();

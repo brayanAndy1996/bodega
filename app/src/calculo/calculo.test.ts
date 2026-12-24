@@ -12,11 +12,14 @@ import {
   porPeso,
   porUnidad,
   redondeoEfectivo,
+  saldo,
+  type Centimos,
   type Medio,
 } from '.';
+import { deudaConPagos } from '../clientes/tests/pagos';
 
 type Campos = Record<string, number>;
-/** Las reglas `venta` y `venta_mixta` son las únicas que no llevan solo números. */
+/** Las reglas `venta`, `venta_mixta` y `pago` son las únicas que no llevan solo números. */
 type EntradaVenta = { medio: Medio; lineas: [cantidad: number, precio: number][] };
 /** Una línea de `venta_mixta`: como viaja y sin producto (spec 008). */
 type LineaMixta =
@@ -25,11 +28,16 @@ type LineaMixta =
   | { modo: 'monto'; monto: number; precio: number }
   | { modo: 'otro'; monto: number };
 type EntradaMixta = { medio: Medio; lineas: LineaMixta[] };
+/** Spec 011: `deuda` y `monto` pueden venir bajo cero. */
+type EntradaPago = { medio: Medio; deuda: number; monto: number };
 type Caso = {
   id: string;
   regla: string;
-  entrada: Campos | EntradaVenta | EntradaMixta;
-  /** Nulo: con esos datos no hay resultado, y la función lanza `RangeError` (spec 008). */
+  entrada: Campos | EntradaVenta | EntradaMixta | EntradaPago;
+  /**
+   * Nulo: con esos datos no hay resultado, y la función lanza `RangeError` (spec 008). En `pago`,
+   * ese pago no se acepta (spec 011).
+   */
   esperado: Record<string, unknown> | null;
 };
 
@@ -125,12 +133,14 @@ test('los casos de la regla `venta` son 214, y 5 son fiados', () => {
   ]);
 });
 
-// Spec 008, CA-1: los 1 031 de antes y los 224 nuevos. Spec 010, CA-1: y 5 más, al final.
-test('son 1 260 casos: 212 de `venta_mixta`, y 7 sin resultado', () => {
-  expect(casos).toHaveLength(1260);
-  expect(casos.slice(1255).map((c) => c.id.slice(0, 12))).toEqual(Array(5).fill('venta-fiado-'));
+// Spec 008, CA-1: los 1 031 de antes y los 224 nuevos. Spec 010, CA-1: y 5 más. Spec 011, CA-1: y
+// los 24 pagos, al final.
+test('son 1 284 casos: 212 de `venta_mixta`, y 7 sin resultado entre los que no son pagos', () => {
+  expect(casos).toHaveLength(1284);
+  expect(casos.slice(1255, 1260).map((c) => c.id.slice(0, 12))).toEqual(Array(5).fill('venta-fiado-'));
   expect(casos.filter((c) => c.regla === 'venta_mixta')).toHaveLength(212);
-  expect(casos.filter((c) => c.esperado === null).map((c) => c.id)).toEqual([
+  const deAntes = casos.slice(0, 1260);
+  expect(deAntes.filter((c) => c.esperado === null).map((c) => c.id)).toEqual([
     'por_peso-negativo',
     'por_peso-precio-negativo',
     'por_monto-monto-cero',
@@ -141,6 +151,29 @@ test('son 1 260 casos: 212 de `venta_mixta`, y 7 sin resultado', () => {
   ]);
 });
 
+// Escritos a mano, de la tabla de «Pagar».
+test('CA-1 · los de la regla `pago` son 24, al final, y 9 no se aceptan', () => {
+  const pagos = casos.filter((c) => c.regla === 'pago');
+  expect(pagos).toHaveLength(24);
+  expect(pagos).toEqual(casos.slice(1260));
+  expect(pagos.filter((c) => c.esperado === null).map((c) => c.id)).toEqual([
+    'pago-efectivo-con-centimos',
+    'pago-efectivo-de-mas',
+    'pago-yape-de-mas',
+    'pago-siete-centimos-efectivo',
+    'pago-cero',
+    'pago-negativo',
+    'pago-sin-deuda',
+    'pago-con-saldo-a-favor',
+    'pago-nadie-paga-fiando',
+  ]);
+  const de = (id: string) => pagos.find((c) => c.id === id)?.esperado;
+  expect(de('pago-co-06')).toEqual({ redondeo: 0, queda: 1250 });
+  expect(de('pago-co-07')).toEqual({ redondeo: 0, queda: 700 });
+  expect(de('pago-todo-con-redondeo')).toEqual({ redondeo: 7, queda: 0 });
+  expect(de('pago-yape-no-redondea')).toEqual({ redondeo: 0, queda: 7 });
+});
+
 test.each(casos)('$id', ({ regla, entrada, esperado }) => {
   if ('lineas' in entrada) {
     if (regla === 'venta_mixta') {
@@ -148,6 +181,12 @@ test.each(casos)('$id', ({ regla, entrada, esperado }) => {
     }
     expect(regla).toBe('venta');
     return expect(venta(entrada as EntradaVenta)).toEqual(esperado);
+  }
+  if ('medio' in entrada) {
+    expect(regla).toBe('pago');
+    const { deuda, monto, medio } = entrada as EntradaPago;
+    // El monto va como llega: uno que no sirve da `null`, y no puede lanzar.
+    return expect(deudaConPagos().pagoDe(saldo(deuda), monto as Centimos, medio)).toEqual(esperado);
   }
   const calcular = reglas[regla];
   if (!calcular) throw new Error(`Regla desconocida: ${regla}`);

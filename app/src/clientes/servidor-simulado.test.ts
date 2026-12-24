@@ -1,10 +1,10 @@
 // El servidor simulado crea, corrige, fía y pagina (spec 010, CA-2, CA-3, CA-5 a CA-9 y CA-12;
 // contrato/valores.md, «Crear un cliente», «Corregirlo», «Vender fiado» y «Leer»). Todas las
 // pruebas de la app dependen de que lo haga bien: aquí se le pide directo, sin el cliente ni nada
-// de la app.
+// de la app. Pagar y anular, en `servidor-paga.test.ts`.
 import type { Cliente, CuentaCliente, DatosVenta, ListaClientes } from '@mi-bodega/cliente';
 
-import { prepararCelular, TOKEN, uuid } from '../acceso/tests/apoyo';
+import { prepararCelular, TOKEN } from '../acceso/tests/apoyo';
 import { idDeVenta } from '../ventas/tests/archivos';
 import { AHORA, datosDe, DIA_MS } from '../ventas/tests/hechas';
 import {
@@ -238,23 +238,6 @@ describe('fiar, fila por fila', () => {
   it('CA-14 · en otro medio la respuesta no dice nada de un cliente', async () => {
     const { cuerpo } = await vender(1, datosDe(2250, CINCO_LECHES, AHORA, TARJETA));
     expect(Object.keys(cuerpo)).toEqual(['id', 'total', 'productos']);
-  });
-
-  it('CA-12 · un fiado no se anula; la que no existe sigue dando 404', async () => {
-    await fiar(1, CARMEN, 2250, CINCO_LECHES);
-    const antes = [servidor.clientes, servidor.productos];
-    await expect(pedir(`/ventas/${idDeVenta(1)}/anulacion`, { hora: AHORA })).resolves.toEqual({
-      status: 409,
-      cuerpo: {
-        codigo: 'fiado_no_se_anula',
-        mensaje: 'Una venta fiada todavía no se puede anular. Anótalo en tu cuaderno.',
-      },
-    });
-    expect([servidor.clientes, servidor.productos]).toEqual(antes);
-    expect(servidor.anulaciones()).toEqual([]);
-    await expect(pedir(`/ventas/${uuid(9)}/anulacion`, { hora: AHORA })).resolves.toMatchObject({
-      status: 404,
-    });
   });
 });
 

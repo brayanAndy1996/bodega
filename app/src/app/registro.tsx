@@ -2,8 +2,8 @@
 import { registrarBodega, SIN_CONEXION } from '@mi-bodega/cliente';
 import { randomUUID } from 'expo-crypto';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter } from 'expo-router';
-import { type ComponentRef, useRef, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { type ComponentRef, useCallback, useRef, useState } from 'react';
 import { Image, StyleSheet, Text, type TextInput, View } from 'react-native';
 
 import tienda from '../../../docs/diseno/iconos/tienda.webp';
@@ -16,7 +16,7 @@ import { avisoDe } from '../acceso/espera';
 import { Fondo } from '../acceso/Fondo';
 import { modeloDelCelular } from '../acceso/modelo';
 import { irSinVuelta } from '../acceso/navegacion';
-import { guardarSesion, leerDispositivo } from '../acceso/sesion';
+import { guardarSesion, leerDispositivo, sesionGuardada } from '../acceso/sesion';
 import { direccionDelServidor } from '../conexion/direccion';
 import { color, degradado, letra, lineal, radio, tamanos } from '../diseno';
 
@@ -36,6 +36,16 @@ export default function Registro() {
   const campoCelular = useRef<ComponentRef<typeof TextInput>>(null);
   const campoPin = useRef<ComponentRef<typeof TextInput>>(null);
   const campoRepetido = useRef<ComponentRef<typeof TextInput>>(null);
+  // Sube cuando la pantalla deja de verse.
+  const salidas = useRef(0);
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        salidas.current += 1;
+      },
+      [],
+    ),
+  );
 
   async function crear() {
     if (ocupado.current) return;
@@ -55,6 +65,7 @@ export default function Registro() {
     ocupado.current = true;
     setEnviando(true);
     setAviso(null);
+    const salida = salidas.current;
     const fallar = (mensaje: string) => {
       ocupado.current = false;
       setEnviando(false);
@@ -76,6 +87,13 @@ export default function Registro() {
       });
       if (resultado.estado === 'sin_conexion') return fallar(SIN_CONEXION);
       if (resultado.estado === 'rechazado') return fallar(avisoDe(resultado));
+      // Llegó tarde: se dejó la pantalla y ya se entró por otro lado.
+      if (salidas.current !== salida) {
+        if ((await sesionGuardada(resultado.datos.token)) === 'otra') {
+          ocupado.current = false;
+          return setEnviando(false);
+        }
+      }
       await guardarSesion(resultado.datos, celular);
       irSinVuelta(router, '/inicio');
     } catch {

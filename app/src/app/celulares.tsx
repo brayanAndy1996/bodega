@@ -25,12 +25,13 @@ import { Encabezado } from '../acceso/Encabezado';
 import { FilaDeCelular } from '../acceso/FilaDeCelular';
 import { Fondo } from '../acceso/Fondo';
 import { Icono } from '../acceso/Iconos';
-import { useSesion } from '../acceso/navegacion';
+import { NO_PUDO_CERRAR, useSesion } from '../acceso/navegacion';
 import { PreguntaCerrar } from '../acceso/PreguntaCerrar';
 import { estiloTarjeta } from '../acceso/Tarjeta';
 import { useCelulares } from '../acceso/useCelulares';
 import { color, degradado, letra, lineal, tamanos } from '../diseno';
 import { NotaSinInternet } from '../productos/Destacado';
+import { useCatalogo } from '../productos/useCatalogo';
 import { useSinInternet } from '../productos/useSinInternet';
 
 export default function Celulares() {
@@ -39,6 +40,8 @@ export default function Celulares() {
   const sesion = useSesion();
   const sinInternet = useSinInternet();
   const { lista, fallo, reintentar, cerrar } = useCelulares(sesion);
+  // Como «Inicio»: si lo cerraron y no se pudo borrar la sesión, se dice y se prueba de nuevo.
+  const { noPudoCerrar, reintentar: cerrarOtraVez } = useCatalogo();
   const [preguntando, setPreguntando] = useState<CelularAbierto | null>(null);
   const [cerrando, setCerrando] = useState(false);
   const [falloAlCerrar, setFalloAlCerrar] = useState<string | null>(null);
@@ -49,6 +52,8 @@ export default function Celulares() {
   const ocupado = useRef(false);
 
   const preguntar = (celular: CelularAbierto) => {
+    // Mientras cierra uno, la pregunta no cambia.
+    if (ocupado.current) return;
     setFalloAlCerrar(null);
     setPreguntando(celular);
   };
@@ -61,9 +66,9 @@ export default function Celulares() {
     setFalloAlCerrar(null);
     const resultado = await cerrar(celular.id);
     ocupado.current = false;
-    // La sesión ya no sirve: la app va sola al ingreso.
-    if (resultado.estado === 'cerrada') return;
     setCerrando(false);
+    // La sesión ya no sirve: la app va sola al ingreso, o dice que no pudo cerrarla.
+    if (resultado.estado === 'cerrada') return setPreguntando(null);
     if (resultado.estado === 'fallo') return setFalloAlCerrar(resultado.mensaje);
     setPreguntando(null);
     setCerrado(resultado.estado === 'cerrado' ? nombreDe(celular) : null);
@@ -88,21 +93,33 @@ export default function Celulares() {
     >
       <View style={[estilos.contenido, bajo && estilos.contenidoBajo]}>
         <Encabezado titulo={TITULO} largo derecha={<View style={estilos.hueco} />} />
-        {cerrado ? <Listo nombre={cerrado} alCambiar={() => router.push('/cambiar-pin')} /> : null}
-        {noExiste ? <Aviso texto={noExiste} /> : null}
-        {sinInternet ? (
-          <NotaSinInternet texto={lista ? SIN_INTERNET_CON_LISTA : SIN_INTERNET_SIN_LISTA} />
-        ) : fallo ? (
-          <>
-            <Aviso texto={fallo} />
-            <BotonClaro texto={PROBAR_DE_NUEVO} alTocar={reintentar} />
-          </>
-        ) : null}
-        {lista ? (
-          <Lista lista={lista} apagado={sinInternet} alCerrar={preguntar} />
-        ) : !fallo && !sinInternet ? (
-          <ActivityIndicator size="large" color={color.verde} accessibilityLabel="Cargando" />
-        ) : null}
+        {/* Con la pregunta puesta, lo de atrás no se lee. «Volver» queda. */}
+        <View
+          style={[estilos.cuerpo, bajo && estilos.contenidoBajo]}
+          accessibilityElementsHidden={preguntando !== null}
+          importantForAccessibility={preguntando ? 'no-hide-descendants' : 'auto'}
+        >
+          {cerrado ? <Listo nombre={cerrado} alCambiar={() => router.push('/cambiar-pin')} /> : null}
+          {noExiste ? <Aviso texto={noExiste} /> : null}
+          {noPudoCerrar ? (
+            <>
+              <Aviso texto={NO_PUDO_CERRAR} />
+              <BotonClaro texto={PROBAR_DE_NUEVO} alTocar={cerrarOtraVez} />
+            </>
+          ) : sinInternet ? (
+            <NotaSinInternet texto={lista ? SIN_INTERNET_CON_LISTA : SIN_INTERNET_SIN_LISTA} />
+          ) : fallo ? (
+            <>
+              <Aviso texto={fallo} />
+              <BotonClaro texto={PROBAR_DE_NUEVO} alTocar={reintentar} />
+            </>
+          ) : null}
+          {lista ? (
+            <Lista lista={lista} apagado={sinInternet} alCerrar={preguntar} />
+          ) : !fallo && !sinInternet && !noPudoCerrar ? (
+            <ActivityIndicator size="large" color={color.verde} accessibilityLabel="Cargando" />
+          ) : null}
+        </View>
       </View>
     </Fondo>
   );
@@ -163,6 +180,7 @@ function Listo({ nombre, alCambiar }: { nombre: string; alCambiar: () => void })
 const estilos = StyleSheet.create({
   contenido: { gap: 14, paddingBottom: 20 },
   contenidoBajo: { gap: 10 },
+  cuerpo: { gap: 14 },
   hueco: { width: 6 },
   cuantos: {
     paddingHorizontal: 6,

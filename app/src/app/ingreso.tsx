@@ -1,8 +1,9 @@
 // 20 Ingreso.
 import { type CelularAbierto, ingresar, SIN_CONEXION } from '@mi-bodega/cliente';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { type ComponentRef, useCallback, useRef, useState } from 'react';
+import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AppState,
   Image,
   StyleSheet,
   Text,
@@ -24,7 +25,7 @@ import { Fondo } from '../acceso/Fondo';
 import { modeloDelCelular } from '../acceso/modelo';
 import { irSinVuelta } from '../acceso/navegacion';
 import { Olvido } from '../acceso/Olvido';
-import { guardarSesion, leerDispositivo, leerPase } from '../acceso/sesion';
+import { guardarSesion, leerDispositivo, leerPase, sesionGuardada } from '../acceso/sesion';
 import { TopeDeCelulares } from '../acceso/TopeDeCelulares';
 import { direccionDelServidor } from '../conexion/direccion';
 import { color, conAlfa, letra, tamanos } from '../diseno';
@@ -58,6 +59,8 @@ export default function Ingreso() {
   // Sube cada vez que la pantalla deja de verse o se vuelve al formulario: una lista que llegue
   // después ya no se muestra.
   const vuelta = useRef(0);
+  // Sube solo cuando la pantalla deja de verse.
+  const salidas = useRef(0);
 
   /** El PIN solo queda en memoria mientras la lista está a la vista. */
   const dejarElTope = useCallback(() => {
@@ -70,6 +73,7 @@ export default function Ingreso() {
     useCallback(
       () => () => {
         vuelta.current += 1;
+        salidas.current += 1;
         if (!hayTope.current) return;
         hayTope.current = false;
         dejarElTope();
@@ -84,6 +88,15 @@ export default function Ingreso() {
     setAviso(null);
   }, [dejarElTope]);
 
+  // En segundo plano el PIN se olvida, también si la respuesta todavía viene. `inactive` (una
+  // llamada, las notificaciones) no cuenta.
+  useEffect(() => {
+    const oyente = AppState.addEventListener('change', (estado) => {
+      if (estado === 'background' && (hayTope.current || ocupado.current)) volver();
+    });
+    return () => oyente.remove();
+  }, [volver]);
+
   async function entrar(cerrar?: string) {
     if (ocupado.current) return;
     const falta = !celular.trim() ? campoCelular : pin.length < LARGO_PIN ? campoPin : null;
@@ -94,6 +107,7 @@ export default function Ingreso() {
     setAviso(null);
     setTope((t) => t && { ...t, aviso: null });
     const mia = vuelta.current;
+    const salida = salidas.current;
     const terminar = () => {
       ocupado.current = false;
       setEnviando(false);
@@ -135,6 +149,10 @@ export default function Ingreso() {
         terminar();
         volver();
         return setBloqueo({ mensaje, hasta: Date.now() + esperaSegundos * 1000 });
+      }
+      // Llegó tarde: se dejó la pantalla y ya se entró por otro lado.
+      if (salidas.current !== salida) {
+        if ((await sesionGuardada(resultado.datos.token)) === 'otra') return terminar();
       }
       await guardarSesion(resultado.datos, celular);
       irSinVuelta(router, '/inicio');

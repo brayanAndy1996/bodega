@@ -451,10 +451,11 @@ async fn ca_08_mezclado_con_ingresos_y_cambios_de_pin(
         }
         // Otra vuelta de lista por servidor: el cambio de PIN no comparte siempre el mismo.
         mezcla.rotate_left(ronda % 4);
+        let el_del_pin = mezcla.iter().position(|(metodo, ..)| *metodo == "PUT");
         let (respuestas, _) = cruzar(&prueba, &fuera, &servidores, mezcla, 3).await;
         for r in &respuestas {
             assert!(
-                [200, 201, 204, 401, 403, 409].contains(&r.estado),
+                [200, 201, 204, 401, 409].contains(&r.estado),
                 "ronda {ronda}: {} {}",
                 r.estado,
                 r.texto
@@ -466,6 +467,15 @@ async fn ca_08_mezclado_con_ingresos_y_cambios_de_pin(
         let abiertos = prueba.sin_cerrar().await;
         let de_los_dos = abiertos.iter().filter(|n| **n <= 2).count();
         assert_eq!(de_los_dos, 1, "ronda {ronda}: {abiertos:?}");
+        // Su PIN es el de ahora: si A no pudo cambiarlo es porque B lo cerró, y eso se le dice.
+        if let Some(cual) = el_del_pin {
+            let esperado = if abiertos.contains(&1) {
+                (204, "")
+            } else {
+                CERRADA_POR_EL_DUENO
+            };
+            assert_eq!(respuestas[cual].par(), esperado, "ronda {ronda}");
+        }
         assert!(abiertos.len() <= 5, "ronda {ronda}: {abiertos:?}");
     }
 }
@@ -714,7 +724,8 @@ async fn ca_13_la_venta_ya_estaba_en_la_fila(_: PgPoolOptions, conexion: PgConne
     };
     let en_la_fila = esperan(&prueba, "mb_tienda", 1, std::slice::from_ref(&venta)).await;
     let cierre = {
-        let app = app.clone();
+        // Por otro servidor: en uno solo, el cierre hace fila detrás de la venta antes de ir a la base.
+        let app = prueba.servidor(CLAVE);
         tokio::spawn(async move { cerrar_celular(&app, &dueno, &sesion_id(2)).await })
     };
     let detenido = esperan(&prueba, "mb_plataforma", 1, std::slice::from_ref(&cierre)).await;

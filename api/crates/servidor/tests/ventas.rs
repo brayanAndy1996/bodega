@@ -179,6 +179,59 @@ async fn ca_07_por_kilo_y_por_monto_lo_que_no_se_entiende_da_400() {
     }
 }
 
+/// Un fiado dice a quién y nada más, y el cliente no va en otro medio (spec 010, CA-6). La venta es
+/// buena: lo único malo es el pago.
+#[tokio::test]
+async fn ca_06_un_fiado_mal_dicho_da_400() {
+    let app = sin_base();
+    let envia = async |pago: &Value| {
+        let cuerpo = venta(&[linea(1, 1, 450)], pago.clone(), 450);
+        pedir(&app, "PUT", &ruta_venta(1), None, Some(cuerpo)).await
+    };
+    let mut casos = vec![
+        json!({ "medio": "fiado" }),
+        json!({ "medio": "Fiado", "cliente_id": cliente_id(1) }),
+    ];
+    for raro in [
+        Value::Null,
+        json!(""),
+        json!("987654321"),
+        json!("Sra. Carmen"),
+        json!(1),
+        json!([cliente_id(1)]),
+        json!({ "id": cliente_id(1) }),
+    ] {
+        casos.push(con(fiado(1), "cliente_id", raro));
+    }
+    for (campo, valor) in [
+        ("paga_con", json!(450)),
+        ("paga_con", json!(0)),
+        ("paga_con", Value::Null),
+        ("nombre", json!("Sra. Carmen")),
+        ("cliente", json!(cliente_id(1))),
+        ("deuda", json!(450)),
+    ] {
+        casos.push(con(fiado(1), campo, valor));
+    }
+    for pago in [efectivo(450), yape(), json!({ "medio": "tarjeta" })] {
+        casos.push(con(pago.clone(), "cliente_id", cliente_id(1)));
+        casos.push(con(pago, "cliente_id", Value::Null));
+    }
+    for pago in casos {
+        assert_eq!(envia(&pago).await.par(), PEDIDO_INVALIDO, "{pago}");
+    }
+    // El cliente va en el pago, no en la venta.
+    let suelto = con(
+        venta(&[linea(1, 1, 450)], yape(), 450),
+        "cliente_id",
+        cliente_id(1),
+    );
+    let respuesta = pedir(&app, "PUT", &ruta_venta(1), None, Some(suelto)).await;
+    assert_eq!(respuesta.par(), PEDIDO_INVALIDO);
+    // Bien dicho pasa a la siguiente revisión.
+    assert_eq!(envia(&fiado(1)).await.par(), SESION_CERRADA);
+}
+
 /// Lo que sí cumple el contrato pasa a la siguiente revisión: sin sesión, 401 y no 422.
 #[tokio::test]
 async fn ca_06_sin_sesion_da_401_antes_que_los_topes() {

@@ -1314,8 +1314,6 @@ async fn ca_14_si_la_base_no_responde(_: PgPoolOptions, conexion: PgConnectOptio
 async fn ca_14_migrar_una_base_de_la_008(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
     datos::MIGRADOR.run_to(7, &prueba.admin).await.unwrap();
-    // Vender no cambió: lo guarda la misma ruta que tenía la 008.
-    let app = prueba.servidor(CLAVE);
     let mut tokens = Vec::new();
     let viejas = [
         co_01(),
@@ -1323,12 +1321,33 @@ async fn ca_14_migrar_una_base_de_la_008(_: PgPoolOptions, conexion: PgConnectOp
         venta(&[otro_monto(150)], yape(), 150),
         venta(&[linea(PAPA, 2, 500)], yape(), 1_000),
     ];
+    // Como las guardó la 008. La papa ya iba por kilo: la última no movió stock.
+    let de_co_01 = [
+        (Some(1), 450, None),
+        (Some(3), 900, None),
+        (Some(571), 200, None),
+        (Some(5), 150, None),
+    ];
+    let quedaron = [
+        ([1_700, 0], de_co_01.as_slice(), "{}"),
+        ([237, 7], &[(Some(677), 237, None)], "{}"),
+        ([150, 0], &[(None, 150, None)], "{}"),
+        ([1_000, 0], &[(Some(2), 1_000, None)], "{forma_cambiada}"),
+    ];
     for (n, bodega, celular) in [(1, BODEGA, CELULAR), (2, OTRA_BODEGA, OTRO_CELULAR)] {
         prueba.cuenta(bodega, celular).await;
         let token = prueba.sesion(celular, DISPOSITIVO, n).await;
         sembrar(&prueba, bodega).await;
-        for (v, cuerpo) in (1..).zip(&viejas) {
-            vender(&app, &token, v, cuerpo.clone()).await.json(201);
+        for (v, (cuerpo, (cobro, lineas, marcas))) in (1..).zip(viejas.iter().zip(quedaron)) {
+            let vieja = VentaVieja {
+                id: venta_id(v),
+                rol: "dueno",
+                cuerpo,
+                cobro,
+                lineas,
+                marcas,
+            };
+            vender_a_mano(&prueba.admin, bodega, vieja).await;
         }
         tokens.push(token);
     }
@@ -1338,7 +1357,7 @@ async fn ca_14_migrar_una_base_de_la_008(_: PgPoolOptions, conexion: PgConnectOp
 
     datos::MIGRADOR.run(&prueba.admin).await.unwrap();
 
-    let antes = con_la_columna_de_la_009(antes);
+    let antes = con_la_columna_de_la_010(con_la_columna_de_la_009(antes));
     assert_eq!(prueba.foto(None).await, antes);
     // La estructura cambió debajo de las conexiones abiertas: el servidor nuevo abre las suyas.
     let app = prueba.servidor(CLAVE);

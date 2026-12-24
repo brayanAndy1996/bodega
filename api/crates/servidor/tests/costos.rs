@@ -219,8 +219,10 @@ fn ca_10_vender_no_lleva_costos_ni_es_solo_del_dueno() {
         .unwrap()
         .keys()
         .collect();
-    // Tampoco las marcas, que son para el dueño.
-    assert_eq!(campos, ["id", "productos", "total"]);
+    // Tampoco las marcas, que son para el dueño. El cliente solo va en un fiado (spec 010).
+    assert_eq!(campos, ["cliente", "id", "productos", "total"]);
+    let obligatorios = &contrato["components"]["schemas"]["VentaGuardada"]["required"];
+    assert_eq!(*obligatorios, json!(["id", "total", "productos"]));
     // Los cuatro modos, cada uno solo con lo que pasó en el mostrador.
     let modos: Vec<(&Value, Vec<&String>)> =
         contrato["components"]["schemas"]["LineaDeVenta"]["oneOf"]

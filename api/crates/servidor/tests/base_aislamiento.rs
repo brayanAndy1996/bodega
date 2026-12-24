@@ -43,6 +43,9 @@ struct Bodega {
     llegada: &'static str,
     correccion: &'static str,
     venta: &'static str,
+    cliente: &'static str,
+    nombre_cliente: &'static str,
+    celular_cliente: &'static str,
 }
 
 const A: Bodega = Bodega {
@@ -57,6 +60,9 @@ const A: Bodega = Bodega {
     llegada: "11e6ada0-0000-4000-8000-00000000000a",
     correccion: "c0221660-0000-4000-8000-00000000000a",
     venta: "7e47a000-0000-4000-8000-00000000000a",
+    cliente: "c11e27e0-0000-4000-8000-00000000000a",
+    nombre_cliente: "Clienta de A",
+    celular_cliente: "900480370",
 };
 const B: Bodega = Bodega {
     id: "0b0de6a0-0000-4000-8000-00000000000b",
@@ -70,6 +76,9 @@ const B: Bodega = Bodega {
     llegada: "11e6ada0-0000-4000-8000-00000000000b",
     correccion: "c0221660-0000-4000-8000-00000000000b",
     venta: "7e47a000-0000-4000-8000-00000000000b",
+    cliente: "c11e27e0-0000-4000-8000-000000000011",
+    nombre_cliente: "Persona ajena",
+    celular_cliente: "900480371",
 };
 
 /// El que crea A en la prueba, y otro que intenta crear con el código de B.
@@ -81,6 +90,15 @@ const OTRA_LLEGADA_DE_A: &str = "11e6ada0-0000-4000-8000-00000000000d";
 const OTRA_CORRECCION_DE_A: &str = "c0221660-0000-4000-8000-00000000000d";
 const COMPRA_DE_A: &str = "11e6ada0-0000-4000-8000-00000000000c";
 const OTRA_VENTA_DE_A: &str = "7e47a000-0000-4000-8000-00000000000d";
+
+/// La venta que B le fió a su cliente, y su fila en la cuenta. [`Prueba::fiado`] les pone el número.
+const FIADO_DE_B: u32 = 77;
+/// El cliente de B, con el número de `comun`.
+const CLIENTE_DE_B: u32 = 11;
+
+/// Crear con el identificador de B sale bien: en A es uno nuevo, igual que el de una llegada. No cabe
+/// entre los ajenos, que no pueden salir bien, y se comprueba al final de la prueba.
+const NUEVO_AL_FINAL: [(&str, &str); 1] = [("crear_cliente", "cliente_id")];
 
 /// Lo que solo sabe el dueño de B: ni su monto ni su proveedor salen de su bodega.
 const PAGADO_DE_B: &str = "7319083";
@@ -318,6 +336,13 @@ fn caso(operacion: &str) -> Option<Caso> {
             let monto = |producto: &str| con(por_monto(1, 200, 380), "producto_id", producto);
             let mut con_bodega = vender(OTRA_VENTA_DE_A, &[A.producto]);
             con_bodega.cuerpo = con_bodega.cuerpo.map(|c| con(c, "bodega_id", B.id));
+            // Lo mismo, fiado al cliente de B.
+            let fiar_al_de_b = |venta: &str, producto: &str| {
+                let mut pedido = vender_lineas(venta, &[peso(producto)]);
+                pedido.cuerpo = pedido.cuerpo.map(|c| con(c, "pago", fiado(CLIENTE_DE_B)));
+                pedido
+            };
+            let del_fiado = venta_id(FIADO_DE_B);
             Caso {
                 // El que A creó por su ruta, que va antes que esta en el contrato.
                 propio: (vender(A.venta, &[NUEVO_DE_A]), 201),
@@ -346,7 +371,75 @@ fn caso(operacion: &str) -> Option<Caso> {
                     ),
                     // Con el identificador de la venta de B, tampoco.
                     ("venta_id", vender_lineas(B.venta, &[peso(B.producto)])),
+                    ("cliente_id", fiar_al_de_b(OTRA_VENTA_DE_A, A.producto)),
+                    ("cliente_id", fiar_al_de_b(OTRA_VENTA_DE_A, B.producto)),
+                    ("cliente_id", fiar_al_de_b(&del_fiado, A.producto)),
                     ("bodega_id", con_bodega),
+                ],
+            }
+        }
+        "listar_clientes" => Caso {
+            propio: (
+                Pedido {
+                    metodo: "GET",
+                    ruta: format!("/v1/clientes?bodega_id={}&cliente_id={}", B.id, B.cliente),
+                    cuerpo: Some(json!({ "bodega_id": B.id })),
+                },
+                200,
+            ),
+            ajenos: vec![],
+        },
+        "crear_cliente" => {
+            let crear = || Pedido {
+                metodo: "PUT",
+                ruta: format!("/v1/clientes/{}?bodega_id={}", A.cliente, B.id),
+                cuerpo: Some(datos_de_cliente(A.nombre_cliente, Some(A.celular_cliente))),
+            };
+            let mut con_bodega = crear();
+            con_bodega.cuerpo = con_bodega.cuerpo.map(|c| con(c, "bodega_id", B.id));
+            Caso {
+                propio: (crear(), 201),
+                ajenos: vec![("bodega_id", con_bodega)],
+            }
+        }
+        "corregir_cliente" => {
+            let corregir = |cliente: &str| {
+                let datos = datos_de_cliente("Corregida por A", None);
+                Pedido {
+                    metodo: "PUT",
+                    ruta: format!("/v1/dueno/clientes/{cliente}?bodega_id={}", B.id),
+                    cuerpo: Some(con(datos, "edicion", 1)),
+                }
+            };
+            // Tal como está en B: no puede decir «ya está así».
+            let mut como_esta = corregir(B.cliente);
+            let suyo = datos_de_cliente(B.nombre_cliente, Some(B.celular_cliente));
+            como_esta.cuerpo = Some(con(suyo, "edicion", 1));
+            let mut con_bodega = corregir(A.cliente);
+            con_bodega.cuerpo = con_bodega.cuerpo.map(|c| con(c, "bodega_id", B.id));
+            Caso {
+                propio: (corregir(A.cliente), 200),
+                ajenos: vec![
+                    ("cliente_id", corregir(B.cliente)),
+                    ("cliente_id", como_esta),
+                    ("bodega_id", con_bodega),
+                ],
+            }
+        }
+        "ver_cuenta" => {
+            let ver = |cliente: &str, consulta: String| Pedido {
+                metodo: "GET",
+                ruta: format!("/v1/clientes/{cliente}/cuenta?bodega_id={}{consulta}", B.id),
+                cuerpo: None,
+            };
+            let despues_de = || format!("&despues_de={}", movimiento_id(FIADO_DE_B));
+            Caso {
+                propio: (ver(A.cliente, String::new()), 200),
+                ajenos: vec![
+                    ("cliente_id", ver(B.cliente, String::new())),
+                    ("cliente_id", ver(B.cliente, despues_de())),
+                    // La cuenta es propia y el movimiento es de la de B.
+                    ("despues_de", ver(A.cliente, despues_de())),
                 ],
             }
         }
@@ -463,7 +556,9 @@ fn faltantes(openapi: &Value) -> Vec<String> {
             }
         }
         for campo in identificadores(openapi, operacion) {
-            if !caso.ajenos.iter().any(|(cubierto, _)| *cubierto == campo) {
+            let al_final = operacion["operationId"].as_str().unwrap();
+            let al_final = NUEVO_AL_FINAL.contains(&(al_final, &campo));
+            if !al_final && !caso.ajenos.iter().any(|(cubierto, _)| *cubierto == campo) {
                 faltan.push(format!("{metodo} {ruta}: sin caso para {campo}"));
             }
         }
@@ -551,6 +646,19 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
         let respuesta = poner(&app, &tokens[1], &pedido.ruta, pedido.cuerpo.unwrap()).await;
         respuesta.json(201);
     }
+    // Y le fió a una persona: puesto en la base, para saber qué identificador tiene cada fila.
+    prueba
+        .cliente(
+            B.id,
+            CLIENTE_DE_B,
+            B.nombre_cliente,
+            Some(B.celular_cliente),
+        )
+        .await;
+    prueba
+        .fiado(B.id, CLIENTE_DE_B, FIADO_DE_B, 6_143_907, reloj() - 1_000)
+        .await;
+    let (fiado_de_b, en_su_cuenta) = (venta_id(FIADO_DE_B), movimiento_id(FIADO_DE_B));
     let mut token_de_a = tokens[0].clone();
     let consulta = format!("SELECT id::text FROM usuarios WHERE bodega_id = '{}'", B.id);
     let dueno_b = prueba.filas(&consulta).await.remove(0);
@@ -567,14 +675,21 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
         B.venta,
         PAGADO_DE_B,
         PROVEEDOR_DE_B,
+        B.cliente,
+        B.nombre_cliente,
+        B.celular_cliente,
+        "6143907",
+        &fiado_de_b,
+        &en_su_cuenta,
         &dueno_b,
         &tokens[1],
     ];
     let filas_de_b = prueba.foto(Some(B.id)).await;
     assert_eq!(
         filas_de_b.len(),
-        13,
-        "bodega, dueño, sesión, producto, 2 del libro, costo, compra, 3 de bitácora, venta y línea"
+        17,
+        "bodega, dueño, sesión, producto, 2 del libro, costo, compra, 3 de bitácora, venta y línea; \
+         cliente, y su fiado con su línea y su fila en la cuenta"
     );
 
     let contrato = contrato();
@@ -688,6 +803,46 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
     }
     assert_eq!(prueba.foto(Some(B.id)).await, filas_de_b);
 
+    // Y el del cliente de B: en A es otra persona, con su propia deuda y su propia cuenta.
+    let suya = datos_de_cliente("Doña Rosa", None);
+    let creada = crear_cliente(&app, &token_de_a, CLIENTE_DE_B, suya).await;
+    let sol = venta(&[otro_monto(100)], fiado(CLIENTE_DE_B), 100);
+    let fiada = vender(&app, &token_de_a, FIADO_DE_B, sol).await;
+    assert_eq!(fiada.json(201)["cliente"]["deuda"], 100);
+    let cuenta = ver_cuenta(&app, &token_de_a, CLIENTE_DE_B, None).await;
+    assert_eq!(cuenta.json(200)["cliente"]["nombre"], "Doña Rosa");
+    let movimientos = &cuenta.json(200)["movimientos"];
+    assert_eq!(movimientos.as_array().unwrap().len(), 1);
+    let bajados = listar_clientes(&app, &token_de_a, 0).await;
+    assert_eq!(creada.json(201)["edicion"], 1);
+    for respuesta in [creada, fiada, cuenta, bajados] {
+        for dato in de_b {
+            assert!(
+                [B.cliente, &fiado_de_b].contains(&dato) || !respuesta.texto.contains(dato),
+                "{dato}: {}",
+                respuesta.texto
+            );
+        }
+    }
+    assert_eq!(prueba.foto(Some(B.id)).await, filas_de_b);
+    let de_quien = |cliente: &Value| (cliente["nombre"].clone(), cliente["deuda"].clone());
+    let bajan = async |token: &str| {
+        let lista = listar_clientes(&app, token, 0).await.json(200);
+        let clientes = lista["clientes"].as_array().unwrap().clone();
+        clientes.iter().map(de_quien).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        bajan(&token_de_a).await,
+        [
+            (json!("Corregida por A"), json!(0)),
+            (json!("Doña Rosa"), json!(100)),
+        ]
+    );
+    assert_eq!(
+        bajan(&tokens[1]).await,
+        [(json!(B.nombre_cliente), json!(6_143_907))]
+    );
+
     // Cada una ve lo suyo, y B sigue con su sesión.
     let sembrado = |bodega: &Bodega, stock: i64, version: i64| {
         json!({
@@ -702,21 +857,21 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
             "precio": precio, "stock": 0, "contado": false, "version": version, "edicion": 1,
         })
     };
-    // En el orden del contrato: contó 2.5 kg, compró 1 kg, creó uno con costo, recibió 1 kg,
+    // En el orden del contrato: creó un cliente, contó 2.5 kg, corrigió al cliente, compró 1 kg, creó uno con costo, recibió 1 kg,
     // creó otro, vendió 2 de ese y los devolvió al anular. Del fideo vendió 1 y también la anuló.
-    let mut fideo = creado(B.producto, "2413860000031", "Fideo inventado", 280, 13);
+    let mut fideo = creado(B.producto, "2413860000031", "Fideo inventado", 280, 15);
     fideo["stock"] = json!(4);
     fideo["contado"] = json!(true);
-    let vendido = creado(NUEVO_DE_A, "2413860000024", "Producto inventado", 100, 8);
+    let vendido = creado(NUEVO_DE_A, "2413860000024", "Producto inventado", 100, 10);
     let de_a = [
         creado(
             CON_COSTO_DE_A,
             "2413860000017",
             "Producto inventado",
             100,
-            4,
+            6,
         ),
-        sembrado(&A, 4_500, 5),
+        sembrado(&A, 4_500, 7),
         vendido,
         fideo,
     ];

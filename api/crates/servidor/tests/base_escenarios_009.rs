@@ -13,7 +13,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, header};
-use comun::Prueba;
+use comun::{Prueba, VentaVieja, vender_a_mano};
 use datos::{Base, MIGRADOR};
 use secrecy::SecretString;
 use serde_json::{Value, json};
@@ -445,6 +445,26 @@ impl Tienda {
         self.son(&r["productos"], quedan).await;
     }
 
+    /// Como `vende`, puesto en una base que todavía no llega a la 010. De cada línea: unidades o gramos,
+    /// importe y costo.
+    async fn vendio(
+        &self,
+        rol: &str,
+        venta: &Boleta,
+        lineas: &[(Option<i64>, i64, Option<i64>)],
+        marcas: &str,
+    ) {
+        let vieja = VentaVieja {
+            id: id(venta.n),
+            rol,
+            cuerpo: &venta.cuerpo(),
+            cobro: [venta.cobro[0], venta.cobro[1]],
+            lineas,
+            marcas,
+        };
+        vender_a_mano(&self.admin, self.bodega, vieja).await;
+    }
+
     async fn ver(&self, token: &str, n: u32) -> Respuesta {
         let ruta = format!("/v1/ventas/{}", id(n));
         self.pedir(token, "GET", &ruta, json!({})).await
@@ -620,7 +640,7 @@ impl Tienda {
         );
         for tabla in filas(&self.admin, tablas.to_owned()).await {
             consulta += &format!(
-                " UNION ALL SELECT '{tabla} ' || (to_jsonb(t) - 'anula')::text FROM {tabla} t
+                " UNION ALL SELECT '{tabla} ' || (to_jsonb(t) - 'anula' - 'cliente_id')::text FROM {tabla} t
                    WHERE bodega_id = '{}'",
                 self.bodega
             );
@@ -1555,8 +1575,14 @@ async fn lo_vendido_antes_de_actualizar(_: PgPoolOptions, conexion: PgConnectOpt
     let (lineas, que): (Vec<Linea>, Vec<&str>) = (0..200).map(tipo).unzip();
     let hora = |horas| a_las(FEB_29, horas, 0);
     let grande = boleta(101, hora(9), &lineas, tarjeta(), [22_980, 0, 22_980]);
-    let quedan = [(1, 37_500, true), (2, 40, true)];
-    t.vende(&vendedor, &grande, 201, &quedan).await;
+    // Como las guardó la 008, a mano: el kilo costaba S/ 3.00, y 125 g son 37.5 céntimos.
+    let quedo = |i: usize| match i % 10 {
+        0..=4 => (Some(125), 53, Some(38)),
+        5..=7 => (Some(1), 290, None),
+        _ => (None, 7, None),
+    };
+    let quedo: Vec<_> = (0..200).map(quedo).collect();
+    t.vendio("vendedor", &grande, &quedo, "{}").await;
     let ocho = boleta(
         102,
         hora(10),
@@ -1564,7 +1590,8 @@ async fn lo_vendido_antes_de_actualizar(_: PgPoolOptions, conexion: PgConnectOpt
         efectivo(5000),
         [4880, 0, 4880],
     );
-    t.vende(&vendedor, &ocho, 201, &[(3, -8, false)]).await;
+    t.vendio("vendedor", &ocho, &[(Some(8), 4880, None)], "{}")
+        .await;
     let mixta = boleta(
         103,
         hora(11),
@@ -1572,8 +1599,8 @@ async fn lo_vendido_antes_de_actualizar(_: PgPoolOptions, conexion: PgConnectOpt
         efectivo(2300),
         [2254, 4, 2250],
     );
-    let quedan = [(1, 36_490, true), (3, -11, false)];
-    t.vende(&dueno, &mixta, 201, &quedan).await;
+    let quedo = [(Some(1010), 424, Some(303)), (Some(3), 1830, None)];
+    t.vendio("dueno", &mixta, &quedo, "{}").await;
     let a_granel = con(datos(avena.1, "kilo", 900), "edicion", 1);
     t.pone("productos", 3, a_granel).await.es(200);
     t.pone(
@@ -1590,7 +1617,13 @@ async fn lo_vendido_antes_de_actualizar(_: PgPoolOptions, conexion: PgConnectOpt
         yape(),
         [1220, 0, 1220],
     );
-    t.vende(&vendedor, &tarde, 201, &[(3, 0, false)]).await;
+    t.vendio(
+        "vendedor",
+        &tarde,
+        &[(Some(2), 1220, None)],
+        "{forma_cambiada}",
+    )
+    .await;
 
     let antes = t.foto().await;
     MIGRADOR.run(&t.admin).await.unwrap();

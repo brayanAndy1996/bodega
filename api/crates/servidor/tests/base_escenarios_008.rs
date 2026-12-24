@@ -12,7 +12,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, header};
-use comun::{Prueba, con_la_columna_de_la_009};
+use comun::{Prueba, con_la_columna_de_la_009, con_la_columna_de_la_010};
 use datos::{Base, MIGRADOR};
 use secrecy::SecretString;
 use serde_json::{Value, json};
@@ -1254,7 +1254,7 @@ async fn el_dia_que_se_actualiza(_: PgPoolOptions, conexion: PgConnectOptions) {
         ),
     )
     .await;
-    let antes = con_la_columna_de_la_009(t.foto().await);
+    let antes = con_la_columna_de_la_010(con_la_columna_de_la_009(t.foto().await));
     MIGRADOR.run(&t.admin).await.unwrap();
     assert_eq!(t.foto().await, antes, "migrar cambió una fila");
     t.cuadra().await;

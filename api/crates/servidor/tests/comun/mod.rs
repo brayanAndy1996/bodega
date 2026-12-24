@@ -1,5 +1,5 @@
 //! Montaje de las pruebas del servidor: base, pedidos, conexiones fingidas, errores esperados y
-//! la comprobación de saldos, ventas y anulaciones que corre al terminar cada prueba con base.
+//! la comprobación de saldos, ventas, anulaciones y deudas que corre al terminar cada prueba con base.
 // Cada archivo de pruebas usa solo una parte.
 #![allow(dead_code)]
 
@@ -159,6 +159,28 @@ pub const VENTA_YA_ANULADA: Fallo = (
     r#"{"codigo":"venta_ya_anulada","mensaje":"Esta venta ya estaba anulada. Antes de devolver el dinero, pregunta si ya se devolvió."}"#,
 );
 
+pub const NOMBRE_DE_CLIENTE_INVALIDO: Fallo = (
+    422,
+    r#"{"codigo":"nombre_de_cliente_invalido","mensaje":"Escribe el nombre del cliente con letras o números, 40 como máximo."}"#,
+);
+pub const CLIENTE_NO_EXISTE: Fallo = (
+    404,
+    r#"{"codigo":"cliente_no_existe","mensaje":"Ese cliente no está en tu bodega."}"#,
+);
+pub const FIADO_NO_SE_ANULA: Fallo = (
+    409,
+    r#"{"codigo":"fiado_no_se_anula","mensaje":"Una venta fiada todavía no se puede anular. Anótalo en tu cuaderno."}"#,
+);
+/// Los 409 con cliente. Su cuerpo lleva además el cliente como está ahora.
+pub const CLIENTE_YA_GUARDADO: Choque = (
+    "cliente_ya_guardado",
+    "Este cliente ya se había guardado con otros datos. Quedaron los primeros.",
+);
+pub const CLIENTE_CAMBIADO: Choque = (
+    "cliente_cambiado",
+    "Este cliente cambió mientras lo escribías. Si guardas otra vez, queda lo que escribiste.",
+);
+
 /// Los 429: código y mensaje. Su cuerpo lleva además la espera.
 pub type Freno = (&'static str, &'static str);
 pub const DEMASIADOS_INTENTOS: Freno = (
@@ -184,6 +206,15 @@ pub fn choque(respuesta: &Respuesta, (codigo, mensaje): Choque, producto: &Value
     assert_eq!(
         respuesta.json(409),
         json!({ "codigo": codigo, "mensaje": mensaje, "producto": producto })
+    );
+}
+
+/// Como [`choque`], con un cliente en lugar de un producto.
+#[track_caller]
+pub fn choque_de_cliente(respuesta: &Respuesta, (codigo, mensaje): Choque, cliente: &Value) {
+    assert_eq!(
+        respuesta.json(409),
+        json!({ "codigo": codigo, "mensaje": mensaje, "cliente": cliente })
     );
 }
 
@@ -511,6 +542,78 @@ pub async fn ventas_del_dia(app: &Router, token: &str, consulta: &str) -> Respue
     pedir(app, "GET", ruta.trim_end_matches('?'), Some(token), None).await
 }
 
+pub fn cliente_id(n: u32) -> String {
+    format!("c11e27e0-0000-4000-8000-{n:012}")
+}
+
+/// El que [`Prueba::fiado`] le pone a la fila de la venta `v`. A las demás se lo pone la base.
+pub fn movimiento_id(v: u32) -> String {
+    format!("c0e27a00-0000-4000-8000-{v:012}")
+}
+
+pub fn ruta_cliente(n: u32) -> String {
+    format!("/v1/clientes/{}", cliente_id(n))
+}
+
+pub fn ruta_cliente_dueno(n: u32) -> String {
+    format!("/v1/dueno/clientes/{}", cliente_id(n))
+}
+
+/// Fiado al cliente `n`.
+pub fn fiado(n: u32) -> Value {
+    json!({ "medio": "fiado", "cliente_id": cliente_id(n) })
+}
+
+pub fn datos_de_cliente(nombre: &str, celular: Option<&str>) -> Value {
+    json!({ "nombre": nombre, "celular": celular })
+}
+
+pub async fn crear_cliente(app: &Router, token: &str, n: u32, cuerpo: Value) -> Respuesta {
+    poner(app, token, &ruta_cliente(n), cuerpo).await
+}
+
+/// Por la ruta del dueño, viendo esa edición.
+pub async fn corregir_cliente(
+    app: &Router,
+    token: &str,
+    n: u32,
+    cuerpo: Value,
+    edicion: i64,
+) -> Respuesta {
+    let cuerpo = con(cuerpo, "edicion", edicion);
+    poner(app, token, &ruta_cliente_dueno(n), cuerpo).await
+}
+
+pub async fn listar_clientes(app: &Router, token: &str, desde: i64) -> Respuesta {
+    let ruta = format!("/v1/clientes?desde={desde}");
+    pedir(app, "GET", &ruta, Some(token), None).await
+}
+
+/// La cuenta del cliente `n`. Con `despues_de`, lo que sigue a ese movimiento.
+pub async fn ver_cuenta(app: &Router, token: &str, n: u32, despues_de: Option<&str>) -> Respuesta {
+    let consulta = despues_de.map(|id| format!("?despues_de={id}"));
+    let ruta = format!("{}/cuenta{}", ruta_cliente(n), consulta.unwrap_or_default());
+    pedir(app, "GET", &ruta, Some(token), None).await
+}
+
+/// Un cliente como sale en una respuesta, sin deuda y recién creado en esa versión.
+pub fn sin_deuda(n: u32, nombre: &str, celular: Option<&str>, version: i64) -> Value {
+    json!({
+        "id": cliente_id(n), "nombre": nombre, "celular": celular, "deuda": 0,
+        "ultima_vez": null, "version": version, "edicion": 1,
+    })
+}
+
+/// El mismo, con esa deuda, desde esa hora y en esa versión.
+pub fn debe(cliente: &Value, deuda: i64, ultima_vez: &Value, version: i64) -> Value {
+    let cliente = con(cliente.clone(), "deuda", deuda);
+    con(
+        con(cliente, "ultima_vez", ultima_vez.clone()),
+        "version",
+        version,
+    )
+}
+
 /// La lista de una bodega sin productos.
 pub const SIN_PRODUCTOS: (u16, &str) = (200, r#"{"productos":[],"hay_mas":false}"#);
 
@@ -647,6 +750,68 @@ impl Prueba {
                FROM productos WHERE bodega_id = '{bodega}' AND id = '{id}'"
         ))
         .await;
+    }
+
+    /// El cliente `n` puesto en la base, sin deuda: sube la versión de la bodega. Así, lo que no
+    /// prueba crear no depende de esa ruta.
+    pub async fn cliente(&self, bodega: &str, n: u32, nombre: &str, celular: Option<&str>) {
+        self.sql(&format!(
+            "WITH v AS (UPDATE bodegas SET version = version + 1 WHERE id = '{bodega}'
+                        RETURNING version)
+             INSERT INTO clientes (bodega_id, id, nombre, celular, version)
+             SELECT '{bodega}', '{}', '{nombre}', nullif('{}', ''), version FROM v",
+            cliente_id(n),
+            celular.unwrap_or_default()
+        ))
+        .await;
+    }
+
+    /// La venta `v`, un «Otro monto» que el dueño le fió al cliente `n` a esa hora, con su fila en la
+    /// cuenta, que lleva [`movimiento_id`]. Sube la versión. La deuda la mueve la base.
+    pub async fn fiado(&self, bodega: &str, n: u32, v: u32, total: i64, hora: i64) {
+        self.sql(&format!(
+            "UPDATE bodegas SET version = version + 1 WHERE id = '{bodega}';
+             INSERT INTO ventas
+                 (bodega_id, id, usuario_id, dispositivo, medio, cliente_id, monto_exacto, redondeo,
+                  total, total_declarado, hora_celular, reloj_celular, hora, marcas, version)
+             SELECT b.id, '{venta}', u.id, '{DISPOSITIVO}', 'fiado', '{cliente}', {total}, 0, {total},
+                    {total}, h.hora, h.hora, h.hora, '{{}}', b.version
+               FROM bodegas b JOIN usuarios u ON u.bodega_id = b.id AND u.rol = 'dueno',
+                    LATERAL (SELECT timestamptz 'epoch' + {hora} * interval '1 millisecond' AS hora) h
+              WHERE b.id = '{bodega}';
+             INSERT INTO venta_lineas (bodega_id, venta_id, numero, nombre, modo, importe)
+             VALUES ('{bodega}', '{venta}', 1, 'Otro monto', 'otro', {total});
+             INSERT INTO movimientos_cuenta
+                 (bodega_id, id, cliente_id, tipo, venta_id, cambio, hora, version, usuario_id)
+             SELECT bodega_id, '{movimiento}', cliente_id, 'fiado', id, total, hora, version,
+                    usuario_id
+               FROM ventas WHERE bodega_id = '{bodega}' AND id = '{venta}'",
+            venta = venta_id(v),
+            cliente = cliente_id(n),
+            movimiento = movimiento_id(v),
+        ))
+        .await;
+    }
+
+    /// Los clientes: `cliente|deuda|versión|edición`, por identificador.
+    pub async fn deudas(&self) -> Vec<String> {
+        self.filas(
+            "SELECT concat_ws('|', right(id::text, 2), deuda, version, edicion)
+               FROM clientes ORDER BY bodega_id, id",
+        )
+        .await
+    }
+
+    /// El libro de las cuentas: `cliente|tipo|venta|cambio|versión|quién`, por versión.
+    pub async fn cuentas_de_clientes(&self) -> Vec<String> {
+        self.filas(
+            "SELECT concat_ws('|', right(m.cliente_id::text, 2), m.tipo, right(m.venta_id::text, 2),
+                              m.cambio, m.version, u.celular)
+               FROM movimientos_cuenta m
+               JOIN usuarios u ON u.bodega_id = m.bodega_id AND u.id = m.usuario_id
+              ORDER BY m.version, m.venta_id",
+        )
+        .await
     }
 
     /// Un vendedor de esa bodega: todavía ninguna ruta lo crea.
@@ -890,6 +1055,104 @@ pub fn con_la_columna_de_la_009(mut foto: Vec<String>) -> Vec<String> {
     foto
 }
 
+/// La foto de una base anterior a la 010, como debe verse al migrarla: las ventas ganan una columna,
+/// vacía, y no cambia nada más.
+pub fn con_la_columna_de_la_010(mut foto: Vec<String>) -> Vec<String> {
+    for fila in &mut foto {
+        if fila.starts_with("ventas (") {
+            assert_eq!(fila.pop(), Some(')'));
+            fila.push_str(",)");
+        }
+    }
+    foto
+}
+
+/// Una venta como la dejaba el servidor antes de la 010. El de ahora escribe una columna que esa base
+/// no tiene: por la ruta no entraría.
+pub struct VentaVieja<'a> {
+    pub id: String,
+    /// Quién la hizo: `dueno` o `vendedor`.
+    pub rol: &'a str,
+    /// Lo que envió el celular.
+    pub cuerpo: &'a Value,
+    /// Monto exacto y redondeo.
+    pub cobro: [i64; 2],
+    /// De cada línea: unidades o gramos, importe y costo.
+    pub lineas: &'a [(Option<i64>, i64, Option<i64>)],
+    pub marcas: &'a str,
+}
+
+/// La pone en la base de esa bodega y sube la versión. El stock lo mueve la base, si el producto va
+/// como se vendió.
+pub async fn vender_a_mano(admin: &PgPool, bodega: &str, venta: VentaVieja<'_>) {
+    let VentaVieja {
+        id,
+        rol,
+        cuerpo,
+        cobro: [exacto, redondeo],
+        lineas,
+        marcas,
+    } = venta;
+    let enviadas = cuerpo["lineas"].as_array().unwrap();
+    assert_eq!(enviadas.len(), lineas.len());
+    let filas: Vec<Value> = enviadas
+        .iter()
+        .zip(lineas)
+        .map(|(linea, (cantidad, importe, costo))| {
+            json!({
+                "modo": linea["modo"], "producto_id": linea["producto_id"],
+                "precio": linea["precio"], "cantidad": cantidad, "importe": importe,
+                "costo": costo,
+            })
+        })
+        .collect();
+    let (filas, total) = (Value::from(filas), exacto - redondeo);
+    let (medio, declarado) = (cuerpo["pago"]["medio"].as_str().unwrap(), &cuerpo["total"]);
+    let (paga_con, hora) = (&cuerpo["pago"]["paga_con"], &cuerpo["hora"]);
+    let reloj = &cuerpo["reloj"];
+    let orden = format!(
+        "UPDATE bodegas SET version = version + 1 WHERE id = '{bodega}';
+         INSERT INTO ventas
+             (bodega_id, id, usuario_id, dispositivo, medio, monto_exacto, redondeo, total,
+              total_declarado, paga_con, hora_celular, reloj_celular, hora, marcas, version)
+         SELECT b.id, '{id}', u.id, '{DISPOSITIVO}', '{medio}', {exacto}, {redondeo}, {total},
+                {declarado}, {paga_con}, h.hora, h.reloj, h.hora, '{marcas}', b.version
+           FROM bodegas b JOIN usuarios u ON u.bodega_id = b.id AND u.rol = '{rol}',
+                LATERAL (SELECT timestamptz 'epoch' + {hora} * interval '1 millisecond' AS hora,
+                                timestamptz 'epoch' + {reloj} * interval '1 millisecond' AS reloj) h
+          WHERE b.id = '{bodega}';
+         WITH lineas AS MATERIALIZED (
+             SELECT l.*, p.nombre, p.precio AS precio_catalogo, v.version, v.usuario_id,
+                    CASE WHEN p.id IS NOT NULL THEN gen_random_uuid() END AS movimiento_id
+               FROM ventas v,
+                    ROWS FROM (jsonb_to_recordset('{filas}') AS (modo text, producto_id uuid,
+                               precio bigint, cantidad bigint, importe bigint, costo bigint))
+                        WITH ORDINALITY
+                        AS l (modo, producto_id, precio, cantidad, importe, costo, numero)
+               LEFT JOIN productos p ON p.bodega_id = '{bodega}' AND p.id = l.producto_id
+                                    AND (p.se_vende_por = 'unidad') = (l.modo = 'unidad')
+              WHERE v.bodega_id = '{bodega}' AND v.id = '{id}'
+         ), movimientos AS (
+             INSERT INTO movimientos_stock
+                 (bodega_id, id, producto_id, tipo, por_kilo, cambio, version, usuario_id)
+             SELECT '{bodega}', movimiento_id, producto_id, 'venta', modo <> 'unidad', -cantidad,
+                    version, usuario_id
+               FROM lineas WHERE movimiento_id IS NOT NULL
+         )
+         INSERT INTO venta_lineas
+             (bodega_id, venta_id, numero, producto_id, nombre, modo, cantidad, precio,
+              precio_catalogo, importe, costo, movimiento_id)
+         SELECT '{bodega}', '{id}', l.numero, l.producto_id, coalesce(p.nombre, 'Otro monto'), l.modo,
+                l.cantidad, l.precio, l.precio_catalogo, l.importe, l.costo, l.movimiento_id
+           FROM lineas l
+           LEFT JOIN productos p ON p.bodega_id = '{bodega}' AND p.id = l.producto_id"
+    );
+    sqlx::raw_sql(AssertSqlSafe(orden))
+        .execute(admin)
+        .await
+        .unwrap();
+}
+
 /// Hace que la base rechace toda fila nueva de esa tabla, con un error que trae la fila entera.
 pub async fn romper(prueba: &Prueba, tabla: &str) {
     prueba
@@ -899,6 +1162,24 @@ pub async fn romper(prueba: &Prueba, tabla: &str) {
              CREATE TRIGGER rechazar BEFORE INSERT ON {tabla}
                  FOR EACH ROW EXECUTE FUNCTION rechazar()"
         ))
+        .await;
+}
+
+/// Como [`romper`], al cambiar una fila en vez de agregarla.
+pub async fn romper_cambios(prueba: &Prueba, tabla: &str) {
+    prueba
+        .sql(&format!(
+            "CREATE OR REPLACE FUNCTION rechazar() RETURNS trigger LANGUAGE plpgsql AS $$
+             BEGIN RAISE EXCEPTION 'no cabe %', NEW USING DETAIL = NEW::text; END $$;
+             CREATE TRIGGER rechazar BEFORE UPDATE ON {tabla}
+                 FOR EACH ROW EXECUTE FUNCTION rechazar()"
+        ))
+        .await;
+}
+
+pub async fn reparar(prueba: &Prueba, tabla: &str) {
+    prueba
+        .sql(&format!("DROP TRIGGER rechazar ON {tabla}"))
         .await;
 }
 
@@ -1030,15 +1311,59 @@ const ANULACIONES_QUE_NO_CUADRAN: &str = "
                           AND c.version > m.version AND c.version < n.version)
      ORDER BY 1";
 
-/// Lo que no cuadra del stock, de las ventas y de las anulaciones. Se conecta por su cuenta: la prueba
+/// Lo que no cuadra de las cuentas (spec 010, `contrato/valores.md`, «Siempre cuadra»): la deuda y la
+/// última vez salen del libro, y cada fiado tiene una fila igual a él, que ninguna otra venta tiene.
+const DEUDAS_QUE_NO_CUADRAN: &str = "
+    SELECT 'cliente ' || right(c.id::text, 2) || ': debe ' || c.deuda || ' y su libro suma ' || l.suma
+      FROM clientes c
+      CROSS JOIN LATERAL (SELECT coalesce(sum(m.cambio), 0) AS suma, max(m.hora) AS ultima
+                            FROM movimientos_cuenta m
+                           WHERE m.bodega_id = c.bodega_id AND m.cliente_id = c.id) l
+     WHERE c.deuda <> l.suma
+    UNION ALL
+    SELECT 'cliente ' || right(c.id::text, 2) || ': su última vez no es la de su libro'
+      FROM clientes c
+     WHERE c.ultima_vez IS DISTINCT FROM
+           (SELECT max(m.hora) FROM movimientos_cuenta m
+             WHERE m.bodega_id = c.bodega_id AND m.cliente_id = c.id)
+    UNION ALL
+    SELECT concat_ws(' ', 'venta', right(v.id::text, 2) || ': es', v.medio, 'y tiene',
+                     count(m.id), 'filas en la cuenta')
+      FROM ventas v
+      LEFT JOIN movimientos_cuenta m ON m.bodega_id = v.bodega_id AND m.venta_id = v.id
+     GROUP BY v.bodega_id, v.id, v.medio
+    HAVING count(m.id) <> CASE v.medio WHEN 'fiado' THEN 1 ELSE 0 END
+    UNION ALL
+    SELECT concat_ws(' ', 'venta', right(v.id::text, 2) || ': su fila en la cuenta no es igual en',
+                     concat_ws(', ',
+                               CASE WHEN m.tipo <> 'fiado' THEN 'tipo' END,
+                               CASE WHEN m.cliente_id <> v.cliente_id THEN 'cliente' END,
+                               CASE WHEN m.cambio <> v.total THEN 'total' END,
+                               CASE WHEN m.hora <> v.hora THEN 'hora' END,
+                               CASE WHEN m.version <> v.version THEN 'versión' END,
+                               CASE WHEN m.usuario_id <> v.usuario_id THEN 'persona' END))
+      FROM ventas v
+      JOIN movimientos_cuenta m ON m.bodega_id = v.bodega_id AND m.venta_id = v.id
+     WHERE v.medio = 'fiado'
+       AND (m.tipo, m.cliente_id, m.cambio, m.hora, m.version, m.usuario_id)
+           <> ('fiado', v.cliente_id, v.total, v.hora, v.version, v.usuario_id)
+    UNION ALL
+    SELECT 'venta ' || right(v.id::text, 2) || ': es un fiado y está anulada'
+      FROM ventas v
+      JOIN anulaciones a ON a.bodega_id = v.bodega_id AND a.venta_id = v.id
+     WHERE v.medio = 'fiado'
+     ORDER BY 1";
+
+/// Lo que no cuadra del stock, de las ventas, de las anulaciones y de las deudas. Se conecta por su cuenta: la prueba
 /// puede haber dejado ocupada su única conexión.
-async fn descuadres(conexion: &PgConnectOptions) -> Result<[Vec<String>; 3], sqlx::Error> {
+async fn descuadres(conexion: &PgConnectOptions) -> Result<[Vec<String>; 4], sqlx::Error> {
     let mut base = conexion.connect().await?;
-    let mut hallados = [vec![], vec![], vec![]];
+    let mut hallados = [vec![], vec![], vec![], vec![]];
     let consultas = [
         DESCUADRES,
         VENTAS_QUE_NO_CUADRAN,
         ANULACIONES_QUE_NO_CUADRAN,
+        DEUDAS_QUE_NO_CUADRAN,
     ];
     for (que, consulta) in hallados.iter_mut().zip(consultas) {
         let filas = sqlx::query(consulta).fetch_all(&mut base).await?;
@@ -1125,18 +1450,19 @@ fn aparte<T: Send>(
 }
 
 /// Al terminar cada prueba se comprueban los saldos (spec 005, CA-14), las ventas (specs 006 y 008,
-/// CA-9) y las anulaciones (spec 009, CA-11).
+/// CA-9), las anulaciones (spec 009, CA-11) y las deudas (spec 010, CA-11).
 impl Drop for Prueba {
     fn drop(&mut self) {
         // La prueba ya falló: otro pánico taparía el motivo.
         if std::thread::panicking() {
             return;
         }
-        let [stock, ventas, anulaciones] = aparte(5, descuadres(&self.conexion));
+        let [stock, ventas, anulaciones, deudas] = aparte(5, descuadres(&self.conexion));
         let nada = Vec::<String>::new();
         assert_eq!(stock, nada, "el stock no cuadra con su libro");
         assert_eq!(ventas, nada, "las ventas no cuadran");
         assert_eq!(anulaciones, nada, "las anulaciones no cuadran");
+        assert_eq!(deudas, nada, "las deudas no cuadran");
         let dias = aparte(20, dias_distintos(&self.conexion));
         assert_eq!(dias, nada, "lo vendido de un día no cuadra con la ruta");
     }

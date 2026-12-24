@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.motivo_cierre\n               FROM sesiones s\n               JOIN usuarios u ON u.bodega_id = s.bodega_id AND u.id = s.usuario_id\n              WHERE s.huella = $1 AND u.activo",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "motivo_cierre",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sesiones",
+            "name": "motivo_cierre"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "21e7b0e074cd013c214ec2833c7db803ecbc2a51fe6270794c27d29b5d513478"
+}

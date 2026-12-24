@@ -10,6 +10,7 @@ use contratos::{
     CelularAbierto, ChoqueCliente, ChoqueProducto, Cliente, CodigoError, ErrorApi, Producto,
     TopeDeCelulares,
 };
+use datos::Cierre;
 
 /// Plazo para cada paso con la base. Se cuenta aquí: una base congelada no cumple
 /// `statement_timeout`.
@@ -27,6 +28,8 @@ pub(crate) struct Fallo {
     cliente: Option<Box<Cliente>>,
     /// Los que ocupan los lugares, en el 409 de ingresar.
     celulares: Option<Vec<CelularAbierto>>,
+    /// Por qué se cerró, en el 401 `sesion_cerrada`: cambia solo el mensaje.
+    cierre: Option<Cierre>,
 }
 
 impl From<CodigoError> for Fallo {
@@ -38,6 +41,7 @@ impl From<CodigoError> for Fallo {
             producto: None,
             cliente: None,
             celulares: None,
+            cierre: None,
         }
     }
 }
@@ -64,6 +68,14 @@ impl Fallo {
         Self {
             celulares: Some(celulares),
             ..CodigoError::TopeDeCelulares.into()
+        }
+    }
+
+    /// Ese token ya no sirve, y por qué, si hay algo que contar.
+    pub(crate) fn sesion_cerrada(cierre: Option<Cierre>) -> Self {
+        Self {
+            cierre,
+            ..CodigoError::SesionCerrada.into()
         }
     }
 
@@ -141,7 +153,13 @@ impl IntoResponse for Fallo {
             ),
             C::SesionCerrada => (
                 StatusCode::UNAUTHORIZED,
-                "Vuelve a entrar con tu celular y tu PIN.",
+                match self.cierre {
+                    Some(Cierre::OtroCelular) => {
+                        "Entraron con tu cuenta desde otro celular. Tu plan permite usar uno a la vez."
+                    }
+                    Some(Cierre::Dueno) => "El dueño cerró la sesión de este celular.",
+                    None => "Vuelve a entrar con tu celular y tu PIN.",
+                },
             ),
             C::PinActualErrado => (
                 StatusCode::FORBIDDEN,

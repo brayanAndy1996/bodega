@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.bodega_id, s.usuario_id, s.dispositivo,\n                      s.usada_en < now() - interval '1 day' AS \"por_anotar!\"\n                 FROM sesiones s\n                 JOIN usuarios u ON u.bodega_id = s.bodega_id AND u.id = s.usuario_id\n                WHERE s.huella = $1 AND s.cerrada_en IS NULL AND u.activo\n                  AND s.usada_en > now() - interval '90 days'",
+  "query": "SELECT s.bodega_id, s.usuario_id, s.dispositivo,\n                      s.usada_en < now() - interval '10 minutes' AS \"por_anotar!\"\n                 FROM sesiones s\n                 JOIN usuarios u ON u.bodega_id = s.bodega_id AND u.id = s.usuario_id\n                WHERE s.huella = $1 AND s.cerrada_en IS NULL AND u.activo\n                  AND s.usada_en > now() - interval '90 days'",
   "describe": {
     "columns": [
       {
@@ -55,5 +55,5 @@
       null
     ]
   },
-  "hash": "1d907c277165fed637d2bc20831a7940f5bbb715e1ff298efa25a75495b38bb3"
+  "hash": "180af4435034e21d586d7c7ff0ac3b9152a20e99f2b60cc85507b0da36ade5c1"
 }

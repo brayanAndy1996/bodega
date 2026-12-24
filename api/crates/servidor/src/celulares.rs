@@ -3,11 +3,12 @@
 use axum::Json;
 use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, State};
-use contratos::{CelularAbierto, CelularesAbiertos, ErrorApi};
+use contratos::{CelularAbierto, CelularesAbiertos, CodigoError, ErrorApi};
+use datos::{Abiertos, Cerrado};
 use uuid::Uuid;
 
 use crate::Estado;
-use crate::fallo::Fallo;
+use crate::fallo::{Fallo, a_tiempo};
 use crate::sesion::{Dueno, Sesion};
 
 pub(crate) fn para_la_app(celular: datos::CelularAbierto) -> CelularAbierto {
@@ -18,6 +19,13 @@ pub(crate) fn para_la_app(celular: datos::CelularAbierto) -> CelularAbierto {
         usado: celular.usado,
         este: celular.este,
     }
+}
+
+fn en_lista(abiertos: Abiertos) -> Json<CelularesAbiertos> {
+    Json(CelularesAbiertos {
+        celulares: abiertos.celulares.into_iter().map(para_la_app).collect(),
+        tope: abiertos.tope,
+    })
 }
 
 /// Los celulares con la sesión abierta en esta bodega. Solo el dueño.
@@ -35,11 +43,12 @@ pub(crate) fn para_la_app(celular: datos::CelularAbierto) -> CelularAbierto {
     )
 )]
 pub async fn ver(
-    State(_estado): State<Estado>,
-    _dueno: Dueno,
-    _sesion: Sesion,
+    State(estado): State<Estado>,
+    Dueno(quien): Dueno,
+    sesion: Sesion,
 ) -> Result<Json<CelularesAbiertos>, Fallo> {
-    todo!("spec 013")
+    let abiertos = a_tiempo(estado.base.celulares(quien, &sesion.huella)).await?;
+    Ok(en_lista(abiertos))
 }
 
 /// Cierra la sesión de un celular: desde ese momento no recibe nada. Solo el dueño.
@@ -62,10 +71,24 @@ pub async fn ver(
     )
 )]
 pub async fn cerrar(
-    State(_estado): State<Estado>,
-    _dueno: Result<Dueno, Fallo>,
-    _sesion: Result<Sesion, Fallo>,
-    _celular: Result<Path<Uuid>, PathRejection>,
+    State(estado): State<Estado>,
+    dueno: Result<Dueno, Fallo>,
+    sesion: Result<Sesion, Fallo>,
+    celular: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<CelularesAbiertos>, Fallo> {
-    todo!("spec 013")
+    let Path(celular) = celular?;
+    let Dueno(quien) = dueno?;
+    let Sesion { huella, .. } = sesion?;
+    let base = &estado.base;
+    // Un solo plazo para las dos consultas.
+    a_tiempo(async {
+        Ok(match base.cerrar_celular(quien, &huella, celular).await? {
+            Cerrado::Listo(abiertos) => Ok(en_lista(abiertos)),
+            Cerrado::NoExiste => Err(CodigoError::CelularNoExiste.into()),
+            Cerrado::SesionCerrada => {
+                Err(Fallo::sesion_cerrada(base.por_que_se_cerro(&huella).await?))
+            }
+        })
+    })
+    .await?
 }

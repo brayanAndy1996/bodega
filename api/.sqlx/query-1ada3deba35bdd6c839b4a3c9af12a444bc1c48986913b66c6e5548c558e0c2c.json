@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE sesiones SET cerrada_en = now(), motivo_cierre = 'cerrado_por_el_dueno'\n          WHERE bodega_id = $1 AND dispositivo = $2 AND cerrada_en IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1ada3deba35bdd6c839b4a3c9af12a444bc1c48986913b66c6e5548c558e0c2c"
+}

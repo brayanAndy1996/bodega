@@ -77,7 +77,11 @@ async fn abrir(
         };
         let abierta = a_tiempo(base.abrir_sesion(entrada)).await;
         if !matches!(abierta, Ok(Apertura::Abierta)) {
-            intentos.devolver(&ingresos, vec![]);
+            let devuelto = intentos.devolver(&ingresos, vec![]);
+            // Con un fallo no se espera: puede que lo que falle sea la base.
+            if abierta.is_ok() {
+                terminar(devuelto).await;
+            }
         }
         abierta
     });
@@ -426,11 +430,19 @@ pub async fn cambiar_pin(
         anterior: &persona.pin_hash,
         nuevo: &nuevo,
     };
-    let cambiado = a_tiempo(estado.base.cambiar_pin(nuevo)).await?;
+    let base = &estado.base;
+    // Un solo plazo para las tres consultas.
+    let cambiado = a_tiempo(async {
+        Ok(if base.cambiar_pin(nuevo).await? {
+            Ok(StatusCode::NO_CONTENT)
+        } else if base.sesion(&huella).await?.is_some() {
+            // Otro pedido cambió el PIN mientras tanto.
+            Err(CodigoError::PinActualErrado.into())
+        } else {
+            Err(Fallo::sesion_cerrada(base.por_que_se_cerro(&huella).await?))
+        })
+    })
+    .await?;
     terminar(devuelto).await;
-    if !cambiado {
-        // Otro pedido cambió el PIN o cerró esta sesión mientras tanto.
-        return Err(CodigoError::PinActualErrado.into());
-    }
-    Ok(StatusCode::NO_CONTENT)
+    cambiado
 }

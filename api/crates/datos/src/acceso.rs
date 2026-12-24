@@ -1,10 +1,11 @@
 //! Cuentas y sesiones, con el rol `mb_plataforma` (ADR 0008).
 
 use dominio::acceso::{Celular, NombreBodega};
-use dominio::celulares::Modelo;
+use dominio::celulares::{Modelo, Plan};
 use uuid::Uuid;
 
 use crate::bitacora::insertar;
+use crate::celulares::{a_la_vista, abiertos, cerrar_dispositivo, dispositivo_de};
 use crate::{Accion, Base, CelularAbierto, Detalle};
 
 /// Huella SHA-256 de un token.
@@ -112,12 +113,13 @@ impl Base {
             return Ok(ResultadoAlta::YaExiste);
         };
         sqlx::query!(
-            "INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella)
-             VALUES ($1, $2, $3, $4)",
+            "INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella, modelo)
+             VALUES ($1, $2, $3, $4, $5)",
             alta.bodega,
             usuario,
             alta.dispositivo,
-            &alta.huella[..]
+            &alta.huella[..],
+            alta.modelo.map(Modelo::texto)
         )
         .execute(&mut *tx)
         .await?;
@@ -173,32 +175,67 @@ impl Base {
     /// Abre una sesión y lo anota, si el plan deja entrar a ese celular (`valores.md` de la 013,
     /// «Entrar»).
     pub async fn abrir_sesion(&self, entrada: Entrada<'_>) -> Result<Apertura, sqlx::Error> {
-        // Falta la spec 013: por ahora entra siempre, sin guardar el modelo ni cerrar ninguno.
-        let Entrada {
-            quien,
-            pin_hash,
-            huella,
-            ..
-        } = entrada;
-        let mut tx = self.plataforma.begin().await?;
-        // El bloqueo compartido espera a un cambio de PIN a medias y vuelve a mirar la fila.
-        let abiertas = sqlx::query!(
-            "INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella)
-             SELECT bodega_id, id, $3::uuid, $4::bytea FROM usuarios
-              WHERE bodega_id = $1 AND id = $2 AND activo AND pin_hash = $5
-                FOR SHARE",
+        let quien = entrada.quien;
+        // Al salir sin confirmar, la transacción se deshace.
+        let (mut tx, plan) = self.con_candado(quien.bodega).await?;
+        let es_dueno = sqlx::query_scalar!(
+            r#"SELECT rol = 'dueno' AS "es_dueno!" FROM usuarios
+                WHERE bodega_id = $1 AND id = $2 AND activo AND pin_hash = $3
+                  FOR SHARE"#,
+            quien.bodega,
+            quien.usuario,
+            entrada.pin_hash
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(es_dueno) = es_dueno else {
+            return Ok(Apertura::NoEntra);
+        };
+        match plan {
+            Plan::Basico => {
+                sqlx::query!(
+                    "UPDATE sesiones SET cerrada_en = now(), motivo_cierre = 'otro_celular'
+                      WHERE bodega_id = $1 AND dispositivo <> $2 AND cerrada_en IS NULL",
+                    quien.bodega,
+                    quien.dispositivo
+                )
+                .execute(&mut *tx)
+                .await?;
+            }
+            Plan::Negocio => {
+                let abiertos = abiertos(&mut *tx, quien.bodega, None).await?;
+                let esta = |cual: Uuid| abiertos.iter().any(|a| a.dispositivo == cual);
+                let elegido = match entrada.cerrar.filter(|_| es_dueno) {
+                    Some(id) => dispositivo_de(&mut *tx, quien.bodega, id)
+                        .await?
+                        .filter(|&cual| cual != quien.dispositivo)
+                        .map(|cual| (id, cual, esta(cual))),
+                    None => None,
+                };
+                let sale = elegido.is_some_and(|(_, _, abierto)| abierto);
+                let quedarian =
+                    abiertos.len() + usize::from(!esta(quien.dispositivo)) - usize::from(sale);
+                // Si ya había de más, no se empeora: el dueño no queda afuera.
+                if quedarian > plan.tope_de_celulares() as usize && quedarian > abiertos.len() {
+                    let celulares = if es_dueno { abiertos } else { vec![] };
+                    return Ok(Apertura::Llena(a_la_vista(celulares)));
+                }
+                if let Some((id, cual, abierto)) = elegido {
+                    cerrar_dispositivo(&mut tx, quien, cual, id, abierto).await?;
+                }
+            }
+        }
+        sqlx::query!(
+            "INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella, modelo)
+             VALUES ($1, $2, $3, $4, $5)",
             quien.bodega,
             quien.usuario,
             quien.dispositivo,
-            &huella[..],
-            pin_hash
+            &entrada.huella[..],
+            entrada.modelo.map(Modelo::texto)
         )
         .execute(&mut *tx)
-        .await?
-        .rows_affected();
-        if abiertas == 0 {
-            return Ok(Apertura::NoEntra);
-        }
+        .await?;
         insertar(&mut *tx, quien, Accion::Ingreso, Detalle::default()).await?;
         tx.commit().await?;
         Ok(Apertura::Abierta)
@@ -222,8 +259,8 @@ impl Base {
     /// Da `false`, sin cambiar nada, si el PIN ya no es `anterior` o la sesión ya se cerró.
     pub async fn cambiar_pin(&self, cambio: NuevoPin<'_>) -> Result<bool, sqlx::Error> {
         let quien = cambio.quien;
-        let mut tx = self.plataforma.begin().await?;
-        // El PIN va primero: toma la fila que `abrir_sesion` pide compartida.
+        // El candado va primero: si no, dos pedidos se traban.
+        let (mut tx, _) = self.con_candado(quien.bodega).await?;
         let cambiados = sqlx::query!(
             "UPDATE usuarios SET pin_hash = $4
               WHERE bodega_id = $1 AND id = $2 AND activo AND pin_hash = $3",
@@ -271,11 +308,11 @@ impl Base {
         Ok(true)
     }
 
-    /// De quién es una sesión que sigue abierta. Anota el uso como máximo una vez al día.
+    /// De quién es una sesión que sigue abierta. Anota el uso como máximo cada 10 minutos.
     pub async fn sesion(&self, huella: &Huella) -> Result<Option<Quien>, sqlx::Error> {
         let abierta = sqlx::query!(
             r#"SELECT s.bodega_id, s.usuario_id, s.dispositivo,
-                      s.usada_en < now() - interval '1 day' AS "por_anotar!"
+                      s.usada_en < now() - interval '10 minutes' AS "por_anotar!"
                  FROM sesiones s
                  JOIN usuarios u ON u.bodega_id = s.bodega_id AND u.id = s.usuario_id
                 WHERE s.huella = $1 AND s.cerrada_en IS NULL AND u.activo
@@ -288,8 +325,10 @@ impl Base {
             return Ok(None);
         };
         if sesion.por_anotar {
+            // Se mira otra vez: de varios pedidos juntos, escribe uno.
             sqlx::query!(
-                "UPDATE sesiones SET usada_en = now() WHERE huella = $1",
+                "UPDATE sesiones SET usada_en = now()
+                  WHERE huella = $1 AND usada_en < now() - interval '10 minutes'",
                 &huella[..]
             )
             .execute(&self.plataforma)

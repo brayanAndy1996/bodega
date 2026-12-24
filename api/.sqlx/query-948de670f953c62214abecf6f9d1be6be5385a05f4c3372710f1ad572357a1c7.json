@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.dispositivo,\n                  (array_agg(s.id ORDER BY s.creada_en DESC, s.id DESC))[1] AS \"id!\",\n                  (array_agg(s.modelo ORDER BY s.creada_en DESC, s.id DESC))[1] AS modelo,\n                  floor(extract(epoch FROM max(s.creada_en)) * 1000)::bigint AS \"entro!\",\n                  floor(extract(epoch FROM max(s.usada_en)) * 1000)::bigint AS \"usado!\",\n                  coalesce(bool_or(s.huella = $2), false) AS \"este!\"\n             FROM sesiones s\n             JOIN usuarios u ON u.bodega_id = s.bodega_id AND u.id = s.usuario_id\n            WHERE s.bodega_id = $1 AND s.cerrada_en IS NULL AND u.activo\n              AND s.usada_en > now() - interval '90 days'\n            GROUP BY s.dispositivo\n            ORDER BY 6 DESC, 5 DESC, 4 DESC, 2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "dispositivo",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "sesiones",
+            "name": "dispositivo"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "modelo",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "entro!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "usado!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "este!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "948de670f953c62214abecf6f9d1be6be5385a05f4c3372710f1ad572357a1c7"
+}

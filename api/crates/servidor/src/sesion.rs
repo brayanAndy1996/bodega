@@ -4,13 +4,14 @@ use axum::extract::FromRequestParts;
 use axum::http::header;
 use axum::http::request::Parts;
 use contratos::{CodigoError, Token};
-use datos::{Huella, Quien};
+use datos::{Cierre, Huella, Quien};
 use sha2::{Digest, Sha256};
 
 use crate::Estado;
 use crate::fallo::{Fallo, a_tiempo};
 
 /// La sesión abierta que hace el pedido.
+#[derive(Clone)]
 pub(crate) struct Sesion {
     pub(crate) quien: Quien,
     pub(crate) huella: Huella,
@@ -39,23 +40,56 @@ pub(crate) fn token_nuevo() -> Result<(Token, Huella), Fallo> {
     Ok((Token::nuevo(texto), huella))
 }
 
-impl FromRequestParts<Estado> for Sesion {
-    type Rejection = Fallo;
+/// Lo que dijo la base del token de un pedido. Queda en el pedido: hay rutas que piden la sesión y
+/// el dueño, y la base se pregunta una sola vez. Si no contestó, tampoco se la espera de nuevo.
+#[derive(Clone)]
+enum Vista {
+    Abierta(Sesion),
+    Cerrada(Option<Cierre>),
+    /// La base falló, y ya se escribió en el registro.
+    SinBase,
+}
 
-    async fn from_request_parts(pedido: &mut Parts, estado: &Estado) -> Result<Self, Fallo> {
-        let cerrada = || Fallo::from(CodigoError::SesionCerrada);
+impl Vista {
+    async fn mirar(pedido: &Parts, estado: &Estado) -> Self {
         let token = pedido
             .headers
             .get(header::AUTHORIZATION)
             .and_then(|valor| valor.to_str().ok())
             .and_then(|valor| valor.strip_prefix("Bearer "))
-            .filter(|token| token.len() == 64)
-            .ok_or_else(cerrada)?;
+            .filter(|token| token.len() == 64);
+        let Some(token) = token else {
+            return Self::Cerrada(None);
+        };
         let huella = huella_de(token);
-        let quien = a_tiempo(estado.base.sesion(&huella))
-            .await?
-            .ok_or_else(cerrada)?;
-        Ok(Self { quien, huella })
+        // Un solo plazo para las dos consultas.
+        let vista = a_tiempo(async {
+            Ok(match estado.base.sesion(&huella).await? {
+                Some(quien) => Self::Abierta(Sesion { quien, huella }),
+                None => Self::Cerrada(estado.base.por_que_se_cerro(&huella).await?),
+            })
+        });
+        vista.await.unwrap_or(Self::SinBase)
+    }
+}
+
+impl FromRequestParts<Estado> for Sesion {
+    type Rejection = Fallo;
+
+    async fn from_request_parts(pedido: &mut Parts, estado: &Estado) -> Result<Self, Fallo> {
+        let vista = match pedido.extensions.get::<Vista>() {
+            Some(vista) => vista.clone(),
+            None => {
+                let vista = Vista::mirar(pedido, estado).await;
+                pedido.extensions.insert(vista.clone());
+                vista
+            }
+        };
+        match vista {
+            Vista::Abierta(sesion) => Ok(sesion),
+            Vista::Cerrada(cierre) => Err(Fallo::sesion_cerrada(cierre)),
+            Vista::SinBase => Err(Fallo::ya_anotado()),
+        }
     }
 }
 

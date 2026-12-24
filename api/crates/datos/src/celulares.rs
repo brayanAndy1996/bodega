@@ -1,9 +1,12 @@
 //! Los celulares con la sesión abierta en una bodega, con el rol `mb_plataforma` (spec 013,
 //! ADR 0008). Un celular es un `dispositivo`, aunque tenga varias sesiones o entren varias personas.
 
+use dominio::celulares::Plan;
+use sqlx::{PgConnection, PgExecutor, Postgres, Transaction};
 use uuid::Uuid;
 
-use crate::{Base, Huella, Quien};
+use crate::bitacora::insertar;
+use crate::{Accion, Base, Detalle, Huella, Quien};
 
 /// Un celular con alguna sesión que sirve. No dice su `dispositivo`: quien lo copie entraría como él.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -47,29 +50,183 @@ pub enum Cierre {
     Dueno,
 }
 
+/// Un celular abierto y su `dispositivo`, que no sale de este crate.
+pub(crate) struct Abierto {
+    pub(crate) dispositivo: Uuid,
+    pub(crate) celular: CelularAbierto,
+}
+
+/// Los que ve el dueño.
+pub(crate) fn a_la_vista(abiertos: Vec<Abierto>) -> Vec<CelularAbierto> {
+    abiertos.into_iter().map(|a| a.celular).collect()
+}
+
+/// Un plan que no se conoce es una falla: nunca se trata como Negocio.
+fn leer_plan(texto: &str) -> Result<Plan, sqlx::Error> {
+    Plan::leer(texto).ok_or_else(|| sqlx::Error::Decode("el plan no se conoce".into()))
+}
+
+/// Los celulares abiertos de una bodega, en el orden de la lista. Es el único lugar que dice qué es
+/// uno: tiene alguna sesión sin cerrar, usada en los últimos 90 días y de una persona activa.
+///
+/// `este` es el de la sesión `sesion`, y solo si esa misma sesión sirve.
+pub(crate) async fn abiertos(
+    ejecutor: impl PgExecutor<'_>,
+    bodega: Uuid,
+    sesion: Option<&Huella>,
+) -> Result<Vec<Abierto>, sqlx::Error> {
+    let filas = sqlx::query!(
+        r#"SELECT s.dispositivo,
+                  (array_agg(s.id ORDER BY s.creada_en DESC, s.id DESC))[1] AS "id!",
+                  (array_agg(s.modelo ORDER BY s.creada_en DESC, s.id DESC))[1] AS modelo,
+                  floor(extract(epoch FROM max(s.creada_en)) * 1000)::bigint AS "entro!",
+                  floor(extract(epoch FROM max(s.usada_en)) * 1000)::bigint AS "usado!",
+                  coalesce(bool_or(s.huella = $2), false) AS "este!"
+             FROM sesiones s
+             JOIN usuarios u ON u.bodega_id = s.bodega_id AND u.id = s.usuario_id
+            WHERE s.bodega_id = $1 AND s.cerrada_en IS NULL AND u.activo
+              AND s.usada_en > now() - interval '90 days'
+            GROUP BY s.dispositivo
+            ORDER BY 6 DESC, 5 DESC, 4 DESC, 2"#,
+        bodega,
+        sesion.map(|huella| &huella[..])
+    )
+    .fetch_all(ejecutor)
+    .await?;
+    let abiertos = filas.into_iter().map(|fila| Abierto {
+        dispositivo: fila.dispositivo,
+        celular: CelularAbierto {
+            id: fila.id,
+            modelo: fila.modelo,
+            entro: fila.entro,
+            usado: fila.usado,
+            este: fila.este,
+        },
+    });
+    Ok(abiertos.collect())
+}
+
+/// De qué celular es una sesión de la bodega, abierta o cerrada.
+pub(crate) async fn dispositivo_de(
+    ejecutor: impl PgExecutor<'_>,
+    bodega: Uuid,
+    sesion: Uuid,
+) -> Result<Option<Uuid>, sqlx::Error> {
+    sqlx::query_scalar!(
+        "SELECT dispositivo FROM sesiones WHERE bodega_id = $1 AND id = $2",
+        bodega,
+        sesion
+    )
+    .fetch_optional(ejecutor)
+    .await
+}
+
+/// Cierra todas las sesiones de `dispositivo` que nadie cerró, también las que ya no servían: si no,
+/// revivirían al activar a su persona. Lo anota si `estaba_abierto`, con el identificador que se
+/// pidió. Necesita el candado de la bodega.
+pub(crate) async fn cerrar_dispositivo(
+    conexion: &mut PgConnection,
+    quien: Quien,
+    dispositivo: Uuid,
+    pedido: Uuid,
+    estaba_abierto: bool,
+) -> Result<(), sqlx::Error> {
+    let cerradas = sqlx::query!(
+        "UPDATE sesiones SET cerrada_en = now(), motivo_cierre = 'cerrado_por_el_dueno'
+          WHERE bodega_id = $1 AND dispositivo = $2 AND cerrada_en IS NULL",
+        quien.bodega,
+        dispositivo
+    )
+    .execute(&mut *conexion)
+    .await?
+    .rows_affected();
+    // «Salir» no espera el candado: pudo cerrarla recién.
+    if estaba_abierto && cerradas > 0 {
+        let detalle = Detalle {
+            objeto: Some(pedido),
+            ..Detalle::default()
+        };
+        insertar(conexion, quien, Accion::CelularCerrado, detalle).await?;
+    }
+    Ok(())
+}
+
 impl Base {
-    /// Los celulares abiertos de la bodega de `quien`. `sesion` dice cuál es el suyo.
-    pub async fn celulares(
+    /// Una transacción con el candado de la bodega (ADR 0007) y el plan que tiene. Entrar, cerrar un
+    /// celular y cambiar el PIN empiezan aquí, antes de tocar otra fila: así no se traban.
+    ///
+    /// Falla con `RowNotFound` si la bodega no existe.
+    pub(crate) async fn con_candado(
         &self,
-        _quien: Quien,
-        _sesion: &Huella,
-    ) -> Result<Abiertos, sqlx::Error> {
-        todo!("spec 013")
+        bodega: Uuid,
+    ) -> Result<(Transaction<'static, Postgres>, Plan), sqlx::Error> {
+        let mut tx = self.plataforma.begin().await?;
+        // Sin `KEY`: agregar una fila que apunta a la bodega no tiene por qué esperar.
+        let plan = sqlx::query_scalar!(
+            "SELECT plan FROM bodegas WHERE id = $1 FOR NO KEY UPDATE",
+            bodega
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        Ok((tx, leer_plan(&plan)?))
+    }
+
+    /// Los celulares abiertos de la bodega de `quien`. `sesion` dice cuál es el suyo.
+    pub async fn celulares(&self, quien: Quien, sesion: &Huella) -> Result<Abiertos, sqlx::Error> {
+        let plan = sqlx::query_scalar!("SELECT plan FROM bodegas WHERE id = $1", quien.bodega)
+            .fetch_one(&self.plataforma)
+            .await?;
+        let tope = leer_plan(&plan)?.tope_de_celulares();
+        let abiertos = abiertos(&self.plataforma, quien.bodega, Some(sesion)).await?;
+        Ok(Abiertos {
+            celulares: a_la_vista(abiertos),
+            tope,
+        })
     }
 
     /// Cierra todas las sesiones del celular de `celular` y lo anota (`valores.md`, «Cerrar un
     /// celular»).
     pub async fn cerrar_celular(
         &self,
-        _quien: Quien,
-        _sesion: &Huella,
-        _celular: Uuid,
+        quien: Quien,
+        sesion: &Huella,
+        celular: Uuid,
     ) -> Result<Cerrado, sqlx::Error> {
-        todo!("spec 013")
+        // Al salir sin confirmar, la transacción se deshace.
+        let (mut tx, plan) = self.con_candado(quien.bodega).await?;
+        let mut abiertos = abiertos(&mut *tx, quien.bodega, Some(sesion)).await?;
+        if !abiertos.iter().any(|a| a.celular.este) {
+            return Ok(Cerrado::SesionCerrada);
+        }
+        let Some(dispositivo) = dispositivo_de(&mut *tx, quien.bodega, celular).await? else {
+            return Ok(Cerrado::NoExiste);
+        };
+        let habia = abiertos.len();
+        abiertos.retain(|a| a.dispositivo != dispositivo);
+        let estaba_abierto = abiertos.len() < habia;
+        cerrar_dispositivo(&mut tx, quien, dispositivo, celular, estaba_abierto).await?;
+        tx.commit().await?;
+        Ok(Cerrado::Listo(Abiertos {
+            celulares: a_la_vista(abiertos),
+            tope: plan.tope_de_celulares(),
+        }))
     }
 
     /// Por qué ya no sirve ese token, si hay algo que contar y la persona sigue activa.
-    pub async fn por_que_se_cerro(&self, _sesion: &Huella) -> Result<Option<Cierre>, sqlx::Error> {
-        todo!("spec 013")
+    pub async fn por_que_se_cerro(&self, sesion: &Huella) -> Result<Option<Cierre>, sqlx::Error> {
+        let motivo = sqlx::query_scalar!(
+            "SELECT s.motivo_cierre
+               FROM sesiones s
+               JOIN usuarios u ON u.bodega_id = s.bodega_id AND u.id = s.usuario_id
+              WHERE s.huella = $1 AND u.activo",
+            &sesion[..]
+        )
+        .fetch_optional(&self.plataforma)
+        .await?;
+        Ok(match motivo.flatten().as_deref() {
+            Some("otro_celular") => Some(Cierre::OtroCelular),
+            Some("cerrado_por_el_dueno") => Some(Cierre::Dueno),
+            _ => None,
+        })
     }
 }

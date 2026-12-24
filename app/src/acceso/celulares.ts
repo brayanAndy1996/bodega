@@ -63,7 +63,7 @@ export const CERRAR_SIN_RESPUESTA =
 export const PROBAR_DE_NUEVO = 'Probar de nuevo';
 export const SIN_INTERNET_CON_LISTA = 'Necesitas internet para cerrar un celular.';
 export const SIN_INTERNET_SIN_LISTA =
-  'Necesitas internet para ver tus celulares. Se pide sola al volver';
+  'Necesitas internet para ver tus celulares.';
 
 // ---------------------------------------------------------------- al ingresar, con el tope lleno
 

@@ -1,7 +1,7 @@
 // 20 Ingreso.
-import { ingresar, SIN_CONEXION } from '@mi-bodega/cliente';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { type ComponentRef, useRef, useState } from 'react';
+import { type CelularAbierto, ingresar, SIN_CONEXION } from '@mi-bodega/cliente';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { type ComponentRef, useCallback, useRef, useState } from 'react';
 import {
   Image,
   StyleSheet,
@@ -17,17 +17,24 @@ import { Bloqueado } from '../acceso/Bloqueado';
 import { Boton, Enlace } from '../acceso/Boton';
 import { CampoCelular } from '../acceso/Campo';
 import { CampoPin, LARGO_PIN } from '../acceso/CampoPin';
+import { ENTRO_OTRO } from '../acceso/celulares';
 import { Encabezado } from '../acceso/Encabezado';
 import { avisoDe } from '../acceso/espera';
 import { Fondo } from '../acceso/Fondo';
+import { modeloDelCelular } from '../acceso/modelo';
 import { irSinVuelta } from '../acceso/navegacion';
 import { Olvido } from '../acceso/Olvido';
 import { guardarSesion, leerDispositivo, leerPase } from '../acceso/sesion';
+import { TopeDeCelulares } from '../acceso/TopeDeCelulares';
 import { direccionDelServidor } from '../conexion/direccion';
 import { color, conAlfa, letra, tamanos } from '../diseno';
+import { useRecado } from '../productos/recados';
 
 /** El mismo texto que da el servidor con `sesion_cerrada`. */
 const SESION_CERRADA = 'Vuelve a entrar con tu celular y tu PIN.';
+
+/** Con el tope lleno: los celulares de la bodega y cuál se marcó para cerrar. */
+type Tope = { celulares: CelularAbierto[]; elegido: string | null; aviso: string | null };
 
 export default function Ingreso() {
   const router = useRouter();
@@ -37,14 +44,47 @@ export default function Ingreso() {
   const { cerrada } = useLocalSearchParams<{ cerrada?: string }>();
   const [celular, setCelular] = useState('');
   const [pin, setPin] = useState('');
-  const [aviso, setAviso] = useState<string | null>(cerrada === 'si' ? SESION_CERRADA : null);
+  // Lo que dijo el servidor al cerrar la sesión; se lee una vez.
+  const cierre = useRecado('cierre');
+  const [aviso, setAviso] = useState<string | null>(
+    cierre ?? (cerrada === 'si' ? SESION_CERRADA : null),
+  );
+  const [tope, setTope] = useState<Tope | null>(null);
   const [bloqueo, setBloqueo] = useState<{ mensaje: string; hasta: number } | null>(null);
   const [enviando, setEnviando] = useState(false);
   const ocupado = useRef(false);
   const campoCelular = useRef<ComponentRef<typeof TextInput>>(null);
   const campoPin = useRef<ComponentRef<typeof TextInput>>(null);
+  // Sube cada vez que la pantalla deja de verse o se vuelve al formulario: una lista que llegue
+  // después ya no se muestra.
+  const vuelta = useRef(0);
 
-  async function entrar() {
+  /** El PIN solo queda en memoria mientras la lista está a la vista. */
+  const dejarElTope = useCallback(() => {
+    vuelta.current += 1;
+    setTope(null);
+    setPin('');
+  }, []);
+  const hayTope = useRef(false);
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        vuelta.current += 1;
+        if (!hayTope.current) return;
+        hayTope.current = false;
+        dejarElTope();
+        setAviso(null);
+      },
+      [dejarElTope],
+    ),
+  );
+  const volver = useCallback(() => {
+    hayTope.current = false;
+    dejarElTope();
+    setAviso(null);
+  }, [dejarElTope]);
+
+  async function entrar(cerrar?: string) {
     if (ocupado.current) return;
     const falta = !celular.trim() ? campoCelular : pin.length < LARGO_PIN ? campoPin : null;
     if (falta) return falta.current?.focus();
@@ -52,27 +92,48 @@ export default function Ingreso() {
     ocupado.current = true;
     setEnviando(true);
     setAviso(null);
-    const fallar = (mensaje: string) => {
+    setTope((t) => t && { ...t, aviso: null });
+    const mia = vuelta.current;
+    const terminar = () => {
       ocupado.current = false;
       setEnviando(false);
+    };
+    const fallar = (mensaje: string, sigueElTope = true) => {
+      terminar();
+      if (hayTope.current && sigueElTope) return setTope((t) => t && { ...t, aviso: mensaje });
+      if (hayTope.current) volver();
       setAviso(mensaje);
     };
     try {
       const dispositivo = await leerDispositivo();
       const pase = await leerPase(celular);
+      const modelo = modeloDelCelular();
       const resultado = await ingresar(direccionDelServidor(), {
         celular,
         pin,
         dispositivo,
         ...(pase ? { pase } : {}),
+        ...(modelo ? { modelo } : {}),
+        ...(cerrar ? { cerrar } : {}),
       });
       if (resultado.estado === 'sin_conexion') return fallar(SIN_CONEXION);
       if (resultado.estado === 'rechazado') {
         const { codigo, mensaje, esperaSegundos } = resultado;
-        if (codigo !== 'demasiados_intentos' || !esperaSegundos) return fallar(avisoDe(resultado));
-        ocupado.current = false;
-        setEnviando(false);
-        setPin('');
+        if (codigo === 'tope_de_celulares') {
+          terminar();
+          if (vuelta.current !== mia) return;
+          const celulares = resultado.celulares ?? [];
+          // Ya se estaba eligiendo: el lugar lo tomó otro.
+          const otra = hayTope.current && celulares.length > 0;
+          hayTope.current = true;
+          return setTope({ celulares, elegido: null, aviso: otra ? ENTRO_OTRO : null });
+        }
+        if (codigo !== 'demasiados_intentos' || !esperaSegundos) {
+          // Con una falla del servidor se puede repetir sin volver a elegir.
+          return fallar(avisoDe(resultado), codigo === 'no_disponible');
+        }
+        terminar();
+        volver();
         return setBloqueo({ mensaje, hasta: Date.now() + esperaSegundos * 1000 });
       }
       await guardarSesion(resultado.datos, celular);
@@ -83,6 +144,18 @@ export default function Ingreso() {
   }
 
   if (bloqueo) return <Bloqueado {...bloqueo} alProbar={() => setBloqueo(null)} />;
+
+  if (tope) {
+    return (
+      <TopeDeCelulares
+        {...tope}
+        enviando={enviando}
+        alElegir={(elegido) => setTope({ ...tope, elegido })}
+        alEntrar={() => void entrar(tope.elegido ?? undefined)}
+        alVolver={volver}
+      />
+    );
+  }
 
   return (
     <Fondo>

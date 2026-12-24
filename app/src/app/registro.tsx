@@ -14,6 +14,7 @@ import { CampoPin, LARGO_PIN } from '../acceso/CampoPin';
 import { Encabezado } from '../acceso/Encabezado';
 import { avisoDe } from '../acceso/espera';
 import { Fondo } from '../acceso/Fondo';
+import { modeloDelCelular } from '../acceso/modelo';
 import { irSinVuelta } from '../acceso/navegacion';
 import { guardarSesion, leerDispositivo } from '../acceso/sesion';
 import { direccionDelServidor } from '../conexion/direccion';
@@ -64,12 +65,14 @@ export default function Registro() {
       // El mismo número, agrupado o no, es el mismo intento.
       const datos = JSON.stringify([nombre, celular.replace(/[ -]/g, ''), pin]);
       if (intento.current?.datos !== datos) intento.current = { datos, bodegaId: randomUUID() };
+      const modelo = modeloDelCelular();
 
       const resultado = await registrarBodega(direccionDelServidor(), intento.current.bodegaId, {
         nombre,
         celular,
         pin,
         dispositivo,
+        ...(modelo ? { modelo } : {}),
       });
       if (resultado.estado === 'sin_conexion') return fallar(SIN_CONEXION);
       if (resultado.estado === 'rechazado') return fallar(avisoDe(resultado));

@@ -7,11 +7,13 @@ import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'rea
 
 import tienda from '../../../docs/diseno/iconos/tienda.webp';
 import { Aviso } from '../acceso/Aviso';
+import { AJUSTES_DETALLE, AJUSTES_SIN_INTERNET, TITULO } from '../acceso/celulares';
 import { Encabezado } from '../acceso/Encabezado';
 import { Fondo } from '../acceso/Fondo';
 import { Icono } from '../acceso/Iconos';
 import {
   type AvisoDelPin,
+  irPorCierre,
   irSinVuelta,
   NO_PUDO_CERRAR,
   recibirAvisoDelPin,
@@ -103,9 +105,7 @@ export default function Ajustes() {
     // El servidor la cerró antes: la persona sale igual.
     if (cierre === 'ninguna') await olvidarVentaActual().catch(() => {});
     if (resultado.estado === 'listo') return irSinVuelta(router, '/');
-    if (cierre === 'borrada') {
-      irSinVuelta(router, { pathname: '/ingreso', params: { cerrada: 'si' } });
-    }
+    if (cierre === 'borrada') irPorCierre(router, resultado.mensaje);
   }
 
   return (
@@ -174,6 +174,15 @@ export default function Ajustes() {
                 <Icono nombre="adelante" tamano={20} color={color.tinta} grosor={1.9} />
               </Fila>
               <Fila
+                icono="celular"
+                titulo={TITULO}
+                detalle={sinInternet ? AJUSTES_SIN_INTERNET : AJUSTES_DETALLE}
+                alTocar={() => router.push('/celulares')}
+                apagado={sinInternet}
+              >
+                <Icono nombre="adelante" tamano={20} color={color.tinta} grosor={1.9} />
+              </Fila>
+              <Fila
                 icono="salida"
                 titulo="Salir"
                 detalle={
@@ -238,7 +247,7 @@ function Fila({
   apagado = false,
   children,
 }: {
-  icono: 'candado' | 'salida' | 'lapiz' | 'impresora';
+  icono: 'candado' | 'salida' | 'lapiz' | 'impresora' | 'celular';
   titulo: string;
   detalle: string;
   alTocar: () => void;

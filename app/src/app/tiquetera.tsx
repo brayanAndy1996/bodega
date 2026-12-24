@@ -9,11 +9,14 @@ import { useSesion } from '../acceso/navegacion';
 import { color } from '../diseno';
 import { ElegirTiquetera } from '../tiquetera/ElegirTiquetera';
 import { leerTiquetera, useTiquetera } from '../tiquetera/elegida';
+import { useCatalogo } from '../productos/useCatalogo';
 import { nativo } from '../tiquetera/nativo';
 import { NoSePuedeImprimir } from '../tiquetera/NoSePuedeImprimir';
 import { TiqueteraElegida } from '../tiquetera/TiqueteraElegida';
 
 export default function Tiquetera() {
+  // También aquí se entera de que el servidor cerró la sesión, aunque la abra un enlace.
+  useCatalogo();
   const sesion = useSesion();
   const tiquetera = useTiquetera();
   const [leida, setLeida] = useState(false);

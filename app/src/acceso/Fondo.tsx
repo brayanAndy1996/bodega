@@ -16,18 +16,21 @@ import { degradado, espacio, lineal } from '../diseno';
  * `fijo`: la pantalla se desplaza sola. `alFinal`: al salir el teclado, muestra lo de abajo.
  * `barra`: va pegada abajo, encima del contenido. `bajarSi`: al volverse cierto, muestra lo de abajo; un
  * número, cada vez que cambia y no es 0.
+ * `subirSi`: cada vez que cambia y no es 0, vuelve arriba.
  */
 export function Fondo({
   children,
   fijo = false,
   alFinal = false,
   bajarSi = false,
+  subirSi = 0,
   barra,
 }: {
   children: ReactNode;
   fijo?: boolean;
   alFinal?: boolean;
   bajarSi?: boolean | number;
+  subirSi?: number;
   barra?: ReactNode;
 }) {
   const { width, height } = useWindowDimensions();
@@ -35,6 +38,9 @@ export function Fondo({
   useEffect(() => {
     if (bajarSi) desplazable.current?.scrollToEnd();
   }, [bajarSi]);
+  useEffect(() => {
+    if (subirSi) desplazable.current?.scrollTo({ y: 0 });
+  }, [subirSi]);
   return (
     <LinearGradient {...lineal(degradado.fondo, width, height)} style={estilos.todo}>
       <SafeAreaView

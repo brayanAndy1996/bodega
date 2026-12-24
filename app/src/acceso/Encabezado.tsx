@@ -44,8 +44,11 @@ export function Encabezado({
   derecha,
   sinVolver,
   alVolver,
+  largo = false,
 }: {
   titulo: string;
+  /** Un título que con la letra de siempre no entra en un renglón. */
+  largo?: boolean;
   derecha?: ReactNode;
   /** Todavía no se puede volver. */
   sinVolver?: boolean;
@@ -55,7 +58,7 @@ export function Encabezado({
   return (
     <View style={estilos.encabezado}>
       <Volver apagado={sinVolver} alVolver={alVolver} />
-      <Text style={estilos.titulo} accessibilityRole="header">
+      <Text style={[estilos.titulo, largo && estilos.tituloLargo]} accessibilityRole="header">
         {titulo}
       </Text>
       {derecha ?? <View style={estilos.hueco} />}
@@ -87,5 +90,6 @@ const estilos = StyleSheet.create({
     fontSize: tamanos.encabezado,
     color: color.tinta,
   },
+  tituloLargo: { fontSize: 19 },
   hueco: { width: 46 },
 });

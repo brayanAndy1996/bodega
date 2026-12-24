@@ -35,7 +35,7 @@ El 2026-12-23 el usuario autorizó seguir con las que faltan, en este orden: 009
 | 010 Fiar | A | hecha | — | Lo del celular, en `POR-PROBAR.md` |
 | 011 Pagos de fiados | A | hecha | — | Lo del celular, en `POR-PROBAR.md` |
 | 012 Mensajes por WhatsApp | C | hecha | — | Lo del celular, en `POR-PROBAR.md` |
-| 013 Varios celulares | A | en curso | B1 y F2 | Etapa 4. Pantallas dibujadas |
+| 013 Varios celulares | A | en curso | A1 y D1 | Etapa 4. Pantallas dibujadas |
 | 014 Ventas marcadas | A | aprobada | — | Etapa 4. Pantallas dibujadas. Va después de la 013 |
 | 015 Resumen y ganancia | B | aprobada | — | Etapa 4. Pantallas dibujadas. Va después de la 014 |
 | 016 Gastos | C | aprobada | — | Etapa 4. Pantallas dibujadas. Va después de la 015 |

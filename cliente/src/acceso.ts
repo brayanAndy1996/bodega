@@ -47,6 +47,8 @@ export type Resultado<T> =
       esperaSegundos?: number;
       /** Solo en los 409 que lo traen: el producto con el que choca, como está ahora. */
       producto?: Producto;
+      /** Lo mismo al guardar un cliente. */
+      cliente?: Cliente;
     }
   | { estado: 'sin_conexion' };
 
@@ -122,7 +124,7 @@ async function pedirAlServidor<T>(
         return { estado: 'listo', datos, ...(repetido ? { repetido } : {}) };
       }
     } else if (!response.ok && esObjeto(error)) {
-      const { codigo, mensaje, producto } = error;
+      const { codigo, mensaje, producto, cliente } = error;
       if (esCodigo(codigo) && typeof mensaje === 'string') {
         const espera = error.espera_segundos;
         return {
@@ -131,6 +133,7 @@ async function pedirAlServidor<T>(
           mensaje,
           ...(esEspera(espera) ? { esperaSegundos: espera } : {}),
           ...(response.status === 409 && esProducto(producto) ? { producto } : {}),
+          ...(response.status === 409 && esCliente(cliente) ? { cliente } : {}),
         };
       }
     }
@@ -209,9 +212,49 @@ function leerProductoDueno(cuerpo: unknown): ProductoDueno | undefined {
   return cuerpo as ProductoDueno;
 }
 
-/** La de esa venta: una de otra no dice nada de esta. */
-function leerVenta(id: string, cuerpo: unknown): VentaGuardada | undefined {
+/** Los dos campos que pueden faltar llegan vacíos, en `null` o sin venir. */
+function esCliente(v: unknown): v is Cliente {
+  return (
+    esObjeto(v) &&
+    typeof v.id === 'string' &&
+    typeof v.nombre === 'string' &&
+    (v.celular == null || typeof v.celular === 'string') &&
+    [v.deuda, v.version, v.edicion].every(esEntero) &&
+    (v.ultima_vez == null || esEntero(v.ultima_vez))
+  );
+}
+
+function leerClientes(cuerpo: unknown): ListaClientes | undefined {
+  if (!esObjeto(cuerpo) || !Array.isArray(cuerpo.clientes)) return undefined;
+  const { clientes, hay_mas } = cuerpo as { clientes: unknown[]; hay_mas: unknown };
+  if (typeof hay_mas !== 'boolean' || !clientes.every(esCliente)) return undefined;
+  return { clientes, hay_mas };
+}
+
+/** El de ese `id`: a otra persona no se le puede cargar nada de esta. */
+const leerCliente = (id: string, cuerpo: unknown) =>
+  esCliente(cuerpo) && cuerpo.id === id ? cuerpo : undefined;
+
+const esMovimiento = (v: unknown): v is MovimientoDeCuenta =>
+  esObjeto(v) &&
+  typeof v.id === 'string' &&
+  typeof v.tipo === 'string' &&
+  esEntero(v.hora) &&
+  esEntero(v.cambio) &&
+  (v.venta_id == null || typeof v.venta_id === 'string');
+
+function leerCuenta(id: string, cuerpo: unknown): CuentaCliente | undefined {
+  if (!esObjeto(cuerpo) || !leerCliente(id, cuerpo.cliente)) return undefined;
+  const { movimientos, hay_mas } = cuerpo;
+  const bien =
+    Array.isArray(movimientos) && movimientos.every(esMovimiento) && typeof hay_mas === 'boolean';
+  return bien ? (cuerpo as CuentaCliente) : undefined;
+}
+
+/** La de esa venta: una de otra no dice nada de esta. Un fiado trae a quien se le fió. */
+function leerVenta(id: string, pago: Pago, cuerpo: unknown): VentaGuardada | undefined {
   if (!esObjeto(cuerpo) || cuerpo.id !== id) return undefined;
+  if (pago.medio === 'fiado' && !leerCliente(pago.cliente_id, cuerpo.cliente)) return undefined;
   if (!Number.isSafeInteger(cuerpo.total) || !Array.isArray(cuerpo.productos)) return undefined;
   return cuerpo.productos.every(esProducto) ? (cuerpo as VentaGuardada) : undefined;
 }
@@ -270,6 +313,7 @@ function esLineaGuardada(v: unknown): boolean {
 function esPago(v: unknown): v is Pago {
   if (!esObjeto(v)) return false;
   if (v.medio === 'efectivo') return esEntero(v.paga_con);
+  if (v.medio === 'fiado') return typeof v.cliente_id === 'string';
   return v.medio === 'yape_plin' || v.medio === 'tarjeta';
 }
 
@@ -486,7 +530,7 @@ export function vender(
         signal,
       }),
     [200, 201],
-    (cuerpo) => leerVenta(id, cuerpo),
+    (cuerpo) => leerVenta(id, datos.pago, cuerpo),
   );
 }
 
@@ -542,5 +586,82 @@ export function anularVenta(
       }),
     [200, 201],
     (cuerpo) => leerAnulada(id, cuerpo),
+  );
+}
+
+/** Como `bajarProductos`, con los clientes. */
+export function bajarClientes(
+  url: string,
+  token: string,
+  desde?: number,
+): Promise<Resultado<ListaClientes>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).GET('/v1/clientes', {
+        headers: conSesion(token),
+        params: { query: { desde } },
+        signal,
+      }),
+    [200],
+    leerClientes,
+  );
+}
+
+/** Crea el cliente con ese identificador: repetirlo no crea otro. */
+export function guardarCliente(
+  url: string,
+  token: string,
+  id: string,
+  datos: DatosCliente,
+): Promise<Resultado<Cliente>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).PUT('/v1/clientes/{cliente_id}', {
+        headers: conSesion(token),
+        params: { path: { cliente_id: id } },
+        body: datos,
+        signal,
+      }),
+    [200, 201],
+    (cuerpo) => leerCliente(id, cuerpo),
+  );
+}
+
+/** Cambia el nombre y el celular de uno que ya existe. Solo el dueño. */
+export function corregirCliente(
+  url: string,
+  token: string,
+  id: string,
+  datos: DatosClienteDueno,
+): Promise<Resultado<Cliente>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).PUT('/v1/dueno/clientes/{cliente_id}', {
+        headers: conSesion(token),
+        params: { path: { cliente_id: id } },
+        body: datos,
+        signal,
+      }),
+    [200],
+    (cuerpo) => leerCliente(id, cuerpo),
+  );
+}
+
+/** El cliente y una página de sus movimientos; con `despuesDe`, los que siguen a ese. */
+export function verCuenta(
+  url: string,
+  token: string,
+  id: string,
+  despuesDe?: string,
+): Promise<Resultado<CuentaCliente>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).GET('/v1/clientes/{cliente_id}/cuenta', {
+        headers: conSesion(token),
+        params: { path: { cliente_id: id }, query: { despues_de: despuesDe } },
+        signal,
+      }),
+    [200],
+    (cuerpo) => leerCuenta(id, cuerpo),
   );
 }

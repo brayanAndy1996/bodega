@@ -23,6 +23,7 @@ import { direccionDelServidor } from '../conexion/direccion';
 import {
   anotarContacto,
   antesDeCadaBajada,
+  guardarClientes,
   guardarEnCatalogo,
   perderSesion,
   suscribirCatalogo,
@@ -68,6 +69,8 @@ export type Ventas = {
     total: Centimos;
     vuelto: Centimos;
     hora: number;
+    /** No dice a quién. */
+    fiado?: true;
   } | null;
   /** La venta a medias es de hace rato: hay que preguntar antes de seguir. */
   olvidada: { desde: number; productos: number; total: Centimos } | null;
@@ -121,6 +124,7 @@ const HACE_RATO_MS = 3 * 60 * 60 * 1000;
 const DEFINITIVOS: CodigoError[] = [
   'pedido_invalido',
   'producto_no_existe',
+  'cliente_no_existe',
   'venta_invalida',
   'venta_ya_guardada',
 ];
@@ -428,6 +432,13 @@ export function confirmar(pago: DatosVenta['pago']): Promise<{ id: string } | 'f
   const mio = abierto;
   if (mio?.confirmando) return mio.confirmando.resultado;
   if (!mio || mio.actual.lineas.length === 0) return Promise.resolve('fallo');
+  // Solo se le fía a quien el servidor ya conoce: si no, no la aceptaría nunca.
+  if (
+    pago.medio === 'fiado' &&
+    !verCatalogo().clientes.some((cliente) => cliente.id === pago.cliente_id)
+  ) {
+    return Promise.resolve('fallo');
+  }
   const venta = mio.actual;
   const { total } = cuentaDe(importesDe(venta.lineas), pago.medio);
   // La pantalla no lo deja: cobrar S/ 0.00, menos de lo que es, o más de lo que el servidor acepta.
@@ -455,6 +466,7 @@ async function guardarConfirmada(
     vuelto:
       pago.medio === 'efectivo' ? vuelto(total, centimos(pago.paga_con)).monto : centimos(0),
     hora: datos.hora,
+    ...(pago.medio === 'fiado' ? { fiado: true as const } : {}),
   };
   const guardada = await enFila(async () => {
     try {
@@ -544,10 +556,12 @@ async function recorrer(mio: Abierto): Promise<void> {
 
     if (resultado.estado === 'listo') {
       fallosSeguidos = 0;
-      // Las dos cosas en el mismo instante: así el stock que se ve no salta.
+      // Todo en el mismo instante: así no saltan el stock ni la deuda que se ven.
       mio.cola = mio.cola.filter((v) => v.id !== venta.id);
       publicar(mio, colaQueSeVe(mio));
-      void guardarEnCatalogo(token, ...resultado.datos.productos);
+      const { productos, cliente } = resultado.datos;
+      void guardarEnCatalogo(token, ...productos);
+      if (cliente) void guardarClientes(token, cliente);
       // Si no se puede borrar, se enviará otra vez y el servidor dirá que ya la tiene.
       await enFila(async () => {
         const { db } = await leerArchivo(mio);

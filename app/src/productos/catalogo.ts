@@ -1,7 +1,11 @@
-// Los productos de la bodega: la lista vive en memoria y `catalogo.db` la conserva
-// (valores.md, «Catálogo guardado»).
+// Los productos y los clientes de la bodega: las dos listas viven en memoria y `catalogo.db` las
+// conserva (valores.md de la 004, «Catálogo guardado», y de la 010, «En el celular»).
 import {
+  bajarClientes,
   bajarProductos,
+  type Cliente,
+  type ListaClientes,
+  type ListaProductos,
   type Producto,
   type Resultado,
   type SesionAbierta,
@@ -14,7 +18,7 @@ import { crearFila } from './fila';
 
 /** Horas del celular, en milisegundos. */
 export type Conexion = {
-  /** De cuándo es la lista que se ve. `null`: no se sabe. */
+  /** De cuándo son las dos listas que se ven. `null`: no se sabe. */
   lista: number | null;
   /** La última vez que el servidor contestó. */
   contacto: number;
@@ -26,6 +30,10 @@ export type Catalogo = {
   productos: Producto[];
   /** Ya se bajó entero alguna vez. */
   completo: boolean;
+  /** Con la deuda que dice el servidor. La que se ve la entrega `useClientes`. */
+  clientes: Cliente[];
+  /** Los clientes ya se bajaron todos alguna vez. */
+  clientesCompletos: boolean;
   bajando: boolean;
   /** El archivo estaba dañado y todavía no se ha vuelto a bajar todo. */
   perdido: boolean;
@@ -35,12 +43,19 @@ export type Catalogo = {
   conexion: Conexion | null;
 };
 
+type ConVersion = { id: string; version: number };
+type Lista<T> = {
+  porId: Map<string, T>;
+  /** La `version` más alta que ya se bajó. */
+  desde: number;
+};
+const listaVacia = <T>(): Lista<T> => ({ porId: new Map(), desde: 0 });
+
 /** El catálogo de una sesión. Al salir o cambiar de cuenta se crea otro. */
 type Abierto = {
   sesion: SesionAbierta;
-  porId: Map<string, Producto>;
-  /** La `version` más alta que ya se bajó. */
-  desde: number;
+  productos: Lista<Producto>;
+  clientes: Lista<Cliente>;
   /** Termina cuando ya se leyó el archivo. */
   lectura: Promise<unknown>;
   bajada: Promise<void> | null;
@@ -51,6 +66,8 @@ const CADA_MS = 30_000;
 const VACIO: Catalogo = {
   productos: [],
   completo: false,
+  clientes: [],
+  clientesCompletos: false,
   bajando: false,
   perdido: false,
   fallo: null,
@@ -94,8 +111,8 @@ export function abrirCatalogo(
     cerrarCatalogo();
     const mio: Abierto = {
       sesion,
-      porId: new Map(),
-      desde: 0,
+      productos: listaVacia(),
+      clientes: listaVacia(),
       lectura: Promise.resolve(),
       bajada: null,
       dejarDeSeguir: () => {},
@@ -121,10 +138,18 @@ export function actualizarCatalogo(): Promise<void> {
 export async function guardarEnCatalogo(token: string, ...productos: Producto[]): Promise<void> {
   const mio = abierto;
   if (mio?.sesion.token !== token) return;
-  publicar({ productos: juntar(mio, productos) });
-  const escritura = escribir(mio, productos);
+  publicar({ productos: juntar(mio.productos, productos, visto.productos) });
+  const escritura = escribir(mio, 'productos', productos);
   void actualizarCatalogo();
   await escritura;
+}
+
+/** Los clientes que devolvió el servidor. Se ven enseguida; termina cuando están en el celular. */
+export async function guardarClientes(token: string, ...clientes: Cliente[]): Promise<void> {
+  const mio = abierto;
+  if (mio?.sesion.token !== token) return;
+  publicar({ clientes: juntar(mio.clientes, clientes, visto.clientes) });
+  await escribir(mio, 'clientes', clientes);
 }
 
 /** El servidor cerró esa sesión: se borra el catálogo y la pantalla a la vista va al ingreso. */
@@ -167,55 +192,112 @@ function seguir(mio: Abierto): () => void {
   };
 }
 
+/** Primero los productos y luego los clientes: si estos fallan, igual se puede vender. */
 async function bajar(mio: Abierto): Promise<void> {
   publicar({ bajando: true });
   await mio.lectura;
-  let sigue = true;
-  /** `null` hasta la primera respuesta de esta bajada. */
-  let conexion: Conexion | null = null;
-  while (sigue && mio === abierto) {
-    const desde = mio.desde;
-    const resultado = await bajarProductos(direccionDelServidor(), mio.sesion.token, desde);
-    if (mio !== abierto) return;
-    if (resultado.estado !== 'listo') {
-      if (resultado.estado === 'rechazado' && resultado.codigo === 'sesion_cerrada') {
-        await perderSesion(mio.sesion.token, resultado);
-      } else {
-        conexion = trasIntentar(resultado.estado === 'rechazado');
-        publicar({ bajando: false, fallo: resultado, conexion });
+  let contesto = false;
+  /** Pide una página. `null`: esta bajada ya no sigue. */
+  async function pedir<T>(
+    pagina: (url: string, token: string, desde?: number) => Promise<Resultado<T>>,
+    desde: number,
+  ): Promise<T | null> {
+    if (mio !== abierto) return null;
+    const { token } = mio.sesion;
+    const resultado = await pagina(direccionDelServidor(), token, desde);
+    if (mio !== abierto) return null;
+    if (resultado.estado === 'listo') {
+      if (!contesto) {
+        // Antes de `antesDeVerse`, que con muchas ventas por enviar tarda minutos.
+        contesto = true;
+        const conexion = trasIntentar(true);
+        publicar({ fallo: null, conexion });
         void guardarConexion(mio, conexion);
       }
-      return;
+      return resultado.datos;
     }
-    if (!conexion) {
-      // Antes de `antesDeVerse`, que con muchas ventas por enviar tarda minutos.
-      conexion = trasIntentar(true);
-      publicar({ fallo: null, conexion });
+    if (resultado.estado === 'rechazado' && resultado.codigo === 'sesion_cerrada') {
+      await perderSesion(token, resultado);
+    } else {
+      const conexion = trasIntentar(resultado.estado === 'rechazado');
+      publicar({ bajando: false, fallo: resultado, conexion });
       void guardarConexion(mio, conexion);
     }
+    return null;
+  }
+
+  const productos = await bajarTodosLosProductos(mio, (desde) => pedir(bajarProductos, desde));
+  if (productos === 'corte') return;
+  const clientes = await bajarTodosLosClientes(mio, (desde) => pedir(bajarClientes, desde));
+  if (clientes === 'corte') return;
+  if (productos === 'a_medias' || clientes === 'a_medias') return publicar({ bajando: false });
+  const conexion = { ...(visto.conexion ?? trasIntentar(true)), lista: Date.now() };
+  publicar({ bajando: false, conexion });
+  void guardarConexion(mio, conexion);
+}
+
+type Pagina<T> = (desde: number) => Promise<T | null>;
+/**
+ * `a_medias`: el servidor dice que hay más pero no avanza; se deja para la próxima, sin pedir sin
+ * parar. `corte`: falló, o ya es otra sesión.
+ */
+type Quedo = 'entera' | 'a_medias' | 'corte';
+
+async function bajarTodosLosProductos(
+  mio: Abierto,
+  pedir: Pagina<ListaProductos>,
+): Promise<Quedo> {
+  const lista = mio.productos;
+  for (;;) {
+    const { desde } = lista;
+    const pagina = await pedir(desde);
+    if (!pagina) return 'corte';
     const antesDeEsta = antesDeVerse();
     // Sin la primera lista no hay qué vender: esa no espera.
     if (visto.completo) await antesDeEsta;
-    if (mio !== abierto) return;
-    const { productos, hay_mas } = resultado.datos;
+    if (mio !== abierto) return 'corte';
+    const { productos, hay_mas } = pagina;
     const hasta = productos.at(-1)?.version ?? desde;
-    // Si dice que hay más pero no avanza, se deja para la próxima: no se pide sin parar.
-    sigue = hay_mas && hasta > desde;
-    mio.desde = hasta;
+    lista.desde = hasta;
     const antes = visto.completo;
     const completo = antes || !hay_mas;
-    if (!hay_mas) conexion = { ...conexion, lista: Date.now() };
     publicar({
-      productos: juntar(mio, productos),
+      productos: juntar(lista, productos, visto.productos),
       completo,
-      bajando: sigue,
       perdido: visto.perdido && !completo,
-      conexion,
     });
     if (productos.length > 0 || completo !== antes) {
-      await escribir(mio, productos, { desde, hasta, completo });
+      await escribir(mio, 'productos', productos, { desde, hasta, completo });
     }
-    if (!hay_mas) void guardarConexion(mio, conexion);
+    if (!hay_mas) return 'entera';
+    if (hasta <= desde) return 'a_medias';
+  }
+}
+
+async function bajarTodosLosClientes(mio: Abierto, pedir: Pagina<ListaClientes>): Promise<Quedo> {
+  const lista = mio.clientes;
+  for (;;) {
+    const { desde } = lista;
+    const pagina = await pedir(desde);
+    if (!pagina) return 'corte';
+    const { clientes, hay_mas } = pagina;
+    // Pudo fiarse algo mientras bajaba. La primera lista no espera, y una página vacía no cambia
+    // ninguna deuda: los productos ya movieron la cola en esta bajada.
+    if (visto.clientesCompletos && clientes.length > 0) await antesDeVerse();
+    if (mio !== abierto) return 'corte';
+    const hasta = clientes.at(-1)?.version ?? desde;
+    lista.desde = hasta;
+    const antes = visto.clientesCompletos;
+    const completo = antes || !hay_mas;
+    publicar({
+      clientes: juntar(lista, clientes, visto.clientes),
+      clientesCompletos: completo,
+    });
+    if (clientes.length > 0 || completo !== antes) {
+      await escribir(mio, 'clientes', clientes, { desde, hasta, completo });
+    }
+    if (!hay_mas) return 'entera';
+    if (hasta <= desde) return 'a_medias';
   }
 }
 
@@ -238,10 +320,10 @@ export function anotarContacto(token: string): void {
 }
 
 /** De dos copias queda la de mayor `version`. Si nada cambia, devuelve la misma lista. */
-function juntar(mio: Abierto, nuevos: Producto[]): Producto[] {
-  const mejores = nuevos.filter((p) => p.version > (mio.porId.get(p.id)?.version ?? -1));
-  for (const producto of mejores) mio.porId.set(producto.id, producto);
-  return mejores.length > 0 ? [...mio.porId.values()] : visto.productos;
+function juntar<T extends ConVersion>({ porId }: Lista<T>, nuevos: T[], habia: T[]): T[] {
+  const mejores = nuevos.filter((n) => n.version > (porId.get(n.id)?.version ?? -1));
+  for (const nuevo of mejores) porId.set(nuevo.id, nuevo);
+  return mejores.length > 0 ? [...porId.values()] : habia;
 }
 
 // ---------------------------------------------------------------- el archivo
@@ -254,6 +336,13 @@ const TABLAS = `
 const TABLA_CONEXION = `
   CREATE TABLE IF NOT EXISTS conexion (bodega TEXT PRIMARY KEY, lista INTEGER, contacto INTEGER NOT NULL, visto INTEGER NOT NULL)
 `;
+const TABLAS_DE_CLIENTES = `
+  CREATE TABLE IF NOT EXISTS clientes (id TEXT PRIMARY KEY, version INTEGER NOT NULL, datos TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS estado_clientes (bodega TEXT PRIMARY KEY, desde INTEGER NOT NULL, completo INTEGER NOT NULL);
+`;
+const SIN_CLIENTES = 'DELETE FROM clientes; DELETE FROM estado_clientes';
+/** Dónde está cada lista y hasta dónde llegó. */
+const ESTADO_DE = { productos: 'estado', clientes: 'estado_clientes' } as const;
 type Estado = { bodega: string; desde: number; completo: number };
 
 let base: SQLiteDatabase | null = null;
@@ -273,27 +362,49 @@ function leerLoGuardado(mio: Abierto, antes: Promise<unknown>): Promise<unknown>
         return leerArchivo(mio.sesion.bodega.id);
       });
       if (mio !== abierto) return;
-      mio.desde = guardado.desde;
-      const { productos, completo, conexion } = guardado;
-      publicar({ productos: juntar(mio, productos), completo, conexion });
+      const { productos, completo, conexion, losClientes } = guardado;
+      mio.productos.desde = guardado.desde;
+      mio.clientes.desde = losClientes.desde;
+      publicar({
+        productos: juntar(mio.productos, productos, visto.productos),
+        completo,
+        clientes: juntar(mio.clientes, losClientes.clientes, visto.clientes),
+        clientesCompletos: losClientes.completo,
+        conexion,
+      });
     } finally {
       if (perdido && mio === abierto) publicar({ perdido });
     }
   });
 }
 
-async function leerArchivo(bodega: string) {
+/** Lo borrado o cambiado se sobrescribe: ningún nombre queda en un rincón del archivo. */
+async function abrirArchivo(): Promise<SQLiteDatabase> {
   const db = (base ??= await openDatabaseAsync(ARCHIVO));
+  await db.execAsync('PRAGMA secure_delete = ON');
+  return db;
+}
+
+async function leerArchivo(bodega: string) {
+  const db = await abrirArchivo();
   await db.execAsync(TABLAS);
   // Aparte: si el disco está lleno y no se puede crear, la lista que ya había sigue sirviendo.
   await db.execAsync(TABLA_CONEXION).catch(() => {});
+  const hayDeClientes = await db.execAsync(TABLAS_DE_CLIENTES).then(
+    () => true,
+    () => false,
+  );
   const estado = await db.getFirstAsync<Estado>('SELECT * FROM estado');
   if (estado?.bodega !== bodega) {
     await db.withTransactionAsync(async () => {
       await db.execAsync('DELETE FROM productos; DELETE FROM estado; DELETE FROM conexion');
+      if (hayDeClientes) await db.execAsync(SIN_CLIENTES);
       await db.runAsync('INSERT INTO estado VALUES (?, 0, 0)', bodega);
     });
-    return { desde: 0, completo: false, productos: [], conexion: null };
+  }
+  const losClientes = hayDeClientes ? await leerClientes(db, bodega) : NINGUNO;
+  if (estado?.bodega !== bodega) {
+    return { desde: 0, completo: false, productos: [], conexion: null, losClientes };
   }
   const filas = await db.getAllAsync<{ datos: string }>('SELECT datos FROM productos');
   const productos = filas.map(({ datos }) => JSON.parse(datos) as Producto);
@@ -307,7 +418,38 @@ async function leerArchivo(bodega: string) {
       bodega,
     )
     .catch(() => null);
-  return { desde: estado.desde, completo: estado.completo === 1, productos, conexion };
+  return {
+    desde: estado.desde,
+    completo: estado.completo === 1,
+    productos,
+    conexion,
+    losClientes,
+  };
+}
+
+const NINGUNO = { desde: 0, completo: false, clientes: [] as Cliente[] };
+
+/** Sin su fila en `estado_clientes` se empieza de cero. Si no se puede anotar, quedan en memoria. */
+async function leerClientes(db: SQLiteDatabase, bodega: string): Promise<typeof NINGUNO> {
+  const estado = await db.getFirstAsync<Estado>(
+    'SELECT * FROM estado_clientes WHERE bodega = ?',
+    bodega,
+  );
+  if (!estado) {
+    await db
+      .withTransactionAsync(async () => {
+        await db.execAsync(SIN_CLIENTES);
+        await db.runAsync('INSERT INTO estado_clientes VALUES (?, 0, 0)', bodega);
+      })
+      .catch(() => {});
+    return NINGUNO;
+  }
+  const filas = await db.getAllAsync<{ datos: string }>('SELECT datos FROM clientes');
+  return {
+    desde: estado.desde,
+    completo: estado.completo === 1,
+    clientes: filas.map(({ datos }) => JSON.parse(datos) as Cliente),
+  };
 }
 
 function guardarConexion(mio: Abierto, { lista, contacto, visto: hora }: Conexion) {
@@ -323,10 +465,11 @@ function guardarConexion(mio: Abierto, { lista, contacto, visto: hora }: Conexio
   });
 }
 
-/** Los productos y, si vienen de una bajada, hasta dónde llegó: todo o nada. */
+/** Los productos o los clientes y, si son de una bajada, hasta dónde llegó: todo o nada. */
 function escribir(
   mio: Abierto,
-  productos: Producto[],
+  tabla: keyof typeof ESTADO_DE,
+  nuevos: ConVersion[],
   avance?: { desde: number; hasta: number; completo: boolean },
 ): Promise<unknown> {
   return enFila(async () => {
@@ -336,17 +479,17 @@ function escribir(
       const estado = await db.getFirstAsync<Estado>('SELECT * FROM estado');
       if (estado?.bodega !== mio.sesion.bodega.id) return;
       await db.runAsync(
-        `INSERT INTO productos
+        `INSERT INTO ${tabla}
          SELECT json_extract(value, '$.id'), json_extract(value, '$.version'), value
          FROM json_each(?) WHERE true
          ON CONFLICT (id) DO UPDATE SET version = excluded.version, datos = excluded.datos
-         WHERE excluded.version > productos.version`,
-        JSON.stringify(productos),
+         WHERE excluded.version > ${tabla}.version`,
+        JSON.stringify(nuevos),
       );
       if (!avance) return;
       // Si una página anterior no se pudo escribir, `desde` no la salta: se volverá a pedir.
       await db.runAsync(
-        'UPDATE estado SET desde = ?, completo = ? WHERE desde = ?',
+        `UPDATE ${ESTADO_DE[tabla]} SET desde = ?, completo = ? WHERE desde = ?`,
         avance.hasta,
         avance.completo ? 1 : 0,
         avance.desde,
@@ -363,5 +506,14 @@ async function cerrarArchivo(): Promise<void> {
 /** `expo-sqlite` no borra un archivo abierto. */
 async function borrarArchivo(): Promise<void> {
   await cerrarArchivo();
-  await deleteDatabaseAsync(ARCHIVO);
+  try {
+    await deleteDatabaseAsync(ARCHIVO);
+  } catch {
+    // Si no se deja borrar, que no quede nadie en él.
+    try {
+      await (await abrirArchivo()).execAsync(SIN_CLIENTES);
+    } finally {
+      await cerrarArchivo();
+    }
+  }
 }

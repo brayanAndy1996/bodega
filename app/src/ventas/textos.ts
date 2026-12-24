@@ -131,7 +131,16 @@ export function preguntaPor({ desde, productos, total }: NonNullable<Ventas['olv
 
 // ---------------------------------------------------------------- las ventas hechas (spec 009)
 
-export const MEDIOS = { efectivo: 'Efectivo', yape_plin: 'Yape / Plin', tarjeta: 'Tarjeta' };
+export const MEDIOS = {
+  efectivo: 'Efectivo',
+  yape_plin: 'Yape / Plin',
+  tarjeta: 'Tarjeta',
+  fiado: 'Fiado',
+};
+
+/** El mensaje de `fiado_no_se_anula`, en lugar de «Anular venta». */
+export const FIADO_NO_SE_ANULA =
+  'Una venta fiada todavía no se puede anular. Anótalo en tu cuaderno.';
 
 export const SIGUE_EN_LA_COLA =
   'Esta venta todavía no llegó a internet. La podrás anular cuando llegue. Si ya devolviste el dinero, acuérdate de anularla: la verás en «Ventas».';
@@ -151,6 +160,11 @@ export function nombreDelDia(dia: string, hoy: string): string {
   return deEsteAnio ? diaYMes(fecha) : `${diaYMes(fecha)} de ${fecha.getUTCFullYear()}`;
 }
 
+const comoIso = (instante: number) => enLima(instante).toISOString().slice(0, 10);
+
+/** `nombreDelDia` de un instante, con el reloj del celular. */
+export const diaDe = (instante: number) => nombreDelDia(comoIso(instante), comoIso(Date.now()));
+
 type Cobrada = Pick<VentaDetalle, 'pago' | 'total'>;
 
 /** Qué hacer con el dinero al anular. Siempre es lo que se cobró, no el monto exacto. */
@@ -163,6 +177,8 @@ export function devuelve({ pago, total }: Cobrada): string {
       return `Devuelve ${monto} con tu Yape o Plin. La app no lo hace sola.`;
     case 'tarjeta':
       return `Anula el cobro de ${monto} en tu máquina de tarjetas. La app no lo hace sola.`;
+    case 'fiado':
+      return FIADO_NO_SE_ANULA;
   }
 }
 
@@ -176,6 +192,8 @@ export function habiaQueDevolver({ pago, total }: Cobrada): string {
       return `Había que devolver ${monto} con Yape o Plin.`;
     case 'tarjeta':
       return `Había que anular el cobro de ${monto} en la máquina de tarjetas.`;
+    case 'fiado':
+      return FIADO_NO_SE_ANULA;
   }
 }
 
@@ -210,8 +228,7 @@ export function avisosAlPreguntar(venta: VentaDetalle): string[] {
   const contados = aQuienes(venta, 'vuelve_y_se_conto');
   const vuelve = venta.lineas.some((l) => l.modo !== 'otro' && l.al_anular !== 'no_vuelve');
   // El detalle no trae el `hoy` del servidor: este aviso sale del reloj del celular.
-  const comoIso = (instante: number) => enLima(instante).toISOString().slice(0, 10);
-  const dia = nombreDelDia(comoIso(venta.hora), comoIso(Date.now()));
+  const dia = diaDe(venta.hora);
   return [
     ...(vuelve ? ['Los productos vuelven al stock.'] : []),
     ...(contados.cuantos > 0

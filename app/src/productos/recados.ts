@@ -32,6 +32,10 @@ type Recados = {
   vendida?: Vendida;
   /** De «Venta lista» a «Venta»: la venta que se abre con la pregunta de anular puesta. */
   preguntar?: string;
+  /** El `id` de a quién se le fía: de «Buscar cliente» o «Cliente nuevo» a «Cobrar». */
+  elegido?: string;
+  /** Lo que se buscó sin hallarlo, para «Cliente nuevo». */
+  nombreEscrito?: string;
 };
 
 let recados: Recados = {};

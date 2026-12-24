@@ -12,6 +12,7 @@
     },
     "android": {
       "package": "com.mibodega.prueba",
+      "allowBackup": false,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",

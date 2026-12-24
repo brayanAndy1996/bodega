@@ -1,10 +1,11 @@
-// Apoyo común de las pruebas de la app (specs 002 a 011). No es una prueba: Jest no la ejecuta.
+// Apoyo común de las pruebas de la app (specs 002 a 013). No es una prueba: Jest no la ejecuta.
 // Simula lo que solo existe en un celular (almacén seguro, identificadores) y el servidor; lo
-// que este sabe de stock y costo está en `stock.ts`; lo de ventas, en `ventas.ts`; y lo de clientes,
-// fiados y pagos, en `clientes.ts`.
+// que este sabe de stock y costo está en `stock.ts`; lo de ventas, en `ventas.ts`; lo de clientes,
+// fiados y pagos, en `clientes.ts`; y lo de celulares, en `celulares.ts`.
 // El catálogo guardado y el archivo `catalogo.db` se manejan desde `productos/tests/`; la venta
 // a medias, la cola y `ventas.db`, desde `ventas/tests/`.
 import type {
+  CelularAbierto,
   Cliente,
   DatosCliente,
   DatosClienteDueno,
@@ -27,6 +28,7 @@ import contrato from '../../../../cliente/openapi.json';
 import { conControl } from '../../productos/tests/datos';
 import { camara, permiso } from '../../tests/expo-camera';
 import { vaciarSqlite } from '../../tests/expo-sqlite';
+import { ESTE, libroDeCelulares, MENSAJE_CELULAR } from './celulares';
 import { libroDeClientes, MENSAJE_CLIENTE } from './clientes';
 import { costoMostrado, libroDeStock, MENSAJE_STOCK, unoDe } from './stock';
 import {
@@ -148,6 +150,8 @@ export const MENSAJE = {
   ...MENSAJE_VENTA,
   // 010 y 011 · valores.md, «Errores nuevos».
   ...MENSAJE_CLIENTE,
+  // 013 · valores.md, «Errores nuevos» y «Por qué se cerró».
+  ...MENSAJE_CELULAR,
 };
 
 export function guardarSesion() {
@@ -200,12 +204,16 @@ export type OperacionDeClientes =
 /** Las dos de la 011. */
 export type OperacionDePagos = 'registrar_pago' | 'anular_pago';
 
+/** Las dos de la 013. */
+export type OperacionDeCelulares = 'ver_celulares' | 'cerrar_celular';
+
 export type CualOperacion =
   | Operacion
   | OperacionDeStock
   | OperacionDeVentas
   | OperacionDeClientes
-  | OperacionDePagos;
+  | OperacionDePagos
+  | OperacionDeCelulares;
 
 export type Pedido = {
   operacion: CualOperacion;
@@ -487,7 +495,7 @@ function revisar(pedido: Pedido, ruta: Ruta): string[] {
   const nombre = `${pedido.metodo} ${pedido.ruta}`;
   const conSesion = Boolean(ruta.security?.length);
   // En estas rutas el tramo que sigue es un identificador.
-  const conId = /\/(?:productos|llegadas|correcciones|ventas|clientes|pagos)\/([^/]*)/g;
+  const conId = /\/(?:productos|llegadas|correcciones|ventas|clientes|pagos|celulares)\/([^/]*)/g;
   if ([...pedido.ruta.matchAll(conId)].some(([, id]) => !esUuid(id))) {
     fallas.push(`${nombre}: el identificador no es un UUID`);
   }
@@ -504,11 +512,17 @@ function revisar(pedido: Pedido, ruta: Ruta): string[] {
   const revisor = REVISORES[esquema];
   if (revisor) fallas.push(...revisor(nombre, pedido.cuerpo ?? {}));
   fallas.push(...revisarCampos(nombre, esquema, pedido.cuerpo));
-  // El único opcional: `pase`, que si va es un token o `null`.
+  // `pase`, si va, es un token o `null`.
   const pase: unknown = pedido.cuerpo?.pase;
   if (pase !== undefined && pase !== null && !(typeof pase === 'string' && /^[0-9a-f]{64}$/.test(pase))) {
     fallas.push(`${nombre}: pase no es un token`);
   }
+  // Los dos de la 013: `modelo` y, al ingresar, `cerrar`. Vacíos, no van.
+  const { modelo, cerrar } = (pedido.cuerpo ?? {}) as Record<string, unknown>;
+  if (modelo != null && !(typeof modelo === 'string' && modelo.trim())) {
+    fallas.push(`${nombre}: modelo vacío`);
+  }
+  if (cerrar != null && !esUuid(cerrar)) fallas.push(`${nombre}: cerrar no es un UUID`);
   return fallas;
 }
 
@@ -525,6 +539,24 @@ export function instalarServidor() {
     /** Cuántos da cada página de clientes y de una cuenta, como el servidor de verdad. */
     clientesPorPagina: 200,
     movimientosPorPagina: 50,
+    /** Los celulares abiertos de la bodega (013). El que tiene `este` es el de la app. */
+    celulares: [ESTE] as CelularAbierto[],
+    /** Cuántos permite el plan: 5 o, en Básico, 1. */
+    tope: 5,
+    /** Quien ingresa no es el dueño: con el tope lleno no ve la lista. */
+    entraUnVendedor: false,
+    /**
+     * Otro celular cierra este: desde ahora, a ese token se le contesta 401 `sesion_cerrada` con ese
+     * mensaje en cualquier ruta. Sin decirlo, es el de la última sesión que se abrió.
+     */
+    cerrarEste(mensaje: string, suToken = ultimoToken) {
+      cerrados.set(suToken, mensaje);
+      servidor.celulares = servidor.celulares.filter((c) => !c.este);
+    },
+    /** Otro celular entra en la bodega, sin mirar el tope. */
+    entraOtro(celular: CelularAbierto) {
+      servidor.celulares = [...servidor.celulares, celular];
+    },
     /** Sin internet: mientras sea `true`, ningún pedido llega (ni gasta las respuestas puestas). */
     cortado: false,
     /** Cuántos da cada página de `listar_productos`; 200 en el servidor de verdad. */
@@ -757,6 +789,25 @@ export function instalarServidor() {
     },
   };
 
+  /** Los tokens cerrados, con el mensaje de su motivo. */
+  const cerrados = new Map<string, string>();
+  let ultimoToken = TOKEN;
+  let entradas = 0;
+  /** `OTRO_TOKEN` mientras sirva; si ya se cerró, uno que nunca se dio. */
+  const tokenNuevo = () => {
+    if (!cerrados.has(OTRO_TOKEN)) return OTRO_TOKEN;
+    entradas += 1;
+    return token(entradas);
+  };
+  const deCelulares = libroDeCelulares({
+    lista: () => servidor.celulares,
+    poner(celulares) {
+      servidor.celulares = celulares;
+    },
+    tope: () => servidor.tope,
+    entraUnVendedor: () => servidor.entraUnVendedor,
+    nuevoId: () => deOtro(),
+  });
   const lista = () => servidor.productos as Producto[];
   // Una sola cuenta por bodega: la suben los productos y los clientes.
   const versionSiguiente = () =>
@@ -901,6 +952,8 @@ export function instalarServidor() {
   }
 
   function normal(pedido: Pedido): Respuesta {
+    const motivo = cerrados.get(pedido.autorizacion?.replace('Bearer ', '') ?? '');
+    if (motivo !== undefined) return error(401, 'sesion_cerrada', motivo);
     switch (pedido.operacion) {
       case 'registrar_bodega':
         return {
@@ -910,8 +963,16 @@ export function instalarServidor() {
             bodega: { id: pedido.ruta.split('/').pop(), nombre: pedido.cuerpo?.nombre },
           },
         };
-      case 'ingresar':
-        return { status: 201, cuerpo: { token: OTRO_TOKEN, bodega: BODEGA } };
+      case 'ingresar': {
+        const lleno = deCelulares.entrar(pedido.cuerpo ?? {});
+        if (lleno) return lleno;
+        ultimoToken = tokenNuevo();
+        return { status: 201, cuerpo: { token: ultimoToken, bodega: BODEGA } };
+      }
+      case 'ver_celulares':
+        return deCelulares.ver();
+      case 'cerrar_celular':
+        return deCelulares.cerrar(pedido.ruta.split('/').pop()!);
       case 'salir':
       case 'cambiar_pin':
         return { status: 204 };

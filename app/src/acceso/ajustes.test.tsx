@@ -37,6 +37,9 @@ const TEXTOS = [
   'Conecta una para imprimir tus ventas',
   'Cambiar mi PIN',
   'Te pedirá el PIN de ahora',
+  // 013, CA-18: la fila de los celulares.
+  'Celulares con tu cuenta',
+  'Mira cuáles están abiertos',
   'Salir',
   'Para volver necesitas tu celular y tu PIN',
   'La app se abre sin pedir tu PIN. Ponle clave a la pantalla de tu celular.',
@@ -68,9 +71,11 @@ describe('CA-17 · Ajustes', () => {
     expect(expuestoEnAlgunLado(TOKEN)).toEqual([]);
   });
 
-  it('solo se tocan «Volver», «Tiquetera», «Cambiar mi PIN» y «Salir»: ni la bodega ni una barra inferior', async () => {
+  it('solo se tocan «Volver», «Tiquetera», «Cambiar mi PIN», «Celulares con tu cuenta» y «Salir»: ni la bodega ni una barra inferior', async () => {
     await irAAjustes();
-    expect(nombresTocables().sort()).toEqual(['Cambiar mi PIN', 'Salir', 'Tiquetera', 'Volver']);
+    expect(nombresTocables().sort()).toEqual([
+      'Cambiar mi PIN', 'Celulares con tu cuenta', 'Salir', 'Tiquetera', 'Volver',
+    ]);
   });
 
   it('sin conexión abre igual y muestra el nombre guardado', async () => {

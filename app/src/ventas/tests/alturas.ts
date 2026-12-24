@@ -51,6 +51,20 @@ const ocupa = (e: TestInstance) => !['absolute', 'fixed'].includes(String(estilo
 const seDesplaza = (e: TestInstance) => String(e.type) === 'RCTScrollView';
 const enFila = (s: Estilo) => s.flexDirection === 'row' || s.flexDirection === 'row-reverse';
 
+let aumento = 1;
+/**
+ * La letra del celular, tantas veces más grande (spec 013, CA-27): crecen las letras y su renglón. Con
+ * 1 vuelve a la de siempre.
+ */
+export const conLetraGrande = (cuanto: number) => {
+  aumento = cuanto;
+};
+/** Cuánto crece la letra de ese texto: puede tener un tope, o no crecer. */
+const crece = ({ props }: TestInstance) =>
+  props.allowFontScaling === false
+    ? 1
+    : Math.min(aumento, n(props.maxFontSizeMultiplier) || Infinity);
+
 /**
  * El alto mínimo de un elemento en una pantalla de ese ancho. Con `encogible`, lo que se desplaza no
  * cuenta: cede su lugar a lo demás.
@@ -64,14 +78,14 @@ function alto(e: TestInstance, ancho: number, encogible = false): number {
   const suyo = ancho - costados(s, 'margin') - costados(s, 'padding') - 2 * n(s.borderWidth);
   let dentro: number;
   if (e.type === 'Text') {
-    const letra = n(s.fontSize) || 14;
+    const letra = (n(s.fontSize) || 14) * crece(e);
     const porLinea = Math.max(1, Math.floor(suyo / (letra * 0.5)));
     const lineas = escrito(e)
       .split('\n')
       .reduce((suma, t) => suma + Math.max(1, Math.ceil(t.length / porLinea)), 0);
-    dentro = lineas * (n(s.lineHeight) || letra * 1.2);
+    dentro = lineas * (n(s.lineHeight) * crece(e) || letra * 1.2);
   } else if (e.type === 'TextInput') {
-    dentro = n(s.lineHeight) || n(s.fontSize) || 14;
+    dentro = (n(s.lineHeight) || n(s.fontSize) || 14) * crece(e);
   } else {
     const altos = hijosDe(e).filter(ocupa).map((h) => alto(h, suyo, encogible));
     dentro = enFila(s)
@@ -196,6 +210,40 @@ export function desdeAbajo(elemento: TestInstance): { desde: number; hasta: numb
     if (e !== elemento) desde += lados(estiloDe(e), 'margin', 'Bottom');
   }
   return { desde, hasta: desde + suyo };
+}
+
+/** Si ese elemento se mueve al desplazar la pantalla. */
+export function vaEnLoQueSeDesplaza(elemento: TestInstance): boolean {
+  for (let e: TestInstance | null = elemento; e; e = e.parent) if (seDesplaza(e)) return true;
+  return false;
+}
+
+/**
+ * Si algo que no se desplaza queda pegado abajo por más corto que sea lo de arriba, y no a media
+ * pantalla (spec 013, CA-27): está a lo más a 40 puntos del borde (o de lo que tiene debajo, que llega
+ * hasta `sobre`), y algo lo empuja hasta ahí (lo de
+ * antes ocupa lo que sobra, o su caja se alinea al final).
+ */
+export function quedaPegadoAbajo(elemento: TestInstance, sobre = 0): boolean {
+  if (vaEnLoQueSeDesplaza(elemento) || desdeAbajo(elemento).desde > sobre + 40) return false;
+  // Lo que se desplaza llena lo que sobra, salvo que diga que no crece.
+  const llena = (e: TestInstance) => {
+    const { flex, flexGrow } = estiloDe(e);
+    return n(flex) > 0 || n(flexGrow) > 0 || (seDesplaza(e) && flexGrow !== 0);
+  };
+  for (let e: TestInstance = elemento; e.parent && e !== screen.root; e = e.parent) {
+    const suyo = estiloDe(e);
+    const caja = estiloDe(e.parent);
+    if (!ocupa(e)) {
+      // Una capa que cubre todo no empuja nada: lo de adentro se tenía que alinear solo.
+      return typeof suyo.bottom === 'number' && suyo.top === undefined;
+    }
+    if (enFila(caja)) continue;
+    if (caja.justifyContent === 'flex-end' || suyo.marginTop === 'auto') return true;
+    const hermanos = hijosDe(e.parent).filter(ocupa);
+    if (hermanos.slice(0, hermanos.indexOf(e)).some(llena)) return true;
+  }
+  return false;
 }
 
 /**

@@ -12,17 +12,17 @@ Empieza cuando la 009 y la 028 estén cerradas. Cada agente **escribe solo en la
 | K1 | orquestador | — | 009 cerrada | — | — | ∥ P1 | hecha |
 | K2 | backend | Sonnet · low | K1 | — | — | ∥ P1 | hecha |
 | K3 | frontend | Sonnet · low | K2; 028 cerrada | — | — | ∥ T1, T2, T5 | hecha |
-| T1 | tester | Opus · high | K2 | rojo | — | ∥ T2, T3, T5 | en curso |
-| T2 | tester | Opus · high | K2 | rojo | — | ∥ T1, T3, T5 | en curso |
-| T3 | tester | Opus · high | K3 | rojo | — | ∥ T1, T2, T5, B1 | en curso |
-| T4 | tester | Opus · medium | T3, P1 | rojo | — | ∥ B1, F1 | pendiente |
-| T5 | tester | Opus · high | K2 | ocultos | — | ∥ T1, T2, T3 | pendiente |
-| B1 | backend | Opus · medium | T1, T2 | verde | — | ∥ T3, T4, F1 a F3 | pendiente |
-| F1 | frontend | Opus · high | T3 | verde | — | ∥ B1, T4 | pendiente |
-| F2 | frontend | Opus · medium | F1, T4 | verde | — | ∥ F3, B1, D1, A1 | pendiente |
-| F3 | frontend | Sonnet · high | F1, T4 | verde | — | ∥ F2, B1, D1, A1 | pendiente |
-| D1 | devops | Haiku · medium | B1 | — | — | ∥ A1, F2, F3 | pendiente |
-| A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ D1, F2, F3 | pendiente |
+| T1 | tester | Opus · high | K2 | rojo | — | ∥ T2, T3, T5 | hecha |
+| T2 | tester | Opus · high | K2 | rojo | — | ∥ T1, T3, T5 | hecha |
+| T3 | tester | Opus · high | K3 | rojo | — | ∥ T1, T2, T5, B1 | hecha |
+| T4 | tester | Opus · medium | T3, P1 | rojo | — | ∥ B1, F1 | hecha |
+| T5 | tester | Opus · high | K2 | ocultos | — | ∥ T1, T2, T3 | hecha |
+| B1 | backend | Opus · medium | T1, T2 | verde | — | ∥ T3, T4, F1 a F3 | hecha |
+| F1 | frontend | Opus · high | T3 | verde | — | ∥ B1, T4 | hecha |
+| F2 | frontend | Opus · medium | F1, T4 | verde | — | ∥ F3, B1, D1, A1 | en curso |
+| F3 | frontend | Sonnet · high | F1, T4 | verde | — | ∥ F2, B1, D1, A1 | en curso |
+| D1 | devops | Haiku · medium | B1 | — | — | ∥ A1, F2, F3 | hecha |
+| A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ D1, F2, F3 | en curso |
 | C1 | backend o frontend | Sonnet · high | A1, F2, F3 | verde | — | no | pendiente |
 | V1 | tester | Opus · high | C1, D1 | — | — | no | pendiente |
 | R1 | arquitecto | Opus · high | V1 | — | — | no | pendiente |

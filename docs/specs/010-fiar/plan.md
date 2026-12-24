@@ -67,7 +67,8 @@ guardarNuevo(id: string, datos: DatosCliente) · corregir(id: string, datos: Dat
   | { estado: 'fallo'; mensaje: string } | { estado: 'sin_conexion' } | { estado: 'cerrada' }>
 // app/src/clientes/useCuenta.ts
 useCuenta(id: string): { cliente: ClienteQueSeVe | null; movimientos: (MovimientoDeCuenta | { porEnviar: PorEnviar })[]
-  estado: 'cargando' | 'lista' | 'sin_conexion' | 'no_existe'; hayMas: boolean; traerMas(): void }
+  estado: 'cargando' | 'lista' | 'sin_conexion' | 'no_existe'; hayMas: boolean; trayendoMas: boolean; masFallo: boolean   // como en useVentasDelDia
+  traerMas(): void }
 // app/src/ventas/ventas.ts
 confirmar(pago)                                              // 'fallo' también si ese cliente no está en la lista
 ultima: { …; fiado?: true }
@@ -78,7 +79,13 @@ elegido?: string;  nombreEscrito?: string                    // entre «Cobrar»
 - Al enviar, `cliente_no_existe` es definitivo: queda como no aceptada.
 - Con 200 o 201, la venta sale de la cola y se llama a `guardarEnCatalogo` y `guardarClientes` en el mismo instante. Una respuesta con otro cliente se trata como la de otra venta.
 - El identificador de «Cliente nuevo» nace al abrir la pantalla.
+- «Cobrar» deja siempre `nombreEscrito` al abrir «Cliente nuevo», aunque vacío: así sabe que vino de ahí. Sin él, vino de «Fiados».
+- En «Fiados», como en el dibujo: primero la nota de sin internet y luego la de por enviar.
 - `DatosVenta.pago` es lo que se guarda en la cola: `cliente_id` y nada más.
+- Un fiado respondido sin `cliente` es una respuesta rota: se reintenta.
+- `parecidoA` no mira espacios de sobra ni cómo se escribió el celular. El cliente de `ya_estaba` entra a la lista.
+- Un fiado que se envía con «Cuenta» abierta sigue a la vista. Si alguien elegido deja de estar en la lista, «Cobrar» queda sin nadie elegido: nunca se llega a `confirmar` con él.
+- Una página de clientes vacía no vuelve a mover la cola: una venta trabada se prueba una vez por bajada (CA-32 de la 006).
 
 **Ojo: esto compila y dice mentira.** En `venta-lista.tsx`, un medio que no es efectivo ni tarjeta dice «Pagó con Yape o Plin». Lo mismo puede pasar en `datos/src/hechas.rs` si lee el medio con un `_ =>`. T2 y T4 lo prueban.
 

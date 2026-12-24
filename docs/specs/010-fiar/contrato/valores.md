@@ -158,6 +158,8 @@ Se busca por todas las palabras del nombre, sin tildes ni mayúsculas, o por 3 c
 | Sin internet y sin clientes | Para agregar a tu primer cliente necesitas internet. Hoy cobra de otra forma. |
 | La lista todavía baja | Trayendo a tus clientes… |
 | Buscar y no hallar | No encuentro a «juana». · botón «Agregar cliente nuevo» |
+| El celular no guardó el fiado | Tu celular no pudo guardar la venta. Toca el botón otra vez. |
+| Falla otra vez | Tu celular no puede guardar la venta. Quizá está lleno: borra fotos o videos y toca el botón otra vez. Si no puedes, anótala en tu cuaderno. |
 
 **Venta registrada**: «Le fiaste a Sra. Carmen», «S/ 17.00», y las filas «4 productos», «Ahora debe S/ 29.50» y «Hora». No aceptada: sin «Ahora debe».
 
@@ -172,6 +174,7 @@ Se busca por todas las palabras del nombre, sin tildes ni mayúsculas, o por 3 c
 | Otro cliente tiene ese celular | Ese celular ya es de «Sra. Carmen». Si es otra persona, déjalo vacío. |
 | En esos dos casos y en `cliente_ya_guardado` | un botón: desde «Cobrar», «Elegir a Sra. Carmen»; si no, «Ver su cuenta» |
 | Sin respuesta | No hay conexión con el servidor. Toca «Guardar cliente» otra vez: no se crea dos veces. |
+| Sin respuesta, al corregir | No hay conexión con el servidor. Toca «Guardar cambios» otra vez. |
 | Sin internet | Necesitas internet para guardar un cliente. |
 
 En los casos de nombre o celular repetido **la app no guarda**. Al corregir, un cliente no choca consigo mismo.

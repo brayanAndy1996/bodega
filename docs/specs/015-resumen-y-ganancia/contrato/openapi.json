@@ -1,0 +1,403 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Mi Bodega",
+    "description": "Solo lo que agrega la spec 015. El contrato entero lo genera el servidor.",
+    "license": {
+      "name": ""
+    },
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/v1/dueno/resumen": {
+      "get": {
+        "tags": [
+          "dueno"
+        ],
+        "summary": "El resumen con la ganancia. Solo el dueño.",
+        "operationId": "ver_resumen_dueno",
+        "responses": {
+          "200": {
+            "description": "El resumen y las ganancias, del mismo instante",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumenDueno"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "solo_dueno",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/v1/resumen": {
+      "get": {
+        "tags": [
+          "resumen"
+        ],
+        "summary": "Lo vendido hoy, en 7 días y en el mes. No lleva ganancias ni costos.",
+        "operationId": "ver_resumen",
+        "responses": {
+          "200": {
+            "description": "El resumen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Resumen"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Centimos": {
+        "type": "integer",
+        "format": "int64",
+        "description": "Dinero en céntimos enteros.",
+        "example": 450,
+        "minimum": 0
+      },
+      "CodigoError": {
+        "type": "string",
+        "description": "Qué salió mal. La app decide con esto; el texto es para la persona.",
+        "enum": [
+          "pedido_invalido",
+          "credenciales_invalidas",
+          "sesion_cerrada",
+          "pin_actual_errado",
+          "celular_registrado",
+          "nombre_invalido",
+          "celular_invalido",
+          "pin_invalido",
+          "pin_facil",
+          "pin_igual",
+          "nombre_de_producto_invalido",
+          "codigo_invalido",
+          "codigo_de_otra_tienda",
+          "precio_invalido",
+          "producto_no_existe",
+          "codigo_repetido",
+          "producto_cambiado",
+          "cantidad_invalida",
+          "costo_invalido",
+          "proveedor_invalido",
+          "solo_dueno",
+          "stock_cambiado",
+          "forma_cambiada",
+          "ya_guardado",
+          "venta_invalida",
+          "venta_ya_guardada",
+          "venta_no_existe",
+          "venta_ya_anulada",
+          "demasiados_intentos",
+          "demasiados_ingresos",
+          "conexion_frenada",
+          "registros_frenados",
+          "no_disponible"
+        ]
+      },
+      "DiaVendido": {
+        "type": "object",
+        "description": "Lo que se vendió un día.",
+        "required": [
+          "dia",
+          "vendido"
+        ],
+        "properties": {
+          "dia": {
+            "type": "string",
+            "description": "Un día de Lima.",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "example": "2026-12-22"
+          },
+          "vendido": {
+            "$ref": "#/components/schemas/Centimos"
+          }
+        }
+      },
+      "ErrorApi": {
+        "type": "object",
+        "description": "Cuerpo de toda respuesta de error.",
+        "required": [
+          "codigo",
+          "mensaje"
+        ],
+        "properties": {
+          "codigo": {
+            "$ref": "#/components/schemas/CodigoError"
+          },
+          "espera_segundos": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Cuánto falta para poder probar otra vez. Solo en los 429.",
+            "minimum": 1
+          },
+          "mensaje": {
+            "type": "string",
+            "description": "Texto listo para mostrar."
+          }
+        }
+      },
+      "Ganancia": {
+        "type": "object",
+        "description": "Lo que se ganó en un periodo.",
+        "required": [
+          "sin_costo"
+        ],
+        "properties": {
+          "ganancia": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Saldo",
+                "description": "Lo cobrado menos el costo de lo que tiene costo, menos los redondeos. Bajo cero, se perdió. Vacía si hubo ventas y nada de lo vendido tenía costo."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sin_costo": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "Lo vendido que no tenía costo anotado al venderse. No está en `ganancia`."
+          }
+        }
+      },
+      "MasVendido": {
+        "type": "object",
+        "description": "Un producto y todo lo que se vendió de él en el periodo.",
+        "required": [
+          "producto_id",
+          "nombre",
+          "unidades",
+          "gramos",
+          "importe"
+        ],
+        "properties": {
+          "producto_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nombre": {
+            "type": "string",
+            "description": "El de ahora.",
+            "example": "Leche de ejemplo 400 g"
+          },
+          "unidades": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Lo que se vendió por unidad.",
+            "example": 5,
+            "minimum": 0
+          },
+          "gramos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Lo que se vendió por kilo. Los dos llevan algo solo si el producto cambió de forma en el periodo.",
+            "example": 0,
+            "minimum": 0
+          },
+          "importe": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "La suma de sus líneas, antes del redondeo de cada venta."
+          }
+        }
+      },
+      "Periodo": {
+        "type": "object",
+        "description": "Cuenta solo las ventas y los pagos que valen: lo anulado no suma.",
+        "required": [
+          "desde",
+          "ventas",
+          "vendido",
+          "fiado",
+          "efectivo",
+          "de_pagos",
+          "devuelto",
+          "mas_vendidos"
+        ],
+        "properties": {
+          "desde": {
+            "type": "string",
+            "description": "Su primer día. El último es siempre hoy.",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "example": "2026-12-22"
+          },
+          "ventas": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cuántas ventas.",
+            "example": 5,
+            "minimum": 0
+          },
+          "vendido": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "Lo cobrado por ellas y lo fiado, por el día de la venta."
+          },
+          "fiado": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "La parte de `vendido` que se fió, aunque ya la hayan pagado."
+          },
+          "efectivo": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "Las ventas en efectivo y los pagos de fiados en efectivo. Puede pasar de `vendido`."
+          },
+          "de_pagos": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "La parte de `efectivo` que son pagos de fiados."
+          },
+          "devuelto": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "Efectivo de ventas anteriores al periodo que se anularon dentro de él. No está restado de `efectivo`."
+          },
+          "mas_vendidos": {
+            "type": "array",
+            "description": "Los tres productos que más soles sumaron, de mayor a menor.",
+            "maxItems": 3,
+            "items": {
+              "$ref": "#/components/schemas/MasVendido"
+            }
+          }
+        }
+      },
+      "Resumen": {
+        "type": "object",
+        "description": "Lo vendido en tres periodos que terminan hoy. No lleva ganancias ni costos.",
+        "required": [
+          "hoy",
+          "de_hoy",
+          "de_7_dias",
+          "del_mes",
+          "dias"
+        ],
+        "properties": {
+          "hoy": {
+            "type": "string",
+            "description": "El día de Lima de ahora, según el servidor.",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "example": "2026-12-22"
+          },
+          "de_hoy": {
+            "$ref": "#/components/schemas/Periodo"
+          },
+          "de_7_dias": {
+            "$ref": "#/components/schemas/Periodo",
+            "description": "Hoy y los seis días anteriores."
+          },
+          "del_mes": {
+            "$ref": "#/components/schemas/Periodo",
+            "description": "Desde el día 1 de este mes hasta hoy."
+          },
+          "dias": {
+            "type": "array",
+            "description": "Los mismos siete días, del más antiguo a hoy. Uno sin ventas va en 0.",
+            "minItems": 7,
+            "maxItems": 7,
+            "items": {
+              "$ref": "#/components/schemas/DiaVendido"
+            }
+          }
+        }
+      },
+      "ResumenDueno": {
+        "type": "object",
+        "description": "El resumen con lo que solo ve el dueño.",
+        "required": [
+          "resumen",
+          "de_hoy",
+          "de_7_dias",
+          "del_mes"
+        ],
+        "properties": {
+          "resumen": {
+            "$ref": "#/components/schemas/Resumen"
+          },
+          "de_hoy": {
+            "$ref": "#/components/schemas/Ganancia"
+          },
+          "de_7_dias": {
+            "$ref": "#/components/schemas/Ganancia"
+          },
+          "del_mes": {
+            "$ref": "#/components/schemas/Ganancia"
+          }
+        }
+      },
+      "Saldo": {
+        "type": "integer",
+        "format": "int64",
+        "description": "Céntimos con signo. En una deuda, bajo cero es saldo a favor del cliente.",
+        "example": 2950
+      }
+    },
+    "securitySchemes": {
+      "sesion": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
+}

@@ -6,6 +6,7 @@ Empieza cuando la 013 esté cerrada. Cada agente **escribe solo en las carpetas 
 
 | ID | Rol | Modelo · esfuerzo | Depende de | TDD | ADV | ∥ | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| K0 | arquitecto | Opus · medium | 013 cerrada | — | — | ∥ P1 | pendiente: rehacer `contrato/esqueleto.patch` contra HEAD antes de K1. Hoy no calza |
 | P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F2 | hecha |
 | K1 | orquestador | — | 013 cerrada | — | — | ∥ P1 | pendiente |
 | K2 | frontend | Sonnet · low | K1 | — | — | ∥ T1, T2, T5, P1 | pendiente |

@@ -138,6 +138,7 @@ La bitácora no cambia: la fila dice quién, cuándo y desde qué celular.
 | --- | --- |
 | Tiene a favor | Tiene a favor · S/ 10.00 · Se descuenta solo en su próximo fiado. |
 | Movimiento | Pagó en efectivo · Ayer, 6:15 p. m. · − S/ 10.00. Los otros: «Pagó con Yape o Plin», «Pagó con tarjeta» |
+| El medio en la hoja «Pago» y en «Pago anotado» | En efectivo · Con Yape o Plin · Con tarjeta |
 | Con redondeo | debajo de la hora: más S/ 0.07 de redondeo |
 | Anulado | tachado y en gris, con «Anulado» en lugar de la hora |
 | Un pago sin confirmar | No sabemos si se anotó el pago de S/ 10.00. Toca para terminar. |

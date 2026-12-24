@@ -153,6 +153,14 @@ impl Pago {
             Pago::YapePlin | Pago::Tarjeta | Pago::Fiado { .. } => None,
         }
     }
+
+    /// A quién se le fió.
+    pub fn cliente(self) -> Option<Uuid> {
+        match self {
+            Pago::Fiado { cliente } => Some(cliente),
+            Pago::Efectivo { .. } | Pago::YapePlin | Pago::Tarjeta => None,
+        }
+    }
 }
 
 /// Qué pasó al guardar una venta. Solo con `Nueva` hay cambios que confirmar.
@@ -178,6 +186,7 @@ pub enum Vendido {
 struct Guardada {
     medio: String,
     paga_con: Option<i64>,
+    cliente_id: Option<Uuid>,
     total: i64,
     total_declarado: i64,
     hora_celular: i64,
@@ -188,6 +197,7 @@ impl Guardada {
     fn es(&self, venta: &Venta<'_>) -> bool {
         self.medio == venta.pago.nombre()
             && self.paga_con == venta.pago.paga_con()
+            && self.cliente_id == venta.pago.cliente()
             && self.total_declarado == venta.total_declarado.en_centimos()
             && self.hora_celular == venta.hora
     }
@@ -197,7 +207,7 @@ impl Lectura {
     async fn venta_guardada(&mut self, id: Uuid) -> Result<Option<Guardada>, sqlx::Error> {
         sqlx::query_as!(
             Guardada,
-            r#"SELECT medio, paga_con, total, total_declarado,
+            r#"SELECT medio, paga_con, cliente_id, total, total_declarado,
                       round(extract(epoch FROM hora_celular) * 1000)::bigint AS "hora_celular!"
                  FROM ventas WHERE bodega_id = $1 AND id = $2"#,
             self.bodega,
@@ -304,10 +314,18 @@ impl Escritura {
         if !ids.iter().all(|id| productos.iter().any(|p| p.id == *id)) {
             return Ok(Vendido::NoExiste);
         }
+        if let Some(cliente) = venta.pago.cliente()
+            && self.cliente(cliente).await?.is_none()
+        {
+            return Ok(Vendido::ClienteNoExiste);
+        }
 
         self.agregar_venta(quien, &venta, &marcas(&venta, &productos))
             .await?;
         self.agregar_lineas(quien, &venta, &vendidos).await?;
+        if venta.pago.cliente().is_some() {
+            self.agregar_a_la_cuenta(venta.id).await?;
+        }
         // El stock lo movió la base: se lee como quedó.
         Ok(Vendido::Nueva(self.0.productos_de(&ids).await?))
     }
@@ -324,8 +342,9 @@ impl Escritura {
         sqlx::query!(
             "INSERT INTO ventas
                  (bodega_id, id, usuario_id, dispositivo, medio, monto_exacto, redondeo, total,
-                  total_declarado, paga_con, hora_celular, reloj_celular, hora, marcas, version)
-             SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, c.hora, c.reloj,
+                  total_declarado, paga_con, cliente_id, hora_celular, reloj_celular, hora, marcas,
+                  version)
+             SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $14, c.hora, c.reloj,
                     CASE WHEN m.bien THEN least(now(), greatest(b.creada_en, c.hora))
                          ELSE h.hora END,
                     $11::text[] || CASE WHEN m.bien THEN '{}' ELSE ARRAY['hora_corregida'] END,
@@ -353,7 +372,24 @@ impl Escritura {
             venta.pago.paga_con(),
             marcas,
             venta.hora,
-            venta.reloj
+            venta.reloj,
+            venta.pago.cliente()
+        )
+        .execute(&mut *self.0.tx)
+        .await?;
+        Ok(())
+    }
+
+    /// Lo fiado, en la cuenta del cliente. Se copia de la venta ya guardada y no del pedido: así el
+    /// cliente, el monto y la hora no pueden ser otros. La deuda la mueve la base.
+    async fn agregar_a_la_cuenta(&mut self, venta: Uuid) -> Result<(), sqlx::Error> {
+        sqlx::query!(
+            "INSERT INTO movimientos_cuenta
+                 (bodega_id, cliente_id, tipo, venta_id, cambio, hora, version, usuario_id)
+             SELECT bodega_id, cliente_id, 'fiado', id, total, hora, version, usuario_id
+               FROM ventas WHERE bodega_id = $1 AND id = $2",
+            self.0.bodega,
+            venta
         )
         .execute(&mut *self.0.tx)
         .await?;

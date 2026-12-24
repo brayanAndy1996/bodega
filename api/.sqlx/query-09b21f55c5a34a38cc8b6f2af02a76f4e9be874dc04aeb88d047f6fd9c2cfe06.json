@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO clientes (bodega_id, id, nombre, celular, version)\n             SELECT $1, $2, $3, $4, version FROM bodegas WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "09b21f55c5a34a38cc8b6f2af02a76f4e9be874dc04aeb88d047f6fd9c2cfe06"
+}

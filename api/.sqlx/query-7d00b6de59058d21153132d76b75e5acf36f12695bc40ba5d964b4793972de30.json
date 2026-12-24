@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO movimientos_cuenta\n                 (bodega_id, cliente_id, tipo, venta_id, cambio, hora, version, usuario_id)\n             SELECT bodega_id, cliente_id, 'fiado', id, total, hora, version, usuario_id\n               FROM ventas WHERE bodega_id = $1 AND id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7d00b6de59058d21153132d76b75e5acf36f12695bc40ba5d964b4793972de30"
+}

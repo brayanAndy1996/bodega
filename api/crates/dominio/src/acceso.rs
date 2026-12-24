@@ -55,7 +55,7 @@ pub(crate) fn es_guion(c: char) -> bool {
     matches!(c, '-' | '\u{2010}'..='\u{2015}' | '\u{2212}')
 }
 
-/// Nombre de bodega o de producto, limpio: sin marcas invisibles ni espacios de sobra, de 1 a
+/// Nombre de bodega, producto o cliente, limpio: sin marcas invisibles ni espacios de sobra, de 1 a
 /// `maximo` caracteres y con una letra o cifra al menos. Los rellenos coreanos, que Unicode
 /// cuenta como letras, pasan a espacio. No admite más controles que el tabulador y el salto
 /// de línea.

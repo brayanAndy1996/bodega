@@ -6,7 +6,8 @@ use dominio::acceso::Celular;
 use dominio::clientes::NombreCliente;
 use uuid::Uuid;
 
-use crate::{Escritura, Lectura, Quien};
+use crate::productos::PAGINA;
+use crate::{Accion, Detalle, Escritura, Lectura, Quien};
 
 /// Cuántos movimientos lleva cada respuesta de [`Lectura::cuenta_de`].
 pub const MOVIMIENTOS_POR_PAGINA: i64 = 50;
@@ -86,14 +87,57 @@ pub enum TipoDeCuenta {
     Fiado,
 }
 
+impl TipoDeCuenta {
+    /// El tipo, como se guarda. `None` si no es ninguno de estos.
+    fn leer(nombre: &str) -> Option<Self> {
+        (nombre == "fiado").then_some(TipoDeCuenta::Fiado)
+    }
+}
+
+impl DatosCliente<'_> {
+    /// Si ese cliente ya está guardado así.
+    fn es(&self, cliente: &Cliente) -> bool {
+        self.nombre.texto() == cliente.nombre
+            && self.celular.map(Celular::cifras) == cliente.celular.as_deref()
+    }
+}
+
 impl Lectura {
     /// Los clientes que cambiaron después de `version`, en ese orden, y si falta pedir más. Igual
     /// que [`Lectura::productos_desde`], también en el tamaño de la página.
     pub async fn clientes_desde(
         &mut self,
-        _version: i64,
+        version: i64,
     ) -> Result<(Vec<Cliente>, bool), sqlx::Error> {
-        todo!("spec 010")
+        let clientes = sqlx::query_as!(
+            Cliente,
+            "SELECT id, nombre, celular, deuda,
+                    floor(extract(epoch FROM ultima_vez) * 1000)::bigint AS ultima_vez,
+                    version, edicion
+               FROM clientes WHERE bodega_id = $1 AND version > $2
+              ORDER BY version FETCH FIRST $3 ROWS WITH TIES",
+            self.bodega,
+            version,
+            PAGINA
+        )
+        .fetch_all(&mut *self.tx)
+        .await?;
+        let hay_mas = i64::try_from(clientes.len()).is_ok_and(|van| van >= PAGINA);
+        Ok((clientes, hay_mas))
+    }
+
+    pub(crate) async fn cliente(&mut self, id: Uuid) -> Result<Option<Cliente>, sqlx::Error> {
+        sqlx::query_as!(
+            Cliente,
+            "SELECT id, nombre, celular, deuda,
+                    floor(extract(epoch FROM ultima_vez) * 1000)::bigint AS ultima_vez,
+                    version, edicion
+               FROM clientes WHERE bodega_id = $1 AND id = $2",
+            self.bodega,
+            id
+        )
+        .fetch_optional(&mut *self.tx)
+        .await
     }
 
     /// La cuenta de un cliente. Con `despues_de`, los movimientos que siguen a ese.
@@ -101,10 +145,62 @@ impl Lectura {
     /// `None` si la bodega no tiene ese cliente o `despues_de` no es de su cuenta.
     pub async fn cuenta_de(
         &mut self,
-        _cliente: Uuid,
-        _despues_de: Option<Uuid>,
+        cliente: Uuid,
+        despues_de: Option<Uuid>,
     ) -> Result<Option<CuentaDeCliente>, sqlx::Error> {
-        todo!("spec 010")
+        let sigue = sqlx::query_scalar!(
+            r#"SELECT $3::uuid IS NULL
+                      OR EXISTS (SELECT FROM movimientos_cuenta
+                                  WHERE bodega_id = $1 AND cliente_id = $2 AND id = $3) AS "sigue!""#,
+            self.bodega,
+            cliente,
+            despues_de
+        )
+        .fetch_one(&mut *self.tx)
+        .await?;
+        let Some(cliente) = self.cliente(cliente).await?.filter(|_| sigue) else {
+            return Ok(None);
+        };
+        // Se sigue por la hora entera: la que se responde va sin sus microsegundos. Se pide una de
+        // más, para saber si falta otra página.
+        let mut filas = sqlx::query!(
+            r#"SELECT id, tipo, floor(extract(epoch FROM hora) * 1000)::bigint AS "hora!", cambio,
+                      venta_id
+                 FROM movimientos_cuenta m
+                WHERE bodega_id = $1 AND cliente_id = $2
+                  AND ($3::uuid IS NULL
+                       OR (m.hora, m.id) < (SELECT hora, id FROM movimientos_cuenta
+                                             WHERE bodega_id = $1 AND id = $3))
+                ORDER BY m.hora DESC, m.id DESC LIMIT $4"#,
+            self.bodega,
+            cliente.id,
+            despues_de,
+            MOVIMIENTOS_POR_PAGINA + 1
+        )
+        .fetch_all(&mut *self.tx)
+        .await?;
+        let hay_mas = i64::try_from(filas.len()).is_ok_and(|van| van > MOVIMIENTOS_POR_PAGINA);
+        if hay_mas {
+            filas.pop();
+        }
+        let movimientos = filas
+            .into_iter()
+            .map(|fila| {
+                Some(DeCuenta {
+                    id: fila.id,
+                    tipo: TipoDeCuenta::leer(&fila.tipo)?,
+                    hora: fila.hora,
+                    cambio: fila.cambio,
+                    venta: fila.venta_id,
+                })
+            })
+            .collect::<Option<Vec<_>>>()
+            .ok_or(sqlx::Error::RowNotFound)?;
+        Ok(Some(CuentaDeCliente {
+            cliente,
+            movimientos,
+            hay_mas,
+        }))
     }
 }
 
@@ -112,24 +208,84 @@ impl Escritura {
     /// Un cliente nuevo. Lo anota en la bitácora sin su nombre.
     pub async fn crear_cliente(
         &mut self,
-        _quien: Quien,
-        _datos: DatosCliente<'_>,
+        quien: Quien,
+        datos: DatosCliente<'_>,
     ) -> Result<ClienteGuardado, sqlx::Error> {
-        todo!("spec 010")
+        if let Some(ahora) = self.cliente(datos.id).await? {
+            return Ok(if datos.es(&ahora) {
+                ClienteGuardado::Igual(ahora)
+            } else {
+                ClienteGuardado::YaGuardado(ahora)
+            });
+        }
+        // La versión es la de la bodega, que esta transacción ya subió y tiene tomada.
+        sqlx::query!(
+            "INSERT INTO clientes (bodega_id, id, nombre, celular, version)
+             SELECT $1, $2, $3, $4, version FROM bodegas WHERE id = $1",
+            self.0.bodega,
+            datos.id,
+            datos.nombre.texto(),
+            datos.celular.map(Celular::cifras)
+        )
+        .execute(&mut *self.0.tx)
+        .await?;
+        let creado = self
+            .cliente_anotado(quien, Accion::ClienteCreado, datos.id)
+            .await?;
+        Ok(ClienteGuardado::Creado(creado))
     }
 
     /// Corrige su nombre y su celular. La bitácora dice que cambió, no qué decía (RF-108).
     pub async fn corregir_cliente(
         &mut self,
-        _quien: Quien,
-        _datos: DatosCliente<'_>,
-        _edicion: i32,
+        quien: Quien,
+        datos: DatosCliente<'_>,
+        edicion: i32,
     ) -> Result<ClienteGuardado, sqlx::Error> {
-        todo!("spec 010")
+        let Some(ahora) = self.cliente(datos.id).await? else {
+            return Ok(ClienteGuardado::NoExiste);
+        };
+        if datos.es(&ahora) {
+            return Ok(ClienteGuardado::Igual(ahora));
+        }
+        if edicion != ahora.edicion {
+            return Ok(ClienteGuardado::Cambiado(ahora));
+        }
+        sqlx::query!(
+            "UPDATE clientes c
+                SET nombre = $3, celular = $4, version = b.version, edicion = c.edicion + 1
+               FROM bodegas b
+              WHERE b.id = $1 AND c.bodega_id = $1 AND c.id = $2",
+            self.0.bodega,
+            datos.id,
+            datos.nombre.texto(),
+            datos.celular.map(Celular::cifras)
+        )
+        .execute(&mut *self.0.tx)
+        .await?;
+        let corregido = self
+            .cliente_anotado(quien, Accion::ClienteCorregido, datos.id)
+            .await?;
+        Ok(ClienteGuardado::Corregido(corregido))
     }
 
     /// El cliente como está ahora, con lo que esta transacción ya cambió. `None` si no es de aquí.
-    pub async fn cliente(&mut self, _id: Uuid) -> Result<Option<Cliente>, sqlx::Error> {
-        todo!("spec 010")
+    pub async fn cliente(&mut self, id: Uuid) -> Result<Option<Cliente>, sqlx::Error> {
+        self.0.cliente(id).await
+    }
+
+    /// Anota lo que se le hizo a un cliente y lo lee como quedó.
+    async fn cliente_anotado(
+        &mut self,
+        quien: Quien,
+        accion: Accion,
+        id: Uuid,
+    ) -> Result<Cliente, sqlx::Error> {
+        let detalle = Detalle {
+            objeto: Some(id),
+            ..Detalle::default()
+        };
+        self.anotar(quien, accion, detalle).await?;
+        self.cliente(id).await?.ok_or(sqlx::Error::RowNotFound)
     }
 }

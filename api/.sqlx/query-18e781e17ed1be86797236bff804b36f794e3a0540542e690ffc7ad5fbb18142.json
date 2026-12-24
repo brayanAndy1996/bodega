@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ventas\n                 (bodega_id, id, usuario_id, dispositivo, medio, monto_exacto, redondeo, total,\n                  total_declarado, paga_con, cliente_id, hora_celular, reloj_celular, hora, marcas,\n                  version)\n             SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $14, c.hora, c.reloj,\n                    CASE WHEN m.bien THEN least(now(), greatest(b.creada_en, c.hora))\n                         ELSE h.hora END,\n                    $11::text[] || CASE WHEN m.bien THEN '{}' ELSE ARRAY['hora_corregida'] END,\n                    b.version\n               FROM bodegas b,\n                    LATERAL (SELECT\n                        timestamptz 'epoch' + $12::bigint * interval '1 millisecond' AS hora,\n                        timestamptz 'epoch' + $13::bigint * interval '1 millisecond' AS reloj,\n                        ($13::bigint - $12::bigint) * interval '1 millisecond' AS hace) AS c,\n                    LATERAL (SELECT least(now(), CASE WHEN c.hace < now() - b.creada_en\n                                                      THEN now() - c.hace\n                                                      ELSE b.creada_en END) AS hora) AS h,\n                    LATERAL (SELECT c.hora BETWEEN h.hora - interval '5 minutes'\n                                               AND h.hora + interval '5 minutes' AS bien) AS m\n              WHERE b.id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "TextArray",
+        "Int8",
+        "Int8",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "18e781e17ed1be86797236bff804b36f794e3a0540542e690ffc7ad5fbb18142"
+}

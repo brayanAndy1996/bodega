@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE clientes c\n                SET nombre = $3, celular = $4, version = b.version, edicion = c.edicion + 1\n               FROM bodegas b\n              WHERE b.id = $1 AND c.bodega_id = $1 AND c.id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b16086f3713c8ca3025692057c1d6d35d87e3077a1a81080e7a2f4461d578fca"
+}

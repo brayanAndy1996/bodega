@@ -14,6 +14,7 @@ use dominio::{Dinero, Gramos};
 use uuid::Uuid;
 
 use crate::Estado;
+use crate::clientes::el_cliente;
 use crate::fallo::Fallo;
 use crate::productos::para_la_app;
 use crate::sesion::Sesion;
@@ -144,12 +145,17 @@ pub async fn vender(
     let guardar = async {
         let mut escritura = estado.base.escribir(quien.bodega).await?;
         let vendido = escritura.vender(quien, venta).await?;
+        let cliente = match pago.cliente() {
+            Some(cliente) => escritura.cliente(cliente).await?,
+            None => None,
+        };
         if matches!(vendido, Vendido::Nueva(_)) {
             escritura.confirmar().await?;
         }
-        Ok(vendido)
+        Ok((vendido, cliente))
     };
-    let (http, total, productos) = match estado.en_su_turno(quien.bodega, guardar).await? {
+    let (vendido, cliente) = estado.en_su_turno(quien.bodega, guardar).await?;
+    let (http, total, productos) = match vendido {
         Vendido::Nueva(productos) => {
             if venta.total_declarado != cuenta.total {
                 eprintln!(
@@ -171,7 +177,7 @@ pub async fn vender(
             id,
             total: Centimos(total.en_centimos()),
             productos: productos.into_iter().map(para_la_app).collect(),
-            cliente: None, // Spec 010: a quién se le fió, leído en la misma transacción.
+            cliente: cliente.map(el_cliente),
         }),
     ))
 }

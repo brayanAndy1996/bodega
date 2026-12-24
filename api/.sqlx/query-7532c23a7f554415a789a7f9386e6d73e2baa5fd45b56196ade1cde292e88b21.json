@@ -1,0 +1,74 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, tipo, floor(extract(epoch FROM hora) * 1000)::bigint AS \"hora!\", cambio,\n                      venta_id\n                 FROM movimientos_cuenta m\n                WHERE bodega_id = $1 AND cliente_id = $2\n                  AND ($3::uuid IS NULL\n                       OR (m.hora, m.id) < (SELECT hora, id FROM movimientos_cuenta\n                                             WHERE bodega_id = $1 AND id = $3))\n                ORDER BY m.hora DESC, m.id DESC LIMIT $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "movimientos_cuenta",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "tipo",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "movimientos_cuenta",
+            "name": "tipo"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "hora!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "cambio",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "movimientos_cuenta",
+            "name": "cambio"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "venta_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "movimientos_cuenta",
+            "name": "venta_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      false,
+      true
+    ]
+  },
+  "hash": "7532c23a7f554415a789a7f9386e6d73e2baa5fd45b56196ade1cde292e88b21"
+}

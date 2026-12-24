@@ -46,7 +46,6 @@ impl Fallo {
     }
 
     /// Como [`Fallo::choque`], con un cliente. El mensaje no lleva su nombre.
-    #[allow(dead_code)] // Lo usa la spec 010 al implementarse: quitar esta línea entonces.
     pub(crate) fn choque_de_cliente(codigo: CodigoError, cliente: Cliente) -> Self {
         Self {
             cliente: Some(Box::new(cliente)),

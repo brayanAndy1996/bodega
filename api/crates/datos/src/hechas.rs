@@ -305,7 +305,8 @@ impl Escritura {
         hora: i64,
     ) -> Result<Anulada, sqlx::Error> {
         let Some(antes) = sqlx::query!(
-            r#"SELECT a.usuario_id = $3 AND a.dispositivo = $4 AS por_el_mismo
+            r#"SELECT v.medio = 'fiado' AS "fiada!",
+                      a.usuario_id = $3 AND a.dispositivo = $4 AS por_el_mismo
                  FROM ventas v
                  LEFT JOIN anulaciones a ON a.bodega_id = v.bodega_id AND a.venta_id = v.id
                 WHERE v.bodega_id = $1 AND v.id = $2"#,
@@ -319,6 +320,9 @@ impl Escritura {
         else {
             return Ok(Anulada::NoExiste);
         };
+        if antes.fiada {
+            return Ok(Anulada::Fiada);
+        }
         match antes.por_el_mismo {
             Some(true) => {
                 let (hecha, productos) = self.0.venta_y_productos(venta).await?;

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT medio, paga_con, total, total_declarado,\n                      round(extract(epoch FROM hora_celular) * 1000)::bigint AS \"hora_celular!\"\n                 FROM ventas WHERE bodega_id = $1 AND id = $2",
+  "query": "SELECT medio, paga_con, cliente_id, total, total_declarado,\n                      round(extract(epoch FROM hora_celular) * 1000)::bigint AS \"hora_celular!\"\n                 FROM ventas WHERE bodega_id = $1 AND id = $2",
   "describe": {
     "columns": [
       {
@@ -27,6 +27,17 @@
       },
       {
         "ordinal": 2,
+        "name": "cliente_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ventas",
+            "name": "cliente_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
         "name": "total",
         "type_info": "Int8",
         "origin": {
@@ -37,7 +48,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "total_declarado",
         "type_info": "Int8",
         "origin": {
@@ -48,7 +59,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "hora_celular!",
         "type_info": "Int8",
         "origin": "Expression"
@@ -63,10 +74,11 @@
     "nullable": [
       false,
       true,
+      true,
       false,
       false,
       null
     ]
   },
-  "hash": "293390255abf256093d31000e4ab4cc2dd288a18bf40b061d528dd1c1eb770ae"
+  "hash": "9cfbfdd21771cd0abf797d8f37b34dd07fc932fba73093d724d69613cd1ee510"
 }

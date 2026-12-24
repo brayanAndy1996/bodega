@@ -8,13 +8,52 @@ use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use contratos::{
-    ChoqueCliente, Cliente, CuentaCliente, DatosCliente, DatosClienteDueno, ErrorApi, ListaClientes,
+    ChoqueCliente, Cliente, CodigoError, CuentaCliente, DatosCliente, DatosClienteDueno, ErrorApi,
+    ListaClientes, MovimientoDeCuenta, Saldo, TipoDeMovimiento,
 };
+use datos::{ClienteGuardado, TipoDeCuenta};
+use dominio::acceso::Celular;
+use dominio::clientes::NombreCliente;
 use uuid::Uuid;
 
 use crate::Estado;
-use crate::fallo::Fallo;
+use crate::fallo::{Fallo, a_tiempo};
 use crate::sesion::{Dueno, Sesion};
+
+pub(crate) fn el_cliente(cliente: datos::Cliente) -> Cliente {
+    Cliente {
+        id: cliente.id,
+        nombre: cliente.nombre,
+        celular: cliente.celular,
+        deuda: Saldo(cliente.deuda),
+        ultima_vez: cliente.ultima_vez,
+        version: cliente.version,
+        edicion: cliente.edicion,
+    }
+}
+
+/// El 422: primero el nombre y después el celular, si vino.
+fn revisar(nombre: &str, celular: Option<&str>) -> Result<(NombreCliente, Option<Celular>), Fallo> {
+    let nombre = NombreCliente::leer(nombre).ok_or(CodigoError::NombreDeClienteInvalido)?;
+    let celular = celular
+        .map(|texto| Celular::leer(texto).ok_or(CodigoError::CelularInvalido))
+        .transpose()?;
+    Ok((nombre, celular))
+}
+
+/// Lo que responden las dos rutas que guardan.
+fn resultado(guardado: ClienteGuardado) -> Result<(StatusCode, Cliente), Fallo> {
+    let choque = |codigo, cliente| Err(Fallo::choque_de_cliente(codigo, el_cliente(cliente)));
+    match guardado {
+        ClienteGuardado::Creado(cliente) => Ok((StatusCode::CREATED, el_cliente(cliente))),
+        ClienteGuardado::Corregido(cliente) | ClienteGuardado::Igual(cliente) => {
+            Ok((StatusCode::OK, el_cliente(cliente)))
+        }
+        ClienteGuardado::YaGuardado(cliente) => choque(CodigoError::ClienteYaGuardado, cliente),
+        ClienteGuardado::Cambiado(cliente) => choque(CodigoError::ClienteCambiado, cliente),
+        ClienteGuardado::NoExiste => Err(CodigoError::ClienteNoExiste.into()),
+    }
+}
 
 /// Los clientes que cambiaron en la bodega que hace el pedido, del cambio más antiguo al más
 /// reciente. Que le fíen a uno también lo cambia.
@@ -36,11 +75,23 @@ use crate::sesion::{Dueno, Sesion};
     )
 )]
 pub async fn listar(
-    State(_estado): State<Estado>,
-    _sesion: Result<Sesion, Fallo>,
-    _consulta: Result<Query<HashMap<String, String>>, QueryRejection>,
+    State(estado): State<Estado>,
+    sesion: Result<Sesion, Fallo>,
+    consulta: Result<Query<HashMap<String, String>>, QueryRejection>,
 ) -> Result<Json<ListaClientes>, Fallo> {
-    todo!("spec 010")
+    let Query(consulta) = consulta?;
+    let desde = consulta.get("desde").map_or(Ok(0), |desde| desde.parse());
+    let desde: i64 = desde
+        .ok()
+        .filter(|desde| *desde >= 0)
+        .ok_or(CodigoError::PedidoInvalido)?;
+    let bodega = sesion?.quien.bodega;
+    let (clientes, hay_mas) =
+        a_tiempo(async { estado.base.leer(bodega).await?.clientes_desde(desde).await }).await?;
+    Ok(Json(ListaClientes {
+        clientes: clientes.into_iter().map(el_cliente).collect(),
+        hay_mas,
+    }))
 }
 
 /// Crea un cliente. Repetir el mismo pedido no crea otro.
@@ -63,12 +114,30 @@ pub async fn listar(
     )
 )]
 pub async fn crear(
-    State(_estado): State<Estado>,
-    _sesion: Result<Sesion, Fallo>,
-    _cliente: Result<Path<Uuid>, PathRejection>,
-    _cuerpo: Result<Json<DatosCliente>, JsonRejection>,
+    State(estado): State<Estado>,
+    sesion: Result<Sesion, Fallo>,
+    cliente: Result<Path<Uuid>, PathRejection>,
+    cuerpo: Result<Json<DatosCliente>, JsonRejection>,
 ) -> Result<(StatusCode, Json<Cliente>), Fallo> {
-    todo!("spec 010")
+    let Path(id) = cliente?;
+    let Json(pedido) = cuerpo?;
+    let quien = sesion?.quien;
+    let (nombre, celular) = revisar(&pedido.nombre, pedido.celular.as_deref())?;
+    let datos = datos::DatosCliente {
+        id,
+        nombre: &nombre,
+        celular: celular.as_ref(),
+    };
+    let guardar = async {
+        let mut escritura = estado.base.escribir(quien.bodega).await?;
+        let guardado = escritura.crear_cliente(quien, datos).await?;
+        if matches!(guardado, ClienteGuardado::Creado(_)) {
+            escritura.confirmar().await?;
+        }
+        Ok(guardado)
+    };
+    let (http, cliente) = resultado(estado.en_su_turno(quien.bodega, guardar).await?)?;
+    Ok((http, Json(cliente)))
 }
 
 /// Corrige el nombre y el celular de un cliente. Solo el dueño.
@@ -92,12 +161,32 @@ pub async fn crear(
     )
 )]
 pub async fn corregir(
-    State(_estado): State<Estado>,
-    _dueno: Result<Dueno, Fallo>,
-    _cliente: Result<Path<Uuid>, PathRejection>,
-    _cuerpo: Result<Json<DatosClienteDueno>, JsonRejection>,
+    State(estado): State<Estado>,
+    dueno: Result<Dueno, Fallo>,
+    cliente: Result<Path<Uuid>, PathRejection>,
+    cuerpo: Result<Json<DatosClienteDueno>, JsonRejection>,
 ) -> Result<Json<Cliente>, Fallo> {
-    todo!("spec 010")
+    let Path(id) = cliente?;
+    let Json(pedido) = cuerpo?;
+    let Dueno(quien) = dueno?;
+    let (nombre, celular) = revisar(&pedido.nombre, pedido.celular.as_deref())?;
+    let datos = datos::DatosCliente {
+        id,
+        nombre: &nombre,
+        celular: celular.as_ref(),
+    };
+    let guardar = async {
+        let mut escritura = estado.base.escribir(quien.bodega).await?;
+        let guardado = escritura
+            .corregir_cliente(quien, datos, pedido.edicion)
+            .await?;
+        if matches!(guardado, ClienteGuardado::Corregido(_)) {
+            escritura.confirmar().await?;
+        }
+        Ok(guardado)
+    };
+    let (_, cliente) = resultado(estado.en_su_turno(quien.bodega, guardar).await?)?;
+    Ok(Json(cliente))
 }
 
 /// La cuenta de un cliente: cuánto debe y sus movimientos, del más nuevo al más antiguo.
@@ -120,10 +209,39 @@ pub async fn corregir(
     )
 )]
 pub async fn cuenta(
-    State(_estado): State<Estado>,
-    _sesion: Result<Sesion, Fallo>,
-    _cliente: Result<Path<Uuid>, PathRejection>,
-    _consulta: Result<Query<HashMap<String, String>>, QueryRejection>,
+    State(estado): State<Estado>,
+    sesion: Result<Sesion, Fallo>,
+    cliente: Result<Path<Uuid>, PathRejection>,
+    consulta: Result<Query<HashMap<String, String>>, QueryRejection>,
 ) -> Result<Json<CuentaCliente>, Fallo> {
-    todo!("spec 010")
+    let Path(id) = cliente?;
+    let Query(consulta) = consulta?;
+    let despues_de = consulta.get("despues_de").map(|id| id.parse().ok());
+    if despues_de == Some(None) {
+        return Err(CodigoError::PedidoInvalido.into());
+    }
+    let bodega = sesion?.quien.bodega;
+    let cuenta = a_tiempo(async {
+        let mut lectura = estado.base.leer(bodega).await?;
+        lectura.cuenta_de(id, despues_de.flatten()).await
+    })
+    .await?
+    .ok_or(CodigoError::ClienteNoExiste)?;
+    let movimientos = cuenta
+        .movimientos
+        .into_iter()
+        .map(|fila| MovimientoDeCuenta {
+            id: fila.id,
+            tipo: match fila.tipo {
+                TipoDeCuenta::Fiado => TipoDeMovimiento::Fiado,
+            },
+            hora: fila.hora,
+            cambio: Saldo(fila.cambio),
+            venta_id: fila.venta,
+        });
+    Ok(Json(CuentaCliente {
+        cliente: el_cliente(cuenta.cliente),
+        movimientos: movimientos.collect(),
+        hay_mas: cuenta.hay_mas,
+    }))
 }

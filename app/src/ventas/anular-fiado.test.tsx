@@ -301,7 +301,8 @@ describe('08g · desde «Venta lista»', () => {
   it('en dos toques, y la deuda cambia en ese instante también en «Fiados»', async () => {
     const app = await recienFiada();
     dice('Ahora debe S/ 29.50');
-    expect(nombresEnOrden()).toEqual(['Nueva venta', 'Volver al inicio', 'Anular venta']);
+    // 012: el detalle por WhatsApp va entre «Nueva venta» y el inicio.
+    expect(nombresEnOrden()).toEqual(['Nueva venta', 'Enviar detalle por WhatsApp', 'Volver al inicio', 'Anular venta']);
     nadaQueDevolver();
     // Ninguna bajada de clientes contesta desde aquí.
     servidor.retener('listar_clientes');
@@ -340,14 +341,15 @@ describe('08g · desde «Venta lista»', () => {
     expect(screen.queryByText('Venta registrada')).toBeNull();
   });
 
-  it('sin internet, apagado y «Necesita internet»; al enviarse se enciende solo', async () => {
+  it('sin internet, apagado y dice que necesita internet; al enviarse se enciende solo', async () => {
     const app = await fiandoCo01(servidor);
     await elegir(persona('Sra. Carmen'));
     servidor.cortado = true;
     await pulsar('Fiar S/ 17.00 a Sra. Carmen');
     await avanzar(3500);
     expect(apagado('Anular venta')).toBe(true);
-    dice(TEXTO_010.necesita, 'Ahora debe S/ 29.50');
+    // 012: la línea de abajo nombra también a WhatsApp.
+    dice('WhatsApp y anular necesitan internet', 'Ahora debe S/ 29.50');
     nadaQueDevolver();
     await toqueSeco(await boton('Anular venta'));
     await avanzar(300);
@@ -355,7 +357,7 @@ describe('08g · desde «Venta lista»', () => {
     servidor.cortado = false;
     await avanzar(31_000);
     expect(apagado('Anular venta')).toBe(false);
-    noDice(TEXTO_010.necesita);
+    noDice('WhatsApp y anular necesitan internet');
   });
 
   it('si no se aceptó, no hay qué anular', async () => {

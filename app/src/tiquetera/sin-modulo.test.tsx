@@ -87,7 +87,8 @@ describe('CA-12 · sin el módulo', () => {
     await ventaLista(todo);
     await seLee('Venta registrada');
     await muchoDespues();
-    expect(nombresEnOrden()).toEqual(['Nueva venta', 'Volver al inicio', 'Anular venta']);
+    // 012: WhatsApp no depende del módulo de la tiquetera.
+    expect(nombresEnOrden()).toEqual(['Nueva venta', 'Enviar detalle por WhatsApp', 'Volver al inicio', 'Anular venta']);
     noDice(TEXTO.imprimiendo, TEXTO.noSePudo);
     expect(todo.servidor.ventas()).toHaveLength(1);
   });
@@ -101,6 +102,6 @@ describe('CA-12 · sin el módulo', () => {
     await seLee('Cobraste');
     expect(app.getPathname()).toMatch(/^\/ventas\//);
     expect(botones('Imprimir')).toHaveLength(0);
-    expect(nombresEnOrden()).toEqual(['Volver', 'Anular venta']);
+    expect(nombresEnOrden()).toEqual(['Volver', 'Enviar detalle por WhatsApp', 'Anular venta']);
   });
 });

@@ -111,7 +111,8 @@ describe('08f · «Venta lista»', () => {
     esLaFila('Ahora debe', 'S/ 29.50');
     noEsPagada();
     await seOfreceAnular();
-    expect(nombresEnOrden()).toEqual(['Nueva venta', 'Volver al inicio', 'Anular venta']);
+    // 012: entra el detalle por WhatsApp.
+    expect(nombresEnOrden()).toEqual(['Nueva venta', 'Enviar detalle por WhatsApp', 'Volver al inicio', 'Anular venta']);
   });
 
   it('CA-22 · «Ahora debe» no salta al llegar la respuesta', async () => {
@@ -137,7 +138,8 @@ describe('08f · «Venta lista»', () => {
     dice('Le fiaste a Sra. Carmen', 'Ahora debe S/ 29.50');
     // Para anularla hace falta que llegue.
     expect(await tocable('Anular venta')).toBeDisabled();
-    dice(T.necesita);
+    // 012: la línea de abajo nombra también a WhatsApp.
+    dice('WhatsApp y anular necesitan internet');
   });
 
   it('CA-22 · si no se aceptó, lo dice y no dice cuánto debe', async () => {

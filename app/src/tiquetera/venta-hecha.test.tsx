@@ -90,9 +90,10 @@ const ANULADO = [
 describe('sin tiquetera elegida nada cambia', () => {
   beforeEach(() => dejarElegida(null));
 
-  it('una venta hecha solo tiene «Anular venta»', async () => {
+  // 012: además de «Anular venta», el detalle por WhatsApp; sin «Imprimir».
+  it('una venta hecha no tiene «Imprimir»: solo WhatsApp y «Anular venta»', async () => {
     await abrirVenta(vendida());
-    expect(nombresEnOrden()).toEqual(['Volver', 'Anular venta']);
+    expect(nombresEnOrden()).toEqual(['Volver', 'Enviar detalle por WhatsApp', 'Anular venta']);
     noDice(TEXTO.noSePudo);
   });
 
@@ -116,7 +117,8 @@ describe('26b · «Imprimir»', () => {
   it('va sobre «Anular venta» y saca el papel de la venta del servidor', async () => {
     await abrirVenta(vendida());
     await boton('Imprimir');
-    expect(nombresEnOrden()).toEqual(['Volver', 'Imprimir', 'Anular venta']);
+    // 012, plan «Venta»: WhatsApp, «Imprimir» y «Anular venta», de arriba abajo.
+    expect(nombresEnOrden()).toEqual(['Volver', 'Enviar detalle por WhatsApp', 'Imprimir', 'Anular venta']);
     await imprimir();
     expect(papel(todo.bluetooth)).toEqual(PAPEL_CO_01);
   });

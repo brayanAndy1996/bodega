@@ -327,7 +327,7 @@ describe('CA-17 · desde «Venta lista» con la venta en la cola', () => {
 });
 
 describe('CA-18 · «Venta lista» sin internet', () => {
-  it('apagado, con «Necesita internet»; al volver la señal se enciende solo', async () => {
+  it('apagado, y dice que necesita internet; al volver la señal se enciende solo', async () => {
     const app = await abrirInicio(servidor, TIENDA_POR_KILO);
     await cobrando(...CO_01);
     servidor.cortado = true;
@@ -335,14 +335,15 @@ describe('CA-18 · «Venta lista» sin internet', () => {
     // Pasados los 3 segundos de 08c, la app ya sabe que no salió.
     await avanzar(3500);
     expect(apagado('Anular venta')).toBe(true);
-    dice('Necesita internet');
+    // 012: la línea de abajo nombra también a WhatsApp.
+    dice('WhatsApp y anular necesitan internet');
     await pulsar('Anular venta');
     expect(app.getPathname()).toBe('/venta-lista');
     servidor.cortado = false;
     await avanzar(31_000);
     expect(venta().porEnviar).toEqual([]);
     expect(apagado('Anular venta')).toBe(false);
-    noDice('Necesita internet');
+    noDice('WhatsApp y anular necesitan internet');
   });
 
   it('con una no aceptada no sale «Anular venta»', async () => {

@@ -77,19 +77,24 @@ describe('CA-24 · lo que se ve', () => {
     noDice('Por enviar', 'Sin internet', T.movimientosSinInternet, T.sinMovimientos);
   });
 
-  it('todavía no ofrece recordar la deuda por WhatsApp', async () => {
+  // 012, CA-5: lo que la 010 dejaba fuera.
+  it('ofrece recordar la deuda por WhatsApp, debajo de «Registrar pago»', async () => {
     losDelDibujo();
     await abrir();
     await seLee('Te debe');
-    expect(leido()).not.toMatch(/WhatsApp|Recordar/i);
+    diceEnOrden('Te debe S/ 29.50', 'Registrar pago', 'Recordar por WhatsApp', 'Movimientos');
+    expect(await boton('Recordar por WhatsApp')).toBeEnabled();
   });
 
-  it('sin celular no dice nada de él', async () => {
+  // 012, CA-7: sin celular no muestra ningún número, y dice cómo agregarlo.
+  it('sin celular no muestra ninguno, y dice cómo agregarlo para recordarle', async () => {
     servidor.clientes = [JULIO];
     await abrirEn(servidor, `/cuenta/${JULIO.id}`);
     await seLee('Don Julio del 302');
     dice('Te debe S/ 8.50');
-    noDice('celular', 'null', 'undefined');
+    dice('Para recordarle, agrega su celular con el lápiz de arriba.');
+    expect(leido()).not.toMatch(/\d{3} \d{3} \d{3}/);
+    noDice('null', 'undefined');
   });
 
   it('sin deuda ni movimientos', async () => {

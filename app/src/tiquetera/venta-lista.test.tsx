@@ -53,8 +53,9 @@ afterEach(async () => {
   jest.restoreAllMocks();
 });
 
-const CON_TIQUETERA = ['Nueva venta', 'Imprimir', 'Ir al inicio', 'Anular venta'];
-const SIN_TIQUETERA = ['Nueva venta', 'Volver al inicio', 'Anular venta'];
+// 012: el detalle por WhatsApp va bajo «Nueva venta».
+const CON_TIQUETERA = ['Nueva venta', 'Enviar detalle por WhatsApp', 'Imprimir', 'Ir al inicio', 'Anular venta'];
+const SIN_TIQUETERA = ['Nueva venta', 'Enviar detalle por WhatsApp', 'Volver al inicio', 'Anular venta'];
 
 /** Lo que la venta dejó guardado: imprimir no puede cambiarlo. */
 const loGuardado = () => {
@@ -82,7 +83,7 @@ describe('sin tiquetera elegida nada cambia', () => {
 });
 
 describe('CA-13 · con una tiquetera elegida', () => {
-  it('«Nueva venta», «Imprimir», «Ir al inicio» y «Anular venta»; y no sale solo', async () => {
+  it('«Nueva venta», WhatsApp, «Imprimir», «Ir al inicio» y «Anular venta»; y no sale solo', async () => {
     await dejarElegida();
     await ventaLista(todo);
     await seDice('4 productos');

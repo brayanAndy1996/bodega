@@ -67,7 +67,10 @@ it('desde «Venta lista»: los botones de 08e con «Anular venta», y su papel',
   await dejarElegida();
   await fiarle();
   await boton('Imprimir');
-  expect(nombresEnOrden()).toEqual(['Nueva venta', 'Imprimir', 'Ir al inicio', 'Anular venta']);
+  // 012: entra el detalle por WhatsApp.
+  expect(nombresEnOrden()).toEqual([
+    'Nueva venta', 'Enviar detalle por WhatsApp', 'Imprimir', 'Ir al inicio', 'Anular venta',
+  ]);
   await pulsar('Imprimir');
   await avanzar(3000);
   expect(papel(todo.bluetooth)).toEqual(PAPEL_FIADO);
@@ -122,12 +125,13 @@ it('a 360 × 640, con tiquetera y sin internet, se ven los tres datos y todos lo
   todo.servidor.cortado = true;
   await pulsar('Fiar S/ 17.00 a Sra. Carmen');
   await avanzar(3500);
-  await seLee('Guardada en tu celular', 'Necesita internet');
+  // 012: una sola línea para WhatsApp y «Anular venta», que también tiene que verse.
+  await seLee('Guardada en tu celular', 'WhatsApp y anular necesitan internet');
   const mirar = [
     ...(await Promise.all(
-      [/^Le fiaste a/, /^Guardada en tu celular/, '4 productos', 'Ahora debe', 'Hora'].map((texto) => elTexto(texto)),
+      [/^Le fiaste a/, /^Guardada en tu celular/, '4 productos', 'Ahora debe', 'Hora', 'WhatsApp y anular necesitan internet'].map((texto) => elTexto(texto)),
     )),
-    ...(await Promise.all(['Nueva venta', 'Imprimir', 'Ir al inicio', 'Anular venta'].map(boton))),
+    ...(await Promise.all(['Nueva venta', 'Enviar detalle por WhatsApp', 'Imprimir', 'Ir al inicio', 'Anular venta'].map(boton))),
   ];
   expect(escondidos(...mirar)).toEqual([]);
   expect(tapados(...mirar)).toEqual([]);

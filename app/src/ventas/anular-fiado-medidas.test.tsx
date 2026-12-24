@@ -71,7 +71,8 @@ async function fiarSinInternet() {
   servidor.cortado = true;
   await pulsar('Fiar S/ 17.00 a Sra. Carmen');
   await avanzar(3500);
-  await seLee('Guardada en tu celular', TEXTO_010.necesita);
+  // 012: en «Venta lista», la línea de abajo nombra también a WhatsApp.
+  await seLee('Guardada en tu celular', 'WhatsApp y anular necesitan internet');
 }
 
 const PANTALLAS: [string, () => Promise<unknown>][] = [
@@ -203,7 +204,11 @@ describe('en 360 × 640, lo que se ve sin desplazar', () => {
       ...[/^Le fiaste a/, /^Guardada en tu celular/, '4 productos', 'Ahora debe', 'Hora'].map((texto) =>
         screen.getByText(texto),
       ),
-      await boton('Anular venta'), await elTexto(TEXTO_010.necesita),
+      // 012: los demás botones de la pantalla, y la línea que ahora nombra también a WhatsApp.
+      ...(await Promise.all(
+        ['Nueva venta', 'Enviar detalle por WhatsApp', 'Volver al inicio', 'Anular venta'].map(boton),
+      )),
+      await elTexto('WhatsApp y anular necesitan internet'),
     ];
     expect(escondidos(...mirar)).toEqual([]);
     expect(tapados(...mirar)).toEqual([]);

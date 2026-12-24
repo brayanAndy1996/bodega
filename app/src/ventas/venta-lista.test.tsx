@@ -67,13 +67,15 @@ describe('08b · lo que se ve', () => {
     esLaFila('3 productos', 'S/ 15.00');
     esLaFila('Pagó en efectivo', 'S/ 20.00');
     esLaFila('Hora', '10:42 a. m.');
-    expect(leido()).not.toMatch(/Redondeo|Cobraste|WhatsApp/);
+    expect(leido()).not.toMatch(/Redondeo|Cobraste/);
     expect(screen.queryByText(GUARDADA)).toBeNull();
     await tocable('Nueva venta');
     await tocable('Volver al inicio');
     // 009, CA-15: desde aquí se anula lo recién cobrado.
     await tocable('Anular venta');
-    expect(botones(/Volver|Nueva|Inicio|Anular|WhatsApp/i)).toHaveLength(3);
+    // 012, CA-1: ahora sí se ofrece mandar el detalle.
+    await tocable('Enviar detalle por WhatsApp');
+    expect(botones(/Volver|Nueva|Inicio|Anular|WhatsApp/i)).toHaveLength(4);
   });
 
   it('justo, «Sin vuelto», y un producto en singular', async () => {

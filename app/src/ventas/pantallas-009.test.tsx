@@ -159,7 +159,8 @@ const PANTALLAS: [string, () => Promise<unknown>][] = [
       await ventaLista();
       servidor.cortado = true;
       await confirmar();
-      await seLee('Anular venta', 'Necesita internet');
+      // 012: una sola línea para WhatsApp y «Anular venta».
+      await seLee('Anular venta', 'WhatsApp y anular necesitan internet');
     },
   ],
   [

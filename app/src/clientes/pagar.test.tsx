@@ -559,6 +559,28 @@ describe('CA-22 · con un fiado suyo por enviar', () => {
     expect(pagos()).toEqual([['efectivo', -1250]]);
   });
 
+  it.each(['20.00', '50.00'])('escribir %s de más no habla de vuelto: debe más de lo que el servidor sabe', async (monto) => {
+    await abrirEn(servidor, CUENTA);
+    await fiadoTrabado(servidor, llevarse());
+    await pulsar('Registrar pago');
+    await avanzar(3100);
+    await escribirMonto(monto);
+    dice(T.faltaParte);
+    noDice('vuelto', 'Si te dio', 'Debe S/ 12.50');
+    await nadaElegido();
+    await toqueSeco(await botonDePago());
+    await avanzar(500);
+    expect(pedidos()).toEqual([]);
+  });
+
+  it('sin nada por enviar, escribir de más dice el vuelto de siempre', async () => {
+    await pagando(servidor, 1250);
+    await escribirMonto('20.00');
+    dice('Debe S/ 12.50. Si te dio S/ 20.00, dale S/ 7.50 de vuelto y toca «Todo».');
+    noDice('Falta enviar');
+    await nadaElegido();
+  });
+
   it('si nadie contesta, espera 3 segundos y no más; al entrar, el aviso se va solo', async () => {
     await abrirEn(servidor, CUENTA);
     const soltar = servidor.retener('vender');

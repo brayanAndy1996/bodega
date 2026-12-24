@@ -7,7 +7,8 @@ import type { TestInstance } from 'test-renderer';
 
 import { avanzar, campo, prepararCelular } from '../acceso/tests/apoyo';
 import { cerrarApp } from '../productos/tests/catalogo';
-import { seEscondePor } from '../ventas/tests/alturas';
+import { seEscondeBajoLaBarra, seEscondePor } from '../ventas/tests/alturas';
+import { diceEnOrden } from '../ventas/tests/anular';
 import { alto } from '../tiquetera/tests/pantallas';
 import { boton, HOY, opcion, pulsar, seLee, YAPE_PLIN, elegir, EFECTIVO } from '../ventas/tests/pantallas';
 import { CO_01_COMPLETO, irA } from '../ventas/tests/ventas';
@@ -194,6 +195,19 @@ async function aFavor() {
   await seLee('Tiene a favor');
 }
 
+/** «Cuenta» sin internet, con un pago de S/ 10.00 que nadie contestó. */
+async function conUnoEnDudaYSinInternet(cliente = CARMEN) {
+  await abrirEn(servidor, CUENTA, [cliente]);
+  await pulsar('Registrar pago');
+  await escribirMonto('10.00');
+  servidor.cortado = true;
+  await pulsar(anotarDe('10.00'));
+  await avanzar(31_000);
+  await pulsar('Volver');
+  await avanzar(500);
+  await seLee('Sin internet.', 'No sabemos si se anotó', TEXTO_010.necesita);
+}
+
 const LA_CUENTA: [string, () => Promise<unknown>][] = [
   [
     'con un pago parcial',
@@ -228,17 +242,7 @@ const LA_CUENTA: [string, () => Promise<unknown>][] = [
   ],
   [
     'con un pago sin confirmar y sin internet',
-    async () => {
-      await abrirEn(servidor, CUENTA);
-      await pulsar('Registrar pago');
-      await escribirMonto('10.00');
-      servidor.cortado = true;
-      await pulsar(anotarDe('10.00'));
-      await avanzar(31_000);
-      await pulsar('Volver');
-      await avanzar(500);
-      await seLee('Sin internet.', 'No sabemos si se anotó', TEXTO_010.necesita);
-    },
+    () => conUnoEnDudaYSinInternet(),
   ],
 ];
 
@@ -340,6 +344,16 @@ describe('en 360 × 640, lo que se ve sin desplazar', () => {
     ];
     expect(escondidos(...mirar)).toEqual([]);
     expect(tapados(...mirar)).toEqual([]);
+  });
+
+  it.each([
+    ['un nombre corto', CARMEN],
+    ['un nombre largo', { ...CARMEN, nombre: LARGO }],
+  ])('«Cuenta» sin internet, con %s: el pago sin confirmar va primero y no queda bajo la barra', async (_, cliente) => {
+    await conUnoEnDudaYSinInternet(cliente);
+    const nota = await boton(/^No sabemos si se anotó/);
+    expect(seEscondeBajoLaBarra(nota)).toBe(0);
+    diceEnOrden(T.enDuda, 'Sin internet. Deudas de', 'Movimientos');
   });
 
   it('la pregunta: lo que vuelve, el aviso y los dos botones', async () => {

@@ -87,7 +87,11 @@ function alto(e: TestInstance, ancho: number, encogible = false): number {
  * Cuántos puntos se pasa el final de ese elemento del borde de lo que se ve sin desplazar; 0 si
  * cabe. Lo que va pegado abajo (la barra, el pie) le quita alto a lo que se desplaza.
  */
-export function seEscondePor(elemento: TestInstance): number {
+export const seEscondePor = (elemento: TestInstance) => faltaParaVerse(elemento, false);
+/** Lo mismo, contando también los 28 puntos que la barra se monta sobre lo desplazable. */
+export const seEscondeBajoLaBarra = (elemento: TestInstance) => faltaParaVerse(elemento, true);
+
+function faltaParaVerse(elemento: TestInstance, contarLoMontado: boolean): number {
   const { width, height } = Dimensions.get('window');
   let fin = alto(elemento, anchoDe(elemento, width));
   let desplaza = false;
@@ -108,7 +112,10 @@ export function seEscondePor(elemento: TestInstance): number {
     if (seDesplaza(e)) {
       desplaza = true;
       // Lo que viene después de lo desplazable está fijo abajo.
-      const debajo = hermanos.slice(aqui + 1).reduce((suma, h) => suma + alto(h, width), 0);
+      const debajo = hermanos.slice(aqui + 1).reduce(
+        (suma, h) => suma + alto(h, width) + (contarLoMontado ? seMonta(h) : 0),
+        0,
+      );
       visible = height - debajo;
     }
   }

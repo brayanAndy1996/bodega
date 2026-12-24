@@ -287,6 +287,33 @@ describe('CA-25 y CA-22 · corregir a alguien que tiene un fiado trabado', () =>
   });
 });
 
+it('R1 · la respuesta de un fiado anterior a la corrección no devuelve el nombre viejo', async () => {
+  const pantalla = await abrir();
+  const soltar = servidor.retener('vender');
+  const soltarOtro = servidor.retener('vender');
+  const primero = await fiar(CARMEN, [LECHE, 1]);
+  const segundo = await fiar(CARMEN, ...CO_01_COMPLETO);
+  servidor.trabadas.add(segundo);
+  // El servidor ya anotó el primero; su respuesta viene en camino, con el nombre de entonces.
+  const { hora, total } = laVenta().verVentas().porEnviar.find((v) => v.id === primero)!;
+  servidor.yaTenia(primero, {
+    lineas: [{ modo: 'unidad', producto_id: LECHE.id, cantidad: 1, precio: LECHE.precio }],
+    pago: fiadoA(CARMEN), total, hora, reloj: hora,
+  } as never);
+  const cliente = servidor.cliente(CARMEN.id);
+  const deCorregir = losClientes().corregir(CARMEN.id, { nombre: 'Doña Carmen', celular: '912000111', edicion: 1 });
+  await expect(terminar(deCorregir)).resolves.toMatchObject({ estado: 'listo' });
+  // 12.50 que debía, más 4.50 y 17.00.
+  const desde = pantalla.pintadas.length;
+  soltar({ status: 201, cuerpo: { id: primero, total, productos: [], cliente } });
+  await correr();
+  await avanzar(5_000);
+  soltarOtro('normal');
+  await correr();
+  const vistos = pantalla.pintadas.slice(desde).map(({ de }) => `${de(CARMEN.id)!.nombre} ${Number(de(CARMEN.id)!.deuda)}`);
+  expect([...new Set(vistos)]).toEqual(['Doña Carmen 3400']);
+});
+
 it('CA-26 · al salir no queda nadie a la vista; otra bodega ve solo a los suyos', async () => {
   const pantalla = await abrir();
   await salirDeLaCuenta();

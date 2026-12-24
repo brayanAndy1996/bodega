@@ -101,6 +101,10 @@ export default function Cuenta() {
     (movimientos.find((uno): uno is MovimientoDeCuenta => 'id' in uno && uno.id === abierto.id) ??
       abierto);
 
+  const sinConfirmar = duda ? (
+    <Nota icono="campana" texto={T.sinConfirmar(duda.monto)} alTocar={registrarPago} />
+  ) : null;
+
   const pantalla = (
     <Fondo fijo barra={<Barra en="fiados" />}>
       <View style={estilos.cabeza}>
@@ -142,6 +146,8 @@ export default function Cuenta() {
         ListHeaderComponent={
           <View style={estilos.arriba}>
             {noPudoCerrar ? <Aviso texto={NO_PUDO_CERRAR} /> : null}
+            {/* Antes que las demás notas: si no, en un celular bajo quedaría bajo la barra. */}
+            {sinInternet ? sinConfirmar : null}
             {sinInternet ? (
               <NotaSinInternet texto={T.deudasDe(catalogo.conexion?.lista ?? null)} />
             ) : null}
@@ -152,13 +158,7 @@ export default function Cuenta() {
                 {sinInternet ? <Text style={estilos.porque}>{T.NECESITA_INTERNET}</Text> : null}
               </View>
             ) : null}
-            {duda ? (
-              <Nota
-                icono="campana"
-                texto={T.sinConfirmar(duda.monto)}
-                alTocar={registrarPago}
-              />
-            ) : null}
+            {sinInternet ? null : sinConfirmar}
             {anulado && cliente ? <Nota icono="bien" texto={T.pagoAnulado(cliente.deuda)} /> : null}
             <Text style={estilos.subtitulo} accessibilityRole="header">
               {T.MOVIMIENTOS}

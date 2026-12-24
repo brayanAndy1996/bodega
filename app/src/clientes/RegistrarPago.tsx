@@ -226,6 +226,8 @@ export function RegistrarPago({
     if (todo === 0) return T.AVISO_DE_PAGO.noHayMonedas(deudaGuardada);
     if (conTodo || pago || leido === 'vacio' || leido === 'cero') return null;
     if (leido === 'forma') return AVISO_DE_COSTO.forma;
+    // Debe más de lo que sabe el servidor: ni vuelto ni «Debe…», sino lo que falta enviar.
+    if (porEnviar.length > 0 && (leido === 'alto' || leido > debe)) return null;
     if (leido === 'alto') return T.AVISO_DE_PAGO.deMas(deudaGuardada);
     if (leido <= debe) return T.AVISO_DE_PAGO.centimosSueltos;
     return medio === 'efectivo'

@@ -148,8 +148,9 @@ export async function guardarEnCatalogo(token: string, ...productos: Producto[])
 export async function guardarClientes(token: string, ...clientes: Cliente[]): Promise<void> {
   const mio = abierto;
   if (mio?.sesion.token !== token) return;
-  publicar({ clientes: juntar(mio.clientes, clientes, visto.clientes) });
-  await escribir(mio, 'clientes', clientes);
+  const suyos = conLoCorregido(mio.clientes, clientes);
+  publicar({ clientes: juntar(mio.clientes, suyos, visto.clientes) });
+  await escribir(mio, 'clientes', suyos);
 }
 
 /**
@@ -296,18 +297,11 @@ async function bajarTodosLosClientes(mio: Abierto, pedir: Pagina<ListaClientes>)
     const pagina = await pedir(desde);
     if (!pagina) return 'corte';
     const { hay_mas } = pagina;
-    let { clientes } = pagina;
     // Pudo fiarse algo mientras bajaba. La primera lista no espera, y una página vacía no cambia
     // ninguna deuda: los productos ya movieron la cola en esta bajada.
-    if (visto.clientesCompletos && clientes.length > 0) await antesDeVerse();
+    if (visto.clientesCompletos && pagina.clientes.length > 0) await antesDeVerse();
     if (mio !== abierto) return 'corte';
-    // Pedida antes de una corrección, la página trae el nombre de antes.
-    clientes = clientes.map((nuevo) => {
-      const habia = lista.porId.get(nuevo.id);
-      if (!habia || habia.edicion <= nuevo.edicion) return nuevo;
-      const { nombre, celular, edicion } = habia;
-      return { ...nuevo, nombre, celular, edicion };
-    });
+    const clientes = conLoCorregido(lista, pagina.clientes);
     const hasta = clientes.at(-1)?.version ?? desde;
     lista.desde = hasta;
     const antes = visto.clientesCompletos;
@@ -341,6 +335,15 @@ export function anotarContacto(token: string): void {
   publicar({ conexion });
   void guardarConexion(mio, conexion);
 }
+
+/** Una copia de antes de una corrección trae su deuda, y el nombre que ya se corrigió no vuelve. */
+const conLoCorregido = ({ porId }: Lista<Cliente>, clientes: Cliente[]): Cliente[] =>
+  clientes.map((nuevo) => {
+    const habia = porId.get(nuevo.id);
+    if (!habia || habia.edicion <= nuevo.edicion) return nuevo;
+    const { nombre, celular, edicion } = habia;
+    return { ...nuevo, nombre, celular, edicion };
+  });
 
 /** De dos copias queda la de mayor `version`. Si nada cambia, devuelve la misma lista. */
 function juntar<T extends ConVersion>({ porId }: Lista<T>, nuevos: T[], habia: T[]): T[] {

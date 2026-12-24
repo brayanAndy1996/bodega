@@ -117,7 +117,7 @@ function Registrada({ vendida }: { vendida: Vendida }) {
     aviso !== null ||
     (noSalio && botonPara(falla) !== null) ||
     // Bajo las filas quedaría detrás de los botones.
-    (whatsapp.fallo && alto < 800);
+    (whatsapp.fallo && alto < 830);
   const avisos = (
     <>
       {noSalio ? papel : null}

@@ -9,11 +9,18 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 export const carpeta = mkdtempSync(path.join(tmpdir(), 'mb-sqlite-'));
 /**
  * `error`: toda operación falla con él. `sinEspacio`: se puede leer y borrar, no escribir.
+ * `sinBorrar`: todo sale bien, menos borrar un archivo (010).
  * `tras`: cuántas operaciones más salen bien; después fallan todas, como si la app muriera.
  */
-export const falla: { error: Error | null; sinEspacio: boolean; tras: number | null } = {
+export const falla: {
+  error: Error | null;
+  sinEspacio: boolean;
+  sinBorrar: boolean;
+  tras: number | null;
+} = {
   error: null,
   sinEspacio: false,
+  sinBorrar: false,
   tras: null,
 };
 
@@ -131,6 +138,7 @@ const borrarEn = (proceso: Proceso) => (nombre: string) =>
   pasar(() => {
     exigirVivo(proceso);
     const ruta = path.join(carpeta, nombre);
+    if (falla.sinBorrar) throw new Error(`Unable to delete database '${nombre}'`);
     if ((abiertos.get(nombre) ?? 0) > 0) {
       throw new Error(`Unable to delete database '${nombre}' that is currently open`);
     }
@@ -161,6 +169,7 @@ export function otroProceso() {
 export function vaciarSqlite() {
   falla.error = null;
   falla.sinEspacio = false;
+  falla.sinBorrar = false;
   falla.tras = null;
   recibido.length = 0;
   matarProceso();

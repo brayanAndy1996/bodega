@@ -1,9 +1,11 @@
 // Lo que el servidor simulado de `apoyo.ts` sabe de ventas (specs 006 y 008, contrato/valores.md:
 // «Lo que se cobra», «Las cuatro líneas», «Topes», «Al llegar», «Marcas» y «Hora»; spec 009: «Al
-// anular», «Qué vuelve» y «La lista»). No es una prueba y no importa nada de la app: suma, pesa y
-// redondea por su cuenta. Que lo haga bien lo comprueban `ventas/servidor-simulado.test.ts`, con
-// los vectores, y `ventas/servidor-anula.test.ts`.
+// anular», «Qué vuelve» y «La lista»; spec 010: «Vender fiado», con `clientes.ts`). No es una prueba
+// y no importa nada de la app: suma, pesa y redondea por su cuenta. Que lo haga bien lo comprueban
+// `ventas/servidor-simulado.test.ts`, con los vectores, `ventas/servidor-anula.test.ts` y
+// `clientes/servidor-simulado.test.ts`.
 import type {
+  Cliente,
   DatosVenta,
   Producto,
   VentaAnulada,
@@ -12,6 +14,7 @@ import type {
 } from '@mi-bodega/cliente';
 
 import type { Respuesta } from './apoyo';
+import { MENSAJE_CLIENTE } from './clientes';
 import type { Anotada } from './stock';
 
 /** valores.md, «Errores nuevos». */
@@ -118,7 +121,23 @@ type Almacen = {
   devolver: (fila: string) => Anotada | null;
   /** Alguien lo contó entre esas dos versiones (009). */
   seConto: (id: string, despuesDe: number, antesDe?: number) => boolean;
+  buscarCliente: (id: string) => Cliente | undefined;
+  /** Le suma ese fiado a su cuenta (010). */
+  fiar: (cliente: string, venta: { id: string; total: number; hora: number }) => void;
 };
+
+/** Los campos de su medio, ni uno más (010: el fiado lleva a quién, y nada de con cuánto paga). */
+const CAMPOS_DE_PAGO: Record<DatosVenta['pago']['medio'], string[]> = {
+  efectivo: ['medio', 'paga_con'],
+  yape_plin: ['medio'],
+  tarjeta: ['medio'],
+  fiado: ['cliente_id', 'medio'],
+};
+const pagoSeEntiende = (pago: DatosVenta['pago']) =>
+  (CAMPOS_DE_PAGO as Record<string, string[] | undefined>)[pago.medio]?.join() ===
+  Object.keys(pago).sort().join();
+const aQuienSeFia = (pago: DatosVenta['pago']) =>
+  pago.medio === 'fiado' ? pago.cliente_id : null;
 
 /** Una fila de `anulaciones` (009). */
 export type AnulacionDelServidor = {
@@ -153,7 +172,7 @@ const fallo = (status: number, codigo: string, mensaje: string): Respuesta => ({
 function comparable({ lineas, pago, total, hora }: DatosVenta): string {
   return JSON.stringify([
     lineas.map((l) => Object.entries(l).sort(([a], [b]) => (a < b ? -1 : 1))),
-    [pago.medio, pago.medio === 'efectivo' ? pago.paga_con : null],
+    [pago.medio, pago.medio === 'efectivo' ? pago.paga_con : aQuienSeFia(pago)],
     total,
     hora,
   ]);
@@ -163,7 +182,14 @@ const productoDe = (l: LineaQueLlega) => (l.modo === 'otro' ? null : l.producto_
 const formaDe = (l: LineaQueLlega): Producto['se_vende_por'] =>
   l.modo === 'unidad' ? 'unidad' : 'kilo';
 
-export function libroDeVentas({ buscar, restar, devolver, seConto }: Almacen) {
+export function libroDeVentas({
+  buscar,
+  restar,
+  devolver,
+  seConto,
+  buscarCliente,
+  fiar,
+}: Almacen) {
   const guardadas = new Map<string, VentaDelServidor>();
   const anulaciones = new Map<string, AnulacionDelServidor>();
   /** Lo que movió cada línea al vender y lo que volvió al anular; `null` si no movió. */
@@ -262,6 +288,9 @@ export function libroDeVentas({ buscar, restar, devolver, seConto }: Almacen) {
     anular(id: string, { hora }: { hora: number }, quien: string): Respuesta {
       const venta = guardadas.get(id);
       if (!venta) return noExiste();
+      if (venta.datos.pago.medio === 'fiado') {
+        return fallo(409, 'fiado_no_se_anula', MENSAJE_CLIENTE.fiadoNoSeAnula);
+      }
       const anterior = anulaciones.get(id);
       if (anterior && anterior.quien !== quien) {
         return fallo(409, 'venta_ya_anulada', MENSAJE_VENTA.ventaYaAnulada);
@@ -283,13 +312,7 @@ export function libroDeVentas({ buscar, restar, devolver, seConto }: Almacen) {
 
     vender(id: string, datos: DatosVenta): Respuesta {
       const { lineas, pago } = datos;
-      if (!lineas.every(seEntiende)) {
-        return fallo(
-          400,
-          'pedido_invalido',
-          NO_SE_ENTIENDE,
-        );
-      }
+      if (!lineas.every(seEntiende) || !pagoSeEntiende(pago)) return noSeEntiende();
       if (!lineas.every(cabe)) return fallo(422, 'venta_invalida', MENSAJE_VENTA.ventaInvalida);
       const cuentas = lineas.map(calcular);
       const exacto = cuentas.reduce((suma, { importe }) => suma + importe, 0);
@@ -298,6 +321,7 @@ export function libroDeVentas({ buscar, restar, devolver, seConto }: Almacen) {
       if (lineas.length < 1 || lineas.length > 200 || total < 1 || exacto > MONTO_MAXIMO) {
         return fallo(422, 'venta_invalida', MENSAJE_VENTA.ventaInvalida);
       }
+      const fiadoA = aQuienSeFia(pago);
       const responder = (status: number, vale: number): Respuesta => ({
         status,
         cuerpo: {
@@ -307,6 +331,8 @@ export function libroDeVentas({ buscar, restar, devolver, seConto }: Almacen) {
           productos: [...new Set(lineas.map(productoDe).filter((p) => p !== null))].map((p) =>
             buscar(p),
           ),
+          // Como está ahora; en otro medio no va.
+          ...(fiadoA === null ? {} : { cliente: buscarCliente(fiadoA) }),
         },
       });
 
@@ -322,6 +348,9 @@ export function libroDeVentas({ buscar, restar, devolver, seConto }: Almacen) {
       });
       if (suyos.includes(undefined)) {
         return fallo(404, 'producto_no_existe', 'Ese producto ya no está en tu bodega.');
+      }
+      if (fiadoA !== null && !buscarCliente(fiadoA)) {
+        return fallo(404, 'cliente_no_existe', MENSAJE_CLIENTE.clienteNoExiste);
       }
       const guardar: LineaDelServidor[] = lineas.map((l, i) => {
         const { importe, gramos } = cuentas[i]!;
@@ -350,6 +379,8 @@ export function libroDeVentas({ buscar, restar, devolver, seConto }: Almacen) {
         id,
         guardar.map((l) => (l.movio ? restar(l.producto_id!, l.cantidad!, id) : null)),
       );
+      // El total que vale es el del servidor, aunque el celular dijera otro.
+      if (fiadoA !== null) fiar(fiadoA, { id, total, hora });
       return responder(201, total);
     },
   };

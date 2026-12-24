@@ -106,14 +106,29 @@ test('el archivo de vectores tiene el formato 1 y casos', () => {
   expect(casos.length).toBeGreaterThan(0);
 });
 
-// Spec 006, CA-1.
-test('los casos de la regla `venta` son 209', () => {
-  expect(casos.filter((c) => c.regla === 'venta')).toHaveLength(209);
+// Spec 006, CA-1: 209. Spec 010, CA-1: y los 5 fiados, que no se redondean.
+test('los casos de la regla `venta` son 214, y 5 son fiados', () => {
+  const ventas = casos.filter((c) => c.regla === 'venta');
+  expect(ventas).toHaveLength(214);
+  const fiados = ventas.filter((c) => (c.entrada as EntradaVenta).medio === 'fiado');
+  expect(fiados.map((c) => c.id)).toEqual([
+    'venta-fiado-co-06',
+    'venta-fiado-no-se-redondea',
+    'venta-fiado-un-centimo',
+    'venta-fiado-suma-antes',
+    'venta-fiado-el-mayor',
+  ]);
+  // CO-06 (5 leches a 4.50) y 2.37, escritos a mano.
+  expect(fiados.slice(0, 2).map((c) => c.esperado)).toEqual([
+    { monto_exacto: 2250, redondeo: 0, total: 2250 },
+    { monto_exacto: 237, redondeo: 0, total: 237 },
+  ]);
 });
 
-// Spec 008, CA-1: los 1 031 de antes y los 224 nuevos.
-test('son 1 255 casos: 212 de `venta_mixta`, y 7 sin resultado', () => {
-  expect(casos).toHaveLength(1255);
+// Spec 008, CA-1: los 1 031 de antes y los 224 nuevos. Spec 010, CA-1: y 5 más, al final.
+test('son 1 260 casos: 212 de `venta_mixta`, y 7 sin resultado', () => {
+  expect(casos).toHaveLength(1260);
+  expect(casos.slice(1255).map((c) => c.id.slice(0, 12))).toEqual(Array(5).fill('venta-fiado-'));
   expect(casos.filter((c) => c.regla === 'venta_mixta')).toHaveLength(212);
   expect(casos.filter((c) => c.esperado === null).map((c) => c.id)).toEqual([
     'por_peso-negativo',

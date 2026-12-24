@@ -82,8 +82,10 @@ describe('CA-13 · abrir la app', () => {
     await abrirApp();
     await tocable('Ajustes');
     expect(screen.queryByText('Empezar')).toBeNull();
-    expect(servidor.pedidos).toHaveLength(1);
-    expect(servidor.pedidos[0]).toMatchObject({
+    // 010: después de los productos bajan también los clientes.
+    const pedidos = servidor.pedidos.filter((p) => p.operacion !== 'listar_clientes');
+    expect(pedidos).toHaveLength(1);
+    expect(pedidos[0]).toMatchObject({
       metodo: 'GET',
       ruta: '/v1/productos',
       autorizacion: `Bearer ${TOKEN}`,

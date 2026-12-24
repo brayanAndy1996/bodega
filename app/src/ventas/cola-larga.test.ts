@@ -85,7 +85,8 @@ describe('CA-19 · al volver la señal', () => {
     await hastaVaciar();
     expect(servidor.enviadas()).toEqual(ids);
     expect(servidor.de('listar_productos')).toHaveLength(1);
-    expect(servidor.pedidos).toHaveLength(501);
+    // 010: aparte, los clientes, que bajan después de los productos.
+    expect(servidor.pedidos.filter((p) => p.operacion !== 'listar_clientes')).toHaveLength(501);
     expect(guardadas()).toEqual(ids);
     expect(servidor.ventas().reduce((suma, v) => suma + v.total, 0)).toBe(150_000);
     expect(servidor.producto(GASEOSA.id).stock).toBe(100);

@@ -123,7 +123,8 @@ describe('lo que viaja y lo que se cobra', () => {
     type Mixta = {
       id: string;
       regla: string;
-      entrada: { medio: Pago['medio']; lineas: DatosVenta['lineas'] };
+      // Lo fiado tiene sus propios casos en la regla `venta` (010).
+      entrada: { medio: Exclude<Pago['medio'], 'fiado'>; lineas: DatosVenta['lineas'] };
       esperado: { total: number };
     };
     const archivo = path.resolve(__dirname, '../../../vectores/calculo.json');

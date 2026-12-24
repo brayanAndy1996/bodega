@@ -47,6 +47,8 @@ export const TIENDA: Producto[] = [LECHE, GASEOSA, PAN, VELA, PAPA];
 export const efectivo = (paga_con: number): Pago => ({ medio: 'efectivo', paga_con });
 export const YAPE: Pago = { medio: 'yape_plin' };
 export const TARJETA: Pago = { medio: 'tarjeta' };
+/** 010: queda en su cuenta. */
+export const fiadoA = ({ id }: { id: string }): Pago => ({ medio: 'fiado', cliente_id: id });
 
 /** El queso y el azafrán de la 008; la papa es `PAPA`. Los tres por kilo y contados. */
 export const QUESO = unProducto(41, {
@@ -195,6 +197,9 @@ export const COMPRA: Pedida[] = [
 ];
 /** Lo que deja `COMPRA` de los 3 kilos de papa: salen 677 g y 571 g. */
 export const PAPA_TRAS_COMPRA = 1752;
+
+/** CO-06: 5 leches a 4.50 son S/ 22.50. */
+export const CINCO_LECHES: Pedida[] = [[LECHE, 5]];
 
 /** CO-01 completo: 4.50 + 9.00 + 2.00 + 1.50 son S/ 17.00. */
 export const CO_01_COMPLETO: Pedida[] = [

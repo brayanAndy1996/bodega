@@ -9,6 +9,7 @@ import type { SesionAbierta } from '@mi-bodega/cliente';
 import { almacen, almacenSeguro, cripto, olvidarElProceso } from '../../acceso/tests/apoyo';
 import { correr, SESION } from '../../productos/tests/catalogo';
 import { otroProceso } from '../../tests/expo-sqlite';
+import { type Clientes, losClientes } from '../../clientes/tests/clientes';
 import { type Hechas, lasHechas } from './hechas';
 import { irA, terminar, type Ventas } from './ventas';
 
@@ -29,6 +30,8 @@ export type Proceso = {
   ventas: Ventas;
   /** Abrir y anular una venta ya hecha (009). */
   hechas: Hechas;
+  /** `clientes.ts` entero: crear, corregir, ordenar y buscar (010). */
+  clientes: Clientes;
   /** El catálogo de ese mismo proceso: el que `ventas` conoce. */
   catalogo: CatalogoDeLaApp;
   /**
@@ -39,11 +42,11 @@ export type Proceso = {
 };
 
 /** Se piden al encender, que es cuando salen de ese proceso. Si faltan, lanzan al usarlas. */
-function lasDeEsteProceso(): Hechas {
+function deEsteProceso<T extends object>(pedir: () => T): T {
   try {
-    return lasHechas();
+    return pedir();
   } catch (fallo) {
-    return new Proxy({} as Hechas, {
+    return new Proxy({} as T, {
       get() {
         throw fallo;
       },
@@ -61,7 +64,8 @@ export function encenderSola(): Proceso {
     }
     proceso = {
       ventas: jest.requireActual<Ventas>('../ventas'),
-      hechas: lasDeEsteProceso(),
+      hechas: deEsteProceso(lasHechas),
+      clientes: deEsteProceso(losClientes),
       catalogo: jest.requireActual<CatalogoDeLaApp>('../../productos/catalogo'),
       matar() {
         sqlite.morir();

@@ -164,7 +164,8 @@ describe('CA-17 · la venta que sigue en la cola', () => {
     servidor.cortado = false;
     servidor.pedidos.length = 0;
     await expect(abrir(id)).resolves.toMatchObject({ estado: 'guardada', venta: { id, total: 1700 } });
-    expect(operaciones().filter((o) => o !== 'listar_productos')).toEqual(['vender', 'ver_venta']);
+    // Las bajadas, también la de clientes (010), van por su cuenta.
+    expect(operaciones().filter((o) => !o.startsWith('listar_'))).toEqual(['vender', 'ver_venta']);
     expect(app.ventas.verVentas().porEnviar).toEqual([]);
   });
 

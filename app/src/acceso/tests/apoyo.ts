@@ -1,9 +1,13 @@
-// Apoyo común de las pruebas de la app (specs 002 a 009). No es una prueba: Jest no la ejecuta.
+// Apoyo común de las pruebas de la app (specs 002 a 010). No es una prueba: Jest no la ejecuta.
 // Simula lo que solo existe en un celular (almacén seguro, identificadores) y el servidor; lo
-// que este sabe de stock y costo está en `stock.ts`, y lo de ventas, en `ventas.ts`.
+// que este sabe de stock y costo está en `stock.ts`; lo de ventas, en `ventas.ts`; y lo de clientes
+// y fiados, en `clientes.ts`.
 // El catálogo guardado y el archivo `catalogo.db` se manejan desde `productos/tests/`; la venta
 // a medias, la cola y `ventas.db`, desde `ventas/tests/`.
 import type {
+  Cliente,
+  DatosCliente,
+  DatosClienteDueno,
   DatosCorreccion,
   DatosLlegadaDueno,
   DatosProducto,
@@ -21,6 +25,7 @@ import contrato from '../../../../cliente/openapi.json';
 import { conControl } from '../../productos/tests/datos';
 import { camara, permiso } from '../../tests/expo-camera';
 import { vaciarSqlite } from '../../tests/expo-sqlite';
+import { libroDeClientes, MENSAJE_CLIENTE } from './clientes';
 import { costoMostrado, libroDeStock, MENSAJE_STOCK, unoDe } from './stock';
 import {
   calcular,
@@ -139,6 +144,8 @@ export const MENSAJE = {
   ...MENSAJE_STOCK,
   // 006 y 009 · valores.md, «Errores nuevos».
   ...MENSAJE_VENTA,
+  // 010 · valores.md, «Errores nuevos».
+  ...MENSAJE_CLIENTE,
 };
 
 export function guardarSesion() {
@@ -181,7 +188,18 @@ export type OperacionDeStock =
 /** Las cuatro de la 006 y la 009. */
 export type OperacionDeVentas = 'vender' | 'listar_ventas' | 'ver_venta' | 'anular_venta';
 
-export type CualOperacion = Operacion | OperacionDeStock | OperacionDeVentas;
+/** Las cuatro de la 010. */
+export type OperacionDeClientes =
+  | 'listar_clientes'
+  | 'crear_cliente'
+  | 'corregir_cliente'
+  | 'ver_cuenta';
+
+export type CualOperacion =
+  | Operacion
+  | OperacionDeStock
+  | OperacionDeVentas
+  | OperacionDeClientes;
 
 export type Pedido = {
   operacion: CualOperacion;
@@ -390,6 +408,12 @@ function revisarVenta(nombre: string, d: Record<string, unknown>): string[] {
   ];
 }
 
+/** `DatosCliente`: textos. Lo que está mal escrito lo dice el 422; un 400 no debe pasar. */
+const revisarCliente = (nombre: string, d: Record<string, unknown>): string[] => [
+  ...(typeof d.nombre === 'string' ? [] : [`${nombre}: nombre no es texto`]),
+  ...(d.celular == null || typeof d.celular === 'string' ? [] : [`${nombre}: celular`]),
+];
+
 const MOTIVOS = ['conteo', 'se_malogro', 'se_perdio', 'uso_propio', 'mal_anotado'];
 
 /** Lo que cada cuerpo pide además de sus campos: tipos, límites y lo que lleva dentro. */
@@ -418,12 +442,19 @@ const REVISORES: Record<string, (nombre: string, d: Record<string, unknown>) => 
     ...(d.motivo == null || MOTIVOS.includes(d.motivo as string) ? [] : [`${nombre}: motivo`]),
   ],
   DatosVenta: revisarVenta,
+  DatosCliente: revisarCliente,
+  DatosClienteDueno: (nombre, d) => [
+    ...revisarCliente(nombre, d),
+    ...(entre(d.edicion, 1, 2_147_483_647) ? [] : [`${nombre}: edicion`]),
+  ],
   DatosAnulacion: (nombre, d) => (entre(d.hora, 0, HORA_MAXIMA) ? [] : [`${nombre}: hora`]),
 };
 
 /** Lo que admite la consulta de cada operación. */
 const CONSULTAS: Partial<Record<CualOperacion, Record<string, (valor: string) => boolean>>> = {
   listar_productos: { desde: (valor) => /^\d+$/.test(valor) },
+  listar_clientes: { desde: (valor) => /^\d+$/.test(valor) },
+  ver_cuenta: { despues_de: esUuid },
   listar_ventas: { dia: (valor) => /^\d{4}-\d{2}-\d{2}$/.test(valor), despues_de: esUuid },
 };
 
@@ -443,7 +474,7 @@ function revisar(pedido: Pedido, ruta: Ruta): string[] {
   const nombre = `${pedido.metodo} ${pedido.ruta}`;
   const conSesion = Boolean(ruta.security?.length);
   // En estas rutas el tramo que sigue es un identificador.
-  const conId = /\/(?:productos|llegadas|correcciones|ventas)\/([^/]*)(?:\/anulacion)?$/;
+  const conId = /\/(?:productos|llegadas|correcciones|ventas|clientes)\/([^/]*)(?:\/(?:anulacion|cuenta))?$/;
   const id = conId.exec(pedido.ruta)?.[1];
   if (id !== undefined && !esUuid(id)) {
     fallas.push(`${nombre}: el identificador no es un UUID`);
@@ -477,6 +508,11 @@ export function instalarServidor() {
     violaciones: [] as string[],
     /** Lo que tiene la bodega: cada producto con su `version`. */
     productos: [LECHE] as unknown[],
+    /** Los clientes de la bodega, cada uno con su `version` (010). Se pone la lista y ya. */
+    clientes: [] as Cliente[],
+    /** Cuántos da cada página de clientes y de una cuenta, como el servidor de verdad. */
+    clientesPorPagina: 200,
+    movimientosPorPagina: 50,
     /** Sin internet: mientras sea `true`, ningún pedido llega (ni gasta las respuestas puestas). */
     cortado: false,
     /** Cuántos da cada página de `listar_productos`; 200 en el servidor de verdad. */
@@ -486,6 +522,52 @@ export function instalarServidor() {
       return servidor
         .de('listar_productos')
         .map((p) => Number(new URL(p.url).searchParams.get('desde') ?? 0));
+    },
+    /** Lo mismo con los clientes. */
+    desdesDeClientes() {
+      return servidor
+        .de('listar_clientes')
+        .map((p) => Number(new URL(p.url).searchParams.get('desde') ?? 0));
+    },
+    /** El cliente como está ahora en el servidor. */
+    cliente(id: string): Cliente {
+      return deClientes.buscar(id)!;
+    },
+    /** Las filas del libro de la cuenta, de ese cliente o de todos. */
+    cuentas(id?: string) {
+      return deClientes.movimientos(id);
+    },
+    /** Otro celular crea a un cliente. */
+    otroCelularAgrega(id: string, nombre: string, celular: string | null = null): Cliente {
+      return exito(deClientes.crear(id, { nombre, celular }));
+    },
+    /** Otro celular corrige su nombre o su celular: sube la `edicion`. */
+    otroCelularCorrige(id: string, cambios: Partial<DatosCliente>): Cliente {
+      const { nombre, celular, edicion } = servidor.cliente(id);
+      return exito(deClientes.corregir(id, { nombre, celular, ...cambios, edicion }));
+    },
+    /**
+     * Otro celular le fía ese monto, en céntimos: deja su venta de «Otro monto» y su movimiento, y
+     * sube la deuda. Devuelve el identificador de la venta.
+     */
+    otroCelularFia(id: string, total: number, hora = Date.now()): string {
+      const venta = deOtro();
+      servidor.yaTenia(venta, {
+        lineas: [{ modo: 'otro', monto: total }],
+        pago: { medio: 'fiado', cliente_id: id },
+        total,
+        hora,
+        reloj: Date.now(),
+      });
+      return venta;
+    },
+    /** Lo que ahora contestaría a esa página de su cuenta; sirve para una que llega tarde. */
+    cuentaDe(id: string, despuesDe: string | null = null): Respuesta {
+      return deClientes.cuenta(id, despuesDe);
+    },
+    /** Los `despues_de` de cada pedido de una cuenta, en orden; `null`, la primera página. */
+    paginasDeCuenta() {
+      return servidor.de('ver_cuenta').map((p) => new URL(p.url).searchParams.get('despues_de'));
     },
     /**
      * Otro celular crea o cambia un producto: sube la `version` de la bodega y, si ya existía,
@@ -642,7 +724,17 @@ export function instalarServidor() {
   };
 
   const lista = () => servidor.productos as Producto[];
-  const versionSiguiente = () => Math.max(0, ...lista().map((p) => p.version)) + 1;
+  // Una sola cuenta por bodega: la suben los productos y los clientes.
+  const versionSiguiente = () =>
+    [...lista(), ...servidor.clientes].reduce((mayor, { version }) => Math.max(mayor, version), 0) +
+    1;
+  /** Lo que devolvió, o la prueba está mal armada. */
+  const exito = (respuesta: Respuesta): Cliente => {
+    if (typeof respuesta !== 'object' || respuesta.status >= 300) {
+      throw new Error(`El otro celular no pudo: ${JSON.stringify(respuesta)}`);
+    }
+    return respuesta.cuerpo as Cliente;
+  };
   const poner = (producto: Producto) => {
     servidor.productos = [...lista().filter((p) => p.id !== producto.id), producto];
   };
@@ -658,6 +750,22 @@ export function instalarServidor() {
     restar: (...que) => libro.vender(...que),
     devolver: (fila) => libro.devolver(fila),
     seConto: (...que) => libro.seConto(...que),
+    buscarCliente: (id) => deClientes.buscar(id),
+    fiar: (...que) => void deClientes.fiar(...que),
+  });
+  let movimientos = 0;
+  const deClientes = libroDeClientes({
+    lista: () => servidor.clientes,
+    poner(cliente) {
+      const quedo = { ...cliente, version: versionSiguiente() };
+      servidor.clientes = [...servidor.clientes.filter((c) => c.id !== quedo.id), quedo];
+      return quedo;
+    },
+    porPagina: () => ({
+      clientes: servidor.clientesPorPagina,
+      movimientos: servidor.movimientosPorPagina,
+    }),
+    nuevoId: () => uuid(500_000 + (movimientos += 1)),
   });
   let codigosPropios = 0;
   let ajenos = 0;
@@ -826,6 +934,23 @@ export function instalarServidor() {
           pedido.ruta.split('/').at(-2)!,
           pedido.cuerpo as unknown as { hora: number },
           'este celular',
+        );
+      case 'listar_clientes':
+        return deClientes.listar(Number(new URL(pedido.url).searchParams.get('desde') ?? 0));
+      case 'crear_cliente':
+        return deClientes.crear(
+          pedido.ruta.split('/').pop()!,
+          pedido.cuerpo as unknown as DatosCliente,
+        );
+      case 'corregir_cliente':
+        return deClientes.corregir(
+          pedido.ruta.split('/').pop()!,
+          pedido.cuerpo as unknown as DatosClienteDueno,
+        );
+      case 'ver_cuenta':
+        return deClientes.cuenta(
+          pedido.ruta.split('/').at(-2)!,
+          new URL(pedido.url).searchParams.get('despues_de'),
         );
     }
   }

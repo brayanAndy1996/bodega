@@ -159,11 +159,13 @@ it('CA-23 · lo nuevo que se guarda son horas y si ya se anotó: ni costos ni el
   await confirmada(app.ventas, YAPE);
   await terminar(app.catalogo.actualizarCatalogo());
 
-  expect(tablasDe(rutaDelArchivo())).toEqual({
-    estado: ['bodega', 'desde', 'completo'],
-    productos: ['id', 'version', 'datos'],
-    conexion: ['bodega', 'lista', 'contacto', 'visto'],
-  });
+  // Las dos de clientes son de la 010: las mira `productos/clientes-guardados.test.ts`.
+  const tablas = Object.entries(tablasDe(rutaDelArchivo()));
+  expect(tablas.filter(([tabla]) => !tabla.includes('clientes'))).toEqual([
+    ['estado', ['bodega', 'desde', 'completo']],
+    ['productos', ['id', 'version', 'datos']],
+    ['conexion', ['bodega', 'lista', 'contacto', 'visto']],
+  ]);
   expect(tablasDe(rutaDeVentas())).toEqual({
     actual: ['bodega', 'datos'],
     ultima: ['bodega', 'datos'],

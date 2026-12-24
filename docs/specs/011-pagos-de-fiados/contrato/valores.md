@@ -121,9 +121,10 @@ La bitácora no cambia: la fila dice quién, cuándo y desde qué celular.
 | Elegido | botón: Anotar pago de S/ 10.00 |
 | Antes de confirmar | Quedará debiendo S/ 19.50 · Quedará en cero · con redondeo, además «Redondeo − S/ 0.07» |
 | Lo mismo, con un fiado suyo por enviar | Se suma lo que falta enviar: con 12.50 en el servidor y 17.00 por enviar, «Todo: S/ 12.50» deja «Quedará debiendo S/ 17.00», nunca «Quedará en cero» |
-| Escribe más, en efectivo. «Debe» es lo del servidor | Debe S/ 22.50. Si te dio S/ 50.00, dale S/ 27.50 de vuelto y toca «Todo». |
+| Escribe más, en efectivo, y todo llegó al servidor | Debe S/ 22.50. Si te dio S/ 50.00, dale S/ 27.50 de vuelto y toca «Todo». |
 | Lo mismo, debiendo 8.57 y con 10.00 | Debe S/ 8.57. Si te dio S/ 10.00, dale S/ 1.50 de vuelto y toca «Todo». |
 | Escribe más, con otro medio | Debe S/ 22.50. No puedes anotar más que eso. |
+| Escribe más, con un fiado suyo por enviar | el de «Falta enviar parte de lo que se llevó». Nunca un vuelto: debe más de lo que el servidor sabe |
 | Efectivo con céntimos sueltos | el mensaje de `pago_invalido` |
 | Efectivo, y debe menos de 0.10 | En efectivo no se puede cobrar S/ 0.07. Usa Yape / Plin o tarjeta, o súmalo a su próximo fiado. |
 | Falta enviar parte de lo que se llevó | Falta enviar S/ 17.00 que se llevó. Por ahora puedes anotar hasta S/ 12.50. |
@@ -144,7 +145,7 @@ La bitácora no cambia: la fila dice quién, cuándo y desde qué celular.
 | El medio en la hoja «Pago» y en «Pago anotado» | En efectivo · Con Yape o Plin · Con tarjeta |
 | Con redondeo | debajo de la hora: más S/ 0.07 de redondeo |
 | Anulado | tachado y en gris, con «Anulado» en lugar de la hora |
-| Un pago sin confirmar | No sabemos si se anotó el pago de S/ 10.00. Toca para terminar. |
+| Un pago sin confirmar. Va antes que las demás notas | No sabemos si se anotó el pago de S/ 10.00. Toca para terminar. |
 | Botón sin internet | apagado, y debajo: Necesita internet |
 | La pregunta | ¿Anular este pago? · Vuelven S/ 8.57 a su deuda. · Hazlo solo si se anotó mal. No se puede deshacer. · «Sí, anular» · «No» |
 | Listo | Pago anulado. Ahora debe S/ 8.57. |

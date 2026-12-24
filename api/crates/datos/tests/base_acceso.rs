@@ -6,6 +6,7 @@
 
 mod comun;
 
+use comun::celulares::entrar;
 use comun::{
     A, B, CELULAR_A, CELULAR_B, DUENO_B, HUELLA_A, HUELLA_B, PIN_HASH, QUIEN_A, alta, preparar,
     sin_permiso,
@@ -179,7 +180,7 @@ async fn ca_05_abrir_otra_sesion_no_cierra_ninguna(_: PgPoolOptions, conexion: P
     prueba.sembrar().await;
     let otra = [0xAA; 32];
     // El mismo celular físico, como cuando se perdió la respuesta.
-    let abierta = prueba.base.abrir_sesion(QUIEN_A, PIN_HASH, &otra).await;
+    let abierta = entrar(&prueba.base, QUIEN_A, PIN_HASH, &otra).await;
     assert!(abierta.unwrap());
     for huella in [HUELLA_A, otra] {
         assert_eq!(prueba.base.sesion(&huella).await.unwrap(), Some(QUIEN_A));
@@ -189,7 +190,7 @@ async fn ca_05_abrir_otra_sesion_no_cierra_ninguna(_: PgPoolOptions, conexion: P
 }
 
 #[sqlx::test(migrator = "datos::MIGRADOR")]
-async fn ca_06_noventa_dias_sin_uso_y_un_aviso_de_uso_al_dia(
+async fn ca_06_noventa_dias_sin_uso_y_el_uso_cada_diez_minutos(
     _: PgPoolOptions,
     conexion: PgConnectOptions,
 ) {
@@ -197,8 +198,10 @@ async fn ca_06_noventa_dias_sin_uso_y_un_aviso_de_uso_al_dia(
     prueba.sembrar().await;
     for (sin_uso, sirve, se_escribe) in [
         ("0 seconds", true, false),
-        ("23 hours", true, false),
-        ("25 hours", true, true),
+        ("9 minutes", true, false),
+        // Spec 013, CA-10: antes se anotaba una vez al día.
+        ("11 minutes", true, true),
+        ("23 hours", true, true),
         ("89 days", true, true),
         ("90 days", false, false),
         ("400 days", false, false),

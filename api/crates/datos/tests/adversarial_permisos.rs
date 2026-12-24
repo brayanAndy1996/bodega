@@ -441,7 +441,7 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
         permisos,
         [
             "mb_plataforma bitacora: INSERT",
-            "mb_plataforma bodegas: INSERT,SELECT",
+            "mb_plataforma bodegas: INSERT,SELECT,UPDATE",
             "mb_plataforma intentos_ingreso: INSERT,SELECT,UPDATE",
             "mb_plataforma sesiones: INSERT,SELECT,UPDATE",
             "mb_plataforma usuarios: INSERT,SELECT,UPDATE",
@@ -470,6 +470,7 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
     assert_eq!(
         columnas,
         [
+            "mb_plataforma bodegas.version",
             "mb_plataforma intentos_ingreso.bloqueado_hasta",
             "mb_plataforma intentos_ingreso.clave",
             "mb_plataforma intentos_ingreso.fallos",

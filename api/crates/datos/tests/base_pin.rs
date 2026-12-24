@@ -4,6 +4,7 @@
 
 mod comun;
 
+use comun::celulares::entrar;
 use comun::{
     A, B, CELULAR_A, CELULAR_B, DISPOSITIVO, DUENO_A, DUENO_B, HUELLA_A, HUELLA_B,
     OTRO_DISPOSITIVO, PIN_HASH, PIN_NUEVO, Prueba, QUIEN_A, alta, celular, preparar,
@@ -189,7 +190,7 @@ async fn ca_11_solo_se_entra_con_el_pin_que_se_comparo(
         ("el PIN ya es otro", QUIEN_A, PIN_NUEVO),
         ("la persona es de otra bodega", cruzado, PIN_HASH),
     ] {
-        let abierta = prueba.base.abrir_sesion(quien, pin_hash, &nueva).await;
+        let abierta = entrar(&prueba.base, quien, pin_hash, &nueva).await;
         assert!(!abierta.unwrap(), "{caso}");
         assert_eq!(prueba.foto().await, antes, "{caso}");
     }
@@ -198,7 +199,7 @@ async fn ca_11_solo_se_entra_con_el_pin_que_se_comparo(
         dispositivo: OTRO_DISPOSITIVO,
         ..QUIEN_A
     };
-    let abierta = prueba.base.abrir_sesion(desde_otro, PIN_HASH, &nueva).await;
+    let abierta = entrar(&prueba.base, desde_otro, PIN_HASH, &nueva).await;
     assert!(abierta.unwrap());
     assert_eq!(prueba.base.sesion(&nueva).await.unwrap(), Some(desde_otro));
     assert_eq!(
@@ -208,7 +209,7 @@ async fn ca_11_solo_se_entra_con_el_pin_que_se_comparo(
 
     prueba.sql("UPDATE usuarios SET activo = false").await;
     let antes = prueba.foto().await;
-    let abierta = prueba.base.abrir_sesion(QUIEN_A, PIN_HASH, &[0xAB; 32]);
+    let abierta = entrar(&prueba.base, QUIEN_A, PIN_HASH, &[0xAB; 32]);
     assert!(!abierta.await.unwrap(), "la persona ya no está activa");
     assert_eq!(prueba.foto().await, antes);
 }
@@ -220,7 +221,7 @@ async fn ca_04_ocho_ingresos_a_la_vez_abren_ocho(_: PgPoolOptions, conexion: PgC
     let mut ingresos = JoinSet::new();
     for n in 1..=8_u8 {
         let base = prueba.base.clone();
-        ingresos.spawn(async move { base.abrir_sesion(QUIEN_A, PIN_HASH, &[n; 32]).await });
+        ingresos.spawn(async move { entrar(&base, QUIEN_A, PIN_HASH, &[n; 32]).await });
     }
     for abierta in ingresos.join_all().await {
         assert!(abierta.unwrap());
@@ -303,7 +304,7 @@ async fn ca_11_cambiar_el_pin_cierra_las_demas_y_las_desconoce(
     let persona = prueba.base.persona(QUIEN_A).await.unwrap().unwrap();
     assert_eq!(persona.pin_hash, PIN_NUEVO);
     for (pin_hash, entra) in [(PIN_HASH, false), (PIN_NUEVO, true)] {
-        let abierta = prueba.base.abrir_sesion(QUIEN_A, pin_hash, &[0xAA; 32]);
+        let abierta = entrar(&prueba.base, QUIEN_A, pin_hash, &[0xAA; 32]);
         assert_eq!(abierta.await.unwrap(), entra, "{pin_hash}");
     }
 }
@@ -371,8 +372,7 @@ async fn ca_13_un_ingreso_a_mitad_del_cambio_no_entra(
         panic!("no cerró la otra sesión (respondió {cambiado})");
     }
     let base = prueba.base.clone();
-    let ingreso =
-        tokio::spawn(async move { base.abrir_sesion(QUIEN_A, PIN_HASH, &[0xAA; 32]).await });
+    let ingreso = tokio::spawn(async move { entrar(&base, QUIEN_A, PIN_HASH, &[0xAA; 32]).await });
     prueba.hasta_que_espere(&ingreso, 2).await;
     tomada.rollback().await.unwrap();
 
@@ -398,8 +398,7 @@ async fn ca_13_un_cambio_a_mitad_del_ingreso_lo_cierra(
         .await
         .unwrap();
     let base = prueba.base.clone();
-    let ingreso =
-        tokio::spawn(async move { base.abrir_sesion(QUIEN_A, PIN_HASH, &[0xAA; 32]).await });
+    let ingreso = tokio::spawn(async move { entrar(&base, QUIEN_A, PIN_HASH, &[0xAA; 32]).await });
     prueba.hasta_que_espere(&ingreso, 1).await;
     if ingreso.is_finished() {
         let abierta = ingreso.await.unwrap();
@@ -430,7 +429,7 @@ async fn ca_13_veinte_rondas_de_ingresos_durante_el_cambio(
     let mut pin = PIN_HASH.to_owned();
     for ronda in 0..20_u8 {
         let extra = [100 + ronda; 32];
-        let abierta = prueba.base.abrir_sesion(QUIEN_A, &pin, &extra).await;
+        let abierta = entrar(&prueba.base, QUIEN_A, &pin, &extra).await;
         assert!(abierta.unwrap(), "ronda {ronda}: no entró con el PIN bueno");
 
         let nuevo = format!("hash-inventado-{ronda}");
@@ -451,7 +450,7 @@ async fn ca_13_veinte_rondas_de_ingresos_durante_el_cambio(
                 } else {
                     let mut huella = [ronda; 32];
                     huella[1] = puesto;
-                    base.abrir_sesion(QUIEN_A, &pin, &huella).await.unwrap();
+                    entrar(&base, QUIEN_A, &pin, &huella).await.unwrap();
                 }
             });
         }
@@ -483,7 +482,7 @@ async fn ca_13_dos_cambios_a_la_vez_dejan_uno(_: PgPoolOptions, conexion: PgConn
             abierta
         } else {
             let otra = [100 + ronda; 32];
-            let entro = prueba.base.abrir_sesion(QUIEN_A, &pin, &otra).await;
+            let entro = entrar(&prueba.base, QUIEN_A, &pin, &otra).await;
             assert!(entro.unwrap(), "ronda {ronda}");
             otra
         };

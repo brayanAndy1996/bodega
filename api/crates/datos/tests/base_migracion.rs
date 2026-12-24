@@ -1,8 +1,8 @@
 //! La cuarta migración sobre una base con las tres primeras y datos (spec 004, CA-9), la quinta
 //! sobre una con las cuatro primeras (spec 005, CA-17), la sexta con las cinco primeras (spec 006,
 //! CA-13), la séptima con las seis primeras y ventas guardadas (spec 008, CA-12), la octava con las
-//! siete primeras (spec 009, CA-14), la novena con las ocho primeras (spec 010, CA-15), y la décima con
-//! las nueve primeras y lo fiado (spec 011, CA-18).
+//! siete primeras (spec 009, CA-14), la novena con las ocho primeras (spec 010, CA-15), la décima con las
+//! nueve primeras y lo fiado (spec 011, CA-18), y la undécima con las diez primeras (spec 013, CA-15).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod comun;
@@ -25,13 +25,14 @@ use dominio::ventas::Medio;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use uuid::Uuid;
 
-/// Todo menos los productos. La columna nueva de `bodegas` se deja fuera: antes no estaba.
+/// Todo menos los productos. Las columnas nuevas de `bodegas` y `sesiones` se dejan fuera: antes no
+/// estaban.
 async fn lo_que_se_conserva(prueba: &Prueba) -> Vec<String> {
     prueba
         .textos(
             "SELECT 'bodegas' || (to_jsonb(t) - 'codigos_propios')::text FROM bodegas t
              UNION ALL SELECT 'usuarios' || t::text FROM usuarios t
-             UNION ALL SELECT 'sesiones' || t::text FROM sesiones t
+             UNION ALL SELECT 'sesiones' || (to_jsonb(t) - 'modelo')::text FROM sesiones t
              UNION ALL SELECT 'bitacora' || t::text FROM bitacora t
              UNION ALL SELECT 'intentos' || t::text FROM intentos_ingreso t
              ORDER BY 1",
@@ -374,7 +375,9 @@ async fn ca_12_migrar_una_base_de_la_006_no_cambia_ninguna_venta(
                       FROM information_schema.column_privileges
                      WHERE table_schema = 'public' AND grantee <> 'mb_migra'
                        AND table_name NOT IN ('anulaciones', 'clientes', 'movimientos_cuenta')
-                       AND column_name NOT IN ('anula', 'cliente_id') ORDER BY 1";
+                       AND column_name NOT IN ('anula', 'cliente_id', 'modelo')
+                       AND (table_name, column_name, grantee, privilege_type)
+                           <> ('bodegas', 'version', 'mb_plataforma', 'UPDATE') ORDER BY 1";
     assert_eq!(
         prueba.texto(vacios).await,
         "costo movimiento_id precio_catalogo",
@@ -714,4 +717,82 @@ async fn ca_18_migrar_una_base_de_la_010_no_cambia_ninguna_fila_y_ya_se_paga(
     // La de B sigue como estaba.
     let cuenta = cuenta_de(base, B, CARMEN, None).await.unwrap();
     assert_eq!((cuenta.cliente.deuda, cuenta.movimientos.len()), (2557, 2));
+}
+
+/// Las dos bodegas venían trabajando con la 011: la undécima no cambia ninguna fila, el modelo queda
+/// vacío y las sesiones siguen sirviendo (spec 013, CA-15). La 012 no toca la base.
+#[sqlx::test(migrations = false)]
+async fn ca_15_migrar_una_base_de_la_011_no_cambia_ninguna_fila_y_las_sesiones_sirven(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = preparar(conexion);
+    MIGRADOR.run_to(10, &prueba.admin).await.unwrap();
+    prueba.abrir().await;
+    for quien in [QUIEN_A, QUIEN_B] {
+        prueba.con_stock(quien, PAN, 46).await;
+        prueba.sembrar_cliente(quien, CARMEN).await;
+        prueba.sembrar_fiado(quien, 0x91, CARMEN, 857, HORA).await;
+        prueba
+            .sembrar_venta(quien, Some(0x92), &[(PAN.id, 5, 30)])
+            .await;
+        prueba.sembrar_anulacion(quien, 0x92).await;
+    }
+    // En A, además: seis celulares más, que hasta hoy no tenían tope; una cerrada, una vencida, y una
+    // que dejó de ser conocida. Se siembran: entrar, con el código de hoy, escribe el modelo.
+    prueba
+        .sql(&format!(
+            "INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella, creada_en, usada_en,
+                                   cerrada_en, motivo_cierre, conocido)
+             SELECT '{A}', '{}', gen_random_uuid(), decode(repeat(n, 32), 'hex'),
+                    now() - interval '200 days', now() - usada, cerrada, motivo, conocido
+               FROM (VALUES ('01', interval '1 hour', NULL::timestamptz, NULL, true),
+                            ('02', interval '2 hours', NULL, NULL, true),
+                            ('03', interval '3 hours', NULL, NULL, true),
+                            ('04', interval '4 hours', NULL, NULL, true),
+                            ('05', interval '5 hours', NULL, NULL, true),
+                            ('06', interval '6 hours', NULL, NULL, true),
+                            ('07', interval '7 hours', now(), 'salir', true),
+                            ('08', interval '100 days', NULL, NULL, true),
+                            ('09', interval '9 hours', now(), 'pin_cambiado', false))
+                    AS s (n, usada, cerrada, motivo, conocido);
+             UPDATE bodegas SET plan = 'basico' WHERE id = '{B}'",
+            QUIEN_A.usuario
+        ))
+        .await;
+    let nueva = "SELECT concat_ws(' ',
+                        (SELECT count(*) FROM information_schema.columns
+                          WHERE table_name = 'sesiones' AND column_name = 'modelo'),
+                        (SELECT count(*) FROM pg_indexes WHERE indexname = 'sesiones_abiertas'))";
+    assert_eq!(prueba.texto(nueva).await, "0 0", "ya estaba la undécima");
+    let resto = "SELECT 'clientes' || t::text FROM clientes t
+                 UNION ALL SELECT 'cuentas' || t::text FROM movimientos_cuenta t
+                 UNION ALL SELECT 'anulaciones' || t::text FROM anulaciones t
+                 UNION ALL SELECT 'ventas' || t::text FROM ventas t
+                 UNION ALL SELECT 'stock' || t::text FROM movimientos_stock t ORDER BY 1";
+    let antes = (prueba.foto_sin_anular().await, prueba.textos(resto).await);
+
+    MIGRADOR.run(&prueba.admin).await.unwrap();
+
+    assert_eq!(prueba.texto(nueva).await, "1 1");
+    let despues = (prueba.foto_sin_anular().await, prueba.textos(resto).await);
+    assert_eq!(despues, antes);
+    let modelos = "SELECT concat_ws(' ', count(*), count(modelo)) FROM sesiones";
+    assert_eq!(prueba.texto(modelos).await, "11 0");
+    let sin_revisar = "SELECT count(*)::text FROM pg_constraint WHERE NOT convalidated";
+    assert_eq!(prueba.texto(sin_revisar).await, "0");
+
+    // Los siete siguen adentro, aunque pasen del tope, y salen sin nombre.
+    let base = &prueba.base;
+    let lista = base.celulares(QUIEN_A, &HUELLA_A).await.unwrap();
+    assert_eq!((lista.celulares.len(), lista.tope), (7, 5));
+    assert!(lista.celulares.iter().all(|c| c.modelo.is_none()));
+    let lista = base.celulares(QUIEN_B, &HUELLA_B).await.unwrap();
+    assert_eq!((lista.celulares.len(), lista.tope), (1, 1));
+    for n in 1..=9 {
+        let sirve = base.sesion(&[n; 32]).await.unwrap().is_some();
+        assert_eq!(sirve, n <= 6, "{n}");
+    }
+    assert_eq!(base.sesion(&HUELLA_A).await.unwrap(), Some(QUIEN_A));
+    assert_eq!(base.sesion(&HUELLA_B).await.unwrap(), Some(QUIEN_B));
 }

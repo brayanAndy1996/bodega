@@ -5,8 +5,9 @@ mod comun;
 
 use std::time::Duration;
 
+use comun::celulares::entrar;
 use comun::{
-    A, B, CELULAR_A, CELULAR_B, DISPOSITIVO, DUENO_A, DUENO_B, HUELLA_A, HUELLA_B,
+    A, B, CELULAR_A, CELULAR_B, DESDE_OTRO, DISPOSITIVO, DUENO_A, DUENO_B, HUELLA_A, HUELLA_B,
     OTRO_DISPOSITIVO, PIN_HASH, PIN_NUEVO, Prueba, QUIEN_A, alta, celular, preparar, sin_permiso,
 };
 use datos::{
@@ -104,6 +105,7 @@ fn ca_14_cada_accion_tiene_su_nombre() {
         (Accion::ProductoCreado, "producto_creado"),
         (Accion::PrecioCambiado, "precio_cambiado"),
         (Accion::CodigoCambiado, "codigo_cambiado"),
+        (Accion::CelularCerrado, "celular_cerrado"),
         (Accion::NombreCambiado, "nombre_cambiado"),
         (Accion::FormaDeVentaCambiada, "forma_de_venta_cambiada"),
         (Accion::MercaderiaRecibida, "mercaderia_recibida"),
@@ -154,9 +156,7 @@ async fn ca_14_el_ingreso_deja_una_fila(_: PgPoolOptions, conexion: PgConnectOpt
         dispositivo: OTRO_DISPOSITIVO,
         ..QUIEN_A
     };
-    let abierta = prueba
-        .base
-        .abrir_sesion(desde_otro, PIN_HASH, &HUELLA_NUEVA);
+    let abierta = entrar(&prueba.base, desde_otro, PIN_HASH, &HUELLA_NUEVA);
     assert!(abierta.await.unwrap());
     assert_eq!(prueba.bitacora().await, ["a|a1|e|ingreso|-|-|-"]);
 }
@@ -251,11 +251,24 @@ async fn ca_14_sin_su_fila_no_hay_ingreso_ni_cambio(_: PgPoolOptions, conexion: 
         .await;
     prueba.llenar_bitacora().await;
     let antes = prueba.foto().await;
-    let ingreso = prueba.base.abrir_sesion(QUIEN_A, PIN_HASH, &HUELLA_NUEVA);
+    let ingreso = entrar(&prueba.base, QUIEN_A, PIN_HASH, &HUELLA_NUEVA);
     assert!(ingreso.await.is_err(), "el ingreso no avisó");
     assert_eq!(prueba.foto().await, antes);
     let cambio = prueba.base.cambiar_pin(CAMBIO).await;
     assert!(cambio.is_err(), "el cambio no avisó");
+    assert_eq!(prueba.foto().await, antes);
+}
+
+/// Spec 013, CA-7: cerrar un celular y su fila, o ninguna de las dos cosas.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_07_sin_su_fila_no_se_cierra_un_celular(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let prueba = preparar(conexion);
+    prueba.sembrar().await;
+    let otro = prueba.abrir_a_mano(DESDE_OTRO, 0xA2, None, 0, 0).await;
+    prueba.llenar_bitacora().await;
+    let antes = prueba.foto().await;
+    let cierre = prueba.base.cerrar_celular(QUIEN_A, &HUELLA_A, otro).await;
+    assert!(cierre.is_err(), "el cierre no avisó");
     assert_eq!(prueba.foto().await, antes);
 }
 
@@ -573,7 +586,7 @@ async fn ca_15_no_queda_pin_token_celular_ni_nombre(_: PgPoolOptions, conexion: 
     prueba.base.contar_intento(&[tope]).await.unwrap();
     let numero = celular(CELULAR_A);
     prueba.base.anotar_bloqueo(&numero, None).await.unwrap();
-    let ingreso = prueba.base.abrir_sesion(QUIEN_A, PIN_HASH, &[0xAA; 32]);
+    let ingreso = entrar(&prueba.base, QUIEN_A, PIN_HASH, &[0xAA; 32]);
     assert!(ingreso.await.unwrap());
     assert!(prueba.base.cambiar_pin(CAMBIO).await.unwrap());
     prueba.base.cerrar_sesion(&HUELLA_A, "salir").await.unwrap();

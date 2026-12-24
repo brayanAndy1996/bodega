@@ -3,6 +3,7 @@
 
 mod comun;
 
+use comun::celulares::entrar;
 use comun::{A as ROSA, B as OTRA, DISPOSITIVO, PIN_HASH, alta, celular, preparar};
 use datos::{Base, DatosProducto, Guardado, Quien, ResultadoAlta, motivo};
 use dominio::productos::{Codigo, NombreProducto, precio_de_venta};
@@ -163,7 +164,7 @@ async fn fallas_a_medias(_: PgPoolOptions, conexion: PgConnectOptions) -> R {
         usuario: rosa.usuario,
         dispositivo: DISPOSITIVO,
     };
-    assert!(!base.abrir_sesion(cruzada, PIN_HASH, &[3; 32]).await?);
+    assert!(!entrar(base, cruzada, PIN_HASH, &[3; 32]).await?);
     assert_eq!(base.sesion(&[3; 32]).await?, None);
 
     // Cerrar dos veces conserva el primer motivo y la primera hora, y solo toca esa sesión.
@@ -172,7 +173,7 @@ async fn fallas_a_medias(_: PgPoolOptions, conexion: PgConnectOptions) -> R {
         usuario: rosa.usuario,
         dispositivo: DISPOSITIVO,
     };
-    assert!(base.abrir_sesion(quien, PIN_HASH, &[4; 32]).await?);
+    assert!(entrar(base, quien, PIN_HASH, &[4; 32]).await?);
     base.cerrar_sesion(&[1; 32], "primero").await?;
     let fila = "SELECT s::text FROM sesiones s WHERE huella = $1";
     let cerrada: String = sqlx::query_scalar(fila)

@@ -4,6 +4,7 @@
 //! cuadran.
 #![allow(dead_code)]
 
+pub mod celulares;
 pub mod clientes;
 pub mod hechas;
 pub mod pagos;
@@ -373,16 +374,19 @@ impl Prueba {
                      SELECT concat_ws(' ', 'fiada', bodega_id, id, cliente_id) FROM ventas
                       WHERE cliente_id IS NOT NULL ORDER BY 1";
         todo.extend(self.textos(fiado).await);
+        let modelos = "SELECT concat_ws(' ', 'modelo', bodega_id, id, modelo) FROM sesiones
+                        WHERE modelo IS NOT NULL ORDER BY 1";
+        todo.extend(self.textos(modelos).await);
         todo
     }
 
-    /// Lo mismo, sin lo que agregan la octava, la novena y la décima migración: así se compara una
-    /// base de antes.
+    /// Lo mismo, sin lo que agregan las migraciones desde la octava: así se compara una base de
+    /// antes.
     pub async fn foto_sin_anular(&self) -> Vec<String> {
         self.textos(
             "SELECT 'bodegas' || t::text FROM bodegas t
              UNION ALL SELECT 'usuarios' || t::text FROM usuarios t
-             UNION ALL SELECT 'sesiones' || t::text FROM sesiones t
+             UNION ALL SELECT 'sesiones' || (to_jsonb(t) - 'modelo')::text FROM sesiones t
              UNION ALL SELECT 'productos' || t::text FROM productos t
              UNION ALL SELECT 'movimientos' || (to_jsonb(t) - 'anula')::text
                          FROM movimientos_stock t
@@ -559,6 +563,7 @@ pub async fn alta(
         celular: &Celular::leer(celular).unwrap(),
         pin_hash: PIN_HASH,
         dispositivo: DISPOSITIVO,
+        modelo: None,
         huella: &huella,
     })
     .await

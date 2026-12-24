@@ -402,7 +402,7 @@ async fn ca_02_dos_celulares_a_la_vez(_: PgPoolOptions, conexion: PgConnectOptio
                     Anulada::Nueva(..) => van[0] += 1,
                     Anulada::Repetida(..) => van[1] += 1,
                     Anulada::PorOtro => van[2] += 1,
-                    Anulada::Fiada | Anulada::NoExiste => panic!("{respuesta:?}"),
+                    Anulada::NoExiste => panic!("{respuesta:?}"),
                 }
                 van
             })

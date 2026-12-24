@@ -64,7 +64,8 @@ async fn nadie_mueve_el_stock_con_una_tabla_propia(_: PgPoolOptions, conexion: P
 }
 
 /// `mover_deuda` tampoco: con una tabla suya, quien inyecte SQL borraría lo que alguien debe sin
-/// dejar fila en su cuenta.
+/// dejar fila en su cuenta. La tabla lleva todo lo que lee la función de la 011: lo que lo impide es el
+/// permiso, y no una columna que falta.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_10_nadie_mueve_una_deuda_con_una_tabla_propia(
     _: PgPoolOptions,
@@ -94,10 +95,12 @@ async fn ca_10_nadie_mueve_una_deuda_con_una_tabla_propia(
                 "BEGIN;
                  SELECT set_config('app.bodega_id', '{A}', true);
                  CREATE TEMP TABLE falso (bodega_id uuid, cliente_id uuid, cambio bigint,
-                                          version bigint, hora timestamptz) ON COMMIT DROP;
+                                          version bigint, hora timestamptz, tipo text, id uuid,
+                                          venta_id uuid, medio text, de_pago uuid, anula uuid)
+                                          ON COMMIT DROP;
                  CREATE TRIGGER falso AFTER INSERT ON falso
                      FOR EACH ROW EXECUTE FUNCTION public.mover_deuda();
-                 INSERT INTO falso VALUES ('{bodega}', '{}', -1700, 99, now());
+                 INSERT INTO falso VALUES ('{bodega}', '{}', -1700, 99, now(), 'fiado');
                  COMMIT;",
                 uuid::Uuid::from_u128(cliente.id)
             );

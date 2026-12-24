@@ -1,6 +1,7 @@
 //! Casos de `vectores/calculo.json`. Lo incluyen el ejemplo que lo escribe y la
 //! prueba que lo vigila, para que no puedan armar listas distintas.
 
+use dominio::pagos::pagar;
 use dominio::stock::{Compra, costo_de};
 use dominio::ventas::{
     Cuenta, Medio, cuenta, linea_por_monto, linea_por_peso, monto_pedido, por_unidad,
@@ -37,6 +38,11 @@ enum Regla<'a> {
     VentaMixta {
         medio: Medio,
         lineas: &'a [Linea],
+    },
+    Pago {
+        medio: Medio,
+        deuda: i64,
+        monto: i64,
     },
 }
 
@@ -236,6 +242,43 @@ const FIADAS: &[(&str, Regla<'static>)] = &[
     ),
 ];
 
+/// Los de la spec 011. Lo que no se acepta no tiene resultado, sea 422 o 409.
+const PAGOS: &[(&str, Regla<'static>)] = &[
+    ("pago-co-06", pago(Medio::Efectivo, 2250, 1000)),
+    ("pago-co-07", pago(Medio::Efectivo, 1700, 1000)),
+    ("pago-todo-con-redondeo", pago(Medio::Efectivo, 857, 850)),
+    ("pago-yape-no-redondea", pago(Medio::YapePlin, 857, 850)),
+    ("pago-todo-con-yape", pago(Medio::YapePlin, 857, 857)),
+    ("pago-todo-con-tarjeta", pago(Medio::Tarjeta, 857, 857)),
+    ("pago-tarjeta-no-redondea", pago(Medio::Tarjeta, 857, 850)),
+    ("pago-parcial-no-redondea", pago(Medio::Efectivo, 857, 840)),
+    ("pago-falta-una-decena", pago(Medio::Efectivo, 860, 850)),
+    ("pago-ya-exacto", pago(Medio::Efectivo, 850, 850)),
+    ("pago-redondeo-1", pago(Medio::Efectivo, 851, 850)),
+    ("pago-redondeo-9", pago(Medio::Efectivo, 859, 850)),
+    (
+        "pago-efectivo-con-centimos",
+        pago(Medio::Efectivo, 857, 857),
+    ),
+    ("pago-efectivo-de-mas", pago(Medio::Efectivo, 857, 860)),
+    ("pago-yape-de-mas", pago(Medio::YapePlin, 857, 858)),
+    ("pago-siete-centimos-yape", pago(Medio::YapePlin, 7, 7)),
+    ("pago-siete-centimos-efectivo", pago(Medio::Efectivo, 7, 10)),
+    ("pago-cero", pago(Medio::Efectivo, 7, 0)),
+    ("pago-negativo", pago(Medio::Efectivo, 857, -10)),
+    ("pago-sin-deuda", pago(Medio::YapePlin, 0, 1)),
+    ("pago-con-saldo-a-favor", pago(Medio::YapePlin, -1000, 1)),
+    ("pago-nadie-paga-fiando", pago(Medio::Fiado, 857, 857)),
+    (
+        "pago-el-mayor",
+        pago(Medio::Efectivo, 99_999_999, 99_999_990),
+    ),
+    (
+        "pago-el-mayor-yape",
+        pago(Medio::YapePlin, 99_999_999, 99_999_999),
+    ),
+];
+
 const fn peso(gramos: i64, precio_kilo: i64) -> Regla<'static> {
     Regla::PorPeso {
         gramos,
@@ -265,6 +308,14 @@ const fn venta(medio: Medio, lineas: &[(i64, i64)]) -> Regla<'_> {
 
 const fn mixta(medio: Medio, lineas: &[Linea]) -> Regla<'_> {
     Regla::VentaMixta { medio, lineas }
+}
+
+const fn pago(medio: Medio, deuda: i64, monto: i64) -> Regla<'static> {
+    Regla::Pago {
+        medio,
+        deuda,
+        monto,
+    }
 }
 
 const fn de_unidad(cantidad: i64, precio: i64) -> Linea {
@@ -367,6 +418,27 @@ fn linea(id: &str, regla: Regla<'_>) -> String {
             );
             ("venta_mixta", entrada, esperado_mixta(medio, lineas))
         }
+        Regla::Pago {
+            medio,
+            deuda,
+            monto,
+        } => {
+            let pagada = pagar(Dinero::centimos(deuda), Dinero::centimos(monto), medio);
+            (
+                "pago",
+                format!(
+                    r#""medio": "{}", "deuda": {deuda}, "monto": {monto}"#,
+                    nombre_de(medio)
+                ),
+                pagada.map(|p| {
+                    format!(
+                        r#""redondeo": {}, "queda": {}"#,
+                        p.redondeo.en_centimos(),
+                        p.queda.en_centimos()
+                    )
+                }),
+            )
+        }
     };
     // Sin resultado: `None` en Rust, `RangeError` en TypeScript.
     let esperado = esperado.map_or("null".to_owned(), |e| format!("{{{e}}}"));
@@ -466,7 +538,8 @@ pub fn generar() -> String {
         let caso = mixta(medio, &de_la_venta);
         lineas.push(linea(&format!("venta_mixta-azar-{n:03}"), caso));
     }
-    lineas.extend(FIADAS.iter().map(|(id, regla)| linea(id, *regla)));
+    let del_final = FIADAS.iter().chain(PAGOS);
+    lineas.extend(del_final.map(|(id, regla)| linea(id, *regla)));
 
     format!(
         "{{\n  \"formato\": 1,\n  \"casos\": [\n{}\n  ]\n}}\n",

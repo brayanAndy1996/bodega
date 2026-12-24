@@ -221,6 +221,18 @@ async fn ningun_rol_escapa_con_sql_directo(_: PgPoolOptions, conexion: PgConnect
             "UPDATE movimientos_cuenta SET version = version",
             "UPDATE movimientos_cuenta SET usuario_id = usuario_id",
             "UPDATE ventas SET cliente_id = cliente_id",
+            // Spec 011, CA-13: un pago y lo que devuelve una anulación tampoco cambian.
+            "UPDATE movimientos_cuenta SET id = id",
+            "UPDATE movimientos_cuenta SET medio = medio",
+            "UPDATE movimientos_cuenta SET de_pago = de_pago",
+            "UPDATE movimientos_cuenta SET anula = NULL",
+            "UPDATE movimientos_cuenta SET dispositivo = dispositivo",
+            "UPDATE movimientos_cuenta SET en = en",
+            "DROP INDEX movimientos_cuenta_anula",
+            "ALTER TABLE movimientos_cuenta DROP CONSTRAINT movimientos_cuenta_pago_check",
+            "DROP POLICY libro_de_cuenta ON movimientos_cuenta",
+            "CREATE OR REPLACE FUNCTION mover_deuda() RETURNS trigger LANGUAGE plpgsql
+             AS 'BEGIN RETURN NULL; END'",
             "ALTER TABLE movimientos_cuenta DISABLE TRIGGER ALL",
             "ALTER FUNCTION mover_deuda SECURITY INVOKER",
             "DROP TRIGGER mover_deuda ON movimientos_cuenta",
@@ -247,7 +259,6 @@ async fn ningun_rol_escapa_con_sql_directo(_: PgPoolOptions, conexion: PgConnect
                 "INSERT INTO costos (en) VALUES (now())",
                 "INSERT INTO anulaciones (en) VALUES (now())",
                 "INSERT INTO movimientos_cuenta (en) VALUES (now())",
-                "INSERT INTO movimientos_cuenta (id) VALUES (gen_random_uuid())",
             ]
         } else {
             &[
@@ -268,6 +279,8 @@ async fn ningun_rol_escapa_con_sql_directo(_: PgPoolOptions, conexion: PgConnect
                 "SELECT cliente_id FROM ventas",
                 "INSERT INTO clientes (bodega_id) VALUES (NULL)",
                 "INSERT INTO movimientos_cuenta (bodega_id) VALUES (NULL)",
+                "INSERT INTO movimientos_cuenta (id) VALUES (gen_random_uuid())",
+                "SELECT medio, de_pago, anula, dispositivo FROM movimientos_cuenta",
                 "INSERT INTO ventas (cliente_id) VALUES (NULL)",
                 "UPDATE clientes SET nombre = nombre",
                 "UPDATE clientes SET celular = celular",
@@ -481,7 +494,7 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
     );
     // Al agregar: sin la hora, en `productos` sin `stock`, `contado` ni `edicion`, y en `ventas`
     // sin cuándo llegó ni de qué día es. En `anulaciones`, sin `en`. En `clientes`, sin `deuda`,
-    // `ultima_vez` ni `edicion`, y en su libro, sin `id` ni `en`.
+    // `ultima_vez` ni `edicion`, y en su libro, sin `en`: el `id` de un pago nace en el celular.
     let al_agregar = textos(
         &admin,
         "SELECT r.rolname || ' ' || c.relname || ': ' || string_agg(a.attname, ',' ORDER BY a.attname)
@@ -504,8 +517,8 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
             "mb_tienda clientes: bodega_id,celular,id,nombre,version",
             "mb_tienda compras: bodega_id,id,pagado,proveedor",
             "mb_tienda costos: bodega_id,cantidad,pagado,por_kilo,producto_id,usuario_id,version",
-            "mb_tienda movimientos_cuenta: bodega_id,cambio,cliente_id,hora,tipo,usuario_id,venta_id,\
-             version",
+            "mb_tienda movimientos_cuenta: anula,bodega_id,cambio,cliente_id,de_pago,dispositivo,hora,id,\
+             medio,tipo,usuario_id,venta_id,version",
             "mb_tienda movimientos_stock: anula,bodega_id,cambio,id,motivo,por_kilo,producto_id,tipo,\
              usuario_id,version",
             "mb_tienda productos: bodega_id,codigo,id,nombre,precio,se_vende_por,version",
@@ -663,7 +676,7 @@ async fn mb_tienda_no_cambia_productos_ni_codigos_de_otra(
     assert_eq!(textos(&admin, &de_b).await, antes);
 }
 
-/// Spec 005, CA-14, y specs 006, 009 y 010, CA-10: con A fijada, el libro, los costos, las compras,
+/// Spec 005, CA-14; specs 006, 009 y 010, CA-10; y spec 011, CA-13: con A fijada, el libro, los costos, las compras,
 /// las ventas, las anulaciones, los clientes y sus cuentas solo aceptan filas de A, y de un producto
 /// y un cliente de A. Tampoco se llega a B por los disparadores, que corren con otros permisos.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
@@ -748,6 +761,24 @@ async fn mb_tienda_no_mueve_ni_anota_nada_de_otra(_: PgPoolOptions, conexion: Pg
              VALUES ('{bodega}', '{cliente}', 'fiado', '{venta_de}', 450, now(), 7, '{usuario}')"
         )
     };
+    // Spec 011: un pago de lo que se debe, y devolver el fiado que se siembra en `de`.
+    let paga = |bodega, cliente, usuario| {
+        format!(
+            "INSERT INTO movimientos_cuenta
+                 (bodega_id, id, cliente_id, tipo, medio, cambio, hora, version, usuario_id,
+                  dispositivo)
+             VALUES ('{bodega}', gen_random_uuid(), '{cliente}', 'pago', 'efectivo', -100, now(), 7,
+                     '{usuario}', '{bodega}')"
+        )
+    };
+    let devuelve_deuda = |bodega, cliente, de| {
+        format!(
+            "INSERT INTO movimientos_cuenta
+                 (bodega_id, cliente_id, tipo, anula, cambio, hora, version, usuario_id, dispositivo)
+             VALUES ('{bodega}', '{cliente}', 'anulacion', '{de}', -1700, now(), 7, '{bodega}',
+                     '{bodega}')"
+        )
+    };
     let en_b = fiado_en(B);
     // 42501: la seguridad por fila; 23503: la referencia; P0001: el disparador, que no lo ve.
     for (fijada, orden, codigos) in [
@@ -773,6 +804,14 @@ async fn mb_tienda_no_mueve_ni_anota_nada_de_otra(_: PgPoolOptions, conexion: Pg
         (Some(A), anota(A, B, A, A), &["23503", "P0001"]),
         (Some(A), anota(A, A, &en_b, A), &["23503"]),
         (Some(A), anota(A, A, A, B), &["23503"]),
+        (Some(A), paga(B, B, B), &["42501"]),
+        (Some(A), paga(A, B, A), &["23503", "P0001"]),
+        (Some(A), paga(A, A, B), &["23503"]),
+        (Some(A), devuelve_deuda(B, B, B), &["42501"]),
+        (Some(A), devuelve_deuda(A, A, B), &["23503", "P0001"]),
+        (Some(A), devuelve_deuda(A, B, A), &["23503", "P0001"]),
+        (None, paga(A, A, A), &["42501"]),
+        (None, devuelve_deuda(A, A, A), &["42501"]),
         (None, cliente(A), &["42501"]),
         (None, fia(A, A), &["42501"]),
         (None, anota(A, A, A, A), &["42501"]),

@@ -6,6 +6,7 @@
 
 pub mod clientes;
 pub mod hechas;
+pub mod pagos;
 pub mod productos;
 pub mod stock;
 pub mod ventas;
@@ -54,9 +55,10 @@ pub const QUIEN_B: Quien = Quien {
 
 /// Al soltarla comprueba, en todas las bodegas, que el stock de cada producto es la suma de su
 /// libro y que `contado` es lo que ese libro dice (ADR 0007), lo de «Siempre cuadra» de las ventas
-/// de las anulaciones y de las deudas (`valores.md` de la 006, la 009 y la 010, en
-/// [`ventas::DESCUADRES`], [`hechas::DESCUADRES`] y [`clientes::DESCUADRES`]), y que lo vendido de cada día es lo que responde `ventas_del_dia`. Va
-/// dentro de [`Prueba`]; una prueba que no la usa la crea al empezar.
+/// de las anulaciones y de las deudas (`valores.md` de la 006, la 009, la 010 y la 011, en
+/// [`ventas::DESCUADRES`], [`hechas::DESCUADRES`] y [`clientes::DESCUADRES`]), que lo vendido de cada
+/// día es lo que responde `ventas_del_dia`, y que lo que responde `cuenta_de` suma la deuda de cada
+/// cliente. Va dentro de [`Prueba`]; una prueba que no la usa la crea al empezar.
 pub struct Saldos(PgConnectOptions);
 
 /// Los productos que no cuadran. Del libro solo valen las filas en la forma en que se vende hoy.
@@ -99,7 +101,14 @@ impl Saldos {
             );
         }
         let dias = sqlx::query(hechas::POR_DIA).fetch_all(&mut directa).await?;
+        let deudas = sqlx::query(pagos::POR_BODEGA)
+            .fetch_all(&mut directa)
+            .await?;
         directa.close().await?;
+        if !deudas.is_empty() {
+            let deudas = deudas.iter().map(|f| (f.get(0), f.get(1), f.get(2)));
+            dicen.extend(Self::cuentas_que_no_cuadran(conexion, deudas.collect()).await?);
+        }
         if !dias.is_empty() {
             let dias = dias
                 .iter()
@@ -141,6 +150,44 @@ impl Saldos {
                     dicen.push(format!(
                         "lo vendido no cuadra: {bodega}|{dia}: responde {responde:?} y es {suma:?}"
                     ));
+                }
+            }
+            Ok(dicen)
+        });
+        let resultado = preguntar.await;
+        grupo.close().await;
+        match resultado {
+            Ok(dicen) => dicen,
+            Err(fallo) => panic!("{:?}", texto_de(&*fallo.into_panic())),
+        }
+    }
+}
+
+impl Saldos {
+    /// Los clientes a los que `cuenta_de`, con el rol de la tienda, les suma otra cosa que `deuda`.
+    async fn cuentas_que_no_cuadran(
+        conexion: &PgConnectOptions,
+        bodegas: Vec<(Uuid, Vec<Uuid>, Vec<i64>)>,
+    ) -> Result<Vec<String>, sqlx::Error> {
+        let grupo = PgPoolOptions::new()
+            .max_connections(1)
+            .connect_lazy_with(conexion.clone().username("mb_tienda"));
+        let base = Base::desde_grupos(grupo.clone(), grupo.clone());
+        let preguntar = tokio::spawn(async move {
+            let mut dicen = Vec::new();
+            for (bodega, clientes, deudas) in bodegas {
+                let mut lectura = base.leer(bodega).await?;
+                for (cliente, deuda) in clientes.into_iter().zip(deudas) {
+                    let suma = pagos::lo_que_suma(&mut lectura, cliente).await?;
+                    if suma != deuda {
+                        let [bodega, cliente] = [bodega, cliente].map(|id| id.to_string());
+                        dicen.push(format!(
+                            "la cuenta no cuadra: {}|{}: responde movimientos que suman {suma} y \
+                             debe {deuda}",
+                            &bodega[35..],
+                            &cliente[34..]
+                        ));
+                    }
                 }
             }
             Ok(dicen)
@@ -329,8 +376,8 @@ impl Prueba {
         todo
     }
 
-    /// Lo mismo, sin lo que agregan la octava y la novena migración: así se compara una base de
-    /// antes.
+    /// Lo mismo, sin lo que agregan la octava, la novena y la décima migración: así se compara una
+    /// base de antes.
     pub async fn foto_sin_anular(&self) -> Vec<String> {
         self.textos(
             "SELECT 'bodegas' || t::text FROM bodegas t

@@ -1,13 +1,15 @@
 //! La cuarta migración sobre una base con las tres primeras y datos (spec 004, CA-9), la quinta
 //! sobre una con las cuatro primeras (spec 005, CA-17), la sexta con las cinco primeras (spec 006,
 //! CA-13), la séptima con las seis primeras y ventas guardadas (spec 008, CA-12), la octava con las
-//! siete primeras (spec 009, CA-14), y la novena con las ocho primeras (spec 010, CA-15).
+//! siete primeras (spec 009, CA-14), la novena con las ocho primeras (spec 010, CA-15), y la décima con
+//! las nueve primeras y lo fiado (spec 011, CA-18).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod comun;
 
-use comun::clientes::{CARMEN, crear, fiada, fiado, sin_deuda};
-use comun::hechas::{anulada, ver};
+use comun::clientes::{CARMEN, LUCIA, crear, cuenta_de, fiada, fiado, sin_deuda};
+use comun::hechas::{HORA, anulada, ver};
+use comun::pagos::{pagado, pago};
 use comun::productos::{LECHE, PAN, Pedido, bajar, creado, guardar};
 use comun::stock::{Cuenta, Llego, contado, corregir, costo_de_ahora, recibir};
 use comun::ventas::{
@@ -19,6 +21,7 @@ use datos::{
 };
 use dominio::Dinero;
 use dominio::productos::{NombreProducto, precio_de_venta};
+use dominio::ventas::Medio;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use uuid::Uuid;
 
@@ -631,4 +634,84 @@ async fn ca_13_una_bodega_se_va_con_sus_ventas(_: PgPoolOptions, conexion: PgCon
                                         (SELECT count(*) FROM ventas),
                                         (SELECT count(*) FROM venta_lineas))";
     assert_eq!(prueba.texto(quedan).await, "1 1 2 4");
+}
+
+/// Las dos bodegas venían fiando con la 010: la décima no cambia ninguna fila, sus cuatro columnas
+/// quedan vacías, y lo fiado antes ya se paga y se anula (spec 011, CA-18).
+#[sqlx::test(migrations = false)]
+async fn ca_18_migrar_una_base_de_la_010_no_cambia_ninguna_fila_y_ya_se_paga(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = preparar(conexion);
+    MIGRADOR.run_to(9, &prueba.admin).await.unwrap();
+    prueba.abrir().await;
+    let base = &prueba.base;
+    for quien in [QUIEN_A, QUIEN_B] {
+        prueba.con_stock(quien, PAN, 46).await;
+        prueba.sembrar_cliente(quien, CARMEN).await;
+        prueba.sembrar_cliente(quien, LUCIA).await;
+        // Se siembran: ni fiar ni anular de hoy conocen una base sin la décima.
+        for (venta, cliente, importe) in [
+            (0x91, CARMEN, 857),
+            (0x92, CARMEN, 1700),
+            (0x93, LUCIA, 230),
+        ] {
+            prueba
+                .sembrar_fiado(quien, venta, cliente, importe, HORA)
+                .await;
+        }
+        prueba
+            .sembrar_venta(quien, Some(0x94), &[(PAN.id, 5, 30)])
+            .await;
+        prueba.sembrar_anulacion(quien, 0x94).await;
+    }
+    let nuevas = "SELECT string_agg(column_name, ' ' ORDER BY column_name)
+                    FROM information_schema.columns
+                   WHERE table_schema = 'public' AND table_name = 'movimientos_cuenta'
+                     AND column_name IN ('medio', 'de_pago', 'anula', 'dispositivo')";
+    let nuevas = format!("SELECT coalesce(({nuevas}), '')");
+    assert_eq!(prueba.texto(&nuevas).await, "", "ya estaba la décima");
+    let resto = "SELECT 'clientes' || to_jsonb(t)::text FROM clientes t
+                 UNION ALL SELECT 'ventas' || to_jsonb(t)::text FROM ventas t
+                 UNION ALL SELECT 'anulaciones' || to_jsonb(t)::text FROM anulaciones t
+                 UNION ALL SELECT 'stock' || to_jsonb(t)::text FROM movimientos_stock t
+                 UNION ALL
+                 SELECT 'cuentas' || (to_jsonb(t) - 'medio' - 'de_pago' - 'anula' - 'dispositivo')::text
+                   FROM movimientos_cuenta t ORDER BY 1";
+    let antes = (prueba.foto_sin_anular().await, prueba.textos(resto).await);
+
+    MIGRADOR.run(&prueba.admin).await.unwrap();
+
+    assert_eq!(
+        prueba.texto(&nuevas).await,
+        "anula de_pago dispositivo medio"
+    );
+    let despues = (prueba.foto_sin_anular().await, prueba.textos(resto).await);
+    assert_eq!(despues, antes);
+    let llenas = "SELECT count(*)::text FROM movimientos_cuenta
+                   WHERE num_nonnulls(medio, de_pago, anula, dispositivo) > 0";
+    assert_eq!(prueba.texto(llenas).await, "0");
+    let sin_revisar = "SELECT count(*)::text FROM pg_constraint WHERE NOT convalidated";
+    assert_eq!(prueba.texto(sin_revisar).await, "0");
+    // Quien migra no siempre es superusuario: `mover_deuda` lee las dos tablas con una regla propia.
+    let reglas =
+        "SELECT c.relname || ' ' || p.polcmd::text || ' ' || (p.polroles = ARRAY[c.relowner])
+                    FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid
+                   WHERE p.polname = 'libro_de_cuenta' ORDER BY 1";
+    assert_eq!(
+        prueba.textos(reglas).await,
+        ["clientes * true", "movimientos_cuenta r true"]
+    );
+
+    // Y lo fiado con la 010 se paga y se anula: de 2557 paga 1700, y se anula el de 857.
+    let (_, queda) = pagado(base, QUIEN_A, pago(0x71, CARMEN, 1700, Medio::YapePlin)).await;
+    assert_eq!(queda.deuda, 857);
+    let (hecha, _) = anulada(base, QUIEN_A, 0x91).await;
+    assert!(hecha.anulada.is_some());
+    let cuenta = cuenta_de(base, A, CARMEN, None).await.unwrap();
+    assert_eq!((cuenta.cliente.deuda, cuenta.movimientos.len()), (0, 3));
+    // La de B sigue como estaba.
+    let cuenta = cuenta_de(base, B, CARMEN, None).await.unwrap();
+    assert_eq!((cuenta.cliente.deuda, cuenta.movimientos.len()), (2557, 2));
 }

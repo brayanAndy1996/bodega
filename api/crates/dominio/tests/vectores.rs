@@ -89,15 +89,16 @@ fn ca_01_hay_200_ventas_al_azar_con_los_tres_medios() {
     assert!(por_lineas.iter().all(|&n| n > 0), "{por_lineas:?}");
 }
 
-/// Los casos de antes de la spec 008 y los de antes de la 010, tal como los leen Rust y TypeScript:
-/// `null` no reemplaza a ningún resultado y ninguno se movió. Cada huella es FNV-1a de 64 bits y
-/// salió de otro programa, con los archivos que dejaron la 006 y la 009.
+/// Los casos de antes de las specs 008, 010 y 011, tal como los leen Rust y TypeScript: `null` no
+/// reemplaza a ningún resultado y ninguno se movió. Cada huella es FNV-1a de 64 bits y salió de otro
+/// programa, con los archivos que dejaron la 006, la 009 y la 010.
 #[test]
 fn ca_01_los_casos_de_antes_no_cambian() {
     let texto = leer("vectores/calculo.json");
     for (cuantos, el_ultimo, esperada) in [
         (1_031, "venta-azar-200", 0x7041_c1c2_2baf_7621),
         (1_255, "venta_mixta-azar-200", 0x7561_359b_0f7f_1cab),
+        (1_260, "venta-fiado-el-mayor", 0xc5ac_bf99_2e36_b085),
     ] {
         let de_antes: Vec<&str> = texto
             .lines()
@@ -117,12 +118,11 @@ fn ca_01_los_casos_de_antes_no_cambian() {
     }
 }
 
-/// Spec 010, CA-1: los cinco fiados van al final, con lo que se cobra escrito a mano.
+/// Spec 010, CA-1: los cinco fiados van después de las mixtas, con lo que se cobra escrito a mano.
 #[test]
 fn ca_01_los_cinco_fiados_cobran_el_monto_exacto() {
     let generados = casos(&vectores::generar());
-    assert_eq!(generados.len(), 1_260);
-    for (caso, (id, lineas, total)) in generados[1_255..].iter().zip([
+    for (caso, (id, lineas, total)) in generados[1_255..1_260].iter().zip([
         ("venta-fiado-co-06", json!([[5, 450]]), 2_250),
         ("venta-fiado-no-se-redondea", json!([[1, 237]]), 237),
         ("venta-fiado-un-centimo", json!([[1, 1]]), 1),
@@ -143,13 +143,82 @@ fn ca_01_los_cinco_fiados_cobran_el_monto_exacto() {
     }
 }
 
-/// Spec 008: 12 de borde y 212 ventas. Solo siete no tienen resultado: que falte otro es un error.
+/// Spec 011, CA-1: los 24 pagos cierran el archivo, cada uno con lo que se perdona y lo que queda
+/// escrito a mano.
+#[test]
+fn ca_01_los_veinticuatro_pagos_van_al_final() {
+    let generados = casos(&vectores::generar());
+    assert_eq!(generados.len(), 1_284);
+    let esperados = [
+        ("pago-co-06", "efectivo", 2250, 1000, Some((0, 1250))),
+        ("pago-co-07", "efectivo", 1700, 1000, Some((0, 700))),
+        ("pago-todo-con-redondeo", "efectivo", 857, 850, Some((7, 0))),
+        ("pago-yape-no-redondea", "yape_plin", 857, 850, Some((0, 7))),
+        ("pago-todo-con-yape", "yape_plin", 857, 857, Some((0, 0))),
+        ("pago-todo-con-tarjeta", "tarjeta", 857, 857, Some((0, 0))),
+        (
+            "pago-tarjeta-no-redondea",
+            "tarjeta",
+            857,
+            850,
+            Some((0, 7)),
+        ),
+        (
+            "pago-parcial-no-redondea",
+            "efectivo",
+            857,
+            840,
+            Some((0, 17)),
+        ),
+        ("pago-falta-una-decena", "efectivo", 860, 850, Some((0, 10))),
+        ("pago-ya-exacto", "efectivo", 850, 850, Some((0, 0))),
+        ("pago-redondeo-1", "efectivo", 851, 850, Some((1, 0))),
+        ("pago-redondeo-9", "efectivo", 859, 850, Some((9, 0))),
+        ("pago-efectivo-con-centimos", "efectivo", 857, 857, None),
+        ("pago-efectivo-de-mas", "efectivo", 857, 860, None),
+        ("pago-yape-de-mas", "yape_plin", 857, 858, None),
+        ("pago-siete-centimos-yape", "yape_plin", 7, 7, Some((0, 0))),
+        ("pago-siete-centimos-efectivo", "efectivo", 7, 10, None),
+        ("pago-cero", "efectivo", 7, 0, None),
+        ("pago-negativo", "efectivo", 857, -10, None),
+        ("pago-sin-deuda", "yape_plin", 0, 1, None),
+        ("pago-con-saldo-a-favor", "yape_plin", -1000, 1, None),
+        ("pago-nadie-paga-fiando", "fiado", 857, 857, None),
+        (
+            "pago-el-mayor",
+            "efectivo",
+            99_999_999,
+            99_999_990,
+            Some((9, 0)),
+        ),
+        (
+            "pago-el-mayor-yape",
+            "yape_plin",
+            99_999_999,
+            99_999_999,
+            Some((0, 0)),
+        ),
+    ];
+    assert_eq!(esperados.len(), 24);
+    for (caso, (id, medio, deuda, monto, da)) in generados[1_260..].iter().zip(esperados) {
+        let esperado = json!({
+            "id": id,
+            "regla": "pago",
+            "entrada": {"medio": medio, "deuda": deuda, "monto": monto},
+            "esperado": da.map(|(redondeo, queda)| json!({"redondeo": redondeo, "queda": queda}))
+        });
+        assert_eq!(*caso, esperado);
+    }
+}
+
+/// Spec 008: 12 de borde y 212 ventas. Hasta la 010 solo siete no tienen resultado: que falte otro es
+/// un error. Los de los pagos los dice su propia prueba.
 #[test]
 fn ca_01_los_224_de_la_008_van_juntos_y_solo_siete_no_tienen_resultado() {
     let generados = casos(&vectores::generar());
     let id = |caso: &Value| caso["id"].as_str().unwrap().to_owned();
     assert_eq!(id(&generados[1_031]), "por_peso-nada");
-    let sin_resultado: Vec<String> = generados
+    let sin_resultado: Vec<String> = generados[..1_260]
         .iter()
         .filter(|caso| caso["esperado"].is_null())
         .map(id)

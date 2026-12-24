@@ -1,4 +1,5 @@
-//! Spec 010: fiar y la cuenta de cada cliente, contra PostgreSQL (CA-2 a CA-6 y CA-9 a CA-12). Los
+//! Spec 010: fiar y la cuenta de cada cliente, contra PostgreSQL (CA-2 a CA-6 y CA-9 a CA-11). Anular
+//! un fiado y pagarlo son de la 011: `base_anular_fiado.rs` y `base_pagos.rs`. Los
 //! montos esperados están escritos a mano, y lo que se compara es lo que quedó guardado.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -10,8 +11,8 @@ use comun::clientes::{
     CARMEN, Escrito, JULIO, LUCIA, bajar_clientes, corregir_cliente, cuenta_de, debe, fiada, fiado,
     fiar, intentar_fiar, sin_deuda,
 };
-use comun::hechas::{anulada, anular, del_dia, ver};
-use comun::productos::{LECHE, PAN, bajar};
+use comun::hechas::{del_dia, ver};
+use comun::productos::{LECHE, PAN};
 use comun::ventas::{
     DIA, DeVenta, GASEOSA, Linea, MINUTO, PAPA, YAPE, ahora, efectivo, monto, movido, otro, peso,
     vender, vender_en, vendida, venta,
@@ -20,8 +21,8 @@ use comun::{
     A, B, DESDE_OTRO, OTRO_DISPOSITIVO, Prueba, QUIEN_A, QUIEN_B, a_la_vez, en_ese_orden, preparar,
 };
 use datos::{
-    Anulada, Cliente, ClienteGuardado, DeCuenta, LineaVendida, MOVIMIENTOS_POR_PAGINA, Pago,
-    Producto, Quien, TipoDeCuenta, Vendido,
+    Cliente, ClienteGuardado, DeCuenta, LineaVendida, MOVIMIENTOS_POR_PAGINA, Pago, Producto,
+    Quien, TipoDeCuenta, Vendido,
 };
 use dominio::Dinero;
 use dominio::ventas::Medio;
@@ -786,6 +787,9 @@ async fn ca_09_ciento_veinte_llegan_en_tres_paginas(_: PgPoolOptions, conexion: 
             hora: mediodia + n * MINUTO,
             cambio: n,
             venta: vendida(u128::try_from(n).unwrap()),
+            medio: None,
+            redondeo: 0,
+            anulado: None,
         };
         assert_eq!(movimiento, esperado);
     }
@@ -890,58 +894,6 @@ async fn ca_09_solo_se_sigue_desde_un_movimiento_de_esa_cuenta(
         let cuenta = cuenta_de(base, A, CARMEN, Some(Uuid::from_u128(id))).await;
         assert_eq!(cuenta, None, "{id:x}");
     }
-}
-
-// --- CA-12: un fiado todavía no se anula ---
-
-#[sqlx::test(migrator = "datos::MIGRADOR")]
-async fn ca_12_un_fiado_no_se_anula_y_nada_cambia(_: PgPoolOptions, conexion: PgConnectOptions) {
-    let prueba = preparar(conexion);
-    con_clientes(&prueba).await;
-    prueba
-        .sembrar_persona(A, VENDEDOR.usuario, "900480319", "vendedor")
-        .await;
-    let base = &prueba.base;
-    // Se siembra: aquí se prueba anular y no fiar.
-    prueba
-        .sembrar_fiado(QUIEN_A, 0x91, CARMEN, 1700, HORA)
-        .await;
-    let foto = prueba.foto().await;
-    // Quien la hizo, dos veces, y los demás: siempre lo mismo.
-    for quien in [QUIEN_A, QUIEN_A, DESDE_OTRO, VENDEDOR] {
-        assert_eq!(anular(base, quien, 0x91).await, Anulada::Fiada);
-        assert_eq!(prueba.foto().await, foto);
-    }
-    // En otra bodega, o si no existe, no se dice que es un fiado.
-    assert_eq!(anular(base, QUIEN_B, 0x91).await, Anulada::NoExiste);
-    assert_eq!(anular(base, QUIEN_A, 0x99).await, Anulada::NoExiste);
-    let hecha = ver(base, A, 0x91).await.unwrap();
-    assert_eq!((hecha.anulada, hecha.pago), (None, fiado(CARMEN)));
-
-    // Una pagada se sigue anulando igual, y no toca la cuenta.
-    vendida(base, QUIEN_A, &co_01(0x92, efectivo(2000))).await;
-    let clientes = prueba.clientes().await;
-    let (hecha, _) = anulada(base, QUIEN_A, 0x92).await;
-    assert!(hecha.anulada.is_some());
-    assert_eq!(prueba.clientes().await, clientes);
-    let mut stocks: Vec<i64> = bajar(base, A, 0).await.0.iter().map(|p| p.stock).collect();
-    stocks.sort_unstable();
-    assert_eq!(stocks, [24, 24, 24, 3000]);
-}
-
-/// El mismo fiado hecho con `vender`, que sí movió stock: tampoco vuelve nada.
-#[sqlx::test(migrator = "datos::MIGRADOR")]
-async fn ca_12_un_fiado_con_productos_no_devuelve_stock(
-    _: PgPoolOptions,
-    conexion: PgConnectOptions,
-) {
-    let prueba = preparar(conexion);
-    con_clientes(&prueba).await;
-    let base = &prueba.base;
-    fiada(base, QUIEN_A, &co_01(0x91, fiado(CARMEN))).await;
-    let foto = prueba.foto().await;
-    assert_eq!(anular(base, QUIEN_A, 0x91).await, Anulada::Fiada);
-    assert_eq!(prueba.foto().await, foto);
 }
 
 // --- CA-10: lo que impide la base ---
@@ -1343,7 +1295,7 @@ async fn ca_11_cada_descuadre_de_una_deuda_hace_fallar_la_prueba(
             ],
         ),
         (
-            "un fiado anulado",
+            "un fiado anulado y su deuda no",
             format!(
                 "INSERT INTO anulaciones (bodega_id, venta_id, usuario_id, dispositivo,
                                           hora_celular, version)
@@ -1352,7 +1304,7 @@ async fn ca_11_cada_descuadre_de_una_deuda_hace_fallar_la_prueba(
                 QUIEN_A.usuario,
                 QUIEN_A.dispositivo
             ),
-            &["a|91: es un fiado y está anulado"],
+            &["a|91: se fió, se anuló en la 6 por a1 y su deuda volvió en la - por -"],
         ),
     ] {
         prueba.sql(&sembrar).await;

@@ -199,8 +199,9 @@ pub async fn fiada<L: Linea>(base: &Base, quien: Quien, pedida: &DeVenta<L>) -> 
     }
 }
 
-/// Lo que «Siempre cuadra» agrega en la 010 y no impide la base, en todas las bodegas. Una fila por
-/// cada cosa que no cuadra. Las horas van en milisegundos: no se dice el nombre de nadie.
+/// Lo que «Siempre cuadra» agrega en la 010 y la 011 y no impide la base, en todas las bodegas. Una
+/// fila por cada cosa que no cuadra, sin decir el nombre de nadie. Lo que responde la cuenta se
+/// compara aparte, en [`super::Saldos`].
 pub const DESCUADRES: &str = "
     SELECT format('%s|%s: debe %s, última vez %s; su cuenta suma %s, última vez %s',
                   right(c.bodega_id::text, 1), right(c.id::text, 2), c.deuda,
@@ -231,19 +232,67 @@ pub const DESCUADRES: &str = "
                                  THEN 'persona' END))
       FROM movimientos_cuenta m
       LEFT JOIN ventas v ON v.bodega_id = m.bodega_id AND v.id = m.venta_id
-     WHERE (m.tipo, m.cliente_id, m.cambio, m.hora, m.version, m.usuario_id)
+     WHERE (m.tipo = 'fiado' OR m.venta_id IS NOT NULL)
+       AND (m.tipo, m.cliente_id, m.cambio, m.hora, m.version, m.usuario_id)
            IS DISTINCT FROM (v.medio, v.cliente_id, v.total, v.hora, v.version, v.usuario_id)
     UNION ALL
-    SELECT format('%s|%s: es un fiado y está anulado',
-                  right(v.bodega_id::text, 1), right(v.id::text, 2))
+    SELECT format('%s|%s: se fió, se anuló en la %s por %s y su deuda volvió en la %s por %s',
+                  right(v.bodega_id::text, 1), right(v.id::text, 2),
+                  coalesce(a.version::text, '-'), coalesce(right(a.usuario_id::text, 2), '-'),
+                  coalesce(d.version::text, '-'), coalesce(right(d.usuario_id::text, 2), '-'))
       FROM ventas v
-      JOIN anulaciones a ON a.bodega_id = v.bodega_id AND a.venta_id = v.id
+      LEFT JOIN anulaciones a ON a.bodega_id = v.bodega_id AND a.venta_id = v.id
+      LEFT JOIN movimientos_cuenta m
+           ON m.bodega_id = v.bodega_id AND m.venta_id = v.id AND m.tipo = 'fiado'
+      LEFT JOIN movimientos_cuenta d ON d.bodega_id = m.bodega_id AND d.anula = m.id
      WHERE v.medio = 'fiado'
+       AND (a.version, a.usuario_id) IS DISTINCT FROM (d.version, d.usuario_id)
+    UNION ALL
+    SELECT format('%s|%s: su anulación en la %s no devuelve entero un %s: %s',
+                  right(d.bodega_id::text, 1), right(d.cliente_id::text, 2), d.version, m.tipo,
+                  concat_ws(', ',
+                            CASE WHEN m.tipo = 'anulacion' THEN 'tipo' END,
+                            CASE WHEN d.cliente_id <> m.cliente_id THEN 'cliente' END,
+                            CASE WHEN d.cambio <> -m.cambio THEN 'cambio' END,
+                            CASE WHEN d.hora <> m.hora THEN 'hora' END))
+      FROM movimientos_cuenta d
+      JOIN movimientos_cuenta m ON m.bodega_id = d.bodega_id AND m.id = d.anula
+     WHERE m.tipo = 'anulacion'
+        OR (d.cliente_id, d.cambio, d.hora) IS DISTINCT FROM (m.cliente_id, -m.cambio, m.hora)
+    UNION ALL
+    SELECT format('%s|%s: su redondeo en la %s no es de un pago suyo: %s',
+                  right(r.bodega_id::text, 1), right(r.cliente_id::text, 2), r.version,
+                  concat_ws(', ',
+                            CASE WHEN p.tipo <> 'pago' THEN 'tipo' END,
+                            CASE WHEN p.medio IS DISTINCT FROM 'efectivo' THEN 'medio' END,
+                            CASE WHEN p.cliente_id <> r.cliente_id THEN 'cliente' END,
+                            CASE WHEN p.version <> r.version THEN 'versión' END))
+      FROM movimientos_cuenta r
+      JOIN movimientos_cuenta p ON p.bodega_id = r.bodega_id AND p.id = r.de_pago
+     WHERE (p.tipo, p.medio, p.cliente_id, p.version)
+           IS DISTINCT FROM ('pago', 'efectivo', r.cliente_id, r.version)
+    UNION ALL
+    SELECT format('%s|%s: el pago de la %s está anulado y su redondeo no',
+                  right(r.bodega_id::text, 1), right(r.cliente_id::text, 2), r.version)
+      FROM movimientos_cuenta r
+     WHERE EXISTS (SELECT FROM movimientos_cuenta d
+                    WHERE d.bodega_id = r.bodega_id AND d.anula = r.de_pago)
+       AND NOT EXISTS (SELECT FROM movimientos_cuenta d
+                        WHERE d.bodega_id = r.bodega_id AND d.anula = r.id)
+    UNION ALL
+    SELECT format('%s|%s: tiene a favor %s y sus pagos que valen suman %s',
+                  right(c.bodega_id::text, 1), right(c.id::text, 2), -c.deuda, pagos.suma)
+      FROM clientes c,
+           LATERAL (SELECT coalesce(-sum(p.cambio), 0) AS suma FROM movimientos_cuenta p
+                     WHERE p.bodega_id = c.bodega_id AND p.cliente_id = c.id AND p.tipo = 'pago'
+                       AND NOT EXISTS (SELECT FROM movimientos_cuenta d
+                                        WHERE d.bodega_id = p.bodega_id AND d.anula = p.id)) AS pagos
+     WHERE -c.deuda > pagos.suma
      ORDER BY 1";
 
 impl Prueba {
     /// Una escritura de `mb_tienda` en `quien.bodega`, con la versión ya subida.
-    async fn escribir_a_mano(&self, quien: Quien) -> Transaction<'static, Postgres> {
+    pub(super) async fn escribir_a_mano(&self, quien: Quien) -> Transaction<'static, Postgres> {
         let mut tx = self.tienda.begin().await.unwrap();
         sqlx::query("SELECT set_config('app.bodega_id', $1, true)")
             .bind(quien.bodega.to_string())
@@ -327,7 +376,8 @@ impl Prueba {
         .await
     }
 
-    /// El libro de las cuentas: `bodega|cliente|tipo|venta|cambio|versión|usuario`, por versión.
+    /// El libro de las cuentas: `bodega|cliente|tipo|venta|cambio|versión|usuario`, por versión. Con
+    /// pagos, [`Prueba::libro_de_cuentas`].
     pub async fn cuentas(&self) -> Vec<String> {
         self.textos(
             "SELECT concat_ws('|', right(bodega_id::text, 1), right(cliente_id::text, 2), tipo,

@@ -37,6 +37,7 @@ fn la_lista(del_dia: DelDia) -> VentasDelDia {
             Medio::Efectivo => MedioDePago::Efectivo,
             Medio::YapePlin => MedioDePago::YapePlin,
             Medio::Tarjeta => MedioDePago::Tarjeta,
+            Medio::Fiado => MedioDePago::Fiado,
         },
         total: centimos(venta.total),
         anulada: venta.anulada,
@@ -104,6 +105,9 @@ fn el_detalle(hecha: Hecha) -> VentaDetalle {
             },
             datos::Pago::YapePlin => Pago::YapePlin {},
             datos::Pago::Tarjeta => Pago::Tarjeta {},
+            datos::Pago::Fiado { cliente } => Pago::Fiado {
+                cliente_id: cliente,
+            },
         },
         monto_exacto: centimos(hecha.cuenta.monto_exacto),
         redondeo: centimos(hecha.cuenta.redondeo),
@@ -198,7 +202,7 @@ pub async fn ver(
         (status = 400, description = "pedido_invalido", body = ErrorApi),
         (status = 401, description = "sesion_cerrada", body = ErrorApi),
         (status = 404, description = "venta_no_existe", body = ErrorApi),
-        (status = 409, description = "venta_ya_anulada", body = ErrorApi),
+        (status = 409, description = "venta_ya_anulada o fiado_no_se_anula", body = ErrorApi),
         (status = 503, description = "no_disponible", body = ErrorApi)
     )
 )]
@@ -226,6 +230,7 @@ pub async fn anular(
         Anulada::Nueva(hecha, productos) => (StatusCode::CREATED, hecha, productos),
         Anulada::Repetida(hecha, productos) => (StatusCode::OK, hecha, productos),
         Anulada::PorOtro => return Err(CodigoError::VentaYaAnulada.into()),
+        Anulada::Fiada => return Err(CodigoError::FiadoNoSeAnula.into()),
         Anulada::NoExiste => return Err(CodigoError::VentaNoExiste.into()),
     };
     Ok((

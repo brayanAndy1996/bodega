@@ -23,6 +23,15 @@ export type VentaDeLista = components['schemas']['VentaDeLista'];
 export type VentaDetalle = components['schemas']['VentaDetalle'];
 export type VentaAnulada = components['schemas']['VentaAnulada'];
 export type CodigoError = components['schemas']['CodigoError'];
+export type Saldo = components['schemas']['Saldo'];
+export type Cliente = components['schemas']['Cliente'];
+export type ListaClientes = components['schemas']['ListaClientes'];
+export type DatosCliente = components['schemas']['DatosCliente'];
+export type DatosClienteDueno = components['schemas']['DatosClienteDueno'];
+export type ChoqueCliente = components['schemas']['ChoqueCliente'];
+export type CuentaCliente = components['schemas']['CuentaCliente'];
+export type MovimientoDeCuenta = components['schemas']['MovimientoDeCuenta'];
+export type TipoDeMovimiento = components['schemas']['TipoDeMovimiento'];
 
 export type Resultado<T> =
   | {
@@ -82,6 +91,11 @@ const CODIGOS: Record<CodigoError, true> = {
   venta_ya_guardada: true,
   venta_no_existe: true,
   venta_ya_anulada: true,
+  nombre_de_cliente_invalido: true,
+  cliente_no_existe: true,
+  cliente_ya_guardado: true,
+  cliente_cambiado: true,
+  fiado_no_se_anula: true,
 };
 
 type Respuesta = { data?: unknown; error?: unknown; response: Response };

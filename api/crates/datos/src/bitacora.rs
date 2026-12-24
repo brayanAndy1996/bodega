@@ -31,6 +31,10 @@ pub enum Accion {
     StockCorregido,
     /// El monto no se escribe aquí: está en `costos`, que solo lee el dueño.
     CostoCambiado,
+    /// `objeto`: el cliente. Ni su nombre ni su celular caben aquí.
+    ClienteCreado,
+    /// Igual: solo se sabe quién y cuándo (RF-108).
+    ClienteCorregido,
 }
 
 impl Accion {
@@ -50,6 +54,8 @@ impl Accion {
             Accion::MercaderiaRecibida => "mercaderia_recibida",
             Accion::StockCorregido => "stock_corregido",
             Accion::CostoCambiado => "costo_cambiado",
+            Accion::ClienteCreado => "cliente_creado",
+            Accion::ClienteCorregido => "cliente_corregido",
         }
     }
 }

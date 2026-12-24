@@ -20,12 +20,17 @@ pub struct Salud {
 }
 
 mod acceso;
+mod clientes;
 mod errores;
 mod productos;
 mod stock;
 mod ventas;
 
 pub use acceso::{BodegaPropia, CambioPin, Ingreso, Pin, Registro, SesionAbierta, Token};
+pub use clientes::{
+    ChoqueCliente, Cliente, CuentaCliente, DatosCliente, DatosClienteDueno, ListaClientes,
+    MovimientoDeCuenta, Saldo, TipoDeMovimiento,
+};
 pub use errores::{CodigoError, ErrorApi};
 pub use productos::{
     Centimos, ChoqueProducto, DatosProducto, ListaProductos, Producto, SeVendePor,

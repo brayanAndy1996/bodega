@@ -101,9 +101,15 @@ impl Modo {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pago {
-    Efectivo { paga_con: Dinero },
+    Efectivo {
+        paga_con: Dinero,
+    },
     YapePlin,
     Tarjeta,
+    /// Se anota en la cuenta de ese cliente.
+    Fiado {
+        cliente: Uuid,
+    },
 }
 
 impl Pago {
@@ -112,6 +118,7 @@ impl Pago {
             Pago::Efectivo { .. } => Medio::Efectivo,
             Pago::YapePlin => Medio::YapePlin,
             Pago::Tarjeta => Medio::Tarjeta,
+            Pago::Fiado { .. } => Medio::Fiado,
         }
     }
 
@@ -121,25 +128,29 @@ impl Pago {
             Pago::Efectivo { .. } => "efectivo",
             Pago::YapePlin => "yape_plin",
             Pago::Tarjeta => "tarjeta",
+            Pago::Fiado { .. } => "fiado",
         }
     }
 
     /// El pago como se guardó. `None` si no es ninguno de estos.
-    pub(crate) fn leer(medio: &str, paga_con: Option<i64>) -> Option<Self> {
-        let pago = match paga_con {
-            Some(paga_con) => Pago::Efectivo {
+    pub(crate) fn leer(medio: &str, paga_con: Option<i64>, cliente: Option<Uuid>) -> Option<Self> {
+        let pago = match (paga_con, cliente) {
+            (Some(paga_con), None) => Some(Pago::Efectivo {
                 paga_con: Dinero::centimos(paga_con),
-            },
-            None if medio == Pago::YapePlin.nombre() => Pago::YapePlin,
-            None => Pago::Tarjeta,
+            }),
+            (None, Some(cliente)) => Some(Pago::Fiado { cliente }),
+            (None, None) => [Pago::YapePlin, Pago::Tarjeta]
+                .into_iter()
+                .find(|pago| pago.nombre() == medio),
+            (Some(_), Some(_)) => None,
         };
-        (pago.nombre() == medio).then_some(pago)
+        pago.filter(|pago| pago.nombre() == medio)
     }
 
     fn paga_con(self) -> Option<i64> {
         match self {
             Pago::Efectivo { paga_con } => Some(paga_con.en_centimos()),
-            Pago::YapePlin | Pago::Tarjeta => None,
+            Pago::YapePlin | Pago::Tarjeta | Pago::Fiado { .. } => None,
         }
     }
 }
@@ -159,6 +170,8 @@ pub enum Vendido {
     YaGuardada,
     /// La bodega no tiene alguno de los productos.
     NoExiste,
+    /// Se fió a un cliente que la bodega no tiene.
+    ClienteNoExiste,
 }
 
 /// Una venta ya guardada, con lo que se compara al repetirla.

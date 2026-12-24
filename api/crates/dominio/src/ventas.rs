@@ -23,6 +23,8 @@ pub enum Medio {
     Efectivo,
     YapePlin,
     Tarjeta,
+    /// Se anota en la cuenta del cliente.
+    Fiado,
 }
 
 /// Lo que se cobra: `total` es `monto_exacto` menos `redondeo`.
@@ -85,7 +87,7 @@ pub fn cuenta(importes: &[Dinero], medio: Medio) -> Option<Cuenta> {
         .map(Dinero)?;
     let total = match medio {
         Medio::Efectivo => redondeo_efectivo(monto_exacto),
-        Medio::YapePlin | Medio::Tarjeta => monto_exacto,
+        Medio::YapePlin | Medio::Tarjeta | Medio::Fiado => monto_exacto,
     };
     // Sin líneas, el total también es 0.
     if monto_exacto > MONTO_MAXIMO || total.0 == 0 {

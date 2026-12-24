@@ -6,7 +6,7 @@ use axum::Json;
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use contratos::{ChoqueProducto, CodigoError, ErrorApi, Producto};
+use contratos::{ChoqueCliente, ChoqueProducto, Cliente, CodigoError, ErrorApi, Producto};
 
 /// Plazo para cada paso con la base. Se cuenta aquí: una base congelada no cumple
 /// `statement_timeout`.
@@ -20,6 +20,8 @@ pub(crate) struct Fallo {
     pub(crate) interno: bool,
     /// El producto que choca, en los 409 de guardar.
     producto: Option<Box<Producto>>,
+    /// Lo mismo con un cliente.
+    cliente: Option<Box<Cliente>>,
 }
 
 impl From<CodigoError> for Fallo {
@@ -29,6 +31,7 @@ impl From<CodigoError> for Fallo {
             espera_segundos: None,
             interno: false,
             producto: None,
+            cliente: None,
         }
     }
 }
@@ -38,6 +41,15 @@ impl Fallo {
     pub(crate) fn choque(codigo: CodigoError, producto: Producto) -> Self {
         Self {
             producto: Some(Box::new(producto)),
+            ..codigo.into()
+        }
+    }
+
+    /// Como [`Fallo::choque`], con un cliente. El mensaje no lleva su nombre.
+    #[allow(dead_code)] // Lo usa la spec 010 al implementarse: quitar esta línea entonces.
+    pub(crate) fn choque_de_cliente(codigo: CodigoError, cliente: Cliente) -> Self {
+        Self {
+            cliente: Some(Box::new(cliente)),
             ..codigo.into()
         }
     }
@@ -222,12 +234,37 @@ impl IntoResponse for Fallo {
                 StatusCode::CONFLICT,
                 "Esta venta ya estaba anulada. Antes de devolver el dinero, pregunta si ya se devolvió.",
             ),
+            C::FiadoNoSeAnula => (
+                StatusCode::CONFLICT,
+                "Una venta fiada todavía no se puede anular. Anótalo en tu cuaderno.",
+            ),
+            C::NombreDeClienteInvalido => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "Escribe el nombre del cliente con letras o números, 40 como máximo.",
+            ),
+            C::ClienteNoExiste => (StatusCode::NOT_FOUND, "Ese cliente no está en tu bodega."),
+            C::ClienteYaGuardado => (
+                StatusCode::CONFLICT,
+                "Este cliente ya se había guardado con otros datos. Quedaron los primeros.",
+            ),
+            C::ClienteCambiado => (
+                StatusCode::CONFLICT,
+                "Este cliente cambió mientras lo escribías. Si guardas otra vez, queda lo que escribiste.",
+            ),
             C::NoDisponible => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 "El servidor no responde. Prueba de nuevo en un minuto.",
             ),
         };
         let (codigo, mensaje) = (self.codigo, mensaje.to_owned());
+        if let Some(cliente) = self.cliente {
+            let cuerpo = ChoqueCliente {
+                codigo,
+                mensaje,
+                cliente: *cliente,
+            };
+            return (estado, Json(cuerpo)).into_response();
+        }
         match self.producto {
             Some(producto) => {
                 let cuerpo = ChoqueProducto {

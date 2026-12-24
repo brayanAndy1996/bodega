@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT floor(extract(epoch FROM v.hora) * 1000)::bigint AS \"hora!\",\n                      v.medio, v.paga_con, v.monto_exacto, v.redondeo, v.total,\n                      floor(extract(epoch FROM a.en) * 1000)::bigint AS anulada\n                 FROM ventas v\n                 LEFT JOIN anulaciones a ON a.bodega_id = v.bodega_id AND a.venta_id = v.id\n                WHERE v.bodega_id = $1 AND v.id = $2",
+  "query": "SELECT floor(extract(epoch FROM v.hora) * 1000)::bigint AS \"hora!\",\n                      v.medio, v.paga_con, v.cliente_id, v.monto_exacto, v.redondeo, v.total,\n                      floor(extract(epoch FROM a.en) * 1000)::bigint AS anulada\n                 FROM ventas v\n                 LEFT JOIN anulaciones a ON a.bodega_id = v.bodega_id AND a.venta_id = v.id\n                WHERE v.bodega_id = $1 AND v.id = $2",
   "describe": {
     "columns": [
       {
@@ -33,6 +33,17 @@
       },
       {
         "ordinal": 3,
+        "name": "cliente_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ventas",
+            "name": "cliente_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
         "name": "monto_exacto",
         "type_info": "Int8",
         "origin": {
@@ -43,7 +54,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "redondeo",
         "type_info": "Int8",
         "origin": {
@@ -54,7 +65,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "total",
         "type_info": "Int8",
         "origin": {
@@ -65,7 +76,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "anulada",
         "type_info": "Int8",
         "origin": "Expression"
@@ -81,11 +92,12 @@
       null,
       false,
       true,
+      true,
       false,
       false,
       false,
       null
     ]
   },
-  "hash": "1f66fbed7ee80f696f2bbffa42703b6fe4d4968d14a33c58b8de66a3eacb8f36"
+  "hash": "d34ac94b468ea6f13d8bb4672bcd8827bf3707dd2ef9619fe5cc8038b05f599d"
 }

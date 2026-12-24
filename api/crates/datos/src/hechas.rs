@@ -86,6 +86,8 @@ pub enum Anulada {
     Repetida(Hecha, Vec<Producto>),
     /// La anuló otra persona u otro celular.
     PorOtro,
+    /// Es un fiado: hasta la spec 011 no se anula, y la deuda queda como estaba.
+    Fiada,
     NoExiste,
 }
 
@@ -145,11 +147,11 @@ impl Lectura {
         // Una de más, para saber si falta otra página.
         let mut filas = sqlx::query!(
             r#"SELECT v.id, floor(extract(epoch FROM v.hora) * 1000)::bigint AS "hora!",
-                      v.medio, v.paga_con, v.total, a.venta_id IS NOT NULL AS "anulada!",
+                      v.medio, v.paga_con, v.cliente_id, v.total, a.venta_id IS NOT NULL AS "anulada!",
                       l.nombre AS primero,
                       (SELECT count(*) FROM venta_lineas
                         WHERE bodega_id = $1 AND venta_id = v.id) AS "lineas!"
-                 FROM (SELECT id, hora, medio, paga_con, total FROM ventas
+                 FROM (SELECT id, hora, medio, paga_con, cliente_id, total FROM ventas
                         WHERE bodega_id = $1 AND dia = $2::text::date
                           AND ($3::uuid IS NULL
                                OR (hora, id) < (SELECT hora, id FROM ventas
@@ -177,7 +179,7 @@ impl Lectura {
                     hora: fila.hora,
                     primero: fila.primero,
                     lineas: fila.lineas,
-                    medio: Pago::leer(&fila.medio, fila.paga_con)?.medio(),
+                    medio: Pago::leer(&fila.medio, fila.paga_con, fila.cliente_id)?.medio(),
                     total: Dinero::centimos(fila.total),
                     anulada: fila.anulada,
                 })
@@ -207,7 +209,7 @@ impl Lectura {
     pub async fn venta(&mut self, id: Uuid) -> Result<Option<Hecha>, sqlx::Error> {
         let Some(venta) = sqlx::query!(
             r#"SELECT floor(extract(epoch FROM v.hora) * 1000)::bigint AS "hora!",
-                      v.medio, v.paga_con, v.monto_exacto, v.redondeo, v.total,
+                      v.medio, v.paga_con, v.cliente_id, v.monto_exacto, v.redondeo, v.total,
                       floor(extract(epoch FROM a.en) * 1000)::bigint AS anulada
                  FROM ventas v
                  LEFT JOIN anulaciones a ON a.bodega_id = v.bodega_id AND a.venta_id = v.id
@@ -224,7 +226,8 @@ impl Lectura {
             id,
             hora: venta.hora,
             lineas: self.lineas_hechas(id).await?,
-            pago: Pago::leer(&venta.medio, venta.paga_con).ok_or(sqlx::Error::RowNotFound)?,
+            pago: Pago::leer(&venta.medio, venta.paga_con, venta.cliente_id)
+                .ok_or(sqlx::Error::RowNotFound)?,
             cuenta: Cuenta {
                 monto_exacto: Dinero::centimos(venta.monto_exacto),
                 redondeo: Dinero::centimos(venta.redondeo),

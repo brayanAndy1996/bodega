@@ -24,6 +24,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/clientes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Los clientes que cambiaron en la bodega que hace el pedido, del cambio más antiguo al más
+         *     reciente. Que le fíen a uno también lo cambia.
+         */
+        get: operations["listar_clientes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/clientes/{cliente_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Crea un cliente. Repetir el mismo pedido no crea otro. */
+        put: operations["crear_cliente"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/clientes/{cliente_id}/cuenta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** La cuenta de un cliente: cuánto debe y sus movimientos, del más nuevo al más antiguo. */
+        get: operations["ver_cuenta"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/correcciones/{correccion_id}": {
         parameters: {
             query?: never;
@@ -34,6 +88,23 @@ export interface paths {
         get?: never;
         /** Deja el stock en lo que se contó. Repetir el mismo pedido no corrige otra vez. */
         put: operations["corregir_stock"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dueno/clientes/{cliente_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Corrige el nombre y el celular de un cliente. Solo el dueño. */
+        put: operations["corregir_cliente"];
         post?: never;
         delete?: never;
         options?: never;
@@ -283,6 +354,14 @@ export interface components {
          * @example 450
          */
         Centimos: number;
+        /** @description Cuerpo de los 409 al guardar un cliente: un error con el cliente como está ahora. */
+        ChoqueCliente: {
+            cliente: components["schemas"]["Cliente"];
+            /** @description `cliente_ya_guardado` o `cliente_cambiado`. */
+            codigo: components["schemas"]["CodigoError"];
+            /** @description Texto listo para mostrar. No lleva el nombre. */
+            mensaje: string;
+        };
         /** @description Cuerpo de los 409 al guardar un producto o mover su stock: un error con el producto que choca. */
         ChoqueProducto: {
             /** @description `codigo_repetido`, `producto_cambiado`, `stock_cambiado`, `forma_cambiada` o `ya_guardado`. */
@@ -292,11 +371,41 @@ export interface components {
             /** @description El que ya tiene ese código, o este mismo producto como está ahora. */
             producto: components["schemas"]["Producto"];
         };
+        /** @description Un cliente y cuánto debe. */
+        Cliente: {
+            /**
+             * @description 9 cifras que empiezan en 9.
+             * @example null
+             */
+            celular?: string | null;
+            deuda: components["schemas"]["Saldo"];
+            /**
+             * Format: int32
+             * @description Sube cada vez que alguien corrige sus datos. Se envía al corregirlos.
+             */
+            edicion: number;
+            /** Format: uuid */
+            id: string;
+            /** @example Cliente de ejemplo */
+            nombre: string;
+            /**
+             * Format: int64
+             * @description La hora de su movimiento más nuevo: milisegundos desde 1970, en UTC. Vacío si no tiene.
+             * @example 1797954120000
+             */
+            ultima_vez?: number | null;
+            /**
+             * Format: int64
+             * @description Sube con cualquier cambio. De dos copias vale la mayor, y la más alta que se haya bajado
+             *     va en `desde`.
+             */
+            version: number;
+        };
         /**
          * @description Qué salió mal. La app decide con esto; el texto es para la persona.
          * @enum {string}
          */
-        CodigoError: "pedido_invalido" | "credenciales_invalidas" | "sesion_cerrada" | "pin_actual_errado" | "celular_registrado" | "nombre_invalido" | "celular_invalido" | "pin_invalido" | "pin_facil" | "pin_igual" | "nombre_de_producto_invalido" | "codigo_invalido" | "codigo_de_otra_tienda" | "precio_invalido" | "producto_no_existe" | "codigo_repetido" | "producto_cambiado" | "cantidad_invalida" | "costo_invalido" | "proveedor_invalido" | "solo_dueno" | "stock_cambiado" | "forma_cambiada" | "ya_guardado" | "venta_invalida" | "venta_ya_guardada" | "venta_no_existe" | "venta_ya_anulada" | "demasiados_intentos" | "demasiados_ingresos" | "conexion_frenada" | "registros_frenados" | "no_disponible";
+        CodigoError: "pedido_invalido" | "credenciales_invalidas" | "sesion_cerrada" | "pin_actual_errado" | "celular_registrado" | "nombre_invalido" | "celular_invalido" | "pin_invalido" | "pin_facil" | "pin_igual" | "nombre_de_producto_invalido" | "codigo_invalido" | "codigo_de_otra_tienda" | "precio_invalido" | "producto_no_existe" | "codigo_repetido" | "producto_cambiado" | "cantidad_invalida" | "costo_invalido" | "proveedor_invalido" | "solo_dueno" | "stock_cambiado" | "forma_cambiada" | "ya_guardado" | "venta_invalida" | "venta_ya_guardada" | "venta_no_existe" | "venta_ya_anulada" | "fiado_no_se_anula" | "nombre_de_cliente_invalido" | "cliente_no_existe" | "cliente_ya_guardado" | "cliente_cambiado" | "demasiados_intentos" | "demasiados_ingresos" | "conexion_frenada" | "registros_frenados" | "no_disponible";
         /**
          * @description Lo que se pagó y lo que llegó, sin dividir: el costo de cada uno sale de aquí sin perder
          *     céntimos.
@@ -310,6 +419,16 @@ export interface components {
             cantidad: number;
             pagado: components["schemas"]["Centimos"];
         };
+        /**
+         * @description Respuesta de `GET /v1/clientes/{cliente_id}/cuenta`: el cliente como está ahora y sus
+         *     movimientos, del más nuevo al más antiguo.
+         */
+        CuentaCliente: {
+            cliente: components["schemas"]["Cliente"];
+            /** @description Falta más: hay que pedir otra vez con `despues_de` y el `id` del último. */
+            hay_mas: boolean;
+            movimientos: components["schemas"]["MovimientoDeCuenta"][];
+        };
         /** @description Cuerpo de `PUT /v1/ventas/{venta_id}/anulacion`. */
         DatosAnulacion: {
             /**
@@ -319,6 +438,37 @@ export interface components {
              * @example 1797957720000
              */
             hora: number;
+        };
+        /** @description Cuerpo de `PUT /v1/clientes/{cliente_id}`: un cliente nuevo. */
+        DatosCliente: {
+            /**
+             * @description Un celular peruano, o nada.
+             * @example null
+             */
+            celular?: string | null;
+            /**
+             * @description De 1 a 40 caracteres.
+             * @example Cliente de ejemplo
+             */
+            nombre: string;
+        };
+        /** @description Cuerpo de `PUT /v1/dueno/clientes/{cliente_id}`: los datos corregidos de uno que ya existe. */
+        DatosClienteDueno: {
+            /**
+             * @description Sin él, se queda sin celular.
+             * @example null
+             */
+            celular?: string | null;
+            /**
+             * Format: int32
+             * @description La `edicion` que se estaba viendo.
+             */
+            edicion: number;
+            /**
+             * @description De 1 a 40 caracteres.
+             * @example Cliente de ejemplo
+             */
+            nombre: string;
         };
         /** @description Cuerpo de `PUT /v1/correcciones/{correccion_id}`. */
         DatosCorreccion: {
@@ -529,6 +679,12 @@ export interface components {
             /** @enum {string} */
             modo: "otro";
         };
+        /** @description Respuesta de `GET /v1/clientes`: lo que cambió, de lo más antiguo a lo más reciente. */
+        ListaClientes: {
+            clientes: components["schemas"]["Cliente"][];
+            /** @description Falta más: hay que pedir otra vez desde la `version` del último. */
+            hay_mas: boolean;
+        };
         /** @description Respuesta de `GET /v1/productos`: lo que cambió, de lo más antiguo a lo más reciente. */
         ListaProductos: {
             /** @description Falta más: hay que pedir otra vez desde la `version` del último. */
@@ -539,12 +695,31 @@ export interface components {
          * @description Con qué se pagó, sin los montos.
          * @enum {string}
          */
-        MedioDePago: "efectivo" | "yape_plin" | "tarjeta";
+        MedioDePago: "efectivo" | "yape_plin" | "tarjeta" | "fiado";
         /**
          * @description Por qué se corrige el stock.
          * @enum {string}
          */
         MotivoCorreccion: "conteo" | "se_malogro" | "se_perdio" | "uso_propio" | "mal_anotado";
+        /** @description Algo que cambió la deuda. No dice quién lo anotó: eso lo ve solo el dueño. */
+        MovimientoDeCuenta: {
+            /** @description Lo que subió la deuda, o lo que bajó si es menor que cero. */
+            cambio: components["schemas"]["Saldo"];
+            /**
+             * Format: int64
+             * @description La que vale: milisegundos desde 1970, en UTC.
+             * @example 1797954120000
+             */
+            hora: number;
+            /** Format: uuid */
+            id: string;
+            tipo: components["schemas"]["TipoDeMovimiento"];
+            /**
+             * Format: uuid
+             * @description La venta que se fió. Vacío en lo que no es una venta.
+             */
+            venta_id?: string | null;
+        };
         /** @description Cómo pagó el cliente. */
         Pago: {
             /** @enum {string} */
@@ -557,6 +732,14 @@ export interface components {
         } | {
             /** @enum {string} */
             medio: "tarjeta";
+        } | {
+            /**
+             * Format: uuid
+             * @description Solo su identificador: su nombre no viaja con la venta.
+             */
+            cliente_id: string;
+            /** @enum {string} */
+            medio: "fiado";
         };
         /** @description PIN que escribe la persona. Sin `Debug` ni `Serialize`: no se muestra ni se devuelve. */
         Pin: string;
@@ -620,6 +803,12 @@ export interface components {
             nombre: string;
             pin: components["schemas"]["Pin"];
         };
+        /**
+         * Format: int64
+         * @description Céntimos con signo. En una deuda, bajo cero es saldo a favor del cliente.
+         * @example 2950
+         */
+        Saldo: number;
         /** @description Respuesta de `GET /v1/salud`. */
         Salud: {
             base: components["schemas"]["EstadoBase"];
@@ -650,6 +839,8 @@ export interface components {
              */
             ventas: number;
         };
+        /** @enum {string} */
+        TipoDeMovimiento: "fiado";
         /** @description Token de una sesión: 64 cifras hexadecimales. Sin `Debug`. */
         Token: string;
         /** @description La venta ya está anulada. */
@@ -707,6 +898,8 @@ export interface components {
         };
         /** @description La venta ya está en el servidor. */
         VentaGuardada: {
+            /** @description A quién se le fió, con su deuda de ahora. Solo va en un fiado: lo demás responde como antes. */
+            cliente?: components["schemas"]["Cliente"];
             /** Format: uuid */
             id: string;
             /**
@@ -832,6 +1025,198 @@ export interface operations {
             };
         };
     };
+    listar_clientes: {
+        parameters: {
+            query?: {
+                /** @description La `version` más alta que ya se bajó. Sin ella, todos */
+                desde?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Hasta 200, y los que empaten con el último */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListaClientes"];
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    crear_cliente: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Lo crea la app */
+                cliente_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DatosCliente"];
+            };
+        };
+        responses: {
+            /** @description Ya estaba guardado así */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Cliente"];
+                };
+            };
+            /** @description Creado */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Cliente"];
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description cliente_ya_guardado */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChoqueCliente"];
+                };
+            };
+            /** @description nombre_de_cliente_invalido o celular_invalido */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    ver_cuenta: {
+        parameters: {
+            query?: {
+                /** @description El `id` del último movimiento ya recibido */
+                despues_de?: string;
+            };
+            header?: never;
+            path: {
+                cliente_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Hasta 50 movimientos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CuentaCliente"];
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description cliente_no_existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
     corregir_stock: {
         parameters: {
             query?: never;
@@ -903,6 +1288,95 @@ export interface operations {
                 };
             };
             /** @description cantidad_invalida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    corregir_cliente: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cliente_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DatosClienteDueno"];
+            };
+        };
+        responses: {
+            /** @description Corregido, o ya estaba así */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Cliente"];
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description solo_dueno */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description cliente_no_existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description cliente_cambiado */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChoqueCliente"];
+                };
+            };
+            /** @description nombre_de_cliente_invalido o celular_invalido */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1797,7 +2271,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorApi"];
                 };
             };
-            /** @description producto_no_existe */
+            /** @description producto_no_existe o cliente_no_existe */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -1895,7 +2369,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorApi"];
                 };
             };
-            /** @description venta_ya_anulada */
+            /** @description venta_ya_anulada o fiado_no_se_anula */
             409: {
                 headers: {
                     [name: string]: unknown;

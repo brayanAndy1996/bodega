@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::{Centimos, Producto};
+use crate::{Centimos, Cliente, Producto};
 
 /// Una línea de la venta. `modo` dice cómo se vendió. Dos pesadas del mismo producto son dos líneas.
 ///
@@ -54,6 +54,11 @@ pub enum Pago {
     },
     YapePlin {},
     Tarjeta {},
+    /// No pagó: la venta se anota en su cuenta. No se redondea.
+    Fiado {
+        /// Solo su identificador: su nombre no viaja con la venta.
+        cliente_id: Uuid,
+    },
 }
 
 /// Cuerpo de `PUT /v1/ventas/{venta_id}`: una venta que ya ocurrió.
@@ -91,6 +96,10 @@ pub struct VentaGuardada {
     /// Los productos de la venta como están ahora, una vez cada uno, para poner al día el catálogo.
     /// Vacío si todo fue «Otro monto».
     pub productos: Vec<Producto>,
+    /// A quién se le fió, con su deuda de ahora. Solo va en un fiado: lo demás responde como antes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub cliente: Option<Cliente>,
 }
 
 /// Con qué se pagó, sin los montos.
@@ -100,6 +109,7 @@ pub enum MedioDePago {
     Efectivo,
     YapePlin,
     Tarjeta,
+    Fiado,
 }
 
 /// Respuesta de `GET /v1/ventas`: las ventas de un día de Lima, de la más nueva a la más antigua.

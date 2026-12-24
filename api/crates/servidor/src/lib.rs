@@ -25,6 +25,7 @@ use crate::intentos::Intentos;
 use crate::pines::{Pines, limite_de_espera};
 
 mod acceso;
+mod clientes;
 mod conexion;
 mod fallo;
 mod filas;
@@ -142,7 +143,11 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
         ventas::vender,
         hechas::listar,
         hechas::ver,
-        hechas::anular
+        hechas::anular,
+        clientes::listar,
+        clientes::crear,
+        clientes::corregir,
+        clientes::cuenta
     ),
     modifiers(&Seguridad)
 )]
@@ -227,6 +232,10 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
             get(hechas::ver).put(ventas::vender),
         )
         .route("/v1/ventas/{venta_id}/anulacion", put(hechas::anular))
+        .route("/v1/clientes", get(clientes::listar))
+        .route("/v1/clientes/{cliente_id}", put(clientes::crear))
+        .route("/v1/clientes/{cliente_id}/cuenta", get(clientes::cuenta))
+        .route("/v1/dueno/clientes/{cliente_id}", put(clientes::corregir))
         .layer(middleware::from_fn(recibir_cuerpo))
         .with_state(estado))
 }

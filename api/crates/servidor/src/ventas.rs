@@ -90,6 +90,9 @@ fn revisar(pedido: &DatosVenta) -> Option<(Vec<LineaVendida>, datos::Pago, Cuent
         },
         Pago::YapePlin {} => datos::Pago::YapePlin,
         Pago::Tarjeta {} => datos::Pago::Tarjeta,
+        Pago::Fiado { cliente_id } => datos::Pago::Fiado {
+            cliente: cliente_id,
+        },
     };
     let importes: Vec<Dinero> = lineas.iter().map(|linea| linea.importe).collect();
     let cuenta = cuenta(&importes, pago.medio())?;
@@ -110,7 +113,7 @@ fn revisar(pedido: &DatosVenta) -> Option<(Vec<LineaVendida>, datos::Pago, Cuent
         (status = 201, description = "Guardada", body = VentaGuardada),
         (status = 400, description = "pedido_invalido", body = ErrorApi),
         (status = 401, description = "sesion_cerrada", body = ErrorApi),
-        (status = 404, description = "producto_no_existe", body = ErrorApi),
+        (status = 404, description = "producto_no_existe o cliente_no_existe", body = ErrorApi),
         (status = 409, description = "venta_ya_guardada", body = ErrorApi),
         (status = 422, description = "venta_invalida", body = ErrorApi),
         (status = 503, description = "no_disponible", body = ErrorApi)
@@ -160,6 +163,7 @@ pub async fn vender(
         Vendido::Repetida { total, productos } => (StatusCode::OK, total, productos),
         Vendido::YaGuardada => return Err(CodigoError::VentaYaGuardada.into()),
         Vendido::NoExiste => return Err(CodigoError::ProductoNoExiste.into()),
+        Vendido::ClienteNoExiste => return Err(CodigoError::ClienteNoExiste.into()),
     };
     Ok((
         http,
@@ -167,6 +171,7 @@ pub async fn vender(
             id,
             total: Centimos(total.en_centimos()),
             productos: productos.into_iter().map(para_la_app).collect(),
+            cliente: None, // Spec 010: a quién se le fió, leído en la misma transacción.
         }),
     ))
 }

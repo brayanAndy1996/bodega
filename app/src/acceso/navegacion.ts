@@ -2,7 +2,7 @@ import type { SesionAbierta } from '@mi-bodega/cliente';
 import { type Href, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 
-import { olvidarRecados } from '../productos/recados';
+import { dejar, olvidarRecados } from '../productos/recados';
 import { leerSesion, olvidarSesion } from './sesion';
 
 type Router = ReturnType<typeof useRouter>;
@@ -18,12 +18,20 @@ export function irSinVuelta(router: Router, destino: Href) {
   router.replace(destino);
 }
 
+/**
+ * A «Ingreso», con lo que dijo el servidor. El mensaje va en memoria; en la dirección, solo la marca
+ * de que se cerró.
+ */
+export function irPorCierre(router: Router, mensaje: string) {
+  irSinVuelta(router, { pathname: '/ingreso', params: { cerrada: 'si' } });
+  // Después: `irSinVuelta` olvida los recados.
+  dejar('cierre', mensaje);
+}
+
 /** El servidor dio `sesion_cerrada` a ese token. Solo si era la sesión guardada se va al ingreso. */
-export async function cerradaPorElServidor(router: Router, token: string) {
+export async function cerradaPorElServidor(router: Router, token: string, mensaje: string) {
   const resultado = await olvidarSesion(token, 'servidor');
-  if (resultado === 'borrada') {
-    irSinVuelta(router, { pathname: '/ingreso', params: { cerrada: 'si' } });
-  }
+  if (resultado === 'borrada') irPorCierre(router, mensaje);
   return resultado;
 }
 

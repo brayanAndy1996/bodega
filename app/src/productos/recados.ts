@@ -36,6 +36,8 @@ type Recados = {
   elegido?: string;
   /** Lo que se buscó sin hallarlo, para «Cliente nuevo». */
   nombreEscrito?: string;
+  /** El mensaje con el que el servidor cerró la sesión, para «Ingreso». */
+  cierre?: string;
 };
 
 let recados: Recados = {};

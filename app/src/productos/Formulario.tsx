@@ -191,7 +191,7 @@ export function Formulario({
     }
     if (resultado.estado === 'sin_conexion') return fallar(SIN_RESPUESTA);
     if (resultado.codigo === 'sesion_cerrada') {
-      const cierre = await cerradaPorElServidor(router, sesion.token);
+      const cierre = await cerradaPorElServidor(router, sesion.token, resultado.mensaje);
       if (cierre !== 'borrada') fallar(cierre === 'fallo' ? NO_PUDO_CERRAR : null);
       return;
     }

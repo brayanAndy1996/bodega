@@ -56,6 +56,8 @@ export type Resultado<T> =
       producto?: Producto;
       /** Lo mismo al guardar un cliente. */
       cliente?: Cliente;
+      /** Solo con `tope_de_celulares`: los que puede cerrar para entrar; vacío si no es el dueño. */
+      celulares?: CelularAbierto[];
     }
   | { estado: 'sin_conexion' };
 
@@ -136,7 +138,7 @@ async function pedirAlServidor<T>(
         return { estado: 'listo', datos, ...(repetido ? { repetido } : {}) };
       }
     } else if (!response.ok && esObjeto(error)) {
-      const { codigo, mensaje, producto, cliente } = error;
+      const { codigo, mensaje, producto, cliente, celulares } = error;
       if (esCodigo(codigo) && typeof mensaje === 'string') {
         const espera = error.espera_segundos;
         return {
@@ -146,6 +148,9 @@ async function pedirAlServidor<T>(
           ...(esEspera(espera) ? { esperaSegundos: espera } : {}),
           ...(response.status === 409 && esProducto(producto) ? { producto } : {}),
           ...(response.status === 409 && esCliente(cliente) ? { cliente } : {}),
+          ...(response.status === 409 && codigo === 'tope_de_celulares'
+            ? { celulares: sonCelulares(celulares) ? celulares : [] }
+            : {}),
         };
       }
     }
@@ -196,6 +201,26 @@ function esProducto(v: unknown): v is Producto {
     Number.isSafeInteger(v.version) &&
     Number.isSafeInteger(v.edicion)
   );
+}
+
+function esCelular(v: unknown): v is CelularAbierto {
+  return (
+    esObjeto(v) &&
+    typeof v.id === 'string' &&
+    (v.modelo == null || typeof v.modelo === 'string') &&
+    esEntero(v.entro) &&
+    esEntero(v.usado) &&
+    typeof v.este === 'boolean'
+  );
+}
+
+const sonCelulares = (v: unknown): v is CelularAbierto[] => Array.isArray(v) && v.every(esCelular);
+
+function leerCelulares(cuerpo: unknown): CelularesAbiertos | undefined {
+  if (!esObjeto(cuerpo) || !sonCelulares(cuerpo.celulares) || !esEntero(cuerpo.tope)) {
+    return undefined;
+  }
+  return cuerpo as CelularesAbiertos;
 }
 
 function esCosto(v: unknown): v is Costo {
@@ -744,5 +769,33 @@ export function anularPago(
       }),
     [200, 201],
     (cuerpo) => leerPagoAnulado(pagoId, cuerpo),
+  );
+}
+
+/** Los celulares que están abiertos. Solo el dueño. */
+export function verCelulares(url: string, token: string): Promise<Resultado<CelularesAbiertos>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).GET('/v1/dueno/celulares', { headers: conSesion(token), signal }),
+    [200],
+    leerCelulares,
+  );
+}
+
+/** Cierra ese celular y entrega los que quedan; repetirlo no cambia nada. Solo el dueño. */
+export function cerrarCelular(
+  url: string,
+  token: string,
+  id: string,
+): Promise<Resultado<CelularesAbiertos>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).DELETE('/v1/dueno/celulares/{celular_id}', {
+        headers: conSesion(token),
+        params: { path: { celular_id: id } },
+        signal,
+      }),
+    [200],
+    leerCelulares,
   );
 }

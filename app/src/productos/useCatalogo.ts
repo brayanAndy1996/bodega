@@ -61,7 +61,7 @@ export function useCatalogo() {
 
   useEffect(() => {
     if (!cerrada) return;
-    const cierre = cierres.get(fallo) ?? cerradaPorElServidor(router, tokenAbierto);
+    const cierre = cierres.get(fallo) ?? cerradaPorElServidor(router, tokenAbierto, fallo.mensaje);
     cierres.set(fallo, cierre);
     void cierre.then((resultado) => {
       // Ya hay otra sesión: se abre su catálogo.

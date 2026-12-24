@@ -39,7 +39,7 @@ export function useCosto(
           return setVisto({ id, costo: { forma: producto.se_vende_por, par } });
         }
         if (resultado.estado === 'rechazado' && resultado.codigo === 'sesion_cerrada') {
-          if ((await cerradaPorElServidor(router, token)) === 'borrada') return;
+          if ((await cerradaPorElServidor(router, token, resultado.mensaje)) === 'borrada') return;
         }
         setVisto({ id, costo: 'fallo' });
       });

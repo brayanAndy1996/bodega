@@ -161,7 +161,7 @@ export function useHoja<T extends object>(
     }
     const { codigo, mensaje, producto } = resultado;
     if (codigo === 'sesion_cerrada') {
-      const cierre = await cerradaPorElServidor(router, sesion.token);
+      const cierre = await cerradaPorElServidor(router, sesion.token, mensaje);
       if (cierre !== 'borrada') {
         soltar();
         avisar(cierre === 'fallo' ? NO_PUDO_CERRAR : null);

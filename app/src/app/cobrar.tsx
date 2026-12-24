@@ -48,7 +48,13 @@ import { Pie } from '../ventas/Pie';
 import { CERO_EN_EFECTIVO, escribirBillete, escribirRedondeo } from '../ventas/textos';
 import { useAQuien } from '../ventas/useAQuien';
 import { useVentas, useVentasLeidas } from '../ventas/useVentas';
-import { confirmar, enviarPendientes, importesDe, verVentas } from '../ventas/ventas';
+import {
+  confirmar,
+  enviarPendientes,
+  importesDe,
+  sesionDeVentas,
+  verVentas,
+} from '../ventas/ventas';
 
 const MEDIOS: { medio: Medio; nombre: string; detalle: string; dibujo: number }[] = [
   { medio: 'efectivo', nombre: 'Efectivo', detalle: 'Calcula el vuelto', dibujo: billete },
@@ -100,6 +106,8 @@ export default function Cobrar() {
   // Sin venta, o de hace rato, a «Inicio»; con algo que cambió de forma, a quitarlo.
   useEffect(() => {
     if (!enfocada || ocupado.current) return;
+    // Sin sesión las ventas quedan vacías: ya se está yendo a «Ingreso», y «Inicio» le ganaría.
+    if (!sesionDeVentas()) return;
     if (olvidada || (leidas && lineas.length === 0)) router.dismissTo('/inicio');
     else if (otraForma) router.dismissTo('/venta');
   }, [enfocada, olvidada, leidas, lineas.length, otraForma, router]);

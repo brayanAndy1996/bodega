@@ -112,6 +112,31 @@ Si en efectivo el total queda en S/ 0.00, cobra con **Yape / Plin** o agrega alg
 
 Fiar es dejar que el cliente pague después. En **Cobrar**, toca **Fiado** y elige a quien le fías: la venta queda anotada en su cuenta. Hasta la etapa 6, usa solo nombres inventados para tus clientes.
 
+## Cómo registrar un pago de un fiado
+
+Necesitas internet para anotar un pago.
+
+1. Abre **Fiados** y toca a la persona que te pagó. Ahí ves cuánto debe.
+2. Toca **Registrar pago**.
+3. Escribe cuánto te pagó. Si te paga todo, toca **Todo** y sale lo que debe.
+4. Elige cómo pagó: **Efectivo**, **Yape / Plin** o **Tarjeta**. Viene marcado **Efectivo**.
+5. Mira lo que sale debajo: **Quedará debiendo** con cuánto le queda, o **Quedará en cero**. Si pagó todo en efectivo, la app dice cuánto se perdona con **Redondeo**.
+6. Toca **Anotar pago de S/** con el monto que escribiste. Sale **Pago anotado**.
+
+En efectivo, escribe montos que terminen en 0, como S/ 8.50. Si debe menos de S/ 0.10, no se puede cobrar en efectivo: usa Yape / Plin o tarjeta.
+
+Si la app dice que el pago es más que lo que debe, mira cuánto debe ahora y anota el pago otra vez. Si no hay conexión, toca el botón otra vez: la app no anota el pago dos veces.
+
+## Cómo anular un pago
+
+Solo el dueño puede anular un pago. Necesitas internet. No se puede deshacer: úsalo solo si el pago se anotó mal.
+
+1. Abre **Fiados**, toca a la persona y toca el pago.
+2. Toca **Anular pago**. La app pregunta **¿Anular este pago?** y dice cuánto vuelve a su deuda.
+3. Toca **Sí, anular**. Sale **Pago anulado**. Si no era, toca **No** y no pasa nada.
+
+La app no devuelve dinero. El pago queda tachado en la cuenta.
+
 ## Cómo ver las ventas y anular una
 
 Necesitas internet para ver las ventas y para anular.
@@ -123,6 +148,18 @@ Necesitas internet para ver las ventas y para anular.
 5. Toca **Sí, anular**. Sale «Venta anulada» con lo que hay que devolver. Toca **Listo**. Si no era, toca **No** y no pasa nada.
 
 Anular no se puede deshacer. Si te equivocas, tendrás que vender otra vez. Si un producto se contó después de la venta, la app lo dice: revisa cuánto queda.
+
+## Cómo anular un fiado
+
+Anular un fiado quita la venta de lo que debe la persona y devuelve los productos al stock. Necesitas internet. No se puede deshacer.
+
+1. En **Inicio**, toca **Ver ventas** y toca la venta fiada.
+2. Toca **Anular venta**. La app dice cuánto se resta de lo que debe la persona y pregunta si quieres anularla.
+3. Toca **Sí, anular**. Sale el aviso con lo que se restó y cuánto debe ahora.
+
+Un fiado no es dinero que se devuelve. Debajo la app dice **No le devuelvas dinero**. Si la persona ya te había pagado una parte, le queda a favor para su próximo fiado.
+
+Si la venta todavía está por enviar, podrás anularla cuando llegue a internet.
 
 ## Qué pasa si no hay internet
 

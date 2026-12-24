@@ -393,7 +393,31 @@ jobs:
             -H "Authorization: Bearer $token" "$url/v1/clientes/$cliente/cuenta")
           test "$codigo" = "200"
           jq -e --arg venta "$venta" '.cliente.deuda == 237 and (.movimientos | length == 1) and .movimientos[0].cambio == 237 and .movimientos[0].venta_id == $venta' "$RUNNER_TEMP/cuenta.json" > /dev/null
-      - name: Anular el fiado con 409 y ver que la deuda sigue en 2.37
+      - name: Pagar 2.30 en efectivo con 201 y deuda 0, y repetir el mismo pago con 200
+        # Datos inventados. Pago 0b0d0000-…-000000000601 de S/ 2.30 en efectivo: paga todo, así que los 7 céntimos se perdonan.
+        run: |
+          url=http://127.0.0.1:8080
+          token=$(jq -re '.token' "$RUNNER_TEMP/registro.json")
+          cliente=0b0d0000-0000-4000-8000-000000000501
+          pago=0b0d0000-0000-4000-8000-000000000601
+          # Un solo cuerpo, enviado dos veces tal cual. No se toma de la respuesta del servidor.
+          cuerpo='{"monto":230,"medio":"efectivo"}'
+          codigo=$(curl -s -o "$RUNNER_TEMP/pago.json" -w '%{http_code}' -X PUT \
+            -H 'Content-Type: application/json' -H "Authorization: Bearer $token" \
+            --data "$cuerpo" "$url/v1/clientes/$cliente/pagos/$pago")
+          test "$codigo" = "201"
+          jq -e --arg pago "$pago" '.pago.id == $pago and .cliente.deuda == 0' "$RUNNER_TEMP/pago.json" > /dev/null
+          codigo=$(curl -s -o "$RUNNER_TEMP/pago.json" -w '%{http_code}' -X PUT \
+            -H 'Content-Type: application/json' -H "Authorization: Bearer $token" \
+            --data "$cuerpo" "$url/v1/clientes/$cliente/pagos/$pago")
+          test "$codigo" = "200"
+          jq -e --arg pago "$pago" '.pago.id == $pago and .cliente.deuda == 0' "$RUNNER_TEMP/pago.json" > /dev/null
+          codigo=$(curl -s -o "$RUNNER_TEMP/cuenta.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $token" "$url/v1/clientes/$cliente/cuenta")
+          test "$codigo" = "200"
+          jq -e --arg pago "$pago" '.cliente.deuda == 0 and (.movimientos | length == 2) and .movimientos[0].id == $pago and .movimientos[0].cambio == -230' "$RUNNER_TEMP/cuenta.json" > /dev/null
+      - name: Anular el fiado con 201, y la deuda queda en -2.30 (a favor)
+        # Datos inventados. Venta 0b0d0000-…-000000000404 de S/ 2.37 fiada. El redondeo del pago que la cerró se quita con ella.
         run: |
           url=http://127.0.0.1:8080
           token=$(jq -re '.token' "$RUNNER_TEMP/registro.json")
@@ -402,12 +426,12 @@ jobs:
           codigo=$(curl -s -o "$RUNNER_TEMP/anulada.json" -w '%{http_code}' -X PUT \
             -H 'Content-Type: application/json' -H "Authorization: Bearer $token" \
             --data '{"hora":'"$(date +%s%3N)"'}' "$url/v1/ventas/$venta/anulacion")
-          test "$codigo" = "409"
-          jq -e '.codigo == "fiado_no_se_anula"' "$RUNNER_TEMP/anulada.json" > /dev/null
+          test "$codigo" = "201"
+          jq -e --arg venta "$venta" --arg cliente "$cliente" '.venta.id == $venta and .venta.anulada != null and .cliente.id == $cliente and .cliente.deuda == -230' "$RUNNER_TEMP/anulada.json" > /dev/null
           codigo=$(curl -s -o "$RUNNER_TEMP/cuenta.json" -w '%{http_code}' \
             -H "Authorization: Bearer $token" "$url/v1/clientes/$cliente/cuenta")
           test "$codigo" = "200"
-          jq -e '.cliente.deuda == 237 and (.movimientos | length == 1)' "$RUNNER_TEMP/cuenta.json" > /dev/null
+          jq -e '.cliente.deuda == -230 and (.movimientos | length == 2) and .movimientos[0].anulado == null and .movimientos[1].anulado != null' "$RUNNER_TEMP/cuenta.json" > /dev/null
       - name: Reiniciar el servidor y entrar otra vez con el mismo PIN
         run: |
           url=http://127.0.0.1:8080

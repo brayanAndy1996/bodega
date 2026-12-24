@@ -67,7 +67,7 @@ Pruebas cada etapa cuando quieras: el desarrollo no espera por ti.
 
 - `por_monto` con monto 0: cerrado en la 008. Con monto o precio 0 los dos dicen «sin resultado», y está en los vectores.
 - Avisos de `npm audit` → 002, al confirmar Expo SDK 58.
-- Controles que la 001 dejó pendientes: todos cerrados. Rutas con identificadores ajenos y mutantes, en la 002; `Costo` fuera de `/dueno/` y stock igual a su libro, en la 005. La 010 suma la deuda a esa misma comprobación.
+- Controles que la 001 dejó pendientes: todos cerrados. Rutas con identificadores ajenos y mutantes, en la 002; `Costo` fuera de `/dueno/` y stock igual a su libro, en la 005. La 010 sumó la deuda a esa misma comprobación.
 - ¿Pide el PIN al abrirse? → 003. Etiquetera real → 018. Cómo instalar la app sin Expo Go: cerrado en la 028. Tiquetera real → `POR-PROBAR.md`. Consulta legal sobre el borrado → 027. Que un contador revise la leyenda del papel de la tiquetera → publicación.
 
 ### Lo que la 005 deja listo, y para quién
@@ -158,6 +158,22 @@ Pruebas cada etapa cuando quieras: el desarrollo no espera por ti.
 - **El archivo de GitHub vence**, a los 90 días si nadie lo cambió ◐. Para tener otro se corre «App para instalar» a mano, en **Actions**.
 - **Publicación**: clave propia, fuera del repositorio; `android.package` definitivo, y mirar que `expo-dev-client` no vaya en la app publicada. Desde 2027 Google pide que quien hace una app esté registrado: es una cuenta del usuario y se le pregunta.
 
+### Lo que la 010 deja listo, y para quién
+
+Corregir a un cliente (RF-108) ya está: a la 026 le quedan ocultar, anonimizar y entregar los datos.
+
+- **Quien reciba la copia de un cliente**: `guardarClientes` la muestra en el acto. `recibirCliente` espera a que salgan sus fiados por enviar, para no sumarlos dos veces.
+- **011**: su esqueleto ya se rehízo sobre esto. Lo que cambia, en su `plan.md`.
+- **012**: el celular ya está limpio. El mensaje usa la deuda del servidor, no la que se ve con fiados por enviar.
+- **014**: un fiado de alguien oculto o anonimizado merece su marca. «Hecha tras un cierre» vale igual para un fiado.
+- **015**: un fiado cuenta en lo vendido y no en el efectivo. «Resumen» ocupa el lugar libre de la barra.
+- **023**: el vendedor no ve el lápiz; el servidor ya le responde 403.
+- **024**: quién fió sale de `movimientos_cuenta.usuario_id`.
+- **025**: clientes y movimientos; un nombre que empieza en `=` es un ataque del catálogo.
+- **026**: `mover_deuda` debe volver a mostrar a un cliente oculto al que se le suma un fiado atrasado. Anonimizar sube `version`, para que llegue a los celulares, y `edicion`: si no, quien tenía abierto «Corregir cliente» devolvería el nombre sin aviso.
+- **027**: borrar la bodega se lleva clientes y cuentas. Con 250 000 ventas, 200 000 de ellas fiadas, 4.5 segundos.
+- **Publicación**: `log_error_verbosity = terse`, y los respaldos con nombres (`03b`). El servidor se actualiza antes que la app: con uno anterior, un fiado queda como no aceptado.
+
 ## Qué puede ir en paralelo
 
 Dos a la vez como máximo, con el contrato de ambas ya subido:
@@ -182,7 +198,7 @@ Se diseñan dentro de cada spec, con el estilo aprobado, y quedan marcadas para 
 | 008 | Otro monto |
 | 009 | Lista de ventas, confirmar anulación |
 | 028 | Tiquetera en Ajustes, «Imprimir» en P8 y 26, y el papel |
-| 010 | Formulario «Cliente nuevo» |
+| 010 | Formulario «Cliente nuevo», que también corrige |
 | 011 | Registrar pago, anular pago, saldo a favor |
 | 012 | Aviso de horario restringido |
 | 013 | Celulares con sesión, tope alcanzado |
@@ -194,7 +210,7 @@ Se diseñan dentro de cada spec, con el estilo aprobado, y quedan marcadas para 
 | 023 | Vendedores; P2, P10, P11, P12 y P16 sin costos |
 | 024 | Historial, aviso al abrir |
 | 025 | Descargar mis datos |
-| 026 | Editar, ocultar y anonimizar cliente; ocultar producto |
+| 026 | Ocultar y anonimizar cliente; ocultar producto |
 | 027 | Aviso de privacidad y borrar cuenta, en app y web |
 
 ## Para el final o fuera

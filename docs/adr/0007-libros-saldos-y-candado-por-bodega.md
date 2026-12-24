@@ -19,7 +19,7 @@ Opción 3.
 
 - `movimientos_stock` y `movimientos_cuenta` solo aceptan filas nuevas: el rol de tienda no tiene permiso para modificar ni borrar.
 - `productos.stock` y `clientes.deuda` se actualizan en la misma transacción que el movimiento.
-- El stock lo mueve la base (spec 005): al agregar una fila a `movimientos_stock`, el disparador `mover_stock` cambia `stock`, `contado` y `version`. El rol de tienda no puede escribir `stock` ni `contado`.
+- El stock lo mueve la base (spec 005): al agregar una fila a `movimientos_stock`, el disparador `mover_stock` cambia `stock`, `contado` y `version`. El rol de tienda no puede escribir `stock` ni `contado`. La deuda, igual (spec 010): `mover_deuda`, al agregar una fila a `movimientos_cuenta`.
 - Toda transacción de escritura empieza subiendo `bodegas.version`. Eso bloquea la fila de la bodega: sus escrituras ocurren de una en una. Lo hace el envoltorio, no cada desarrollador.
 - Las lecturas no esperan. Cada una ve una foto fija de la base de principio a fin y no puede escribir (spec 005).
 - Tras cada prueba de integración se comprueba que cada saldo es la suma de su libro.
@@ -32,7 +32,15 @@ Opción 3.
 - **Corre con los permisos del dueño de las tablas** (`SECURITY DEFINER`): es la única manera de mover una columna que el rol de tienda no puede escribir. Aun así ve solo la bodega fijada, por la regla `libro_de_stock`.
 - **El permiso de ejecutarla está retirado a todos.** Una función de disparador se puede enganchar a cualquier tabla propia. Con SQL inyectado bastaba una tabla temporal para mover el stock sin dejar fila en el libro, también en otra bodega. PostgreSQL pide ese permiso al crear el disparador, no al dispararse: el nuestro sigue funcionando.
 - **Tampoco se pueden crear tablas temporales**, como segunda defensa. Esta solo vale si quien migra es dueño de la base: si no, PostgreSQL avisa y la deja abierta. Se comprueba en la publicación.
-- Toda función nueva con permisos propios nace sin permiso de ejecución y con su prueba. `clientes.deuda` (010) puede seguir este camino.
+- Toda función nueva con permisos propios nace sin permiso de ejecución y con su prueba. La deuda sigue este camino.
+
+## El disparador de la deuda (spec 010)
+
+- `mover_deuda` suma `cambio` a `clientes.deuda`, pone en el cliente la `version` del movimiento y sube `ultima_vez` si su `hora` es mayor: una venta atrasada suma, y no atrasa la última vez.
+- Vale todo lo de arriba: va después de la fila, con los permisos del dueño de las tablas, ve solo la bodega fijada (regla `libro_de_cuenta`) y nadie puede ejecutarla ni engancharla.
+- **La fila de un fiado se copia de la venta ya guardada**, con una sola orden, y no del pedido: cliente, monto y hora no pueden diferir. La base impide dos filas de una misma venta.
+- **Lo que no impide**: con SQL inyectado, una fila `fiado` a nombre de otro cliente o por otro monto que los de su venta. Aceptado: quien ya escribe SQL puede inventar la venta entera, y «Siempre cuadra» lo nota.
+- `deuda` admite menos de cero. Qué rechaza un pago o una anulación lo agrega la 011, en esta misma función.
 
 ## Consecuencias
 

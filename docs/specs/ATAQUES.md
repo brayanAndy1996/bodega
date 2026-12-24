@@ -111,6 +111,12 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Fiados y pagos | Debe S/ 8.57 y paga S/ 8.50 → en efectivo queda en 0.00 con redondeo 0.07; con Yape debe S/ 0.07 | catálogo inicial |
 | Fiados y pagos | Fiado de S/ 8.57 pagado con S/ 8.50 en efectivo y luego anulado → saldo a favor de S/ 8.50, lo que de verdad entró (RF-097) | catálogo inicial |
 | Fiados y pagos | El mismo pago de S/ 10.00 llega dos veces por mala señal → se descuenta una sola vez | catálogo inicial |
+| Fiados y pagos | Corregir a un cliente con su fiado ya en el servidor y la respuesta en camino → la deuda no salta | 010 |
+| Fiados y pagos | Corregir a un cliente con dos fiados en la cola y que llegue tarde la respuesta del primero, con el nombre de antes → el nombre viejo no vuelve | 010 |
+| Fiados y pagos | Un fiado de hace horas, por enviar, de alguien con más de una página de movimientos más nuevos → se suma una vez y sigue a la vista, aunque haya que bajar | 010 |
+| Fiados y pagos | Intercambiar los nombres de dos clientes con fiados en la cola → cada fiado entra a la cuenta de quien se eligió, y todas las pantallas dicen el nombre de ahora | 010 |
+| Fiados y pagos | Leer una cuenta sin parar mientras le fían desde otro celular → la deuda y los movimientos son del mismo instante | 010 |
+| Acceso y sesiones | La app muere en cada paso de «Salir» y se abre sin entrar → no queda ningún nombre, celular ni deuda en sus archivos | 010 |
 | Cola sin internet | La misma venta llega dos veces al mismo tiempo, y otra vez con el total cambiado → queda solo la primera, intacta | catálogo inicial |
 | Cola sin internet | El celular se apaga tras enviar 20 de 50 ventas, sin recibir la última respuesta → al volver hay 50 exactas y el stock cuadra | catálogo inicial |
 | Cola sin internet | Venta con el celular adelantado 2 años → entra, pero no queda con fecha del futuro | catálogo inicial |

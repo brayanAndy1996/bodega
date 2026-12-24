@@ -103,3 +103,14 @@ Lo que ninguna máquina comprueba. El usuario lo prueba cuando quiere; nada espe
 | 028 | Sin internet | Modo avión con el Bluetooth prendido: vender e imprimir | |
 | 028 | Android viejo | En uno con Android 11 o menos: no pide permiso e imprime | |
 | 028 | Expo Go | Abrir la app ahí: vende igual, y «Tiquetera» dice que esa app no imprime | |
+| 010 | Fiar rápido | Con 15 clientes, fiarle a uno desde «Cobrar»: ¿estaba entre los tres que se ven? ¿Cuántos toques fueron? | |
+| 010 | La persona correcta | Crear «Carmen» y «Carmen del 302» y fiarle a una: ¿se distinguen sin pensar? | |
+| 010 | Cliente nuevo en plena venta | «+ Cliente nuevo», guardarlo y fiarle: la venta sigue igual y él queda elegido | |
+| 010 | Mala señal | Guardar un cliente y poner modo avión; volver y tocar otra vez: hay uno solo | |
+| 010 | Sin internet | Modo avión, fiarle a alguien dos veces: la deuda sube cada vez y no salta al volver la señal | |
+| 010 | Alguien nuevo sin internet | ¿Se entiende por qué no se puede y qué hacer? | |
+| 010 | Salir con fiados por enviar | Vender en modo avión, volver la señal un momento, salir y entrar: la venta llega y dice a quién se le fió | |
+| 010 | El papel | Imprimir un fiado: ¿el cliente entiende que no pagó? ¿Hace falta el nombre? | |
+| 010 | Letra grande y lector de pantalla | «Cobrar» con alguien elegido y «Fiados» se leen completos | |
+| 010 | Se va la señal con alguien elegido | Elegir a la tercera persona y poner modo avión: pasa al segundo lugar. ¿Desconcierta? El botón sigue con su nombre | |
+| 010 | Teclado y botón atrás de Android | En la hoja de buscar y en «Cliente nuevo», el teclado no tapa la casilla ni el botón. Atrás cierra la hoja, no «Cobrar» | |

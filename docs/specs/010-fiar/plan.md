@@ -12,7 +12,8 @@
 | `cliente/src/acceso.ts` | 5 códigos y cuatro funciones |
 | `app/src/calculo/deuda.ts` | Sumar deudas, con signo |
 | `app/src/productos/catalogo.ts` | Guarda y baja también los clientes |
-| `app/src/clientes/` | Nuevo: `clientes.ts`, `useClientes.ts`, `useCuenta.ts`, `textos.ts`, `HojaClientes.tsx`, `FormularioCliente.tsx` |
+| `app/src/clientes/` | Nuevo: `clientes.ts`, `useClientes.ts`, `useCuenta.ts`, `textos.ts`, `FormularioCliente.tsx` |
+| `app/src/ventas/` | Nuevo: `useAQuien.ts`, `AQuien.tsx`, `FilaDeCliente.tsx`, `HojaClientes.tsx` |
 | `app/src/ventas/ventas.ts` | `fiado` al confirmar, al enviar y en `ultima` |
 | `app/src/tiquetera/papel.ts` | El renglón del fiado |
 | `app/src/app/` | Nuevas: `fiados`, `cuenta/[id]`, `cliente/nuevo`, `cliente/[id]`. Cambian: `cobrar`, `venta-lista`, `inicio`, `por-enviar`, `ventas/index`, `ventas/[id]` |

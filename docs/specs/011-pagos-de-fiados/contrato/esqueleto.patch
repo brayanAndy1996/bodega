@@ -262,7 +262,7 @@ index 0000000..4ff1e84
 +CREATE POLICY libro_de_cuenta ON movimientos_cuenta FOR SELECT TO CURRENT_USER
 +    USING (bodega_id = nullif(current_setting('app.bodega_id', true), '')::uuid);
 diff --git a/api/crates/datos/src/clientes.rs b/api/crates/datos/src/clientes.rs
-index edf5c77..3a99c60 100644
+index 5b7a851..0f5ee0b 100644
 --- a/api/crates/datos/src/clientes.rs
 +++ b/api/crates/datos/src/clientes.rs
 @@ -4,6 +4,7 @@ use std::fmt;
@@ -272,8 +272,8 @@ index edf5c77..3a99c60 100644
 +use dominio::ventas::Medio;
  use uuid::Uuid;
  
- use crate::{Escritura, Lectura, Quien};
-@@ -69,21 +70,29 @@ pub struct CuentaDeCliente {
+ use crate::productos::PAGINA;
+@@ -70,21 +71,29 @@ pub struct CuentaDeCliente {
      pub hay_mas: bool,
  }
  
@@ -304,9 +304,9 @@ index edf5c77..3a99c60 100644
 +    Pago,
  }
  
- impl Lectura {
+ impl TipoDeCuenta {
 diff --git a/api/crates/datos/src/hechas.rs b/api/crates/datos/src/hechas.rs
-index 66fe0b1..1c61ff4 100644
+index c238c59..0d852c0 100644
 --- a/api/crates/datos/src/hechas.rs
 +++ b/api/crates/datos/src/hechas.rs
 @@ -86,8 +86,6 @@ pub enum Anulada {
@@ -451,10 +451,10 @@ index 0000000..4ffe84e
 +    todo!("spec 011")
 +}
 diff --git a/api/crates/servidor/src/fallo.rs b/api/crates/servidor/src/fallo.rs
-index 96eaecd..eb3e200 100644
+index 0095fbd..87bc478 100644
 --- a/api/crates/servidor/src/fallo.rs
 +++ b/api/crates/servidor/src/fallo.rs
-@@ -234,10 +234,6 @@ impl IntoResponse for Fallo {
+@@ -233,10 +233,6 @@ impl IntoResponse for Fallo {
                  StatusCode::CONFLICT,
                  "Esta venta ya estaba anulada. Antes de devolver el dinero, pregunta si ya se devolvió.",
              ),
@@ -465,7 +465,7 @@ index 96eaecd..eb3e200 100644
              C::NombreDeClienteInvalido => (
                  StatusCode::UNPROCESSABLE_ENTITY,
                  "Escribe el nombre del cliente con letras o números, 40 como máximo.",
-@@ -251,6 +247,19 @@ impl IntoResponse for Fallo {
+@@ -250,6 +246,19 @@ impl IntoResponse for Fallo {
                  StatusCode::CONFLICT,
                  "Este cliente cambió mientras lo escribías. Si guardas otra vez, queda lo que escribiste.",
              ),
@@ -486,10 +486,10 @@ index 96eaecd..eb3e200 100644
                  StatusCode::SERVICE_UNAVAILABLE,
                  "El servidor no responde. Prueba de nuevo en un minuto.",
 diff --git a/api/crates/servidor/src/hechas.rs b/api/crates/servidor/src/hechas.rs
-index 13a3fc0..7f32618 100644
+index aa15bd2..ec1b452 100644
 --- a/api/crates/servidor/src/hechas.rs
 +++ b/api/crates/servidor/src/hechas.rs
-@@ -181,7 +181,8 @@ pub async fn ver(
+@@ -185,7 +185,8 @@ pub async fn ver(
      Ok(Json(el_detalle(hecha.ok_or(CodigoError::VentaNoExiste)?)))
  }
  
@@ -499,7 +499,7 @@ index 13a3fc0..7f32618 100644
  ///
  /// Repetirlo desde el mismo celular no la anula otra vez.
  #[utoipa::path(
-@@ -198,7 +199,7 @@ pub async fn ver(
+@@ -202,7 +203,7 @@ pub async fn ver(
          (status = 400, description = "pedido_invalido", body = ErrorApi),
          (status = 401, description = "sesion_cerrada", body = ErrorApi),
          (status = 404, description = "venta_no_existe", body = ErrorApi),
@@ -508,7 +508,7 @@ index 13a3fc0..7f32618 100644
          (status = 503, description = "no_disponible", body = ErrorApi)
      )
  )]
-@@ -233,6 +234,7 @@ pub async fn anular(
+@@ -238,6 +239,7 @@ pub async fn anular(
          Json(VentaAnulada {
              venta: el_detalle(hecha),
              productos: productos.into_iter().map(para_la_app).collect(),

@@ -2,7 +2,7 @@
 
 Empieza cuando la 010 esté cerrada. Cada agente **escribe solo en las carpetas de su tarea**. Contexto de todos: `spec.md` y `contrato/valores.md`. Los commits los hace el orquestador; si tocan pruebas, van aparte como `test(011): …`. Pruebas de la app con `--maxWorkers=2`, y un proceso pesado a la vez.
 
-**El esqueleto está hecho sobre `ad91ad0` con el esqueleto de la 010 aplicado.** Al implementar la 010 cambian `clientes.rs` y `hechas.rs` de `datos` y de `servidor`: si un fragmento no calza, el arquitecto lo rehace antes de K1. **No compila hasta K2.** Lo que manda es `contrato/openapi.json`.
+**El esqueleto está hecho sobre `1dee9c9`**, la 010 ya programada. Lo que se corrigió después en ella es de la app y no lo toca. **No compila hasta K2.** Lo que manda es `contrato/openapi.json`.
 
 **Con la 012 o la 013 a la vez**: P1 puede ir ya. La 012 no: cambia «Cuenta» y «Venta». K1, K2, T1, T2, T5, B1 y D1 pueden ir junto a tareas de app de otra spec que no toquen `clientes/` ni `ventas/`.
 
@@ -45,7 +45,7 @@ Hecho cuando: calza entero. Todavía no compila.
 ### K2 · Que compile con la 010
 Contexto: `api/crates/{datos,servidor}/src/{clientes,hechas}.rs`
 Escribe en: `api/crates/{datos,servidor}/src/{clientes,hechas}.rs`, `api/.sqlx/`
-Hacer: quitar lo de `Fiada` y `fiado_no_se_anula`; al anular un fiado, `todo!("spec 011")`, no la anulación a medias. Llenar los datos nuevos de un movimiento, por ahora vacíos, y traducir `TipoDeCuenta::Pago` y su medio. Sin `_ =>`.
+Hacer: quitar lo de `Fiada` y `fiado_no_se_anula`; al anular un fiado, `todo!("spec 011")`, no la anulación a medias. Llenar los datos nuevos de un movimiento, por ahora vacíos, y traducir `TipoDeCuenta::Pago` y su medio, también en `TipoDeCuenta::leer`. Sin `_ =>`.
 Hecho cuando: `cargo clippy -p servidor -- -D warnings` limpio.
 
 ### K3 · El cliente generado
@@ -71,7 +71,7 @@ Hecho cuando: todo compila, cada prueba nueva falla por lo que falta e informas 
 ### T3 · Cliente y pagos del celular
 Contexto: `plan.md` («Contratos»), `valores.md` («En el celular»), `app/src/clientes/`, `app/src/ventas/hechas.ts`, `app/src/**/tests/`
 Escribe en: `app/src/{calculo,acceso,clientes,ventas}/*.test.ts`, `app/src/**/tests/`, `app/src/tests/`
-Hacer: las dos funciones del cliente, con respuestas rotas y de otro pago o cliente; sin pantallas, CA-1, CA-20 a CA-22, CA-24, CA-27, CA-28 y CA-31. El servidor simulado paga y anula con `valores.md`, y pierde la respuesta después de guardar. CA-31 parte de los archivos que deja la app de la 010.
+Hacer: las dos funciones del cliente, con respuestas rotas y de otro pago o cliente; sin pantallas, CA-1, CA-20 a CA-22, CA-24, CA-27, CA-28 y CA-31. El servidor simulado paga y anula con `valores.md`, y pierde la respuesta después de guardar. CA-24, también con un fiado suyo trabado. CA-25, anulando algo de la tercera página, desde aquí y desde otro celular. CA-31 parte de los archivos que deja la app de la 010.
 Hecho cuando: cada prueba nueva falla porque falta su función.
 
 ### T4 · Pantallas
@@ -95,7 +95,7 @@ Hacer: los `todo!()`. Lo que devuelve la cuenta, en una sola orden y en una sola
 Hecho cuando: `scripts/con-postgres.sh cargo test --workspace` y clippy en verde, y `infra/ci/generados.sh` no cambia nada.
 
 ### F1 · Cliente y pagos del celular
-Contexto: `plan.md` («Contratos»), `valores.md`, `app/src/clientes/`, `app/src/productos/recados.ts`, `app/src/ventas/{hechas,ventas,textos}.ts`
+Contexto: `plan.md` («Contratos»), `valores.md`, `app/src/clientes/`, `app/src/productos/{catalogo,recados}.ts`, `app/src/ventas/{hechas,ventas,textos}.ts`
 Escribe en: `cliente/src/acceso.ts`, `app/src/{calculo,clientes}/*.ts`, `app/src/ventas/{hechas,textos}.ts`, `app/src/ventas/PreguntaAnular.tsx` y un gancho a su lado
 Hacer: todo lo que no es pantalla, y los textos que comparten F2 y F3. Sacar de `PreguntaAnular` la espera de 600 milisegundos, para que la usen las dos preguntas.
 Hecho cuando: pasan las pruebas de T3, y lint.
@@ -108,7 +108,7 @@ Hecho cuando: sus pruebas de T4 en verde y ningún archivo suyo falla en `npm ru
 
 ### F3 · Anular un fiado, y el saldo a favor
 Contexto: `docs/diseno/` de P1 (fuente e imagen), `plan.md` («Pantallas»), `valores.md` (los textos)
-Escribe en: `app/src/app/{cobrar,fiados,venta-lista}.tsx`, `app/src/app/ventas/`, `app/src/ventas/PreguntaAnular.tsx`, `app/src/clientes/HojaClientes.tsx`, `app/src/tiquetera/`
+Escribe en: `app/src/app/{cobrar,fiados,venta-lista}.tsx`, `app/src/app/ventas/`, `app/src/ventas/{PreguntaAnular,FilaDeCliente}.tsx`, `app/src/tiquetera/`
 Hacer: la pregunta y sus cierres para un fiado, el saldo a favor donde toca y el renglón del papel.
 Hecho cuando: con F2, `npm run lint && npm run tipos && npm test` en verde y `npx expo export --platform android` termina.
 

@@ -11,28 +11,30 @@
 | `vectores/calculo.json` | 24 casos (en el esqueleto) |
 | `cliente/src/acceso.ts` | Los códigos y dos funciones |
 | `app/src/calculo/deuda.ts` | Pagar, y el saldo a favor |
-| `app/src/clientes/` | `pagos.ts`, nuevo; `HojaPago.tsx`, nuevo; `useCuenta.ts`, `textos.ts`, `HojaClientes.tsx` |
-| `app/src/ventas/` | `hechas.ts`, `textos.ts`, `PreguntaAnular.tsx` |
+| `app/src/clientes/` | `pagos.ts`, nuevo; `HojaPago.tsx`, nuevo; `useClientes.ts`, `useCuenta.ts`, `textos.ts` |
+| `app/src/ventas/` | `hechas.ts`, `textos.ts`, `PreguntaAnular.tsx`; `FilaDeCliente.tsx`: el saldo a favor en «Cobrar» y en su hoja |
 | `app/src/tiquetera/papel.ts` | El renglón del fiado |
 | `app/src/app/` | Nueva: `pagar/[cliente]`. Cambian: `cuenta/[id]`, `fiados`, `cobrar`, `venta-lista`, `ventas/[id]` |
 
-**De specs anteriores cambian estas pruebas.** Las de la 010 todavía no existen: se nombran por lo que comprueban. Ningún monto cambia.
+**De specs anteriores cambian estas pruebas.** Ningún monto cambia.
 
 | Qué | Por qué | Tarea |
 | --- | --- | --- |
 | `dominio/tests/comun/vectores.rs` y las que cuentan casos o reglas | La regla `pago` | T1 |
 | `datos`: catálogo de tablas y permisos exactos | Cinco columnas que se pueden agregar | T1 |
 | `datos` y `servidor`: fotos de `movimientos_cuenta` al migrar | Cuatro columnas más, vacías | T1 y T2 |
-| `datos` y `servidor`: CA-12 de la 010, «un fiado no se anula» | Se va: ahora es CA-9 y CA-11 | T1 y T2 |
-| `DESCUADRES` y `VENTAS_QUE_NO_CUADRAN` | Cae «ninguna venta fiada anulada»; entran los nuevos | T1 y T2 |
+| `datos/tests/base_fiar.rs`, las dos `ca_12_un_fiado_…` · `servidor/tests/base_fiados.rs`, `ca_12_un_fiado_no_se_anula` | Se van: ahora es CA-9 y CA-11 | T1 y T2 |
+| `servidor/tests/base_escenarios_010.rs`, `NO_SE_ANULA` · `adversarial_fiar.rs`, su 409 al anular un fiado | Ahora se anula y la deuda baja. Se cambia solo ese paso y lo que sigue de él | T2 |
+| `DESCUADRES`, en `datos/tests/comun/clientes.rs` y `hechas.rs` · `VENTAS_QUE_NO_CUADRAN`, en `servidor/tests/comun/mod.rs`, que además nombra `fiado_no_se_anula` | Cae «ninguna venta fiada anulada»; entran los nuevos | T1 y T2 |
 | `servidor/tests/base_aislamiento.rs` | Dos rutas sin caso | T2 |
 | Las que arman un `MovimientoDeCuenta` o un `DeCuenta` a mano | Tres datos más | T1 a T3 |
 | `app/src/calculo/calculo.test.ts` y el servidor simulado | La regla nueva; paga y anula | T3 |
-| CA-30 de la 010, «un fiado no ofrece Anular venta», y el papel del fiado | Ahora sí; otro renglón | T4 |
+| `servidor-simulado.test.ts`, en `clientes/` · `acceso/tests/{ventas,clientes}.ts` | El simulado contesta `fiado_no_se_anula` y arma movimientos | T3 |
+| `ventas/fiado-pantallas.test.tsx` · `tiquetera/fiado.test.tsx` y `papel-fiado.test.ts` | Un fiado sí ofrece «Anular venta»; otro renglón | T4 |
 
 ## Contratos
 
-`contrato/esqueleto.patch` se aplica con `git apply --3way` sobre la 010. Su OpenAPI es igual a `contrato/openapi.json`.
+`contrato/esqueleto.patch` se aplica con `git apply --3way` sobre la 010, ya programada. Su OpenAPI es igual a `contrato/openapi.json`.
 
 ```ts
 // cliente/src/acceso.ts
@@ -64,15 +66,16 @@ refrescar(): void                                                  // la primera
 { estado: 'anulada'; venta: VentaDetalle; cliente?: Cliente }
 ```
 
-- `anotarPago` y `anularUnPago` hacen todo: piden, y con la respuesta llaman a `guardarClientes`. La pantalla solo muestra. Dos toques hacen un solo pedido.
+- `anotarPago` y `anularUnPago` hacen todo: piden, y con la respuesta llaman a `guardarClientes`. **No a `recibirCliente`**, de la 010, que espera a que salgan sus fiados por enviar: con uno trabado, la deuda no cambiaría y se cobraría otra vez (CA-24). Lo mismo con el `cliente` de los 409 y el de anular una venta. Si ese fiado ya estaba en el servidor y se perdió su respuesta, se suma dos veces hasta el reenvío, como ya acepta la 010. La pantalla solo muestra. Dos toques hacen un solo pedido.
+- `enviarSusFiados` usa `enviarEsta`, de `ventas.ts`, con lo que quede de los 3 segundos.
 - El identificador del pago nace al abrir la pantalla. Si hay uno en duda de esa persona, la pantalla abre con ese: mismo identificador, monto y medio. Si se cambia el monto, el 409 `pago_ya_guardado` dice que el primero entró.
 - Deja de estar en duda con cualquier respuesta del contrato que no sea 503, o cuando su `id` aparece en la cuenta. Vive en `pendientes`, de `recados.ts`, y se olvida al salir.
-- `useCuenta` pide otra vez la primera página al volver a la pantalla, al anotar y al anular.
+- `useCuenta` ya pide la primera página al volver a la pantalla; falta entregar `refrescar`, para anotar y anular. **La lista empieza de nuevo si cambió la `version` del cliente**, no solo si cambió la primera página: anular algo de la tercera no toca la primera, y se vería como si valiera.
 
 **Ojo: esto compila y dice mentira.**
 - En `PreguntaAnular`, `Dinero` pone el monto en grande: «Devuelve S/ 17.00» en un fiado es plata que se pierde. T4 lo prueba en cada pantalla.
 - `Anulada` no cambia en Rust. Si la ruta no pide el cliente después de anular, la respuesta sale sin `cliente` y nada se queja. T2 lo prueba en 200 y en 201.
-- Un `match` de `tipo` con `_ =>` mostraría un redondeo como pago. Al leer la cuenta, solo `fiado` y `pago`; otro es un error.
+- Un `match` de `tipo` con `_ =>` mostraría un redondeo como pago. `TipoDeCuenta::leer`, en `datos/src/clientes.rs`, compila sin conocer `pago`, y ver una cuenta con un pago daría 503. Al leer la cuenta, solo `fiado` y `pago`; otro es un error.
 
 ## Pantallas
 
@@ -129,8 +132,8 @@ Con el estilo de P15, 06b, 15b, 26 y 26c. Las dibuja otra persona antes de F2 y 
 - Migrar 200 000 fiados: 0.3 s. Borrar la bodega de 300 000 movimientos y 100 000 ventas: 6.3 s.
 - El nombre que PostgreSQL le pone solo a una regla de columna chocó con el de una regla de tabla: por eso `…_con_medio_check`.
 - El papel: el mismo programa reproduce los tres del fiado de la 010, y de ahí salen los nuevos.
-- El esqueleto calza y compila sobre `ad91ad0` con el de la 010, clippy de `contratos` y `servidor` está limpio y el OpenAPI sale igual.
-- **No se probó la app ni el código Rust de las rutas**: sus contratos son papel.
+- El esqueleto se rehízo al cerrar la 010, sobre `1dee9c9`: calza entero y ningún renglón suyo cambió. Con K2 hecho en una copia, clippy de `servidor` está limpio y el OpenAPI sale igual.
+- **No se probó la app ni el código Rust de las rutas**: sus contratos son papel, revisados contra el código de la 010.
 
 La consulta que devuelve, en una sola orden, lo anulado y su redondeo:
 

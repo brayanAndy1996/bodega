@@ -118,7 +118,7 @@ Bitácora: `cliente_creado` y `cliente_corregido`, con el identificador y nada m
 | llega la respuesta: 29.50 | — | 29.50, sin saltar |
 | 12.50, y otro celular fió 5.00 | llega la respuesta: 34.50 | 34.50 |
 
-La venta sale de la cola y el cliente entra a la lista en el mismo instante. De dos copias de un cliente vale la de mayor `version`. Queda el caso que ya acepta la 006: si la venta entró, su respuesta se perdió y la bajada llega antes que el reenvío, se suma dos veces hasta que el reenvío conteste.
+La venta sale de la cola y el cliente entra a la lista en el mismo instante. De dos copias de un cliente vale la de mayor `version`; su nombre y su celular, los de mayor `edicion`. Queda el caso que ya acepta la 006: si la venta entró, su respuesta se perdió y la bajada llega antes que el reenvío, se suma dos veces hasta que el reenvío conteste.
 
 **«Te deben en total»** suma solo a quienes deben. Desde la 011, un saldo a favor no resta.
 
@@ -126,7 +126,7 @@ La venta sale de la cola y el cliente entra a la lista en el mismo instante. De 
 
 | Dónde | Orden |
 | --- | --- |
-| «¿A quién le fías?» | Primero a quien se le fió hace menos, contando lo por enviar; después los demás, por nombre. **No cambia mientras la pantalla está abierta** |
+| «¿A quién le fías?» | Primero a quien se le fió hace menos, contando lo por enviar; después los demás, por nombre. **No cambia mientras la pantalla está abierta.** Si se va la señal se ven 2 y no 3; si la elegida era la tercera, pasa al segundo lugar para seguir a la vista |
 | «Fiados» | De la deuda más alta a la más baja; si empatan, por nombre. Los que no deben, al final |
 
 Se busca por todas las palabras del nombre, sin tildes ni mayúsculas, o por 3 cifras seguidas o más del celular. Buscando, el orden es el mismo.

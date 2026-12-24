@@ -112,3 +112,13 @@ Comparadas a 390×844 las 21 imágenes de 07b, 07c, 08f, 02g, 14b, 15b, 24b, 26c
 ## Solo en un celular real
 
 El botón de atrás en «Cobrar» con la hoja abierta; el teclado sobre «Cliente nuevo» y la hoja; el lector de pantalla en «¿A quién le fías?»; la letra grande; el modo avión de verdad; que Android no copie los archivos a la cuenta de Google; y el papel. Lo demás, en la tabla «Para `POR-PROBAR.md`» de `tasks.md`.
+
+## Revisión final (R1)
+
+2026-12-24, sobre `1dee9c9`: el diff entero desde `infra/ci/base-mutantes`. **Devuelta por un cambio en la app**; lo demás, aprobado.
+
+- Los problemas 1, 2 y 3 se corrigieron en `ad36b81`, después de la verificación. El 2 y el 3 están bien. **El 1 quedó a medias**: la regla que conserva el nombre corregido está en la bajada y no en `guardarClientes`. Con dos fiados de la misma persona en la cola, la respuesta del primero, anterior a la corrección, devolvía «Sra. Carmen» hasta que el segundo saliera. Reproducido con una prueba en una copia. Con la regla en los dos lados, pasan esa prueba y las otras 771 de clientes y fiar. Falta hacerlo en el repositorio.
+- `recibirCliente` no lo sufre por sí solo: si hay fiados por enviar guarda la copia de mayor `version`, y si no los hay, la lista ya tiene la corregida.
+- **CA-17, al irse la señal**: se ven 2 personas y no 3, y si la elegida era la tercera pasa al segundo lugar. Se acepta. El orden no cambia, a quién se eligió tampoco, el botón dice su nombre y la nota de sin internet ya corre la lista. Dejar 3 taparía «Buscar otro cliente».
+- Servidor: la fila de la cuenta se copia de la venta, el cliente de la respuesta sale de la misma transacción, la cuenta se lee de una sola foto de la base, y ninguna ruta ni error lleva un nombre a donde no debe. Sin cambios.
+- La 011 se ajustó al código real: `plan.md`, `tasks.md` y su esqueleto.

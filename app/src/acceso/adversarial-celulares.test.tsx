@@ -409,6 +409,24 @@ describe('al ingresar con el tope lleno', () => {
     expect(servidor.celulares).toEqual(CINCO_AJENOS);
   });
 
+  it('si se va a segundo plano mientras ingresa, la lista no lo espera con el PIN puesto', async () => {
+    servidor.celulares = CINCO_AJENOS;
+    await arrancar(EL_23);
+    await tocar('Ya tengo cuenta');
+    await llenarIngreso(NUMERO, PIN);
+    const soltar = servidor.retener('ingresar');
+    await pulsar('Ingresar');
+    await cambiarEstado('background');
+    soltar('normal');
+    await avanzar(300);
+    await cambiarEstado('active');
+    await avanzar(300);
+    noDice(T.noEntran);
+    expect(await escrito('Tu celular')).toBe(NUMERO);
+    expect(await escrito('Tu PIN')).toBe('');
+    expect(dondeEstaElPin()).toEqual([]);
+  });
+
   it('con el botón «atrás» del celular el PIN se va y no se entra sin escribirlo', async () => {
     const atras: Parameters<typeof BackHandler.addEventListener>[1][] = [];
     jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_, oyente) => {

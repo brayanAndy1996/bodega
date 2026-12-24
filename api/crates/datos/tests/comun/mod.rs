@@ -1,8 +1,10 @@
 //! Lo que comparten las pruebas de `datos` que necesitan PostgreSQL: dos bodegas inventadas,
 //! los dos roles del servidor y `mb_migra`, que ve todo. Al terminar cada una, [`Saldos`]
-//! comprueba que el stock es la suma de su libro y que las ventas y las anulaciones cuadran.
+//! comprueba que el stock es la suma de su libro y que las ventas, las anulaciones y las deudas
+//! cuadran.
 #![allow(dead_code)]
 
+pub mod clientes;
 pub mod hechas;
 pub mod productos;
 pub mod stock;
@@ -52,8 +54,8 @@ pub const QUIEN_B: Quien = Quien {
 
 /// Al soltarla comprueba, en todas las bodegas, que el stock de cada producto es la suma de su
 /// libro y que `contado` es lo que ese libro dice (ADR 0007), lo de «Siempre cuadra» de las ventas
-/// y de las anulaciones (`valores.md` de la 006 y la 009, en [`ventas::DESCUADRES`] y
-/// [`hechas::DESCUADRES`]), y que lo vendido de cada día es lo que responde `ventas_del_dia`. Va
+/// de las anulaciones y de las deudas (`valores.md` de la 006, la 009 y la 010, en
+/// [`ventas::DESCUADRES`], [`hechas::DESCUADRES`] y [`clientes::DESCUADRES`]), y que lo vendido de cada día es lo que responde `ventas_del_dia`. Va
 /// dentro de [`Prueba`]; una prueba que no la usa la crea al empezar.
 pub struct Saldos(PgConnectOptions);
 
@@ -87,6 +89,7 @@ impl Saldos {
             ("el stock no cuadra con su libro", DESCUADRES),
             ("las ventas no cuadran", ventas::DESCUADRES),
             ("las anulaciones no cuadran", hechas::DESCUADRES),
+            ("las deudas no cuadran", clientes::DESCUADRES),
         ] {
             let filas = sqlx::query(consulta).fetch_all(&mut directa).await?;
             dicen.extend(
@@ -317,10 +320,17 @@ impl Prueba {
                        SELECT concat_ws(' ', 'devuelve', bodega_id, id, anula) FROM movimientos_stock
                         WHERE anula IS NOT NULL ORDER BY 1";
         todo.extend(self.textos(anulado).await);
+        let fiado = "SELECT 'clientes' || t::text FROM clientes t
+                     UNION ALL SELECT 'cuentas' || t::text FROM movimientos_cuenta t
+                     UNION ALL
+                     SELECT concat_ws(' ', 'fiada', bodega_id, id, cliente_id) FROM ventas
+                      WHERE cliente_id IS NOT NULL ORDER BY 1";
+        todo.extend(self.textos(fiado).await);
         todo
     }
 
-    /// Lo mismo, sin lo que agrega la octava migración: así se compara una base de antes.
+    /// Lo mismo, sin lo que agregan la octava y la novena migración: así se compara una base de
+    /// antes.
     pub async fn foto_sin_anular(&self) -> Vec<String> {
         self.textos(
             "SELECT 'bodegas' || t::text FROM bodegas t
@@ -331,7 +341,7 @@ impl Prueba {
                          FROM movimientos_stock t
              UNION ALL SELECT 'costos' || t::text FROM costos t
              UNION ALL SELECT 'compras' || t::text FROM compras t
-             UNION ALL SELECT 'ventas' || t::text FROM ventas t
+             UNION ALL SELECT 'ventas' || (to_jsonb(t) - 'cliente_id')::text FROM ventas t
              UNION ALL SELECT 'lineas' || t::text FROM venta_lineas t
              UNION ALL SELECT 'bitacora' || t::text FROM bitacora t
              UNION ALL SELECT 'intentos' || t::text FROM intentos_ingreso t

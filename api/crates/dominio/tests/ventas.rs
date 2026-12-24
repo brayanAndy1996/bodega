@@ -1,12 +1,17 @@
 //! Spec 006: lo que se cobra por una venta (CA-1). Los ejemplos salen de `vectores/calculo.json`
-//! y de las tablas de `contrato/valores.md`.
+//! y de las tablas de `contrato/valores.md`. Spec 010, CA-1: fiar cobra el monto exacto.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use dominio::Dinero;
 use dominio::ventas::{LINEAS_MAXIMAS, Medio, cuenta, por_unidad};
 use serde_json::Value;
 
-const MEDIOS: [Medio; 3] = [Medio::Efectivo, Medio::YapePlin, Medio::Tarjeta];
+const MEDIOS: [Medio; 4] = [
+    Medio::Efectivo,
+    Medio::YapePlin,
+    Medio::Tarjeta,
+    Medio::Fiado,
+];
 
 /// El tope del monto exacto: S/ 999 999.99.
 const TOPE: i64 = 99_999_999;
@@ -39,12 +44,13 @@ fn ca_01_los_vectores_de_la_venta() {
         .iter()
         .filter(|caso| caso["regla"] == "venta")
         .collect();
-    assert_eq!(casos.len(), 209);
+    assert_eq!(casos.len(), 214);
     for caso in casos {
         let medio = match caso["entrada"]["medio"].as_str().unwrap() {
             "efectivo" => Medio::Efectivo,
             "yape_plin" => Medio::YapePlin,
             "tarjeta" => Medio::Tarjeta,
+            "fiado" => Medio::Fiado,
             otro => panic!("medio desconocido: {otro}"),
         };
         let importes: Vec<i64> = caso["entrada"]["lineas"]
@@ -76,7 +82,10 @@ fn ca_01_los_casos_de_oro() {
     let suma = cobro(&[450, 900, 150], Medio::Efectivo);
     assert_eq!(suma, Some((1500, 0, 1500)));
     assert_eq!(importe(2, 560), Some(1120));
-    for (medio, esperado) in MEDIOS.into_iter().zip([(7, 230), (0, 237), (0, 237)]) {
+    for (medio, esperado) in MEDIOS
+        .into_iter()
+        .zip([(7, 230), (0, 237), (0, 237), (0, 237)])
+    {
         let (redondeo, total) = esperado;
         assert_eq!(cobro(&[237], medio), Some((237, redondeo, total)));
     }
@@ -141,7 +150,7 @@ fn ca_01_en_cero_no_hay_venta() {
         (&[19], Some((19, 9, 10)), Some((19, 0, 19))),
         (&[0, 450], Some((450, 0, 450)), Some((450, 0, 450))),
     ] {
-        for (medio, esperado) in MEDIOS.into_iter().zip([efectivo, otro, otro]) {
+        for (medio, esperado) in MEDIOS.into_iter().zip([efectivo, otro, otro, otro]) {
             assert_eq!(cobro(importes, medio), esperado, "{importes:?} {medio:?}");
         }
     }
@@ -154,6 +163,7 @@ fn ca_01_el_monto_llega_hasta_999999_99() {
         (Medio::Efectivo, 9, 99_999_990),
         (Medio::YapePlin, 0, TOPE),
         (Medio::Tarjeta, 0, TOPE),
+        (Medio::Fiado, 0, TOPE),
     ] {
         let justo = Some((TOPE, redondeo, total));
         assert_eq!(cobro(&[TOPE], medio), justo, "{medio:?}");

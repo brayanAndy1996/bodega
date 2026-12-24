@@ -1,11 +1,12 @@
 //! La cuarta migración sobre una base con las tres primeras y datos (spec 004, CA-9), la quinta
 //! sobre una con las cuatro primeras (spec 005, CA-17), la sexta con las cinco primeras (spec 006,
-//! CA-13), la séptima con las seis primeras y ventas guardadas (spec 008, CA-12), y la octava con las
-//! siete primeras (spec 009, CA-14).
+//! CA-13), la séptima con las seis primeras y ventas guardadas (spec 008, CA-12), la octava con las
+//! siete primeras (spec 009, CA-14), y la novena con las ocho primeras (spec 010, CA-15).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod comun;
 
+use comun::clientes::{CARMEN, crear, fiada, fiado, sin_deuda};
 use comun::hechas::{anulada, ver};
 use comun::productos::{LECHE, PAN, Pedido, bajar, creado, guardar};
 use comun::stock::{Cuenta, Llego, contado, corregir, costo_de_ahora, recibir};
@@ -13,7 +14,9 @@ use comun::ventas::{
     DeVenta, Linea, PAPA, YAPE, efectivo, monto, movido, otro, peso, vender, vendida, venta,
 };
 use comun::{A, B, HUELLA_A, HUELLA_B, Prueba, QUIEN_A, QUIEN_B, preparar};
-use datos::{AlAnular, DatosProducto, Guardado, MIGRADOR, Motivo, Movido, Producto, Vendido};
+use datos::{
+    AlAnular, ClienteGuardado, DatosProducto, Guardado, MIGRADOR, Motivo, Movido, Producto, Vendido,
+};
 use dominio::Dinero;
 use dominio::productos::{NombreProducto, precio_de_venta};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
@@ -367,7 +370,8 @@ async fn ca_12_migrar_una_base_de_la_006_no_cambia_ninguna_venta(
     let permisos = "SELECT concat_ws(' ', table_name, column_name, grantee, privilege_type)
                       FROM information_schema.column_privileges
                      WHERE table_schema = 'public' AND grantee <> 'mb_migra'
-                       AND table_name <> 'anulaciones' AND column_name <> 'anula' ORDER BY 1";
+                       AND table_name NOT IN ('anulaciones', 'clientes', 'movimientos_cuenta')
+                       AND column_name NOT IN ('anula', 'cliente_id') ORDER BY 1";
     assert_eq!(
         prueba.texto(vacios).await,
         "costo movimiento_id precio_catalogo",
@@ -457,7 +461,6 @@ async fn ca_14_migrar_una_base_de_la_008_no_cambia_nada_y_ya_se_anula(
         monto(PAPA.id, 200, 350, 571),
         otro(305),
     ];
-    let pedida = venta(0x91, &lineas, efectivo(1000));
     let llegan = Llego {
         id: 0x71,
         producto: PAN.id,
@@ -470,11 +473,25 @@ async fn ca_14_migrar_una_base_de_la_008_no_cambia_nada_y_ya_se_anula(
         prueba.con_stock(quien, PAN, 46).await;
         prueba.con_stock(quien, PAPA, 3000).await;
         recibir(base, quien, llegan).await;
-        vendida(base, quien, &pedida).await;
+        // Se siembran: `vender` escribe una columna que con la 008 no estaba.
+        prueba.sembrar_venta(quien, Some(0x91), &lineas).await;
         // Una marcada, que no movió nada.
-        let papas = venta(0x92, &[(PAPA.id, 3, 120)], YAPE);
-        vendida(base, quien, &papas).await;
+        let papas = [(PAPA.id, 3, 120)];
+        prueba.sembrar_venta(quien, Some(0x92), &papas).await;
     }
+    // La primera, en efectivo: 150 + 237 + 200 + 305 = 892, y se cobran 890.
+    prueba
+        .sql(
+            "UPDATE ventas SET medio = 'efectivo', paga_con = 1000, redondeo = 2, total = 890,
+                               total_declarado = 890
+              WHERE id = '00000000-0000-0000-0000-000000000091'",
+        )
+        .await;
+    let hora = "round(extract(epoch FROM v.hora_celular) * 1000)::bigint";
+    let pedida = DeVenta {
+        hora: prueba.de_las_ventas(A, hora).await[0].parse().unwrap(),
+        ..venta(0x91, &lineas, efectivo(1000))
+    };
     let nueva = "SELECT concat_ws(' ',
                         (SELECT count(*) FROM information_schema.tables
                           WHERE table_name = 'anulaciones'),
@@ -501,7 +518,6 @@ async fn ca_14_migrar_una_base_de_la_008_no_cambia_nada_y_ya_se_anula(
     let (pan, papa) = (hay(PAN.id), hay(PAPA.id));
     assert_eq!((pan.stock, papa.stock), (51, 1752));
     let repetida = Vendido::Repetida {
-        // 150 + 237 + 200 + 305 = 892.
         total: Dinero::centimos(890),
         productos: vec![pan.clone(), papa.clone()],
     };
@@ -519,6 +535,68 @@ async fn ca_14_migrar_una_base_de_la_008_no_cambia_nada_y_ya_se_anula(
     let marcada = ver(base, A, 0x92).await.unwrap();
     assert_eq!(marcada.lineas[0].al_anular, AlAnular::NoVuelve);
     assert_eq!(ver(base, B, 0x91).await.unwrap().anulada, None);
+}
+
+/// Las dos bodegas venían vendiendo y anulando con la 009: la novena no cambia ninguna fila, la app de
+/// la 009 sigue igual y ya se puede fiar.
+#[sqlx::test(migrations = false)]
+async fn ca_15_migrar_una_base_de_la_009_no_cambia_ninguna_fila_y_ya_se_fia(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = preparar(conexion);
+    MIGRADOR.run_to(8, &prueba.admin).await.unwrap();
+    prueba.abrir().await;
+    let base = &prueba.base;
+    for quien in [QUIEN_A, QUIEN_B] {
+        prueba.con_stock(quien, PAN, 46).await;
+        prueba.con_stock(quien, PAPA, 3000).await;
+        prueba.sembrar_costo(quien, PAN.id, (20, 1), false, 2).await;
+        let lineas = [
+            (PAN.id, 5, 30).vendida(),
+            peso(PAPA.id, 677, 350, 237),
+            otro(305),
+        ];
+        // La 91 y la 92, en las versiones 5 y 6; la 92 se anula en la 7.
+        for id in [0x91, 0x92] {
+            prueba.sembrar_venta(quien, Some(id), &lineas).await;
+        }
+        prueba.sembrar_anulacion(quien, 0x92).await;
+    }
+    let nueva = "SELECT concat_ws(' ',
+                        (SELECT count(*) FROM information_schema.tables
+                          WHERE table_name IN ('clientes', 'movimientos_cuenta')),
+                        (SELECT count(*) FROM information_schema.columns
+                          WHERE table_name = 'ventas' AND column_name = 'cliente_id'))";
+    assert_eq!(prueba.texto(nueva).await, "0 0", "ya estaba la novena");
+    let anulado = "SELECT t::text FROM anulaciones t
+                   UNION ALL SELECT concat_ws(' ', id, anula) FROM movimientos_stock ORDER BY 1";
+    let antes = (prueba.foto_sin_anular().await, prueba.textos(anulado).await);
+    let (productos, _) = bajar(base, A, 0).await;
+
+    MIGRADOR.run(&prueba.admin).await.unwrap();
+
+    assert_eq!(prueba.texto(nueva).await, "2 1");
+    let despues = (prueba.foto_sin_anular().await, prueba.textos(anulado).await);
+    assert_eq!(despues, antes);
+    let nuevas = "SELECT concat_ws(' ', (SELECT count(*) FROM clientes),
+                                        (SELECT count(*) FROM movimientos_cuenta),
+                                        (SELECT count(cliente_id) FROM ventas))";
+    assert_eq!(prueba.texto(nuevas).await, "0 0 0");
+    let sin_revisar = "SELECT count(*)::text FROM pg_constraint WHERE NOT convalidated";
+    assert_eq!(prueba.texto(sin_revisar).await, "0");
+    assert_eq!(bajar(base, A, 0).await.0, productos);
+
+    // Lo de antes se ve, y se anula como siempre.
+    assert!(ver(base, A, 0x92).await.unwrap().anulada.is_some());
+    anulada(base, QUIEN_A, 0x91).await;
+
+    // Y con lo que ya había se le fía a alguien nuevo.
+    let creado = crear(base, QUIEN_A, CARMEN).await;
+    assert_eq!(creado, ClienteGuardado::Creado(sin_deuda(CARMEN, 9, 1)));
+    let pedida = venta(0x93, &[(PAN.id, 5, 30)], fiado(CARMEN));
+    let queda = fiada(base, QUIEN_A, &pedida).await;
+    assert_eq!((queda.deuda, queda.version), (150, 10));
 }
 
 /// Borrar una bodega se lleva sus ventas y sus líneas, y no toca las de otra.

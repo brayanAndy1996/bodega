@@ -109,6 +109,8 @@ fn ca_14_cada_accion_tiene_su_nombre() {
         (Accion::MercaderiaRecibida, "mercaderia_recibida"),
         (Accion::StockCorregido, "stock_corregido"),
         (Accion::CostoCambiado, "costo_cambiado"),
+        (Accion::ClienteCreado, "cliente_creado"),
+        (Accion::ClienteCorregido, "cliente_corregido"),
     ] {
         assert_eq!(accion.nombre(), nombre);
     }

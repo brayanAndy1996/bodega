@@ -1,9 +1,10 @@
-//! Ataque a la función que mueve el stock (spec 005, tarea A1): lo que podría hacer quien logre
-//! inyectar SQL con uno de los dos roles del servidor.
+//! Ataque a las funciones que mueven el stock (spec 005, tarea A1) y la deuda (spec 010, CA-10): lo
+//! que podría hacer quien logre inyectar SQL con uno de los dos roles del servidor.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod comun;
 
+use comun::clientes::{CARMEN, JULIO};
 use comun::productos::{LECHE, PAN};
 use comun::{A, B, Prueba, QUIEN_A, QUIEN_B, preparar};
 use sqlx::AssertSqlSafe;
@@ -59,5 +60,62 @@ async fn nadie_mueve_el_stock_con_una_tabla_propia(_: PgPoolOptions, conexion: P
         (lograron, stocks(&prueba).await),
         (Vec::new(), antes),
         "movieron el stock sin pasar por el libro"
+    );
+}
+
+/// `mover_deuda` tampoco: con una tabla suya, quien inyecte SQL borraría lo que alguien debe sin
+/// dejar fila en su cuenta.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_10_nadie_mueve_una_deuda_con_una_tabla_propia(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = preparar(conexion);
+    prueba.abrir().await;
+    for (quien, cliente) in [(QUIEN_A, CARMEN), (QUIEN_B, JULIO)] {
+        prueba.sembrar_cliente(quien, cliente).await;
+        prueba
+            .sembrar_fiado(quien, 0x91, cliente, 1700, 1_700_000_000_000)
+            .await;
+    }
+    let antes = prueba.clientes().await;
+    assert_eq!(
+        antes,
+        [
+            "a|c1|Sra. Carmen|987654321|1700|2|1",
+            "b|c3|Don Julio|912345678|1700|2|1"
+        ]
+    );
+    let mut lograron = Vec::new();
+    for rol in ["mb_tienda", "mb_plataforma"] {
+        let mut intruso = prueba.directa(rol).await;
+        for (bodega, cliente) in [(A, CARMEN), (B, JULIO)] {
+            let ataque = format!(
+                "BEGIN;
+                 SELECT set_config('app.bodega_id', '{A}', true);
+                 CREATE TEMP TABLE falso (bodega_id uuid, cliente_id uuid, cambio bigint,
+                                          version bigint, hora timestamptz) ON COMMIT DROP;
+                 CREATE TRIGGER falso AFTER INSERT ON falso
+                     FOR EACH ROW EXECUTE FUNCTION public.mover_deuda();
+                 INSERT INTO falso VALUES ('{bodega}', '{}', -1700, 99, now());
+                 COMMIT;",
+                uuid::Uuid::from_u128(cliente.id)
+            );
+            let resultado = sqlx::raw_sql(AssertSqlSafe(ataque))
+                .execute(&mut intruso)
+                .await;
+            if resultado.is_ok() {
+                lograron.push(format!("{rol} en {}", &bodega.to_string()[35..]));
+            }
+            sqlx::raw_sql("ROLLBACK")
+                .execute(&mut intruso)
+                .await
+                .unwrap();
+        }
+    }
+    assert_eq!(
+        (lograron, prueba.clientes().await),
+        (Vec::new(), antes),
+        "movieron la deuda sin pasar por la cuenta"
     );
 }

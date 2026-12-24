@@ -3,7 +3,7 @@
 #[path = "comun/vectores.rs"]
 mod vectores;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 fn leer(ruta: &str) -> String {
     let ruta = format!("{}/../../../{ruta}", env!("CARGO_MANIFEST_DIR"));
@@ -59,12 +59,12 @@ fn hay_200_casos_al_azar_por_regla_dentro_de_los_rangos() {
     }
 }
 
-/// Spec 006, CA-1: por turno los tres medios, de 1 a 6 líneas.
+/// Spec 006, CA-1: por turno los tres medios de entonces, de 1 a 6 líneas. Las otras 14 son fijas.
 #[test]
 fn ca_01_hay_200_ventas_al_azar_con_los_tres_medios() {
     let generados = casos(&vectores::generar());
     let ventas: Vec<&Value> = generados.iter().filter(|c| c["regla"] == "venta").collect();
-    assert_eq!(ventas.len(), 209);
+    assert_eq!(ventas.len(), 214);
     let al_azar = ventas
         .iter()
         .filter(|c| c["id"].as_str().unwrap().starts_with("venta-azar-"));
@@ -89,33 +89,64 @@ fn ca_01_hay_200_ventas_al_azar_con_los_tres_medios() {
     assert!(por_lineas.iter().all(|&n| n > 0), "{por_lineas:?}");
 }
 
-/// Los casos de antes de la spec 008, tal como los leen Rust y TypeScript: `null` no reemplaza a
-/// ningún resultado y ninguno se movió. La huella es FNV-1a de 64 bits y salió de otro programa,
-/// con el archivo que dejó la 006.
+/// Los casos de antes de la spec 008 y los de antes de la 010, tal como los leen Rust y TypeScript:
+/// `null` no reemplaza a ningún resultado y ninguno se movió. Cada huella es FNV-1a de 64 bits y
+/// salió de otro programa, con los archivos que dejaron la 006 y la 009.
 #[test]
-fn ca_01_los_1031_casos_de_antes_no_cambian() {
+fn ca_01_los_casos_de_antes_no_cambian() {
     let texto = leer("vectores/calculo.json");
-    let de_antes: Vec<&str> = texto
-        .lines()
-        .skip(3)
-        .take(1_031)
-        .map(|linea| linea.trim_end_matches(','))
-        .collect();
-    assert!(de_antes[1_030].contains(r#""id": "venta-azar-200""#));
-    let huella = de_antes
-        .join("\n")
-        .bytes()
-        .fold(0xcbf2_9ce4_8422_2325_u64, |huella, byte| {
-            (huella ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
-        });
-    assert_eq!(huella, 0x7041_c1c2_2baf_7621);
+    for (cuantos, el_ultimo, esperada) in [
+        (1_031, "venta-azar-200", 0x7041_c1c2_2baf_7621),
+        (1_255, "venta_mixta-azar-200", 0x7561_359b_0f7f_1cab),
+    ] {
+        let de_antes: Vec<&str> = texto
+            .lines()
+            .skip(3)
+            .take(cuantos)
+            .map(|linea| linea.trim_end_matches(','))
+            .collect();
+        let id = format!(r#""id": "{el_ultimo}""#);
+        assert!(de_antes[cuantos - 1].contains(&id), "{el_ultimo}");
+        let huella = de_antes
+            .join("\n")
+            .bytes()
+            .fold(0xcbf2_9ce4_8422_2325_u64, |huella, byte| {
+                (huella ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+            });
+        assert_eq!(huella, esperada, "{cuantos}");
+    }
 }
 
-/// 12 de borde y 212 ventas. Solo siete no tienen resultado: que falte otro es un error.
+/// Spec 010, CA-1: los cinco fiados van al final, con lo que se cobra escrito a mano.
 #[test]
-fn ca_01_los_224_nuevos_van_al_final_y_solo_siete_no_tienen_resultado() {
+fn ca_01_los_cinco_fiados_cobran_el_monto_exacto() {
     let generados = casos(&vectores::generar());
-    assert_eq!(generados.len(), 1_255);
+    assert_eq!(generados.len(), 1_260);
+    for (caso, (id, lineas, total)) in generados[1_255..].iter().zip([
+        ("venta-fiado-co-06", json!([[5, 450]]), 2_250),
+        ("venta-fiado-no-se-redondea", json!([[1, 237]]), 237),
+        ("venta-fiado-un-centimo", json!([[1, 1]]), 1),
+        ("venta-fiado-suma-antes", json!([[1, 53], [1, 53]]), 106),
+        (
+            "venta-fiado-el-mayor",
+            json!([[10, 9_999_999], [9, 1]]),
+            99_999_999,
+        ),
+    ]) {
+        let esperado = json!({
+            "id": id,
+            "regla": "venta",
+            "entrada": {"medio": "fiado", "lineas": lineas},
+            "esperado": {"monto_exacto": total, "redondeo": 0, "total": total}
+        });
+        assert_eq!(*caso, esperado);
+    }
+}
+
+/// Spec 008: 12 de borde y 212 ventas. Solo siete no tienen resultado: que falte otro es un error.
+#[test]
+fn ca_01_los_224_de_la_008_van_juntos_y_solo_siete_no_tienen_resultado() {
+    let generados = casos(&vectores::generar());
     let id = |caso: &Value| caso["id"].as_str().unwrap().to_owned();
     assert_eq!(id(&generados[1_031]), "por_peso-nada");
     let sin_resultado: Vec<String> = generados
@@ -136,8 +167,9 @@ fn ca_01_los_224_nuevos_van_al_final_y_solo_siete_no_tienen_resultado() {
         ]
     );
     let es_mixta = |caso: &Value| caso["regla"] == "venta_mixta";
-    assert!(generados[1_043..].iter().all(es_mixta));
+    assert!(generados[1_043..1_255].iter().all(es_mixta));
     assert!(!generados[..1_043].iter().any(es_mixta));
+    assert!(!generados[1_255..].iter().any(es_mixta));
 }
 
 /// Por turno los tres medios, de 1 a 6 líneas, y los cuatro modos en sus rangos.

@@ -151,7 +151,7 @@ pub async fn vender_en<L: Linea>(
     let exacto: i64 = lineas.iter().map(|l| l.importe.en_centimos()).sum();
     let redondeo = match pedida.pago {
         Pago::Efectivo { .. } => exacto % 10,
-        Pago::YapePlin | Pago::Tarjeta => 0,
+        Pago::YapePlin | Pago::Tarjeta | Pago::Fiado { .. } => 0,
     };
     let total = exacto - redondeo;
     let venta = Venta {

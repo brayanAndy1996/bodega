@@ -218,6 +218,24 @@ const MIXTAS_FIJAS: &[(&str, Regla<'static>)] = &[
     ),
 ];
 
+/// Los de la spec 010. Fiar no se redondea.
+const FIADAS: &[(&str, Regla<'static>)] = &[
+    ("venta-fiado-co-06", venta(Medio::Fiado, &[(5, 450)])),
+    (
+        "venta-fiado-no-se-redondea",
+        venta(Medio::Fiado, &[(1, 237)]),
+    ),
+    ("venta-fiado-un-centimo", venta(Medio::Fiado, &[(1, 1)])),
+    (
+        "venta-fiado-suma-antes",
+        venta(Medio::Fiado, &[(1, 53), (1, 53)]),
+    ),
+    (
+        "venta-fiado-el-mayor",
+        venta(Medio::Fiado, &[(10, 9_999_999), (9, 1)]),
+    ),
+];
+
 const fn peso(gramos: i64, precio_kilo: i64) -> Regla<'static> {
     Regla::PorPeso {
         gramos,
@@ -362,6 +380,7 @@ fn nombre_de(medio: Medio) -> &'static str {
         Medio::Efectivo => "efectivo",
         Medio::YapePlin => "yape_plin",
         Medio::Tarjeta => "tarjeta",
+        Medio::Fiado => "fiado",
     }
 }
 
@@ -447,6 +466,7 @@ pub fn generar() -> String {
         let caso = mixta(medio, &de_la_venta);
         lineas.push(linea(&format!("venta_mixta-azar-{n:03}"), caso));
     }
+    lineas.extend(FIADAS.iter().map(|(id, regla)| linea(id, *regla)));
 
     format!(
         "{{\n  \"formato\": 1,\n  \"casos\": [\n{}\n  ]\n}}\n",

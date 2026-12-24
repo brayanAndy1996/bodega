@@ -12,12 +12,12 @@ import { AppState } from 'react-native';
 
 import { direccionDelServidor } from '../conexion/direccion';
 import {
-  guardarClientes,
   perderSesion,
   suscribirCatalogo,
   verCatalogo,
 } from '../productos/catalogo';
 import { type PorEnviar, sesionDeVentas, suscribirVentas, verVentas } from '../ventas/ventas';
+import { recibirCliente } from './clientes';
 import { type ClienteQueSeVe, useClientes } from './useClientes';
 
 type Cuenta = {
@@ -105,7 +105,10 @@ function crearCuenta(id: string) {
     }
     const { cliente, movimientos, hay_mas } = resultado.datos;
     const nueva = JSON.stringify([movimientos, hay_mas]);
-    if (nueva !== primera) {
+    // Uno que entró y no está ni aquí ni en lo ya traído es más antiguo que esta página: la lista
+    // vuelve a empezar desde ella, y sale al seguir bajando.
+    const llegaron = new Set(visto.cuenta.movimientos.map(({ venta_id }) => venta_id));
+    if (nueva !== primera || yaEnviados.some((venta) => !llegaron.has(venta.id))) {
       primera = nueva;
       pedidoDeMas = null;
       publicar({ movimientos, hayMas: hay_mas, trayendoMas: false, masFallo: false });
@@ -113,12 +116,8 @@ function crearCuenta(id: string) {
     // Los que se enviaron mientras tanto pueden no venir en esta.
     const enviados = visto.cuenta.enviados.filter((venta) => !yaEnviados.includes(venta));
     publicar({ estado: 'lista', enviados });
-    // Si ya cuenta uno que el celular cree por enviar, la deuda se sumaría dos veces: esa copia
-    // llega después, con la respuesta de esa venta o con la bajada.
-    const enCola = new Set(suyos(id).map((venta) => venta.id));
-    if (movimientos.some(({ venta_id }) => venta_id != null && enCola.has(venta_id))) return;
     version = Math.max(version, cliente.version);
-    void guardarClientes(sesion.token, cliente);
+    recibirCliente(sesion, cliente);
   }
 
   async function traerMas(): Promise<void> {

@@ -6,13 +6,14 @@ import {
   type DatosClienteDueno,
   guardarCliente,
   type Resultado,
+  type SesionAbierta,
 } from '@mi-bodega/cliente';
 
 import { loQueDebe } from '../calculo';
 import { direccionDelServidor } from '../conexion/direccion';
 import { sinTildes } from '../productos/buscar';
-import { guardarClientes, perderSesion } from '../productos/catalogo';
-import { sesionDeVentas } from '../ventas/ventas';
+import { guardarClientes, mostrarCorregido, perderSesion } from '../productos/catalogo';
+import { sesionDeVentas, suscribirVentas, verVentas } from '../ventas/ventas';
 import { AVISO_DE_CLIENTE } from './textos';
 import type { ClienteQueSeVe } from './useClientes';
 
@@ -117,6 +118,39 @@ export function parecidoA(
 
 // ---------------------------------------------------------------- guardar
 
+/** Las copias que esperan a que salgan de la cola los fiados de ese cliente, por su `id`. */
+const enEspera = new Map<string, { sesion: SesionAbierta; cliente: Cliente }>();
+
+/**
+ * La copia de un cliente que no llegó con una venta. Puede contar ya un fiado que el celular cree
+ * por enviar, y se sumaría dos veces: su deuda espera, y lo corregido se ve enseguida.
+ */
+export function recibirCliente(sesion: SesionAbierta, cliente: Cliente): void {
+  if (sesion !== sesionDeVentas()) return;
+  if (!tieneFiadosPorEnviar(cliente.id)) {
+    void guardarClientes(sesion.token, cliente);
+    return;
+  }
+  const otra = enEspera.get(cliente.id);
+  if (otra?.sesion !== sesion || otra.cliente.version < cliente.version) {
+    enEspera.set(cliente.id, { sesion, cliente });
+  }
+  mostrarCorregido(sesion.token, cliente);
+}
+
+const tieneFiadosPorEnviar = (id: string) =>
+  verVentas().porEnviar.some(({ pago }) => pago.medio === 'fiado' && pago.cliente_id === id);
+
+// En el mismo instante en que el fiado sale de la cola: así la deuda no salta. Al cerrar la sesión
+// se olvidan.
+suscribirVentas(() => {
+  for (const [id, { sesion, cliente }] of enEspera) {
+    if (sesion === sesionDeVentas() && tieneFiadosPorEnviar(id)) continue;
+    enEspera.delete(id);
+    if (sesion === sesionDeVentas()) void guardarClientes(sesion.token, cliente);
+  }
+});
+
 /** `cerrada`: ya no hay sesión, o es otra. La pantalla a la vista va al ingreso. */
 export type ClienteGuardado =
   | { estado: 'listo'; cliente: Cliente }
@@ -143,7 +177,7 @@ async function guardar(
   if (sesionDeVentas() !== sesion) return { estado: 'cerrada' };
   if (resultado.estado === 'sin_conexion') return resultado;
   if (resultado.estado === 'listo') {
-    void guardarClientes(token, resultado.datos);
+    recibirCliente(sesion, resultado.datos);
     return { estado: 'listo', cliente: resultado.datos };
   }
   const { codigo, mensaje, cliente } = resultado;
@@ -153,7 +187,7 @@ async function guardar(
   }
   if (!cliente) return { estado: 'fallo', mensaje };
   // A la lista: así se le puede elegir o ver su cuenta.
-  void guardarClientes(token, cliente);
+  recibirCliente(sesion, cliente);
   return {
     estado: codigo === 'cliente_ya_guardado' ? 'ya_estaba' : 'cambiado',
     cliente,

@@ -12,11 +12,17 @@ const DISPOSITIVO = 'dispositivo';
 const PASES = 'pases';
 const NUMEROS_CON_PASE = 5;
 
-/** `null` si no hay sesión o lo guardado no se puede leer. */
+/**
+ * `null` si no hay sesión o lo guardado no se puede leer. Sin sesión se borra el catálogo: la app
+ * pudo morir a la mitad de «Salir».
+ */
 export async function leerSesion(): Promise<SesionAbierta | null> {
   try {
     const texto = await getItemAsync(SESION);
-    if (!texto) return null;
+    if (!texto) {
+      void borrarCatalogo();
+      return null;
+    }
     const sesion = JSON.parse(texto) as Partial<SesionAbierta>;
     return sesion.token && sesion.bodega?.nombre ? (sesion as SesionAbierta) : null;
   } catch {

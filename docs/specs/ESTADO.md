@@ -32,7 +32,7 @@ El 2026-12-23 el usuario autorizó seguir con las que faltan, en este orden: 009
 | 008 Por kilo y por monto | A | hecha | — | Lo del celular, en `POR-PROBAR.md` |
 | 009 Lista y anulación | A | hecha | — | Lo del celular, en `POR-PROBAR.md` |
 | 028 Tiquetera | B | hecha | — | Lo del celular y la tiquetera, en `POR-PROBAR.md` |
-| 010 Fiar | A | en curso | F2, F3 y A1 | Etapa 3. Pantallas dibujadas. Va después de la 009 y la 028. La 011 debe ir enseguida |
+| 010 Fiar | A | en curso | C1 | Etapa 3. Pantallas dibujadas. Va después de la 009 y la 028. La 011 debe ir enseguida |
 | 011 Pagos de fiados | A | aprobada | — | Etapa 3. Pantallas dibujadas. Va después de la 010 |
 | 012 Mensajes por WhatsApp | C | aprobada | — | Etapa 3. Pantallas dibujadas. Va después de la 011 |
 | 013 Varios celulares | A | aprobada | — | Etapa 4. Pantallas dibujadas. Va después de la 012 |

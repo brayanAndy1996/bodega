@@ -152,6 +152,21 @@ export async function guardarClientes(token: string, ...clientes: Cliente[]): Pr
   await escribir(mio, 'clientes', clientes);
 }
 
+/**
+ * El nombre y el celular corregidos, con la deuda y la `version` que ya tenía: así entra después la
+ * copia que sí trae su deuda. Solo en memoria: si la app muere, los trae la bajada.
+ */
+export function mostrarCorregido(token: string, cliente: Cliente): void {
+  const mio = abierto;
+  if (mio?.sesion.token !== token) return;
+  const { porId } = mio.clientes;
+  const habia = porId.get(cliente.id);
+  if (!habia || cliente.edicion <= habia.edicion) return;
+  const { deuda, ultima_vez, version } = habia;
+  porId.set(cliente.id, { ...cliente, deuda, ultima_vez, version });
+  publicar({ clientes: [...porId.values()] });
+}
+
 /** El servidor cerró esa sesión: se borra el catálogo y la pantalla a la vista va al ingreso. */
 export async function perderSesion(token: string, fallo: Catalogo['fallo']): Promise<void> {
   if (abierto?.sesion.token !== token) return;
@@ -499,14 +514,16 @@ function escribir(
 }
 
 async function cerrarArchivo(): Promise<void> {
-  await base?.closeAsync();
+  const db = base;
+  // Antes de cerrar: si falla, la próxima vez se abre de nuevo.
   base = null;
+  await db?.closeAsync();
 }
 
 /** `expo-sqlite` no borra un archivo abierto. */
 async function borrarArchivo(): Promise<void> {
-  await cerrarArchivo();
   try {
+    await cerrarArchivo();
     await deleteDatabaseAsync(ARCHIVO);
   } catch {
     // Si no se deja borrar, que no quede nadie en él.

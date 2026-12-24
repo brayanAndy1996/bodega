@@ -19,11 +19,11 @@ Empieza cuando la 009 y la 028 estén cerradas. Cada agente **escribe solo en la
 | T5 | tester | Opus · high | K2 | ocultos | — | ∥ T1, T2, T3 | hecha |
 | B1 | backend | Opus · medium | T1, T2 | verde | — | ∥ T3, T4, F1 a F3 | hecha |
 | F1 | frontend | Opus · high | T3 | verde | — | ∥ B1, T4 | hecha |
-| F2 | frontend | Opus · medium | F1, T4 | verde | — | ∥ F3, B1, D1, A1 | en curso |
-| F3 | frontend | Sonnet · high | F1, T4 | verde | — | ∥ F2, B1, D1, A1 | en curso |
+| F2 | frontend | Opus · medium | F1, T4 | verde | — | ∥ F3, B1, D1, A1 | hecha |
+| F3 | frontend | Sonnet · high | F1, T4 | verde | — | ∥ F2, B1, D1, A1 | hecha |
 | D1 | devops | Haiku · medium | B1 | — | — | ∥ A1, F2, F3 | hecha |
-| A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ D1, F2, F3 | en curso |
-| C1 | backend o frontend | Sonnet · high | A1, F2, F3 | verde | — | no | pendiente |
+| A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ D1, F2, F3 | hecha |
+| C1 | backend o frontend | Sonnet · high | A1, F2, F3 | verde | — | no | en curso |
 | V1 | tester | Opus · high | C1, D1 | — | — | no | pendiente |
 | R1 | arquitecto | Opus · high | V1 | — | — | no | pendiente |
 | D2 | devops | Haiku · medium | R1 | — | — | no | pendiente |

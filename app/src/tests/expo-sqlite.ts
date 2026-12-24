@@ -10,17 +10,20 @@ export const carpeta = mkdtempSync(path.join(tmpdir(), 'mb-sqlite-'));
 /**
  * `error`: toda operación falla con él. `sinEspacio`: se puede leer y borrar, no escribir.
  * `sinBorrar`: todo sale bien, menos borrar un archivo (010).
+ * `sinCerrar`: todo sale bien, menos cerrar un archivo, que sigue abierto (010).
  * `tras`: cuántas operaciones más salen bien; después fallan todas, como si la app muriera.
  */
 export const falla: {
   error: Error | null;
   sinEspacio: boolean;
   sinBorrar: boolean;
+  sinCerrar: boolean;
   tras: number | null;
 } = {
   error: null,
   sinEspacio: false,
   sinBorrar: false,
+  sinCerrar: false,
   tras: null,
 };
 
@@ -88,6 +91,7 @@ class Base {
   closeAsync = () =>
     pasar(() => {
       exigirVivo(this.proceso);
+      if (falla.sinCerrar) throw new Error('Unable to close the database');
       this.base.close();
       contar(this.nombre, -1);
     });
@@ -170,6 +174,7 @@ export function vaciarSqlite() {
   falla.error = null;
   falla.sinEspacio = false;
   falla.sinBorrar = false;
+  falla.sinCerrar = false;
   falla.tras = null;
   recibido.length = 0;
   matarProceso();

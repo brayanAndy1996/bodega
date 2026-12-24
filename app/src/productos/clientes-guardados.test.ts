@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import {
+  almacen,
   avanzar,
   error,
   expuestoEnAlgunLado,
@@ -59,7 +60,7 @@ beforeEach(() => {
   antesDeCadaBajada(() => Promise.resolve());
 });
 afterEach(async () => {
-  Object.assign(falla, { sinBorrar: false, sinEspacio: false, tras: null });
+  Object.assign(falla, { sinBorrar: false, sinCerrar: false, sinEspacio: false, tras: null });
   await cerrarApp();
   expect(servidor.violaciones).toEqual([]);
   expect(expuestoEnAlgunLado('Carmen')).toEqual([]);
@@ -326,6 +327,39 @@ describe('CA-26 · después de salir, ningún archivo dice quién debe', () => {
     await abrirComo();
     expect(verCatalogo().clientes).toStrictEqual([LUCIA]);
     expect(servidor.desdesDeClientes()).toEqual([0, 0]);
+  });
+
+  it.each(['salir', 'sesion_cerrada'] as const)(
+    'si el archivo no se deja cerrar al %s, tampoco queda nadie, y luego se puede entrar',
+    async (como) => {
+      falla.sinCerrar = true;
+      if (como === 'salir') await salirDeLaCuenta();
+      else {
+        servidor.responder('listar_productos', SESION_CERRADA);
+        await avanzar(30_100);
+      }
+      expect(rastrosDe(...DELATORES, 'Julio')).toEqual([]);
+      falla.sinCerrar = false;
+      servidor.clientes = [LUCIA];
+      await abrirComo(AJENA);
+      expect(verCatalogo().clientes).toStrictEqual([LUCIA]);
+      expect(rastrosDe(...DELATORES, 'Julio')).toEqual([]);
+      expect(rastrosDe('Peña')).toHaveLength(1);
+    },
+  );
+
+  it('abrir la app sin sesión y entrar enseguida: el borrado no se lleva la lista nueva', async () => {
+    const { leerSesion } =
+      jest.requireActual<typeof import('../acceso/sesion')>('../acceso/sesion');
+    await cerrarApp();
+    almacen.delete('sesion');
+    servidor.clientes = [LUCIA];
+    await leerSesion();
+    await abrirComo(AJENA);
+    expect(verCatalogo().clientes).toStrictEqual([LUCIA]);
+    await reabrir(AJENA);
+    expect(servidor.desdesDeClientes().at(-1)).toBe(LUCIA.version);
+    expect(rastrosDe(...DELATORES, 'Julio')).toEqual([]);
   });
 
   it('lo que se corrigió o cambió tampoco queda en un rincón del archivo', async () => {

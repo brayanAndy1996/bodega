@@ -196,6 +196,97 @@ it('CA-25 · al corregir un nombre se ve enseguida, y la deuda por enviar sigue'
   });
 });
 
+describe('CA-25 y CA-22 · corregir a alguien que tiene un fiado trabado', () => {
+  /** El servidor contesta 503 a ese fiado y sigue bien con lo demás. */
+  async function conUnoTrabado() {
+    const pantalla = await abrir();
+    servidor.responder('vender', error(503, 'no_disponible', MENSAJE.noDisponible));
+    const id = await fiar(CARMEN, ...CO_01_COMPLETO);
+    servidor.trabadas.add(id);
+    expect(laVenta().verVentas().porEnviar).toMatchObject([{ id, trabada: true }]);
+    return pantalla;
+  }
+  async function corregirla(nombre: string, edicion: number) {
+    let guardando: ReturnType<ReturnType<typeof losClientes>['corregir']> | undefined;
+    await act(() => {
+      guardando = losClientes().corregir(CARMEN.id, { nombre, celular: '912000111', edicion });
+    });
+    return terminar(guardando!);
+  }
+
+  it('el nombre se ve enseguida, se puede corregir otra vez y la deuda es siempre 29.50', async () => {
+    const pantalla = await conUnoTrabado();
+    const desde = pantalla.pintadas.length;
+    await expect(corregirla('Doña Carmen', 1)).resolves.toMatchObject({ estado: 'listo' });
+    expect(pantalla.ahora().de(CARMEN.id)).toMatchObject({
+      nombre: 'Doña Carmen', celular: '912000111', edicion: 2, deuda: 2950,
+    });
+    // Con la `edicion` que se ve: si fuera la de antes, sería un 409.
+    await expect(
+      corregirla('Carmen del 302', pantalla.ahora().de(CARMEN.id)!.edicion),
+    ).resolves.toMatchObject({ estado: 'listo' });
+    expect(pantalla.ahora().de(CARMEN.id)).toMatchObject({ nombre: 'Carmen del 302', edicion: 3 });
+    await avanzar(31_000);
+    servidor.trabadas.clear();
+    await avanzar(31_000);
+    expect(laVenta().verVentas().porEnviar).toEqual([]);
+    expect(pantalla.ahora().de(CARMEN.id)).toEqual(
+      seVeComo(servidor.cliente(CARMEN.id), { deuda: pantalla.ahora().de(CARMEN.id)!.deuda }),
+    );
+    expect(new Set(pantalla.pintadas.slice(desde).map(({ de }) => Number(de(CARMEN.id)!.deuda)))).toEqual(
+      new Set([2950]),
+    );
+  });
+
+  it('cerrar la app sin que ese fiado entre no pierde el nombre nuevo', async () => {
+    await conUnoTrabado();
+    await corregirla('Doña Carmen', 1);
+    await cerrarApp();
+    const pantalla = await abrir();
+    await avanzar(31_000);
+    expect(laVenta().verVentas().porEnviar).toHaveLength(1);
+    expect(pantalla.ahora().de(CARMEN.id)).toMatchObject({
+      nombre: 'Doña Carmen', celular: '912000111', edicion: 2, deuda: 2950,
+    });
+  });
+
+  it('si al final ese fiado no se acepta, queda la deuda que traía la corrección, aunque llegue otra más vieja', async () => {
+    const pantalla = await conUnoTrabado();
+    const vieja = servidor.cliente(CARMEN.id);
+    // El servidor le suma 5.00 de otro celular: la respuesta de corregir ya los trae.
+    servidor.otroCelularFia(CARMEN.id, 500);
+    await corregirla('Doña Carmen', 1);
+    await act(() => losClientes().recibirCliente(laVenta().sesionDeVentas()!, vieja));
+    expect(pantalla.ahora().de(CARMEN.id)).toMatchObject({ nombre: 'Doña Carmen', deuda: 2950 });
+    servidor.responder('vender', error(404, 'cliente_no_existe', MENSAJE.clienteNoExiste));
+    await act(() => void laVenta().enviarPendientes());
+    await correr();
+    expect(laVenta().verVentas()).toMatchObject({ porEnviar: [], noAceptadas: [{ total: 1700 }] });
+    // En ese instante, sin esperar a la próxima bajada.
+    expect(pantalla.ahora().de(CARMEN.id)).toMatchObject({ nombre: 'Doña Carmen', deuda: 1750 });
+  });
+
+  it('una lista pedida antes de corregirla, que llega después, no le devuelve el nombre viejo', async () => {
+    const pantalla = await conUnoTrabado();
+    // Otro celular le fía 5.00: ella viene en la próxima bajada, que espera al envío.
+    servidor.otroCelularFia(CARMEN.id, 500);
+    const productos = servidor.retener('vender');
+    const clientes = servidor.retener('vender');
+    await avanzar(30_100);
+    productos(error(503, 'no_disponible', MENSAJE.noDisponible));
+    await correr();
+    // La lista con el nombre viejo ya bajó y espera a este envío.
+    await corregirla('Doña Carmen', 1);
+    expect(pantalla.ahora().de(CARMEN.id)!.nombre).toBe('Doña Carmen');
+    const desde = pantalla.pintadas.length;
+    clientes(error(503, 'no_disponible', MENSAJE.noDisponible));
+    await correr();
+    await avanzar(31_000);
+    const nombres = pantalla.pintadas.slice(desde).map(({ de }) => de(CARMEN.id)!.nombre);
+    expect([...new Set(nombres)]).toEqual(['Doña Carmen']);
+  });
+});
+
 it('CA-26 · al salir no queda nadie a la vista; otra bodega ve solo a los suyos', async () => {
   const pantalla = await abrir();
   await salirDeLaCuenta();

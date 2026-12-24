@@ -218,3 +218,27 @@ fn ca_14_los_clientes_solo_dicen_esto() {
         assert_eq!(estados, contesta, "{ruta}");
     }
 }
+
+/// Lo que se imprime de un cliente al fallar una prueba o en un registro no dice de quién es.
+#[test]
+fn ca_13_imprimir_un_cliente_no_dice_quien_es() {
+    let cliente: contratos::Cliente = serde_json::from_value(serde_json::json!({
+        "id": "00000000-0000-4000-b000-000000000001",
+        "nombre": "Sra. Carmen",
+        "celular": "987654321",
+        "deuda": 2950,
+        "ultima_vez": null,
+        "version": 3,
+        "edicion": 2
+    }))
+    .expect("un cliente");
+    let lista = contratos::ListaClientes {
+        clientes: vec![cliente.clone()],
+        hay_mas: false,
+    };
+    let dice = format!("{cliente:?} {cliente:#?} {lista:?}");
+    assert!(dice.contains("2950"), "{dice}");
+    for suyo in ["Carmen", "987654321"] {
+        assert!(!dice.contains(suyo), "{suyo}: {dice}");
+    }
+}

@@ -1,6 +1,9 @@
 // Los límites de siempre en «Fiados», «Cuenta», «Cliente nuevo» y «Corregir» (CA-15 de la 002 y
 // RNF-09): tocables de 48, letra de 14, contraste 4.5, todo lo que se toca con nombre, y ningún
 // monto ni hora partidos, en 390 × 844 y en 360 × 640 (spec 010, docs/diseno 14b, 15b y 28).
+import { screen } from 'expo-router/testing-library';
+import { StyleSheet } from 'react-native';
+
 import {
   avanzar,
   escribir,
@@ -147,4 +150,23 @@ describe.each(TAMANOS)('en %i × %i', (width, height) => {
       expect(horasQueSeCortan()).toEqual([]);
     },
   );
+});
+
+it.each([
+  ['15b no existe', `/cuenta/${idDeCliente(99)}`, 'Ver mis fiados'],
+  ['14b vacía', '/fiados', 'Agregar cliente'],
+])('%s: la barra queda abajo y no tapa el botón', async (_, ruta, boton) => {
+  await abrirEn(servidor, ruta, []);
+  await avanzar(300);
+  // Lo que comparte padre con la barra tiene que llenar el alto: si no, la barra sube con él.
+  let encima = screen.getByRole('button', { name: boton });
+  const tieneLaBarra = (e: typeof encima): boolean =>
+    e.props.accessibilityLabel === 'Escanear' ||
+    e.children.some((h) => typeof h !== 'string' && tieneLaBarra(h));
+  while (encima.parent && !tieneLaBarra(encima.parent)) encima = encima.parent;
+  const { flex, flexGrow } = (StyleSheet.flatten(encima.props.style as never) ?? {}) as Record<
+    string,
+    number
+  >;
+  expect(encima.type === 'RCTScrollView' || (flex ?? flexGrow ?? 0) > 0).toBe(true);
 });

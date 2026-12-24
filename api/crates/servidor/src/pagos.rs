@@ -5,12 +5,25 @@ use axum::Json;
 use axum::extract::rejection::{JsonRejection, PathRejection};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use contratos::{AnularPago, ChoqueCliente, DatosPago, ErrorApi, PagoGuardado};
+use contratos::{
+    AnularPago, ChoqueCliente, CodigoError, DatosPago, ErrorApi, MedioDeCobro, PagoGuardado,
+};
+use datos::{DeCuenta, Pagado, PagoAnulado, PagoDeCliente};
+use dominio::pagos::monto_de_pago;
+use dominio::ventas::Medio;
 use uuid::Uuid;
 
 use crate::Estado;
+use crate::clientes::{el_cliente, el_movimiento};
 use crate::fallo::Fallo;
 use crate::sesion::{Dueno, Sesion};
+
+fn el_pago(fila: DeCuenta, cliente: datos::Cliente) -> Json<PagoGuardado> {
+    Json(PagoGuardado {
+        pago: el_movimiento(fila),
+        cliente: el_cliente(cliente),
+    })
+}
 
 /// Anota lo que un cliente pagó de lo que debe. Repetir el mismo pedido no anota otro.
 ///
@@ -38,12 +51,41 @@ use crate::sesion::{Dueno, Sesion};
     )
 )]
 pub async fn pagar(
-    State(_estado): State<Estado>,
-    _sesion: Result<Sesion, Fallo>,
-    _ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
-    _cuerpo: Result<Json<DatosPago>, JsonRejection>,
+    State(estado): State<Estado>,
+    sesion: Result<Sesion, Fallo>,
+    ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
+    cuerpo: Result<Json<DatosPago>, JsonRejection>,
 ) -> Result<(StatusCode, Json<PagoGuardado>), Fallo> {
-    todo!("spec 011")
+    let Path((cliente, id)) = ids?;
+    let Json(pedido) = cuerpo?;
+    let quien = sesion?.quien;
+    let medio = match pedido.medio {
+        MedioDeCobro::Efectivo => Medio::Efectivo,
+        MedioDeCobro::YapePlin => Medio::YapePlin,
+        MedioDeCobro::Tarjeta => Medio::Tarjeta,
+    };
+    let pago = PagoDeCliente {
+        id,
+        cliente,
+        monto: monto_de_pago(pedido.monto.0, medio).ok_or(CodigoError::PagoInvalido)?,
+        medio,
+    };
+    let anotar = async {
+        let mut escritura = estado.base.escribir(quien.bodega).await?;
+        let pagado = escritura.pagar(quien, pago).await?;
+        if matches!(pagado, Pagado::Nuevo(..)) {
+            escritura.confirmar().await?;
+        }
+        Ok(pagado)
+    };
+    let choque = |codigo, cliente| Err(Fallo::choque_de_cliente(codigo, el_cliente(cliente)));
+    match estado.en_su_turno(quien.bodega, anotar).await? {
+        Pagado::Nuevo(fila, cliente) => Ok((StatusCode::CREATED, el_pago(fila, cliente))),
+        Pagado::Repetido(fila, cliente) => Ok((StatusCode::OK, el_pago(fila, cliente))),
+        Pagado::YaGuardado(cliente) => choque(CodigoError::PagoYaGuardado, cliente),
+        Pagado::MayorQueLaDeuda(cliente) => choque(CodigoError::PagoMayorQueLaDeuda, cliente),
+        Pagado::NoExiste => Err(CodigoError::ClienteNoExiste.into()),
+    }
 }
 
 /// Deja sin efecto un pago mal anotado: la deuda vuelve. No lo borra ni se puede deshacer. Solo el
@@ -67,10 +109,25 @@ pub async fn pagar(
     )
 )]
 pub async fn anular(
-    State(_estado): State<Estado>,
-    _dueno: Result<Dueno, Fallo>,
-    _pago: Result<Path<Uuid>, PathRejection>,
-    _cuerpo: Result<Json<AnularPago>, JsonRejection>,
+    State(estado): State<Estado>,
+    dueno: Result<Dueno, Fallo>,
+    pago: Result<Path<Uuid>, PathRejection>,
+    cuerpo: Result<Json<AnularPago>, JsonRejection>,
 ) -> Result<(StatusCode, Json<PagoGuardado>), Fallo> {
-    todo!("spec 011")
+    let Path(id) = pago?;
+    let Json(AnularPago {}) = cuerpo?;
+    let Dueno(quien) = dueno?;
+    let anular = async {
+        let mut escritura = estado.base.escribir(quien.bodega).await?;
+        let anulado = escritura.anular_pago(quien, id).await?;
+        if matches!(anulado, PagoAnulado::Nuevo(..)) {
+            escritura.confirmar().await?;
+        }
+        Ok(anulado)
+    };
+    match estado.en_su_turno(quien.bodega, anular).await? {
+        PagoAnulado::Nuevo(fila, cliente) => Ok((StatusCode::CREATED, el_pago(fila, cliente))),
+        PagoAnulado::Repetido(fila, cliente) => Ok((StatusCode::OK, el_pago(fila, cliente))),
+        PagoAnulado::NoExiste => Err(CodigoError::PagoNoExiste.into()),
+    }
 }

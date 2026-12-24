@@ -18,6 +18,7 @@ use dominio::ventas::Medio;
 use uuid::Uuid;
 
 use crate::Estado;
+use crate::clientes::el_cliente;
 use crate::fallo::{Fallo, a_tiempo};
 use crate::productos::para_la_app;
 use crate::sesion::Sesion;
@@ -222,12 +223,22 @@ pub async fn anular(
     let anular = async {
         let mut escritura = estado.base.escribir(quien.bodega).await?;
         let anulada = escritura.anular(quien, id, hora).await?;
+        // A quién se le fió, como quedó: se lee antes de soltar el candado.
+        let de_quien = match &anulada {
+            Anulada::Nueva(hecha, _) | Anulada::Repetida(hecha, _) => hecha.pago.cliente(),
+            Anulada::PorOtro | Anulada::NoExiste => None,
+        };
+        let cliente = match de_quien {
+            Some(id) => escritura.cliente(id).await?,
+            None => None,
+        };
         if matches!(anulada, Anulada::Nueva(..)) {
             escritura.confirmar().await?;
         }
-        Ok(anulada)
+        Ok((anulada, cliente))
     };
-    let (http, hecha, productos) = match estado.en_su_turno(quien.bodega, anular).await? {
+    let (anulada, cliente) = estado.en_su_turno(quien.bodega, anular).await?;
+    let (http, hecha, productos) = match anulada {
         Anulada::Nueva(hecha, productos) => (StatusCode::CREATED, hecha, productos),
         Anulada::Repetida(hecha, productos) => (StatusCode::OK, hecha, productos),
         Anulada::PorOtro => return Err(CodigoError::VentaYaAnulada.into()),
@@ -238,7 +249,7 @@ pub async fn anular(
         Json(VentaAnulada {
             venta: el_detalle(hecha),
             productos: productos.into_iter().map(para_la_app).collect(),
-            cliente: None, // Spec 011: a quién se le fió, leído en la misma transacción.
+            cliente: cliente.map(el_cliente),
         }),
     ))
 }

@@ -8,6 +8,7 @@ use dominio::ventas::Medio;
 use uuid::Uuid;
 
 use crate::productos::PAGINA;
+use crate::ventas::nombre_del_medio;
 use crate::{Accion, Detalle, Escritura, Lectura, Quien};
 
 /// Cuántos movimientos lleva cada respuesta de [`Lectura::cuenta_de`].
@@ -109,6 +110,43 @@ impl TipoDeCuenta {
     }
 }
 
+/// Un movimiento como sale de la base.
+struct FilaDeCuenta {
+    cliente_id: Uuid,
+    id: Uuid,
+    tipo: String,
+    hora: i64,
+    cambio: i64,
+    venta_id: Option<Uuid>,
+    medio: Option<String>,
+    redondeo: i64,
+    anulado: Option<i64>,
+}
+
+impl FilaDeCuenta {
+    /// `None` si no es un fiado ni un pago, o si su medio no se conoce.
+    fn leer(self) -> Option<DeCuenta> {
+        let medio = match self.medio {
+            Some(nombre) => Some(
+                [Medio::Efectivo, Medio::YapePlin, Medio::Tarjeta]
+                    .into_iter()
+                    .find(|medio| nombre_del_medio(*medio) == nombre)?,
+            ),
+            None => None,
+        };
+        Some(DeCuenta {
+            id: self.id,
+            tipo: TipoDeCuenta::leer(&self.tipo)?,
+            hora: self.hora,
+            cambio: self.cambio,
+            venta: self.venta_id,
+            medio,
+            redondeo: self.redondeo,
+            anulado: self.anulado,
+        })
+    }
+}
+
 impl DatosCliente<'_> {
     /// Si ese cliente ya está guardado así.
     fn es(&self, cliente: &Cliente) -> bool {
@@ -166,7 +204,8 @@ impl Lectura {
         let sigue = sqlx::query_scalar!(
             r#"SELECT $3::uuid IS NULL
                       OR EXISTS (SELECT FROM movimientos_cuenta
-                                  WHERE bodega_id = $1 AND cliente_id = $2 AND id = $3) AS "sigue!""#,
+                                  WHERE bodega_id = $1 AND cliente_id = $2 AND id = $3
+                                    AND tipo IN ('fiado', 'pago')) AS "sigue!""#,
             self.bodega,
             cliente,
             despues_de
@@ -178,11 +217,18 @@ impl Lectura {
         };
         // Se sigue por la hora entera: la que se responde va sin sus microsegundos. Se pide una de
         // más, para saber si falta otra página.
-        let mut filas = sqlx::query!(
-            r#"SELECT id, tipo, floor(extract(epoch FROM hora) * 1000)::bigint AS "hora!", cambio,
-                      venta_id
+        let mut filas = sqlx::query_as!(
+            FilaDeCuenta,
+            r#"SELECT m.cliente_id, m.id, m.tipo,
+                      floor(extract(epoch FROM m.hora) * 1000)::bigint AS "hora!",
+                      m.cambio, m.venta_id, m.medio,
+                      CASE WHEN dr.id IS NULL THEN coalesce(-r.cambio, 0) ELSE 0 END AS "redondeo!",
+                      floor(extract(epoch FROM d.en) * 1000)::bigint AS anulado
                  FROM movimientos_cuenta m
-                WHERE bodega_id = $1 AND cliente_id = $2
+                 LEFT JOIN movimientos_cuenta d ON d.bodega_id = m.bodega_id AND d.anula = m.id
+                 LEFT JOIN movimientos_cuenta r ON r.bodega_id = m.bodega_id AND r.de_pago = m.id
+                 LEFT JOIN movimientos_cuenta dr ON dr.bodega_id = r.bodega_id AND dr.anula = r.id
+                WHERE m.bodega_id = $1 AND m.cliente_id = $2 AND m.tipo IN ('fiado', 'pago')
                   AND ($3::uuid IS NULL
                        OR (m.hora, m.id) < (SELECT hora, id FROM movimientos_cuenta
                                              WHERE bodega_id = $1 AND id = $3))
@@ -200,19 +246,7 @@ impl Lectura {
         }
         let movimientos = filas
             .into_iter()
-            .map(|fila| {
-                Some(DeCuenta {
-                    id: fila.id,
-                    tipo: TipoDeCuenta::leer(&fila.tipo)?,
-                    hora: fila.hora,
-                    cambio: fila.cambio,
-                    venta: fila.venta_id,
-                    // Spec 011: por ahora vacíos.
-                    medio: None,
-                    redondeo: 0,
-                    anulado: None,
-                })
-            })
+            .map(FilaDeCuenta::leer)
             .collect::<Option<Vec<_>>>()
             .ok_or(sqlx::Error::RowNotFound)?;
         Ok(Some(CuentaDeCliente {
@@ -220,6 +254,32 @@ impl Lectura {
             movimientos,
             hay_mas,
         }))
+    }
+
+    /// De quién es un movimiento de la bodega y cómo está. La fila va vacía si es un redondeo o una
+    /// anulación: esos no se ven sueltos. `None` si ese identificador no se ha usado.
+    pub(crate) async fn movimiento(
+        &mut self,
+        id: Uuid,
+    ) -> Result<Option<(Uuid, Option<DeCuenta>)>, sqlx::Error> {
+        let fila = sqlx::query_as!(
+            FilaDeCuenta,
+            r#"SELECT m.cliente_id, m.id, m.tipo,
+                      floor(extract(epoch FROM m.hora) * 1000)::bigint AS "hora!",
+                      m.cambio, m.venta_id, m.medio,
+                      CASE WHEN dr.id IS NULL THEN coalesce(-r.cambio, 0) ELSE 0 END AS "redondeo!",
+                      floor(extract(epoch FROM d.en) * 1000)::bigint AS anulado
+                 FROM movimientos_cuenta m
+                 LEFT JOIN movimientos_cuenta d ON d.bodega_id = m.bodega_id AND d.anula = m.id
+                 LEFT JOIN movimientos_cuenta r ON r.bodega_id = m.bodega_id AND r.de_pago = m.id
+                 LEFT JOIN movimientos_cuenta dr ON dr.bodega_id = r.bodega_id AND dr.anula = r.id
+                WHERE m.bodega_id = $1 AND m.id = $2"#,
+            self.bodega,
+            id
+        )
+        .fetch_optional(&mut *self.tx)
+        .await?;
+        Ok(fila.map(|fila| (fila.cliente_id, fila.leer())))
     }
 }
 

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH anulado AS (\n                 SELECT id, cliente_id, version FROM movimientos_cuenta\n                  WHERE bodega_id = $1 AND id = $2\n             ), vigentes AS (\n                 SELECT m.id, m.cliente_id, m.tipo, m.de_pago, m.cambio, m.hora, m.version,\n                        sum(m.cambio) OVER (ORDER BY m.version) AS queda\n                   FROM anulado a\n                   JOIN movimientos_cuenta m ON m.bodega_id = $1 AND m.cliente_id = a.cliente_id\n                   LEFT JOIN movimientos_cuenta d ON d.bodega_id = $1 AND d.anula = m.id\n                  WHERE m.tipo <> 'anulacion' AND d.id IS NULL\n             ), cierre AS MATERIALIZED (\n                 SELECT min(v.version) AS version FROM vigentes v, anulado a\n                  WHERE v.version >= a.version AND v.queda <= 0\n             ), marcados AS (\n                 SELECT v.*, (v.id = a.id OR v.de_pago = a.id\n                              OR (v.tipo = 'redondeo' AND v.version = c.version)) IS TRUE AS se_va\n                   FROM vigentes v, anulado a, cierre c\n             ), quedan AS (\n                 SELECT id, sum(-cambio) OVER (ORDER BY version) AS perdonado\n                   FROM marcados WHERE tipo = 'redondeo' AND NOT se_va\n             )\n             INSERT INTO movimientos_cuenta\n                 (bodega_id, cliente_id, tipo, anula, cambio, hora, version, usuario_id, dispositivo)\n             SELECT $1, m.cliente_id, 'anulacion', m.id, -m.cambio, m.hora, b.version, $3, $4\n               FROM bodegas b, marcados m\n              WHERE b.id = $1\n                AND (m.se_va\n                     OR m.id IN (SELECT id FROM quedan\n                                  WHERE perdonado > (SELECT coalesce(sum(cambio), 0) FROM marcados\n                                                      WHERE tipo = 'fiado' AND NOT se_va)))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cebaa820bd250284a74419cffd6f6418612c54a509b7eac51a7f127c56801d3b"
+}

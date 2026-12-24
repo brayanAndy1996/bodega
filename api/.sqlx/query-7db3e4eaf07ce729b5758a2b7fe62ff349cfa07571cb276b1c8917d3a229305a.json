@@ -1,0 +1,112 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.cliente_id, m.id, m.tipo,\n                      floor(extract(epoch FROM m.hora) * 1000)::bigint AS \"hora!\",\n                      m.cambio, m.venta_id, m.medio,\n                      CASE WHEN dr.id IS NULL THEN coalesce(-r.cambio, 0) ELSE 0 END AS \"redondeo!\",\n                      floor(extract(epoch FROM d.en) * 1000)::bigint AS anulado\n                 FROM movimientos_cuenta m\n                 LEFT JOIN movimientos_cuenta d ON d.bodega_id = m.bodega_id AND d.anula = m.id\n                 LEFT JOIN movimientos_cuenta r ON r.bodega_id = m.bodega_id AND r.de_pago = m.id\n                 LEFT JOIN movimientos_cuenta dr ON dr.bodega_id = r.bodega_id AND dr.anula = r.id\n                WHERE m.bodega_id = $1 AND m.cliente_id = $2 AND m.tipo IN ('fiado', 'pago')\n                  AND ($3::uuid IS NULL\n                       OR (m.hora, m.id) < (SELECT hora, id FROM movimientos_cuenta\n                                             WHERE bodega_id = $1 AND id = $3))\n                ORDER BY m.hora DESC, m.id DESC LIMIT $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "cliente_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "movimientos_cuenta",
+            "name": "cliente_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "movimientos_cuenta",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "tipo",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "movimientos_cuenta",
+            "name": "tipo"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "hora!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "cambio",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "movimientos_cuenta",
+            "name": "cambio"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "venta_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "movimientos_cuenta",
+            "name": "venta_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "medio",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "movimientos_cuenta",
+            "name": "medio"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "redondeo!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "anulado",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      false,
+      true,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "7db3e4eaf07ce729b5758a2b7fe62ff349cfa07571cb276b1c8917d3a229305a"
+}

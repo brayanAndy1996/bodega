@@ -33,6 +33,27 @@ pub(crate) fn el_cliente(cliente: datos::Cliente) -> Cliente {
     }
 }
 
+pub(crate) fn el_movimiento(fila: datos::DeCuenta) -> MovimientoDeCuenta {
+    MovimientoDeCuenta {
+        id: fila.id,
+        tipo: match fila.tipo {
+            TipoDeCuenta::Fiado => TipoDeMovimiento::Fiado,
+            TipoDeCuenta::Pago => TipoDeMovimiento::Pago,
+        },
+        hora: fila.hora,
+        cambio: Saldo(fila.cambio),
+        venta_id: fila.venta,
+        medio: fila.medio.and_then(|medio| match medio {
+            Medio::Efectivo => Some(MedioDeCobro::Efectivo),
+            Medio::YapePlin => Some(MedioDeCobro::YapePlin),
+            Medio::Tarjeta => Some(MedioDeCobro::Tarjeta),
+            Medio::Fiado => None,
+        }),
+        redondeo: Centimos(fila.redondeo),
+        anulado: fila.anulado,
+    }
+}
+
 /// El 422: primero el nombre y después el celular, si vino.
 fn revisar(nombre: &str, celular: Option<&str>) -> Result<(NombreCliente, Option<Celular>), Fallo> {
     let nombre = NombreCliente::leer(nombre).ok_or(CodigoError::NombreDeClienteInvalido)?;
@@ -228,30 +249,9 @@ pub async fn cuenta(
     })
     .await?
     .ok_or(CodigoError::ClienteNoExiste)?;
-    let movimientos = cuenta
-        .movimientos
-        .into_iter()
-        .map(|fila| MovimientoDeCuenta {
-            id: fila.id,
-            tipo: match fila.tipo {
-                TipoDeCuenta::Fiado => TipoDeMovimiento::Fiado,
-                TipoDeCuenta::Pago => TipoDeMovimiento::Pago,
-            },
-            hora: fila.hora,
-            cambio: Saldo(fila.cambio),
-            venta_id: fila.venta,
-            medio: fila.medio.and_then(|medio| match medio {
-                Medio::Efectivo => Some(MedioDeCobro::Efectivo),
-                Medio::YapePlin => Some(MedioDeCobro::YapePlin),
-                Medio::Tarjeta => Some(MedioDeCobro::Tarjeta),
-                Medio::Fiado => None,
-            }),
-            redondeo: Centimos(fila.redondeo),
-            anulado: fila.anulado,
-        });
     Ok(Json(CuentaCliente {
         cliente: el_cliente(cuenta.cliente),
-        movimientos: movimientos.collect(),
+        movimientos: cuenta.movimientos.into_iter().map(el_movimiento).collect(),
         hay_mas: cuenta.hay_mas,
     }))
 }

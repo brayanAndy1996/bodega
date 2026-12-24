@@ -294,7 +294,8 @@ impl Lectura {
 }
 
 impl Escritura {
-    /// Deja la venta sin efecto y devuelve al stock lo que movió (`valores.md`, «Al anular»).
+    /// Deja la venta sin efecto y devuelve al stock lo que movió (`valores.md`, «Al anular»). Si se
+    /// fió, la resta de la deuda.
     /// `hora` es la del celular, en milisegundos desde 1970.
     pub async fn anular(
         &mut self,
@@ -303,9 +304,9 @@ impl Escritura {
         hora: i64,
     ) -> Result<Anulada, sqlx::Error> {
         let Some(antes) = sqlx::query!(
-            r#"SELECT v.medio = 'fiado' AS "fiada!",
-                      a.usuario_id = $3 AND a.dispositivo = $4 AS por_el_mismo
+            r#"SELECT m.id AS "fiado?", a.usuario_id = $3 AND a.dispositivo = $4 AS por_el_mismo
                  FROM ventas v
+                 LEFT JOIN movimientos_cuenta m ON m.bodega_id = v.bodega_id AND m.venta_id = v.id
                  LEFT JOIN anulaciones a ON a.bodega_id = v.bodega_id AND a.venta_id = v.id
                 WHERE v.bodega_id = $1 AND v.id = $2"#,
             self.0.bodega,
@@ -318,9 +319,6 @@ impl Escritura {
         else {
             return Ok(Anulada::NoExiste);
         };
-        if antes.fiada {
-            todo!("spec 011")
-        }
         match antes.por_el_mismo {
             Some(true) => {
                 let (hecha, productos) = self.0.venta_y_productos(venta).await?;
@@ -357,6 +355,9 @@ impl Escritura {
         )
         .execute(&mut *self.0.tx)
         .await?;
+        if let Some(fiado) = antes.fiado {
+            self.devolver(quien, fiado).await?;
+        }
         // El stock lo movió la base: se lee como quedó.
         let (hecha, productos) = self.0.venta_y_productos(venta).await?;
         Ok(Anulada::Nueva(hecha, productos))

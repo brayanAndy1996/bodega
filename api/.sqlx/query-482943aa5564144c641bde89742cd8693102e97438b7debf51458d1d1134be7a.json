@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.id AS \"fiado?\", a.usuario_id = $3 AND a.dispositivo = $4 AS por_el_mismo\n                 FROM ventas v\n                 LEFT JOIN movimientos_cuenta m ON m.bodega_id = v.bodega_id AND m.venta_id = v.id\n                 LEFT JOIN anulaciones a ON a.bodega_id = v.bodega_id AND a.venta_id = v.id\n                WHERE v.bodega_id = $1 AND v.id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "fiado?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "movimientos_cuenta",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "por_el_mismo",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      null
+    ]
+  },
+  "hash": "482943aa5564144c641bde89742cd8693102e97438b7debf51458d1d1134be7a"
+}

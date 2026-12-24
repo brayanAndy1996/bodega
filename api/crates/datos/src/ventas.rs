@@ -99,6 +99,16 @@ impl Modo {
     }
 }
 
+/// El medio, como se guarda en una venta y en un pago.
+pub(crate) fn nombre_del_medio(medio: Medio) -> &'static str {
+    match medio {
+        Medio::Efectivo => "efectivo",
+        Medio::YapePlin => "yape_plin",
+        Medio::Tarjeta => "tarjeta",
+        Medio::Fiado => "fiado",
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pago {
     Efectivo {
@@ -124,12 +134,7 @@ impl Pago {
 
     /// El medio, como se guarda.
     fn nombre(self) -> &'static str {
-        match self {
-            Pago::Efectivo { .. } => "efectivo",
-            Pago::YapePlin => "yape_plin",
-            Pago::Tarjeta => "tarjeta",
-            Pago::Fiado { .. } => "fiado",
-        }
+        nombre_del_medio(self.medio())
     }
 
     /// El pago como se guardó. `None` si no es ninguno de estos.

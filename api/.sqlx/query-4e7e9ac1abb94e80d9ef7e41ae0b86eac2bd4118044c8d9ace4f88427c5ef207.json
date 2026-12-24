@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT $3::uuid IS NULL\n                      OR EXISTS (SELECT FROM movimientos_cuenta\n                                  WHERE bodega_id = $1 AND cliente_id = $2 AND id = $3\n                                    AND tipo IN ('fiado', 'pago')) AS \"sigue!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sigue!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "4e7e9ac1abb94e80d9ef7e41ae0b86eac2bd4118044c8d9ace4f88427c5ef207"
+}

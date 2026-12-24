@@ -1,8 +1,10 @@
-// Imprimir un fiado desde sus pantallas (spec 010, CA-30 y CA-31; plan.md, «Pantallas»: 08e y 26b).
+// Imprimir un fiado desde sus pantallas (spec 010, CA-30 y CA-31; spec 011, CA-28 y CA-29; docs/diseno
+// 08g y 26d).
 // El papel puede quedar en el mostrador: no dice a quién se le fió ni cuánto debe.
 import { avanzar, conEspacioComun } from '../acceso/tests/apoyo';
 import { CARMEN, CLIENTES } from '../clientes/tests/clientes';
-import { fiandoCo01, persona } from '../clientes/tests/pantallas';
+import { escondidos, fiandoCo01, medidasDeSiempre, persona } from '../clientes/tests/pantallas';
+import { cumpleLosLimites, elTexto, tapados } from '../clientes/tests/pantallas-pagos';
 import { dice, nombresEnOrden } from '../ventas/tests/anular';
 import { yaVendida } from '../ventas/tests/hechas';
 import { boton, elegir, HOY, pulsar, seLee } from '../ventas/tests/pantallas';
@@ -10,6 +12,7 @@ import { CO_01_COMPLETO, fiadoA } from '../ventas/tests/ventas';
 import {
   abrirRuta,
   dejarElegida,
+  medidaDe,
   PAPEL_CO_01,
   papel,
   preparar,
@@ -35,6 +38,7 @@ beforeEach(() => {
   todo.servidor.clientes = CLIENTES;
 });
 afterEach(async () => {
+  medidasDeSiempre();
   expect(todo.servidor.violaciones).toEqual([]);
   await terminar(todo);
   jest.useRealTimers();
@@ -44,7 +48,7 @@ afterEach(async () => {
 /** El de CO-01 en efectivo, con un renglón en lugar de los dos del pago. */
 const PAPEL_FIADO = [
   ...PAPEL_CO_01.slice(0, 9),
-  'Fiado. Queda por pagar.',
+  'Fiado. Anotado en su cuenta.',
   ...PAPEL_CO_01.slice(11),
 ];
 const sinNadaDeElla = () => {
@@ -59,11 +63,11 @@ async function fiarle() {
   await seLee('Venta registrada');
 }
 
-it('desde «Venta lista»: los botones de 08e sin «Anular venta», y su papel', async () => {
+it('desde «Venta lista»: los botones de 08e con «Anular venta», y su papel', async () => {
   await dejarElegida();
   await fiarle();
   await boton('Imprimir');
-  expect(nombresEnOrden()).toEqual(['Nueva venta', 'Imprimir', 'Ir al inicio']);
+  expect(nombresEnOrden()).toEqual(['Nueva venta', 'Imprimir', 'Ir al inicio', 'Anular venta']);
   await pulsar('Imprimir');
   await avanzar(3000);
   expect(papel(todo.bluetooth)).toEqual(PAPEL_FIADO);
@@ -88,4 +92,44 @@ it('desde «Venta», más tarde', async () => {
   await avanzar(3000);
   expect(papel(todo.bluetooth)).toEqual(PAPEL_FIADO);
   sinNadaDeElla();
+});
+
+it('anulado desde «Venta»: el papel dice «Fiado.» y que está anulada, nunca a quién', async () => {
+  await dejarElegida();
+  const id = yaVendida(todo.servidor, 1, 1700, CO_01_COMPLETO, { pago: fiadoA(CARMEN), hora: HOY });
+  await abrirRuta(todo.servidor, `/ventas/${id}`);
+  await seLee('Fiaste');
+  expect(nombresEnOrden().slice(-2)).toEqual(['Imprimir', 'Anular venta']);
+  await pulsar('Anular venta');
+  await avanzar(700);
+  await pulsar('Sí, anular');
+  await seLee('Venta anulada');
+  expect(nombresEnOrden().slice(-2)).toEqual(['Listo', 'Imprimir']);
+  await pulsar('Imprimir');
+  await avanzar(3000);
+  const renglones = papel(todo.bluetooth);
+  expect(renglones.map((renglon) => renglon.trim())).toContain('VENTA ANULADA  [negrita]');
+  expect(renglones).toContain('Fiado.');
+  expect(renglones.join()).not.toMatch(/Anotado en su cuenta|Queda por pagar|Gracias/);
+  sinNadaDeElla();
+});
+
+it('a 360 × 640, con tiquetera y sin internet, se ven los tres datos y todos los botones', async () => {
+  medidaDe(360, 640);
+  await dejarElegida();
+  await fiandoCo01(todo.servidor);
+  await elegir(persona('Sra. Carmen'));
+  todo.servidor.cortado = true;
+  await pulsar('Fiar S/ 17.00 a Sra. Carmen');
+  await avanzar(3500);
+  await seLee('Guardada en tu celular', 'Necesita internet');
+  const mirar = [
+    ...(await Promise.all(
+      [/^Le fiaste a/, /^Guardada en tu celular/, '4 productos', 'Ahora debe', 'Hora'].map((texto) => elTexto(texto)),
+    )),
+    ...(await Promise.all(['Nueva venta', 'Imprimir', 'Ir al inicio', 'Anular venta'].map(boton))),
+  ];
+  expect(escondidos(...mirar)).toEqual([]);
+  expect(tapados(...mirar)).toEqual([]);
+  cumpleLosLimites();
 });

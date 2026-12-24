@@ -77,11 +77,11 @@ describe('CA-24 · lo que se ve', () => {
     noDice('Por enviar', 'Sin internet', T.movimientosSinInternet, T.sinMovimientos);
   });
 
-  it('todavía no ofrece registrar un pago ni WhatsApp', async () => {
+  it('todavía no ofrece recordar la deuda por WhatsApp', async () => {
     losDelDibujo();
     await abrir();
     await seLee('Te debe');
-    expect(leido()).not.toMatch(/pago|WhatsApp|Recordar/i);
+    expect(leido()).not.toMatch(/WhatsApp|Recordar/i);
   });
 
   it('sin celular no dice nada de él', async () => {

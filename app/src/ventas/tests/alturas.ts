@@ -18,6 +18,16 @@ const costados = (s: Estilo, cual: 'padding' | 'margin') =>
   n(s[`${cual}Left`] ?? s[`${cual}Horizontal`] ?? s[cual]) +
   n(s[`${cual}Right`] ?? s[`${cual}Horizontal`] ?? s[cual]);
 
+/** Los de `contentContainerStyle`, que aquí se quedan en lo que se desplaza y no en su contenido. */
+const rellenoDelContenido = (e: TestInstance, lado: 'Top' | 'Bottom') =>
+  seDesplaza(e)
+    ? lados(
+        (StyleSheet.flatten(e.props.contentContainerStyle as never) ?? {}) as Estilo,
+        'padding',
+        lado,
+      )
+    : 0;
+
 /** El ancho que le queda a ese elemento tras los márgenes de lo que lo contiene. */
 function anchoDe(e: TestInstance, pantalla: number): number {
   let ancho = pantalla;
@@ -38,12 +48,17 @@ const escrito = (e: TestInstance): string =>
   e.children.map((h) => (typeof h === 'string' ? h : escrito(h))).join('');
 
 const ocupa = (e: TestInstance) => !['absolute', 'fixed'].includes(String(estiloDe(e).position));
+const seDesplaza = (e: TestInstance) => String(e.type) === 'RCTScrollView';
 const enFila = (s: Estilo) => s.flexDirection === 'row' || s.flexDirection === 'row-reverse';
 
-/** El alto mínimo de un elemento en una pantalla de ese ancho. */
-function alto(e: TestInstance, ancho: number): number {
+/**
+ * El alto mínimo de un elemento en una pantalla de ese ancho. Con `encogible`, lo que se desplaza no
+ * cuenta: cede su lugar a lo demás.
+ */
+function alto(e: TestInstance, ancho: number, encogible = false): number {
   const s = estiloDe(e);
   if (oculto(e) || !ocupa(e)) return 0;
+  if (encogible && seDesplaza(e)) return 0;
   const margen = lados(s, 'margin', 'Top') + lados(s, 'margin', 'Bottom');
   if (typeof s.height === 'number') return s.height + margen;
   const suyo = ancho - costados(s, 'margin') - costados(s, 'padding') - 2 * n(s.borderWidth);
@@ -58,7 +73,7 @@ function alto(e: TestInstance, ancho: number): number {
   } else if (e.type === 'TextInput') {
     dentro = n(s.lineHeight) || n(s.fontSize) || 14;
   } else {
-    const altos = hijosDe(e).filter(ocupa).map((h) => alto(h, suyo));
+    const altos = hijosDe(e).filter(ocupa).map((h) => alto(h, suyo, encogible));
     dentro = enFila(s)
       ? Math.max(0, ...altos)
       : altos.reduce((a, b) => a + b, 0) + n(s.rowGap ?? s.gap) * Math.max(0, altos.length - 1);
@@ -89,7 +104,8 @@ export function seEscondePor(elemento: TestInstance): number {
       }
     }
     fin += lados(s, 'padding', 'Top') + lados(estiloDe(e), 'margin', 'Top');
-    if (String(e.type) === 'RCTScrollView') {
+    fin += rellenoDelContenido(padre, 'Top');
+    if (seDesplaza(e)) {
       desplaza = true;
       // Lo que viene después de lo desplazable está fijo abajo.
       const debajo = hermanos.slice(aqui + 1).reduce((suma, h) => suma + alto(h, width), 0);
@@ -97,4 +113,113 @@ export function seEscondePor(elemento: TestInstance): number {
     }
   }
   return desplaza ? Math.max(0, Math.round(fin - visible)) : 0;
+}
+
+/** Lo que un elemento sube sobre el anterior: la barra se monta 28 puntos sobre lo desplazable. */
+const seMonta = (e: TestInstance) => Math.max(0, -lados(estiloDe(e), 'margin', 'Top'));
+
+/**
+ * Cuántos puntos de ese elemento no se ven de ninguna manera, ni desplazando hasta el final: los
+ * tapa lo que va pegado abajo (el pie, la barra) o se salen de la pantalla (spec 011, por un hallazgo
+ * de la 010). Sirve también sin nada que se desplace y para lo que está en el propio pie.
+ */
+export function tapadoPor(elemento: TestInstance): number {
+  const { width, height } = Dimensions.get('window');
+  let fin = alto(elemento, anchoDe(elemento, width));
+  /** Lo que hay debajo de él, y lo que de eso se monta sobre lo que tiene arriba. */
+  let debajo = 0;
+  let montado = 0;
+  /** Lo que lo separa del final de lo desplazable. */
+  let holgura: number | null = null;
+  for (let e: TestInstance = elemento; e.parent && e !== screen.root; e = e.parent) {
+    // Una ventana aparte tiene la pantalla entera.
+    if (String(e.type) === 'Modal') break;
+    const padre: TestInstance = e.parent;
+    const s = estiloDe(padre);
+    const hermanos = hijosDe(padre).filter(ocupa);
+    const aqui = hermanos.indexOf(e);
+    if (aqui < 0) continue;
+    if (seDesplaza(e)) {
+      holgura = debajo;
+      debajo = 0;
+    }
+    if (!enFila(s)) {
+      const hueco = n(s.rowGap ?? s.gap);
+      const suman = (lista: TestInstance[]) =>
+        lista.reduce((suma, h) => suma + alto(h, anchoDe(h, width), true) + hueco, 0);
+      fin += suman(hermanos.slice(0, aqui));
+      debajo += suman(hermanos.slice(aqui + 1));
+      montado += hermanos.slice(aqui + 1).reduce((suma, h) => suma + seMonta(h), 0);
+    }
+    fin += lados(s, 'padding', 'Top') + lados(estiloDe(e), 'margin', 'Top');
+    fin += rellenoDelContenido(padre, 'Top');
+    debajo += lados(s, 'padding', 'Bottom') + lados(estiloDe(e), 'margin', 'Bottom');
+    debajo += rellenoDelContenido(padre, 'Bottom');
+  }
+  const sobra = fin + debajo + montado - height;
+  if (holgura === null) return Math.max(0, Math.round(sobra));
+  // Lo que se desplaza se puede subir: solo queda tapado por lo que se monta sobre su final.
+  return sobra <= 0 ? 0 : Math.max(0, Math.round(montado - holgura));
+}
+
+/**
+ * Los puntos, contados desde el borde de abajo, que ocupa algo del pie o de una hoja: de dónde a
+ * dónde. Sirve para saber qué hay bajo el dedo si se toca dos veces en el mismo sitio.
+ */
+export function desdeAbajo(elemento: TestInstance): { desde: number; hasta: number } {
+  const { width } = Dimensions.get('window');
+  const margenes = estiloDe(elemento);
+  const suyo =
+    alto(elemento, anchoDe(elemento, width)) -
+    lados(margenes, 'margin', 'Top') -
+    lados(margenes, 'margin', 'Bottom');
+  let desde = lados(margenes, 'margin', 'Bottom');
+  for (let e: TestInstance = elemento; e.parent && e !== screen.root; e = e.parent) {
+    if (e.type === 'Modal') break;
+    const s = estiloDe(e.parent);
+    const hermanos = hijosDe(e.parent).filter(ocupa);
+    const aqui = hermanos.indexOf(e);
+    if (aqui < 0) continue;
+    if (!enFila(s)) {
+      for (const h of hermanos.slice(aqui + 1)) {
+        desde += alto(h, anchoDe(h, width), true) + n(s.rowGap ?? s.gap);
+      }
+    }
+    desde += lados(s, 'padding', 'Bottom');
+    if (e !== elemento) desde += lados(estiloDe(e), 'margin', 'Bottom');
+  }
+  return { desde, hasta: desde + suyo };
+}
+
+/**
+ * Lo que ocupa desde el borde de arriba de `primero` hasta el de abajo de `ultimo`, si van en la misma
+ * columna que se desplaza, y lo que se ve de ella: así se sabe si caben a la vez con el teclado.
+ */
+export function cabenJuntos(primero: TestInstance, ultimo: TestInstance) {
+  const { width, height } = Dimensions.get('window');
+  const hasta = (elemento: TestInstance) => {
+    let fin = alto(elemento, anchoDe(elemento, width));
+    let fijo = 0;
+    for (let e: TestInstance = elemento; e.parent && e !== screen.root; e = e.parent) {
+      const s = estiloDe(e.parent);
+      const hermanos = hijosDe(e.parent).filter(ocupa);
+      const aqui = hermanos.indexOf(e);
+      if (aqui < 0) continue;
+      if (seDesplaza(e)) {
+        const otros = hermanos.filter((h) => h !== e);
+        fijo = otros.reduce((suma, h) => suma + alto(h, width) + seMonta(h), 0);
+        break;
+      }
+      if (!enFila(s)) {
+        for (const h of hermanos.slice(0, aqui)) {
+          fin += alto(h, anchoDe(h, width)) + n(s.rowGap ?? s.gap);
+        }
+      }
+      fin += lados(s, 'padding', 'Top') + lados(estiloDe(e), 'margin', 'Top');
+    }
+    return { fin, fijo };
+  };
+  const [a, b] = [hasta(primero), hasta(ultimo)];
+  const ocupan = b.fin - a.fin + alto(primero, anchoDe(primero, width));
+  return { ocupan: Math.round(ocupan), seVen: Math.round(height - b.fijo) };
 }

@@ -1,5 +1,6 @@
-// Apoyo de las pruebas de las pantallas de fiar (spec 010). No es una prueba. Quien lo use declara
-// los `jest.mock` de `expo-secure-store` y `expo-crypto`, y usa relojes simulados
+// Apoyo de las pruebas de las pantallas de fiar (spec 010); las de pagar, en `pantallas-pagos.ts`. No
+// es una prueba. Quien lo use declara los `jest.mock` de `expo-secure-store` y `expo-crypto`, y usa
+// relojes simulados
 // (`jest.useFakeTimers()` e `irA(HOY)` antes de tocar el servidor). Todos los nombres son inventados.
 //
 // Nombres para el lector de pantalla que estas pruebas dan por hechos, además de los textos de
@@ -71,6 +72,7 @@ export const TEXTO_010 = {
   movimientosSinInternet: 'Para ver sus movimientos necesitas internet.',
   sinMovimientos: 'Todavía no le has fiado.',
   noExiste: 'Ese cliente no está en tu bodega.',
+  /** Hasta la 010. Desde la 011 un fiado se anula y esta frase no sale. */
   noSeAnula: 'Una venta fiada todavía no se puede anular. Anótalo en tu cuaderno.',
 };
 
@@ -90,14 +92,14 @@ export const persona = (nombre: string) => new RegExp(`^${escapar(nombre)},`);
 
 /** Las personas que se pueden tocar, como se oyen, de arriba abajo. */
 export const filas = (): string[] => {
-  const name = /,.*(debe|deuda|vez|hace\s\d|al día)/i;
+  const name = /,.*(debe|deuda|vez|hace\s\d|al día|a favor)/i;
   return [...opciones(name), ...screen.queryAllByRole('link', { name })].map(nombreLeido);
 };
 /** Solo sus nombres. */
 export const quienes = () => filas().map((fila) => fila.slice(0, fila.indexOf(',')));
 /** Los nombres de quienes se dicen elegidos. */
 export const elegidos = () =>
-  opciones(/,.*(debe|deuda)/i).filter(marcada).map((e) => nombreLeido(e).split(',')[0]);
+  opciones(/,.*(debe|deuda|a favor)/i).filter(marcada).map((e) => nombreLeido(e).split(',')[0]);
 
 /** Los medios de pago que se dicen elegidos. */
 export const medioElegido = () =>

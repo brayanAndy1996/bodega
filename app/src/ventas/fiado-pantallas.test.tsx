@@ -1,4 +1,5 @@
 // Un fiado en las demás pantallas de vender (spec 010: CA-22, CA-26 y CA-30; plan.md, «Pantallas»;
+// spec 011, CA-28: desde ella sí se ofrece «Anular venta»; anularlo está en `anular-fiado.test.tsx`;
 // contrato/valores.md, «Textos»): 08f «Venta lista», 02g «Inicio», «Ventas», 26c «Venta» y 24b
 // «Ventas por enviar». En cada una que nombra un medio, un fiado nunca es «Yape o Plin».
 import {
@@ -22,6 +23,7 @@ import {
   sinInternetDesdeAyer,
   TEXTO_010 as T,
 } from '../clientes/tests/pantallas';
+import { TEXTO_011 } from '../clientes/tests/pantallas-pagos';
 import { cerrarApp } from '../productos/tests/catalogo';
 import { nombreLeido, textos } from '../productos/tests/stock';
 import { dice, diceEnOrden, noDice, nombresEnOrden, TEXTO_009 } from './tests/anular';
@@ -73,9 +75,16 @@ const esLaFila = (...valores: string[]) => expect(fila(...valores)).toEqual(valo
 const noEsPagada = () => {
   noDice('Yape', 'Plin', 'arjeta', 'en efectivo', 'Pagó', 'Cobraste', 'vuelto', 'Vuelto', 'Redondeo');
 };
+/** No ha entrado a las cuentas: no hay qué anular. */
 const noSeAnula = () => {
   expect(botones(/anular/i)).toEqual([]);
-  noDice(TEXTO_009.titulo, 'La podrás anular');
+  noDice(TEXTO_009.titulo, 'La podrás anular', T.noSeAnula);
+};
+/** Se ofrece, y todavía no se pregunta ni se pide nada (011, CA-28). */
+const seOfreceAnular = async () => {
+  expect(await tocable('Anular venta')).toBeEnabled();
+  noDice(TEXTO_009.titulo, T.noSeAnula);
+  expect(servidor.de('anular_venta')).toEqual([]);
 };
 /** De «Cobrar» a «Venta lista», fiándole CO-01 a Carmen. */
 async function recienFiada() {
@@ -89,7 +98,7 @@ const noAceptar = () =>
   servidor.responder('vender', error(404, 'cliente_no_existe', MENSAJE.clienteNoExiste));
 
 describe('08f · «Venta lista»', () => {
-  it('CA-17 y CA-30 · a quién, cuánto, cuánto debe ahora y la hora; sin «Anular venta»', async () => {
+  it('CA-17 y CA-30 · a quién, cuánto, cuánto debe ahora, la hora y «Anular venta»', async () => {
     await recienFiada();
     diceEnOrden(
       'Venta registrada',
@@ -101,8 +110,8 @@ describe('08f · «Venta lista»', () => {
     );
     esLaFila('Ahora debe', 'S/ 29.50');
     noEsPagada();
-    noSeAnula();
-    expect(nombresEnOrden()).toEqual(['Nueva venta', 'Volver al inicio']);
+    await seOfreceAnular();
+    expect(nombresEnOrden()).toEqual(['Nueva venta', 'Volver al inicio', 'Anular venta']);
   });
 
   it('CA-22 · «Ahora debe» no salta al llegar la respuesta', async () => {
@@ -126,9 +135,9 @@ describe('08f · «Venta lista»', () => {
     await pulsar('Fiar S/ 17.00 a Sra. Carmen');
     await seLee(TEXTO_007.guardada);
     dice('Le fiaste a Sra. Carmen', 'Ahora debe S/ 29.50');
-    noSeAnula();
-    // Lo de anular con internet no va si no se puede anular.
-    noDice(T.necesita);
+    // Para anularla hace falta que llegue.
+    expect(await tocable('Anular venta')).toBeDisabled();
+    dice(T.necesita);
   });
 
   it('CA-22 · si no se aceptó, lo dice y no dice cuánto debe', async () => {
@@ -202,7 +211,7 @@ describe('26c · «Venta»', () => {
     servidor.clientes = CLIENTES;
   });
 
-  it('CA-30 · «Fiaste», a quién, y por qué no se anula', async () => {
+  it('CA-30 · «Fiaste», a quién, y «Anular venta»', async () => {
     const id = yaVendida(servidor, 1, 1700, CO_01_COMPLETO, { pago: fiadoA(CARMEN), hora: HOY });
     await abrirEn(servidor, `/ventas/${id}`);
     await seLee('Fiaste');
@@ -213,13 +222,12 @@ describe('26c · «Venta»', () => {
       '1 × Leche Gloria 400 g S/ 4.50',
       '5 × Pan francés S/ 1.50',
       'Fiado a Sra. Carmen',
-      T.noSeAnula,
+      'Anular venta',
     );
     noEsPagada();
-    noSeAnula();
+    await seOfreceAnular();
     // Lo que debe es de «Cuenta», no de la venta.
     noDice('S/ 29.50');
-    expect(servidor.de('anular_venta')).toEqual([]);
   });
 
   it('CA-25 · dice el nombre de ahora', async () => {
@@ -231,14 +239,14 @@ describe('26c · «Venta»', () => {
     noDice('Sra. Carmen');
   });
 
-  it('por enviar dice lo mismo, y no promete que se podrá anular', async () => {
+  it('por enviar dice lo mismo, y que se podrá anular cuando llegue', async () => {
     await sinInternetDesdeAyer(servidor);
     const id = await fiar(CARMEN, ...CO_01_COMPLETO);
     await cerrar();
     await arrancar(HOY, `/ventas/${id}`);
     await avanzar(4000);
     await seLee('Fiaste');
-    dice('S/ 17.00', 'Fiado a Sra. Carmen', T.noSeAnula);
+    dice('S/ 17.00', 'Fiado a Sra. Carmen', TEXTO_011.enLaCola);
     noEsPagada();
     noSeAnula();
   });
@@ -330,12 +338,11 @@ describe('24b · «Ventas por enviar»', () => {
   });
 });
 
-it('CA-30 · de «Inicio» a «Ventas» y a «Venta», tampoco se ofrece anularla', async () => {
+it('CA-30 · de «Inicio» a «Ventas» y a «Venta», también se ofrece anularla', async () => {
   await recienFiada();
   await pulsar('Volver al inicio');
   await pulsar(/^Última venta/);
   await pulsar(/^Leche Gloria 400 g y 3 más/);
   await seLee('Fiaste');
-  noSeAnula();
-  dice(T.noSeAnula);
+  await seOfreceAnular();
 });

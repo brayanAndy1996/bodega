@@ -286,6 +286,29 @@ describe('CA-21 · sin respuesta', () => {
     expect(enDuda()).toBeNull();
   });
 
+  it('un 422 con otro monto no borra la duda que ya había: el servidor no miró cuál era', async () => {
+    servidor.responder('registrar_pago', 'se_pierde');
+    await anotar();
+    // S/ 0.05 en efectivo: el servidor lo rechaza por el monto.
+    await expect(anotar(unPago(1, CARMEN, 5))).resolves.toEqual({
+      estado: 'fallo',
+      mensaje: MENSAJE.pagoInvalido,
+    });
+    expect(enDuda()).toEqual(DIEZ);
+    // Terminarlo lo deja anotado una sola vez.
+    await expect(anotar(enDuda()!)).resolves.toMatchObject({
+      estado: 'anotado',
+      cliente: { deuda: 250 },
+    });
+    expect(enDuda()).toBeNull();
+    expect(pagosDe()).toEqual([[DIEZ.id, -1000]]);
+  });
+
+  it('un 422 sin nada en duda no deja una', async () => {
+    await expect(anotar(unPago(1, CARMEN, 5))).resolves.toMatchObject({ estado: 'fallo' });
+    expect(enDuda()).toBeNull();
+  });
+
   it('si la app muere, ya no se recuerda, y nunca estuvo en un archivo: el pago está o no está', async () => {
     servidor.responder('registrar_pago', 'se_pierde');
     await anotar();

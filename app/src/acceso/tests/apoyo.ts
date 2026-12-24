@@ -231,7 +231,7 @@ export type Respuesta =
   | 'colgado';
 
 /** `normal`: contesta lo que le toca. Sirve para soltar un pedido retenido. */
-type Puesta = Respuesta | 'normal';
+export type Puesta = Respuesta | 'normal';
 
 const MENSAJE_DE_CHOQUE = {
   codigo_repetido: MENSAJE.codigoRepetido,

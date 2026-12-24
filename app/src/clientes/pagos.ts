@@ -46,6 +46,7 @@ const PLAZO_MS = 3000;
 export async function enviarSusFiados(cliente: string): Promise<void> {
   const sesion = sesionDeVentas();
   if (!sesion) return;
+  const deQuien = cliente.toLowerCase();
   const hasta = Date.now() + PLAZO_MS;
   // Recién abierta la app, todavía no se sabe qué hay en la cola.
   await abrirVentas(sesion);
@@ -55,7 +56,7 @@ export async function enviarSusFiados(cliente: string): Promise<void> {
     const queda = Math.min(PLAZO_MS, hasta - Date.now());
     const fiado = verVentas().porEnviar.find(
       ({ id, pago }) =>
-        pago.medio === 'fiado' && pago.cliente_id === cliente && !probados.has(id),
+        pago.medio === 'fiado' && pago.cliente_id === deQuien && !probados.has(id),
     );
     if (!fiado || queda <= 0) return;
     probados.add(fiado.id);
@@ -67,20 +68,28 @@ export async function enviarSusFiados(cliente: string): Promise<void> {
 
 type EnDuda = { sesion: SesionAbierta; pago: PagoPorAnotar };
 
-const claveDe = (cliente: string) => `pago:${cliente}`;
+/** Una por cliente y pago: anotar otro no hace olvidar el que sigue sin respuesta. */
+const prefijoDe = (cliente: string) => `pago:${cliente.toLowerCase()}:`;
+const claveDe = (cliente: string, id: string) => prefijoDe(cliente) + id;
 
-const dudaDe = (cliente: string) => pendientes.get(claveDe(cliente)) as EnDuda | undefined;
-
-/** El que se pidió y nadie contestó: la pantalla abre con ese. Es de la sesión que lo pidió. */
+/**
+ * El más antiguo que se pidió y nadie contestó: la pantalla abre con ese. Es de la sesión que lo
+ * pidió.
+ */
 export function pagoEnDuda(cliente: string): PagoPorAnotar | null {
-  const duda = dudaDe(cliente);
-  return duda && duda.sesion === sesionDeVentas() ? duda.pago : null;
+  const prefijo = prefijoDe(cliente);
+  const sesion = sesionDeVentas();
+  for (const [clave, guardada] of pendientes) {
+    if (!clave.startsWith(prefijo)) continue;
+    const duda = guardada as EnDuda;
+    if (duda.sesion === sesion) return duda.pago;
+  }
+  return null;
 }
 
 /** Si ya está en su cuenta, valga o lo hayan anulado, no hay nada que terminar. */
 export function olvidarSiAparece(cliente: string, movimientos: MovimientoDeCuenta[]): void {
-  const id = dudaDe(cliente)?.pago.id;
-  if (movimientos.some((movimiento) => movimiento.id === id)) pendientes.delete(claveDe(cliente));
+  for (const { id } of movimientos) pendientes.delete(claveDe(cliente, id));
 }
 
 // ---------------------------------------------------------------- anotar y anular
@@ -134,10 +143,13 @@ async function pedir(
 }
 
 async function pedirAnotar(sesion: SesionAbierta, pago: PagoPorAnotar): Promise<Anotado> {
-  const { id, cliente: deQuien, monto, medio } = pago;
+  const { id, monto, medio } = pago;
+  const deQuien = pago.cliente.toLowerCase();
+  const clave = claveDe(deQuien, id);
+  const anterior = pendientes.get(clave) as EnDuda | undefined;
   // Antes de pedirlo: si la pantalla se va sin respuesta, el identificador queda.
-  const duda: EnDuda = { sesion, pago };
-  pendientes.set(claveDe(deQuien), duda);
+  const duda: EnDuda = { sesion, pago: { ...pago, cliente: deQuien } };
+  pendientes.set(clave, duda);
   const resultado = await pedir(sesion, (url, token) =>
     registrarPago(url, token, deQuien, id, { monto, medio }),
   );
@@ -145,7 +157,17 @@ async function pedirAnotar(sesion: SesionAbierta, pago: PagoPorAnotar): Promise<
   const noSeSabe =
     resultado.estado === 'sin_conexion' ||
     (resultado.estado === 'rechazado' && resultado.codigo === 'no_disponible');
-  if (!noSeSabe && dudaDe(deQuien) === duda) pendientes.delete(claveDe(deQuien));
+  if (!noSeSabe && pendientes.get(clave) === duda) {
+    // El 422 se contesta sin mirar el identificador. Con otro monto o medio, lo que ya estaba en
+    // duda sigue; con los mismos, ese pago nunca pudo anotarse.
+    const sigue =
+      resultado.estado === 'rechazado' &&
+      resultado.codigo === 'pago_invalido' &&
+      anterior?.sesion === sesion &&
+      (anterior.pago.monto !== monto || anterior.pago.medio !== medio);
+    if (sigue) pendientes.set(clave, anterior);
+    else pendientes.delete(clave);
+  }
 
   if (resultado.estado === 'listo') {
     const { pago: anotado, cliente } = resultado.datos;

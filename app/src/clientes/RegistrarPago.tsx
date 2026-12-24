@@ -212,7 +212,7 @@ export function RegistrarPago({
         <View style={estilos.contenido}>
           <Encabezado titulo={T.REGISTRAR_PAGO} />
           {noPudoCerrar ? <Aviso texto={NO_PUDO_CERRAR} /> : null}
-          {problema?.mirarCuenta ? <Aviso texto={problema.texto} /> : null}
+          {problema ? <Aviso texto={problema.texto} /> : null}
           <Quien cliente={cliente} />
           <SinCliente texto={T.NO_TE_DEBE} boton={T.VER_SU_CUENTA} alTocar={irASuCuenta} />
         </View>

@@ -25,8 +25,8 @@ Empieza cuando la 009 y la 028 estén cerradas. Cada agente **escribe solo en la
 | A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ D1, F2, F3 | hecha |
 | C1 | backend o frontend | Sonnet · high | A1, F2, F3 | verde | — | no | hecha |
 | V1 | tester | Opus · high | C1, D1 | — | — | no | hecha |
-| R1 | arquitecto | Opus · high | V1 | — | — | no | en curso |
-| D2 | devops | Haiku · medium | R1 | — | — | no | pendiente |
+| R1 | arquitecto | Opus · high | V1 | — | — | no | hecha |
+| D2 | devops | Haiku · medium | R1 | — | — | no | hecha |
 
 ## Preparación
 

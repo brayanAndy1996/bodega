@@ -18,8 +18,8 @@
 | App | en `app/`: `npx jest --maxWorkers=2`, corrida por el orquestador antes de las pruebas de abajo | 6458 pasan, 0 fallan |
 | App, con las pruebas de abajo | en `app/`: `npx jest --maxWorkers=2 --coverage` | 6465 pasan, 2 fallan: las dos en rojo de «Problemas», 1 y 3 |
 | Orden | `npm run lint` · `npm run tipos` · `infra/ci/generados.sh`, por el orquestador; `eslint` y `tsc` otra vez con las pruebas nuevas; `cargo clippy -p servidor --all-targets --locked -- -D warnings` y `cargo fmt --all --check` | Limpio |
-| Mutantes de Rust | `infra/ci/mutantes.sh`, en GitHub, sobre `b7f3266` | Verde en sus 3 partes; porcentaje: por completar |
-| Todo con Docker | nivel 2, en GitHub | rust, js, base, reglas, generados y apk, verde. «extremo» falló en «Repetir el fiado» por la comprobación, que mandaba otra hora, no por el producto. Corregida en `98d5d21`: por completar |
+| Mutantes de Rust | `infra/ci/mutantes.sh`, en GitHub, sobre `b7f3266` | 98 % (51 de 52). El que quedó, un `Debug` sin datos, ya tiene prueba |
+| Todo con Docker | nivel 2, en GitHub | rust, js, base, reglas, generados y apk, verde. «extremo» falló en «Repetir el fiado» por la comprobación, que mandaba otra hora, no por el producto. Corregida en `98d5d21`: verde en `1dee9c9` |
 | Pantallas contra el dibujo | `node fotos.cjs 390` y `360` | 104 de 105 y 103 de 103; la que falla es «Problemas», 2 |
 | Fiar, red, salir, dos navegadores, enlaces | `node flujo.cjs 390` y `360` | Los 7 casos pasan en los dos tamaños |
 | Actualizar desde la 009 | `node antes.cjs`: programa y app de `652bbbe`, y después los de hoy | 22, 0 fallan |

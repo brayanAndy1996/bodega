@@ -138,7 +138,7 @@ El nombre es `modelo` o, si no hay, «Celular sin nombre». Las horas las escrib
 | Sin respuesta | al abrir la lista | el `SIN_CONEXION` de siempre · «Probar de nuevo» |
 | El último uso | otro día | Se usó **el** 20 de diciembre, 4:40 p. m. `escribirCuando` no pone «el»: solo sirve igual con hoy y ayer. La hora no se parte |
 | Sin internet | con la lista a la vista | Necesitas internet para cerrar un celular. |
-| Sin internet | sin lista | Necesitas internet para ver tus celulares. Se pide sola al volver |
+| Sin internet | sin lista; al volver la señal se pide sola | Necesitas internet para ver tus celulares. |
 | 403 o 503 al cerrar | encima de «Sí, cerrar» | el mensaje del servidor |
 | 404 al cerrar | la pregunta se va; en rojo, arriba de la lista | el mensaje del servidor. La lista se pide otra vez |
 | Tope, al ingresar | título | Ya no entran más celulares |

@@ -360,6 +360,69 @@ async fn ca_10_lo_perdonado_nunca_pasa_de_lo_fiado(_: PgPoolOptions, conexion: P
     }
 }
 
+/// Perdonar justo lo que queda fiado no es pasarse: con 0.03 fiados, los 0.03 del pago de 5.00 siguen y
+/// queda a favor ese pago entero.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_10_lo_perdonado_puede_ser_igual_a_lo_fiado(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    use Paso::{Anula, Fia, Paga};
+    let prueba = preparar(conexion);
+    prueba.abrir().await;
+    let pasos = [
+        Fia(857),
+        Paga(850, Efectivo),
+        Fia(503),
+        Paga(500, Efectivo),
+        Fia(3),
+        Anula(1),
+        Anula(2),
+        Anula(0),
+    ];
+    assert_eq!(
+        dar(&prueba, 1, &pasos).await,
+        [857, 0, 503, 0, 3, 860, 357, -500]
+    );
+    let quien_debe = Escrito {
+        id: 0xD01,
+        ..CARMEN
+    };
+    let cuenta = cuenta_de(&prueba.base, A, quien_debe, None).await.unwrap();
+    let mut redondeos: Vec<i64> = cuenta.movimientos.iter().map(|m| m.redondeo).collect();
+    redondeos.sort_unstable();
+    assert_eq!(redondeos, [0, 0, 0, 0, 3]);
+}
+
+/// El redondeo que ya se quitó por ser del cierre no cuenta en lo perdonado: al irse los 0.09 del primer
+/// pago quedan 0.03 perdonados y 0.05 fiados, y no se quita nada más.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_10_lo_que_ya_se_quito_no_cuenta_como_perdonado(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    use Paso::{Anula, Fia, Paga};
+    let prueba = preparar(conexion);
+    prueba.abrir().await;
+    let pasos = [
+        Fia(859),
+        Paga(850, Efectivo),
+        Fia(857),
+        Paga(857, YapePlin),
+        Fia(503),
+        Paga(500, Efectivo),
+        Fia(5),
+        Anula(3),
+        Anula(4),
+        Anula(2),
+        Anula(0),
+    ];
+    assert_eq!(
+        dar(&prueba, 1, &pasos).await,
+        [859, 0, 857, 0, 503, 0, 5, 862, 359, -498, -1348]
+    );
+}
+
 /// Con dos personas a la vez, el redondeo de una no se quita por lo que se anula de la otra.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_10_el_redondeo_de_otra_persona_no_se_toca(

@@ -304,6 +304,41 @@ describe('CA-21 · sin respuesta', () => {
     expect(pagosDe()).toEqual([[DIEZ.id, -1000]]);
   });
 
+  it('un 422 por cambiar solo el medio tampoco la borra', async () => {
+    // S/ 8.57 con Yape sí se puede; en efectivo, no.
+    const yape = unPago(1, CARMEN, 857, 'yape_plin');
+    servidor.responder('registrar_pago', 'se_pierde');
+    await anotar(yape);
+    await expect(anotar(unPago(1, CARMEN, 857))).resolves.toEqual({
+      estado: 'fallo',
+      mensaje: MENSAJE.pagoInvalido,
+    });
+    expect(enDuda()).toEqual(yape);
+    await expect(anotar(enDuda()!)).resolves.toMatchObject({ estado: 'anotado' });
+    expect(enDuda()).toBeNull();
+    expect(pagosDe()).toEqual([[yape.id, -857]]);
+  });
+
+  it('dos en duda de la misma persona: primero el más antiguo, y cada uno se aclara por su lado', async () => {
+    const [uno, dos] = [DIEZ, unPago(2, CARMEN, 200)];
+    servidor.responder('registrar_pago', 'se_pierde', 'sin_conexion', 'sin_conexion');
+    await anotar(uno);
+    await anotar(dos);
+    expect(enDuda()).toEqual(uno);
+    // Repetir el primero sin respuesta no lo manda al final.
+    await anotar(uno);
+    expect(enDuda()).toEqual(uno);
+    // En su cuenta aparece solo el primero: el segundo sigue sin saberse.
+    app.pagos.olvidarSiAparece(CARMEN.id, servidor.cuentas(CARMEN.id));
+    expect(enDuda()).toEqual(dos);
+    await expect(anotar(enDuda()!)).resolves.toMatchObject({
+      estado: 'anotado',
+      cliente: { deuda: 50 },
+    });
+    expect(enDuda()).toBeNull();
+    expect(pagosDe()).toEqual([[uno.id, -1000], [dos.id, -200]]);
+  });
+
   it('un 422 sin nada en duda no deja una', async () => {
     await expect(anotar(unPago(1, CARMEN, 5))).resolves.toMatchObject({ estado: 'fallo' });
     expect(enDuda()).toBeNull();

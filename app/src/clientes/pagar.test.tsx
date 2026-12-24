@@ -216,6 +216,112 @@ describe('CA-19 y CA-20 · elegir cuánto', () => {
     expect(hay(anotarDe('8.50'))).toBe(0);
     noDice('Redondeo');
   });
+
+  it('«Todo» ya tocado sigue elegido al cambiar de medio, y se rehace', async () => {
+    await pagando(servidor, 857);
+    await pulsar(TODO);
+    await boton(anotarDe('8.50'));
+    dice('Redondeo', '− S/ 0.07', T.enCero);
+    await elegir(YAPE_PLIN);
+    expect(marcada(await opcion(TODO))).toBe(true);
+    await boton(anotarDe('8.57'));
+    dice(T.enCero);
+    noDice('Redondeo');
+    await elegir(EFECTIVO);
+    expect(marcada(await opcion(TODO))).toBe(true);
+    await boton(anotarDe('8.50'));
+    await elegir(CON_TARJETA);
+    await pulsar(anotarDe('8.57'));
+    await seLee('Pago anotado');
+    dice(T.yaNoDebe);
+    expect(pagos()).toEqual([['tarjeta', -857]]);
+  });
+
+  it('debiendo 0.07, «Todo» con Yape no pasa a cobrar nada en efectivo', async () => {
+    await pagando(servidor, 7);
+    await elegir(YAPE_PLIN);
+    await pulsar(/^Todo: S\/\s0\.07$/);
+    await boton(anotarDe('0.07'));
+    await elegir(EFECTIVO);
+    dice(T.noAlcanza);
+    await nadaElegido();
+    await toqueSeco(await botonDePago());
+    await avanzar(500);
+    expect(pedidos()).toEqual([]);
+  });
+});
+
+describe('«Todo» no cambia bajo el dedo (valores.md, «En el celular»)', () => {
+  it.each([
+    ['le fían desde otro celular', () => servidor.otroCelularFia(CARMEN.id, 1700, HOY), '29.50', 2950],
+    ['paga una parte en otro celular', () => servidor.otroCelularPaga(CARMEN.id, 1000, 'yape_plin', HOY), '2.50', 250],
+  ] as const)('%s: se suelta, y se elige otra vez viendo el monto nuevo', async (_, pasa, soles, centimos) => {
+    await pagando(servidor, 1250);
+    await pulsar(TODO);
+    await boton(anotarDe('12.50'));
+    pasa();
+    await avanzar(31_000);
+    dice(`Te debe S/ ${soles}`);
+    expect(marcada(await opcion(TODO))).toBe(false);
+    await nadaElegido();
+    // El toque que ya iba en camino no anota nada.
+    await toqueSeco(await botonDePago());
+    await avanzar(500);
+    expect(pedidos()).toEqual([]);
+    await pulsar(TODO);
+    await pulsar(anotarDe(soles));
+    await seLee('Pago anotado');
+    expect(pagos().at(-1)).toEqual(['efectivo', -centimos]);
+    expect(deuda()).toBe(0);
+  });
+
+  it('si la deuda vuelve a ser la de antes, tampoco se elige solo', async () => {
+    await pagando(servidor, 1250);
+    await pulsar(TODO);
+    const pago = servidor.otroCelularPaga(CARMEN.id, 1000, 'efectivo', HOY);
+    await avanzar(31_000);
+    servidor.otroCelularAnulaPago(pago);
+    await avanzar(31_000);
+    dice('Te debe S/ 12.50');
+    await nadaElegido();
+  });
+
+  it('una parte escrita sigue, y cuánto quedará se pone al día', async () => {
+    await pagando(servidor, 1250);
+    await escribirMonto('10.00');
+    dice('Quedará debiendo S/ 2.50');
+    servidor.otroCelularFia(CARMEN.id, 1700, HOY);
+    await avanzar(31_000);
+    expect(await escrito(T.parte)).toBe('10.00');
+    await boton(anotarDe('10.00'));
+    dice('Quedará debiendo S/ 19.50');
+  });
+
+  it('si otro celular ya le cobró todo, no queda nada que anotar', async () => {
+    await pagando(servidor, 1250);
+    await pulsar(TODO);
+    servidor.otroCelularPaga(CARMEN.id, 1250, 'efectivo', HOY);
+    await avanzar(31_000);
+    dice('No te debe nada.');
+    expect(hay(ANOTAR) + hay(TODO) + hay(T.elige)).toBe(0);
+    await pulsar('Ver su cuenta');
+    await seLee('No te debe nada.', 'Pagó en efectivo');
+    expect(pedidos()).toEqual([]);
+  });
+
+  it('CA-24 · tocado «Todo», otro celular le cobró una parte: lo dice, se suelta y muestra lo que debe', async () => {
+    await pagando(servidor, 1250);
+    await pulsar(TODO);
+    servidor.otroCelularPaga(CARMEN.id, 1000, 'yape_plin', HOY);
+    await pulsar(anotarDe('12.50'));
+    await seLee('Ahora debe menos que eso. Mira cuánto debe y anota el pago otra vez.');
+    dice('Te debe S/ 2.50');
+    await nadaElegido();
+    await pulsar(/^Todo: S\/\s2\.50$/);
+    await pulsar(anotarDe('2.50'));
+    await seLee('Pago anotado');
+    expect(pagos()).toEqual([['yape_plin', -1000], ['efectivo', -250]]);
+  });
 });
 
 describe('CA-20 · lo que no se puede anotar', () => {
@@ -469,6 +575,18 @@ describe('lo que contesta el servidor', () => {
     await pulsar(anotarDe('10.00'));
     await seLee('Ahora debe menos que eso');
     dice(MENSAJE.pagoMayorQueLaDeuda, 'Te debe S/ 2.50', 'Todo: S/ 2.50');
+    noDice('Pago anotado');
+    expect(pagos()).toHaveLength(1);
+  });
+
+  it('otro celular ya le cobró todo: también dice que este pago no se anotó', async () => {
+    await pagando(servidor, 1250);
+    await pulsar(TODO);
+    servidor.otroCelularPaga(CARMEN.id, 1250);
+    await pulsar(anotarDe('12.50'));
+    await seLee('No te debe nada.');
+    // Sin el mensaje, quien acaba de recibir el dinero cree que quedó anotado.
+    dice(MENSAJE.pagoMayorQueLaDeuda);
     noDice('Pago anotado');
     expect(pagos()).toHaveLength(1);
   });

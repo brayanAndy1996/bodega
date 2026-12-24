@@ -50,6 +50,7 @@ export type Pagos = {
     | SinEl
   >;
   pagoEnDuda: (cliente: string) => PagoPorAnotar | null;
+  olvidarSiAparece: (cliente: string, movimientos: { id: string }[]) => void;
   anularUnPago: (
     id: string,
   ) => Promise<{ estado: 'anulado'; pago: MovimientoDeCuenta; cliente: Cliente } | SinEl>;

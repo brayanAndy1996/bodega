@@ -83,13 +83,13 @@ index 0000000000000000000000000000000000000000..825d629abbca715b55481f2bb50099b3
 +    pub celulares: Vec<CelularAbierto>,
 +}
 diff --git a/api/crates/contratos/src/errores.rs b/api/crates/contratos/src/errores.rs
-index b46075d94db60536380ab3915c872f13a21e586a..64cd8c0f0ab3cb7c69a730ef5fa6b0012d528ca7 100644
+index 1803e71f856f729ee20f99b8b107c495a198dd95..ff804436a5bc8952ba1ea6160ad23e58f1925eb9 100644
 --- a/api/crates/contratos/src/errores.rs
 +++ b/api/crates/contratos/src/errores.rs
-@@ -62,6 +62,10 @@ pub enum CodigoError {
-     VentaNoExiste,
-     /// 409: otra persona, u otro celular, la anuló antes.
-     VentaYaAnulada,
+@@ -78,6 +78,10 @@ pub enum CodigoError {
+     PagoYaGuardado,
+     /// 409: ahora debe menos que lo que se quiere anotar. Va con el cliente como está ahora.
+     PagoMayorQueLaDeuda,
 +    /// 409: el plan no deja entrar otro celular más. Al ingresar va con los que hay.
 +    TopeDeCelulares,
 +    /// 404: esa bodega nunca tuvo ese celular.
@@ -98,24 +98,25 @@ index b46075d94db60536380ab3915c872f13a21e586a..64cd8c0f0ab3cb7c69a730ef5fa6b001
      /// celulares que nunca entraron.
      DemasiadosIntentos,
 diff --git a/api/crates/contratos/src/lib.rs b/api/crates/contratos/src/lib.rs
-index 3cc1d0a3cd2f2c3e6cff06fc84122b2aea1fd109..c257dc410e8a8f7e844a6753fbe36608825586c0 100644
+index 9108186f24762da22838c3c8d740bb30c4f63c36..634a6493e73c9800cc35c2ece59d4fce72161306 100644
 --- a/api/crates/contratos/src/lib.rs
 +++ b/api/crates/contratos/src/lib.rs
-@@ -20,12 +20,14 @@ pub struct Salud {
+@@ -20,6 +20,7 @@ pub struct Salud {
  }
  
  mod acceso;
 +mod celulares;
+ mod clientes;
  mod errores;
- mod productos;
- mod stock;
+ mod pagos;
+@@ -28,6 +29,7 @@ mod stock;
  mod ventas;
  
  pub use acceso::{BodegaPropia, CambioPin, Ingreso, Pin, Registro, SesionAbierta, Token};
 +pub use celulares::{CelularAbierto, CelularesAbiertos, TopeDeCelulares};
- pub use errores::{CodigoError, ErrorApi};
- pub use productos::{
-     Centimos, ChoqueProducto, DatosProducto, ListaProductos, Producto, SeVendePor,
+ pub use clientes::{
+     ChoqueCliente, Cliente, CuentaCliente, DatosCliente, DatosClienteDueno, ListaClientes,
+     MovimientoDeCuenta, Saldo, TipoDeMovimiento,
 diff --git a/api/crates/datos/migrations/0011_celulares.sql b/api/crates/datos/migrations/0011_celulares.sql
 new file mode 100644
 index 0000000000000000000000000000000000000000..ff097d2c2aa5665f0dd791f26dddf0cc39cb51f7
@@ -232,22 +233,22 @@ index c7dcbe8d668096c0767d0fa7c74054424f5a2511..8a53f121cc8261abd3a0b4667f50ba29
  
      /// La persona que hace el pedido, si sigue activa.
 diff --git a/api/crates/datos/src/bitacora.rs b/api/crates/datos/src/bitacora.rs
-index 9ba03b2638bb063d4fd5e0d5e8a3cd00bb316842..00b43e8ca12cccf9eb6f8b813a6dd7766861a46d 100644
+index d93909a008113e464a99718789b06a482579e281..efd2d990e9e775da57981851a0534e738013b750 100644
 --- a/api/crates/datos/src/bitacora.rs
 +++ b/api/crates/datos/src/bitacora.rs
-@@ -31,6 +31,8 @@ pub enum Accion {
-     StockCorregido,
-     /// El monto no se escribe aquí: está en `costos`, que solo lee el dueño.
-     CostoCambiado,
+@@ -35,6 +35,8 @@ pub enum Accion {
+     ClienteCreado,
+     /// Igual: solo se sabe quién y cuándo (RF-108).
+     ClienteCorregido,
 +    /// El dueño cerró un celular. `objeto`: el identificador con el que lo pidió.
 +    CelularCerrado,
  }
  
  impl Accion {
-@@ -50,6 +52,7 @@ impl Accion {
-             Accion::MercaderiaRecibida => "mercaderia_recibida",
-             Accion::StockCorregido => "stock_corregido",
+@@ -56,6 +58,7 @@ impl Accion {
              Accion::CostoCambiado => "costo_cambiado",
+             Accion::ClienteCreado => "cliente_creado",
+             Accion::ClienteCorregido => "cliente_corregido",
 +            Accion::CelularCerrado => "celular_cerrado",
          }
      }
@@ -334,7 +335,7 @@ index 0000000000000000000000000000000000000000..eacb7d3c9b36f59cbe0f162fc6c09db2
 +    }
 +}
 diff --git a/api/crates/datos/src/lib.rs b/api/crates/datos/src/lib.rs
-index 828226271dd8e313b5b64567c31aa83fd1815b73..e2b63408ba594d04c1c5248375cf8c8a10cb44fe 100644
+index 7d061c99b595b52466935b22822273d2a3ed476e..4f85ae1be002c10a4465bfbeaf6be94ad8c00526 100644
 --- a/api/crates/datos/src/lib.rs
 +++ b/api/crates/datos/src/lib.rs
 @@ -11,6 +11,7 @@ use uuid::Uuid;
@@ -342,10 +343,10 @@ index 828226271dd8e313b5b64567c31aa83fd1815b73..e2b63408ba594d04c1c5248375cf8c8a
  mod acceso;
  mod bitacora;
 +mod celulares;
+ mod clientes;
  mod hechas;
  mod intentos;
- mod permisos;
-@@ -18,8 +19,11 @@ mod productos;
+@@ -20,8 +21,11 @@ mod productos;
  mod stock;
  mod ventas;
  
@@ -355,9 +356,9 @@ index 828226271dd8e313b5b64567c31aa83fd1815b73..e2b63408ba594d04c1c5248375cf8c8a
 +};
  pub use bitacora::{Accion, Detalle};
 +pub use celulares::{Abiertos, CelularAbierto, Cerrado, Cierre};
- pub use hechas::{AlAnular, Anulada, DelDia, EnLista, Hecha, LineaHecha, Suma, VENTAS_POR_PAGINA};
- pub use intentos::{Conteo, Tope};
- pub use productos::{DatosProducto, Guardado, PAGINA, Producto};
+ pub use clientes::{
+     Cliente, ClienteGuardado, CuentaDeCliente, DatosCliente, DeCuenta, MOVIMIENTOS_POR_PAGINA,
+     TipoDeCuenta,
 diff --git a/api/crates/dominio/src/celulares.rs b/api/crates/dominio/src/celulares.rs
 new file mode 100644
 index 0000000000000000000000000000000000000000..b7c9faaea2391721bd29ca4b72dcbe89e513b61a
@@ -402,7 +403,7 @@ index 0000000000000000000000000000000000000000..b7c9faaea2391721bd29ca4b72dcbe89
 +    }
 +}
 diff --git a/api/crates/dominio/src/lib.rs b/api/crates/dominio/src/lib.rs
-index 889a0c14f85fe99271fe1b244d6d82c39c9f376b..0cff37931fd24f1c6daefa6ffdf11d010f6f119e 100644
+index 5bd08d9adb583e43856c8d36b5c7792a56f34c27..fea58bf8c0b181bd521864f23ccf5616d695d7a3 100644
 --- a/api/crates/dominio/src/lib.rs
 +++ b/api/crates/dominio/src/lib.rs
 @@ -11,6 +11,7 @@
@@ -410,9 +411,9 @@ index 889a0c14f85fe99271fe1b244d6d82c39c9f376b..0cff37931fd24f1c6daefa6ffdf11d01
  
  pub mod acceso;
 +pub mod celulares;
+ pub mod clientes;
  pub mod dia;
- pub mod productos;
- pub mod stock;
+ pub mod pagos;
 diff --git a/api/crates/servidor/src/acceso.rs b/api/crates/servidor/src/acceso.rs
 index 80f789a60f4a6dbbcabf1c658d2f902366e6c154..468af15cb2ed2fd1a2f42656f3d6c3da630b24b1 100644
 --- a/api/crates/servidor/src/acceso.rs
@@ -655,36 +656,39 @@ index 0000000000000000000000000000000000000000..244c530c4de8abf15b325e3ec9b5a747
 +    todo!("spec 013")
 +}
 diff --git a/api/crates/servidor/src/fallo.rs b/api/crates/servidor/src/fallo.rs
-index 98e2076c12f469af1abc86e1a8d0b9f94ea6e286..abe0516323f9bd2b04d9b3b93a994bd65d81f160 100644
+index 87bc478b5d2af262c8c8a7df040940b72d9cdc56..fde528cefa2bea6330c641339bc976b77588be9e 100644
 --- a/api/crates/servidor/src/fallo.rs
 +++ b/api/crates/servidor/src/fallo.rs
-@@ -6,7 +6,7 @@ use axum::Json;
+@@ -6,7 +6,10 @@ use axum::Json;
  use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
  use axum::http::StatusCode;
  use axum::response::{IntoResponse, Response};
--use contratos::{ChoqueProducto, CodigoError, ErrorApi, Producto};
-+use contratos::{CelularAbierto, ChoqueProducto, CodigoError, ErrorApi, Producto, TopeDeCelulares};
+-use contratos::{ChoqueCliente, ChoqueProducto, Cliente, CodigoError, ErrorApi, Producto};
++use contratos::{
++    CelularAbierto, ChoqueCliente, ChoqueProducto, Cliente, CodigoError, ErrorApi, Producto,
++    TopeDeCelulares,
++};
  
  /// Plazo para cada paso con la base. Se cuenta aquí: una base congelada no cumple
  /// `statement_timeout`.
-@@ -20,6 +20,8 @@ pub(crate) struct Fallo {
-     pub(crate) interno: bool,
-     /// El producto que choca, en los 409 de guardar.
+@@ -22,6 +25,8 @@ pub(crate) struct Fallo {
      producto: Option<Box<Producto>>,
+     /// Lo mismo con un cliente.
+     cliente: Option<Box<Cliente>>,
 +    /// Los que ocupan los lugares, en el 409 de ingresar.
 +    celulares: Option<Vec<CelularAbierto>>,
  }
  
  impl From<CodigoError> for Fallo {
-@@ -29,6 +31,7 @@ impl From<CodigoError> for Fallo {
-             espera_segundos: None,
+@@ -32,6 +37,7 @@ impl From<CodigoError> for Fallo {
              interno: false,
              producto: None,
+             cliente: None,
 +            celulares: None,
          }
      }
  }
-@@ -42,6 +45,14 @@ impl Fallo {
+@@ -53,6 +59,14 @@ impl Fallo {
          }
      }
  
@@ -699,9 +703,9 @@ index 98e2076c12f469af1abc86e1a8d0b9f94ea6e286..abe0516323f9bd2b04d9b3b93a994bd6
      /// Algo falló por dentro. `que` va al registro y no lleva datos de nadie.
      pub(crate) fn interno(que: &str) -> Self {
          eprintln!("Fallo: {que}");
-@@ -222,12 +233,25 @@ impl IntoResponse for Fallo {
+@@ -259,12 +273,25 @@ impl IntoResponse for Fallo {
                  StatusCode::CONFLICT,
-                 "Esta venta ya estaba anulada. Antes de devolver el dinero, pregunta si ya se devolvió.",
+                 "Ahora debe menos que eso. Mira cuánto debe y anota el pago otra vez.",
              ),
 +            C::TopeDeCelulares => (
 +                StatusCode::CONFLICT,
@@ -722,11 +726,11 @@ index 98e2076c12f469af1abc86e1a8d0b9f94ea6e286..abe0516323f9bd2b04d9b3b93a994bd6
 +            };
 +            return (estado, Json(cuerpo)).into_response();
 +        }
-         match self.producto {
-             Some(producto) => {
-                 let cuerpo = ChoqueProducto {
+         if let Some(cliente) = self.cliente {
+             let cuerpo = ChoqueCliente {
+                 codigo,
 diff --git a/api/crates/servidor/src/lib.rs b/api/crates/servidor/src/lib.rs
-index 06ebecf4632d207c97b94626ddff328fd338ac8a..32b963c30dbd353da9b04cfa8fbfee16e5308585 100644
+index 97f4e0c40f976ea40ed2f4c92c93654f35f41638..3e2eedff49c053c5e8e0d22baaf2d01bded6087d 100644
 --- a/api/crates/servidor/src/lib.rs
 +++ b/api/crates/servidor/src/lib.rs
 @@ -25,6 +25,7 @@ use crate::intentos::Intentos;
@@ -734,10 +738,10 @@ index 06ebecf4632d207c97b94626ddff328fd338ac8a..32b963c30dbd353da9b04cfa8fbfee16
  
  mod acceso;
 +mod celulares;
+ mod clientes;
  mod conexion;
  mod fallo;
- mod filas;
-@@ -132,6 +133,8 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
+@@ -134,6 +135,8 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
          acceso::ingresar,
          acceso::salir,
          acceso::cambiar_pin,
@@ -746,7 +750,7 @@ index 06ebecf4632d207c97b94626ddff328fd338ac8a..32b963c30dbd353da9b04cfa8fbfee16
          productos::listar,
          productos::guardar,
          stock::ver_como_dueno,
-@@ -209,6 +212,11 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
+@@ -217,6 +220,11 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
          .route("/v1/sesiones", post(acceso::ingresar))
          .route("/v1/sesiones/actual", delete(acceso::salir))
          .route("/v1/pin", put(acceso::cambiar_pin))

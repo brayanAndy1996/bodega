@@ -1,6 +1,6 @@
 # 013 · Valores exactos
 
-Lo que aquí no aparece sigue como en `valores.md` de la 002 y la 003.
+Lo que aquí no aparece sigue como en `valores.md` de la 002 a la 011.
 
 ## Errores nuevos
 
@@ -39,9 +39,10 @@ Vale para `POST /v1/sesiones` y para un registro repetido. Va después de compar
 
 1. La persona ya no está activa, o su PIN cambió: como en la 003.
 2. **Básico**: se cierran las sesiones de los demás celulares, con motivo `otro_celular`. Entra.
-3. **Negocio**: si viene `cerrar` y quien entra es el dueño, se cierra ese celular como en «Cerrar un celular». Después, si hay 5 **otros** abiertos, 409: todo se deshace, también ese cierre. Si no, entra.
+3. **Negocio**: si viene `cerrar` y quien entra es el dueño, se cierra ese celular como en «Cerrar un celular». Después se cuentan los abiertos como quedarían con este: si son más de 5 **y más de los que había**, 409 y todo se deshace. Si no, entra.
 
 - Un celular que ya estaba abierto no ocupa otro lugar, y sus sesiones de antes siguen.
+- Con seis abiertos, que hoy no puede pasar, vuelve a entrar cualquiera de los seis, y a otro le basta elegir uno: nunca queda afuera un dueño con su PIN.
 - `cerrar` se pasa por alto si no es de esa bodega, si ya estaba cerrado, en Básico, o si entra un vendedor.
 - Un 409 devuelve lo contado en «Ingresos», «Conocido», «Número» y «Conexión», igual que un acierto.
 - El orden de las respuestas: 400, 422, 429 por errores, 401, 429 `demasiados_ingresos`, 409.
@@ -65,7 +66,7 @@ Orden: este primero; después, del último usado al más antiguo; empatados, el 
 
 `DELETE /v1/dueno/celulares/{celular_id}`. Orden: 400, 401, 403 y, con el candado:
 
-1. La sesión de quien lo pide ya se cerró: 401. No se cierra nada.
+1. La sesión de quien lo pide ya no sirve, porque se cerró mientras esperaba, venció o su persona no está activa: 401. No se cierra nada.
 2. La bodega nunca tuvo una sesión con ese `id`: 404.
 3. Se cierran **todas** las sesiones abiertas de ese celular, de cualquier persona, con motivo `cerrado_por_el_dueno`. 200 con los que quedan. Si ya estaba cerrado, 200 igual.
 
@@ -80,6 +81,8 @@ Un token cerrado sigue dando 401 `sesion_cerrada`. Cambia solo el `mensaje`:
 | `otro_celular` | Entraron con tu cuenta desde otro celular. Tu plan permite usar uno a la vez. |
 | `cerrado_por_el_dueno` | El dueño cerró la sesión de este celular. |
 | `salir`, `pin_cambiado`, vencida, no existe, o la persona no está activa | Vuelve a entrar con tu celular y tu PIN. |
+
+Vale en todas las rutas con sesión, también en `salir`, en `PUT /v1/pin` y cuando a quien cierra lo cerraron mientras esperaba.
 
 ## Bitácora
 
@@ -128,27 +131,48 @@ El nombre es `modelo` o, si no hay, «Celular sin nombre». Las horas las escrib
 | Una fila | es este | Samsung SM-A145M · Este celular |
 | Una fila | los demás | Redmi 23053RN02A · Se usó ayer, 6:15 p. m. · Entró el 2 de diciembre · «Cerrar» |
 | Una fila | entró hoy o ayer | Entró hoy · Entró ayer |
-| La lista | solo este, con tope de más de 1 | No hay otro celular abierto. |
-| La pregunta | | ¿Cerrar Redmi 23053RN02A? · Dejará de ver tus ventas y tus datos. Para volver a entrar pedirá el PIN. · Si le faltan ventas por enviar, se enviarán cuando vuelva a entrar. · «Sí, cerrar» · «No» |
+| La pregunta | | ¿Cerrar Redmi 23053RN02A? · Cuando tenga internet, dejará de ver tus ventas y tus datos. Para volver a entrar pedirá el PIN. · Si le faltan ventas por enviar, se enviarán cuando vuelva a entrar. · «Sí, cerrar» · «No» |
 | La pregunta | mientras | Cerrando… |
 | Listo | | Redmi 23053RN02A quedó cerrado. · ¿Lo perdiste? Cambia también tu PIN. · «Cambiar mi PIN» |
 | Sin respuesta | al cerrar, encima de «Sí, cerrar» | No hay conexión con el servidor. Toca «Sí, cerrar» otra vez. |
 | Sin respuesta | al abrir la lista | el `SIN_CONEXION` de siempre · «Probar de nuevo» |
 | El último uso | otro día | Se usó **el** 20 de diciembre, 4:40 p. m. `escribirCuando` no pone «el»: solo sirve igual con hoy y ayer. La hora no se parte |
-| Sin internet | | Necesitas internet para cerrar un celular. |
-| 403, 404 o 503 | | el mensaje del servidor. Con 404 la lista se pide otra vez |
+| Sin internet | con la lista a la vista | Necesitas internet para cerrar un celular. |
+| Sin internet | sin lista | Necesitas internet para ver tus celulares. Se pide sola al volver |
+| 403 o 503 al cerrar | encima de «Sí, cerrar» | el mensaje del servidor |
+| 404 al cerrar | la pregunta se va; en rojo, arriba de la lista | el mensaje del servidor. La lista se pide otra vez |
 | Tope, al ingresar | título | Ya no entran más celulares |
 | Tope, al ingresar | con lista | Tu plan permite 5 celulares a la vez. Elige cuál cerrar para entrar en este. |
 | Tope, al ingresar | nada elegido | botón apagado: Elige un celular |
 | Tope, al ingresar | elegido | botón: Cerrar ese y entrar |
 | Tope, al ingresar | llegó otra lista | Entró otro celular mientras elegías. Elige otra vez. |
+| Tope, al ingresar | sin respuesta, o 503 | encima del botón, el aviso de siempre. Lo elegido sigue marcado |
 | Tope, al ingresar | lista vacía | Tu bodega ya usa todos los celulares que permite su plan. Pídele al dueño que cierre uno: en su celular, en «Ajustes». |
 | Ingreso | se cerró | el `mensaje` del servidor |
 
-El número de «Tu plan permite 5…» es cuántos trae la lista.
+El número de «Tu plan permite 5…» es cuántos trae la lista. **Los dibujos 32 y 32b traen la pregunta sin «Cuando tenga internet»: vale la de aquí.**
 
 ## En el celular
 
 - **No se guarda nada nuevo.** El PIN escrito queda en memoria solo mientras «Ya no entran más celulares» está a la vista.
-- El mensaje del cierre viaja en memoria, no en la dirección. Si la app murió en medio, «Ingreso» dice el texto de siempre.
+- El mensaje del cierre viaja en memoria, no en la dirección, y se lee una vez.
 - `pases` no cambia.
+
+**Qué pasa con lo guardado cuando el servidor cierra la sesión.** Es lo que ya hacen la 002, la 007 y la 010; aquí deja de ser raro:
+
+| Qué | Queda |
+| --- | --- |
+| La sesión | no |
+| `catalogo.db`: productos, clientes, deudas y la hora de la última conexión | no |
+| Papeles por imprimir y sus avisos; lo escrito en una hoja; un pago sin confirmar (viven en memoria) | no |
+| `ventas.db`: por enviar, no aceptadas, la que está a medias y la última. De un cliente solo tiene su identificador | sí |
+| `dispositivo`, `pases` y la tiquetera elegida | sí |
+
+| Si la app muere | Al abrirla |
+| --- | --- |
+| antes de borrar la sesión | la primera respuesta vuelve a ser 401, con su mensaje, y se termina de borrar |
+| después de borrarla | abre en la bienvenida, sin aviso, y borra `catalogo.db` |
+
+- Sin internet, un celular cerrado no se entera: sigue mostrando lo que tenía, y vende hasta 3 días (007).
+- Una respuesta tardía de la sesión cerrada se descarta: no repone un producto ni un cliente, ni cambia el mensaje de quien ya volvió a entrar.
+- Al volver a entrar, las listas se bajan de nuevo y salen las ventas por enviar. Si el servidor ya tenía una cuya respuesta se perdió, su stock y su deuda se cuentan dos veces hasta que esa sale de la cola, y una desde entonces.

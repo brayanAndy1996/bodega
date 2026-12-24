@@ -42,7 +42,8 @@ let recados: Recados = {};
 
 /**
  * Lo que una hoja envió sin saber si llegó, por hoja y producto: repetirlo con el mismo
- * identificador no suma dos veces. Solo en memoria, porque lleva lo pagado.
+ * identificador no suma dos veces. Solo en memoria, porque lleva lo pagado. También el pago de un
+ * fiado sin respuesta, por cliente.
  */
 export const pendientes = new Map<string, object>();
 

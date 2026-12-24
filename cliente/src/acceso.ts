@@ -248,7 +248,32 @@ const esMovimiento = (v: unknown): v is MovimientoDeCuenta =>
   typeof v.tipo === 'string' &&
   esEntero(v.hora) &&
   esEntero(v.cambio) &&
-  (v.venta_id == null || typeof v.venta_id === 'string');
+  (v.venta_id == null || typeof v.venta_id === 'string') &&
+  // Un medio nuevo no deja sin cuenta a una app anterior.
+  (v.medio == null || typeof v.medio === 'string') &&
+  esEntero(v.redondeo) &&
+  (v.anulado == null || esEntero(v.anulado));
+
+/** El de ese `id`, con la deuda de su cliente. */
+function leerPago(id: string, cuerpo: unknown): PagoGuardado | undefined {
+  if (!esObjeto(cuerpo) || !esMovimiento(cuerpo.pago) || !esCliente(cuerpo.cliente)) {
+    return undefined;
+  }
+  const { pago } = cuerpo;
+  return pago.id === id && pago.tipo === 'pago' ? (cuerpo as PagoGuardado) : undefined;
+}
+
+/** El de esa persona: el de otra no dice nada de este. */
+function leerRegistrado(clienteId: string, id: string, cuerpo: unknown): PagoGuardado | undefined {
+  const guardado = leerPago(id, cuerpo);
+  return guardado?.cliente.id === clienteId ? guardado : undefined;
+}
+
+/** Si no dice cuándo se anuló, no lo está. */
+function leerPagoAnulado(id: string, cuerpo: unknown): PagoGuardado | undefined {
+  const guardado = leerPago(id, cuerpo);
+  return guardado?.pago.anulado == null ? undefined : guardado;
+}
 
 function leerCuenta(id: string, cuerpo: unknown): CuentaCliente | undefined {
   if (!esObjeto(cuerpo) || !leerCliente(id, cuerpo.cliente)) return undefined;
@@ -339,8 +364,12 @@ function leerDetalle(id: string, cuerpo: unknown): VentaDetalle | undefined {
 
 function leerAnulada(id: string, cuerpo: unknown): VentaAnulada | undefined {
   if (!esObjeto(cuerpo) || !Array.isArray(cuerpo.productos)) return undefined;
+  const venta = leerDetalle(id, cuerpo.venta);
   // Si no dice cuándo se anuló, no lo está.
-  if (!esEntero(leerDetalle(id, cuerpo.venta)?.anulada)) return undefined;
+  if (!venta || !esEntero(venta.anulada)) return undefined;
+  const { pago } = venta;
+  // Sin su cliente, la deuda que se ve seguiría como si la venta valiera.
+  if (pago.medio === 'fiado' && !leerCliente(pago.cliente_id, cuerpo.cliente)) return undefined;
   return cuerpo.productos.every(esProducto) ? (cuerpo as VentaAnulada) : undefined;
 }
 
@@ -670,5 +699,45 @@ export function verCuenta(
       }),
     [200],
     (cuerpo) => leerCuenta(id, cuerpo),
+  );
+}
+
+/** `pagoId` nace en el celular: repetirlo no lo resta otra vez. */
+export function registrarPago(
+  url: string,
+  token: string,
+  clienteId: string,
+  pagoId: string,
+  datos: DatosPago,
+): Promise<Resultado<PagoGuardado>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).PUT('/v1/clientes/{cliente_id}/pagos/{pago_id}', {
+        headers: conSesion(token),
+        params: { path: { cliente_id: clienteId, pago_id: pagoId } },
+        body: datos,
+        signal,
+      }),
+    [200, 201],
+    (cuerpo) => leerRegistrado(clienteId, pagoId, cuerpo),
+  );
+}
+
+/** Repetirla no lo anula dos veces. Solo el dueño. */
+export function anularPago(
+  url: string,
+  token: string,
+  pagoId: string,
+): Promise<Resultado<PagoGuardado>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).PUT('/v1/dueno/pagos/{pago_id}/anulacion', {
+        headers: conSesion(token),
+        params: { path: { pago_id: pagoId } },
+        body: {},
+        signal,
+      }),
+    [200, 201],
+    (cuerpo) => leerPagoAnulado(pagoId, cuerpo),
   );
 }

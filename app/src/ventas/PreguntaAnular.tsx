@@ -2,7 +2,6 @@
 // «Anular venta»: dos toques en el mismo punto no anulan.
 import type { VentaDetalle } from '@mi-bodega/cliente';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useRef } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -22,9 +21,7 @@ import { estiloTarjeta } from '../acceso/Tarjeta';
 import { centimos, escribirSoles } from '../calculo';
 import { color, conAlfa, degradado, espacio, letra, lineal, radio, tactil, tamanos } from '../diseno';
 import { avisosAlPreguntar, devuelve } from './textos';
-
-/** En sus primeros instantes «Sí, anular» no responde: el dedo puede venir de «Anular venta». */
-const ESPERA_MS = 600;
+import { useSinApuro } from './useSinApuro';
 
 const FONDO = {
   angulo: 160,
@@ -73,13 +70,7 @@ export function PreguntaAnular({
 }) {
   const { bottom } = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const lista = useRef(false);
-  useEffect(() => {
-    const reloj = setTimeout(() => {
-      lista.current = true;
-    }, ESPERA_MS);
-    return () => clearTimeout(reloj);
-  }, []);
+  const siAnular = useSinApuro(alAnular);
 
   return (
     <View style={estilos.ventana}>
@@ -111,9 +102,7 @@ export function PreguntaAnular({
         </ScrollView>
         {fallo ? <Aviso texto={fallo} /> : null}
         <Pressable
-          onPress={() => {
-            if (lista.current) alAnular();
-          }}
+          onPress={siAnular}
           disabled={anulando}
           accessibilityRole="button"
           accessibilityLabel={anulando ? 'Anulando…' : 'Sí, anular'}

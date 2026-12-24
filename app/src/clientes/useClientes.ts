@@ -12,6 +12,8 @@ export type ClienteQueSeVe = {
   nombre: string;
   celular: string | null;
   deuda: Saldo;
+  /** La que sabe el servidor: contra ella se paga. */
+  deudaGuardada: Saldo;
   ultimaVez: number | null;
   edicion: number;
   /** Sus fiados que faltan enviar, del más antiguo al más nuevo. */
@@ -30,6 +32,7 @@ function comoSeVe(cliente: Cliente): ClienteQueSeVe {
       nombre,
       celular: celular ?? null,
       deuda: saldo(deuda),
+      deudaGuardada: saldo(deuda),
       ultimaVez: ultima_vez ?? null,
       edicion,
       porEnviar: [],

@@ -22,6 +22,17 @@ export {
   type Medio,
 } from './cobro';
 export { costoDe, ganancia } from './costo';
-export { loQueDebe, loQueTeDeben, masFiados, saldo, type Saldo } from './deuda';
+export {
+  aFavor,
+  loQueDebe,
+  loQueTeDeben,
+  loQueVuelve,
+  masFiados,
+  pagoDe,
+  paraQuedarEnCero,
+  saldo,
+  type Saldo,
+  vueltoDePago,
+} from './deuda';
 export { escribirSoles, leerSoles } from './soles';
 export { centimos, gramos, type Centimos, type Gramos } from './tipos';

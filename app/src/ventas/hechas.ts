@@ -1,10 +1,21 @@
 // Abrir y anular una venta ya hecha (spec 009; contrato/valores.md, «Al anular» y «En el
 // celular»). Nada de lo que se trae se guarda. Ninguna de las dos funciones lanza.
-import { anularVenta, type SesionAbierta, type VentaDetalle, verVenta } from '@mi-bodega/cliente';
+import {
+  anularVenta,
+  type Cliente,
+  type SesionAbierta,
+  type VentaDetalle,
+  verVenta,
+} from '@mi-bodega/cliente';
 
 import { direccionDelServidor } from '../conexion/direccion';
-import { guardarEnCatalogo, perderSesion } from '../productos/catalogo';
-import { NO_HACE_FALTA_ANULARLA, SIGUE_EN_LA_COLA } from './textos';
+import { guardarClientes, guardarEnCatalogo, perderSesion } from '../productos/catalogo';
+import {
+  FIADO_NO_ENTRO,
+  FIADO_SIGUE_EN_LA_COLA,
+  NO_HACE_FALTA_ANULARLA,
+  SIGUE_EN_LA_COLA,
+} from './textos';
 import {
   abrirVentas,
   enviarEsta,
@@ -25,7 +36,8 @@ export type Abierta =
   | { estado: 'cerrada' };
 
 export type Anulada =
-  | { estado: 'anulada'; venta: VentaDetalle }
+  /** `cliente`, solo en un fiado: como quedó su deuda. */
+  | { estado: 'anulada'; venta: VentaDetalle; cliente?: Cliente }
   | { estado: 'ya_anulada' | 'fallo'; mensaje: string }
   | { estado: 'sin_conexion' }
   | { estado: 'cerrada' };
@@ -50,7 +62,9 @@ function yaNoVale(id: string) {
 }
 
 /** La que no ha entrado a las cuentas, si es una de esas. */
-function enElCelular(id: string): Abierta | null {
+function enElCelular(
+  id: string,
+): Extract<Abierta, { estado: 'por_enviar' | 'no_aceptada' }> | null {
   const { porEnviar, noAceptadas } = verVentas();
   const rechazada = noAceptadas.find((venta) => venta.id === id);
   // Con ese identificador ya hay una en las cuentas: se ve y se anula la del servidor.
@@ -95,8 +109,8 @@ export async function abrirVenta(pedida: string): Promise<Abierta> {
 const enCurso = new Map<string, Promise<Anulada>>();
 
 /**
- * Pide anularla, y al saberlo pone al día el stock y «Última venta». Sin respuesta, repetirla no la
- * anula dos veces.
+ * Pide anularla, y al saberlo pone al día el stock, la deuda y «Última venta». Sin respuesta,
+ * repetirla no la anula dos veces.
  */
 export function anular(pedida: string): Promise<Anulada> {
   const id = pedida.toLowerCase();
@@ -114,17 +128,22 @@ async function pedirAnular(sesion: SesionAbierta, id: string): Promise<Anulada> 
   // La pantalla no lo ofrece: el servidor todavía no la tiene.
   const suya = enElCelular(id);
   if (suya) {
-    const mensaje = suya.estado === 'por_enviar' ? SIGUE_EN_LA_COLA : NO_HACE_FALTA_ANULARLA;
-    return { estado: 'fallo', mensaje };
+    const [enLaCola, noAceptada] =
+      suya.venta.pago.medio === 'fiado'
+        ? [FIADO_SIGUE_EN_LA_COLA, FIADO_NO_ENTRO]
+        : [SIGUE_EN_LA_COLA, NO_HACE_FALTA_ANULARLA];
+    return { estado: 'fallo', mensaje: suya.estado === 'por_enviar' ? enLaCola : noAceptada };
   }
   const { token } = sesion;
   const resultado = await anularVenta(direccionDelServidor(), token, id, Date.now());
   if (sesionDeVentas() !== sesion) return { estado: 'cerrada' };
   if (resultado.estado === 'listo') {
-    const { venta, productos } = resultado.datos;
+    const { venta, productos, cliente } = resultado.datos;
     void guardarEnCatalogo(token, ...productos);
+    // No espera a sus fiados por enviar: con uno trabado, se le cobraría lo que ya no debe.
+    if (cliente) void guardarClientes(token, cliente);
     yaNoVale(id);
-    return { estado: 'anulada', venta };
+    return { estado: 'anulada', venta, ...(cliente ? { cliente } : {}) };
   }
   if (resultado.estado === 'sin_conexion') return resultado;
   const { codigo, mensaje } = resultado;

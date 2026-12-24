@@ -1,5 +1,6 @@
-// La cuenta de un cliente, por páginas (spec 010; contrato/valores.md, «Leer»). Los movimientos
-// viven en la pantalla que los muestra: al cerrarla o al salir de la cuenta no queda nada.
+// La cuenta de un cliente, por páginas (contrato/valores.md: spec 010, «Leer», y 011, «La cuenta»).
+// Los movimientos viven en la pantalla que los muestra: al cerrarla o al salir de la cuenta no queda
+// nada.
 import {
   type MovimientoDeCuenta,
   type Resultado,
@@ -18,6 +19,7 @@ import {
 } from '../productos/catalogo';
 import { type PorEnviar, sesionDeVentas, suscribirVentas, verVentas } from '../ventas/ventas';
 import { recibirCliente } from './clientes';
+import { olvidarSiAparece } from './pagos';
 import { type ClienteQueSeVe, useClientes } from './useClientes';
 
 type Cuenta = {
@@ -57,6 +59,8 @@ function crearCuenta(id: string) {
   let pedidoDeMas: object | null = null;
   /** La primera página tal como llegó: si vuelve igual, no se pierden las demás. */
   let primera = '';
+  /** La `version` del cliente al llegar esa página: si cambió, algo de las demás pudo anularse. */
+  let versionDePrimera = 0;
   /** La copia del cliente con que se pidió la última vez: una más nueva trae movimientos. */
   let version = 0;
   /** El último intento falló: se prueba otra vez en la próxima bajada. */
@@ -108,8 +112,11 @@ function crearCuenta(id: string) {
     // Uno que entró y no está ni aquí ni en lo ya traído es más antiguo que esta página: la lista
     // vuelve a empezar desde ella, y sale al seguir bajando.
     const llegaron = new Set(visto.cuenta.movimientos.map(({ venta_id }) => venta_id));
-    if (nueva !== primera || yaEnviados.some((venta) => !llegaron.has(venta.id))) {
+    const cambio = nueva !== primera || cliente.version !== versionDePrimera;
+    olvidarSiAparece(id, movimientos);
+    if (cambio || yaEnviados.some((venta) => !llegaron.has(venta.id))) {
       primera = nueva;
+      versionDePrimera = cliente.version;
       pedidoDeMas = null;
       publicar({ movimientos, hayMas: hay_mas, trayendoMas: false, masFallo: false });
     }
@@ -133,6 +140,7 @@ function crearCuenta(id: string) {
     if (seCerro(sesion, resultado)) return;
     if (resultado.estado !== 'listo') return publicar({ masFallo: true, trayendoMas: false });
     const { movimientos, hay_mas } = resultado.datos;
+    olvidarSiAparece(id, movimientos);
     publicar({
       movimientos: [...visto.cuenta.movimientos, ...movimientos],
       hayMas: hay_mas,
@@ -178,6 +186,7 @@ function crearCuenta(id: string) {
       };
     },
     traerMas: () => void traerMas(),
+    refrescar: () => void refrescar(),
     /** Se pone al día mientras se muestra. */
     mirar() {
       alCambiarLasVentas();
@@ -208,6 +217,8 @@ export function useCuenta(pedido: string): {
   trayendoMas: boolean;
   masFallo: boolean;
   traerMas: () => void;
+  /** Pide otra vez la primera página, después de anotar o anular. */
+  refrescar: () => void;
 } {
   const id = pedido.toLowerCase();
   const valido = IDENTIFICADOR.test(id);
@@ -231,5 +242,6 @@ export function useCuenta(pedido: string): {
       .sort((a, b) => b.hora - a.hora);
     return [...faltan.map((venta) => ({ porEnviar: venta })), ...movimientos];
   }, [movimientos, enviados, porEnviar]);
-  return { ...demas, cliente, movimientos: todos, traerMas: cuenta.traerMas };
+  const { traerMas, refrescar } = cuenta;
+  return { ...demas, cliente, movimientos: todos, traerMas, refrescar };
 }

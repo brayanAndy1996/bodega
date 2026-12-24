@@ -1,16 +1,37 @@
-// Lo que dicen las pantallas de clientes y fiados (spec 010, contrato/valores.md, «Textos»).
-import { type Centimos, escribirSoles, loQueDebe, masFiados, type Saldo } from '../calculo';
+// Lo que dicen las pantallas de clientes, fiados y pagos (specs 010 y 011, contrato/valores.md,
+// «Textos»).
+import type { MedioDeCobro, MovimientoDeCuenta } from '@mi-bodega/cliente';
+
+import {
+  aFavor,
+  type Centimos,
+  escribirSoles,
+  loQueDebe,
+  loQueVuelve,
+  masFiados,
+  type Saldo,
+  vueltoDePago,
+} from '../calculo';
 import { diaDe, diaDeLima, escribirCuando, escribirHora } from '../ventas/textos';
 
 // ---------------------------------------------------------------- debajo del nombre
 
+export const TIENE_A_FAVOR = 'Tiene a favor';
+
 /** En «Cobrar» y su hoja. */
-export const yaDebe = (deuda: Saldo) =>
-  loQueDebe(deuda) > 0 ? `Ya debe ${escribirSoles(loQueDebe(deuda))}` : 'Sin deuda';
+export function yaDebe(deuda: Saldo): string {
+  if (loQueDebe(deuda) > 0) return `Ya debe ${escribirSoles(loQueDebe(deuda))}`;
+  return aFavor(deuda) > 0 ? `${TIENE_A_FAVOR} ${escribirSoles(aFavor(deuda))}` : 'Sin deuda';
+}
 
 /** El segundo renglón del elegido. */
-export const conEstaDebera = (deuda: Saldo, total: Centimos) =>
-  `Con esta deberá ${escribirSoles(loQueDebe(masFiados(deuda, [total])))}`;
+export function conEstaDebera(deuda: Saldo, total: Centimos): string {
+  const queda = masFiados(deuda, [total]);
+  if (loQueDebe(queda) > 0) return `Con esta deberá ${escribirSoles(loQueDebe(queda))}`;
+  return aFavor(queda) > 0
+    ? `Le quedarán ${escribirSoles(aFavor(queda))} a favor`
+    : 'Con esta queda en cero';
+}
 
 export const NO_DEBE_NADA = 'No debe nada';
 
@@ -24,8 +45,10 @@ export function escribirUltimaVez(instante: number): string {
 }
 
 /** En «Fiados». */
-export const cuandoFio = (deuda: Saldo, ultimaVez: number | null) =>
-  loQueDebe(deuda) > 0 && ultimaVez !== null ? escribirUltimaVez(ultimaVez) : NO_DEBE_NADA;
+export function cuandoFio(deuda: Saldo, ultimaVez: number | null): string {
+  if (aFavor(deuda) > 0) return TIENE_A_FAVOR;
+  return loQueDebe(deuda) > 0 && ultimaVez !== null ? escribirUltimaVez(ultimaVez) : NO_DEBE_NADA;
+}
 
 /** Lo que suma ese renglón si otro tiene el mismo nombre (`conElMismoNombre`). */
 export const paraDistinguir = (celular: string | null) =>
@@ -57,6 +80,13 @@ export const AGREGAR_NUEVO = 'Agregar cliente nuevo';
 /** «Venta lista». */
 export const leFiasteA = (nombre: string) => `Le fiaste a ${nombre}`;
 export const AHORA_DEBE = 'Ahora debe';
+export const YA_NO_TE_DEBE = 'Ya no te debe nada';
+
+/** Después de fiar, de pagar o de anular. En una fila, `AHORA_DEBE` va aparte de su monto. */
+export function comoQuedo(deuda: Saldo): string {
+  if (loQueDebe(deuda) > 0) return `${AHORA_DEBE} ${escribirSoles(loQueDebe(deuda))}`;
+  return aFavor(deuda) > 0 ? `Tiene ${escribirSoles(aFavor(deuda))} a favor` : YA_NO_TE_DEBE;
+}
 
 /** «Venta» y «Ventas por enviar»; sin el nombre, si no se sabe. */
 export const fiadoA = (nombre: string | undefined) => (nombre ? `Fiado a ${nombre}` : 'Fiado');
@@ -129,3 +159,93 @@ export const cuandoFue = (instante: number) => `${diaDe(instante)}, ${escribirHo
 export const CUENTA_SIN_INTERNET = 'Para ver sus movimientos necesitas internet.';
 export const SIN_MOVIMIENTOS = 'Todavía no le has fiado.';
 export const NO_EXISTE = 'Ese cliente no está en tu bodega.';
+
+/** Debajo de `TIENE_A_FAVOR` y su monto. */
+export const SE_DESCUENTA_SOLO = 'Se descuenta solo en su próximo fiado.';
+export const sinConfirmar = (monto: Centimos) =>
+  `No sabemos si se anotó el pago de ${escribirSoles(monto)}. Toca para terminar.`;
+
+/** El monto de un pago lleva delante el signo de `escribirRedondeo`. */
+export const pagoCon = (medio: MedioDeCobro) =>
+  ({
+    efectivo: 'Pagó en efectivo',
+    yape_plin: 'Pagó con Yape o Plin',
+    tarjeta: 'Pagó con tarjeta',
+  })[medio];
+export const masRedondeo = (redondeo: Centimos) =>
+  `más ${escribirSoles(redondeo)} de redondeo`;
+/** En lugar de la hora. */
+export const ANULADO = 'Anulado';
+/** Para el lector de pantalla. */
+export const anuladoDe = (tipo: MovimientoDeCuenta['tipo'], monto: Centimos) =>
+  `${tipo === 'pago' ? 'Pago' : 'Fiado'} anulado, ${escribirSoles(monto)}`;
+
+// ---------------------------------------------------------------- «Registrar pago»
+
+export const REGISTRAR_PAGO = 'Registrar pago';
+export const COMO_TE_PAGA = '¿Cómo te paga?';
+export const CUANTO_TE_PAGA = '¿Cuánto te paga?';
+/** `monto`: el de `paraQuedarEnCero`. */
+export const todo = (monto: Centimos) => `Todo: ${escribirSoles(monto)}`;
+export const O_UNA_PARTE = 'o escribe una parte';
+export const REDONDEO = 'Redondeo';
+/** Con el monto al lado. Los dos cuentan lo que falta enviar. */
+export const QUEDARA_DEBIENDO = 'Quedará debiendo';
+export const QUEDARA_EN_CERO = 'Quedará en cero';
+
+/** El botón. */
+export const ELIGE_CUANTO = 'Elige cuánto te paga';
+export const anotarPagoDe = (monto: Centimos) => `Anotar pago de ${escribirSoles(monto)}`;
+export const ANOTANDO = 'Anotando…';
+
+/** Los que llevan la deuda usan la guardada: contra ella se paga. */
+export const AVISO_DE_PAGO = {
+  /** El de `pago_invalido`. */
+  centimosSueltos:
+    'Escribe cuánto te pagó. En efectivo, sin céntimos sueltos: S/\u00a08.50, no S/\u00a08.57.',
+  /** Escribió más de lo que debe, en efectivo. */
+  deMasEnEfectivo: (deuda: Saldo, entrega: Centimos) =>
+    `Debe ${escribirSoles(loQueDebe(deuda))}. Si te dio ${escribirSoles(entrega)}, dale ${escribirSoles(vueltoDePago(deuda, entrega))} de vuelto y toca «Todo».`,
+  deMas: (deuda: Saldo) =>
+    `Debe ${escribirSoles(loQueDebe(deuda))}. No puedes anotar más que eso.`,
+  /** Debe menos de 10 céntimos. */
+  noHayMonedas: (deuda: Saldo) =>
+    `En efectivo no se puede cobrar ${escribirSoles(loQueDebe(deuda))}. Usa Yape / Plin o tarjeta, o súmalo a su próximo fiado.`,
+  /** `falta`: la suma de sus fiados por enviar. */
+  faltaEnviar: (falta: Centimos, deuda: Saldo) =>
+    `Falta enviar ${escribirSoles(falta)} que se llevó. Por ahora puedes anotar hasta ${escribirSoles(loQueDebe(deuda))}.`,
+  faltaEnviarTodo:
+    'Lo que se llevó todavía no llegó a internet. Podrás anotar su pago cuando llegue.',
+  sinRespuesta:
+    'No hay conexión con el servidor. Toca el botón otra vez: no se anota dos veces.',
+  sinInternet: 'Necesitas internet para anotar un pago.',
+  /** Se repitió, y mientras tanto lo anularon. */
+  yaAnulado: 'Este pago ya se había anotado, y después se anuló.',
+};
+
+/** Al terminar. El nombre va en negrita y el monto, en grande. */
+export const PAGO_ANOTADO = 'Pago anotado';
+export const TE_PAGO = 'te pagó';
+/** También en la hoja, con cuándo: «En efectivo · ayer, 6:15 p. m.». */
+export const enMedio = (medio: MedioDeCobro) =>
+  ({ efectivo: 'En efectivo', yape_plin: 'Con Yape o Plin', tarjeta: 'Con tarjeta' })[medio];
+
+// ---------------------------------------------------------------- la hoja «Pago»
+
+export const PAGO = 'Pago';
+export const ANULAR_PAGO = 'Anular pago';
+export const ANULAR_ESTE_PAGO = '¿Anular este pago?';
+export const vuelven = (pago: MovimientoDeCuenta) =>
+  `Vuelven ${escribirSoles(loQueVuelve(pago))} a su deuda.`;
+export const SOLO_SI_SE_ANOTO_MAL = 'Hazlo solo si se anotó mal. No se puede deshacer.';
+export const anuladoCuando = (instante: number) => `Anulado ${escribirCuando(instante)}`;
+/** El aviso verde de «Cuenta». */
+export const pagoAnulado = (deuda: Saldo) => `Pago anulado. ${comoQuedo(deuda)}.`;
+
+export const AVISO_AL_ANULAR_PAGO = {
+  sinRespuesta:
+    'No hay conexión con el servidor. Toca «Sí, anular» otra vez: no se anula dos veces.',
+  sinInternet: 'Necesitas internet para anular.',
+  /** El mensaje de `solo_dueno` habla de ver, no de anular. */
+  soloDueno: 'Solo el dueño puede anular un pago.',
+};

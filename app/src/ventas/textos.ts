@@ -5,9 +5,11 @@ import {
   centimos,
   escribirCantidad,
   escribirSoles,
+  loQueDebe,
   MONTO_MAXIMO,
   uno,
   type Centimos,
+  type Saldo,
 } from '../calculo';
 import type { Ventas } from './ventas';
 
@@ -138,7 +140,7 @@ export const MEDIOS = {
   fiado: 'Fiado',
 };
 
-/** El mensaje de `fiado_no_se_anula`, en lugar de «Anular venta». */
+/** Lo dice «Venta» mientras no ofrezca anular un fiado (011). */
 export const FIADO_NO_SE_ANULA =
   'Una venta fiada todavía no se puede anular. Anótalo en tu cuaderno.';
 
@@ -150,6 +152,15 @@ export const SIGUE_EN_LA_COLA =
   'Esta venta todavía no llegó a internet. La podrás anular cuando llegue. Si ya devolviste el dinero, acuérdate de anularla: la verás en «Ventas».';
 export const NO_HACE_FALTA_ANULARLA =
   'Esta venta no entró a tus cuentas y no hace falta anularla. Si devuelves el dinero, táchala de tu cuaderno.';
+
+/** Los mismos, con un fiado: ahí nunca hay dinero que devolver (spec 011). */
+export const FIADO_SIGUE_EN_LA_COLA =
+  'Este fiado todavía no llegó a internet. Lo podrás anular cuando llegue.';
+export const FIADO_NO_ENTRO =
+  'Este fiado no entró a tus cuentas ni a su deuda. Táchalo de tu cuaderno.';
+/** En lugar del mensaje de `venta_ya_anulada`. */
+export const FIADO_YA_ANULADO =
+  'Esta venta ya estaba anulada. Era un fiado: no devuelvas dinero.';
 
 /**
  * «Hoy», «Ayer», «20 de diciembre» o, si es de otro año, «20 de diciembre de 2025». Los dos días van
@@ -171,8 +182,11 @@ export const diaDe = (instante: number) => nombreDelDia(comoIso(instante), comoI
 
 type Cobrada = Pick<VentaDetalle, 'pago' | 'total'>;
 
-/** Qué hacer con el dinero al anular. Siempre es lo que se cobró, no el monto exacto. */
-export function devuelve({ pago, total }: Cobrada): string {
+/**
+ * Qué hacer con el dinero al anular. Siempre es lo que se cobró, no el monto exacto. En un fiado no
+ * se devuelve nada: dice cuánto baja la deuda, y de quién si se sabe.
+ */
+export function devuelve({ pago, total }: Cobrada, nombre?: string): string {
   const monto = escribirSoles(centimos(total));
   switch (pago.medio) {
     case 'efectivo':
@@ -182,7 +196,7 @@ export function devuelve({ pago, total }: Cobrada): string {
     case 'tarjeta':
       return `Anula el cobro de ${monto} en tu máquina de tarjetas. La app no lo hace sola.`;
     case 'fiado':
-      return FIADO_NO_SE_ANULA;
+      return `Se restan ${monto} ${nombre ? `de lo que debe ${nombre}` : 'de su deuda'}.`;
   }
 }
 
@@ -197,9 +211,24 @@ export function habiaQueDevolver({ pago, total }: Cobrada): string {
     case 'tarjeta':
       return `Había que anular el cobro de ${monto} en la máquina de tarjetas.`;
     case 'fiado':
-      return FIADO_NO_SE_ANULA;
+      return seRestaron(centimos(total));
   }
 }
+
+/** Un fiado ya anulado. Con el nombre, recién hecho. */
+export const seRestaron = (total: Centimos, nombre?: string) =>
+  `Se restaron ${escribirSoles(total)} ${nombre ? `de lo que debía ${nombre}` : 'de su deuda'}.`;
+
+/** Debajo de `devuelve` y de `seRestaron`, siempre. */
+export const NO_LE_DEVUELVAS = 'No le devuelvas dinero.';
+export const YA_PAGO_UNA_PARTE =
+  'Ya te pagó una parte: le quedará a favor para su próximo fiado.';
+
+/** Lo que dice la pregunta de un fiado antes de `avisosAlPreguntar`. `deuda`: la que se ve. */
+export const avisosDeUnFiado = (total: Centimos, deuda: Saldo | undefined): string[] => [
+  NO_LE_DEVUELVAS,
+  ...(deuda !== undefined && loQueDebe(deuda) < total ? [YA_PAGO_UNA_PARTE] : []),
+];
 
 const NOMBRES_A_LA_VISTA = 3;
 

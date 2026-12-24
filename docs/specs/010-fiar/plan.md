@@ -96,7 +96,7 @@ Con el estilo de P7, P14, P15, 06b y 11b. Las dibuja otra persona antes de F2 y 
 **Cobrar, con «Fiado»** (07)
 - Cuarto medio: «Fiado», «Se anota en su cuenta», con el cuaderno. Sin redondeo ni vuelto.
 - «¿A quién le fías?» y, a la derecha, «+ Cliente nuevo», de 48 de alto.
-- Tarjeta con filas de P7: inicial en un círculo, nombre, su deuda y el redondel. Se ven **3 personas, o 2 con menos de 750 de alto**, en el orden de `valores.md`. La última fila, si hay más: lupa y «Buscar otro cliente». Si se eligió a otra por ahí, va primero.
+- Tarjeta con filas de P7: inicial en un círculo, nombre, su deuda y el redondel. Se ven **3 personas, o 2 con menos de 750 de alto o sin internet**, en el orden de `valores.md`. La última fila, si hay más: lupa y «Buscar otro cliente». Si se eligió a otra por ahí, va primero.
 - El elegido suma su segundo renglón: «Con esta deberá S/ 29.50».
 - Pie: solo el botón. Tocar otro medio y volver conserva a quién se eligió.
 - Con menos de 750 de alto, los cuatro medios en una fila, como los tres de 06b.

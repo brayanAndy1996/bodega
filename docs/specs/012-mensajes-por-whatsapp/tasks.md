@@ -5,8 +5,8 @@ Empieza cuando la 011 esté cerrada. No lleva esqueleto: los contratos de `plan.
 | ID | Rol | Modelo · esfuerzo | Depende de | TDD | ADV | ∥ | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F1 | hecha |
-| F1 | frontend | Sonnet · high | 011 cerrada, P1 | — | — | no | en curso |
-| T1 | tester | Sonnet · high | F1 | después | — | no | pendiente |
+| F1 | frontend | Sonnet · high | 011 cerrada, P1 | — | — | no | hecha |
+| T1 | tester | Sonnet · high | F1 | después | — | no | en curso |
 | V1 | tester | Sonnet · high | T1 | — | — | no | pendiente |
 | D1 | devops | Haiku · medium | V1 | — | — | no | pendiente |
 

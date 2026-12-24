@@ -15,7 +15,7 @@ Solo cambia la app. Ninguna dependencia nueva.
 | Qué dicen | Dónde |
 | --- | --- |
 | Que no hay WhatsApp | `ventas/venta-lista.test.tsx`; `clientes/cuenta.test.tsx`, «todavía no ofrece…» |
-| Qué botones hay y en qué orden | `ventas/{fiado-pantallas,anular-fiado}.test.tsx`; `tiquetera/{fiado,sin-modulo}.test.tsx` |
+| Qué botones hay y en qué orden | `ventas/{fiado-pantallas,anular-fiado}.test.tsx`; `tiquetera/{fiado,sin-modulo,venta-lista,venta-hecha}.test.tsx`; `ventas/venta-lista.test.tsx`; `clientes/cuenta.test.tsx` (también «sin celular») |
 | «Necesita internet» bajo «Anular venta» | `ventas/{pantallas-009,anular-fiado,anular-pantalla}.test.tsx`; `tiquetera/fiado.test.tsx` |
 | Medidas de «Venta lista» y «Cuenta» | `medidas*.test.tsx` y `*-medidas.test.tsx` |
 

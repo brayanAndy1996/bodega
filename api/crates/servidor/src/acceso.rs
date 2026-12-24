@@ -431,8 +431,8 @@ pub async fn cambiar_pin(
         nuevo: &nuevo,
     };
     let base = &estado.base;
-    // Un solo plazo para las tres consultas.
-    let cambiado = a_tiempo(async {
+    // En su turno, como lo que se guarda, y con un solo plazo para las tres consultas.
+    let guardar = async {
         Ok(if base.cambiar_pin(nuevo).await? {
             Ok(StatusCode::NO_CONTENT)
         } else if base.sesion(&huella).await?.is_some() {
@@ -441,8 +441,8 @@ pub async fn cambiar_pin(
         } else {
             Err(Fallo::sesion_cerrada(base.por_que_se_cerro(&huella).await?))
         })
-    })
-    .await?;
+    };
+    let cambiado = estado.en_su_turno(quien.bodega, guardar).await?;
     terminar(devuelto).await;
     cambiado
 }

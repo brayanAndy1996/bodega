@@ -80,8 +80,8 @@ pub async fn cerrar(
     let Dueno(quien) = dueno?;
     let Sesion { huella, .. } = sesion?;
     let base = &estado.base;
-    // Un solo plazo para las dos consultas.
-    a_tiempo(async {
+    // En su turno, como lo que se guarda, y con un solo plazo para las dos consultas.
+    let cierre = async {
         Ok(match base.cerrar_celular(quien, &huella, celular).await? {
             Cerrado::Listo(abiertos) => Ok(en_lista(abiertos)),
             Cerrado::NoExiste => Err(CodigoError::CelularNoExiste.into()),
@@ -89,6 +89,6 @@ pub async fn cerrar(
                 Err(Fallo::sesion_cerrada(base.por_que_se_cerro(&huella).await?))
             }
         })
-    })
-    .await?
+    };
+    estado.en_su_turno(quien.bodega, cierre).await?
 }

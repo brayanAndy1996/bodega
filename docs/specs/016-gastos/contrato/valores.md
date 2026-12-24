@@ -106,13 +106,13 @@ Después de cada prueba con base: `gastos` de los tres periodos es lo que suman 
 | | mes | Este mes · Noviembre · con otro año: Diciembre de 2025 |
 | | arriba, en «Gastos» | Gastaste · S/ 462.90 · 4 gastos (1: «1 gasto») |
 | | arriba, en «Compras» | Compraste · S/ 97.00 · 4 compras · 1 sin lo que pagaste |
-| | un gasto | Luz · 15 de diciembre · S/ 86.40 |
+| | un gasto | Luz · 15 de diciembre · S/ 86.40, con un tacho y no «›» · con lector: Quitar Luz, S/ 86.40, 15 de diciembre |
 | | una compra | Pan francés · 50 · S/ 10.00 · Hoy · Panadería San Juan |
 | | por kilo · sin monto | 20 kg · «—» |
 | | sin gastos | Este mes no anotaste gastos. · En noviembre no anotaste gastos. |
 | | sin compras | Este mes no anotaste compras. · En noviembre no anotaste compras. |
 | | abajo, en «Compras» | Una compra se anota en su producto, con «Llegó más». |
-| | sin internet, sin lista | Para ver tus gastos necesitas internet. · «Probar de nuevo» |
+| | sin internet, sin lista | Para ver tus gastos necesitas internet. (en «Compras»: Para ver tus compras necesitas internet.) · «Probar de nuevo». Bajo «Anotar gasto», apagado: Necesita internet |
 | | sin internet, con lista | Sin internet. Puede faltar lo último que anotaste. |
 | Anotar gasto | campos | ¿En qué gastaste? · ¿Cuánto? · ¿Cuándo fue? |
 | | para tocar | Luz · Agua · Internet · Alquiler · Pasajes · Bolsas |

@@ -66,7 +66,7 @@ P17, P9 y P2 mandan. Los textos, en `valores.md`. Por revisar por el usuario.
 **Avisos** (17b, `/avisos`): igual a P17, con la línea de sin contar bajo el botón. «Enviar lista de compras» es `BotonWhatsapp` (012) con el dibujo de P17. La barra queda, con «Inicio» marcado.
 - Estados: con todo; nada que avisar; sin internet; 360×640.
 
-**Inicio** (02j): la campana de P2, en su lugar, y «Ajustes» a su izquierda, las dos de 48. Un nombre de bodega largo va en dos renglones.
+**Inicio** (02j): la campana de P2, en su lugar, y «Ajustes» a su izquierda, las dos de 48. Un nombre de bodega largo va en dos renglones, de 16 y sin la tienda.
 - Estados: con 4; sin avisos; 360×640 con un nombre de 40 letras.
 
 **Productos** (09f): los tres filtros de P9 bajo la búsqueda. A 360 de ancho se deslizan de lado.

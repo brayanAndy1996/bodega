@@ -6,7 +6,7 @@ Empieza cuando la 016 esté cerrada; P1 puede ir ya. Cada agente **escribe solo 
 
 | ID | Rol | Modelo · esfuerzo | Depende de | TDD | ADV | ∥ | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F2 | pendiente |
+| P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F2 | hecha |
 | K0 | arquitecto | Opus · medium | 016 cerrada | — | — | ∥ P1 | pendiente |
 | K1 | orquestador | — | K0 | — | — | ∥ P1 | pendiente |
 | B1 | backend | Sonnet · high | K1 | — | — | ∥ F1, F2 | pendiente |

@@ -143,7 +143,7 @@ Se mira en este orden: falta el mes, año, mes, día. **Debajo**, en palabras:
 | | mínimo mal escrito o alto | los avisos de «¿Cuánto hay?» de la 005 |
 | | cambió de unidad a kilo, o al revés | Escribe otra vez con cuántos kilos te avisa. · Escribe otra vez con cuántas unidades te avisa. |
 | | fecha | ¿Cuándo vence? (opcional) · Día · Mes · Año |
-| Llegó mercadería | fecha | ¿Cuándo vence lo que llegó? (opcional) |
+| Llegó mercadería | fecha | ¿Cuándo vence lo que llegó? (opcional) · y, antes de las casillas, uno de los dos de abajo |
 | | ya tenía y queda algo, o sin contar | Lo que ya tienes vence el 24 de diciembre de 2026. Te avisará por lo que venza primero. |
 | | ya tenía y se acabó | Lo que vencía el 24 de diciembre de 2026 ya se acabó. Escribe la fecha de lo nuevo. |
 | Detalle | tiene fecha | Vence el 24 de diciembre de 2026 · en rojo: Venció el 21 de diciembre de 2026 |

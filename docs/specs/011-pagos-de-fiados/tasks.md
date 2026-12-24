@@ -22,7 +22,7 @@ Empieza cuando la 010 esté cerrada. Cada agente **escribe solo en las carpetas 
 | F2 | frontend | Opus · medium | F1, T4 | verde | — | ∥ F3, B1, D1, A1 | pendiente |
 | F3 | frontend | Sonnet · high | F1, T4 | verde | — | ∥ F2, B1, D1, A1 | pendiente |
 | D1 | devops | Haiku · medium | B1 | — | — | ∥ A1, F2, F3 | hecha |
-| A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ D1, F2, F3 | en curso |
+| A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ D1, F2, F3 | hecha |
 | C1 | backend o frontend | Sonnet · high | A1, F2, F3 | verde | — | no | pendiente |
 | V1 | tester | Opus · high | C1, D1 | — | — | no | pendiente |
 | R1 | arquitecto | Opus · high | V1 | — | — | no | pendiente |

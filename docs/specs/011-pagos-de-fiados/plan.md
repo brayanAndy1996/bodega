@@ -77,6 +77,13 @@ refrescar(): void                                                  // la primera
 - `Anulada` no cambia en Rust. Si la ruta no pide el cliente después de anular, la respuesta sale sin `cliente` y nada se queja. T2 lo prueba en 200 y en 201.
 - Un `match` de `tipo` con `_ =>` mostraría un redondeo como pago. `TipoDeCuenta::leer`, en `datos/src/clientes.rs`, compila sin conocer `pago`, y ver una cuenta con un pago daría 503. Al leer la cuenta, solo `fiado` y `pago`; otro es un error.
 
+**Un pago en duda manda** (del ataque a la lógica):
+
+- Se guarda uno por cliente y pago. `pagoEnDuda` da el más antiguo; anotar otro no lo borra. Un 422 tampoco borra una duda que ya había: el servidor lo contesta sin mirar el identificador.
+- «Registrar pago» mira `pagoEnDuda` al abrirse y al volver a ella, y dos toques en el botón de «Cuenta» abren una sola.
+- Con el mismo monto en duda, la pantalla no lo valida contra la deuda ni habla de vuelto, aunque la bajada ya traiga la deuda restada: el botón sigue encendido y solo lo repite.
+- `cliente` es el `id` de la lista, no el de la dirección, que puede venir en mayúsculas.
+
 ## Pantallas
 
 Con el estilo de P15, 06b, 15b, 26 y 26c. Las dibuja otra persona antes de F2 y F3, «por revisar por el usuario», con la letra o el número que siga libre. Todo texto está en `valores.md`. Un monto dentro de una frase no se parte. Un nombre largo ocupa hasta dos renglones; en un botón, uno.

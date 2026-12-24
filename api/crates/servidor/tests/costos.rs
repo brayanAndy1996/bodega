@@ -321,7 +321,7 @@ fn ca_09_las_ventas_hechas_solo_dicen_esto() {
                 "total",
             ],
         ),
-        ("VentaAnulada", &["productos", "venta"]),
+        ("VentaAnulada", &["cliente", "productos", "venta"]),
         ("DatosAnulacion", &["hora"]),
     ] {
         assert_eq!(campos(&esquemas[cual]), dice, "{cual}");

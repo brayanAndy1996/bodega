@@ -71,11 +71,6 @@ const VENTA_YA_GUARDADA: Fallo = (
     "venta_ya_guardada",
     "Esta venta ya se había guardado con otros datos. Vale la primera.",
 );
-const NO_SE_ANULA: Fallo = (
-    409,
-    "fiado_no_se_anula",
-    "Una venta fiada todavía no se puede anular. Anótalo en tu cuaderno.",
-);
 const NOMBRE_INVALIDO: Fallo = (
     422,
     "nombre_de_cliente_invalido",
@@ -426,7 +421,7 @@ impl Tienda {
     }
 
     /// Una página de la cuenta, que va del movimiento más nuevo al más antiguo y dice de cada uno
-    /// cinco cosas y nada más. Da el cliente, sus movimientos `(venta, hora, cambio)`, el `id` del
+    /// ocho cosas y nada más. Da el cliente, sus movimientos `(venta, hora, cambio)`, el `id` del
     /// último y si falta más.
     async fn cuenta(&self, n: u32, despues_de: Option<&str>) -> Pagina {
         let mut ruta = format!("/v1/clientes/{}/cuenta", id(n));
@@ -442,7 +437,7 @@ impl Tienda {
             let texto = |campo: &str| m[campo].as_str().unwrap().to_owned();
             let (hora, cambio) = (m["hora"].as_i64().unwrap(), m["cambio"].as_i64().unwrap());
             assert_eq!(m["tipo"], "fiado");
-            assert_eq!(m.as_object().unwrap().len(), 5, "{m}");
+            assert_eq!(m.as_object().unwrap().len(), 8, "{m}");
             orden.push((hora, texto("id")));
             movimientos.push((texto("venta_id"), hora, cambio));
         }
@@ -513,7 +508,7 @@ impl Tienda {
     }
 
     /// «Siempre cuadra» de la 010: la deuda es la suma del libro y `ultima_vez` su hora más alta;
-    /// cada fiado tiene una fila igual a él, ninguna otra venta la tiene, y no hay fiados anulados.
+    /// cada fiado tiene una fila igual a él, y ninguna otra venta la tiene.
     async fn cuadra(&self) {
         let bodega = self.bodega;
         let consulta = format!(
@@ -528,14 +523,11 @@ impl Tienda {
              UNION ALL
              SELECT 'la venta ' || right(coalesce(v.id, m.venta_id)::text, 4) || ' y su fila'
                FROM (SELECT * FROM ventas WHERE bodega_id = '{bodega}' AND medio = 'fiado') v
-               FULL JOIN (SELECT * FROM movimientos_cuenta WHERE bodega_id = '{bodega}') m
+               FULL JOIN (SELECT * FROM movimientos_cuenta
+                           WHERE bodega_id = '{bodega}' AND tipo = 'fiado') m
                       ON m.venta_id = v.id
               WHERE (v.cliente_id, v.total, v.hora, v.version, v.usuario_id)
-                    IS DISTINCT FROM (m.cliente_id, m.cambio, m.hora, m.version, m.usuario_id)
-             UNION ALL
-             SELECT 'se anuló el fiado ' || right(v.id::text, 4)
-               FROM ventas v JOIN anulaciones a ON a.bodega_id = v.bodega_id AND a.venta_id = v.id
-              WHERE v.bodega_id = '{bodega}' AND v.medio = 'fiado'"
+                    IS DISTINCT FROM (m.cliente_id, m.cambio, m.hora, m.version, m.usuario_id)"
         );
         assert_eq!(filas(&self.admin, consulta).await, [""; 0], "no cuadra");
     }
@@ -693,9 +685,6 @@ async fn la_libreta_de_la_semana(_: PgPoolOptions, conexion: PgConnectOptions) {
                 .await
                 .falla(VENTA_YA_GUARDADA, "la misma venta a nombre de otro");
         }
-        t.pide_anular(&dueno, venta.n)
-            .await
-            .falla(NO_SE_ANULA, "anular un fiado");
     }
     // Con el total que sí era ya es otra venta.
     t.envia(&vendedor, &atrasada.con("total", 695))
@@ -739,6 +728,16 @@ async fn la_libreta_de_la_semana(_: PgPoolOptions, conexion: PgConnectOptions) {
 
     // 40−4−1−1, 30−3−2, 8 000−463−641−905 y 0−7. Lo anulado volvió.
     t.hay(&[(1, 34), (2, 25), (3, 5991), (4, -7)]).await;
+
+    // Se anula la canasta: vuelve todo lo suyo y se resta de lo que debe. Su última vez no baja.
+    debe.deuda = 3226;
+    for estado in [201, 200] {
+        let r = t.pide_anular(&dueno, 102).await.es(estado);
+        quedo(&r["cliente"], 1, &debe);
+    }
+    t.hay(&[(1, 35), (2, 28), (3, 6632), (4, 0)]).await;
+    let (suma, _) = t.dia("2024-03-01").await;
+    assert_eq!(suma, [1, 353, 1, 1925]);
     assert_eq!(
         t.anotado().await,
         [

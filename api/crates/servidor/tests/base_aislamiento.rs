@@ -96,6 +96,13 @@ const FIADO_DE_B: u32 = 77;
 /// El cliente de B, con el número de `comun`.
 const CLIENTE_DE_B: u32 = 11;
 
+/// El de A que ya debía S/ 5.00 antes de empezar, y el pago que se le anota.
+const DEUDOR_DE_A: u32 = 12;
+const FIADO_DE_A: u32 = 78;
+const PAGO_DE_A: u32 = 1;
+/// Lo que el cliente de B pagó.
+const PAGO_DE_B: u32 = 77;
+
 /// Crear con el identificador de B sale bien: en A es uno nuevo, igual que el de una llegada. No cabe
 /// entre los ajenos, que no pueden salir bien, y se comprueba al final de la prueba.
 const NUEVO_AL_FINAL: [(&str, &str); 1] = [("crear_cliente", "cliente_id")];
@@ -443,6 +450,52 @@ fn caso(operacion: &str) -> Option<Caso> {
                 ],
             }
         }
+        // Como el de una venta, el identificador de un pago es de cada bodega: con el de B y un cliente
+        // propio se anota uno nuevo (se comprueba al final).
+        "registrar_pago" => {
+            let pagar = |cliente: u32, pago: u32, monto: i64, medio: &str| Pedido {
+                metodo: "PUT",
+                ruta: format!("{}?bodega_id={}", ruta_pago(cliente, pago), B.id),
+                cuerpo: Some(datos_de_pago(monto, medio)),
+            };
+            let mut con_bodega = pagar(DEUDOR_DE_A, 2, 100, "yape_plin");
+            con_bodega.cuerpo = con_bodega.cuerpo.map(|c| con(c, "bodega_id", B.id));
+            Caso {
+                propio: (pagar(DEUDOR_DE_A, PAGO_DE_A, 200, "efectivo"), 201),
+                ajenos: vec![
+                    ("cliente_id", pagar(CLIENTE_DE_B, 2, 100, "yape_plin")),
+                    // Más de lo que debe: no puede decir cuánto.
+                    (
+                        "cliente_id",
+                        pagar(CLIENTE_DE_B, 2, 9_000_000_000, "tarjeta"),
+                    ),
+                    // El mismo pago de B: no puede decir «ya estaba».
+                    (
+                        "pago_id",
+                        pagar(CLIENTE_DE_B, PAGO_DE_B, 1_726_004, "yape_plin"),
+                    ),
+                    ("bodega_id", con_bodega),
+                ],
+            }
+        }
+        "anular_pago" => {
+            let anular = |pago: &str| Pedido {
+                metodo: "PUT",
+                ruta: format!("/v1/dueno/pagos/{pago}/anulacion?bodega_id={}", B.id),
+                cuerpo: Some(json!({})),
+            };
+            let propio = pago_id(PAGO_DE_A);
+            let mut con_bodega = anular(&propio);
+            con_bodega.cuerpo = con_bodega.cuerpo.map(|c| con(c, "bodega_id", B.id));
+            Caso {
+                propio: (anular(&propio), 201),
+                ajenos: vec![
+                    ("pago_id", anular(&pago_id(PAGO_DE_B))),
+                    ("pago_id", anular(&movimiento_id(FIADO_DE_B))),
+                    ("bodega_id", con_bodega),
+                ],
+            }
+        }
         // Otro parámetro no hace nada: el de B sobra.
         "listar_ventas" => {
             let listar = |despues_de: &str| Pedido {
@@ -476,7 +529,12 @@ fn caso(operacion: &str) -> Option<Caso> {
             con_bodega.cuerpo = con_bodega.cuerpo.map(|c| con(c, "bodega_id", B.id));
             Caso {
                 propio: (anular(A.venta), 201),
-                ajenos: vec![("venta_id", anular(B.venta)), ("bodega_id", con_bodega)],
+                ajenos: vec![
+                    ("venta_id", anular(B.venta)),
+                    // La fiada: ni su total ni a quién.
+                    ("venta_id", anular(&venta_id(FIADO_DE_B))),
+                    ("bodega_id", con_bodega),
+                ],
             }
         }
         _ => return None,
@@ -658,7 +716,24 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
     prueba
         .fiado(B.id, CLIENTE_DE_B, FIADO_DE_B, 6_143_907, reloj() - 1_000)
         .await;
+    // Que le pagó una parte: S/ 17 260.04.
+    prueba
+        .pago(
+            B.id,
+            CLIENTE_DE_B,
+            PAGO_DE_B,
+            (1_726_004, 0),
+            "yape_plin",
+            reloj() - 500,
+        )
+        .await;
     let (fiado_de_b, en_su_cuenta) = (venta_id(FIADO_DE_B), movimiento_id(FIADO_DE_B));
+    let pago_de_b = pago_id(PAGO_DE_B);
+    // A también tiene a quien cobrarle.
+    prueba.cliente(A.id, DEUDOR_DE_A, "Deudor de A", None).await;
+    prueba
+        .fiado(A.id, DEUDOR_DE_A, FIADO_DE_A, 500, reloj() - 1_000)
+        .await;
     let mut token_de_a = tokens[0].clone();
     let consulta = format!("SELECT id::text FROM usuarios WHERE bodega_id = '{}'", B.id);
     let dueno_b = prueba.filas(&consulta).await.remove(0);
@@ -679,27 +754,32 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
         B.nombre_cliente,
         B.celular_cliente,
         "6143907",
+        "1726004",
+        "4417903",
         &fiado_de_b,
         &en_su_cuenta,
+        &pago_de_b,
         &dueno_b,
         &tokens[1],
     ];
     let filas_de_b = prueba.foto(Some(B.id)).await;
     assert_eq!(
         filas_de_b.len(),
-        17,
+        18,
         "bodega, dueño, sesión, producto, 2 del libro, costo, compra, 3 de bitácora, venta y línea; \
-         cliente, y su fiado con su línea y su fila en la cuenta"
+         cliente, su fiado con su línea y su fila en la cuenta, y su pago"
     );
 
     let contrato = contrato();
-    // Ver la venta de A y anularla van después de venderla. Cambiar el PIN va al final: cierra sus
+    // Ver la venta de A y anularla van después de venderla, y anular el pago, después de anotarlo. Cambiar el PIN va al final: cierra sus
     // otras sesiones, y las demás rutas usan el PIN de siempre.
     let mut operaciones = operaciones(&contrato);
     operaciones.sort_by_key(
         |(_, _, operacion)| match operacion["operationId"].as_str() {
             Some("cambiar_pin") => 2,
-            Some("listar_ventas" | "ver_venta" | "anular_venta") => 1,
+            Some(
+                "listar_ventas" | "ver_venta" | "anular_venta" | "registrar_pago" | "anular_pago",
+            ) => 1,
             _ => 0,
         },
     );
@@ -809,16 +889,22 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
     let sol = venta(&[otro_monto(100)], fiado(CLIENTE_DE_B), 100);
     let fiada = vender(&app, &token_de_a, FIADO_DE_B, sol).await;
     assert_eq!(fiada.json(201)["cliente"]["deuda"], 100);
+    // Con el identificador del pago de B paga una parte: es otro pago, y anularlo no toca el de B.
+    let pagada = pagar(&app, &token_de_a, CLIENTE_DE_B, PAGO_DE_B, 40, "yape_plin").await;
+    assert_eq!(pagada.json(201)["cliente"]["deuda"], 60);
+    let sin_pago = anular_pago(&app, &token_de_a, PAGO_DE_B).await;
+    assert_eq!(sin_pago.json(201)["cliente"]["deuda"], 100);
     let cuenta = ver_cuenta(&app, &token_de_a, CLIENTE_DE_B, None).await;
     assert_eq!(cuenta.json(200)["cliente"]["nombre"], "Doña Rosa");
     let movimientos = &cuenta.json(200)["movimientos"];
-    assert_eq!(movimientos.as_array().unwrap().len(), 1);
+    assert_eq!(movimientos.as_array().unwrap().len(), 2);
     let bajados = listar_clientes(&app, &token_de_a, 0).await;
     assert_eq!(creada.json(201)["edicion"], 1);
-    for respuesta in [creada, fiada, cuenta, bajados] {
+    for respuesta in [creada, fiada, pagada, sin_pago, cuenta, bajados] {
         for dato in de_b {
             assert!(
-                [B.cliente, &fiado_de_b].contains(&dato) || !respuesta.texto.contains(dato),
+                [B.cliente, &fiado_de_b, &pago_de_b].contains(&dato)
+                    || !respuesta.texto.contains(dato),
                 "{dato}: {}",
                 respuesta.texto
             );
@@ -835,12 +921,13 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
         bajan(&token_de_a).await,
         [
             (json!("Corregida por A"), json!(0)),
+            (json!("Deudor de A"), json!(500)),
             (json!("Doña Rosa"), json!(100)),
         ]
     );
     assert_eq!(
         bajan(&tokens[1]).await,
-        [(json!(B.nombre_cliente), json!(6_143_907))]
+        [(json!(B.nombre_cliente), json!(4_417_903))]
     );
 
     // Cada una ve lo suyo, y B sigue con su sesión.
@@ -857,21 +944,21 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
             "precio": precio, "stock": 0, "contado": false, "version": version, "edicion": 1,
         })
     };
-    // En el orden del contrato: creó un cliente, contó 2.5 kg, corrigió al cliente, compró 1 kg, creó uno con costo, recibió 1 kg,
-    // creó otro, vendió 2 de ese y los devolvió al anular. Del fideo vendió 1 y también la anuló.
-    let mut fideo = creado(B.producto, "2413860000031", "Fideo inventado", 280, 15);
+    // Ya tenía un deudor y su fiado. En el orden del contrato: creó un cliente, contó 2.5 kg, corrigió al cliente, compró 1 kg, creó uno con costo, recibió 1 kg,
+    // creó otro, vendió 2 de ese, anotó un pago y lo anuló, y devolvió los 2 al anular. Del fideo vendió 1 y también la anuló.
+    let mut fideo = creado(B.producto, "2413860000031", "Fideo inventado", 280, 19);
     fideo["stock"] = json!(4);
     fideo["contado"] = json!(true);
-    let vendido = creado(NUEVO_DE_A, "2413860000024", "Producto inventado", 100, 10);
+    let vendido = creado(NUEVO_DE_A, "2413860000024", "Producto inventado", 100, 14);
     let de_a = [
         creado(
             CON_COSTO_DE_A,
             "2413860000017",
             "Producto inventado",
             100,
-            6,
+            8,
         ),
-        sembrado(&A, 4_500, 7),
+        sembrado(&A, 4_500, 9),
         vendido,
         fideo,
     ];

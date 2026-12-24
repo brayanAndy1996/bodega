@@ -3,6 +3,7 @@
 // Cada archivo de pruebas usa solo una parte.
 #![allow(dead_code)]
 
+use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream};
@@ -167,9 +168,13 @@ pub const CLIENTE_NO_EXISTE: Fallo = (
     404,
     r#"{"codigo":"cliente_no_existe","mensaje":"Ese cliente no está en tu bodega."}"#,
 );
-pub const FIADO_NO_SE_ANULA: Fallo = (
-    409,
-    r#"{"codigo":"fiado_no_se_anula","mensaje":"Una venta fiada todavía no se puede anular. Anótalo en tu cuaderno."}"#,
+pub const PAGO_INVALIDO: Fallo = (
+    422,
+    r#"{"codigo":"pago_invalido","mensaje":"Escribe cuánto te pagó. En efectivo, sin céntimos sueltos: S/ 8.50, no S/ 8.57."}"#,
+);
+pub const PAGO_NO_EXISTE: Fallo = (
+    404,
+    r#"{"codigo":"pago_no_existe","mensaje":"Ese pago no está en tu bodega."}"#,
 );
 /// Los 409 con cliente. Su cuerpo lleva además el cliente como está ahora.
 pub const CLIENTE_YA_GUARDADO: Choque = (
@@ -179,6 +184,14 @@ pub const CLIENTE_YA_GUARDADO: Choque = (
 pub const CLIENTE_CAMBIADO: Choque = (
     "cliente_cambiado",
     "Este cliente cambió mientras lo escribías. Si guardas otra vez, queda lo que escribiste.",
+);
+pub const PAGO_YA_GUARDADO: Choque = (
+    "pago_ya_guardado",
+    "El pago que tocaste antes sí se anotó. Revisa la cuenta antes de anotar otro.",
+);
+pub const PAGO_MAYOR_QUE_LA_DEUDA: Choque = (
+    "pago_mayor_que_la_deuda",
+    "Ahora debe menos que eso. Mira cuánto debe y anota el pago otra vez.",
 );
 
 /// Los 429: código y mensaje. Su cuerpo lleva además la espera.
@@ -596,6 +609,49 @@ pub async fn ver_cuenta(app: &Router, token: &str, n: u32, despues_de: Option<&s
     pedir(app, "GET", &ruta, Some(token), None).await
 }
 
+pub fn pago_id(p: u32) -> String {
+    format!("9a60a000-0000-4000-8000-{p:012}")
+}
+
+/// El pago `p` del cliente `n`.
+pub fn ruta_pago(n: u32, p: u32) -> String {
+    format!("{}/pagos/{}", ruta_cliente(n), pago_id(p))
+}
+
+pub fn ruta_anular_pago(p: u32) -> String {
+    format!("/v1/dueno/pagos/{}/anulacion", pago_id(p))
+}
+
+pub fn datos_de_pago(monto: i64, medio: &str) -> Value {
+    json!({ "monto": monto, "medio": medio })
+}
+
+/// Anota que el cliente `n` pagó eso, con el identificador `p`.
+pub async fn pagar(
+    app: &Router,
+    token: &str,
+    n: u32,
+    p: u32,
+    monto: i64,
+    medio: &str,
+) -> Respuesta {
+    poner(app, token, &ruta_pago(n, p), datos_de_pago(monto, medio)).await
+}
+
+pub async fn anular_pago(app: &Router, token: &str, p: u32) -> Respuesta {
+    poner(app, token, &ruta_anular_pago(p), json!({})).await
+}
+
+/// Lo que dice una respuesta de la cuenta, sumado: los `cambio` menos los `redondeo`, sin los
+/// anulados (spec 011, `contrato/valores.md`, «La cuenta»).
+pub fn suma_de_la_cuenta<'a>(movimientos: impl IntoIterator<Item = &'a Value>) -> i64 {
+    movimientos
+        .into_iter()
+        .filter(|m| m["anulado"].is_null())
+        .map(|m| m["cambio"].as_i64().unwrap() - m["redondeo"].as_i64().unwrap())
+        .sum()
+}
+
 /// Un cliente como sale en una respuesta, sin deuda y recién creado en esa versión.
 pub fn sin_deuda(n: u32, nombre: &str, celular: Option<&str>, version: i64) -> Value {
     json!({
@@ -810,6 +866,87 @@ impl Prueba {
                FROM movimientos_cuenta m
                JOIN usuarios u ON u.bodega_id = m.bodega_id AND u.id = m.usuario_id
               ORDER BY m.version, m.venta_id",
+        )
+        .await
+    }
+
+    /// El pago `p` puesto en la base, como lo dejaría el dueño a esa hora, con su redondeo si no es 0:
+    /// sube la versión. Los dos montos van en céntimos y sin signo.
+    pub async fn pago(
+        &self,
+        bodega: &str,
+        n: u32,
+        p: u32,
+        (monto, redondeo): (i64, i64),
+        medio: &str,
+        hora: i64,
+    ) {
+        let (pago, cliente) = (pago_id(p), cliente_id(n));
+        let del_redondeo = if redondeo == 0 {
+            String::new()
+        } else {
+            format!(
+                "INSERT INTO movimientos_cuenta (bodega_id, cliente_id, tipo, cambio, hora, version,
+                                                 usuario_id, de_pago, dispositivo)
+                 SELECT bodega_id, cliente_id, 'redondeo', -{redondeo}, hora, version, usuario_id, id,
+                        dispositivo
+                   FROM movimientos_cuenta WHERE bodega_id = '{bodega}' AND id = '{pago}';"
+            )
+        };
+        self.sql(&format!(
+            "UPDATE bodegas SET version = version + 1 WHERE id = '{bodega}';
+             INSERT INTO movimientos_cuenta (bodega_id, id, cliente_id, tipo, cambio, hora, version,
+                                             usuario_id, medio, dispositivo)
+             SELECT b.id, '{pago}', '{cliente}', 'pago', -{monto},
+                    timestamptz 'epoch' + {hora} * interval '1 millisecond', b.version, u.id,
+                    '{medio}', '{DISPOSITIVO}'
+               FROM bodegas b JOIN usuarios u ON u.bodega_id = b.id AND u.rol = 'dueno'
+              WHERE b.id = '{bodega}';
+             {del_redondeo}"
+        ))
+        .await;
+    }
+
+    /// Anula en la base el fiado o el pago con ese identificador, como lo haría el dueño ahora, y sube
+    /// la versión. Si es un fiado sin productos, también su venta. Con `redondeo`, quita además el de
+    /// ese pago: cuál toca lo decide la prueba.
+    pub async fn anulado(&self, bodega: &str, movimiento: &str, redondeo: Option<u32>) {
+        let del_pago = redondeo.map_or("NULL".to_owned(), |p| format!("'{}'", pago_id(p)));
+        self.sql(&format!(
+            "UPDATE bodegas SET version = version + 1 WHERE id = '{bodega}';
+             INSERT INTO anulaciones (bodega_id, venta_id, usuario_id, dispositivo, hora_celular,
+                                      version)
+             SELECT m.bodega_id, m.venta_id, u.id, '{DISPOSITIVO}', now(), b.version
+               FROM movimientos_cuenta m JOIN bodegas b ON b.id = m.bodega_id
+               JOIN usuarios u ON u.bodega_id = b.id AND u.rol = 'dueno'
+              WHERE b.id = '{bodega}' AND m.id = '{movimiento}' AND m.venta_id IS NOT NULL;
+             INSERT INTO movimientos_cuenta (bodega_id, cliente_id, tipo, cambio, hora, version,
+                                             usuario_id, anula, dispositivo)
+             SELECT m.bodega_id, m.cliente_id, 'anulacion', -m.cambio, m.hora, b.version, u.id, m.id,
+                    '{DISPOSITIVO}'
+               FROM movimientos_cuenta m JOIN bodegas b ON b.id = m.bodega_id
+               JOIN usuarios u ON u.bodega_id = b.id AND u.rol = 'dueno'
+              WHERE b.id = '{bodega}' AND (m.id = '{movimiento}' OR m.de_pago = {del_pago})"
+        ))
+        .await;
+    }
+
+    /// El libro de las cuentas con todo lo que trae la 011, por versión:
+    /// `cliente|tipo|venta|cambio|medio|versión|quién|celular`. En un redondeo, el tipo dice de qué
+    /// pago es, y en una anulación, qué devuelve: `redondeo de 01`, `anulacion de fiado -1700`. Lo
+    /// vacío va como `-`, y del celular, su última cifra.
+    pub async fn libro_de_cuentas(&self) -> Vec<String> {
+        self.filas(
+            "SELECT concat_ws('|', right(m.cliente_id::text, 2),
+                              concat_ws(' de ', m.tipo, right(m.de_pago::text, 2),
+                                        a.tipo || ' ' || a.cambio),
+                              coalesce(right(m.venta_id::text, 2), '-'), m.cambio,
+                              coalesce(m.medio, '-'), m.version, u.celular,
+                              coalesce(right(m.dispositivo::text, 1), '-'))
+               FROM movimientos_cuenta m
+               JOIN usuarios u ON u.bodega_id = m.bodega_id AND u.id = m.usuario_id
+               LEFT JOIN movimientos_cuenta a ON a.bodega_id = m.bodega_id AND a.id = m.anula
+              ORDER BY m.version, m.tipo, abs(m.cambio) DESC, m.id",
         )
         .await
     }
@@ -1067,6 +1204,18 @@ pub fn con_la_columna_de_la_010(mut foto: Vec<String>) -> Vec<String> {
     foto
 }
 
+/// La foto de una base de la 010, como debe verse al migrarla: las cuentas ganan cuatro columnas,
+/// vacías, y no cambia nada más.
+pub fn con_las_columnas_de_la_011(mut foto: Vec<String>) -> Vec<String> {
+    for fila in &mut foto {
+        if fila.starts_with("movimientos_cuenta (") {
+            assert_eq!(fila.pop(), Some(')'));
+            fila.push_str(",,,,)");
+        }
+    }
+    foto
+}
+
 /// Una venta como la dejaba el servidor antes de la 010. El de ahora escribe una columna que esa base
 /// no tiene: por la ruta no entraría.
 pub struct VentaVieja<'a> {
@@ -1311,8 +1460,10 @@ const ANULACIONES_QUE_NO_CUADRAN: &str = "
                           AND c.version > m.version AND c.version < n.version)
      ORDER BY 1";
 
-/// Lo que no cuadra de las cuentas (spec 010, `contrato/valores.md`, «Siempre cuadra»): la deuda y la
-/// última vez salen del libro, y cada fiado tiene una fila igual a él, que ninguna otra venta tiene.
+/// Lo que no cuadra de las cuentas (specs 010 y 011, `contrato/valores.md`, «Siempre cuadra»): la deuda
+/// y la última vez salen del libro, y cada fiado tiene una fila igual a él, que ninguna otra venta
+/// tiene. Cada anulación devuelve entera otra fila; un fiado está devuelto si y solo si su venta está
+/// anulada; cada redondeo es de un pago en efectivo, y ningún saldo a favor pasa de lo pagado.
 const DEUDAS_QUE_NO_CUADRAN: &str = "
     SELECT 'cliente ' || right(c.id::text, 2) || ': debe ' || c.deuda || ' y su libro suma ' || l.suma
       FROM clientes c
@@ -1348,10 +1499,57 @@ const DEUDAS_QUE_NO_CUADRAN: &str = "
        AND (m.tipo, m.cliente_id, m.cambio, m.hora, m.version, m.usuario_id)
            <> ('fiado', v.cliente_id, v.total, v.hora, v.version, v.usuario_id)
     UNION ALL
-    SELECT 'venta ' || right(v.id::text, 2) || ': es un fiado y está anulada'
-      FROM ventas v
-      JOIN anulaciones a ON a.bodega_id = v.bodega_id AND a.venta_id = v.id
-     WHERE v.medio = 'fiado'
+    SELECT concat_ws(' ', 'cliente', right(a.cliente_id::text, 2) || ': su anulación de', a.cambio,
+                     'no devuelve entero un', m.tipo, 'de', m.cambio, 'por su',
+                     concat_ws(', ',
+                               CASE WHEN m.tipo = 'anulacion' THEN 'tipo' END,
+                               CASE WHEN m.cliente_id <> a.cliente_id THEN 'cliente' END,
+                               CASE WHEN m.hora <> a.hora THEN 'hora' END,
+                               CASE WHEN m.cambio <> -a.cambio THEN 'monto' END))
+      FROM movimientos_cuenta a
+      JOIN movimientos_cuenta m ON m.bodega_id = a.bodega_id AND m.id = a.anula
+     WHERE m.tipo = 'anulacion' OR (m.cliente_id, m.hora, m.cambio) <> (a.cliente_id, a.hora, -a.cambio)
+    UNION ALL
+    SELECT 'venta ' || right(m.venta_id::text, 2)
+           || CASE WHEN d.id IS NULL THEN ': está anulada y su fiado no está devuelto'
+                   WHEN a.venta_id IS NULL THEN ': su fiado está devuelto y no está anulada'
+                   WHEN d.version <> a.version THEN ': su fiado se devolvió en otra versión'
+                   ELSE ': su fiado lo devolvió otra persona' END
+      FROM movimientos_cuenta m
+      LEFT JOIN movimientos_cuenta d ON d.bodega_id = m.bodega_id AND d.anula = m.id
+      LEFT JOIN anulaciones a ON a.bodega_id = m.bodega_id AND a.venta_id = m.venta_id
+     WHERE m.tipo = 'fiado'
+       AND ((d.id IS NULL) <> (a.venta_id IS NULL)
+            OR (d.version, d.usuario_id) <> (a.version, a.usuario_id))
+    UNION ALL
+    SELECT concat_ws(' ', 'cliente', right(r.cliente_id::text, 2) || ': su redondeo de', r.cambio,
+                     'es de un', p.tipo, 'con otro',
+                     concat_ws(', ',
+                               CASE WHEN p.medio IS DISTINCT FROM 'efectivo' THEN 'medio' END,
+                               CASE WHEN p.cliente_id <> r.cliente_id THEN 'cliente' END,
+                               CASE WHEN p.version <> r.version THEN 'versión' END))
+      FROM movimientos_cuenta r
+      JOIN movimientos_cuenta p ON p.bodega_id = r.bodega_id AND p.id = r.de_pago
+     WHERE p.medio IS DISTINCT FROM 'efectivo'
+        OR (p.cliente_id, p.version) <> (r.cliente_id, r.version)
+    UNION ALL
+    SELECT concat_ws(' ', 'pago', right(p.id::text, 2) || ': está anulado y su redondeo de', r.cambio,
+                     'no')
+      FROM movimientos_cuenta r
+      JOIN movimientos_cuenta p ON p.bodega_id = r.bodega_id AND p.id = r.de_pago
+      JOIN movimientos_cuenta a ON a.bodega_id = p.bodega_id AND a.anula = p.id
+      LEFT JOIN movimientos_cuenta d ON d.bodega_id = r.bodega_id AND d.anula = r.id
+     WHERE d.id IS NULL
+    UNION ALL
+    SELECT concat_ws(' ', 'cliente', right(c.id::text, 2) || ': tiene a favor', -c.deuda, 'y pagó',
+                     l.pagado)
+      FROM clientes c
+      CROSS JOIN LATERAL (
+          SELECT coalesce(sum(-p.cambio), 0) AS pagado FROM movimientos_cuenta p
+           WHERE p.bodega_id = c.bodega_id AND p.cliente_id = c.id AND p.tipo = 'pago'
+             AND NOT EXISTS (SELECT FROM movimientos_cuenta a
+                              WHERE a.bodega_id = p.bodega_id AND a.anula = p.id)) l
+     WHERE -c.deuda > l.pagado
      ORDER BY 1";
 
 /// Lo que no cuadra del stock, de las ventas, de las anulaciones y de las deudas. Se conecta por su cuenta: la prueba
@@ -1428,6 +1626,72 @@ async fn dias_distintos(conexion: &PgConnectOptions) -> Result<Vec<String>, sqlx
     Ok(distintos)
 }
 
+/// Las cuentas que, sumadas como las responde la ruta, no dan la `deuda` que responde (spec 011,
+/// «Siempre cuadra»), o que no traen cada fiado y cada pago una vez. Mira hasta 31 clientes de los que
+/// tienen algo más que fiados, primero los que tienen algo anulado o redondeado. Entra con una sesión
+/// propia, que borra al salir.
+async fn cuentas_distintas(conexion: &PgConnectOptions) -> Result<Vec<String>, sqlx::Error> {
+    const TOKEN: &str = "5a1d06";
+    let mut base = conexion.connect().await?;
+    let clientes = "SELECT bodega_id::text, cliente_id::text,
+                           count(*) FILTER (WHERE tipo IN ('fiado', 'pago'))
+                      FROM movimientos_cuenta GROUP BY bodega_id, cliente_id
+                    HAVING count(*) FILTER (WHERE tipo <> 'fiado') > 0
+                     ORDER BY count(*) FILTER (WHERE tipo IN ('anulacion', 'redondeo')) = 0, 1, 2
+                     LIMIT 31";
+    let clientes = sqlx::query(clientes).fetch_all(&mut base).await?;
+    let mut distintas = Vec::new();
+    for (n, fila) in (0..).zip(clientes) {
+        let (bodega, cliente): (String, String) = (fila.get(0), fila.get(1));
+        let en_el_libro: i64 = fila.get(2);
+        let token = format!("{TOKEN}{n:058x}");
+        let abrir = format!(
+            "INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella)
+             SELECT bodega_id, id, gen_random_uuid(), sha256('{token}')
+               FROM usuarios WHERE bodega_id = '{bodega}' AND rol = 'dueno' AND activo LIMIT 1"
+        );
+        sqlx::raw_sql(AssertSqlSafe(abrir))
+            .execute(&mut base)
+            .await?;
+        let app = Prueba::servidor_de(conexion, ajustes(CLAVE));
+        let (mut vistos, mut despues_de) = (Vec::new(), String::new());
+        let dice = loop {
+            let ruta = format!("/v1/clientes/{cliente}/cuenta{despues_de}");
+            let respuesta = pedir(&app, "GET", &ruta, Some(&token), None).await;
+            let pagina: Value = serde_json::from_str(&respuesta.texto).unwrap_or_default();
+            let Some(movimientos) = pagina["movimientos"].as_array() else {
+                break format!("contesta {}", respuesta.estado);
+            };
+            vistos.extend(movimientos.iter().cloned());
+            if pagina["hay_mas"] != true || movimientos.is_empty() {
+                let suma = suma_de_la_cuenta(&vistos);
+                let ids: BTreeSet<String> = vistos.iter().map(|m| m["id"].to_string()).collect();
+                let veces = [vistos.len(), ids.len()].map(|van| i64::try_from(van).unwrap());
+                if pagina["cliente"]["deuda"] == suma && veces == [en_el_libro; 2] {
+                    break String::new();
+                }
+                break format!(
+                    "suma {suma} en {} filas y debe {}, con {en_el_libro} en el libro",
+                    vistos.len(),
+                    pagina["cliente"]["deuda"]
+                );
+            }
+            let ultimo = movimientos[movimientos.len() - 1]["id"].as_str().unwrap();
+            despues_de = format!("?despues_de={ultimo}");
+        };
+        if !dice.is_empty() {
+            let cual = &cliente[cliente.len() - 2..];
+            distintas.push(format!("cliente {cual}: su cuenta {dice}"));
+        }
+        let cerrar = format!("DELETE FROM sesiones WHERE huella = sha256('{token}')");
+        sqlx::raw_sql(AssertSqlSafe(cerrar))
+            .execute(&mut base)
+            .await?;
+    }
+    base.close().await?;
+    Ok(distintas)
+}
+
 /// Lo que da `consulta`, en otro hilo y con su propio reactor: `drop` no puede esperar a la base
 /// dentro del de la prueba.
 fn aparte<T: Send>(
@@ -1450,7 +1714,7 @@ fn aparte<T: Send>(
 }
 
 /// Al terminar cada prueba se comprueban los saldos (spec 005, CA-14), las ventas (specs 006 y 008,
-/// CA-9), las anulaciones (spec 009, CA-11) y las deudas (spec 010, CA-11).
+/// CA-9), las anulaciones (spec 009, CA-11) y las deudas (specs 010, CA-11, y 011, CA-14).
 impl Drop for Prueba {
     fn drop(&mut self) {
         // La prueba ya falló: otro pánico taparía el motivo.
@@ -1465,6 +1729,8 @@ impl Drop for Prueba {
         assert_eq!(deudas, nada, "las deudas no cuadran");
         let dias = aparte(20, dias_distintos(&self.conexion));
         assert_eq!(dias, nada, "lo vendido de un día no cuadra con la ruta");
+        let cuentas = aparte(20, cuentas_distintas(&self.conexion));
+        assert_eq!(cuentas, nada, "lo que responde una cuenta no suma su deuda");
     }
 }
 

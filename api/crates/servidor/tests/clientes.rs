@@ -178,9 +178,13 @@ fn ca_14_los_clientes_solo_dicen_esto() {
         ("CuentaCliente", &["cliente", "hay_mas", "movimientos"]),
         (
             "MovimientoDeCuenta",
-            &["cambio", "hora", "id", "tipo", "venta_id"],
+            &[
+                "anulado", "cambio", "hora", "id", "medio", "redondeo", "tipo", "venta_id",
+            ],
         ),
         ("ChoqueCliente", &["cliente", "codigo", "mensaje"]),
+        ("DatosPago", &["medio", "monto"]),
+        ("PagoGuardado", &["cliente", "pago"]),
         ("DatosCliente", &["celular", "nombre"]),
         ("DatosClienteDueno", &["celular", "edicion", "nombre"]),
     ] {
@@ -211,6 +215,16 @@ fn ca_14_los_clientes_solo_dicen_esto() {
             "/v1/clientes/{cliente_id}/cuenta",
             "get",
             &["200", "400", "401", "404", "503"],
+        ),
+        (
+            "/v1/clientes/{cliente_id}/pagos/{pago_id}",
+            "put",
+            &["200", "201", "400", "401", "404", "409", "422", "503"],
+        ),
+        (
+            "/v1/dueno/pagos/{pago_id}/anulacion",
+            "put",
+            &["200", "201", "400", "401", "403", "404", "503"],
         ),
     ] {
         let respuestas = contrato["paths"][ruta][metodo]["responses"].as_object();

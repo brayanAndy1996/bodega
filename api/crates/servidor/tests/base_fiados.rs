@@ -1,5 +1,5 @@
 //! Fiar por la ruta, con la base en marcha (spec 010: CA-2 a CA-6, CA-11, CA-12, CA-14 y CA-15;
-//! `contrato/valores.md`, «Vender fiado»). Los clientes y su cuenta están en `base_clientes.rs`, y lo
+//! `contrato/valores.md`, «Vender fiado»). Anular un fiado está en `base_anular_fiado.rs`. Los clientes y su cuenta están en `base_clientes.rs`, y lo
 //! que no llega a la base, en `ventas.rs`. Los montos esperados están sacados a mano.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -607,8 +607,8 @@ async fn ca_11_cada_descuadre_nuevo_hace_fallar_la_prueba(
             "cliente 01: debe 2951 y su libro suma 2950",
         ),
         (
-            de_cliente("deuda = -1", 3),
-            "cliente 03: debe -1 y su libro suma 0",
+            de_cliente("deuda = 1", 3),
+            "cliente 03: debe 1 y su libro suma 0",
         ),
         (
             de_cliente("ultima_vez = ultima_vez - interval '1 ms'", CARMEN),
@@ -669,7 +669,7 @@ async fn ca_11_cada_descuadre_nuevo_hace_fallar_la_prueba(
                   WHERE id = '{}'",
                 venta_id(2)
             ),
-            "venta 02: es un fiado y está anulada",
+            "venta 02: está anulada y su fiado no está devuelto",
         ),
     ];
     for tabla in ["clientes", "movimientos_cuenta"] {
@@ -732,38 +732,7 @@ async fn ca_12_un_fiado_se_ve_como_fiado(_: PgPoolOptions, conexion: PgConnectOp
     }
 }
 
-/// Anular un fiado que ya está en la base: 409, lo pida quien lo pida, y nada cambia.
-#[sqlx::test(migrator = "datos::MIGRADOR")]
-async fn ca_12_un_fiado_no_se_anula(_: PgPoolOptions, conexion: PgConnectOptions) {
-    let prueba = Prueba::nueva(conexion);
-    let (app, dueno) = con_mostrador(&prueba).await;
-    prueba.vendedor(BODEGA, VENDEDOR).await;
-    let vendedor = prueba.sesion(VENDEDOR, OTRO_DISPOSITIVO, 2).await;
-    prueba.fiado(BODEGA, CARMEN, 1, 1_250, reloj() - DIA).await;
-    prueba.cuenta(OTRA_BODEGA, OTRO_CELULAR).await;
-    prueba.cliente(OTRA_BODEGA, 5, "Doña Rosa", None).await;
-    prueba.fiado(OTRA_BODEGA, 5, 50, 700, reloj() - DIA).await;
-    let foto = prueba.foto(None).await;
-    for token in [&dueno, &vendedor, &dueno] {
-        let respuesta = anular(&app, token, 1).await;
-        assert_eq!(respuesta.par(), FIADO_NO_SE_ANULA);
-        assert_eq!(prueba.foto(None).await, foto);
-    }
-    // El 400 va antes, y un fiado ajeno es como si no existiera.
-    let mal = json!({ "hora": -1 });
-    let respuesta = poner(&app, &dueno, &ruta_anulacion(1), mal).await;
-    assert_eq!(respuesta.par(), PEDIDO_INVALIDO);
-    for v in [50, 9] {
-        assert_eq!(anular(&app, &dueno, v).await.par(), VENTA_NO_EXISTE, "{v}");
-    }
-    assert_eq!(prueba.foto(None).await, foto);
-    assert_eq!(
-        ver_venta(&app, &dueno, 1).await.json(200)["anulada"],
-        Value::Null
-    );
-}
-
-/// Con productos y por la ruta: no vuelve ninguno. Una pagada, igual por lo demás, se sigue anulando.
+/// Una pagada, igual por lo demás a un fiado, se sigue anulando y no toca ninguna deuda.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_12_una_pagada_se_sigue_anulando(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
@@ -772,9 +741,6 @@ async fn ca_12_una_pagada_se_sigue_anulando(_: PgPoolOptions, conexion: PgConnec
     vender(&app, &token, 2, co_01(fiado(CARMEN)))
         .await
         .json(201);
-    let foto = prueba.foto(None).await;
-    assert_eq!(anular(&app, &token, 2).await.par(), FIADO_NO_SE_ANULA);
-    assert_eq!(prueba.foto(None).await, foto);
     let anulada = anular(&app, &token, 1).await.json(201);
     let vuelven = [
         visto(LECHE, 23, 13),
@@ -879,7 +845,6 @@ async fn ca_14_nada_delata_que_hay_costos(_: PgPoolOptions, conexion: PgConnectO
         lee(format!("{}?despues_de={}", cuenta(CARMEN), id(9))),
         lee(ruta_venta(1)),
         lee(ruta_venta(2)),
-        ("PUT", ruta_anulacion(1), Some(json!({ "hora": 0 }))),
     ] {
         let mut textos = Vec::new();
         for suyos in &tokens {

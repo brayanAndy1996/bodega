@@ -51,7 +51,8 @@ fn cuerpo_de(contrato: &Value, esquema: &Value) -> serde_json::Map<String, Value
     let nombre = esquema["$ref"].as_str().unwrap().trim_start_matches('#');
     let campos = &contrato.pointer(nombre).unwrap()["properties"];
     let mut cuerpo = ejemplo(contrato, esquema, ID).as_object().unwrap().clone();
-    for campo in campos.as_object().unwrap().keys() {
+    // El de anular un pago va vacío: no tiene ninguno.
+    for (campo, _) in campos.as_object().into_iter().flatten() {
         cuerpo.entry(campo.clone()).or_insert(Value::Null);
     }
     if let Some(celular) = cuerpo.get_mut("celular") {

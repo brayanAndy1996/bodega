@@ -579,7 +579,7 @@ async fn ca_09_la_cuenta_dice_sus_movimientos(_: PgPoolOptions, conexion: PgConn
     let fila = |v: u32, cambio: i64, hora: i64| {
         json!({
             "id": movimiento_id(v), "tipo": "fiado", "hora": hora, "cambio": cambio,
-            "venta_id": venta_id(v),
+            "venta_id": venta_id(v), "medio": null, "redondeo": 0, "anulado": null,
         })
     };
     let entera = json!({
@@ -869,13 +869,14 @@ async fn ca_13_un_nombre_no_sale_de_su_tabla(_: PgPoolOptions, conexion: PgConne
         404,
     );
     manda("PUT", &ruta_venta(3), yo, Some(un_sol(9)), 404);
-    // 409: los dos de guardar, repetir con otros datos y anular.
+    // 409: los dos de guardar, repetir con otros datos y anular la que ya anuló otro.
     manda("PUT", &suya, yo, Some(eustaquia.clone()), 409);
     manda("PUT", &del_dueno, yo, Some(editar(&eustaquia, 7)), 409);
     let otra = venta(&[otro_monto(150)], fiado(1), 150);
     manda("PUT", &ruta_venta(1), yo, Some(otra), 409);
     let anula = Some(json!({ "hora": reloj() }));
-    manda("PUT", &ruta_anulacion(1), yo, anula, 409);
+    manda("PUT", &ruta_anulacion(1), yo, anula.clone(), 201);
+    manda("PUT", &ruta_anulacion(1), el_vendedor, anula, 409);
     // 422: lo malo es una cosa y lo otro va bien escrito.
     let mal_celular = con(zenobia.clone(), "celular", "98712365");
     manda("PUT", &suya, yo, Some(mal_celular.clone()), 422);
@@ -943,7 +944,7 @@ async fn ca_13_un_nombre_no_sale_de_su_tabla(_: PgPoolOptions, conexion: PgConne
             format!("cliente_corregido|{CELULAR}|01|-|-"),
         ]
     );
-    assert_eq!(prueba.deudas().await, ["01|200|4|2"]);
+    assert_eq!(prueba.deudas().await, ["01|100|5|2"]);
 }
 
 // --- CA-14 ---

@@ -147,7 +147,11 @@ async fn celular(
             }
             7 if !mias.is_empty() => {
                 let (v, _, _) = &mias[azar.hasta(mias.len() as u32) as usize];
-                (ruta_anulacion(*v), json!({ "hora": reloj() }), &[409])
+                (
+                    ruta_anulacion(*v),
+                    json!({ "hora": reloj() }),
+                    &[200, 201, 409],
+                )
             }
             // Una que ya entró, igual o a nombre de otro.
             8 if !mias.is_empty() => {
@@ -219,9 +223,10 @@ async fn mirar(app: Router, token: String, ya: Arc<AtomicBool>) -> BTreeMap<Stri
             desde = version;
             let nuevo = cliente.clone();
             if let Some(antes) = tengo.insert(cliente["id"].as_str().unwrap().to_owned(), nuevo) {
+                // La deuda baja al anular un fiado; su última vez, nunca (spec 011).
                 assert!(
-                    antes["deuda"].as_i64() <= cliente["deuda"].as_i64(),
-                    "la deuda bajó sola: {antes} {cliente}"
+                    antes["ultima_vez"].as_i64() <= cliente["ultima_vez"].as_i64(),
+                    "la última vez volvió atrás: {antes} {cliente}"
                 );
             }
         }
@@ -234,8 +239,8 @@ async fn mirar(app: Router, token: String, ya: Arc<AtomicBool>) -> BTreeMap<Stri
     }
 }
 
-/// La deuda es la suma de sus movimientos y la última vez, la del primero, en la misma respuesta. Solo
-/// sirve con una cuenta de una página.
+/// La deuda es la suma de sus movimientos, sin los anulados, y la última vez, la del primero, en la misma
+/// respuesta. Solo sirve con una cuenta de una página.
 #[track_caller]
 fn cuenta_que_cuadra(cuenta: &Value) {
     let movimientos = cuenta["movimientos"].as_array().unwrap();
@@ -243,10 +248,7 @@ fn cuenta_que_cuadra(cuenta: &Value) {
         cuenta["hay_mas"], false,
         "la cuenta ya no cabe en una página"
     );
-    let suma: i64 = movimientos
-        .iter()
-        .map(|m| m["cambio"].as_i64().unwrap())
-        .sum();
+    let suma = suma_de_la_cuenta(movimientos);
     let ultima = movimientos.first().map_or(&Value::Null, |m| &m["hora"]);
     let cliente = &cuenta["cliente"];
     assert_eq!(

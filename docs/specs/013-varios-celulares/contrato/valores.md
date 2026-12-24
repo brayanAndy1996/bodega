@@ -43,7 +43,7 @@ Vale para `POST /v1/sesiones` y para un registro repetido. Va después de compar
 
 - Un celular que ya estaba abierto no ocupa otro lugar, y sus sesiones de antes siguen.
 - Con seis abiertos, que hoy no puede pasar, vuelve a entrar cualquiera de los seis, y a otro le basta elegir uno: nunca queda afuera un dueño con su PIN.
-- `cerrar` se pasa por alto si es este mismo celular, si no es de esa bodega, si ya estaba cerrado, en Básico, o si entra un vendedor.
+- `cerrar` se pasa por alto si es este mismo celular, si no es de esa bodega, si ya no le queda ninguna sesión sin cerrar, en Básico, o si entra un vendedor.
 - Un 409 devuelve lo contado en «Ingresos», «Conocido», «Número» y «Conexión», igual que un acierto.
 - El orden de las respuestas: 400, 422, 429 por errores, 401, 429 `demasiados_ingresos`, 409.
 

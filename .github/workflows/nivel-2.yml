@@ -446,6 +446,69 @@ jobs:
             -H 'Content-Type: application/json' \
             --data '{"celular":"900480317","pin":"480216","dispositivo":"0b0d0000-0000-4000-8000-000000000002"}' "$url/v1/sesiones")
           test "$codigo" = "201"
+      - name: Entrar desde cuatro celulares nuevos, hasta tener 5, y el sexto da 409 con los 5 en la lista
+        # Datos inventados. Celulares 0b0d0000-…-000000000003 a …-000000000006, con modelo «Celular de prueba NN» para reconocerlos.
+        # Todos entran con el PIN de ahora (480216): ningún error, así que no gastan Número ni Conocido. El acierto devuelve su Conexión.
+        # Ingresos suma 4. El celular del registro (…-000000000002) queda abierto y no se cierra.
+        run: |
+          url=http://127.0.0.1:8080
+          token=$(jq -re '.token' "$RUNNER_TEMP/registro.json")
+          for n in 03 04 05 06; do
+            cuerpo=$(jq -cn --arg d "0b0d0000-0000-4000-8000-0000000000$n" --arg m "Celular de prueba $n" \
+              '{celular: "900480317", pin: "480216", dispositivo: $d, modelo: $m}')
+            codigo=$(curl -s -o "$RUNNER_TEMP/celular-$n.json" -w '%{http_code}' -X POST \
+              -H 'Content-Type: application/json' --data "$cuerpo" "$url/v1/sesiones")
+            test "$codigo" = "201"
+            jq -e '.token | test("^[0-9a-f]{64}$")' "$RUNNER_TEMP/celular-$n.json" > /dev/null
+          done
+          codigo=$(curl -s -o "$RUNNER_TEMP/celulares.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $token" "$url/v1/dueno/celulares")
+          test "$codigo" = "200"
+          jq -e '.tope == 5 and (.celulares | length == 5) and ([.celulares[] | select(.este == true)] | length == 1)' "$RUNNER_TEMP/celulares.json" > /dev/null
+          cuerpo07=$(jq -cn '{celular: "900480317", pin: "480216", dispositivo: "0b0d0000-0000-4000-8000-000000000007", modelo: "Celular de prueba 07"}')
+          printf '%s' "$cuerpo07" > "$RUNNER_TEMP/cuerpo-07.json"
+          codigo=$(curl -s -o "$RUNNER_TEMP/tope-07.json" -w '%{http_code}' -X POST \
+            -H 'Content-Type: application/json' --data "$cuerpo07" "$url/v1/sesiones")
+          test "$codigo" = "409"
+          jq -e '.codigo == "tope_de_celulares" and (.celulares | length == 5)' "$RUNNER_TEMP/tope-07.json" > /dev/null
+      - name: Repetir el 409 con cerrar el celular de prueba 03, y entrar con 201
+        # Mismos datos que el 409 (mismo celular, PIN y modelo). Solo se agrega «cerrar», con el id que trae ese 409 para el celular de prueba 03.
+        run: |
+          url=http://127.0.0.1:8080
+          token=$(jq -re '.token' "$RUNNER_TEMP/registro.json")
+          id03=$(jq -re '.celulares[] | select(.modelo == "Celular de prueba 03") | .id' "$RUNNER_TEMP/tope-07.json")
+          grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' <<< "$id03"
+          cuerpo=$(jq -c --arg c "$id03" '. + {cerrar: $c}' "$RUNNER_TEMP/cuerpo-07.json")
+          codigo=$(curl -s -o "$RUNNER_TEMP/entro-07.json" -w '%{http_code}' -X POST \
+            -H 'Content-Type: application/json' --data "$cuerpo" "$url/v1/sesiones")
+          test "$codigo" = "201"
+          jq -e '.token | test("^[0-9a-f]{64}$")' "$RUNNER_TEMP/entro-07.json" > /dev/null
+          codigo=$(curl -s -o "$RUNNER_TEMP/celulares.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $token" "$url/v1/dueno/celulares")
+          test "$codigo" = "200"
+          jq -e '.tope == 5 and (.celulares | length == 5) and ([.celulares[] | select(.modelo == "Celular de prueba 03")] | length == 0) and ([.celulares[] | select(.modelo == "Celular de prueba 07")] | length == 1)' "$RUNNER_TEMP/celulares.json" > /dev/null
+      - name: Cerrar el celular de prueba 04 desde la lista, quedan 4, y su token da 401
+        # Datos inventados. Solo se cierra …-000000000004: el celular del registro tiene que seguir «este», con su token.
+        run: |
+          url=http://127.0.0.1:8080
+          token=$(jq -re '.token' "$RUNNER_TEMP/registro.json")
+          codigo=$(curl -s -o "$RUNNER_TEMP/celulares.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $token" "$url/v1/dueno/celulares")
+          test "$codigo" = "200"
+          id04=$(jq -re '.celulares[] | select(.modelo == "Celular de prueba 04" and .este == false) | .id' "$RUNNER_TEMP/celulares.json")
+          grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' <<< "$id04"
+          codigo=$(curl -s -o "$RUNNER_TEMP/quedan.json" -w '%{http_code}' -X DELETE \
+            -H "Authorization: Bearer $token" "$url/v1/dueno/celulares/$id04")
+          test "$codigo" = "200"
+          jq -e '.tope == 5 and (.celulares | length == 4) and ([.celulares[] | select(.este == true)] | length == 1) and ([.celulares[] | select(.modelo == "Celular de prueba 04")] | length == 0)' "$RUNNER_TEMP/quedan.json" > /dev/null
+          token04=$(jq -re '.token' "$RUNNER_TEMP/celular-04.json")
+          codigo=$(curl -s -o "$RUNNER_TEMP/cerrado.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $token04" "$url/v1/productos")
+          test "$codigo" = "401"
+          jq -e '.codigo == "sesion_cerrada"' "$RUNNER_TEMP/cerrado.json" > /dev/null
+          codigo=$(curl -s -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer $token" "$url/v1/productos")
+          test "$codigo" = "200"
       - name: Cambiar el PIN con el token del registro, y probar el viejo y el nuevo
         # El token no se imprime: solo se pasa a curl por cabecera.
         run: |

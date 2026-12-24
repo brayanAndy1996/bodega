@@ -19,7 +19,7 @@ Empieza cuando la 012 esté cerrada: las dos cambian pantallas, y aquí se prueb
 | B1 | backend | Opus · medium | T1, T2 | verde | — | ∥ T3, F1, F2 | hecha |
 | F1 | frontend | Sonnet · high | T3 | verde | — | ∥ B1 | hecha |
 | F2 | frontend | Sonnet · high | F1, P1 | verde | — | ∥ B1, D1, A1 | hecha |
-| D1 | devops | Haiku · medium | B1 | — | — | ∥ A1, F2 | en curso |
+| D1 | devops | Haiku · medium | B1 | — | — | ∥ A1, F2 | hecha |
 | A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ D1, F2 | en curso |
 | C1 | backend o frontend | Sonnet · high | A1, F2 | verde | — | no | en curso |
 | V1 | tester | Opus · high | C1, D1 | — | — | no | pendiente |
@@ -95,7 +95,7 @@ Hecho cuando: `npm run lint && npm run tipos && npm test` en verde y `npx expo e
 ### D1 · Entorno
 Contexto: `.github/workflows/nivel-2.yml`, `README.md`, `valores.md` («Qué plan tiene una bodega»)
 Escribe en: `.github/`, `README.md`
-Hacer: en nivel-2, antes de «Cambiar el PIN…», con la bodega inventada y sin cerrar el celular del registro: entrar desde celulares nuevos hasta tener 5, el siguiente 409 con 5 en la lista, repetirlo con `cerrar` y 201, cerrar otro y quedan 4, y su token da 401. En README, cómo probarlo con dos navegadores y cómo pasar una bodega de prueba a Básico.
+Hacer: en nivel-2, antes de «Cambiar el PIN…», con la bodega inventada y sin cerrar el celular del registro: entrar desde celulares nuevos hasta tener 5, el siguiente 409 con 5 en la lista, repetirlo con `cerrar` y 201, cerrar otro y quedan 4, y su token da 401. En README, cómo probarlo con dos celulares (la versión web no viene en el proyecto) y cómo pasar una bodega de prueba a Básico.
 Hecho cuando: los pasos nuevos pasan con `docker compose` desde cero.
 
 ## Control

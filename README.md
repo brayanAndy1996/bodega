@@ -231,6 +231,53 @@ Tus otros celulares tendrán que entrar con el PIN nuevo.
 - Si llegas a 10 errores en 24 horas con el mismo número, hay que esperar 24 horas.
 - La app dice cuánto falta. Espera ese tiempo y vuelve a probar.
 
+## Cómo ver y cerrar tus celulares
+
+Tu cuenta puede estar abierta en varios celulares a la vez. En el plan Negocio son hasta 5. En el plan Básico, solo 1.
+
+Para verlos:
+
+1. En **Inicio**, toca **Ajustes**, arriba a la derecha.
+2. Toca **Celulares con tu cuenta**. Salen los celulares abiertos, con su modelo y cuándo se usaron. El que tienes en la mano dice **Este celular**.
+
+Para cerrar uno, por ejemplo si lo perdiste o ya no lo usas:
+
+1. En la lista, toca **Cerrar** en ese celular.
+2. La app pregunta si quieres cerrarlo. Toca **Sí, cerrar**.
+3. Cuando ese celular tenga internet, dejará de ver tus ventas y tus datos. Para volver a entrar pedirá el PIN. Si le faltaban ventas por enviar, se enviarán cuando vuelva a entrar.
+
+Si lo perdiste, cierra el celular y después cambia tu PIN, en **Ajustes**, **Cambiar mi PIN**.
+
+Tu propio celular no tiene el botón **Cerrar**. Para salir de él, usa **Salir**.
+
+Si ya tienes 5 celulares abiertos y entras desde otro, la app te muestra la lista para que elijas uno y lo cierres. Después entra el nuevo.
+
+## Cómo probar con dos celulares
+
+Así ves que cada celular se reconoce por su nombre y que cerrar uno lo saca. Los dos tienen que estar en el mismo wifi que tu computadora.
+
+1. Levanta el servidor y corre `npm run app`, como en **Cómo empezar**.
+2. Escanea el mismo código QR con los dos celulares.
+3. En el primero, registra una bodega de prueba o entra con tu cuenta. En el segundo, entra con el mismo número y el mismo PIN.
+4. En el primero, ve a **Ajustes**, **Celulares con tu cuenta**. Deben salir los dos, y uno dice **Este celular**.
+5. Toca **Cerrar** en el otro y luego **Sí, cerrar**.
+6. Mira el segundo celular, con la app abierta. En menos de un minuto debe volver a **Ingresar** y decir que el dueño cerró la sesión.
+
+## Cómo pasar una bodega de prueba a Básico
+
+En Básico se usa un celular a la vez: si entras en otro, el primero se cierra. Sirve para probarlo.
+
+1. Con el servidor encendido, abre una terminal en la carpeta del proyecto y corre:
+
+```bash
+docker compose -f infra/docker-compose.yml exec db psql -U mb_migra -d mi_bodega \
+  -c "UPDATE bodegas SET plan = 'basico' WHERE nombre = 'Bodega inventada'"
+```
+
+2. Si pusiste otro nombre a tu bodega de prueba, cámbialo en el comando.
+3. Entra en el segundo celular. El primero dirá que entraron desde otro celular y que tu plan permite usar uno a la vez.
+4. Para volver a Negocio, corre el mismo comando con `'negocio'` en lugar de `'basico'`.
+
 ## Para empezar de cero
 
 Corre `docker compose -f infra/docker-compose.yml down -v`. Borra todo: la base, las bodegas de prueba y la clave de los PIN. Después vuelve a correr el paso 1 de arriba.

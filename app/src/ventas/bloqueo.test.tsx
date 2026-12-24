@@ -18,6 +18,7 @@ import { dibujos, enfocar } from '../tests/expo-camera';
 import { filasDeCola } from './tests/archivos';
 import {
   agregar,
+  BARRA,
   boton,
   botones,
   confirmar,
@@ -99,9 +100,9 @@ describe('CA-10 · a las 72 horas no se empieza otra venta', () => {
     await veTarjetaDeDias();
     sinNadaQueVender();
     expect(notasDeConexion()).toBe(0);
-    for (const nombre of ['Ajustes', 'Inicio', 'Escanear', 'Productos']) await tocable(nombre);
+    for (const nombre of ['Ajustes', ...BARRA]) await tocable(nombre);
     expect(nombresTocables().sort()).toEqual(
-      ['Ajustes', 'Escanear', 'Inicio', 'Probar de nuevo', 'Productos'].sort(),
+      ['Ajustes', 'Probar de nuevo', ...BARRA].sort(),
     );
     expect(app.getPathname()).toBe('/inicio');
     expect(lineas()).toEqual([]);

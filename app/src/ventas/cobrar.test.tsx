@@ -87,17 +87,20 @@ describe('CA-21 · cómo abre', () => {
     await cobrar();
     await seLee('Cobrar', 'Total a cobrar S/ 15.00', '¿Cómo paga?', 'Efectivo', 'Calcula el vuelto');
     await seLee('Yape / Plin', 'Pago con el celular', 'Tarjeta', 'Débito o crédito');
+    // 010, CA-16: el cuarto medio.
+    await seLee('Fiado', 'Se anota en su cuenta');
     await seLee('¿Con cuánto paga?', 'Sin vuelto');
     expect(marcada(await opcion(EFECTIVO))).toBe(true);
     expect(marcada(await opcion(YAPE_PLIN))).toBe(false);
     expect(marcada(await opcion(CON_TARJETA))).toBe(false);
+    expect(marcada(await opcion(/^Fiado/))).toBe(false);
     expect(marcada(await opcion(JUSTO))).toBe(true);
     for (const b of ['S/ 20', 'S/ 50', 'S/ 100']) {
       expect(marcada(await opcion(billete(b)))).toBe(false);
     }
     await opcion(OTRO);
     expect(screen.queryByLabelText('¿Cuánto te da?')).toBeNull();
-    expect(screen.queryByText(/Redondeo|Suma|Fiado/)).toBeNull();
+    expect(screen.queryByText(/Redondeo|Suma|A quién le fías/)).toBeNull();
     expect(await confirmarVenta()).toBeEnabled();
     await tocable('Volver');
     expect(nombresTocables()).not.toContain('Inicio');
@@ -363,8 +366,8 @@ describe('en un celular bajo', () => {
 
   it('los medios de pago van en una fila, sin su detalle, y se siguen eligiendo', async () => {
     await cobrar([CARAMELO, 1]);
-    await seLee('Redondeo', 'Efectivo', 'Yape / Plin', 'Tarjeta', '¿Con cuánto paga?');
-    expect(leido()).not.toMatch(/Calcula el vuelto|Pago con el celular|Débito o crédito/);
+    await seLee('Redondeo', 'Efectivo', 'Yape / Plin', 'Tarjeta', 'Fiado', '¿Con cuánto paga?');
+    expect(leido()).not.toMatch(/Calcula el vuelto|Pago con el celular|Débito o crédito|Se anota/);
     await elegir(YAPE_PLIN);
     expect(marcada(await opcion(YAPE_PLIN))).toBe(true);
     await seLee('Total a cobrar S/ 2.37', 'Mira en tu Yape o Plin que llegó el pago.');

@@ -140,21 +140,21 @@ describe('CA-29 · la barra', () => {
   it('va en Inicio, Productos y Detalle, y en ninguna de las de vender', async () => {
     const app = await abrirInicio(servidor);
     const barra = () => BARRA.map((n) => botones(n).length);
-    expect(barra()).toEqual([1, 1, 1]);
+    expect(barra()).toEqual([1, 1, 1, 1]);
     await pulsar('Productos');
-    expect(barra()).toEqual([1, 1, 1]);
+    expect(barra()).toEqual([1, 1, 1, 1]);
     await pulsar(/Leche Gloria/);
     await tocable('Editar producto');
-    expect(barra()).toEqual([1, 1, 1]);
+    expect(barra()).toEqual([1, 1, 1, 1]);
     await pulsar('Inicio');
     expect(app.getPathname()).toBe('/inicio');
     await cobrando([LECHE, 1]);
-    expect(barra()).toEqual([0, 0, 0]);
+    expect(barra()).toEqual([0, 0, 0, 0]);
     await pulsar('Volver');
     expect(app.getPathname()).toBe('/venta');
     expect(botones('Productos')).toEqual([]);
     await pulsar('Cobrar');
     await confirmar();
-    expect(barra()).toEqual([0, 0, 0]);
+    expect(barra()).toEqual([0, 0, 0, 0]);
   });
 });

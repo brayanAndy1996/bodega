@@ -61,8 +61,8 @@ type Pantalla = {
 };
 
 const BUSCAR = 'Buscar por nombre o código';
-// 006: «Inicio» reemplaza a «Ajustes» en la barra.
-const BARRA = ['Productos', 'Escanear', 'Inicio'];
+// 006: «Inicio» reemplaza a «Ajustes» en la barra. 010, CA-32: y «Fiados».
+const BARRA = ['Productos', 'Escanear', 'Inicio', 'Fiados'];
 const tarjetaDe = (nombre: string) => new RegExp(escapar(nombre));
 const TARJETAS = [GLORIA, FRANCES].map((p) => tarjetaDe(p.nombre));
 const DOS = [GLORIA, FRANCES];

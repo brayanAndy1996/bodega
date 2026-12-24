@@ -97,6 +97,8 @@ describe('CA-20 · el detalle', () => {
         'Editar producto',
         'Escanear',
         'Falta lo que te costó',
+        // 010, CA-32: la barra.
+        'Fiados',
         'Llegó más',
         'Productos',
         'Volver',

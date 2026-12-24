@@ -96,7 +96,9 @@ describe('CA-29 · lo que tiene Inicio', () => {
     await vender(...CO_01);
     await seLee('Sin código de barras');
     const todo = [leido(), ...nombresTocables()].join(' ');
-    expect(todo).not.toMatch(/resumen|más vendido|ver todos|fiad|campana|avisos/i);
+    expect(todo).not.toMatch(/resumen|más vendido|ver todos|campana|avisos/i);
+    // 010, CA-32: lo único de fiados es su lugar en la barra.
+    expect(leido().match(/fiad/gi)).toHaveLength(1);
   });
 
   it('en la barra, «Productos» lleva a la lista y «Inicio» vuelve', async () => {

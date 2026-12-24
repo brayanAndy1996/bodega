@@ -124,7 +124,7 @@ export function fila(...valores: string[]): string[] {
 }
 
 /** Los nombres de la barra de abajo, «Ajustes» aparte. */
-export const BARRA = ['Inicio', 'Escanear', 'Productos'];
+export const BARRA = ['Inicio', 'Productos', 'Escanear', 'Fiados'];
 
 // ---------------------------------------------------------------- vender
 

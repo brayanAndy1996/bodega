@@ -12,10 +12,10 @@ Empieza cuando la 012 esté cerrada: las dos cambian pantallas, y aquí se prueb
 | P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F2 | hecha |
 | K1 | orquestador | — | 011 cerrada | — | — | ∥ P1 | hecha |
 | K2 | frontend | Sonnet · low | K1 | — | — | ∥ T1, T2, T5, P1 | hecha |
-| T1 | tester | Opus · high | K1 | rojo | — | ∥ T2, T3, T5 | en curso |
+| T1 | tester | Opus · high | K1 | rojo | — | ∥ T2, T3, T5 | hecha |
 | T2 | tester | Opus · high | K1 | rojo | — | ∥ T1, T3, T5 | en curso |
 | T3 | tester | Opus · high | K2, P1 | rojo | — | ∥ T1, T2, T5, B1 | en curso |
-| T5 | tester | Opus · high | K1 | ocultos | — | ∥ T1, T2, T3 | en curso |
+| T5 | tester | Opus · high | K1 | ocultos | — | ∥ T1, T2, T3 | hecha |
 | B1 | backend | Opus · medium | T1, T2 | verde | — | ∥ T3, F1, F2 | pendiente |
 | F1 | frontend | Sonnet · high | T3 | verde | — | ∥ B1 | pendiente |
 | F2 | frontend | Sonnet · high | F1, P1 | verde | — | ∥ B1, D1, A1 | pendiente |

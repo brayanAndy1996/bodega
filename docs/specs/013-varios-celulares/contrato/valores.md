@@ -43,7 +43,7 @@ Vale para `POST /v1/sesiones` y para un registro repetido. Va después de compar
 
 - Un celular que ya estaba abierto no ocupa otro lugar, y sus sesiones de antes siguen.
 - Con seis abiertos, que hoy no puede pasar, vuelve a entrar cualquiera de los seis, y a otro le basta elegir uno: nunca queda afuera un dueño con su PIN.
-- `cerrar` se pasa por alto si no es de esa bodega, si ya estaba cerrado, en Básico, o si entra un vendedor.
+- `cerrar` se pasa por alto si es este mismo celular, si no es de esa bodega, si ya estaba cerrado, en Básico, o si entra un vendedor.
 - Un 409 devuelve lo contado en «Ingresos», «Conocido», «Número» y «Conexión», igual que un acierto.
 - El orden de las respuestas: 400, 422, 429 por errores, 401, 429 `demasiados_ingresos`, 409.
 
@@ -53,7 +53,7 @@ Vale para `POST /v1/sesiones` y para un registro repetido. Va después de compar
 
 | Campo | Qué es |
 | --- | --- |
-| `id` | La sesión más nueva de ese celular. Nunca el `dispositivo` |
+| `id` | La sesión más nueva de ese celular, entre las que sirven. Nunca el `dispositivo` |
 | `modelo` | El de esa sesión, o `null` |
 | `entro` | Cuándo empezó esa sesión |
 | `usado` | El uso más reciente de cualquiera de sus sesiones |
@@ -68,7 +68,7 @@ Orden: este primero; después, del último usado al más antiguo; empatados, el 
 
 1. La sesión de quien lo pide ya no sirve, porque se cerró mientras esperaba, venció o su persona no está activa: 401. No se cierra nada.
 2. La bodega nunca tuvo una sesión con ese `id`: 404.
-3. Se cierran **todas** las sesiones abiertas de ese celular, de cualquier persona, con motivo `cerrado_por_el_dueno`. 200 con los que quedan. Si ya estaba cerrado, 200 igual.
+3. Se cierran **todas** las sesiones de ese celular que nadie cerró, de cualquier persona, también las vencidas y las de quien no está activo: si no, revivirían al activarlo. Con motivo `cerrado_por_el_dueno`. 200 con los que quedan. Si ya estaba cerrado, 200 igual.
 
 El dueño puede cerrar el suyo: el pedido siguiente da 401. La app no lo ofrece; para eso está «Salir». `conocido` no cambia.
 
@@ -82,13 +82,13 @@ Un token cerrado sigue dando 401 `sesion_cerrada`. Cambia solo el `mensaje`:
 | `cerrado_por_el_dueno` | El dueño cerró la sesión de este celular. |
 | `salir`, `pin_cambiado`, vencida, no existe, o la persona no está activa | Vuelve a entrar con tu celular y tu PIN. |
 
-Vale en todas las rutas con sesión, también en `salir`, en `PUT /v1/pin` y cuando a quien cierra lo cerraron mientras esperaba.
+Si una ya había vencido y después la cerraron, manda el motivo guardado. Vale en todas las rutas con sesión, también en `salir`, en `PUT /v1/pin` y cuando a quien cierra lo cerraron mientras esperaba.
 
 ## Bitácora
 
 | `accion` | Cuándo | `objeto` | `dispositivo` |
 | --- | --- | --- | --- |
-| `celular_cerrado` | El dueño cerró uno que estaba abierto, desde la lista o al ingresar. Una fila por celular | el `id` que pidió | desde el que lo pidió |
+| `celular_cerrado` | El dueño cerró uno que estaba abierto (si no lo estaba, no hay fila), desde la lista o al ingresar. Una fila por celular | el `id` que pidió | desde el que lo pidió |
 
 Al ingresar va antes de la fila `ingreso`, en la misma transacción. En Básico, el celular que sale no lleva fila: lo dicen `ingreso` y el motivo de su sesión. El modelo no se escribe ahí.
 

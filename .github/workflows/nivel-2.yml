@@ -366,20 +366,21 @@ jobs:
           test "$codigo" = "201"
           jq -e --arg id "$cliente" '.id == $id and .deuda == 0' "$RUNNER_TEMP/cliente.json" > /dev/null
           hora=$(date +%s%3N)
+          printf '%s' "$hora" > "$RUNNER_TEMP/hora-del-fiado"
           codigo=$(curl -s -o "$RUNNER_TEMP/fiado.json" -w '%{http_code}' -X PUT \
             -H 'Content-Type: application/json' -H "Authorization: Bearer $token" \
             --data "$(pedido "$(date +%s%3N)")" "$url/v1/ventas/$venta")
           test "$codigo" = "201"
           jq -e --arg id "$venta" --arg cliente "$cliente" '.id == $id and .total == 237 and .cliente.id == $cliente and .cliente.deuda == 237' "$RUNNER_TEMP/fiado.json" > /dev/null
       - name: Repetir el fiado con 200 y ver que la deuda sigue en 2.37
-        # Mismo pedido con otro reloj: la misma venta, sin contarla dos veces. «hora» es la de la venta: sale de cliente.ultima_vez.
+        # Mismo pedido con otro reloj: la misma venta, sin contarla dos veces. «hora» es la que se envió: la que devuelve el servidor puede ir ajustada, y sería otra venta.
         run: |
           url=http://127.0.0.1:8080
           token=$(jq -re '.token' "$RUNNER_TEMP/registro.json")
           cliente=0b0d0000-0000-4000-8000-000000000501
           producto=0b0d0000-0000-4000-8000-000000000107
           venta=0b0d0000-0000-4000-8000-000000000404
-          hora=$(jq -re '.cliente.ultima_vez' "$RUNNER_TEMP/fiado.json")
+          hora=$(cat "$RUNNER_TEMP/hora-del-fiado")
           pedido() {
             printf '%s' '{"lineas":[{"producto_id":"'"$producto"'","cantidad":1,"precio":237,"modo":"unidad"}],"pago":{"medio":"fiado","cliente_id":"'"$cliente"'"},"total":237,"hora":'"$hora"',"reloj":'"$1"'}'
           }

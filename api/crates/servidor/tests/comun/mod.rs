@@ -10,6 +10,8 @@ use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::process::{Child, Command, ExitStatus};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use axum::body::{Body, to_bytes};
@@ -192,6 +194,25 @@ pub const PAGO_YA_GUARDADO: Choque = (
 pub const PAGO_MAYOR_QUE_LA_DEUDA: Choque = (
     "pago_mayor_que_la_deuda",
     "Ahora debe menos que eso. Mira cuánto debe y anota el pago otra vez.",
+);
+
+/// El 409 de un registro repetido. Al ingresar lleva además `celulares`: ver [`tope`].
+pub const TOPE_DE_CELULARES: Fallo = (
+    409,
+    r#"{"codigo":"tope_de_celulares","mensaje":"Tu bodega ya usa todos los celulares que permite su plan. Para entrar en este, hay que cerrar uno."}"#,
+);
+pub const CELULAR_NO_EXISTE: Fallo = (
+    404,
+    r#"{"codigo":"celular_no_existe","mensaje":"Ese celular ya no está en tu lista."}"#,
+);
+/// Lo que recibe un celular cerrado, según por qué. Con cualquier otra causa, [`SESION_CERRADA`].
+pub const CERRADA_POR_OTRO_CELULAR: Fallo = (
+    401,
+    r#"{"codigo":"sesion_cerrada","mensaje":"Entraron con tu cuenta desde otro celular. Tu plan permite usar uno a la vez."}"#,
+);
+pub const CERRADA_POR_EL_DUENO: Fallo = (
+    401,
+    r#"{"codigo":"sesion_cerrada","mensaje":"El dueño cerró la sesión de este celular."}"#,
 );
 
 /// Los 429: código y mensaje. Su cuerpo lleva además la espera.
@@ -761,6 +782,62 @@ impl Prueba {
         token
     }
 
+    /// Esa sesión, abierta. Da su token.
+    pub async fn abrir(&self, abierta: &Abierta<'_>) -> String {
+        let token = format!("{:064x}", abierta.n);
+        let modelo = match &abierta.modelo {
+            Some(modelo) => format!("'{modelo}'"),
+            None => "NULL".to_owned(),
+        };
+        self.sql(&format!(
+            "INSERT INTO sesiones (bodega_id, id, usuario_id, dispositivo, huella, modelo, creada_en,
+                                   usada_en)
+             SELECT bodega_id, '{}', id, '{}', sha256('{token}'), {modelo},
+                    timestamptz 'epoch' + {} * interval '1 ms',
+                    timestamptz 'epoch' + {} * interval '1 ms'
+               FROM usuarios WHERE celular = '{}' AND activo",
+            sesion_id(abierta.n),
+            aparato(abierta.aparato),
+            abierta.entro,
+            abierta.usado,
+            abierta.celular,
+        ))
+        .await;
+        token
+    }
+
+    /// Los celulares con una sesión sin cerrar, por su número en [`aparato`], de menor a mayor.
+    pub async fn sin_cerrar(&self) -> Vec<u32> {
+        let consulta = "SELECT DISTINCT right(dispositivo::text, 12) FROM sesiones
+                         WHERE cerrada_en IS NULL ORDER BY 1";
+        let filas = self.filas(consulta).await;
+        filas.iter().map(|n| n.parse().unwrap()).collect()
+    }
+
+    /// Por qué se cerró cada sesión: `celular|motivo`, por celular. Una abierta dice `-`.
+    pub async fn motivos(&self) -> Vec<String> {
+        self.filas(
+            "SELECT right(dispositivo::text, 12)::bigint || '|' || coalesce(motivo_cierre, '-')
+               FROM sesiones ORDER BY right(dispositivo::text, 12)::bigint, creada_en, id",
+        )
+        .await
+    }
+
+    /// La bitácora sin las `vistas` primeras filas, como se fueron escribiendo:
+    /// `acción|celular de la persona|objeto|número del celular`.
+    pub async fn acciones(&self, vistas: usize) -> Vec<String> {
+        let mut filas = self
+            .filas(
+                "SELECT concat_ws('|', b.accion, u.celular, coalesce(b.objeto::text, '-'),
+                                  right(b.dispositivo::text, 12)::bigint)
+                   FROM bitacora b
+                   JOIN usuarios u ON u.bodega_id = b.bodega_id AND u.id = b.usuario_id
+                  ORDER BY b.ctid",
+            )
+            .await;
+        filas.split_off(vistas)
+    }
+
     /// Un producto puesto en la base, como lo dejaría un guardado: sube la versión de la bodega.
     pub async fn producto(
         &self,
@@ -1211,6 +1288,18 @@ pub fn con_las_columnas_de_la_011(mut foto: Vec<String>) -> Vec<String> {
         if fila.starts_with("movimientos_cuenta (") {
             assert_eq!(fila.pop(), Some(')'));
             fila.push_str(",,,,)");
+        }
+    }
+    foto
+}
+
+/// La foto de una base de la 011, como debe verse al migrarla: las sesiones ganan el modelo, vacío, y
+/// no cambia nada más.
+pub fn con_la_columna_de_la_013(mut foto: Vec<String>) -> Vec<String> {
+    for fila in &mut foto {
+        if fila.starts_with("sesiones (") {
+            assert_eq!(fila.pop(), Some(')'));
+            fila.push_str(",)");
         }
     }
     foto
@@ -1876,6 +1965,202 @@ pub fn estados(respuestas: &[Respuesta]) -> Vec<u16> {
     let mut estados: Vec<u16> = respuestas.iter().map(|r| r.estado).collect();
     estados.sort_unstable();
     estados
+}
+
+// --- Celulares (spec 013) ---
+
+pub const MINUTO: i64 = 60_000;
+pub const DIA: i64 = 24 * 60 * MINUTO;
+
+/// El `dispositivo` del celular `n`. El 1 es [`DISPOSITIVO`].
+pub fn aparato(n: u32) -> String {
+    format!("d1590517-0000-4000-8000-{n:012}")
+}
+
+/// El identificador de la sesión `n` de [`Prueba::abrir`].
+pub fn sesion_id(n: u32) -> String {
+    format!("5e510000-0000-4000-8000-{n:012}")
+}
+
+pub fn modelo(n: u32) -> String {
+    format!("Samsung SM-A{n}")
+}
+
+/// Entra con [`PIN`] desde el celular `n`, con esos campos de más.
+pub async fn entrar(app: &Router, celular: &str, n: u32, extra: Value) -> Respuesta {
+    let mut cuerpo = con(ingreso(celular, PIN), "dispositivo", aparato(n));
+    for (campo, valor) in extra.as_object().unwrap() {
+        cuerpo[campo] = valor.clone();
+    }
+    pedir(app, "POST", "/v1/sesiones", None, Some(cuerpo)).await
+}
+
+pub async fn ver_celulares(app: &Router, token: &str) -> Respuesta {
+    pedir(app, "GET", "/v1/dueno/celulares", Some(token), None).await
+}
+
+pub fn ruta_celular(id: &str) -> String {
+    format!("/v1/dueno/celulares/{id}")
+}
+
+pub async fn cerrar_celular(app: &Router, token: &str, id: &str) -> Respuesta {
+    pedir(app, "DELETE", &ruta_celular(id), Some(token), None).await
+}
+
+/// Comprueba que sea el 409 de ingresar, con tres campos y ninguno más, y da los celulares.
+#[track_caller]
+pub fn tope(respuesta: &Respuesta) -> Value {
+    let mut esperado: Value = serde_json::from_str(TOPE_DE_CELULARES.1).unwrap();
+    let cuerpo = respuesta.json(409);
+    esperado["celulares"] = cuerpo["celulares"].clone();
+    assert_eq!(cuerpo, esperado);
+    assert!(cuerpo["celulares"].is_array(), "{}", respuesta.texto);
+    cuerpo["celulares"].clone()
+}
+
+/// Los `id` de una lista de celulares, en su orden.
+pub fn cuales(celulares: &Value) -> Vec<String> {
+    let celulares = celulares.as_array().unwrap().iter();
+    celulares
+        .map(|c| c["id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// Una sesión por poner en la base. Las horas van en milisegundos desde 1970.
+#[derive(Clone)]
+pub struct Abierta<'a> {
+    /// Da su identificador, [`sesion_id`], y su token, que es `n` en hexadecimal.
+    pub n: u32,
+    pub celular: &'a str,
+    pub aparato: u32,
+    pub modelo: Option<String>,
+    pub entro: i64,
+    pub usado: i64,
+}
+
+impl Abierta<'_> {
+    /// Como la dice la lista, si es la única de su celular.
+    pub fn en_lista(&self, este: bool) -> Value {
+        json!({
+            "id": sesion_id(self.n), "modelo": self.modelo, "entro": self.entro,
+            "usado": self.usado, "este": este,
+        })
+    }
+}
+
+/// La sesión del dueño en el celular `n`, que entró hace `n` días y se usó hace `n` minutos.
+pub fn la_del_dueno(n: u32, ahora: i64) -> Abierta<'static> {
+    Abierta {
+        n,
+        celular: CELULAR,
+        aparato: n,
+        modelo: Some(modelo(n)),
+        entro: ahora - i64::from(n) * DIA,
+        usado: ahora - i64::from(n) * MINUTO,
+    }
+}
+
+/// Una bodega con su dueño y `cuantos` celulares abiertos: los de [`la_del_dueno`], que en la lista
+/// van por número. Da el servidor, sus tokens y la hora de la que parten.
+pub async fn con_abiertos(prueba: &Prueba, cuantos: u32) -> (Router, Vec<String>, i64) {
+    prueba.cuenta(BODEGA, CELULAR).await;
+    let ahora = reloj();
+    let mut tokens = Vec::new();
+    for n in 1..=cuantos {
+        tokens.push(prueba.abrir(&la_del_dueno(n, ahora)).await);
+    }
+    (prueba.servidor(CLAVE), tokens, ahora)
+}
+
+/// Un pedido por mandar: método, ruta, token y cuerpo.
+pub type Mandado = (&'static str, String, Option<String>, Option<Value>);
+
+/// Manda todos a la vez, repartidos entre `servidores`, que comparten la base. Toma antes el candado
+/// de la bodega y lo suelta cuando `cuantos` esperan en la base, o al segundo: dice si se cruzaron.
+pub async fn cruzar(
+    prueba: &Prueba,
+    fuera: &PgPool,
+    servidores: &[Router],
+    mandados: Vec<Mandado>,
+    cuantos: usize,
+) -> (Vec<Respuesta>, bool) {
+    let mut candado = fuera.begin().await.unwrap();
+    sqlx::raw_sql("SELECT id FROM bodegas FOR UPDATE")
+        .execute(&mut *candado)
+        .await
+        .unwrap();
+    let juntos: Vec<_> = mandados
+        .into_iter()
+        .zip(servidores.iter().cycle())
+        .map(|((metodo, ruta, token, cuerpo), app)| {
+            let app = app.clone();
+            tokio::spawn(async move { pedir(&app, metodo, &ruta, token.as_deref(), cuerpo).await })
+        })
+        .collect();
+    let cruzados = esperan(prueba, "mb_%", cuantos, &juntos).await;
+    candado.rollback().await.unwrap();
+    let mut respuestas = Vec::new();
+    for pedido in juntos {
+        respuestas.push(pedido.await.unwrap());
+    }
+    (respuestas, cruzados)
+}
+
+/// Si en un segundo llega a haber `cuantos` pedidos de ese rol detenidos en un candado, sin que antes
+/// terminen todos.
+pub async fn esperan<T>(
+    prueba: &Prueba,
+    rol: &str,
+    cuantos: usize,
+    pedidos: &[JoinHandle<T>],
+) -> bool {
+    let consulta = format!(
+        "SELECT count(*)::text FROM pg_stat_activity
+          WHERE datname = current_database() AND usename LIKE '{rol}' AND wait_event_type = 'Lock'"
+    );
+    let inicio = Instant::now();
+    while inicio.elapsed() < Duration::from_secs(1) {
+        if prueba.filas(&consulta).await[0].parse::<usize>().unwrap() >= cuantos {
+            return true;
+        }
+        if pedidos.iter().all(JoinHandle::is_finished) {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_millis(3)).await;
+    }
+    false
+}
+
+/// Pasa bytes entre el servidor y PostgreSQL hasta que se le pide congelarse.
+pub fn paso_congelable(destino: u16) -> (u16, Arc<AtomicBool>) {
+    let escucha = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let puerto = escucha.local_addr().unwrap().port();
+    let congelado = Arc::new(AtomicBool::new(false));
+    let estado = Arc::clone(&congelado);
+    std::thread::spawn(move || {
+        for entrada in escucha.incoming() {
+            let entrada = entrada.unwrap();
+            let salida = TcpStream::connect((Ipv4Addr::LOCALHOST, destino)).unwrap();
+            for (mut de, mut a) in [
+                (entrada.try_clone().unwrap(), salida.try_clone().unwrap()),
+                (salida, entrada),
+            ] {
+                let estado = Arc::clone(&estado);
+                std::thread::spawn(move || {
+                    let mut trozo = [0; 8192];
+                    while let Ok(n @ 1..) = de.read(&mut trozo) {
+                        while estado.load(Ordering::SeqCst) {
+                            std::thread::sleep(Duration::from_millis(5));
+                        }
+                        if a.write_all(&trozo[..n]).is_err() {
+                            break;
+                        }
+                    }
+                });
+            }
+        }
+    });
+    (puerto, congelado)
 }
 
 // --- El contrato ---

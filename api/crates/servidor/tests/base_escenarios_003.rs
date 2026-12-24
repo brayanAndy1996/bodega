@@ -597,9 +597,20 @@ async fn el_wifi_del_barrio(admin: PgPool) {
         .ingresar(&barrio(3), ingreso(ROSA, PIN_ROSA, suyo, Some(&pase)))
         .await;
     r.token(201);
-    // Son 31 entre dos personas: así ninguna llega a su tope de 30 ingresos en un día (CA-21).
+    // Son 31 entre ocho personas: ninguna llega a su tope de 30 ingresos en un día (CA-21), y cada
+    // bodega tiene cinco celulares como máximo, con el de su registro (013).
+    let mut familias = vec![(ROSA.to_owned(), PIN_ROSA), (LUIS.to_owned(), PIN_LUIS)];
+    for n in 0..6 {
+        let celular = format!("9004822{n:02}");
+        let pedido = registro("Bodega del Barrio", &celular, PIN_ROSA, nuevo());
+        let r = m
+            .registrar(&otra_red(n), id(330 + u128::from(n)), pedido)
+            .await;
+        r.token(201);
+        familias.push((celular, PIN_ROSA));
+    }
     for n in 0..31 {
-        let (celular, pin) = [(ROSA, PIN_ROSA), (LUIS, PIN_LUIS)][n as usize % 2];
+        let (celular, pin) = &familias[n as usize % 8];
         let r = m
             .ingresar(&barrio(n), ingreso(celular, pin, nuevo(), None))
             .await;
@@ -996,13 +1007,14 @@ async fn un_numero_que_cambia_de_manos(admin: PgPool) {
     m.cortar("POST", "/v1/sesiones", &otra_red(3), None, pedido)
         .await;
 
-    // Ocho aciertos a la vez con un solo intento libre: entran los ocho.
+    // Ocho aciertos a la vez con un solo intento libre: entran los ocho. Son de tres celulares: con el
+    // del registro y el que entra al final, los cinco que permite el plan (013).
     let mut familia = JoinSet::new();
     for n in 0..8_u32 {
         let pedido = ingreso(
             FORMAS[n as usize % 4],
             PIN_LUIS,
-            id(80 + u128::from(n)),
+            id(80 + u128::from(n % 3)),
             None,
         );
         let ruta = "/v1/sesiones".to_owned();
@@ -1050,10 +1062,10 @@ async fn un_numero_que_cambia_de_manos(admin: PgPool) {
         (NUMERO, "ingreso_bloqueado", None, 1),
         (NUMERO, "ingreso_bloqueado", Some(de_luis), 1),
     ]);
-    for n in 0..8 {
+    for (n, veces) in [(0, 3), (1, 3), (2, 2)] {
         esperado.insert(
             (NUMERO.to_owned(), "ingreso".to_owned(), Some(id(80 + n))),
-            1,
+            veces,
         );
     }
     assert_eq!(m.bitacora(bodega).await, esperado);

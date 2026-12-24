@@ -365,8 +365,8 @@ async fn ca_06_noventa_dias_sin_uso_o_persona_inactiva(
     let al_dia = "SELECT count(*)::text FROM sesiones WHERE now() - usada_en < interval '1 minute'";
     assert_eq!(prueba.filas(al_dia).await, ["1"]);
 
-    // Usada hace menos de un día: `xmin` cambiaría hasta con una escritura igual.
-    sin_uso("23 hours").await;
+    // Usada hace menos de 10 minutos (013): `xmin` cambiaría hasta con una escritura igual.
+    sin_uso("9 minutes").await;
     let versiones = "SELECT xmin::text || t::text FROM sesiones t ORDER BY 1";
     let antes = prueba.filas(versiones).await;
     assert_eq!(listar(&app, TOKEN).await.par(), SIN_PRODUCTOS);

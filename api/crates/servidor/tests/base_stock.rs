@@ -1242,6 +1242,7 @@ async fn ca_17_migrar_una_base_de_la_004(_: PgPoolOptions, conexion: PgConnectOp
 
     datos::MIGRADOR.run(&prueba.admin).await.unwrap();
 
+    let antes = con_la_columna_de_la_013(antes);
     assert_eq!(prueba.filas(todo).await, antes);
     let app = prueba.servidor(CLAVE);
     let queso = json!({

@@ -103,6 +103,13 @@ const PAGO_DE_A: u32 = 1;
 /// Lo que el cliente de B pagó.
 const PAGO_DE_B: u32 = 77;
 
+/// El celular abierto de B, como lo nombra la lista, y su modelo.
+const ABIERTO_DE_B: &str = "5e510000-0000-4000-8000-00000000000b";
+const MODELO_DE_B: &str = "Marca ajena 7";
+/// Dos de A: el que cierra desde la lista y el que cierra al ingresar.
+const ABIERTO_DE_A: &str = "5e510000-0000-4000-8000-00000000000a";
+const OTRO_ABIERTO_DE_A: &str = "5e510000-0000-4000-8000-00000000000c";
+
 /// Crear con el identificador de B sale bien: en A es uno nuevo, igual que el de una llegada. No cabe
 /// entre los ajenos, que no pueden salir bien, y se comprueba al final de la prueba.
 const NUEVO_AL_FINAL: [(&str, &str); 1] = [("crear_cliente", "cliente_id")];
@@ -162,10 +169,51 @@ fn caso(operacion: &str) -> Option<Caso> {
                 ("celular", registrar_como(nueva, B.celular, A.pin)),
             ],
         },
-        "ingresar" => Caso {
-            propio: (ingresar_como(A.celular, A.pin), 201),
-            ajenos: vec![("celular", ingresar_como(B.celular, A.pin))],
+        // A tiene sus cinco lugares llenos: entrar en otro celular pide cerrar uno suyo, y el de B no
+        // sirve para eso.
+        "ingresar" => {
+            let cerrando = |cual: &str| {
+                let mut pedido = ingresar_como(A.celular, A.pin);
+                pedido.cuerpo = pedido.cuerpo.map(|c| con(c, "cerrar", cual));
+                pedido
+            };
+            let mut de_b_cerrando = ingresar_como(B.celular, A.pin);
+            de_b_cerrando.cuerpo = de_b_cerrando.cuerpo.map(|c| con(c, "cerrar", ABIERTO_DE_B));
+            Caso {
+                propio: (cerrando(OTRO_ABIERTO_DE_A), 201),
+                ajenos: vec![
+                    ("celular", ingresar_como(B.celular, A.pin)),
+                    ("celular", de_b_cerrando),
+                    ("cerrar", cerrando(ABIERTO_DE_B)),
+                ],
+            }
+        }
+        "ver_celulares" => Caso {
+            propio: (
+                Pedido {
+                    metodo: "GET",
+                    ruta: format!("/v1/dueno/celulares?bodega_id={}", B.id),
+                    cuerpo: Some(json!({ "bodega_id": B.id })),
+                },
+                200,
+            ),
+            ajenos: vec![],
         },
+        "cerrar_celular" => {
+            let cerrar = |celular: &str| Pedido {
+                metodo: "DELETE",
+                ruta: format!("/v1/dueno/celulares/{celular}?bodega_id={}", B.id),
+                cuerpo: Some(json!({ "bodega_id": B.id })),
+            };
+            Caso {
+                propio: (cerrar(ABIERTO_DE_A), 200),
+                ajenos: vec![
+                    ("celular_id", cerrar(ABIERTO_DE_B)),
+                    // Copiar su `dispositivo` tampoco sirve.
+                    ("celular_id", cerrar(B.dispositivo)),
+                ],
+            }
+        }
         "salir" => Caso {
             propio: (
                 Pedido {
@@ -727,6 +775,22 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
             reloj() - 500,
         )
         .await;
+    // Su celular tiene un modelo que se reconoce. A tiene seis: cierra uno desde la lista antes de
+    // ingresar, y ahí le quedan los cinco llenos.
+    prueba
+        .sql(&format!(
+            "UPDATE sesiones SET id = '{ABIERTO_DE_B}', modelo = '{MODELO_DE_B}'
+              WHERE bodega_id = '{}';
+             INSERT INTO sesiones (bodega_id, id, usuario_id, dispositivo, huella)
+             SELECT u.bodega_id, s.id::uuid, u.id, gen_random_uuid(), sha256(s.id::bytea)
+               FROM usuarios u, (VALUES ('{ABIERTO_DE_A}'), ('{OTRO_ABIERTO_DE_A}'),
+                                        ('5e510000-0000-4000-8000-00000000000d'),
+                                        ('5e510000-0000-4000-8000-00000000000e'),
+                                        ('5e510000-0000-4000-8000-00000000000f')) AS s (id)
+              WHERE u.bodega_id = '{}'",
+            B.id, A.id
+        ))
+        .await;
     let (fiado_de_b, en_su_cuenta) = (venta_id(FIADO_DE_B), movimiento_id(FIADO_DE_B));
     let pago_de_b = pago_id(PAGO_DE_B);
     // A también tiene a quien cobrarle.
@@ -761,6 +825,8 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
         &pago_de_b,
         &dueno_b,
         &tokens[1],
+        ABIERTO_DE_B,
+        MODELO_DE_B,
     ];
     let filas_de_b = prueba.foto(Some(B.id)).await;
     assert_eq!(
@@ -786,15 +852,17 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
     for (n, (metodo, ruta, operacion)) in operaciones.into_iter().enumerate() {
         let nombre = operacion["operationId"].as_str().unwrap();
         let caso = caso(nombre).unwrap();
-        // Una sesión de A por ruta: «Salir» cierra la suya.
+        // Una sesión de A por ruta, todas del celular de su registro: «Salir» cierra la suya, y
+        // cerrar un celular cierra todas las de ese.
         let token = format!("{n:064x}");
         let huella = Sha256::digest(&token);
         sqlx::query(
             "INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella)
-             SELECT bodega_id, id, gen_random_uuid(), $1 FROM usuarios WHERE celular = $2",
+             SELECT bodega_id, id, $3::uuid, $1 FROM usuarios WHERE celular = $2",
         )
         .bind(&huella[..])
         .bind(A.celular)
+        .bind(A.dispositivo)
         .execute(&prueba.admin)
         .await
         .unwrap();

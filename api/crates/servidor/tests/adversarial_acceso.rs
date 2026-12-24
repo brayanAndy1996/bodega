@@ -7,9 +7,8 @@ mod comun;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
-use std::net::{Ipv4Addr, TcpListener, TcpStream};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::net::{Ipv4Addr, TcpStream};
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use axum::body::{Body, to_bytes};
@@ -902,38 +901,6 @@ async fn un_pedido_a_medias_no_se_espera_para_siempre(
         abiertos.is_empty() && a_tiempo,
         "a los 15 s siguen abiertos {abiertos:?}; apagado: {apagado:?}"
     );
-}
-
-/// Pasa bytes entre el servidor y PostgreSQL hasta que se le pide congelarse.
-fn paso_congelable(destino: u16) -> (u16, Arc<AtomicBool>) {
-    let escucha = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-    let puerto = escucha.local_addr().unwrap().port();
-    let congelado = Arc::new(AtomicBool::new(false));
-    let estado = Arc::clone(&congelado);
-    std::thread::spawn(move || {
-        for entrada in escucha.incoming() {
-            let entrada = entrada.unwrap();
-            let salida = TcpStream::connect((Ipv4Addr::LOCALHOST, destino)).unwrap();
-            for (mut de, mut a) in [
-                (entrada.try_clone().unwrap(), salida.try_clone().unwrap()),
-                (salida, entrada),
-            ] {
-                let estado = Arc::clone(&estado);
-                std::thread::spawn(move || {
-                    let mut trozo = [0; 8192];
-                    while let Ok(n @ 1..) = de.read(&mut trozo) {
-                        while estado.load(Ordering::SeqCst) {
-                            std::thread::sleep(Duration::from_millis(5));
-                        }
-                        if a.write_all(&trozo[..n]).is_err() {
-                            break;
-                        }
-                    }
-                });
-            }
-        }
-    });
-    (puerto, congelado)
 }
 
 /// La base deja de contestar con las conexiones ya abiertas, unas libres y otras a mitad de

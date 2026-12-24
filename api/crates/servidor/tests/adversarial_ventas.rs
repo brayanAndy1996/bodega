@@ -789,7 +789,8 @@ async fn vender_con_lo_raro_que_dejo_la_005(_: PgPoolOptions, conexion: PgConnec
         .await;
     let foto = prueba.foto(None).await;
     datos::MIGRADOR.run(&prueba.admin).await.unwrap();
-    assert_eq!(prueba.foto(None).await, con_la_columna_de_la_009(foto));
+    let foto = con_la_columna_de_la_013(con_la_columna_de_la_009(foto));
+    assert_eq!(prueba.foto(None).await, foto);
 
     let lineas = [linea(1, 9_999, 1), linea(2, 9_999, 1), linea(3, 10, 30)];
     let una = venta(&lineas, tarjeta(), 20_298);

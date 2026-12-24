@@ -1205,7 +1205,7 @@ async fn ca_09_migrar_conserva_todo_menos_la_leche(_: PgPoolOptions, conexion: P
 
     datos::MIGRADOR.run(&prueba.admin).await.unwrap();
 
-    assert_eq!(lo_demas(&prueba).await, antes);
+    assert_eq!(lo_demas(&prueba).await, con_la_columna_de_la_013(antes));
     assert_eq!(
         prueba.filas("SELECT count(*)::text FROM productos").await,
         ["0"]

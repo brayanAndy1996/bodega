@@ -675,7 +675,7 @@ async fn el_numero_que_cambio_de_duena(admin: PgPool) -> R {
     };
     envejecer(101, "89 days").await?;
     envejecer(102, "90 days").await?;
-    envejecer(103, "23 hours").await?;
+    envejecer(103, "9 minutes").await?;
     let reciente_antes = fila(103).await?;
 
     // Dos veces 89 días: cuenta desde el último uso, no desde que se abrió.
@@ -713,7 +713,7 @@ async fn el_numero_que_cambio_de_duena(admin: PgPool) -> R {
     assert_eq!(
         fila(103).await?,
         reciente_antes,
-        "usada hace menos de un día: no se escribe"
+        "usada hace menos de 10 minutos: no se escribe"
     );
 
     // Rosa deja de estar activa: caen todas sus sesiones y el ingreso no dice por qué.

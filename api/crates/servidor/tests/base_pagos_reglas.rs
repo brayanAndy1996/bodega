@@ -514,7 +514,7 @@ async fn ca_18_migrar_una_base_de_la_010(_: PgPoolOptions, conexion: PgConnectOp
 
     datos::MIGRADOR.run(&prueba.admin).await.unwrap();
 
-    let antes = con_las_columnas_de_la_011(antes);
+    let antes = con_la_columna_de_la_013(con_las_columnas_de_la_011(antes));
     assert_eq!(prueba.foto(None).await, antes);
     let app = prueba.servidor(CLAVE);
     let fila = |v: u32, cambio: i64, hora: i64| {

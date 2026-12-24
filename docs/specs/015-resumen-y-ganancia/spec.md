@@ -4,7 +4,7 @@ Nivel: B · Estado: aprobada · Requerimientos: RF-043, RF-099, RF-061, RF-053, 
 
 ## Objetivo
 
-Que el dueño sepa cuánto vendió, cuánto ganó y cuánto efectivo recibió hoy, en 7 días y en el mes, y que cuadre con sus ventas y su caja.
+Que el dueño sepa cuánto vendió, ganó y recibió en efectivo hoy, en 7 días y en el mes, y que cuadre con sus ventas y su caja.
 
 ## Alcance
 
@@ -18,11 +18,11 @@ Que el dueño sepa cuánto vendió, cuánto ganó y cuánto efectivo recibió ho
 ## Nivel de riesgo
 
 1. Dinero o stock mal guardado: no. Solo se muestra.
-2. Datos ajenos: no. Usa el envoltorio, y la ganancia va en `/v1/dueno/`: una máquina ya comprueba las dos cosas en cada ruta.
+2. Datos ajenos: no. Envoltorio, y la ganancia en `/v1/dueno/`: una máquina ya comprueba las dos cosas.
 3. Nadie lo notaría: sí, una ganancia mal sumada.
 4. Combinaciones: sí, medios, costos que faltan, redondeos, anuladas, atrasadas y días.
 
-Es B, con un ataque corto: que una ganancia llegue a quien no es dueño, y que pedir resúmenes frene a otra bodega.
+Es B, con un ataque corto.
 
 ## Criterios de aceptación
 

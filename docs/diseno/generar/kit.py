@@ -263,6 +263,19 @@ NOMBRES={
     'PorEnviarYaEstaba': '24c-por-enviar-ya-estaba',
     'PorEnviarSinSesion': '24c-por-enviar-sin-sesion',
     'CelularesPreguntaB': '32b-celulares-pregunta',
+    'ResumenB': '16b-resumen',
+    'ResumenAbajo': '16b-resumen-abajo',
+    'ResumenSemana': '16b-resumen-7-dias',
+    'ResumenSinCosto': '16b-resumen-sin-costo',
+    'ResumenPerdida': '16b-resumen-perdida',
+    'ResumenVacio': '16b-resumen-sin-ventas',
+    'ResumenSinInternet': '16b-resumen-sin-internet',
+    'ResumenSinCifras': '16b-resumen-sin-internet-sin-cifras',
+    'ResumenSinGanancia': '16b-resumen-sin-ganancia',
+    'ResumenChico': '16b-resumen-360x640',
+    'InicioI': '02i-inicio',
+    'InicioPorEnviar': '02i-inicio-por-enviar',
+    'InicioChico': '02i-inicio-360x640',
 }
 # `tam`: el del celular chico, con «-360x640» al final del nombre del archivo.
 CHICO=(360,640)

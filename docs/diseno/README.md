@@ -26,6 +26,7 @@ Las 18 pantallas que aprobó el usuario el 2026-12-22. «P5» en los requerimien
 | 08h Venta lista con WhatsApp (5), 26e Venta (2), 15d Cuenta con «Recordar por WhatsApp» (5) y 31 ¿Recordarle ahora? (2). Tres son de 360×640: en «Venta lista», «WhatsApp», «Imprimir» e «Inicio» van en una fila, con su dibujo encima | 012 |
 | 18e Ajustes con «Celulares con tu cuenta» (2), 32 Celulares con tu cuenta (8), 33 Ya no entran más celulares (5) y 20b Ingreso, cuando se cerró la sesión. Dos son de 360×640: ahí el icono de cada fila va sin su marco | 013 |
 | 34 Ventas por revisar (5), 02h Inicio con «3 ventas por revisar», 25b Ventas (2), 20c Ingreso con ventas por enviar (6), 24c Ventas por enviar, con la que ya estaba en las cuentas (2, una sin sesión), y 32b, la pregunta con su frase nueva. Dos son de 360×640: en «Ingreso», «¿Olvidaste tu PIN?» va cerrado y debajo del botón, y «Crear mi bodega» sigue abajo, al desplazar. En 34, la lista se desliza por debajo del botón fijo | 014 |
+| 16b Resumen (10: hoy, bajado hasta el final, 7 días, sin costo, pérdida, sin ventas, sin internet, sin internet ni cifras, sin ganancia y 360×640) y 02i Inicio con «Hoy vendiste» y «Lo más vendido» (3). La barra ya trae «Resumen», con el fondo entero. En «Lo más vendido» el «+» va arriba, porque junto a un precio de S/ 22.00 no cabe. A 360×640, los días de las barras y «Lo más vendido» siguen abajo, al desplazar | 015 |
 
 ## Cambios aprobados que aún no están dibujados
 
@@ -34,7 +35,7 @@ Se dibujan y se aprueban con la spec que los use. El detalle está en `docs/02-r
 | Pantalla | Cambio |
 | --- | --- |
 | P7 | Sin señal, desactivar lo que necesita internet |
-| P2, P10, P11, P12, P16 | Versión del vendedor, sin costos ni ganancia |
+| P2, P10, P11, P12 | Versión del vendedor, sin costos ni ganancia |
 | P11, P12 | Vencimiento y stock mínimo, opcionales |
 | P18 | «Descargar mis datos» (lo demás ya está en 18b) |
 

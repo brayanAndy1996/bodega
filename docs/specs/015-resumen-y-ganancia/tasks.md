@@ -6,7 +6,7 @@ Empieza cuando la 014 esté cerrada; P1 puede ir ya. Cada agente **escribe solo 
 
 | ID | Rol | Modelo · esfuerzo | Depende de | TDD | ADV | ∥ | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta T3 | pendiente |
+| P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta T3 | hecha |
 | K0 | arquitecto | Opus · medium | 014 cerrada | — | — | ∥ P1 | pendiente |
 | K1 | orquestador | — | K0 | — | — | ∥ P1 | pendiente |
 | K2 | frontend | Sonnet · low | K1 | — | — | ∥ T1, T2, P1 | pendiente |

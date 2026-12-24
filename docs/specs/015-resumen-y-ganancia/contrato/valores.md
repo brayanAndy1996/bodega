@@ -143,6 +143,7 @@ Después de cada prueba con base, en cada bodega: los tres periodos, sus gananci
 | | barras | Últimos 7 días · mié, jue, vie, sáb, dom, lun y, la última, «hoy» |
 | | barras, con lector | Ventas por día: miércoles S/ 61.20, jueves S/ 50.40, … hoy S/ 57.50 |
 | | productos | Lo que más vendiste · Leche Gloria 400 g · 5 · S/ 22.50 |
+| | solo «Otro monto» | no sale «Lo que más vendiste» |
 | | por kilo · de las dos formas | · 13.301 kg · «· 3 y 1.5 kg» |
 | | sin ventas | Hoy todavía no hay ventas. · En estos 7 días no hubo ventas. · Este mes todavía no hay ventas. |
 | Para cuadrar tu caja | hay `fiado` | S/ 15.00 de lo que vendiste fue fiado. |
@@ -155,6 +156,7 @@ Después de cada prueba con base, en cada bodega: los tres periodos, sus gananci
 | | por enviar | debajo del monto: Sin contar 1 por enviar · Sin contar 2 por enviar |
 | | con lector | Hoy vendiste S/ 57.50 |
 | | productos | Lo más vendido · Ver todos |
+| | uno, con lector | Agregar Leche Gloria 400 g, S/ 4.50 · por kilo: Agregar Queso fresco, S/ 22.00 el kilo |
 
 ## En el celular
 

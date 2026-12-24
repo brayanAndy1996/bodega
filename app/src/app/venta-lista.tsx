@@ -53,7 +53,8 @@ function Registrada({ vendida }: { vendida: Vendida }) {
   const { porEnviar, noAceptadas, permiso } = useVentas();
   const [tarde, setTarde] = useState(false);
   // En un celular bajo el sello se achica: el aviso de abajo tiene que verse.
-  const bajo = useWindowDimensions().height < 750;
+  const { height: alto } = useWindowDimensions();
+  const bajo = alto < 750;
   const { id, productos, montoExacto, redondeo, total, pago, vuelto, hora, envio } = vendida;
   const { de } = useClientes();
   const fiado = pago.medio === 'fiado';
@@ -111,7 +112,12 @@ function Registrada({ vendida }: { vendida: Vendida }) {
   const noSalio = tiquetera !== null && falla !== null;
   // Con un aviso de la venta, o el botón para arreglar la tiquetera, no entra todo: se acomoda como
   // en un celular bajo.
-  const apretada = bajo || aviso !== null || (noSalio && botonPara(falla) !== null);
+  const apretada =
+    bajo ||
+    aviso !== null ||
+    (noSalio && botonPara(falla) !== null) ||
+    // Bajo las filas quedaría detrás de los botones.
+    (whatsapp.fallo && alto < 800);
   const avisos = (
     <>
       {noSalio ? papel : null}

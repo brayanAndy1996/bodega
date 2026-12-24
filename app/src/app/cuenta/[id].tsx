@@ -34,7 +34,7 @@ export default function Cuenta() {
   if (estado === 'no_existe') {
     return (
       <Fondo fijo barra={<Barra en="fiados" />}>
-        <View style={estilos.cabeza}>
+        <View style={[estilos.cabeza, estilos.todo]}>
           <Encabezado titulo={T.CUENTA} />
           <SinCliente
             texto={T.NO_EXISTE}
@@ -199,6 +199,7 @@ const delServidor = ({ venta_id, hora, cambio }: MovimientoDeCuenta) => ({
 });
 
 const estilos = StyleSheet.create({
+  todo: { flex: 1 },
   cabeza: { paddingTop: 26, paddingHorizontal: espacio.margen },
   lista: { paddingTop: 14, paddingHorizontal: espacio.margen, paddingBottom: 40 },
   arriba: { gap: 14, paddingBottom: 14 },

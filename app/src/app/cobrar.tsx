@@ -81,7 +81,7 @@ export default function Cobrar() {
   const [fallos, setFallos] = useState(0);
   const ocupado = useRef(false);
   const fiado = medio === 'fiado';
-  const aQuien = useAQuien(bajo ? 2 : 3);
+  const aQuien = useAQuien(bajo || sinInternet ? 2 : 3);
   const { elegido } = aQuien;
   // «+ Cliente nuevo» se enciende solo al volver la señal.
   useReintento(fiado && sinInternet);

@@ -295,11 +295,19 @@ async function bajarTodosLosClientes(mio: Abierto, pedir: Pagina<ListaClientes>)
     const { desde } = lista;
     const pagina = await pedir(desde);
     if (!pagina) return 'corte';
-    const { clientes, hay_mas } = pagina;
+    const { hay_mas } = pagina;
+    let { clientes } = pagina;
     // Pudo fiarse algo mientras bajaba. La primera lista no espera, y una página vacía no cambia
     // ninguna deuda: los productos ya movieron la cola en esta bajada.
     if (visto.clientesCompletos && clientes.length > 0) await antesDeVerse();
     if (mio !== abierto) return 'corte';
+    // Pedida antes de una corrección, la página trae el nombre de antes.
+    clientes = clientes.map((nuevo) => {
+      const habia = lista.porId.get(nuevo.id);
+      if (!habia || habia.edicion <= nuevo.edicion) return nuevo;
+      const { nombre, celular, edicion } = habia;
+      return { ...nuevo, nombre, celular, edicion };
+    });
     const hasta = clientes.at(-1)?.version ?? desde;
     lista.desde = hasta;
     const antes = visto.clientesCompletos;

@@ -14,10 +14,10 @@ Empieza cuando la 012 esté cerrada: las dos cambian pantallas, y aquí se prueb
 | K2 | frontend | Sonnet · low | K1 | — | — | ∥ T1, T2, T5, P1 | hecha |
 | T1 | tester | Opus · high | K1 | rojo | — | ∥ T2, T3, T5 | hecha |
 | T2 | tester | Opus · high | K1 | rojo | — | ∥ T1, T3, T5 | en curso |
-| T3 | tester | Opus · high | K2, P1 | rojo | — | ∥ T1, T2, T5, B1 | en curso |
+| T3 | tester | Opus · high | K2, P1 | rojo | — | ∥ T1, T2, T5, B1 | hecha |
 | T5 | tester | Opus · high | K1 | ocultos | — | ∥ T1, T2, T3 | hecha |
 | B1 | backend | Opus · medium | T1, T2 | verde | — | ∥ T3, F1, F2 | pendiente |
-| F1 | frontend | Sonnet · high | T3 | verde | — | ∥ B1 | pendiente |
+| F1 | frontend | Sonnet · high | T3 | verde | — | ∥ B1 | en curso |
 | F2 | frontend | Sonnet · high | F1, P1 | verde | — | ∥ B1, D1, A1 | pendiente |
 | D1 | devops | Haiku · medium | B1 | — | — | ∥ A1, F2 | pendiente |
 | A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ D1, F2 | pendiente |
@@ -82,14 +82,14 @@ Hecho cuando: `scripts/con-postgres.sh cargo test --workspace` y clippy en verde
 
 ### F1 · Cliente y lo que no es pantalla
 Contexto: `plan.md` («Contratos»), `valores.md`, `app/src/acceso/`, quienes llaman a `cerradaPorElServidor`
-Escribe en: `cliente/src/acceso.ts`, `app/src/{acceso,productos}/*.ts`, `app/src/productos/{Formulario,Hoja}.tsx`, `app/src/app/cambiar-pin.tsx`
-Hacer: las dos funciones, el modelo, la lista, `irPorCierre` y el mensaje del cierre, con `mensaje` obligatorio: el compilador nombra a los cinco que faltan.
+Escribe en: `cliente/src/acceso.ts`, `app/src/{acceso,productos}/*.ts`, `app/src/productos/{Formulario,Hoja}.tsx`, `app/src/app/{cambiar-pin,cobrar}.tsx`
+Hacer: las dos funciones, el modelo, la lista, `irPorCierre` y el mensaje del cierre, con `mensaje` obligatorio: el compilador nombra a los cinco que faltan. En «Cobrar», cuando la sesión ya no está, no volver a «Inicio»: hoy le gana al ingreso y el mensaje del cierre se pierde.
 Hecho cuando: pasan sus pruebas de T3, y lint.
 
 ### F2 · Pantallas
 Contexto: `docs/diseno/` (18e, 32, 33 y 20b: fuente e imagen), `plan.md` («Pantallas»), `app/src/acceso/{Bloqueado,Iconos,Fondo}.tsx`, `app/src/ventas/PreguntaAnular.tsx`
-Escribe en: `app/src/app/{celulares,ajustes,ingreso,registro}.tsx`, `app/src/acceso/*.tsx`
-Hacer: la lista con su pregunta, el tope en «Ingreso», la fila de Ajustes, el mensaje del cierre también con «Salir», y el modelo al entrar y al registrarse. La espera de 600 milisegundos es `useSinApuro`, de `ventas/`. Mirar cada estado a 360×640 en la versión web antes de terminar.
+Escribe en: `app/src/app/{celulares,ajustes,ingreso,registro,tiquetera}.tsx`, `app/src/acceso/*.tsx`
+Hacer: la lista con su pregunta, el tope en «Ingreso», la fila de Ajustes, el mensaje del cierre también con «Salir», y el modelo al entrar y al registrarse. «Tiquetera» abierta por un enlace también se entera del cierre, como las demás. La espera de 600 milisegundos es `useSinApuro`, de `ventas/`. Mirar cada estado a 360×640 en la versión web antes de terminar.
 Hecho cuando: `npm run lint && npm run tipos && npm test` en verde y `npx expo export --platform android` termina.
 
 ### D1 · Entorno

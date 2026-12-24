@@ -108,6 +108,10 @@ Para cambiarla, toca **Cambiar** en **Venta actual**, cambia el dato y toca **Gu
 
 Si en efectivo el total queda en S/ 0.00, cobra con **Yape / Plin** o agrega algo más.
 
+## Cómo fiar
+
+Fiar es dejar que el cliente pague después. En **Cobrar**, toca **Fiado** y elige a quien le fías: la venta queda anotada en su cuenta. Hasta la etapa 6, usa solo nombres inventados para tus clientes.
+
 ## Cómo ver las ventas y anular una
 
 Necesitas internet para ver las ventas y para anular.

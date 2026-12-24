@@ -160,13 +160,14 @@ describe.each([
   });
 });
 
-// Con 750 a 799 de alto, debajo de las filas quedaba entero detrás de los botones (V1). Con más se ve
+// Con 750 a 829 de alto, debajo de las filas quedaba entero detrás de los botones (V1). Con más se ve
 // donde lo pone el dibujo 08h.
 describe('CA-9 · «Venta lista» en un celular mediano: el recuadro se ve al abrir', () => {
   it.each([
     [750, true],
-    [799, true],
-    [800, false],
+    [800, true],
+    [829, true],
+    [830, false],
     [844, false],
   ])('a 360 × %i va antes que las filas: %s', async (alto, antesDeLasFilas) => {
     medidaDe(360, alto);

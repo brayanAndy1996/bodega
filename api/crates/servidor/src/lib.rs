@@ -31,6 +31,7 @@ mod fallo;
 mod filas;
 mod hechas;
 mod intentos;
+mod pagos;
 mod pines;
 mod productos;
 mod sesion;
@@ -147,7 +148,9 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
         clientes::listar,
         clientes::crear,
         clientes::corregir,
-        clientes::cuenta
+        clientes::cuenta,
+        pagos::pagar,
+        pagos::anular
     ),
     modifiers(&Seguridad)
 )]
@@ -236,6 +239,11 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
         .route("/v1/clientes/{cliente_id}", put(clientes::crear))
         .route("/v1/clientes/{cliente_id}/cuenta", get(clientes::cuenta))
         .route("/v1/dueno/clientes/{cliente_id}", put(clientes::corregir))
+        .route(
+            "/v1/clientes/{cliente_id}/pagos/{pago_id}",
+            put(pagos::pagar),
+        )
+        .route("/v1/dueno/pagos/{pago_id}/anulacion", put(pagos::anular))
         .layer(middleware::from_fn(recibir_cuerpo))
         .with_state(estado))
 }

@@ -62,8 +62,6 @@ pub enum CodigoError {
     VentaNoExiste,
     /// 409: otra persona, u otro celular, la anuló antes.
     VentaYaAnulada,
-    /// 409: la venta se fió. Anularla y corregir la deuda es de la spec 011.
-    FiadoNoSeAnula,
     /// 422: el nombre de un cliente queda vacío o pasa de 40 caracteres.
     NombreDeClienteInvalido,
     /// 404: la bodega no tiene ese cliente.
@@ -72,6 +70,14 @@ pub enum CodigoError {
     ClienteYaGuardado,
     /// 409: el cliente ya no está como lo veía quien lo corrige. Va con el de ahora.
     ClienteCambiado,
+    /// 422: el monto de un pago no es mayor que cero o, en efectivo, no termina en cero.
+    PagoInvalido,
+    /// 404: la bodega no tiene ese pago.
+    PagoNoExiste,
+    /// 409: ese identificador ya es de un pago con otros datos. Va con el cliente como está ahora.
+    PagoYaGuardado,
+    /// 409: ahora debe menos que lo que se quiere anotar. Va con el cliente como está ahora.
+    PagoMayorQueLaDeuda,
     /// 429: demasiados PIN errados en esta cuenta desde este celular, o en este número desde
     /// celulares que nunca entraron.
     DemasiadosIntentos,

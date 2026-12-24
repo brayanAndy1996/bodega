@@ -4,6 +4,7 @@ use std::fmt;
 
 use dominio::acceso::Celular;
 use dominio::clientes::NombreCliente;
+use dominio::ventas::Medio;
 use uuid::Uuid;
 
 use crate::productos::PAGINA;
@@ -70,27 +71,41 @@ pub struct CuentaDeCliente {
     pub hay_mas: bool,
 }
 
-/// Fila de `movimientos_cuenta`.
+/// Un fiado o un pago de `movimientos_cuenta`. Los redondeos y las anulaciones no salen sueltos:
+/// van en la fila que tocan.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DeCuenta {
     pub id: Uuid,
     pub tipo: TipoDeCuenta,
     /// Milisegundos desde 1970.
     pub hora: i64,
-    /// En céntimos.
+    /// En céntimos. En un pago, lo que entregó, bajo cero.
     pub cambio: i64,
     pub venta: Option<Uuid>,
+    /// Con qué pagó. Nunca `Fiado`; vacío en un fiado.
+    pub medio: Option<Medio>,
+    /// En céntimos: lo que se le perdonó en ese pago y sigue valiendo.
+    pub redondeo: i64,
+    /// Cuándo se anuló: milisegundos desde 1970.
+    pub anulado: Option<i64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TipoDeCuenta {
     Fiado,
+    Pago,
 }
 
 impl TipoDeCuenta {
     /// El tipo, como se guarda. `None` si no es ninguno de estos.
     fn leer(nombre: &str) -> Option<Self> {
-        (nombre == "fiado").then_some(TipoDeCuenta::Fiado)
+        if nombre == "fiado" {
+            Some(TipoDeCuenta::Fiado)
+        } else if nombre == "pago" {
+            Some(TipoDeCuenta::Pago)
+        } else {
+            None
+        }
     }
 }
 
@@ -192,6 +207,10 @@ impl Lectura {
                     hora: fila.hora,
                     cambio: fila.cambio,
                     venta: fila.venta_id,
+                    // Spec 011: por ahora vacíos.
+                    medio: None,
+                    redondeo: 0,
+                    anulado: None,
                 })
             })
             .collect::<Option<Vec<_>>>()

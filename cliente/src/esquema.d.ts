@@ -78,6 +78,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/clientes/{cliente_id}/pagos/{pago_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Anota lo que un cliente pagó de lo que debe. Repetir el mismo pedido no anota otro.
+         * @description Si paga en efectivo todo lo que debe, los céntimos que no se pueden dar se le perdonan.
+         */
+        put: operations["registrar_pago"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/correcciones/{correccion_id}": {
         parameters: {
             query?: never;
@@ -125,6 +145,26 @@ export interface paths {
          *     vez.
          */
         put: operations["recibir_mercaderia_dueno"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dueno/pagos/{pago_id}/anulacion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Deja sin efecto un pago mal anotado: la deuda vuelve. No lo borra ni se puede deshacer. Solo el
+         *     dueño.
+         */
+        put: operations["anular_pago"];
         post?: never;
         delete?: never;
         options?: never;
@@ -316,7 +356,8 @@ export interface paths {
         };
         get?: never;
         /**
-         * Deja una venta sin efecto y devuelve al stock lo que movió. No la borra ni se puede deshacer.
+         * Deja una venta sin efecto y devuelve al stock lo que movió. Si se fió, también la resta de la
+         *     deuda. No la borra ni se puede deshacer.
          * @description Repetirlo desde el mismo celular no la anula otra vez.
          */
         put: operations["anular_venta"];
@@ -336,6 +377,8 @@ export interface components {
          * @enum {string}
          */
         AlAnular: "vuelve" | "vuelve_y_se_conto" | "no_vuelve";
+        /** @description Cuerpo de `PUT /v1/dueno/pagos/{pago_id}/anulacion`: va vacío, `{}`. */
+        AnularPago: Record<string, never>;
         /** @description Lo que ve cada persona de su bodega. */
         BodegaPropia: {
             /** Format: uuid */
@@ -354,10 +397,10 @@ export interface components {
          * @example 450
          */
         Centimos: number;
-        /** @description Cuerpo de los 409 al guardar un cliente: un error con el cliente como está ahora. */
+        /** @description Cuerpo de los 409 al guardar un cliente o un pago suyo: un error con el cliente como está ahora. */
         ChoqueCliente: {
             cliente: components["schemas"]["Cliente"];
-            /** @description `cliente_ya_guardado` o `cliente_cambiado`. */
+            /** @description `cliente_ya_guardado`, `cliente_cambiado`, `pago_ya_guardado` o `pago_mayor_que_la_deuda`. */
             codigo: components["schemas"]["CodigoError"];
             /** @description Texto listo para mostrar. No lleva el nombre. */
             mensaje: string;
@@ -405,7 +448,7 @@ export interface components {
          * @description Qué salió mal. La app decide con esto; el texto es para la persona.
          * @enum {string}
          */
-        CodigoError: "pedido_invalido" | "credenciales_invalidas" | "sesion_cerrada" | "pin_actual_errado" | "celular_registrado" | "nombre_invalido" | "celular_invalido" | "pin_invalido" | "pin_facil" | "pin_igual" | "nombre_de_producto_invalido" | "codigo_invalido" | "codigo_de_otra_tienda" | "precio_invalido" | "producto_no_existe" | "codigo_repetido" | "producto_cambiado" | "cantidad_invalida" | "costo_invalido" | "proveedor_invalido" | "solo_dueno" | "stock_cambiado" | "forma_cambiada" | "ya_guardado" | "venta_invalida" | "venta_ya_guardada" | "venta_no_existe" | "venta_ya_anulada" | "fiado_no_se_anula" | "nombre_de_cliente_invalido" | "cliente_no_existe" | "cliente_ya_guardado" | "cliente_cambiado" | "demasiados_intentos" | "demasiados_ingresos" | "conexion_frenada" | "registros_frenados" | "no_disponible";
+        CodigoError: "pedido_invalido" | "credenciales_invalidas" | "sesion_cerrada" | "pin_actual_errado" | "celular_registrado" | "nombre_invalido" | "celular_invalido" | "pin_invalido" | "pin_facil" | "pin_igual" | "nombre_de_producto_invalido" | "codigo_invalido" | "codigo_de_otra_tienda" | "precio_invalido" | "producto_no_existe" | "codigo_repetido" | "producto_cambiado" | "cantidad_invalida" | "costo_invalido" | "proveedor_invalido" | "solo_dueno" | "stock_cambiado" | "forma_cambiada" | "ya_guardado" | "venta_invalida" | "venta_ya_guardada" | "venta_no_existe" | "venta_ya_anulada" | "nombre_de_cliente_invalido" | "cliente_no_existe" | "cliente_ya_guardado" | "cliente_cambiado" | "pago_invalido" | "pago_no_existe" | "pago_ya_guardado" | "pago_mayor_que_la_deuda" | "demasiados_intentos" | "demasiados_ingresos" | "conexion_frenada" | "registros_frenados" | "no_disponible";
         /**
          * @description Lo que se pagó y lo que llegó, sin dividir: el costo de cada uno sale de aquí sin perder
          *     céntimos.
@@ -513,6 +556,12 @@ export interface components {
              * @example Distribuidora de ejemplo
              */
             proveedor?: string | null;
+        };
+        /** @description Cuerpo de `PUT /v1/clientes/{cliente_id}/pagos/{pago_id}`: un pago que ya se recibió. */
+        DatosPago: {
+            medio: components["schemas"]["MedioDeCobro"];
+            /** @description Lo que entregó, sin el vuelto. En efectivo termina en cero: no hay monedas más chicas. */
+            monto: components["schemas"]["Centimos"];
         };
         /**
          * @description Cuerpo de `PUT /v1/productos/{producto_id}`. Un campo que no está aquí se rechaza: un vendedor
@@ -692,6 +741,11 @@ export interface components {
             productos: components["schemas"]["Producto"][];
         };
         /**
+         * @description Con qué pagó.
+         * @enum {string}
+         */
+        MedioDeCobro: "efectivo" | "yape_plin" | "tarjeta";
+        /**
          * @description Con qué se pagó, sin los montos.
          * @enum {string}
          */
@@ -701,9 +755,19 @@ export interface components {
          * @enum {string}
          */
         MotivoCorreccion: "conteo" | "se_malogro" | "se_perdio" | "uso_propio" | "mal_anotado";
-        /** @description Algo que cambió la deuda. No dice quién lo anotó: eso lo ve solo el dueño. */
+        /**
+         * @description Un fiado o un pago. No dice quién lo anotó: eso lo ve solo el dueño.
+         *
+         *     La deuda es la suma de los `cambio` menos los `redondeo`, sin los anulados.
+         */
         MovimientoDeCuenta: {
-            /** @description Lo que subió la deuda, o lo que bajó si es menor que cero. */
+            /**
+             * Format: int64
+             * @description Cuándo se anuló, según el servidor. Vacío: vale.
+             * @example null
+             */
+            anulado?: number | null;
+            /** @description Lo que subió la deuda. En un pago, lo que entregó, bajo cero. */
             cambio: components["schemas"]["Saldo"];
             /**
              * Format: int64
@@ -713,10 +777,16 @@ export interface components {
             hora: number;
             /** Format: uuid */
             id: string;
+            medio?: components["schemas"]["MedioDeCobro"] | null;
+            /**
+             * @description Lo que se le perdonó al pagar en efectivo todo lo que debía, de 0 a 9 céntimos. 0 si ya no
+             *     vale.
+             */
+            redondeo: components["schemas"]["Centimos"];
             tipo: components["schemas"]["TipoDeMovimiento"];
             /**
              * Format: uuid
-             * @description La venta que se fió. Vacío en lo que no es una venta.
+             * @description La venta que se fió. Vacío en un pago.
              */
             venta_id?: string | null;
         };
@@ -740,6 +810,11 @@ export interface components {
             cliente_id: string;
             /** @enum {string} */
             medio: "fiado";
+        };
+        /** @description El pago como está ahora, y a quién y cuánto le queda. */
+        PagoGuardado: {
+            cliente: components["schemas"]["Cliente"];
+            pago: components["schemas"]["MovimientoDeCuenta"];
         };
         /** @description PIN que escribe la persona. Sin `Debug` ni `Serialize`: no se muestra ni se devuelve. */
         Pin: string;
@@ -840,11 +915,13 @@ export interface components {
             ventas: number;
         };
         /** @enum {string} */
-        TipoDeMovimiento: "fiado";
+        TipoDeMovimiento: "fiado" | "pago";
         /** @description Token de una sesión: 64 cifras hexadecimales. Sin `Debug`. */
         Token: string;
         /** @description La venta ya está anulada. */
         VentaAnulada: {
+            /** @description A quién se le había fiado, con su deuda de ahora. Solo va en un fiado. */
+            cliente?: components["schemas"]["Cliente"];
             /** @description Los productos de la venta como están ahora, una vez cada uno, para poner al día el catálogo. */
             productos: components["schemas"]["Producto"][];
             venta: components["schemas"]["VentaDetalle"];
@@ -893,7 +970,7 @@ export interface components {
             monto_exacto: components["schemas"]["Centimos"];
             pago: components["schemas"]["Pago"];
             redondeo: components["schemas"]["Centimos"];
-            /** @description Lo que se cobró, y lo que hay que devolver si se anula. */
+            /** @description Lo que se cobró, y lo que hay que devolver si se anula. En un fiado, lo que se le anotó. */
             total: components["schemas"]["Centimos"];
         };
         /** @description La venta ya está en el servidor. */
@@ -1217,6 +1294,97 @@ export interface operations {
             };
         };
     };
+    registrar_pago: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cliente_id: string;
+                /** @description Lo crea la app */
+                pago_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DatosPago"];
+            };
+        };
+        responses: {
+            /** @description Ya estaba anotado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagoGuardado"];
+                };
+            };
+            /** @description Anotado */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagoGuardado"];
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description cliente_no_existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description pago_ya_guardado o pago_mayor_que_la_deuda */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChoqueCliente"];
+                };
+            };
+            /** @description pago_invalido */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
     corregir_stock: {
         parameters: {
             query?: never;
@@ -1477,6 +1645,86 @@ export interface operations {
             };
             /** @description cantidad_invalida, precio_invalido, costo_invalido o proveedor_invalido */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    anular_pago: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pago_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnularPago"];
+            };
+        };
+        responses: {
+            /** @description Ya estaba anulado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagoGuardado"];
+                };
+            };
+            /** @description Anulado */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagoGuardado"];
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description solo_dueno */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description pago_no_existe */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2369,7 +2617,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorApi"];
                 };
             };
-            /** @description venta_ya_anulada o fiado_no_se_anula */
+            /** @description venta_ya_anulada */
             409: {
                 headers: {
                     [name: string]: unknown;

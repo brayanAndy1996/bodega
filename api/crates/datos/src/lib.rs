@@ -14,6 +14,7 @@ mod bitacora;
 mod clientes;
 mod hechas;
 mod intentos;
+mod pagos;
 mod permisos;
 mod productos;
 mod stock;
@@ -27,6 +28,7 @@ pub use clientes::{
 };
 pub use hechas::{AlAnular, Anulada, DelDia, EnLista, Hecha, LineaHecha, Suma, VENTAS_POR_PAGINA};
 pub use intentos::{Conteo, Tope};
+pub use pagos::{Pagado, PagoAnulado, PagoDeCliente};
 pub use productos::{DatosProducto, Guardado, PAGINA, Producto};
 pub use sqlx::Error;
 pub use stock::{Correccion, DeCompra, Llegada, Motivo, Movido};

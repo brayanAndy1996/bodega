@@ -86,8 +86,6 @@ pub enum Anulada {
     Repetida(Hecha, Vec<Producto>),
     /// La anuló otra persona u otro celular.
     PorOtro,
-    /// Es un fiado: hasta la spec 011 no se anula, y la deuda queda como estaba.
-    Fiada,
     NoExiste,
 }
 
@@ -321,7 +319,7 @@ impl Escritura {
             return Ok(Anulada::NoExiste);
         };
         if antes.fiada {
-            return Ok(Anulada::Fiada);
+            todo!("spec 011")
         }
         match antes.por_el_mismo {
             Some(true) => {

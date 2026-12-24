@@ -13,6 +13,7 @@
 pub mod acceso;
 pub mod clientes;
 pub mod dia;
+pub mod pagos;
 pub mod productos;
 pub mod stock;
 pub mod ventas;

@@ -8,12 +8,13 @@ use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use contratos::{
-    ChoqueCliente, Cliente, CodigoError, CuentaCliente, DatosCliente, DatosClienteDueno, ErrorApi,
-    ListaClientes, MovimientoDeCuenta, Saldo, TipoDeMovimiento,
+    Centimos, ChoqueCliente, Cliente, CodigoError, CuentaCliente, DatosCliente, DatosClienteDueno,
+    ErrorApi, ListaClientes, MedioDeCobro, MovimientoDeCuenta, Saldo, TipoDeMovimiento,
 };
 use datos::{ClienteGuardado, TipoDeCuenta};
 use dominio::acceso::Celular;
 use dominio::clientes::NombreCliente;
+use dominio::ventas::Medio;
 use uuid::Uuid;
 
 use crate::Estado;
@@ -234,10 +235,19 @@ pub async fn cuenta(
             id: fila.id,
             tipo: match fila.tipo {
                 TipoDeCuenta::Fiado => TipoDeMovimiento::Fiado,
+                TipoDeCuenta::Pago => TipoDeMovimiento::Pago,
             },
             hora: fila.hora,
             cambio: Saldo(fila.cambio),
             venta_id: fila.venta,
+            medio: fila.medio.and_then(|medio| match medio {
+                Medio::Efectivo => Some(MedioDeCobro::Efectivo),
+                Medio::YapePlin => Some(MedioDeCobro::YapePlin),
+                Medio::Tarjeta => Some(MedioDeCobro::Tarjeta),
+                Medio::Fiado => None,
+            }),
+            redondeo: Centimos(fila.redondeo),
+            anulado: fila.anulado,
         });
     Ok(Json(CuentaCliente {
         cliente: el_cliente(cuenta.cliente),

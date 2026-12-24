@@ -185,7 +185,8 @@ pub async fn ver(
     Ok(Json(el_detalle(hecha.ok_or(CodigoError::VentaNoExiste)?)))
 }
 
-/// Deja una venta sin efecto y devuelve al stock lo que movió. No la borra ni se puede deshacer.
+/// Deja una venta sin efecto y devuelve al stock lo que movió. Si se fió, también la resta de la
+/// deuda. No la borra ni se puede deshacer.
 ///
 /// Repetirlo desde el mismo celular no la anula otra vez.
 #[utoipa::path(
@@ -202,7 +203,7 @@ pub async fn ver(
         (status = 400, description = "pedido_invalido", body = ErrorApi),
         (status = 401, description = "sesion_cerrada", body = ErrorApi),
         (status = 404, description = "venta_no_existe", body = ErrorApi),
-        (status = 409, description = "venta_ya_anulada o fiado_no_se_anula", body = ErrorApi),
+        (status = 409, description = "venta_ya_anulada", body = ErrorApi),
         (status = 503, description = "no_disponible", body = ErrorApi)
     )
 )]
@@ -230,7 +231,6 @@ pub async fn anular(
         Anulada::Nueva(hecha, productos) => (StatusCode::CREATED, hecha, productos),
         Anulada::Repetida(hecha, productos) => (StatusCode::OK, hecha, productos),
         Anulada::PorOtro => return Err(CodigoError::VentaYaAnulada.into()),
-        Anulada::Fiada => return Err(CodigoError::FiadoNoSeAnula.into()),
         Anulada::NoExiste => return Err(CodigoError::VentaNoExiste.into()),
     };
     Ok((
@@ -238,6 +238,7 @@ pub async fn anular(
         Json(VentaAnulada {
             venta: el_detalle(hecha),
             productos: productos.into_iter().map(para_la_app).collect(),
+            cliente: None, // Spec 011: a quién se le fió, leído en la misma transacción.
         }),
     ))
 }

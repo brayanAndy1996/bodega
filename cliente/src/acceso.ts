@@ -32,6 +32,10 @@ export type ChoqueCliente = components['schemas']['ChoqueCliente'];
 export type CuentaCliente = components['schemas']['CuentaCliente'];
 export type MovimientoDeCuenta = components['schemas']['MovimientoDeCuenta'];
 export type TipoDeMovimiento = components['schemas']['TipoDeMovimiento'];
+export type MedioDeCobro = components['schemas']['MedioDeCobro'];
+export type DatosPago = components['schemas']['DatosPago'];
+export type PagoGuardado = components['schemas']['PagoGuardado'];
+export type AnularPago = components['schemas']['AnularPago'];
 
 export type Resultado<T> =
   | {
@@ -97,7 +101,10 @@ const CODIGOS: Record<CodigoError, true> = {
   cliente_no_existe: true,
   cliente_ya_guardado: true,
   cliente_cambiado: true,
-  fiado_no_se_anula: true,
+  pago_invalido: true,
+  pago_no_existe: true,
+  pago_ya_guardado: true,
+  pago_mayor_que_la_deuda: true,
 };
 
 type Respuesta = { data?: unknown; error?: unknown; response: Response };

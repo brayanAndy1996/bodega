@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::CodigoError;
+use crate::{Centimos, CodigoError, MedioDeCobro};
 
 /// Céntimos con signo. En una deuda, bajo cero es saldo a favor del cliente.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -68,10 +68,10 @@ pub struct DatosClienteDueno {
     pub edicion: i32,
 }
 
-/// Cuerpo de los 409 al guardar un cliente: un error con el cliente como está ahora.
+/// Cuerpo de los 409 al guardar un cliente o un pago suyo: un error con el cliente como está ahora.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct ChoqueCliente {
-    /// `cliente_ya_guardado` o `cliente_cambiado`.
+    /// `cliente_ya_guardado`, `cliente_cambiado`, `pago_ya_guardado` o `pago_mayor_que_la_deuda`.
     pub codigo: CodigoError,
     /// Texto listo para mostrar. No lleva el nombre.
     pub mensaje: String,
@@ -88,7 +88,9 @@ pub struct CuentaCliente {
     pub hay_mas: bool,
 }
 
-/// Algo que cambió la deuda. No dice quién lo anotó: eso lo ve solo el dueño.
+/// Un fiado o un pago. No dice quién lo anotó: eso lo ve solo el dueño.
+///
+/// La deuda es la suma de los `cambio` menos los `redondeo`, sin los anulados.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct MovimientoDeCuenta {
     pub id: Uuid,
@@ -96,16 +98,25 @@ pub struct MovimientoDeCuenta {
     /// La que vale: milisegundos desde 1970, en UTC.
     #[schema(example = 1797954120000_i64)]
     pub hora: i64,
-    /// Lo que subió la deuda, o lo que bajó si es menor que cero.
+    /// Lo que subió la deuda. En un pago, lo que entregó, bajo cero.
     pub cambio: Saldo,
-    /// La venta que se fió. Vacío en lo que no es una venta.
+    /// La venta que se fió. Vacío en un pago.
     pub venta_id: Option<Uuid>,
+    /// Con qué pagó. Vacío en un fiado.
+    pub medio: Option<MedioDeCobro>,
+    /// Lo que se le perdonó al pagar en efectivo todo lo que debía, de 0 a 9 céntimos. 0 si ya no
+    /// vale.
+    pub redondeo: Centimos,
+    /// Cuándo se anuló, según el servidor. Vacío: vale.
+    #[schema(example = json!(null))]
+    pub anulado: Option<i64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TipoDeMovimiento {
     Fiado,
+    Pago,
 }
 
 // A mano: el nombre y el celular no deben llegar a un registro ni al mensaje de una prueba.

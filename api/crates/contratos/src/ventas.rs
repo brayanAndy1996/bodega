@@ -173,7 +173,7 @@ pub struct VentaDetalle {
     pub pago: Pago,
     pub monto_exacto: Centimos,
     pub redondeo: Centimos,
-    /// Lo que se cobró, y lo que hay que devolver si se anula.
+    /// Lo que se cobró, y lo que hay que devolver si se anula. En un fiado, lo que se le anotó.
     pub total: Centimos,
     /// Cuándo se anuló, según el servidor. Vacío: la venta vale.
     #[schema(example = json!(null))]
@@ -240,4 +240,8 @@ pub struct VentaAnulada {
     pub venta: VentaDetalle,
     /// Los productos de la venta como están ahora, una vez cada uno, para poner al día el catálogo.
     pub productos: Vec<Producto>,
+    /// A quién se le había fiado, con su deuda de ahora. Solo va en un fiado.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub cliente: Option<Cliente>,
 }

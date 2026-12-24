@@ -9,12 +9,12 @@ Empieza cuando la 010 esté cerrada. Cada agente **escribe solo en las carpetas 
 | ID | Rol | Modelo · esfuerzo | Depende de | TDD | ADV | ∥ | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F2 y F3 | hecha |
-| K1 | orquestador | — | 010 cerrada | — | — | ∥ P1 | pendiente |
-| K2 | backend | Sonnet · low | K1 | — | — | ∥ P1 | pendiente |
-| K3 | frontend | Sonnet · low | K2 | — | — | ∥ T1, T2, T5, P1 | pendiente |
-| T1 | tester | Opus · high | K2 | rojo | — | ∥ T2, T3, T5 | pendiente |
-| T2 | tester | Opus · high | K2 | rojo | — | ∥ T1, T3, T5 | pendiente |
-| T3 | tester | Opus · high | K3 | rojo | — | ∥ T1, T2, T5, B1 | pendiente |
+| K1 | orquestador | — | 010 cerrada | — | — | ∥ P1 | hecha |
+| K2 | backend | Sonnet · low | K1 | — | — | ∥ P1 | hecha |
+| K3 | frontend | Sonnet · low | K2 | — | — | ∥ T1, T2, T5, P1 | hecha |
+| T1 | tester | Opus · high | K2 | rojo | — | ∥ T2, T3, T5 | en curso |
+| T2 | tester | Opus · high | K2 | rojo | — | ∥ T1, T3, T5 | en curso |
+| T3 | tester | Opus · high | K3 | rojo | — | ∥ T1, T2, T5, B1 | en curso |
 | T4 | tester | Opus · medium | T3, P1 | rojo | — | ∥ B1, F1 | pendiente |
 | T5 | tester | Opus · high | K2 | ocultos | — | ∥ T1, T2, T3 | pendiente |
 | B1 | backend | Opus · high | T1, T2 | verde | — | ∥ T3, T4, F1 a F3 | pendiente |

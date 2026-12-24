@@ -377,6 +377,134 @@
         ]
       }
     },
+    "/v1/clientes/{cliente_id}/pagos/{pago_id}": {
+      "put": {
+        "tags": [
+          "clientes"
+        ],
+        "summary": "Anota lo que un cliente pagó de lo que debe. Repetir el mismo pedido no anota otro.",
+        "description": "Si paga en efectivo todo lo que debe, los céntimos que no se pueden dar se le perdonan.",
+        "operationId": "registrar_pago",
+        "parameters": [
+          {
+            "name": "cliente_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "pago_id",
+            "in": "path",
+            "description": "Lo crea la app",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosPago"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Ya estaba anotado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagoGuardado"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Anotado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagoGuardado"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "cliente_no_existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "pago_ya_guardado o pago_mayor_que_la_deuda",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChoqueCliente"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "pago_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
     "/v1/correcciones/{correccion_id}": {
       "put": {
         "tags": [
@@ -714,6 +842,113 @@
           },
           "422": {
             "description": "cantidad_invalida, precio_invalido, costo_invalido o proveedor_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/v1/dueno/pagos/{pago_id}/anulacion": {
+      "put": {
+        "tags": [
+          "dueno"
+        ],
+        "summary": "Deja sin efecto un pago mal anotado: la deuda vuelve. No lo borra ni se puede deshacer. Solo el\ndueño.",
+        "operationId": "anular_pago",
+        "parameters": [
+          {
+            "name": "pago_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnularPago"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Ya estaba anulado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagoGuardado"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Anulado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagoGuardado"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "solo_dueno",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "pago_no_existe",
             "content": {
               "application/json": {
                 "schema": {
@@ -1782,7 +2017,7 @@
         "tags": [
           "ventas"
         ],
-        "summary": "Deja una venta sin efecto y devuelve al stock lo que movió. No la borra ni se puede deshacer.",
+        "summary": "Deja una venta sin efecto y devuelve al stock lo que movió. Si se fió, también la resta de la\ndeuda. No la borra ni se puede deshacer.",
         "description": "Repetirlo desde el mismo celular no la anula otra vez.",
         "operationId": "anular_venta",
         "parameters": [
@@ -1858,7 +2093,7 @@
             }
           },
           "409": {
-            "description": "venta_ya_anulada o fiado_no_se_anula",
+            "description": "venta_ya_anulada",
             "content": {
               "application/json": {
                 "schema": {
@@ -1896,6 +2131,11 @@
           "vuelve_y_se_conto",
           "no_vuelve"
         ]
+      },
+      "AnularPago": {
+        "type": "object",
+        "description": "Cuerpo de `PUT /v1/dueno/pagos/{pago_id}/anulacion`: va vacío, `{}`.",
+        "additionalProperties": false
       },
       "BodegaPropia": {
         "type": "object",
@@ -1940,7 +2180,7 @@
       },
       "ChoqueCliente": {
         "type": "object",
-        "description": "Cuerpo de los 409 al guardar un cliente: un error con el cliente como está ahora.",
+        "description": "Cuerpo de los 409 al guardar un cliente o un pago suyo: un error con el cliente como está ahora.",
         "required": [
           "codigo",
           "mensaje",
@@ -1952,7 +2192,7 @@
           },
           "codigo": {
             "$ref": "#/components/schemas/CodigoError",
-            "description": "`cliente_ya_guardado` o `cliente_cambiado`."
+            "description": "`cliente_ya_guardado`, `cliente_cambiado`, `pago_ya_guardado` o `pago_mayor_que_la_deuda`."
           },
           "mensaje": {
             "type": "string",
@@ -2067,11 +2307,14 @@
           "venta_ya_guardada",
           "venta_no_existe",
           "venta_ya_anulada",
-          "fiado_no_se_anula",
           "nombre_de_cliente_invalido",
           "cliente_no_existe",
           "cliente_ya_guardado",
           "cliente_cambiado",
+          "pago_invalido",
+          "pago_no_existe",
+          "pago_ya_guardado",
+          "pago_mayor_que_la_deuda",
           "demasiados_intentos",
           "demasiados_ingresos",
           "conexion_frenada",
@@ -2304,6 +2547,24 @@
             ],
             "description": "A quién se le compró, de 1 a 60 caracteres.",
             "example": "Distribuidora de ejemplo"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DatosPago": {
+        "type": "object",
+        "description": "Cuerpo de `PUT /v1/clientes/{cliente_id}/pagos/{pago_id}`: un pago que ya se recibió.",
+        "required": [
+          "monto",
+          "medio"
+        ],
+        "properties": {
+          "medio": {
+            "$ref": "#/components/schemas/MedioDeCobro"
+          },
+          "monto": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "Lo que entregó, sin el vuelto. En efectivo termina en cero: no hay monedas más chicas."
           }
         },
         "additionalProperties": false
@@ -2793,6 +3054,15 @@
           }
         }
       },
+      "MedioDeCobro": {
+        "type": "string",
+        "description": "Con qué pagó.",
+        "enum": [
+          "efectivo",
+          "yape_plin",
+          "tarjeta"
+        ]
+      },
       "MedioDePago": {
         "type": "string",
         "description": "Con qué se pagó, sin los montos.",
@@ -2816,17 +3086,27 @@
       },
       "MovimientoDeCuenta": {
         "type": "object",
-        "description": "Algo que cambió la deuda. No dice quién lo anotó: eso lo ve solo el dueño.",
+        "description": "Un fiado o un pago. No dice quién lo anotó: eso lo ve solo el dueño.\n\nLa deuda es la suma de los `cambio` menos los `redondeo`, sin los anulados.",
         "required": [
           "id",
           "tipo",
           "hora",
-          "cambio"
+          "cambio",
+          "redondeo"
         ],
         "properties": {
+          "anulado": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Cuándo se anuló, según el servidor. Vacío: vale.",
+            "example": null
+          },
           "cambio": {
             "$ref": "#/components/schemas/Saldo",
-            "description": "Lo que subió la deuda, o lo que bajó si es menor que cero."
+            "description": "Lo que subió la deuda. En un pago, lo que entregó, bajo cero."
           },
           "hora": {
             "type": "integer",
@@ -2838,6 +3118,21 @@
             "type": "string",
             "format": "uuid"
           },
+          "medio": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MedioDeCobro",
+                "description": "Con qué pagó. Vacío en un fiado."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "redondeo": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "Lo que se le perdonó al pagar en efectivo todo lo que debía, de 0 a 9 céntimos. 0 si ya no\nvale."
+          },
           "tipo": {
             "$ref": "#/components/schemas/TipoDeMovimiento"
           },
@@ -2847,7 +3142,7 @@
               "null"
             ],
             "format": "uuid",
-            "description": "La venta que se fió. Vacío en lo que no es una venta."
+            "description": "La venta que se fió. Vacío en un pago."
           }
         }
       },
@@ -2923,6 +3218,22 @@
           }
         ],
         "description": "Cómo pagó el cliente."
+      },
+      "PagoGuardado": {
+        "type": "object",
+        "description": "El pago como está ahora, y a quién y cuánto le queda.",
+        "required": [
+          "pago",
+          "cliente"
+        ],
+        "properties": {
+          "cliente": {
+            "$ref": "#/components/schemas/Cliente"
+          },
+          "pago": {
+            "$ref": "#/components/schemas/MovimientoDeCuenta"
+          }
+        }
       },
       "Pin": {
         "type": "string",
@@ -3119,7 +3430,8 @@
       "TipoDeMovimiento": {
         "type": "string",
         "enum": [
-          "fiado"
+          "fiado",
+          "pago"
         ]
       },
       "Token": {
@@ -3135,6 +3447,10 @@
           "productos"
         ],
         "properties": {
+          "cliente": {
+            "$ref": "#/components/schemas/Cliente",
+            "description": "A quién se le había fiado, con su deuda de ahora. Solo va en un fiado."
+          },
           "productos": {
             "type": "array",
             "items": {
@@ -3242,7 +3558,7 @@
           },
           "total": {
             "$ref": "#/components/schemas/Centimos",
-            "description": "Lo que se cobró, y lo que hay que devolver si se anula."
+            "description": "Lo que se cobró, y lo que hay que devolver si se anula. En un fiado, lo que se le anotó."
           }
         }
       },

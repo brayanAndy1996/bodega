@@ -233,10 +233,6 @@ impl IntoResponse for Fallo {
                 StatusCode::CONFLICT,
                 "Esta venta ya estaba anulada. Antes de devolver el dinero, pregunta si ya se devolvió.",
             ),
-            C::FiadoNoSeAnula => (
-                StatusCode::CONFLICT,
-                "Una venta fiada todavía no se puede anular. Anótalo en tu cuaderno.",
-            ),
             C::NombreDeClienteInvalido => (
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "Escribe el nombre del cliente con letras o números, 40 como máximo.",
@@ -249,6 +245,19 @@ impl IntoResponse for Fallo {
             C::ClienteCambiado => (
                 StatusCode::CONFLICT,
                 "Este cliente cambió mientras lo escribías. Si guardas otra vez, queda lo que escribiste.",
+            ),
+            C::PagoInvalido => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "Escribe cuánto te pagó. En efectivo, sin céntimos sueltos: S/ 8.50, no S/ 8.57.",
+            ),
+            C::PagoNoExiste => (StatusCode::NOT_FOUND, "Ese pago no está en tu bodega."),
+            C::PagoYaGuardado => (
+                StatusCode::CONFLICT,
+                "El pago que tocaste antes sí se anotó. Revisa la cuenta antes de anotar otro.",
+            ),
+            C::PagoMayorQueLaDeuda => (
+                StatusCode::CONFLICT,
+                "Ahora debe menos que eso. Mira cuánto debe y anota el pago otra vez.",
             ),
             C::NoDisponible => (
                 StatusCode::SERVICE_UNAVAILABLE,

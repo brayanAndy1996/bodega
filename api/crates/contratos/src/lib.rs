@@ -22,6 +22,7 @@ pub struct Salud {
 mod acceso;
 mod clientes;
 mod errores;
+mod pagos;
 mod productos;
 mod stock;
 mod ventas;
@@ -32,6 +33,7 @@ pub use clientes::{
     MovimientoDeCuenta, Saldo, TipoDeMovimiento,
 };
 pub use errores::{CodigoError, ErrorApi};
+pub use pagos::{AnularPago, DatosPago, MedioDeCobro, PagoGuardado};
 pub use productos::{
     Centimos, ChoqueProducto, DatosProducto, ListaProductos, Producto, SeVendePor,
 };

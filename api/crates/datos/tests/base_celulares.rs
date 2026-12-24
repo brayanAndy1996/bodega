@@ -334,6 +334,24 @@ async fn ca_01_ca_05_con_seis_abiertos_se_entra(_: PgPoolOptions, conexion: PgCo
     assert_eq!(prueba.entra(dueno(7), 7, None).await, Apertura::Abierta);
 }
 
+/// Pedir que se cierre el mismo celular desde el que se entra no cierra nada.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_05_cerrar_el_mismo_celular_al_entrar_se_pasa_por_alto(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = preparar(conexion);
+    let [_, uno, ..] = prueba.con_cinco().await;
+    assert_eq!(
+        prueba.entra(dueno(1), 6, Some(uno)).await,
+        Apertura::Abierta
+    );
+    // Su sesión de antes sigue, como si no hubiera pedido nada.
+    let motivos = ["01|-", "02|-", "03|-", "04|-", "06|-", "0a|-"];
+    assert_eq!(prueba.motivos(A).await, motivos);
+    assert_eq!(prueba.en_orden().await, ["a1|d1|ingreso|-"]);
+}
+
 // --- Plan Básico, y cambiar de plan ---
 
 #[sqlx::test(migrator = "datos::MIGRADOR")]
@@ -656,6 +674,54 @@ async fn ca_07_cerrar_un_celular_cierra_todas_sus_sesiones(
     }
 }
 
+/// Se cierra también lo que no cuenta como abierto: si no, reviviría al activar a la persona. Sin
+/// nada abierto, no hay fila.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_07_cierra_tambien_las_vencidas_y_las_de_alguien_inactivo(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = preparar(conexion);
+    prueba.con_vendedor().await;
+    let de_siempre = prueba.sesion_de(&HUELLA_A).await;
+    // El 1 está abierto por una; el 2 y el 3, por ninguna.
+    let uno = prueba.abrir_a_mano(dueno(1), 1, None, DIA, HORA).await;
+    prueba
+        .abrir_a_mano(dueno(1), 2, None, 200 * DIA, 91 * DIA)
+        .await;
+    prueba.abrir_a_mano(vendedor(1), 3, None, DIA, HORA).await;
+    let dos = prueba.abrir_a_mano(vendedor(2), 4, None, DIA, HORA).await;
+    let tres = prueba
+        .abrir_a_mano(dueno(3), 5, None, 200 * DIA, 91 * DIA)
+        .await;
+    prueba
+        .sql("UPDATE usuarios SET activo = false WHERE rol = 'vendedor'")
+        .await;
+    for id in [uno, dos, tres] {
+        let cerrado = prueba.cierra(&HUELLA_A, id).await;
+        assert_eq!(quedan(cerrado), [de_siempre]);
+    }
+    let motivos = [
+        "01|cerrado_por_el_dueno",
+        "02|cerrado_por_el_dueno",
+        "03|cerrado_por_el_dueno",
+        "04|cerrado_por_el_dueno",
+        "05|cerrado_por_el_dueno",
+        "0a|-",
+    ];
+    assert_eq!(prueba.motivos(A).await, motivos);
+    let anotado = [format!("a1|0d|celular_cerrado|{uno}")];
+    assert_eq!(prueba.en_orden().await, anotado);
+
+    // Al volver el vendedor, no revive ninguna.
+    prueba.sql("UPDATE usuarios SET activo = true").await;
+    for n in [3, 4] {
+        assert!(!prueba.sirve(n).await, "{n}");
+    }
+    let lista = prueba.lista(&HUELLA_A).await.celulares;
+    assert_eq!(ids(&lista), [de_siempre]);
+}
+
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_07_con_el_identificador_de_antes_de_que_volviera_a_entrar(
     _: PgPoolOptions,
@@ -828,6 +894,23 @@ async fn ca_12_el_motivo_de_cada_cierre(_: PgPoolOptions, conexion: PgConnectOpt
         .await;
     for n in [0xA, 6, 0xEE] {
         assert_eq!(prueba.por_que(n).await, None, "{n:x}");
+    }
+    // Si venció y después la cerraron, manda el motivo.
+    for (n, motivo, dice) in [
+        (7, "otro_celular", Some(Cierre::OtroCelular)),
+        (8, "cerrado_por_el_dueno", Some(Cierre::Dueno)),
+        (9, "salir", None),
+    ] {
+        prueba
+            .abrir_a_mano(dueno(n), n, None, 200 * DIA, 91 * DIA)
+            .await;
+        prueba
+            .sql(&format!(
+                "UPDATE sesiones SET cerrada_en = now(), motivo_cierre = '{motivo}'
+                  WHERE get_byte(huella, 0) = {n}"
+            ))
+            .await;
+        assert_eq!(prueba.por_que(n).await, dice, "vencida, {motivo}");
     }
     // A quien ya no está activo no se le cuenta nada; al dueño, sí.
     prueba

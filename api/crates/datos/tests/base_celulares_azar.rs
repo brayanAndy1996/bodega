@@ -1,9 +1,6 @@
 //! Spec 013, CA-26: 200 bodegas al azar, de 60 operaciones, dan lo mismo que una segunda
 //! implementación, escrita aquí desde `valores.md`: listas, motivos, bitácora y tope. En ninguna un
 //! dueño con su PIN se queda afuera. En cuatro pruebas de 50, para que corran a la vez.
-//!
-//! Lo que `valores.md` no dice no se pregunta: qué pasa al cerrar un celular al que solo le quedan
-//! sesiones vencidas o de alguien inactivo, o al entrar pidiendo cerrar el propio.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod comun;
@@ -56,8 +53,6 @@ struct Sesion {
     entro: i64,
     usado: i64,
     motivo: Option<&'static str>,
-    /// Ya había vencido cuando la cerraron: no se pregunta qué mensaje recibe.
-    vencio_antes: bool,
     conocido: bool,
 }
 
@@ -99,12 +94,6 @@ impl EnMemoria {
             .any(|s| s.aparato == aparato && self.sirve(s))
     }
 
-    /// Sin cerrar y sin servir: lo único que le queda a ese celular.
-    fn a_medias(&self, aparato: usize) -> bool {
-        let sin_cerrar = |s: &Sesion| s.aparato == aparato && s.motivo.is_none();
-        !self.abierto(aparato) && self.sesiones.iter().any(sin_cerrar)
-    }
-
     fn lista(&self, este: Option<usize>) -> Vec<CelularAbierto> {
         let mut lista: Vec<CelularAbierto> = Vec::new();
         for aparato in self.abiertos() {
@@ -127,11 +116,9 @@ impl EnMemoria {
     }
 
     fn cerrar(&mut self, motivo: &'static str, cuales: impl Fn(&Sesion) -> bool) -> usize {
-        let ahora = self.ahora;
         let mut cerradas = 0;
         for sesion in &mut self.sesiones {
             if sesion.motivo.is_none() && cuales(sesion) {
-                sesion.vencio_antes = ahora - sesion.usado >= 90 * DIA;
                 sesion.motivo = Some(motivo);
                 cerradas += 1;
             }
@@ -139,8 +126,11 @@ impl EnMemoria {
         cerradas
     }
 
+    /// Todas las que nadie cerró, sirvan o no. La fila, solo si estaba abierto.
     fn cerrar_celular(&mut self, desde: usize, id: Uuid, aparato: usize) {
-        if self.cerrar("cerrado_por_el_dueno", |s| s.aparato == aparato) > 0 {
+        let estaba_abierto = self.abierto(aparato);
+        self.cerrar("cerrado_por_el_dueno", |s| s.aparato == aparato);
+        if estaba_abierto {
             self.anotar(DUENO, desde, "celular_cerrado", Some(id));
         }
     }
@@ -169,7 +159,7 @@ impl EnMemoria {
         let habia = quedarian.len();
         let elegido = cerrar.filter(|_| persona == DUENO);
         let elegido = elegido.and_then(|(id, cual)| Some((id, cual?)));
-        let elegido = elegido.filter(|(_, cual)| quedarian.contains(cual));
+        let elegido = elegido.filter(|(_, cual)| *cual != aparato);
         quedarian.retain(|a| Some(*a) != elegido.map(|(_, cual)| cual));
         if !quedarian.contains(&aparato) {
             quedarian.push(aparato);
@@ -211,6 +201,10 @@ struct Veces {
     cerro: u32,
     cerro_sin_sesion: u32,
     no_existe: u32,
+    /// A un celular sin abrir le quedaban sesiones vencidas o de alguien inactivo.
+    cerro_lo_que_quedaba: u32,
+    /// Entró pidiendo cerrar el mismo celular.
+    pidio_el_propio: u32,
 }
 
 struct Bodega<'a> {
@@ -279,7 +273,7 @@ impl Bodega<'_> {
     }
 
     /// Un `id` para cerrar y de qué celular es: casi siempre de esta bodega, uno de los de ahora o de
-    /// antes. `None` si tocó algo que `valores.md` no dice.
+    /// antes. `None` si todavía no hay ninguno.
     fn elegir(&mut self) -> Option<(Uuid, Option<usize>)> {
         if self.azar.por_ciento(8) {
             let ninguno = Uuid::from_u128(0x404);
@@ -288,7 +282,7 @@ impl Bodega<'_> {
         let de_ahora = self.azar.por_ciento(60);
         let cual = self.alguna(|debe, s| debe.sirve(s) || !de_ahora)?;
         let sesion = &self.debe.sesiones[cual];
-        (!self.debe.a_medias(sesion.aparato)).then_some((sesion.id, Some(sesion.aparato)))
+        Some((sesion.id, Some(sesion.aparato)))
     }
 
     async fn entrar(
@@ -298,7 +292,6 @@ impl Bodega<'_> {
         pin: &str,
         cerrar: Option<(Uuid, Option<usize>)>,
     ) -> Debe {
-        let cerrar = cerrar.filter(|(_, cual)| *cual != Some(aparato));
         let habia = self.debe.abiertos().len();
         let cuantas = self.debe.sesiones.len();
         let mut huella = [0; 32];
@@ -333,6 +326,8 @@ impl Bodega<'_> {
                 self.guardar(huella, persona, aparato, modelo).await;
                 let cerro = self.debe.bitacora.len() > cierres;
                 self.veces.entro_cerrando += u32::from(cerro);
+                let propio = cerrar.is_some_and(|(_, cual)| cual == Some(aparato));
+                self.veces.pidio_el_propio += u32::from(propio && persona == DUENO && !basico);
                 self.veces.entro_con_seis += u32::from(habia > 5 && !basico);
                 self.veces.salio_por_el_plan += u32::from(basico && habia > 1);
                 self.debe.anotar(persona, aparato, "ingreso", None);
@@ -373,7 +368,6 @@ impl Bodega<'_> {
             entro,
             usado: entro,
             motivo: None,
-            vencio_antes: false,
             conocido: true,
         });
     }
@@ -418,7 +412,11 @@ impl Bodega<'_> {
             assert_eq!(sale, Cerrado::NoExiste, "{:#?}", self.debe);
             return;
         };
-        self.veces.cerro += u32::from(self.debe.abierto(cual));
+        let abierto = self.debe.abierto(cual);
+        let sin_cerrar = |s: &Sesion| s.aparato == cual && s.motivo.is_none();
+        let quedaba = !abierto && self.debe.sesiones.iter().any(sin_cerrar);
+        self.veces.cerro += u32::from(abierto);
+        self.veces.cerro_lo_que_quedaba += u32::from(quedaba);
         self.debe.cerrar_celular(desde.aparato, id, cual);
         let Cerrado::Listo(quedan) = sale else {
             panic!("no se cerró: {sale:?} {:#?}", self.debe);
@@ -540,9 +538,6 @@ impl Bodega<'_> {
     }
 
     async fn motivo_de(&self, sesion: &Sesion) {
-        if sesion.vencio_antes {
-            return;
-        }
         let dice = self.prueba.base.por_que_se_cerro(&sesion.huella).await;
         assert_eq!(dice.unwrap(), self.debe.por_que(sesion), "{sesion:?}");
     }
@@ -701,6 +696,8 @@ async fn cincuenta(prueba: &Prueba, tanda: u32) {
         cerro,
         cerro_sin_sesion,
         no_existe,
+        cerro_lo_que_quedaba,
+        pidio_el_propio,
     } = veces;
     let menos = [
         tope_del_dueno,
@@ -712,7 +709,8 @@ async fn cincuenta(prueba: &Prueba, tanda: u32) {
         no_existe,
     ];
     assert!(menos.iter().all(|n| *n >= 10), "{menos:?}");
-    assert!(entro_con_seis >= 1, "nunca hubo seis");
+    let raras = [entro_con_seis, cerro_lo_que_quedaba, pidio_el_propio];
+    assert!(raras.iter().all(|n| *n >= 1), "{raras:?}");
 }
 
 #[sqlx::test(migrator = "datos::MIGRADOR")]

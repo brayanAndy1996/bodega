@@ -33,7 +33,7 @@ El 2026-12-23 el usuario autorizó seguir con las que faltan, en este orden: 009
 | 009 Lista y anulación | A | hecha | — | Lo del celular, en `POR-PROBAR.md` |
 | 028 Tiquetera | B | hecha | — | Lo del celular y la tiquetera, en `POR-PROBAR.md` |
 | 010 Fiar | A | hecha | — | Lo del celular, en `POR-PROBAR.md` |
-| 011 Pagos de fiados | A | en curso | T1 a T3 | Etapa 3. Pantallas dibujadas |
+| 011 Pagos de fiados | A | en curso | B1, F1 y T4 | Etapa 3. Pantallas dibujadas |
 | 012 Mensajes por WhatsApp | C | aprobada | — | Etapa 3. Pantallas dibujadas. Va después de la 011 |
 | 013 Varios celulares | A | aprobada | — | Etapa 4. Pantallas dibujadas. Va después de la 012 |
 | 014 Ventas marcadas | A | aprobada | — | Etapa 4. Pantallas dibujadas. Va después de la 013 |

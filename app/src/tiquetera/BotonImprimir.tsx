@@ -6,8 +6,11 @@ import type { VentaDePapel } from './papel';
 export function BotonImprimir({
   id,
   venta,
+  encima = false,
 }: {
   id: string;
+  /** Chico, con el dibujo encima. */
+  encima?: boolean;
   /** El papel se arma al tocar. `null`: todavía no se sabe de qué bodega es. */
   venta: () => VentaDePapel | null;
 }) {
@@ -21,6 +24,7 @@ export function BotonImprimir({
       texto={ocupado ? 'Imprimiendo…' : 'Imprimir'}
       icono="impresora"
       ocupado={ocupado}
+      encima={encima}
       alTocar={tocar}
     />
   );

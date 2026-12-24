@@ -19,7 +19,16 @@ import { Fondo } from '../../acceso/Fondo';
 import { Icono } from '../../acceso/Iconos';
 import { NO_PUDO_CERRAR } from '../../acceso/navegacion';
 import { estiloTarjeta } from '../../acceso/Tarjeta';
-import { aFavor, type Centimos, centimos, escribirSoles, loQueDebe, montoDe } from '../../calculo';
+import {
+  aFavor,
+  type Centimos,
+  centimos,
+  escribirSoles,
+  loQueDebe,
+  masFiados,
+  montoDe,
+  saldo,
+} from '../../calculo';
 import { SinCliente } from '../../clientes/FormularioCliente';
 import { HojaPago } from '../../clientes/HojaPago';
 import { Inicial } from '../../clientes/Inicial';
@@ -29,6 +38,11 @@ import * as T from '../../clientes/textos';
 import { type ClienteQueSeVe, useClientes } from '../../clientes/useClientes';
 import { useCuenta } from '../../clientes/useCuenta';
 import { color, conAlfa, espacio, letra, radio, tactil, tamanos } from '../../diseno';
+import { BotonWhatsapp, NoSeAbrio } from '../../mensajes/BotonWhatsapp';
+import { horarioRestringido, type Restringido } from '../../mensajes/horario';
+import { PreguntaHorario } from '../../mensajes/PreguntaHorario';
+import * as M from '../../mensajes/textos';
+import { useWhatsapp } from '../../mensajes/useWhatsapp';
 import { Barra } from '../../productos/Barra';
 import { NotaSinInternet } from '../../productos/Destacado';
 import { useCatalogo } from '../../productos/useCatalogo';
@@ -36,12 +50,15 @@ import { useReintento } from '../../productos/useEnvio';
 import { useReposo } from '../../ventas/ConHoja';
 import { escribirRedondeo } from '../../ventas/textos';
 
+/** Lo que queda a la vista encima del aviso de WhatsApp al subir hasta él: el botón y algo más. */
+const SOBRE_EL_AVISO = 200;
+
 type Renglon = ReturnType<typeof useCuenta>['movimientos'][number];
 
 export default function Cuenta() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { catalogo, noPudoCerrar } = useCatalogo();
+  const { sesion, catalogo, noPudoCerrar } = useCatalogo();
   const { sinInternet } = useClientes();
   useReintento(sinInternet);
   const { cliente, movimientos, estado, masFallo, trayendoMas, traerMas, refrescar } =
@@ -53,6 +70,10 @@ export default function Cuenta() {
   const [anulado, setAnulado] = useState(false);
   const [duda, setDuda] = useState<PagoPorAnotar | null>(null);
   const { reposa, reposar } = useReposo();
+  const whatsapp = useWhatsapp();
+  const bajo = useWindowDimensions().height < 750;
+  /** Por qué se pregunta antes de recordarle. `null`: no se pregunta. */
+  const [motivo, setMotivo] = useState<Restringido | null>(null);
   const deQuien = cliente?.id;
 
   // Al volver a la pantalla y cuando llegan movimientos: si el pago ya está en su cuenta, no hay duda.
@@ -72,6 +93,10 @@ export default function Cuenta() {
   const cerrarHoja = useCallback(() => {
     reposar();
     setAbierto(null);
+  }, [reposar]);
+  const cerrarPregunta = useCallback(() => {
+    reposar();
+    setMotivo(null);
   }, [reposar]);
 
   if (estado === 'no_existe') {
@@ -93,6 +118,42 @@ export default function Cuenta() {
     if (pedida.current || !cliente) return;
     pedida.current = true;
     router.navigate(`/pagar/${cliente.id}`);
+  }
+
+  // Solo se recuerda lo que está en el servidor, aunque en pantalla se vea más.
+  const enServidor = cliente ? loQueDebe(cliente.deudaGuardada) : 0;
+  const porEnviarSuyo = cliente?.porEnviar;
+  const celular = cliente?.celular;
+  const puedeRecordar = enServidor > 0 && !!celular && !sinInternet && !duda;
+  // Si con la pregunta puesta deja de poderse, se quita y no vuelve sola.
+  if (motivo && !puedeRecordar) setMotivo(null);
+  const bajoElBoton = sinInternet
+    ? T.NECESITA_INTERNET
+    : !celular
+      ? M.SIN_CELULAR
+      : duda
+        ? M.PAGO_EN_DUDA
+        : porEnviarSuyo?.length
+          ? M.faltaEnviar(
+              centimos(enServidor),
+              loQueDebe(
+                masFiados(
+                  saldo(0),
+                  porEnviarSuyo.map(({ total }) => total),
+                ),
+              ),
+            )
+          : null;
+
+  function abrirRecordatorio() {
+    if (!cliente || !sesion || !puedeRecordar) return;
+    const mensaje = M.mensajeDeDeuda(sesion.bodega.nombre, loQueDebe(cliente.deudaGuardada));
+    whatsapp.abrir(cliente.celular, mensaje);
+  }
+  function recordar() {
+    const restringido = horarioRestringido(Date.now());
+    if (restringido) setMotivo(restringido);
+    else abrirRecordatorio();
   }
 
   // Si otro celular lo anula con la hoja abierta, la hoja lo dice.
@@ -151,11 +212,33 @@ export default function Cuenta() {
             {sinInternet ? (
               <NotaSinInternet texto={T.deudasDe(catalogo.conexion?.lista ?? null)} />
             ) : null}
-            {cliente ? <Persona cliente={cliente} /> : null}
+            {/* Sin internet hay una nota más: en un celular bajo se achica, o su motivo no se ve. */}
+            {cliente ? <Persona cliente={cliente} chica={bajo && sinInternet} /> : null}
             {cliente && loQueDebe(cliente.deuda) > 0 ? (
-              <View style={estilos.pagar}>
+              <View style={estilos.cobrar}>
                 <Boton texto={T.REGISTRAR_PAGO} apagado={sinInternet} alTocar={registrarPago} />
-                {sinInternet ? <Text style={estilos.porque}>{T.NECESITA_INTERNET}</Text> : null}
+                {enServidor > 0 ? (
+                  <View style={estilos.pagar}>
+                    <BotonWhatsapp
+                      texto={M.RECORDAR}
+                      apagado={!puedeRecordar}
+                      alTocar={recordar}
+                    />
+                    {bajoElBoton ? <Text style={estilos.porque}>{bajoElBoton}</Text> : null}
+                  </View>
+                ) : sinInternet ? (
+                  <Text style={[estilos.porque, estilos.pegado]}>{T.NECESITA_INTERNET}</Text>
+                ) : null}
+              </View>
+            ) : null}
+            {whatsapp.fallo ? (
+              // En un celular bajo quedaría bajo la barra: se sube hasta que se vea.
+              <View
+                onLayout={({ nativeEvent: { layout } }) => {
+                  if (bajo) lista.current?.scrollToOffset({ offset: layout.y - SOBRE_EL_AVISO });
+                }}
+              >
+                <NoSeAbrio />
               </View>
             ) : null}
             {sinInternet ? null : sinConfirmar}
@@ -192,12 +275,12 @@ export default function Cuenta() {
   );
   return (
     <View style={estilos.todo}>
-      <Stack.Screen options={{ gestureEnabled: !pago }} />
-      {/* Con la hoja abierta, el lector de pantalla no anda por lo de atrás. */}
+      <Stack.Screen options={{ gestureEnabled: !pago && !motivo }} />
+      {/* Con una hoja abierta, el lector de pantalla no anda por lo de atrás. */}
       <View
         style={estilos.todo}
-        accessibilityElementsHidden={pago !== null}
-        importantForAccessibility={pago ? 'no-hide-descendants' : 'auto'}
+        accessibilityElementsHidden={pago !== null || motivo !== null}
+        importantForAccessibility={pago || motivo ? 'no-hide-descendants' : 'auto'}
         pointerEvents={reposa ? 'none' : 'auto'}
       >
         {pantalla}
@@ -217,16 +300,32 @@ export default function Cuenta() {
           }}
         />
       ) : null}
+      {motivo ? (
+        <PreguntaHorario
+          motivo={motivo}
+          alDespues={cerrarPregunta}
+          alRecordar={() => {
+            cerrarPregunta();
+            abrirRecordatorio();
+          }}
+        />
+      ) : null}
     </View>
   );
 }
 
-function Persona({ cliente: { nombre, celular, deuda } }: { cliente: ClienteQueSeVe }) {
+function Persona({
+  cliente: { nombre, celular, deuda },
+  chica,
+}: {
+  cliente: ClienteQueSeVe;
+  chica: boolean;
+}) {
   const debe = loQueDebe(deuda);
   const sobra = aFavor(deuda);
   return (
-    <View style={estilos.persona}>
-      <Inicial nombre={nombre} lado={78} />
+    <View style={[estilos.persona, chica && estilos.personaChica]}>
+      <Inicial nombre={nombre} lado={chica ? 52 : 78} />
       <Text style={estilos.nombre} numberOfLines={2}>
         {nombre}
       </Text>
@@ -380,6 +479,7 @@ const estilos = StyleSheet.create({
     padding: 18,
     alignItems: 'center',
   },
+  personaChica: { padding: 10 },
   nombre: {
     marginTop: 8,
     textAlign: 'center',
@@ -400,7 +500,10 @@ const estilos = StyleSheet.create({
     lineHeight: 22,
     color: color.tinta,
   },
+  cobrar: { gap: 14 },
   pagar: { gap: 6 },
+  // Sin el otro botón, el motivo va junto a «Registrar pago».
+  pegado: { marginTop: -8 },
   porque: {
     textAlign: 'center',
     fontFamily: letra.normal,

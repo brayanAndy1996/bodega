@@ -17,6 +17,13 @@ import { centimos, escribirCantidad, escribirSoles, vuelto } from '../../calculo
 import { comoQuedo, FIASTE } from '../../clientes/textos';
 import { useClientes } from '../../clientes/useClientes';
 import { color, conAlfa, degradado, espacio, letra, lineal, tamanos } from '../../diseno';
+import { BotonWhatsapp, NoSeAbrio } from '../../mensajes/BotonWhatsapp';
+import {
+  ENVIAR_DETALLE,
+  mensajeDeVenta,
+  SIN_INTERNET_EN_VENTA,
+} from '../../mensajes/textos';
+import { useWhatsapp } from '../../mensajes/useWhatsapp';
 import { actualizarCatalogo } from '../../productos/catalogo';
 import { NotaSinInternet } from '../../productos/Destacado';
 import { useRecado } from '../../productos/recados';
@@ -64,6 +71,7 @@ export default function Venta() {
   const { porEnviar } = useVentas();
   const { de } = useClientes();
   const tiquetera = useTiquetera();
+  const whatsapp = useWhatsapp();
   const desdeVentaLista = useRecado('preguntar') === id;
 
   /** `null`: todavía se está abriendo. */
@@ -196,6 +204,12 @@ export default function Venta() {
         />
       </>
     ) : null;
+  function enviarDetalle() {
+    if (!venta || !sesion) return;
+    // El celular, solo si fue fiada a alguien que lo tiene: si no, WhatsApp pregunta a quién.
+    const mensaje = mensajeDeVenta(delServidor(sesion.bodega.nombre, venta));
+    whatsapp.abrir(cliente?.celular ?? null, mensaje);
+  }
   const barra = recien ? (
     <Pie>
       <Boton texto="Listo" alTocar={salir} />
@@ -213,11 +227,17 @@ export default function Venta() {
     </Pie>
   ) : venta && !pregunta && (!anulada || imprimir) ? (
     <Pie>
+      {anulada ? null : (
+        <>
+          {whatsapp.fallo ? <NoSeAbrio /> : null}
+          <BotonWhatsapp texto={ENVIAR_DETALLE} apagado={sinInternet} alTocar={enviarDetalle} />
+        </>
+      )}
       {imprimir}
       {anulada ? null : (
         <View>
           <BotonAnular apagado={sinInternet} alTocar={() => setPreguntando(true)} />
-          {sinInternet ? <Text style={estilos.porque}>{PARA_ANULAR}</Text> : null}
+          {sinInternet ? <Text style={estilos.porque}>{SIN_INTERNET_EN_VENTA}</Text> : null}
         </View>
       )}
     </Pie>

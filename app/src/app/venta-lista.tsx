@@ -14,6 +14,9 @@ import { centimos, escribirSoles, loQueDebe } from '../calculo';
 import { AHORA_DEBE, comoQuedo, FIASTE, leFiasteA } from '../clientes/textos';
 import { useClientes } from '../clientes/useClientes';
 import { color, conAlfa, degradado, espacio, letra, lineal, tamanos } from '../diseno';
+import { BotonWhatsapp, NoSeAbrio } from '../mensajes/BotonWhatsapp';
+import { ENVIAR_DETALLE, mensajeDeVenta, SIN_INTERNET_EN_VENTA } from '../mensajes/textos';
+import { useWhatsapp } from '../mensajes/useWhatsapp';
 import { NotaSinInternet } from '../productos/Destacado';
 import { dejar, type Vendida, useRecado } from '../productos/recados';
 import { useSinInternet } from '../productos/useSinInternet';
@@ -59,6 +62,7 @@ function Registrada({ vendida }: { vendida: Vendida }) {
   const sesion = useSesion();
   const tiquetera = useTiquetera();
   const falla = fallaDe(useImpresiones().find((una) => una.id === id));
+  const whatsapp = useWhatsapp();
 
   useEffect(() => {
     const reloj = setTimeout(setTarde, ESPERA_MS, true);
@@ -105,77 +109,112 @@ function Registrada({ vendida }: { vendida: Vendida }) {
   ) : null;
   // Si el papel no salió, eso va primero: en un celular bajo, detrás de la nota no se vería.
   const noSalio = tiquetera !== null && falla !== null;
-  // Con botón, o con la nota de la cola detrás, no entra todo: se acomoda como en un celular bajo.
-  const apretada = bajo || (noSalio && (botonPara(falla) !== null || aviso !== null));
+  // Con un aviso de la venta, o el botón para arreglar la tiquetera, no entra todo: se acomoda como
+  // en un celular bajo.
+  const apretada = bajo || aviso !== null || (noSalio && botonPara(falla) !== null);
   const avisos = (
     <>
       {noSalio ? papel : null}
+      {whatsapp.fallo ? <NoSeAbrio /> : null}
       {aviso}
       {noSalio ? null : papel}
     </>
   );
-  // Y ahí, o en un fiado (08g), el sello va al lado del título, para que entren todos los botones.
-  const enFila = bajo && (noSalio || fiado);
   const volver = () => router.dismissTo('/inicio');
+  // La misma venta para el papel y para el mensaje.
+  const laVenta = () =>
+    sesion && deEsteCelular(sesion.bodega.nombre, { lineas: vendida.lineas, pago, total, hora });
+  function enviarDetalle() {
+    const venta = laVenta();
+    // El celular, solo si fue fiada a alguien que lo tiene: si no, WhatsApp pregunta a quién.
+    if (venta) whatsapp.abrir(cliente?.celular ?? null, mensajeDeVenta(venta));
+  }
 
   return (
     <Fondo
       barra={
         <Pie>
           <Boton texto="Nueva venta" alTocar={() => router.replace('/escanear')} />
-          {tiquetera ? (
-            <View style={estilos.dos}>
+          {bajo && !noEntro ? (
+            // En un celular bajo, los tres en una fila (08h): si no, no entran los avisos.
+            <View style={estilos.fila3}>
               <View style={estilos.mitad}>
-                <BotonImprimir
-                  id={id}
-                  venta={() =>
-                    sesion &&
-                    deEsteCelular(sesion.bodega.nombre, {
-                      lineas: vendida.lineas,
-                      pago,
-                      total,
-                      hora,
-                    })
-                  }
+                <BotonWhatsapp
+                  texto="WhatsApp"
+                  etiqueta={ENVIAR_DETALLE}
+                  apagado={sinSenal}
+                  encima
+                  alTocar={enviarDetalle}
                 />
               </View>
+              {tiquetera ? (
+                <View style={estilos.mitad}>
+                  <BotonImprimir id={id} venta={laVenta} encima />
+                </View>
+              ) : null}
               <View style={estilos.mitad}>
-                <BotonClaro texto="Ir al inicio" alTocar={volver} />
+                <BotonClaro
+                  texto="Inicio"
+                  etiqueta={tiquetera ? 'Ir al inicio' : 'Volver al inicio'}
+                  icono="inicio"
+                  encima
+                  alTocar={volver}
+                />
               </View>
             </View>
           ) : (
-            <BotonClaro texto="Volver al inicio" alTocar={volver} />
+            <>
+              {noEntro ? null : (
+                <BotonWhatsapp texto={ENVIAR_DETALLE} apagado={sinSenal} alTocar={enviarDetalle} />
+              )}
+              {tiquetera ? (
+                <View style={estilos.dos}>
+                  <View style={estilos.mitad}>
+                    <BotonImprimir id={id} venta={laVenta} />
+                  </View>
+                  <View style={estilos.mitad}>
+                    <BotonClaro texto="Ir al inicio" alTocar={volver} />
+                  </View>
+                </View>
+              ) : (
+                <BotonClaro texto="Volver al inicio" alTocar={volver} />
+              )}
+            </>
           )}
           {noEntro ? null : (
-            <View style={estilos.anular}>
+            <View style={[estilos.anular, sinSenal && estilos.anularApagado]}>
               <BotonAnular apagado={sinSenal} alTocar={anular} />
-              {sinSenal ? <Text style={estilos.porque}>Necesita internet</Text> : null}
+              {sinSenal ? <Text style={estilos.porque}>{SIN_INTERNET_EN_VENTA}</Text> : null}
             </View>
           )}
         </Pie>
       }
     >
-      <View style={[estilos.contenido, fiado && apretada && estilos.contenidoBajo]}>
+      <View style={[estilos.contenido, bajo && estilos.contenidoBajo]}>
         <View
-          style={[estilos.arriba, apretada && estilos.arribaBajo, enFila && estilos.arribaEnFila]}
+          style={[
+            estilos.arriba,
+            (apretada || whatsapp.fallo) && estilos.arribaBajo,
+            bajo && estilos.arribaEnFila,
+          ]}
         >
           <View
-            style={[estilos.halo, apretada && estilos.haloBajo, enFila && estilos.haloEnFila]}
+            style={[estilos.halo, apretada && estilos.haloBajo, bajo && estilos.haloEnFila]}
           >
             <LinearGradient
               {...lineal(degradado.boton, 80, 80)}
-              style={[estilos.sello, apretada && estilos.selloBajo]}
+              style={[estilos.sello, apretada && estilos.selloBajo, bajo && estilos.selloEnFila]}
             >
               <Icono nombre="bien" tamano={apretada ? 30 : 42} color={color.blanco} grosor={2.8} />
             </LinearGradient>
           </View>
-          <Text style={estilos.titulo} accessibilityRole="header">
+          <Text style={[estilos.titulo, bajo && estilos.tituloBajo]} accessibilityRole="header">
             Venta registrada
           </Text>
         </View>
 
         <View
-          style={[estilos.destacado, fiado && apretada && estilos.destacadoBajo]}
+          style={[estilos.destacado, apretada && estilos.destacadoBajo]}
           accessible
         >
           {fiado ? (
@@ -191,9 +230,9 @@ function Registrada({ vendida }: { vendida: Vendida }) {
               <Monto monto={escribirSoles(total)} bajo={apretada} />
             </>
           ) : !efectivo ? (
-            <Cifra rotulo="Cobraste" monto={escribirSoles(total)} />
+            <Cifra rotulo="Cobraste" monto={escribirSoles(total)} bajo={bajo} />
           ) : vuelto > 0 ? (
-            <Cifra rotulo="Dale de vuelto" monto={escribirSoles(vuelto)} />
+            <Cifra rotulo="Dale de vuelto" monto={escribirSoles(vuelto)} bajo={bajo} />
           ) : (
             <Text style={estilos.sinVuelto}>Sin vuelto</Text>
           )}
@@ -202,7 +241,7 @@ function Registrada({ vendida }: { vendida: Vendida }) {
         {/* En un celular bajo, el aviso va antes que las filas: tiene que verse sin desplazar. */}
         {apretada ? avisos : null}
 
-        <View style={estilos.filas}>
+        <View style={[estilos.filas, bajo && estilos.filasBajas]}>
           <Fila texto={cuantosProductos(productos)} valor={escribirSoles(montoExacto)} />
           {redondeo > 0 ? (
             <>
@@ -234,11 +273,11 @@ function Registrada({ vendida }: { vendida: Vendida }) {
   );
 }
 
-function Cifra({ rotulo, monto }: { rotulo: string; monto: string }) {
+function Cifra({ rotulo, monto, bajo }: { rotulo: string; monto: string; bajo: boolean }) {
   return (
     <>
       <Text style={estilos.rotulo}>{rotulo}</Text>
-      <Monto monto={monto} />
+      <Monto monto={monto} bajo={bajo} />
     </>
   );
 }
@@ -273,10 +312,10 @@ function Fila({
 
 const estilos = StyleSheet.create({
   contenido: { gap: 14, paddingBottom: 12 },
-  contenidoBajo: { gap: 10 },
+  contenidoBajo: { gap: 9 },
   arriba: { alignItems: 'center', gap: 12, paddingTop: 34 },
   arribaBajo: { gap: 6, paddingTop: 0 },
-  arribaEnFila: { flexDirection: 'row', justifyContent: 'center', gap: 10 },
+  arribaEnFila: { flexDirection: 'row', justifyContent: 'center', gap: 12 },
   halo: {
     width: 112,
     height: 112,
@@ -286,8 +325,9 @@ const estilos = StyleSheet.create({
     justifyContent: 'center',
   },
   haloBajo: { width: 72, height: 72, borderRadius: 36 },
-  haloEnFila: { width: 52, height: 52, borderRadius: 26 },
+  haloEnFila: { width: 48, height: 48, borderRadius: 24 },
   selloBajo: { width: 52, height: 52, borderRadius: 26 },
+  selloEnFila: { width: 48, height: 48, borderRadius: 24 },
   sello: {
     width: 80,
     height: 80,
@@ -304,6 +344,7 @@ const estilos = StyleSheet.create({
     fontSize: 28,
     color: color.tinta,
   },
+  tituloBajo: { fontSize: tamanos.titulo, lineHeight: 34 },
   destacado: {
     ...estiloTarjeta,
     borderRadius: 26,
@@ -311,15 +352,16 @@ const estilos = StyleSheet.create({
     paddingHorizontal: espacio.margen,
     alignItems: 'center',
   },
-  destacadoBajo: { paddingVertical: 10, paddingHorizontal: 16 },
+  destacadoBajo: { paddingVertical: 8, paddingHorizontal: 16 },
   aQuien: { textAlign: 'center', lineHeight: 22.4 },
   nombre: { fontFamily: letra.semi, color: color.tinta },
   rotulo: { fontFamily: letra.normal, fontSize: tamanos.cuerpo, color: color.tintaSuave },
   monto: { fontFamily: letra.negrita, fontSize: 56, lineHeight: 67, color: color.verde },
-  montoBajo: { fontSize: 44, lineHeight: 53 },
+  montoBajo: { fontSize: 40, lineHeight: 48 },
   largo: { fontSize: tamanos.total, lineHeight: 41 },
   sinVuelto: { fontFamily: letra.negrita, fontSize: tamanos.total, color: color.verde },
   filas: { ...estiloTarjeta, paddingVertical: 16, paddingHorizontal: 18, gap: 9 },
+  filasBajas: { paddingVertical: 11, gap: 6 },
   fila: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
   filaTexto: { fontFamily: letra.normal, fontSize: 15, color: color.tintaSuave },
   filaValor: { fontFamily: letra.normal, fontSize: 15, color: color.tinta },
@@ -332,11 +374,15 @@ const estilos = StyleSheet.create({
   },
   dos: { flexDirection: 'row', gap: 10 },
   mitad: { flex: 1 },
+  fila3: { flexDirection: 'row', gap: 8 },
   anular: { marginTop: -2, marginBottom: -10 },
+  // El motivo va pegado a «Anular venta».
+  anularApagado: { marginTop: -4, marginBottom: -4 },
   porque: {
     textAlign: 'center',
     fontFamily: letra.normal,
     fontSize: tamanos.detalle,
+    lineHeight: 20,
     color: color.tintaSuave,
   },
   motivo: { fontFamily: letra.normal, fontSize: 15, color: color.rojo },

@@ -76,6 +76,8 @@ export function BotonClaro({
   ocupado = false,
   apagado = false,
   compacto = false,
+  encima = false,
+  etiqueta = texto,
 }: {
   texto: string;
   icono?: NombreDeIcono;
@@ -84,6 +86,10 @@ export function BotonClaro({
   apagado?: boolean;
   /** Dos a la par dentro de una tarjeta. */
   compacto?: boolean;
+  /** Chico, con el dibujo encima del texto: tres a la par. */
+  encima?: boolean;
+  /** Lo que dice el lector de pantalla, si el texto va recortado. */
+  etiqueta?: string;
   /** Del alto del principal, para ir a su lado. */
   alto?: boolean;
   suave?: boolean;
@@ -93,13 +99,14 @@ export function BotonClaro({
       onPress={alTocar}
       disabled={ocupado || apagado}
       accessibilityRole="button"
-      accessibilityLabel={texto}
+      accessibilityLabel={etiqueta}
       accessibilityState={{ disabled: ocupado || apagado, busy: ocupado }}
       style={({ pressed }) => [
         estilos.claro,
         alto && estilos.alto,
         suave && estilos.suave,
         compacto && estilos.compacto,
+        encima && estilos.encima,
         (pressed || ocupado) && estilos.apagado,
         apagado && estilos.sinUso,
       ]}
@@ -107,9 +114,21 @@ export function BotonClaro({
       {ocupado ? (
         <ActivityIndicator color={color.verde} />
       ) : icono ? (
-        <Icono nombre={icono} tamano={20} color={color.verde} grosor={1.9} />
+        <Icono nombre={icono} tamano={encima ? 21 : 20} color={color.verde} grosor={1.9} />
       ) : null}
-      <Text style={[estilos.textoEnlace, compacto && estilos.textoCompacto]}>{texto}</Text>
+      <Text
+        style={[
+          estilos.textoEnlace,
+          compacto && estilos.textoCompacto,
+          encima && estilos.textoEncima,
+          // «Imprimiendo…» no entra en un tercio con la letra de siempre.
+          encima && ocupado && estilos.textoLargo,
+        ]}
+        numberOfLines={encima ? 1 : undefined}
+        adjustsFontSizeToFit={encima}
+      >
+        {texto}
+      </Text>
     </Pressable>
   );
 }
@@ -152,6 +171,17 @@ const estilos = StyleSheet.create({
   alto: { minHeight: tactil.boton },
   compacto: { paddingHorizontal: 4, gap: 6 },
   textoCompacto: { flexShrink: 1, textAlign: 'center', fontSize: tamanos.detalle },
+  encima: {
+    minHeight: 58,
+    paddingVertical: 6,
+    paddingHorizontal: 2,
+    borderRadius: radio.tarjeta,
+    flexDirection: 'column',
+    gap: 2,
+  },
+  // Con menos alto de renglón se cortan las letras que bajan.
+  textoEncima: { fontSize: 15, lineHeight: 22 },
+  textoLargo: { fontSize: tamanos.detalle },
   suave: { backgroundColor: color.verdeSuave, borderColor: color.verdeSuave },
   centrado: { paddingLeft: 16, paddingRight: 16, justifyContent: 'center', gap: 9 },
   textoMenor: { fontSize: tamanos.cuerpo },

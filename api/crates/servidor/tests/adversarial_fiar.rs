@@ -516,35 +516,28 @@ async fn una_venta_que_diria_dos_personas_no_se_anota(
     }
 }
 
-/// El pago y las líneas también son objetos con nombres (hallazgo de la 005, que se arregló solo para el
-/// cuerpo entero). La misma información en una lista no está en el contrato: 400, y nadie debe nada.
+/// Un pago en forma de lista vale igual que el objeto (`valores.md` de la 006): el mismo fiado escrito
+/// de las dos formas es uno solo, en la cuenta de la misma persona, y a nombre de otra no entra.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
-async fn un_pago_o_una_linea_en_forma_de_lista_no_se_entiende(
+async fn un_fiado_en_forma_de_lista_es_el_mismo_fiado(
     _: PgPoolOptions,
     conexion: PgConnectOptions,
 ) {
     let prueba = Prueba::nueva(conexion);
     let (app, dueno, _) = con_clientes(&prueba).await;
-    let mut pasaron = Vec::new();
-    for (v, (campo, valor)) in (1..).zip([
-        ("pago", json!(["fiado", cliente_id(CARMEN)])),
-        (
-            "pago",
-            json!(["fiado", { "cliente_id": cliente_id(CARMEN) }]),
-        ),
-        ("pago", json!(["efectivo", 500])),
-        ("pago", json!(["tarjeta"])),
-        ("lineas", json!([["otro", 500]])),
-        ("lineas", json!([["unidad", id(1), 5, 100]])),
-    ]) {
-        let cuerpo = con(anotado_a(CARMEN, 500), campo, valor.clone());
-        let r = vender(&app, &dueno, v, cuerpo).await;
-        if r.par() != PEDIDO_INVALIDO {
-            pasaron.push(format!("{} {campo}: {valor}", r.estado));
-        }
-    }
-    let deudas = prueba.deudas().await;
-    assert_eq!(pasaron, Vec::<String>::new(), "deben {deudas:?}");
+    let original = anotado_a(CARMEN, 500);
+    let en_lista = |quien| {
+        let pago = json!(["fiado", cliente_id(quien)]);
+        con(original.clone(), "pago", pago)
+    };
+    let guardado = vender(&app, &dueno, 1, en_lista(CARMEN)).await.json(201);
+    assert_eq!(guardado["cliente"]["deuda"], 500);
+    let repetido = vender(&app, &dueno, 1, original.clone()).await;
+    assert_eq!(repetido.json(200)["cliente"], guardado["cliente"]);
+    let de_otra = vender(&app, &dueno, 1, en_lista(LUCIA)).await;
+    assert_eq!(de_otra.estado, 409);
+    let cuenta = ver_cuenta(&app, &dueno, LUCIA, None).await.json(200);
+    assert_eq!(cuenta["cliente"]["deuda"], 0);
 }
 
 /// Una cola de tres días que llega cuando ya cambió todo: el dueño corrigió a las dos personas y les

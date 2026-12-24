@@ -78,6 +78,10 @@ pub enum CodigoError {
     PagoYaGuardado,
     /// 409: ahora debe menos que lo que se quiere anotar. Va con el cliente como está ahora.
     PagoMayorQueLaDeuda,
+    /// 409: el plan no deja entrar otro celular más. Al ingresar va con los que hay.
+    TopeDeCelulares,
+    /// 404: esa bodega nunca tuvo ese celular.
+    CelularNoExiste,
     /// 429: demasiados PIN errados en esta cuenta desde este celular, o en este número desde
     /// celulares que nunca entraron.
     DemasiadosIntentos,

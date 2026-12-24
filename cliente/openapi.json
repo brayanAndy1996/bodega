@@ -71,7 +71,7 @@
             }
           },
           "409": {
-            "description": "celular_registrado",
+            "description": "celular_registrado o tope_de_celulares",
             "content": {
               "application/json": {
                 "schema": {
@@ -597,6 +597,150 @@
           },
           "422": {
             "description": "cantidad_invalida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/v1/dueno/celulares": {
+      "get": {
+        "tags": [
+          "dueno"
+        ],
+        "summary": "Los celulares con la sesión abierta en esta bodega. Solo el dueño.",
+        "operationId": "ver_celulares",
+        "responses": {
+          "200": {
+            "description": "Los abiertos y cuántos permite el plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CelularesAbiertos"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "solo_dueno",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/v1/dueno/celulares/{celular_id}": {
+      "delete": {
+        "tags": [
+          "dueno"
+        ],
+        "summary": "Cierra la sesión de un celular: desde ese momento no recibe nada. Solo el dueño.",
+        "description": "Cerrarlo otra vez no cambia nada. Para volver a entrar en él hacen falta el celular y el PIN.",
+        "operationId": "cerrar_celular",
+        "parameters": [
+          {
+            "name": "celular_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cerrado: los que quedan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CelularesAbiertos"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "solo_dueno",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "celular_no_existe",
             "content": {
               "application/json": {
                 "schema": {
@@ -1660,6 +1804,16 @@
               }
             }
           },
+          "409": {
+            "description": "tope_de_celulares",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TopeDeCelulares"
+                }
+              }
+            }
+          },
           "422": {
             "description": "celular_invalido o pin_invalido",
             "content": {
@@ -2171,6 +2325,71 @@
           }
         }
       },
+      "CelularAbierto": {
+        "type": "object",
+        "description": "Un celular con la sesión abierta.",
+        "required": [
+          "id",
+          "entro",
+          "usado",
+          "este"
+        ],
+        "properties": {
+          "entro": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cuándo entró: milisegundos desde 1970, en UTC.",
+            "example": 1797954120000
+          },
+          "este": {
+            "type": "boolean",
+            "description": "Es el celular que lo pregunta."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Para cerrarlo. Cambia cada vez que ese celular vuelve a entrar."
+          },
+          "modelo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Marca y modelo, según el celular. Vacío: no lo dijo.",
+            "example": "Samsung SM-A145M"
+          },
+          "usado": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cuándo se usó por última vez, con 10 minutos de margen.",
+            "example": 1797957720000
+          }
+        }
+      },
+      "CelularesAbiertos": {
+        "type": "object",
+        "description": "Respuesta de `/v1/dueno/celulares`.",
+        "required": [
+          "celulares",
+          "tope"
+        ],
+        "properties": {
+          "celulares": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CelularAbierto"
+            },
+            "description": "Primero el que lo pregunta; después, del último usado al más antiguo."
+          },
+          "tope": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Cuántos permite el plan a la vez.",
+            "example": 5,
+            "minimum": 0
+          }
+        }
+      },
       "Centimos": {
         "type": "integer",
         "format": "int64",
@@ -2315,6 +2534,8 @@
           "pago_no_existe",
           "pago_ya_guardado",
           "pago_mayor_que_la_deuda",
+          "tope_de_celulares",
+          "celular_no_existe",
           "demasiados_intentos",
           "demasiados_ingresos",
           "conexion_frenada",
@@ -2743,10 +2964,26 @@
             "type": "string",
             "example": "900 000 001"
           },
+          "cerrar": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "El celular que el dueño eligió cerrar para entrar en este, del 409 `tope_de_celulares`. Uno\nque ya estaba cerrado, o que no es suyo, se pasa por alto."
+          },
           "dispositivo": {
             "type": "string",
             "format": "uuid",
             "description": "Identificador del celular físico; lo crea la app una sola vez."
+          },
+          "modelo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Marca y modelo, para que el dueño lo reconozca. Se limpia y se corta en 40 letras; si no\nsirve se pasa por alto.",
+            "example": "Samsung SM-A145M"
           },
           "pase": {
             "oneOf": [
@@ -3339,6 +3576,14 @@
             "format": "uuid",
             "description": "Identificador del celular físico; lo crea la app una sola vez."
           },
+          "modelo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Marca y modelo, para que el dueño lo reconozca. Se limpia y se corta en 40 letras; si no\nsirve se pasa por alto.",
+            "example": "Samsung SM-A145M"
+          },
           "nombre": {
             "type": "string",
             "description": "Nombre de la bodega, de 1 a 40 caracteres.",
@@ -3438,6 +3683,32 @@
         "type": "string",
         "description": "Token de una sesión: 64 cifras hexadecimales. Sin `Debug`.",
         "pattern": "^[0-9a-f]{64}$"
+      },
+      "TopeDeCelulares": {
+        "type": "object",
+        "description": "Cuerpo del 409 al ingresar: un error con los celulares que ocupan los lugares.",
+        "required": [
+          "codigo",
+          "mensaje",
+          "celulares"
+        ],
+        "properties": {
+          "celulares": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CelularAbierto"
+            },
+            "description": "Los que puede cerrar para entrar. Vacío si quien entra no es el dueño."
+          },
+          "codigo": {
+            "$ref": "#/components/schemas/CodigoError",
+            "description": "`tope_de_celulares`."
+          },
+          "mensaje": {
+            "type": "string",
+            "description": "Texto listo para mostrar."
+          }
+        }
       },
       "VentaAnulada": {
         "type": "object",

@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 mod acceso;
 mod bitacora;
+mod celulares;
 mod clientes;
 mod hechas;
 mod intentos;
@@ -20,8 +21,11 @@ mod productos;
 mod stock;
 mod ventas;
 
-pub use acceso::{Alta, Cuenta, Huella, NuevoPin, Persona, Quien, ResultadoAlta};
+pub use acceso::{
+    Alta, Apertura, Cuenta, Entrada, Huella, NuevoPin, Persona, Quien, ResultadoAlta,
+};
 pub use bitacora::{Accion, Detalle};
+pub use celulares::{Abiertos, CelularAbierto, Cerrado, Cierre};
 pub use clientes::{
     Cliente, ClienteGuardado, CuentaDeCliente, DatosCliente, DeCuenta, MOVIMIENTOS_POR_PAGINA,
     TipoDeCuenta,

@@ -6,7 +6,10 @@ use axum::Json;
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use contratos::{ChoqueCliente, ChoqueProducto, Cliente, CodigoError, ErrorApi, Producto};
+use contratos::{
+    CelularAbierto, ChoqueCliente, ChoqueProducto, Cliente, CodigoError, ErrorApi, Producto,
+    TopeDeCelulares,
+};
 
 /// Plazo para cada paso con la base. Se cuenta aquí: una base congelada no cumple
 /// `statement_timeout`.
@@ -22,6 +25,8 @@ pub(crate) struct Fallo {
     producto: Option<Box<Producto>>,
     /// Lo mismo con un cliente.
     cliente: Option<Box<Cliente>>,
+    /// Los que ocupan los lugares, en el 409 de ingresar.
+    celulares: Option<Vec<CelularAbierto>>,
 }
 
 impl From<CodigoError> for Fallo {
@@ -32,6 +37,7 @@ impl From<CodigoError> for Fallo {
             interno: false,
             producto: None,
             cliente: None,
+            celulares: None,
         }
     }
 }
@@ -50,6 +56,14 @@ impl Fallo {
         Self {
             cliente: Some(Box::new(cliente)),
             ..codigo.into()
+        }
+    }
+
+    /// No entra otro celular: van los que hay, para elegir cuál cerrar.
+    pub(crate) fn tope(celulares: Vec<CelularAbierto>) -> Self {
+        Self {
+            celulares: Some(celulares),
+            ..CodigoError::TopeDeCelulares.into()
         }
     }
 
@@ -259,12 +273,25 @@ impl IntoResponse for Fallo {
                 StatusCode::CONFLICT,
                 "Ahora debe menos que eso. Mira cuánto debe y anota el pago otra vez.",
             ),
+            C::TopeDeCelulares => (
+                StatusCode::CONFLICT,
+                "Tu bodega ya usa todos los celulares que permite su plan. Para entrar en este, hay que cerrar uno.",
+            ),
+            C::CelularNoExiste => (StatusCode::NOT_FOUND, "Ese celular ya no está en tu lista."),
             C::NoDisponible => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 "El servidor no responde. Prueba de nuevo en un minuto.",
             ),
         };
         let (codigo, mensaje) = (self.codigo, mensaje.to_owned());
+        if let Some(celulares) = self.celulares {
+            let cuerpo = TopeDeCelulares {
+                codigo,
+                mensaje,
+                celulares,
+            };
+            return (estado, Json(cuerpo)).into_response();
+        }
         if let Some(cliente) = self.cliente {
             let cuerpo = ChoqueCliente {
                 codigo,

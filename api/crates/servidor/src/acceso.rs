@@ -4,14 +4,17 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use contratos::{
     BodegaPropia, CambioPin, CodigoError, ErrorApi, Ingreso, Registro, SesionAbierta, Token,
+    TopeDeCelulares,
 };
-use datos::{Alta, Cuenta, Huella, NuevoPin, Quien, ResultadoAlta};
+use datos::{Alta, Apertura, Cuenta, Entrada, Huella, NuevoPin, Quien, ResultadoAlta};
 use dominio::acceso::{Celular, NombreBodega, PinRechazado, revisar_pin_nuevo, tiene_forma_de_pin};
+use dominio::celulares::Modelo;
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
 use uuid::Uuid;
 
 use crate::Estado;
+use crate::celulares::para_la_app;
 use crate::conexion::Conexion;
 use crate::fallo::{Fallo, PLAZO_BASE, a_tiempo};
 use crate::filas::con_filas;
@@ -36,28 +39,44 @@ fn pin_rechazado(rechazo: PinRechazado) -> Fallo {
     .into()
 }
 
-/// Abre la sesión de quien acertó su PIN, mientras se devuelve su intento. Da `false` si el PIN
-/// cambió en medio, y un 429 si ya abrió demasiadas.
+/// El celular desde el que se entra.
+struct Desde<'a> {
+    dispositivo: Uuid,
+    modelo: Option<&'a Modelo>,
+    /// El que se cierra para hacer lugar.
+    cerrar: Option<Uuid>,
+}
+
+/// Abre la sesión de quien acertó su PIN, mientras se devuelve su intento. Da un 429 si ya abrió
+/// demasiadas.
 async fn abrir(
     estado: &Estado,
     cuenta: &Cuenta,
-    dispositivo: Uuid,
+    desde: Desde<'_>,
     huella: &Huella,
     devuelto: JoinHandle<()>,
-) -> Result<bool, Fallo> {
+) -> Result<Apertura, Fallo> {
     let quien = Quien {
         bodega: cuenta.bodega,
         usuario: cuenta.usuario,
-        dispositivo,
+        dispositivo: desde.dispositivo,
     };
     let (base, intentos) = (estado.base.clone(), estado.intentos.clone());
     let (pin_hash, huella) = (cuenta.pin_hash.clone(), *huella);
+    let (modelo, cerrar) = (desde.modelo.cloned(), desde.cerrar);
     // En una tarea aparte: si el pedido se corta, no queda contada una sesión que no se abrió.
     let sesion = tokio::spawn(async move {
         let ingresos = [intentos.de_ingresos(quien.usuario)];
         intentos.contar(&ingresos).await?;
-        let abierta = a_tiempo(base.abrir_sesion(quien, &pin_hash, &huella)).await;
-        if !matches!(abierta, Ok(true)) {
+        let entrada = Entrada {
+            quien,
+            pin_hash: &pin_hash,
+            huella: &huella,
+            modelo: modelo.as_ref(),
+            cerrar,
+        };
+        let abierta = a_tiempo(base.abrir_sesion(entrada)).await;
+        if !matches!(abierta, Ok(Apertura::Abierta)) {
             intentos.devolver(&ingresos, vec![]);
         }
         abierta
@@ -89,7 +108,7 @@ async fn terminar(devuelto: JoinHandle<()>) {
         (status = 200, description = "Ya estaba registrada con estos datos", body = SesionAbierta),
         (status = 201, description = "Bodega creada", body = SesionAbierta),
         (status = 400, description = "pedido_invalido", body = ErrorApi),
-        (status = 409, description = "celular_registrado", body = ErrorApi),
+        (status = 409, description = "celular_registrado o tope_de_celulares", body = ErrorApi),
         (status = 422, description = "nombre_invalido, celular_invalido, pin_invalido o pin_facil", body = ErrorApi),
         (status = 429, description = "demasiados_intentos, demasiados_ingresos, conexion_frenada o registros_frenados", body = ErrorApi),
         (status = 503, description = "no_disponible", body = ErrorApi)
@@ -107,6 +126,7 @@ pub async fn registrar(
     let celular = Celular::leer(&pedido.celular).ok_or(CodigoError::CelularInvalido)?;
     let pin = pedido.pin.texto();
     revisar_pin_nuevo(pin, &celular).map_err(pin_rechazado)?;
+    let modelo = pedido.modelo.as_deref().and_then(Modelo::leer);
     let (token, huella) = token_nuevo()?;
 
     let intentos = &estado.intentos;
@@ -128,6 +148,7 @@ pub async fn registrar(
         celular: &celular,
         pin,
         dispositivo: pedido.dispositivo,
+        modelo: modelo.as_ref(),
         huella: &huella,
     };
     let alta = crear_o_comparar(&estado, pedido_de_alta, &cupos, espera);
@@ -137,8 +158,15 @@ pub async fn registrar(
             (StatusCode::CREATED, nombre.texto().to_owned())
         }
         Ok(Registrado::Repetida(cuenta, devuelto)) => {
-            if !abrir(&estado, &cuenta, pedido.dispositivo, &huella, devuelto).await? {
-                return Err(CodigoError::CelularRegistrado.into());
+            let desde = Desde {
+                dispositivo: pedido.dispositivo,
+                modelo: modelo.as_ref(),
+                cerrar: None,
+            };
+            match abrir(&estado, &cuenta, desde, &huella, devuelto).await? {
+                Apertura::Abierta => {}
+                Apertura::NoEntra => return Err(CodigoError::CelularRegistrado.into()),
+                Apertura::Llena(_) => return Err(CodigoError::TopeDeCelulares.into()),
             }
             (StatusCode::OK, cuenta.nombre_bodega)
         }
@@ -162,6 +190,7 @@ struct PorCrear<'a> {
     celular: &'a Celular,
     pin: &'a str,
     dispositivo: Uuid,
+    modelo: Option<&'a Modelo>,
     huella: &'a Huella,
 }
 
@@ -187,6 +216,7 @@ async fn crear_o_comparar(
         celular: pedido.celular,
         pin_hash: &estado.pines.cifrar(pedido.pin, espera).await?,
         dispositivo: pedido.dispositivo,
+        modelo: pedido.modelo,
         huella: pedido.huella,
     };
     if a_tiempo(estado.base.dar_de_alta(alta)).await? == ResultadoAlta::Creada {
@@ -225,6 +255,7 @@ async fn crear_o_comparar(
         (status = 201, description = "Sesión abierta", body = SesionAbierta),
         (status = 400, description = "pedido_invalido", body = ErrorApi),
         (status = 401, description = "credenciales_invalidas", body = ErrorApi),
+        (status = 409, description = "tope_de_celulares", body = TopeDeCelulares),
         (status = 422, description = "celular_invalido o pin_invalido", body = ErrorApi),
         (status = 429, description = "demasiados_intentos, demasiados_ingresos o conexion_frenada", body = ErrorApi),
         (status = 503, description = "no_disponible", body = ErrorApi)
@@ -286,8 +317,19 @@ pub async fn ingresar(
         }
     };
     let cuenta = cuenta.ok_or(CodigoError::CredencialesInvalidas)?;
-    if !abrir(&estado, &cuenta, pedido.dispositivo, &huella, devuelto).await? {
-        return Err(CodigoError::CredencialesInvalidas.into());
+    let modelo = pedido.modelo.as_deref().and_then(Modelo::leer);
+    let desde = Desde {
+        dispositivo: pedido.dispositivo,
+        modelo: modelo.as_ref(),
+        cerrar: pedido.cerrar,
+    };
+    match abrir(&estado, &cuenta, desde, &huella, devuelto).await? {
+        Apertura::Abierta => {}
+        Apertura::NoEntra => return Err(CodigoError::CredencialesInvalidas.into()),
+        Apertura::Llena(celulares) => {
+            let celulares = celulares.into_iter().map(para_la_app).collect();
+            return Err(Fallo::tope(celulares));
+        }
     }
     let respuesta = abierta(token, cuenta.bodega, cuenta.nombre_bodega);
     Ok((StatusCode::CREATED, respuesta))

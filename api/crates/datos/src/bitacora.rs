@@ -35,6 +35,8 @@ pub enum Accion {
     ClienteCreado,
     /// Igual: solo se sabe quién y cuándo (RF-108).
     ClienteCorregido,
+    /// El dueño cerró un celular. `objeto`: el identificador con el que lo pidió.
+    CelularCerrado,
 }
 
 impl Accion {
@@ -56,6 +58,7 @@ impl Accion {
             Accion::CostoCambiado => "costo_cambiado",
             Accion::ClienteCreado => "cliente_creado",
             Accion::ClienteCorregido => "cliente_corregido",
+            Accion::CelularCerrado => "celular_cerrado",
         }
     }
 }

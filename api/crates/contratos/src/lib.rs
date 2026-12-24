@@ -20,6 +20,7 @@ pub struct Salud {
 }
 
 mod acceso;
+mod celulares;
 mod clientes;
 mod errores;
 mod pagos;
@@ -28,6 +29,7 @@ mod stock;
 mod ventas;
 
 pub use acceso::{BodegaPropia, CambioPin, Ingreso, Pin, Registro, SesionAbierta, Token};
+pub use celulares::{CelularAbierto, CelularesAbiertos, TopeDeCelulares};
 pub use clientes::{
     ChoqueCliente, Cliente, CuentaCliente, DatosCliente, DatosClienteDueno, ListaClientes,
     MovimientoDeCuenta, Saldo, TipoDeMovimiento,

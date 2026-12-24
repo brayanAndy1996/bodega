@@ -40,6 +40,10 @@ pub struct Registro {
     pub pin: Pin,
     /// Identificador del celular físico; lo crea la app una sola vez.
     pub dispositivo: Uuid,
+    /// Marca y modelo, para que el dueño lo reconozca. Se limpia y se corta en 40 letras; si no
+    /// sirve se pasa por alto.
+    #[schema(example = "Samsung SM-A145M")]
+    pub modelo: Option<String>,
 }
 
 /// Cuerpo de `POST /v1/sesiones`.
@@ -50,9 +54,16 @@ pub struct Ingreso {
     pub pin: Pin,
     /// Identificador del celular físico; lo crea la app una sola vez.
     pub dispositivo: Uuid,
+    /// Marca y modelo, para que el dueño lo reconozca. Se limpia y se corta en 40 letras; si no
+    /// sirve se pasa por alto.
+    #[schema(example = "Samsung SM-A145M")]
+    pub modelo: Option<String>,
     /// Token de la última sesión de este celular, aunque ya esté cerrada. Prueba que el celular
     /// ya entró a esa cuenta. Si no sirve se pasa por alto.
     pub pase: Option<Token>,
+    /// El celular que el dueño eligió cerrar para entrar en este, del 409 `tope_de_celulares`. Uno
+    /// que ya estaba cerrado, o que no es suyo, se pasa por alto.
+    pub cerrar: Option<Uuid>,
 }
 
 /// Cuerpo de `PUT /v1/pin`.

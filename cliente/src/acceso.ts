@@ -36,6 +36,9 @@ export type MedioDeCobro = components['schemas']['MedioDeCobro'];
 export type DatosPago = components['schemas']['DatosPago'];
 export type PagoGuardado = components['schemas']['PagoGuardado'];
 export type AnularPago = components['schemas']['AnularPago'];
+export type CelularAbierto = components['schemas']['CelularAbierto'];
+export type CelularesAbiertos = components['schemas']['CelularesAbiertos'];
+export type TopeDeCelulares = components['schemas']['TopeDeCelulares'];
 
 export type Resultado<T> =
   | {
@@ -105,6 +108,8 @@ const CODIGOS: Record<CodigoError, true> = {
   pago_no_existe: true,
   pago_ya_guardado: true,
   pago_mayor_que_la_deuda: true,
+  tope_de_celulares: true,
+  celular_no_existe: true,
 };
 
 type Respuesta = { data?: unknown; error?: unknown; response: Response };

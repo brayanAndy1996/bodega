@@ -115,6 +115,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/dueno/celulares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Los celulares con la sesión abierta en esta bodega. Solo el dueño. */
+        get: operations["ver_celulares"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dueno/celulares/{celular_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Cierra la sesión de un celular: desde ese momento no recibe nada. Solo el dueño.
+         * @description Cerrarlo otra vez no cambia nada. Para volver a entrar en él hacen falta el celular y el PIN.
+         */
+        delete: operations["cerrar_celular"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/dueno/clientes/{cliente_id}": {
         parameters: {
             query?: never;
@@ -391,6 +428,44 @@ export interface components {
             actual: components["schemas"]["Pin"];
             nuevo: components["schemas"]["Pin"];
         };
+        /** @description Un celular con la sesión abierta. */
+        CelularAbierto: {
+            /**
+             * Format: int64
+             * @description Cuándo entró: milisegundos desde 1970, en UTC.
+             * @example 1797954120000
+             */
+            entro: number;
+            /** @description Es el celular que lo pregunta. */
+            este: boolean;
+            /**
+             * Format: uuid
+             * @description Para cerrarlo. Cambia cada vez que ese celular vuelve a entrar.
+             */
+            id: string;
+            /**
+             * @description Marca y modelo, según el celular. Vacío: no lo dijo.
+             * @example Samsung SM-A145M
+             */
+            modelo?: string | null;
+            /**
+             * Format: int64
+             * @description Cuándo se usó por última vez, con 10 minutos de margen.
+             * @example 1797957720000
+             */
+            usado: number;
+        };
+        /** @description Respuesta de `/v1/dueno/celulares`. */
+        CelularesAbiertos: {
+            /** @description Primero el que lo pregunta; después, del último usado al más antiguo. */
+            celulares: components["schemas"]["CelularAbierto"][];
+            /**
+             * Format: int32
+             * @description Cuántos permite el plan a la vez.
+             * @example 5
+             */
+            tope: number;
+        };
         /**
          * Format: int64
          * @description Dinero en céntimos enteros.
@@ -448,7 +523,7 @@ export interface components {
          * @description Qué salió mal. La app decide con esto; el texto es para la persona.
          * @enum {string}
          */
-        CodigoError: "pedido_invalido" | "credenciales_invalidas" | "sesion_cerrada" | "pin_actual_errado" | "celular_registrado" | "nombre_invalido" | "celular_invalido" | "pin_invalido" | "pin_facil" | "pin_igual" | "nombre_de_producto_invalido" | "codigo_invalido" | "codigo_de_otra_tienda" | "precio_invalido" | "producto_no_existe" | "codigo_repetido" | "producto_cambiado" | "cantidad_invalida" | "costo_invalido" | "proveedor_invalido" | "solo_dueno" | "stock_cambiado" | "forma_cambiada" | "ya_guardado" | "venta_invalida" | "venta_ya_guardada" | "venta_no_existe" | "venta_ya_anulada" | "nombre_de_cliente_invalido" | "cliente_no_existe" | "cliente_ya_guardado" | "cliente_cambiado" | "pago_invalido" | "pago_no_existe" | "pago_ya_guardado" | "pago_mayor_que_la_deuda" | "demasiados_intentos" | "demasiados_ingresos" | "conexion_frenada" | "registros_frenados" | "no_disponible";
+        CodigoError: "pedido_invalido" | "credenciales_invalidas" | "sesion_cerrada" | "pin_actual_errado" | "celular_registrado" | "nombre_invalido" | "celular_invalido" | "pin_invalido" | "pin_facil" | "pin_igual" | "nombre_de_producto_invalido" | "codigo_invalido" | "codigo_de_otra_tienda" | "precio_invalido" | "producto_no_existe" | "codigo_repetido" | "producto_cambiado" | "cantidad_invalida" | "costo_invalido" | "proveedor_invalido" | "solo_dueno" | "stock_cambiado" | "forma_cambiada" | "ya_guardado" | "venta_invalida" | "venta_ya_guardada" | "venta_no_existe" | "venta_ya_anulada" | "nombre_de_cliente_invalido" | "cliente_no_existe" | "cliente_ya_guardado" | "cliente_cambiado" | "pago_invalido" | "pago_no_existe" | "pago_ya_guardado" | "pago_mayor_que_la_deuda" | "tope_de_celulares" | "celular_no_existe" | "demasiados_intentos" | "demasiados_ingresos" | "conexion_frenada" | "registros_frenados" | "no_disponible";
         /**
          * @description Lo que se pagó y lo que llegó, sin dividir: el costo de cada uno sale de aquí sin perder
          *     céntimos.
@@ -644,9 +719,21 @@ export interface components {
             celular: string;
             /**
              * Format: uuid
+             * @description El celular que el dueño eligió cerrar para entrar en este, del 409 `tope_de_celulares`. Uno
+             *     que ya estaba cerrado, o que no es suyo, se pasa por alto.
+             */
+            cerrar?: string | null;
+            /**
+             * Format: uuid
              * @description Identificador del celular físico; lo crea la app una sola vez.
              */
             dispositivo: string;
+            /**
+             * @description Marca y modelo, para que el dueño lo reconozca. Se limpia y se corta en 40 letras; si no
+             *     sirve se pasa por alto.
+             * @example Samsung SM-A145M
+             */
+            modelo?: string | null;
             pase?: components["schemas"]["Token"] | null;
             pin: components["schemas"]["Pin"];
         };
@@ -872,6 +959,12 @@ export interface components {
              */
             dispositivo: string;
             /**
+             * @description Marca y modelo, para que el dueño lo reconozca. Se limpia y se corta en 40 letras; si no
+             *     sirve se pasa por alto.
+             * @example Samsung SM-A145M
+             */
+            modelo?: string | null;
+            /**
              * @description Nombre de la bodega, de 1 a 40 caracteres.
              * @example Bodega de ejemplo
              */
@@ -918,6 +1011,15 @@ export interface components {
         TipoDeMovimiento: "fiado" | "pago";
         /** @description Token de una sesión: 64 cifras hexadecimales. Sin `Debug`. */
         Token: string;
+        /** @description Cuerpo del 409 al ingresar: un error con los celulares que ocupan los lugares. */
+        TopeDeCelulares: {
+            /** @description Los que puede cerrar para entrar. Vacío si quien entra no es el dueño. */
+            celulares: components["schemas"]["CelularAbierto"][];
+            /** @description `tope_de_celulares`. */
+            codigo: components["schemas"]["CodigoError"];
+            /** @description Texto listo para mostrar. */
+            mensaje: string;
+        };
         /** @description La venta ya está anulada. */
         VentaAnulada: {
             /** @description A quién se le había fiado, con su deuda de ahora. Solo va en un fiado. */
@@ -1064,7 +1166,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorApi"];
                 };
             };
-            /** @description celular_registrado */
+            /** @description celular_registrado o tope_de_celulares */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -1457,6 +1559,120 @@ export interface operations {
             };
             /** @description cantidad_invalida */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    ver_celulares: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Los abiertos y cuántos permite el plan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CelularesAbiertos"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description solo_dueno */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    cerrar_celular: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                celular_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cerrado: los que quedan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CelularesAbiertos"];
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description solo_dueno */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description celular_no_existe */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2281,6 +2497,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description tope_de_celulares */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopeDeCelulares"];
                 };
             };
             /** @description celular_invalido o pin_invalido */

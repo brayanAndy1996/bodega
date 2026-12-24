@@ -1,10 +1,11 @@
 //! Cuentas y sesiones, con el rol `mb_plataforma` (ADR 0008).
 
 use dominio::acceso::{Celular, NombreBodega};
+use dominio::celulares::Modelo;
 use uuid::Uuid;
 
 use crate::bitacora::insertar;
-use crate::{Accion, Base, Detalle};
+use crate::{Accion, Base, CelularAbierto, Detalle};
 
 /// Huella SHA-256 de un token.
 pub type Huella = [u8; 32];
@@ -16,6 +17,7 @@ pub struct Alta<'a> {
     pub celular: &'a Celular,
     pub pin_hash: &'a str,
     pub dispositivo: Uuid,
+    pub modelo: Option<&'a Modelo>,
     pub huella: &'a Huella,
 }
 
@@ -41,6 +43,28 @@ pub struct Quien {
     pub bodega: Uuid,
     pub usuario: Uuid,
     pub dispositivo: Uuid,
+}
+
+/// Lo que hace falta para entrar con el PIN correcto. Sin `Debug`: lleva el PIN cifrado.
+#[derive(Clone, Copy)]
+pub struct Entrada<'a> {
+    pub quien: Quien,
+    /// El PIN cifrado contra el que se comparó.
+    pub pin_hash: &'a str,
+    pub huella: &'a Huella,
+    pub modelo: Option<&'a Modelo>,
+    /// El celular que se cierra para hacer lugar. Solo cuenta si entra el dueño.
+    pub cerrar: Option<Uuid>,
+}
+
+/// Qué pasó al entrar. Solo con `Abierta` se guardó algo.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Apertura {
+    Abierta,
+    /// La persona ya no está activa o su PIN ya no es el que se comparó.
+    NoEntra,
+    /// Plan Negocio con todos los celulares ocupados. Van solo si quien entra es el dueño.
+    Llena(Vec<CelularAbierto>),
 }
 
 /// Con qué entra una persona activa. Sin `Debug`: lleva el PIN cifrado.
@@ -146,16 +170,16 @@ impl Base {
         .await
     }
 
-    /// Abre una sesión más y lo anota. No cierra ninguna.
-    ///
-    /// Da `false`, sin guardar nada, si la persona ya no está activa o su PIN ya no es
-    /// `pin_hash`, el que se comparó.
-    pub async fn abrir_sesion(
-        &self,
-        quien: Quien,
-        pin_hash: &str,
-        huella: &Huella,
-    ) -> Result<bool, sqlx::Error> {
+    /// Abre una sesión y lo anota, si el plan deja entrar a ese celular (`valores.md` de la 013,
+    /// «Entrar»).
+    pub async fn abrir_sesion(&self, entrada: Entrada<'_>) -> Result<Apertura, sqlx::Error> {
+        // Falta la spec 013: por ahora entra siempre, sin guardar el modelo ni cerrar ninguno.
+        let Entrada {
+            quien,
+            pin_hash,
+            huella,
+            ..
+        } = entrada;
         let mut tx = self.plataforma.begin().await?;
         // El bloqueo compartido espera a un cambio de PIN a medias y vuelve a mirar la fila.
         let abiertas = sqlx::query!(
@@ -173,11 +197,11 @@ impl Base {
         .await?
         .rows_affected();
         if abiertas == 0 {
-            return Ok(false);
+            return Ok(Apertura::NoEntra);
         }
         insertar(&mut *tx, quien, Accion::Ingreso, Detalle::default()).await?;
         tx.commit().await?;
-        Ok(true)
+        Ok(Apertura::Abierta)
     }
 
     /// La persona que hace el pedido, si sigue activa.

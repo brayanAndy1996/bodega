@@ -11,6 +11,7 @@
 )]
 
 pub mod acceso;
+pub mod celulares;
 pub mod clientes;
 pub mod dia;
 pub mod pagos;

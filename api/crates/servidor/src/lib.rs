@@ -25,6 +25,7 @@ use crate::intentos::Intentos;
 use crate::pines::{Pines, limite_de_espera};
 
 mod acceso;
+mod celulares;
 mod clientes;
 mod conexion;
 mod fallo;
@@ -134,6 +135,8 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
         acceso::ingresar,
         acceso::salir,
         acceso::cambiar_pin,
+        celulares::ver,
+        celulares::cerrar,
         productos::listar,
         productos::guardar,
         stock::ver_como_dueno,
@@ -217,6 +220,11 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
         .route("/v1/sesiones", post(acceso::ingresar))
         .route("/v1/sesiones/actual", delete(acceso::salir))
         .route("/v1/pin", put(acceso::cambiar_pin))
+        .route("/v1/dueno/celulares", get(celulares::ver))
+        .route(
+            "/v1/dueno/celulares/{celular_id}",
+            delete(celulares::cerrar),
+        )
         .route("/v1/productos", get(productos::listar))
         .route("/v1/productos/{producto_id}", put(productos::guardar))
         .route(

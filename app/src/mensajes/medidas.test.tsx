@@ -160,6 +160,27 @@ describe.each([
   });
 });
 
+// Con 750 a 799 de alto, debajo de las filas quedaba entero detrás de los botones (V1). Con más se ve
+// donde lo pone el dibujo 08h.
+describe('CA-9 · «Venta lista» en un celular mediano: el recuadro se ve al abrir', () => {
+  it.each([
+    [750, true],
+    [799, true],
+    [800, false],
+    [844, false],
+  ])('a 360 × %i va antes que las filas: %s', async (alto, antesDeLasFilas) => {
+    medidaDe(360, alto);
+    await elegirTiquetera(true);
+    await ventaLista({ fiada: false, sinInternet: false });
+    noAbre();
+    await pulsar(ENVIAR);
+    seVe(await elTexto(NO_SE_ABRIO), await elTexto(QUE_REVISAR), ...(await losBotones(true)));
+    const [primero] = screen.getAllByText(/^(No se pudo abrir WhatsApp\.|Hora)$/);
+    expect(primero!.props.children === NO_SE_ABRIO).toBe(antesDeLasFilas);
+    cumpleLosLimites();
+  });
+});
+
 describe('plan «Venta lista» · con menos de 750 de alto, una fila con nombres cortos', () => {
   it.each([
     [640, ['WhatsApp', 'Imprimir', 'Inicio']],

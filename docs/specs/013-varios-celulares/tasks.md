@@ -21,7 +21,7 @@ Empieza cuando la 012 esté cerrada: las dos cambian pantallas, y aquí se prueb
 | F2 | frontend | Sonnet · high | F1, P1 | verde | — | ∥ B1, D1, A1 | hecha |
 | D1 | devops | Haiku · medium | B1 | — | — | ∥ A1, F2 | en curso |
 | A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ D1, F2 | en curso |
-| C1 | backend o frontend | Sonnet · high | A1, F2 | verde | — | no | pendiente |
+| C1 | backend o frontend | Sonnet · high | A1, F2 | verde | — | no | en curso |
 | V1 | tester | Opus · high | C1, D1 | — | — | no | pendiente |
 | R1 | arquitecto | Opus · high | V1 | — | — | no | pendiente |
 | D2 | devops | Haiku · medium | R1 | — | — | no | pendiente |

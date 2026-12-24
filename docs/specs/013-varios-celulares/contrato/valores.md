@@ -154,7 +154,7 @@ El número de «Tu plan permite 5…» es cuántos trae la lista. **Los dibujos 
 
 ## En el celular
 
-- **No se guarda nada nuevo.** El PIN escrito queda en memoria solo mientras «Ya no entran más celulares» está a la vista.
+- **No se guarda nada nuevo.** El PIN escrito queda en memoria solo mientras «Ya no entran más celulares» está a la vista. Si la app pasa a segundo plano, el PIN se olvida y al volver se ve «Ingreso», con el celular escrito y el PIN vacío.
 - El mensaje del cierre viaja en memoria, no en la dirección, y se lee una vez.
 - `pases` no cambia.
 

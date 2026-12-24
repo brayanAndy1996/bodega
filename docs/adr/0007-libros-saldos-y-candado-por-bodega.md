@@ -40,7 +40,21 @@ Opción 3.
 - Vale todo lo de arriba: va después de la fila, con los permisos del dueño de las tablas, ve solo la bodega fijada (regla `libro_de_cuenta`) y nadie puede ejecutarla ni engancharla.
 - **La fila de un fiado se copia de la venta ya guardada**, con una sola orden, y no del pedido: cliente, monto y hora no pueden diferir. La base impide dos filas de una misma venta.
 - **Lo que no impide**: con SQL inyectado, una fila `fiado` a nombre de otro cliente o por otro monto que los de su venta. Aceptado: quien ya escribe SQL puede inventar la venta entera, y «Siempre cuadra» lo nota.
-- `deuda` admite menos de cero. Qué rechaza un pago o una anulación lo agrega la 011, en esta misma función.
+- `deuda` admite menos de cero.
+
+## Lo que rechaza desde los pagos (spec 011)
+
+`mover_deuda` mira cómo queda la deuda después de sumar, y no deja entrar:
+
+- un **pago** que la deje bajo cero;
+- un **redondeo** que no la deje justo en cero, o que no sea de un pago en efectivo del mismo cliente y la misma `version`;
+- una **anulación** que no devuelva entera otra fila de ese cliente: el mismo monto con el signo opuesto, y nunca otra anulación.
+
+Lo que se sabe sin mirar la deuda lo exige la tabla: un pago en efectivo termina en cero, un redondeo va de 1 a 9 céntimos, un pago tiene un redondeo como máximo y nada se devuelve dos veces.
+
+- **Para eso lee el libro**, y solo el de la bodega fijada: la regla `libro_de_cuenta` está también en `movimientos_cuenta`.
+- **Una anulación lleva la `hora` de lo que devuelve**: corregir un error no cambia la última vez, y la función no necesita saberlo.
+- **Lo que no decide**: qué redondeos se van con una anulación. Eso lo hace una sola consulta, `devolver`, en `datos/src/pagos.rs`. Un error ahí deja a favor unos céntimos de más y la base no lo nota: lo cuidan «Siempre cuadra», 2 000 cuentas al azar y los casos escritos a mano. Los mutantes de GitHub no tocan SQL: quien cambie esa consulta le pone errores a mano.
 
 ## Consecuencias
 

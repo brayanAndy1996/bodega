@@ -114,3 +114,16 @@ Lo que ninguna máquina comprueba. El usuario lo prueba cuando quiere; nada espe
 | 010 | Letra grande y lector de pantalla | «Cobrar» con alguien elegido y «Fiados» se leen completos | |
 | 010 | Se va la señal con alguien elegido | Elegir a la tercera persona y poner modo avión: pasa al segundo lugar. ¿Desconcierta? El botón sigue con su nombre | |
 | 010 | Teclado y botón atrás de Android | En la hoja de buscar y en «Cliente nuevo», el teclado no tapa la casilla ni el botón. Atrás cierra la hoja, no «Cobrar» | |
+| 011 | Cobrar una deuda | Con la persona delante, desde «Fiados» hasta «Pago anotado»: ¿cuántos toques? ¿Se encuentra «Todo»? | |
+| 011 | Paga una parte | Debe 22.50 y entrega 10.00: ¿se entiende cuánto queda antes de confirmar? | |
+| 011 | Los céntimos | Debe 8.57 y paga en efectivo: ¿se entiende por qué se cobra 8.50 y queda en cero? | |
+| 011 | Da un billete grande | Escribir 50 cuando debe 22.50: ¿ayuda lo del vuelto? | |
+| 011 | Mala señal | Anotar un pago y poner modo avión; volver a «Cuenta» y terminarlo: se resta una sola vez | |
+| 011 | Pago mal anotado | Anularlo desde «Cuenta»: ¿se encuentra? ¿Se entiende que la deuda vuelve? | |
+| 011 | Fiado a la persona equivocada | Anularlo y fiarle a la correcta: ¿queda claro que no se devuelve dinero? | |
+| 011 | Saldo a favor | Anular un fiado que ya tenía un pago y volver a fiarle: ¿se entiende «a favor»? | |
+| 011 | Dos celulares | Cobrarle todo a la misma persona desde los dos: el segundo avisa y no anota. ¿Queda claro que ese dinero se devuelve? | |
+| 011 | Letra grande y lector de pantalla | «Registrar pago» y la pregunta de anular se leen completas | |
+| 011 | Celular chico y letra al máximo | «Venta registrada» de un fiado, «Pago anotado» y «Registrar pago» con el teclado abierto: se ven el monto y los botones | |
+| 011 | Botón atrás de Android | Con la hoja «Pago», la cierra. Con la pregunta, la quita y no anula. En «Pago anotado», vuelve a «Cuenta» | |
+| 011 | El papel | Imprimir un fiado que ya se pagó: dice «Fiado. Anotado en su cuenta.» ¿Alguien entiende que todavía debe? | |

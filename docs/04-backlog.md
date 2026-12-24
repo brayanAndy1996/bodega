@@ -45,7 +45,7 @@ Pruebas cada etapa cuando quieras: el desarrollo no espera por ti.
 | 020 Panel: activar bodegas | 5 | A | Entras a tu panel, ves las bodegas y las activas | 070, 071, 104, 105 | 11* | 003 | ✎ |
 | 021 PIN olvidado | 5 | A | Restableces un PIN y liberas un número ajeno | 003, 072, 073, 106 | — | 020 | ✎ |
 | 022 Suscripción | 5 | B | El dueño ve su plan; sin pago, solo ve sus datos | 004, 005* | — | 014, 020 | ✎ |
-| 023 Vendedores | 5 | A | Crear y quitar vendedores, que nunca reciben costos | 060, 061, 099, 100, 101, 102 | 06, 08 | 013, 015, 020 | P2, P10, P11, P12, P16 ✎ |
+| 023 Vendedores | 5 | A | Crear y quitar vendedores, que nunca reciben costos; completar lo pagado y anular una compra | 060, 061, 099, 100, 101, 102 | 06, 08 | 013, 015, 020 | P2, P10, P11, P12, P16 ✎ |
 | 024 Quién hizo qué | 5 | A | Historial y aviso de anulaciones y bajas de precio | 062, 103 | — | 009, 023 | ✎ |
 | 025 Descargar mis datos | 6 | A | Excel con productos, ventas, fiados y gastos | 005*, 007 | — | 011, 016, 022 | P18 ✎ |
 | 026 Ocultar y corregir | 6 | A | Ocultar productos y clientes; anonimizar o entregar los datos de un cliente | 107, 109, 110 | — | 011, 025 | P10, P15 ✎ |
@@ -74,12 +74,13 @@ Pruebas cada etapa cuando quieras: el desarrollo no espera por ti.
 
 - **006 y 009**: vender o anular agrega una fila `venta` o `anulacion` al libro, y el stock se mueve solo. El costo de la línea sale de `costo_de`.
 - **007**: qué hacer con una venta en cola de un producto que pasó de unidad a kilo.
-- **016**: lista de compras y anular una. Hoy una llegada mal escrita se arregla con «Corregir» y «Editar».
+- **016**: la lista de compras. Anular una pasó a la 023: mueve stock y costo, es nivel A, y la 016 es C. Hasta entonces, una llegada mal escrita se arregla con «Corregir» y «Editar».
 - **017**: un producto sin contar no «se acaba».
 - **023 · Completar lo pagado**: el dueño escribe lo que costó una llegada que anotó un vendedor.
   - Agrega su fila en `compras` y otra en `costos` con la `version` de esa llegada, para no pisar una compra posterior.
   - Desde ese momento, si el vendedor repite su pedido por mala señal, hoy recibe 409 `ya_guardado` en lugar de 200. La ruta del vendedor no debe mirar si hay compra: además, ese 409 le diría que el dueño ya escribió el costo.
-- **023 · Dejar de ser dueño con un pedido en espera**: hoy el rol se mira antes de pedir el candado de la bodega. Si lo pierde mientras su compra espera, la compra entra y la respuesta trae el costo.
+- **023 · Anular una compra**, que la 016 dejó pasar: su fila devuelve el stock, y el costo vuelve al de la compra anterior si ninguna otra lo cambió después. Es dinero: entra en el nivel A de la 023, junto a «Completar lo pagado». Si la 023 no cabe, las dos son su corte natural, como spec aparte.
+- **023 · Dejar de ser dueño con un pedido en espera**: hoy el rol se mira antes de pedir el candado de la bodega. Si lo pierde mientras su compra espera, la compra entra y la respuesta trae el costo. Vale igual para `/v1/dueno/pagos/{id}/anulacion`: la anulación de quien ya no es dueño puede entrar.
   - Decisión del equipo: quitar o cambiar un rol toma el mismo candado, y las rutas del dueño miran el rol otra vez ya con el candado. Si ya no lo es, 403 y no se guarda nada.
   - El rol de tienda no puede leer `usuarios`: necesita permiso solo para rol y activo, nunca para `pin_hash`.
   - Hoy no puede pasar: ninguna ruta cambia un rol.
@@ -173,6 +174,19 @@ Corregir a un cliente (RF-108) ya está: a la 026 le quedan ocultar, anonimizar 
 - **026**: `mover_deuda` debe volver a mostrar a un cliente oculto al que se le suma un fiado atrasado. Anonimizar sube `version`, para que llegue a los celulares, y `edicion`: si no, quien tenía abierto «Corregir cliente» devolvería el nombre sin aviso.
 - **027**: borrar la bodega se lleva clientes y cuentas. Con 250 000 ventas, 200 000 de ellas fiadas, 4.5 segundos.
 - **Publicación**: `log_error_verbosity = terse`, y los respaldos con nombres (`03b`). El servidor se actualiza antes que la app: con uno anterior, un fiado queda como no aceptado.
+
+### Lo que la 011 deja listo, y para quién
+
+- **Quien cambie la consulta `devolver`** (`datos/src/pagos.rs`): los mutantes no tocan SQL. Se le ponen errores a mano y se ve que alguna prueba falle (ADR 0007).
+- **012**: «Recordar por WhatsApp» va debajo de «Registrar pago», con `deudaGuardada`. Con un pago sin confirmar no se recuerda. La espera de 600 milisegundos es `useSinApuro`, en `ventas/`.
+- **013**: «Salir» y una sesión cerrada olvidan el pago sin confirmar: vive en memoria, en `pendientes`.
+- **015**: efectivo recibido = ventas y pagos en efectivo que valen, por el día de Lima de su `hora`. El redondeo de un pago baja la ganancia del día del pago (S5), y puede quitarse sin que se anule su pago: «vale» se mira fila por fila. El índice por día y el pago anulado otro día ya están en su plan.
+- **022**: en «solo ver» no se anotan ni se anulan pagos.
+- **023**: el vendedor no ve «Anular pago»; el servidor ya le responde 403, igual si el pago no existe.
+- **024**: quién recibió, quién anuló, desde qué celular y cuándo salen de `movimientos_cuenta`: `usuario_id`, `dispositivo` y `en`. Conviene avisar de un fiado anulado por un vendedor: borra una deuda.
+- **025**: una hoja de fiados con pagos, redondeos y anulados.
+- **026**: anular el fiado de un cliente oculto le deja saldo a favor: `mover_deuda` debe volver a mostrarlo. Anonimizar a quien tiene saldo a favor también merece aviso.
+- **Publicación**: el servidor se actualiza antes que la app, y pronto la app: la de la 010 muestra un pago como «Se llevó fiado», aunque la deuda está bien.
 
 ## Qué puede ir en paralelo
 

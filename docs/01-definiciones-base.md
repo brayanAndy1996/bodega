@@ -65,9 +65,9 @@ El administrador ve el nombre, el celular, el plan y el estado de cada bodega. N
 **Fiados**
 
 - **Fiado**: venta que se anota en la cuenta del cliente en vez de cobrarse.
-- **Pago**: dinero que el cliente entrega contra su cuenta, no contra una venta en particular.
-- **Deuda**: fiados no anulados, menos pagos y redondeos de esos pagos (S5).
-- **Saldo a favor**: lo que la bodega le debe al cliente cuando la deuda baja de cero.
+- **Pago**: dinero que el cliente entrega contra su cuenta, no contra una venta en particular. En efectivo termina en cero céntimos.
+- **Deuda**: fiados no anulados, menos los pagos no anulados y sus redondeos (S5). El redondeo cuenta solo mientras valga su pago y mientras valga lo que ese pago dejó en cero; todos juntos nunca pasan de lo fiado (RF-097).
+- **Saldo a favor**: lo que la bodega le debe al cliente cuando la deuda baja de cero. Nunca pasa de lo que de verdad pagó, y solo baja con su próximo fiado (S6).
 
 **Sin internet**
 

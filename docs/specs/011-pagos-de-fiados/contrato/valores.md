@@ -132,7 +132,7 @@ La bitácora no cambia: la fila dice quién, cuándo y desde qué celular.
 | Mientras se envía | Anotando… |
 | Sin respuesta | No hay conexión con el servidor. Toca el botón otra vez: no se anota dos veces. |
 | Sin internet | Necesitas internet para anotar un pago. |
-| 409, 404 o 503 | el mensaje del servidor. En los 409 la deuda se pone al día, y con `pago_ya_guardado` sale «Ver su cuenta» |
+| 409, 404 o 503 | el mensaje del servidor. En los 409 la deuda se pone al día, y con `pago_ya_guardado` sale «Ver su cuenta». Si con eso ya no debe, el mensaje va arriba de «No te debe nada.»: quien perdió al cobrar a la vez tiene que saber que su pago no se anotó |
 | Repetido que ya anularon | Este pago ya se había anotado, y después se anuló. |
 | Listo | Pago anotado · Sra. Carmen te pagó · S/ 10.00 · «Ahora debe S/ 19.50», «Ya no te debe nada» |
 

@@ -116,6 +116,15 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Fiados y pagos | Un fiado de hace horas, por enviar, de alguien con más de una página de movimientos más nuevos → se suma una vez y sigue a la vista, aunque haya que bajar | 010 |
 | Fiados y pagos | Intercambiar los nombres de dos clientes con fiados en la cola → cada fiado entra a la cuenta de quien se eligió, y todas las pantallas dicen el nombre de ahora | 010 |
 | Fiados y pagos | Leer una cuenta sin parar mientras le fían desde otro celular → la deuda y los movimientos son del mismo instante | 010 |
+| Fiados y pagos | Dos «Registrar pago» abiertas de la misma persona: una queda sin respuesta y se anota en la otra → se avisa del primero hasta saber qué pasó; ninguno se resta dos veces | 011 |
+| Fiados y pagos | Se pierde la respuesta de un pago y la bajada ya trae la deuda restada → el botón sigue encendido y solo repite ese pago; no pide vuelto ni dice que es mucho | 011 |
+| Fiados y pagos | Con un fiado por enviar, escribir más de lo que sabe el servidor → dice cuánto se puede anotar por ahora, nunca un vuelto | 011 |
+| Fiados y pagos | Dos celulares cobran todo a la misma persona a la vez → entra uno; el otro lee que su pago no se anotó, no solo «No te debe nada.» | 011 |
+| Fiados y pagos | Anular a la vez un fiado y su pago mientras llega un fiado atrasado de la misma persona → todo entra una vez, la deuda es la suma y lo que queda a favor nunca pasa de lo que pagó | 011 |
+| Fiados y pagos | Un fiado con hora de ayer llega después de un pago que cerró la cuenta, y se anula → el redondeo de ese pago se queda y se quita, si hubo, el del pago que vino después: lo decide `version`, no `hora` | 011 |
+| Fiados y pagos | Dos pagos redondeados; se anulan el primero, el segundo fiado y el primer fiado, en ese orden → a favor queda lo que pagó, sin un céntimo más | 011 |
+| Fiados y pagos | Bajar por la cuenta mientras otro celular anula el movimiento desde el que se pide la página → no falta ni se repite ninguno | 011 |
+| Fiados y pagos | Una venta y un pago con el mismo identificador, en cualquier orden → entran los dos y cada uno mueve la deuda una vez | 011 |
 | Acceso y sesiones | La app muere en cada paso de «Salir» y se abre sin entrar → no queda ningún nombre, celular ni deuda en sus archivos | 010 |
 | Cola sin internet | La misma venta llega dos veces al mismo tiempo, y otra vez con el total cambiado → queda solo la primera, intacta | catálogo inicial |
 | Cola sin internet | El celular se apaga tras enviar 20 de 50 ventas, sin recibir la última respuesta → al volver hay 50 exactas y el stock cuadra | catálogo inicial |

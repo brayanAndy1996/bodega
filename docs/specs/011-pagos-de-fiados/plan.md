@@ -93,7 +93,7 @@ Con el estilo de P15, 06b, 15b, 26 y 26c. Las dibuja otra persona antes de F2 y 
 - Saldo a favor: la tarjeta dice «Tiene a favor» y «S/ 10.00» en verde; debajo, «Se descuenta solo en su próximo fiado.»
 - Movimientos como en P15: «Pagó en efectivo», la hora, y a la derecha «− S/ 10.00» en verde con «›». Con redondeo, un tercer renglón en gris.
 - Anulado, fiado o pago: en gris, el monto tachado y «Anulado». Con lector: «Pago anulado, S/ 10.00».
-- Arriba de los movimientos, si toca, la nota del pago sin confirmar. Al volver de anular un pago, el aviso verde.
+- Arriba de los movimientos, si toca, la nota del pago sin confirmar; sin internet, antes que todo, o en un celular bajo quedaría detrás de la barra. Al volver de anular un pago, el aviso verde.
 - Estados: como P15, con un pago parcial; a favor; con uno pagado con redondeo y uno anulado; pago sin confirmar, sin internet.
 
 **Registrar pago** (nueva, `/pagar/{cliente}`)

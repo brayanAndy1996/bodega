@@ -1,6 +1,6 @@
 # 012 · Tareas
 
-Empieza cuando la 011 esté cerrada; P1 puede ir ya. Cada agente **escribe solo en las carpetas de su tarea**. Contexto de todos: `spec.md` y `contrato/valores.md`. Los commits los hace el orquestador; si tocan pruebas, van aparte como `test(012): …`. Pruebas con `--maxWorkers=2`.
+Empieza cuando la 011 esté cerrada. No lleva esqueleto: los contratos de `plan.md` están comparados con el código en `0f87c40`. Cada agente **escribe solo en las carpetas de su tarea**. Contexto de todos: `spec.md` y `contrato/valores.md`. Los commits los hace el orquestador; si tocan pruebas, van aparte como `test(012): …`. Pruebas con `--maxWorkers=2`.
 
 | ID | Rol | Modelo · esfuerzo | Depende de | TDD | ADV | ∥ | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -13,13 +13,13 @@ Empieza cuando la 011 esté cerrada; P1 puede ir ya. Cada agente **escribe solo 
 ### P1 · Dibujar las pantallas
 Contexto: `plan.md` («Pantallas»), `valores.md` (los textos), `docs/diseno/README.md`, `docs/diseno/generar/`, pantallas 08, 08e, 08g, 15, 15c, 26 y 26d
 Escribe en: `docs/diseno/`
-Hacer: los 14 estados que lista «Pantallas»: 5 de «Venta lista», 2 de «Venta», 5 de «Cuenta» y 2 de la pregunta. Los de 360×640 llevan ese nombre. Si algo no cabe ahí, avisar antes de cambiar un texto.
+Hacer: los 14 estados: 5 de «Venta lista», 2 de «Venta», 5 de «Cuenta» y 2 de la pregunta. Los de 360×640 llevan ese nombre. Si algo no cabe ahí, avisar antes de cambiar un texto.
 Hecho cuando: están la fuente, la imagen y su fila en el README.
 
 ### F1 · Los mensajes y sus botones
-Contexto: `plan.md`, `docs/diseno/` de P1 (fuente e imagen), `app/src/tiquetera/{papel,venta}.ts`, `app/src/clientes/`, `app/src/app/{venta-lista,ventas/[id],cuenta/[id]}.tsx`
-Escribe en: `app/src/mensajes/` y esas tres pantallas
-Hacer: las funciones de «Contratos», el botón, la pregunta y sus lugares. Nada de esto escribe en el registro.
+Contexto: `plan.md`, `docs/diseno/` de P1 (fuente e imagen), `app/src/tiquetera/{papel,venta}.ts`, `app/src/clientes/`, `app/src/ventas/{textos,useSinApuro}.ts`, `app/src/app/{venta-lista,ventas/[id],cuenta/[id]}.tsx`
+Escribe en: `app/src/mensajes/`, esas tres pantallas, `app/src/acceso/{Boton,Iconos}.tsx` y `app/src/tiquetera/BotonImprimir.tsx`
+Hacer: las funciones de «Contratos», los botones, la pregunta y sus lugares. Nada de esto escribe en el registro.
 Hecho cuando: `npm run lint && npm run tipos` en verde, y de las pruebas fallan solo las de la tabla del plan; informas cuáles.
 
 ### T1 · Pruebas

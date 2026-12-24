@@ -39,7 +39,8 @@ Pagó en efectivo S/ 5.00. Vuelto: S/ 2.70
 No es boleta ni factura.
 ```
 
-- Las líneas, en el orden de la venta. Por kilo suma «de»: `0.571 kg de …`. «Otro monto» es `Otro monto: S/ 1.50`.
+- Los nombres van enteros, como vienen: sin lo que la tiquetera les quita. Los espacios de «Yape o Plin» son comunes.
+- Las líneas, en el orden de la venta. Por kilo suma «de»: `0.571 kg de …`, `1 kg de …`. «Otro monto» es `Otro monto: S/ 1.50`.
 - `Suma` y `Redondeo`, solo si hubo redondeo. El signo y su espacio son los de `escribirRedondeo`.
 
 El renglón después del total:
@@ -112,10 +113,10 @@ Un día no laborable solo para el Estado no cuenta.
 | Dónde | Texto |
 | --- | --- |
 | «Venta lista» y «Venta» | Enviar detalle por WhatsApp |
-| «Venta lista» con menos de 750 de alto | WhatsApp · Imprimir · Inicio |
+| «Venta lista» con menos de 750 de alto | WhatsApp · Imprimir · Inicio. El lector dice los nombres de siempre: «Enviar detalle por WhatsApp», «Imprimir», y «Ir al inicio» o, sin tiquetera, «Volver al inicio» |
 | Las dos, sin internet, bajo «Anular venta» | WhatsApp y anular necesitan internet |
 | «Cuenta» | Recordar por WhatsApp |
-| No se abrió | No se pudo abrir WhatsApp. Revisa que esté instalado en este celular. |
+| No se abrió | **No se pudo abrir WhatsApp.** Revisa que esté instalado en este celular. |
 
 **Bajo el botón de «Cuenta»**, lo primero que se cumpla:
 
@@ -123,6 +124,7 @@ Un día no laborable solo para el Estado no cuenta.
 | --- | --- | --- |
 | Sin internet | apagado | Necesita internet |
 | No tiene celular | apagado | Para recordarle, agrega su celular con el lápiz de arriba. |
+| Hay un pago suyo sin confirmar | apagado | Primero termina el pago que no sabemos si se anotó. |
 | Falta enviar un fiado suyo | encendido | El mensaje dirá S/ 12.50: falta enviar S/ 17.00 que se llevó. |
 
 **La pregunta**: «¿Recordarle ahora?», el motivo, «Es un horario restringido para cobrar.» y, en gris, «Mejor recuérdale de lunes a viernes, de 7 de la mañana a 8 de la noche, si no es feriado.» Botones: «Recordarle ahora» y «Mejor después».

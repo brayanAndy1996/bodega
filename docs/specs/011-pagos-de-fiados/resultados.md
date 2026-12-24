@@ -8,7 +8,7 @@
 
 2026-12-24, sobre `b5dde3c`. Verificó un tester que no escribió el código. `f05db79`, posterior, solo cambia documentos.
 
-**De los 31 criterios, 30 se cumplen. CA-24 no del todo, por el problema 1**, que deja **una prueba en rojo a propósito**. No hay ninguna diferencia de dinero.
+**De los 31 criterios, 30 se cumplieron a la primera. CA-24 no del todo, por el problema 1**, que quedó con **una prueba en rojo a propósito** y se corrigió después, en `a903fa7`: hoy se cumplen los 31. No hubo ninguna diferencia de dinero.
 
 | Corrida | Comando | Salida |
 | --- | --- | --- |
@@ -17,6 +17,7 @@
 | Plazos de CA-18 | dentro de `base_pagos_reglas`: `pesada_ca_18_doscientos_mil_movimientos` | Pasa |
 | App | en `app/`: `npx jest --maxWorkers=2`, corrida por el orquestador en `b5dde3c` | 6957 pasan, 0 fallan |
 | App, con las 11 pruebas de abajo | en `app/`: `npx jest --maxWorkers=2 --coverage` | 6967 pasan, 1 falla: la prueba en rojo del problema 1 |
+| App, después del arreglo | en `app/`: `npx jest --maxWorkers=3`, corrida por el orquestador en `0f87c40` | 6968 pasan, 0 fallan |
 | Orden | lint, tipos y `infra/ci/generados.sh`, por el orquestador; `eslint` de `app/src/clientes`, `tsc`, `cargo clippy -p datos -p servidor --all-targets --locked -- -D warnings` y `cargo fmt --all --check`, otra vez con las pruebas nuevas | Limpio |
 | Mutantes de Rust | `infra/ci/mutantes.sh`, en GitHub, sobre `b5dde3c` | 100 % (46 de 46) |
 | Todo con Docker | nivel 2, en GitHub, sobre `b5dde3c` | Verde: base, rust, js, extremo, reglas y generados |
@@ -53,7 +54,7 @@ Los `.cjs` son guiones temporales, como en la 010: la app exportada para web con
 | CA-21 Sin respuesta | App real: cortada, 503 y perdida, un pago cada vez; salir y volver abre el mismo monto; al recargar, el pago está. `pagos.test.ts`, `adversarial-pagos.test.ts` | Cumplido |
 | CA-22 Con un fiado por enviar | App real, con una cola de la 010: «Por ahora puedes anotar hasta S/ 43.50.», y al salir, «Todo: S/ 54.00». `pagar.test.tsx`: nunca un vuelto ni «Quedará en cero» | Cumplido |
 | CA-23 Sin internet | App real: se apaga, dice por qué, lo escrito sigue y se enciende solo. La hoja, `hoja-pago.test.tsx` | Cumplido |
-| CA-24 En ese instante | `pagos.test.ts`, `pagar.test.tsx`, `cuenta-pagos.test.ts`. La deuda se pone al día siempre | **En parte**: problema 1 |
+| CA-24 En ese instante | `pagos.test.ts`, `pagar.test.tsx`, `cuenta-pagos.test.ts`. La deuda se pone al día siempre | Cumplido, tras el problema 1 |
 | CA-25 «Cuenta» | App real: abre la venta y vuelve; tocar un pago abre su hoja. `cuenta-pagada.test.tsx`, `cuenta-pagos.test.ts` | Cumplido |
 | CA-26 Dos toques | App real: dos toques en el punto de «Anular pago», y «Sí, anular» enseguida, no piden nada. `hoja-pago.test.tsx`, `anular-fiado.test.tsx` | Cumplido |
 | CA-27 Saldo a favor | App real: «Cuenta», «Fiados», «Cobrar», su hoja y «Venta registrada», con las tres frases. `saldo-a-favor.test.tsx` | Cumplido |
@@ -64,7 +65,7 @@ Los `.cjs` son guiones temporales, como en la 010: la app exportada para web con
 
 ## Problemas
 
-1. **Si otro celular ya le cobró todo, no se dice que este pago no se anotó** (media; prueba en rojo). Dos celulares cobran S/ 20.00 a la misma persona a la vez. El que pierde recibe el 409 y la deuda queda en cero, pero la pantalla pasa a «No te debe nada.» y se come el mensaje. Quien acaba de recibir los billetes puede creer que quedó anotado, y la persona pagó dos veces. Los datos están bien. `valores.md` manda mostrar el mensaje del servidor. Lo mismo pasa con «Este pago ya se había anotado, y después se anuló.» si ya no debe. Arreglo: en `RegistrarPago.tsx`, en «No debe», `problema ? <Aviso …>` en lugar de `problema?.mirarCuenta`. Probado en una copia: pasan las 161 pruebas de pagar y de cuentas. Prueba: `pagar.test.tsx`, «otro celular ya le cobró todo…».
+1. **Si otro celular ya le cobró todo, no se dice que este pago no se anotó** (media). **Corregido en `a903fa7`** con el arreglo de abajo; en R1 lo leyó quien no lo escribió. Dos celulares cobran S/ 20.00 a la misma persona a la vez. El que pierde recibe el 409 y la deuda queda en cero, pero la pantalla pasa a «No te debe nada.» y se come el mensaje. Quien acaba de recibir los billetes puede creer que quedó anotado, y la persona pagó dos veces. Los datos están bien. `valores.md` manda mostrar el mensaje del servidor. Lo mismo pasa con «Este pago ya se había anotado, y después se anuló.» si ya no debe. Arreglo: en `RegistrarPago.tsx`, en «No debe», `problema ? <Aviso …>` en lugar de `problema?.mirarCuenta`. Probado en una copia: pasan las 161 pruebas de pagar y de cuentas. Prueba: `pagar.test.tsx`, «otro celular ya le cobró todo…».
 
 Visto y sin efecto hoy: la app de la 010, contra el servidor nuevo, muestra un pago como «Se llevó fiado». La deuda sí está bien. Nadie usa todavía la app; importa si algún día se actualiza el servidor antes que los celulares.
 

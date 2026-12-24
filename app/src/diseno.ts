@@ -3,6 +3,8 @@ import tokens from '../../docs/diseno/tokens.json';
 
 export const { color, degradado, radio, espacio, tactil } = tokens;
 export const { tamanos } = tokens.letra;
+/** Fondo y letra de cada círculo con la inicial de un cliente. */
+export const circulos = tokens.circulos as [string, string][];
 
 /** Cada peso de Poppins es una familia aparte en el celular. */
 export const letra = {

@@ -10,6 +10,8 @@ import { Fondo } from '../acceso/Fondo';
 import { Icono } from '../acceso/Iconos';
 import { estiloTarjeta } from '../acceso/Tarjeta';
 import { escribirSoles, type Centimos } from '../calculo';
+import { fiadoA } from '../clientes/textos';
+import { useClientes } from '../clientes/useClientes';
 import { color, conAlfa, degradado, espacio, letra, lineal, tamanos } from '../diseno';
 import { verCatalogo } from '../productos/catalogo';
 import { useCatalogo } from '../productos/useCatalogo';
@@ -45,8 +47,6 @@ const TAMPOCO = 'Tampoco entró esta vez. Anótala en tu cuaderno y toca «Ya la
 const NO_PUDO_ANOTAR = 'Tu celular no pudo guardarlo. Toca otra vez.';
 const DIA_MS = 24 * 60 * 60 * 1000;
 
-const tituloDe = (venta: PorEnviar | NoAceptada) =>
-  `${escribirSoles(venta.total)} · ${MEDIOS[venta.pago.medio]}`;
 const detalleDe = ({ hora, lineas }: PorEnviar | NoAceptada) =>
   `${escribirCuando(hora)} · ${cuantosProductos(lineas.length)}`;
 
@@ -58,6 +58,7 @@ type Fila =
 export default function VentasPorEnviar() {
   const { sesion } = useCatalogo();
   const ventas = useVentas();
+  const { de } = useClientes();
   const leidas = useVentasLeidas(sesion);
   const [abiertas, setAbiertas] = useState<ReadonlySet<string>>(new Set());
   const [enviando, setEnviando] = useState(false);
@@ -97,6 +98,12 @@ export default function VentasPorEnviar() {
       : []),
     ...anotadas.map(comoFila),
   ];
+
+  /** Un fiado dice a quién, si se sabe su nombre. */
+  const tituloDe = ({ total, pago }: PorEnviar | NoAceptada) =>
+    `${escribirSoles(total)} · ${
+      pago.medio === 'fiado' ? fiadoA(de(pago.cliente_id)?.nombre) : MEDIOS[pago.medio]
+    }`;
 
   async function enviar() {
     if (ocupado.current) return;
@@ -161,7 +168,7 @@ export default function VentasPorEnviar() {
         initialNumToRender={10}
         maxToRenderPerBatch={10}
         windowSize={7}
-        extraData={abiertas}
+        extraData={[abiertas, de]}
         contentContainerStyle={estilos.lista}
         ListHeaderComponent={
           <View style={estilos.arriba}>
@@ -182,6 +189,7 @@ export default function VentasPorEnviar() {
                   <NoEntro
                     key={venta.id}
                     venta={venta}
+                    titulo={tituloDe(venta)}
                     probando={enPrueba.has(venta.id)}
                     aviso={avisos[venta.id]}
                     alProbar={() => void probar(venta)}
@@ -225,6 +233,7 @@ export default function VentasPorEnviar() {
           item.tipo === 'venta' ? (
             <Venta
               venta={item.venta}
+              titulo={tituloDe(item.venta)}
               abierta={abiertas.has(item.venta.id)}
               alTocar={() => tocar(item.venta.id)}
             />
@@ -248,10 +257,12 @@ export default function VentasPorEnviar() {
 
 function Venta({
   venta,
+  titulo,
   abierta,
   alTocar,
 }: {
   venta: PorEnviar | NoAceptada;
+  titulo: string;
   abierta: boolean;
   alTocar: () => void;
 }) {
@@ -262,12 +273,12 @@ function Venta({
       <Pressable
         onPress={alTocar}
         accessibilityRole="button"
-        accessibilityLabel={`${tituloDe(venta)}, ${detalleDe(venta)}`}
+        accessibilityLabel={`${titulo}, ${detalleDe(venta)}`}
         accessibilityState={{ expanded: abierta }}
         style={({ pressed }) => [estilos.fila, pressed && estilos.tocado]}
       >
         <View style={estilos.datos}>
-          <Text style={estilos.titulo}>{tituloDe(venta)}</Text>
+          <Text style={estilos.titulo}>{titulo}</Text>
           <Text style={estilos.detalle}>{detalleDe(venta)}</Text>
         </View>
         <View style={abierta ? estilos.arribaFlecha : estilos.abajoFlecha}>
@@ -301,12 +312,14 @@ function Lineas({ lineas }: { lineas: Linea[] }) {
 /** Una que el servidor no aceptó, con sus líneas siempre a la vista. */
 function NoEntro({
   venta,
+  titulo,
   probando,
   aviso,
   alProbar,
   alAnotar,
 }: {
   venta: NoAceptada;
+  titulo: string;
   probando: boolean;
   aviso: string | undefined;
   alProbar: () => void;
@@ -316,7 +329,7 @@ function NoEntro({
   return (
     <View style={estilos.noEntro}>
       <View>
-        <Text style={estilos.titulo}>{tituloDe(venta)}</Text>
+        <Text style={estilos.titulo}>{titulo}</Text>
         <Text style={estilos.detalle}>{detalleDe(venta)}</Text>
       </View>
       <Lineas lineas={venta.lineas} />

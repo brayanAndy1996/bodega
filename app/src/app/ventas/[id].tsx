@@ -14,6 +14,8 @@ import { Fondo } from '../../acceso/Fondo';
 import { Icono } from '../../acceso/Iconos';
 import { estiloTarjeta } from '../../acceso/Tarjeta';
 import { centimos, escribirCantidad, escribirSoles, vuelto } from '../../calculo';
+import { FIASTE } from '../../clientes/textos';
+import { useClientes } from '../../clientes/useClientes';
 import { color, conAlfa, degradado, espacio, letra, lineal, tamanos } from '../../diseno';
 import { actualizarCatalogo } from '../../productos/catalogo';
 import { NotaSinInternet } from '../../productos/Destacado';
@@ -36,8 +38,11 @@ import {
   devuelve,
   escribirCuando,
   escribirRedondeo,
+  FIADO_NO_SE_ANULA,
+  GUARDADA,
   habiaQueDevolver,
   NO_HACE_FALTA_ANULARLA,
+  RECHAZADA,
   SIGUE_EN_LA_COLA,
 } from '../../ventas/textos';
 import { useVentas } from '../../ventas/useVentas';
@@ -55,6 +60,7 @@ export default function Venta() {
   const { sesion, sinInternet } = useCatalogo();
   useReintento(sinInternet);
   const { porEnviar } = useVentas();
+  const { de } = useClientes();
   const tiquetera = useTiquetera();
   const desdeVentaLista = useRecado('preguntar') === id;
 
@@ -98,7 +104,10 @@ export default function Venta() {
   const local =
     abierta?.estado === 'por_enviar' || abierta?.estado === 'no_aceptada' ? abierta.venta : null;
   const anulada = venta !== null && (venta.anulada != null || yaEstaba !== null || recien !== null);
-  const pregunta = preguntando && venta !== null && !anulada;
+  const pago = venta?.pago ?? local?.pago;
+  const fiado = pago?.medio === 'fiado';
+  const aQuien = pago?.medio === 'fiado' ? de(pago.cliente_id)?.nombre : undefined;
+  const pregunta = preguntando && venta !== null && !anulada && !fiado;
   /** Ya no hay a qué volver: se va a «Ventas» o, si se vino de «Venta lista», a «Inicio». */
   const terminado = recien !== null || (desdeVentaLista && anulada);
   const salir = useCallback(
@@ -181,6 +190,7 @@ export default function Venta() {
         />
       </>
     ) : null;
+  const noSeAnula = <Text style={estilos.noSeAnula}>{FIADO_NO_SE_ANULA}</Text>;
   const barra = recien ? (
     <Pie>
       <Boton texto="Listo" alTocar={salir} />
@@ -189,17 +199,20 @@ export default function Venta() {
   ) : local ? (
     <Pie>
       {abierta?.estado === 'por_enviar' ? (
-        <NotaSinInternet texto={SIGUE_EN_LA_COLA} />
+        <NotaSinInternet texto={fiado ? GUARDADA : SIGUE_EN_LA_COLA} />
       ) : (
-        <Aviso texto={NO_HACE_FALTA_ANULARLA} />
+        <Aviso texto={fiado ? RECHAZADA : NO_HACE_FALTA_ANULARLA} />
       )}
       <BotonClaro texto="Ver ventas por enviar" alTocar={() => router.navigate('/por-enviar')} />
       {imprimir}
+      {fiado ? noSeAnula : null}
     </Pie>
   ) : venta && !pregunta && (!anulada || imprimir) ? (
     <Pie>
       {imprimir}
-      {anulada ? null : (
+      {anulada ? null : fiado ? (
+        noSeAnula
+      ) : (
         <View>
           <BotonAnular apagado={sinInternet} alTocar={() => setPreguntando(true)} />
           {sinInternet ? <Text style={estilos.porque}>{PARA_ANULAR}</Text> : null}
@@ -226,7 +239,7 @@ export default function Venta() {
             />
             {hora === undefined ? null : <Text style={estilos.cuando}>{escribirCuando(hora)}</Text>}
 
-            {sinInternet && venta && !anulada ? <NotaSinInternet texto={PARA_ANULAR} /> : null}
+            {sinInternet && venta && !anulada && !fiado ? <NotaSinInternet texto={PARA_ANULAR} /> : null}
             {yaEstaba ? <Aviso texto={yaEstaba} /> : null}
             {recien ? <RecienAnulada venta={recien} /> : null}
             {!recien && venta && venta.anulada != null ? (
@@ -238,7 +251,7 @@ export default function Venta() {
 
             {venta ? (
               <>
-                <Total total={venta.total} anulada={anulada} />
+                <Total total={venta.total} anulada={anulada} fiado={fiado} />
                 <Lineas
                   lineas={venta.lineas.map((linea) => ({
                     texto:
@@ -250,17 +263,18 @@ export default function Venta() {
                     importe: linea.importe,
                   }))}
                 />
-                <ComoPago venta={venta} />
+                {fiado ? <Fiado aQuien={aQuien} /> : <ComoPago venta={venta} />}
               </>
             ) : local ? (
               <>
-                <Total total={local.total} anulada={false} />
+                <Total total={local.total} anulada={false} fiado={fiado} />
                 <Lineas
                   lineas={local.lineas.map((linea) => ({
                     texto: resumenDe(linea),
                     importe: importeDe(linea),
                   }))}
                 />
+                {fiado ? <Fiado aQuien={aQuien} /> : null}
               </>
             ) : abierta?.estado === 'no_existe' ? (
               <Text style={estilos.mensaje} accessibilityRole="alert">
@@ -328,11 +342,19 @@ function RecienAnulada({ venta }: { venta: VentaDetalle }) {
   );
 }
 
-function Total({ total, anulada }: { total: number; anulada: boolean }) {
+function Total({
+  total,
+  anulada,
+  fiado,
+}: {
+  total: number;
+  anulada: boolean;
+  fiado: boolean;
+}) {
   const monto = escribirSoles(centimos(total));
   return (
     <View style={estilos.total} accessible>
-      <Text style={estilos.rotulo}>Cobraste</Text>
+      <Text style={estilos.rotulo}>{fiado ? FIASTE : 'Cobraste'}</Text>
       {/* Uno largo no cabe con la letra grande. */}
       <Text
         style={[estilos.monto, monto.length > 11 && estilos.largo, anulada && estilos.tachado]}
@@ -352,6 +374,15 @@ function Lineas({ lineas }: { lineas: { texto: string; importe: number }[] }) {
           <Text style={estilos.valor}>{escribirSoles(centimos(linea.importe))}</Text>
         </View>
       ))}
+    </View>
+  );
+}
+
+/** Lo que debe se ve en «Cuenta»; aquí, a quién se le fió, con el nombre de ahora. */
+function Fiado({ aQuien }: { aQuien: string | undefined }) {
+  return (
+    <View style={estilos.pago}>
+      <Fila texto={aQuien ? 'Fiado a' : 'Fiado'} valor={aQuien} />
     </View>
   );
 }
@@ -404,6 +435,14 @@ const estilos = StyleSheet.create({
     textAlign: 'center',
     fontFamily: letra.normal,
     fontSize: tamanos.detalle,
+    color: color.tintaSuave,
+  },
+  noSeAnula: {
+    paddingHorizontal: 6,
+    textAlign: 'center',
+    fontFamily: letra.normal,
+    fontSize: 15,
+    lineHeight: 21.75,
     color: color.tintaSuave,
   },
   antes: {
@@ -469,7 +508,7 @@ const estilos = StyleSheet.create({
   fila: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
   producto: { flexShrink: 1, fontFamily: letra.normal, fontSize: 15, color: color.tinta },
   concepto: { fontFamily: letra.normal, fontSize: 15, color: color.tintaSuave },
-  valor: { fontFamily: letra.normal, fontSize: 15, color: color.tinta },
+  valor: { flexShrink: 1, fontFamily: letra.normal, fontSize: 15, color: color.tinta },
   mensaje: {
     ...centrado,
     fontFamily: letra.semi,

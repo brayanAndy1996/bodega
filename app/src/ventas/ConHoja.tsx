@@ -36,6 +36,19 @@ export function sePuedeAgregar(): boolean {
 /** Cuánto no se toca lo de atrás al cerrarse la hoja: el segundo toque caería ahí. */
 const REPOSO_MS = 300;
 
+/** Al cerrar una hoja: `reposa` mientras lo de atrás no se debe poder tocar. */
+export function useReposo() {
+  const [reposa, setReposa] = useState(false);
+  const reloj = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(reloj.current), []);
+  const reposar = useCallback(() => {
+    clearTimeout(reloj.current);
+    setReposa(true);
+    reloj.current = setTimeout(setReposa, REPOSO_MS, false);
+  }, []);
+  return { reposa, reposar };
+}
+
 export function ConHoja({
   abierta,
   productos,
@@ -49,14 +62,7 @@ export function ConHoja({
   alAgregar?: (abierta: Abierta) => void;
   children: ReactNode;
 }) {
-  const [reposa, setReposa] = useState(false);
-  const reloj = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(reloj.current), []);
-  const reposar = useCallback(() => {
-    clearTimeout(reloj.current);
-    setReposa(true);
-    reloj.current = setTimeout(setReposa, REPOSO_MS, false);
-  }, []);
+  const { reposa, reposar } = useReposo();
   const cerrar = useCallback(() => {
     reposar();
     alCerrar();

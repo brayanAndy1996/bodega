@@ -10,7 +10,9 @@ import { Fondo } from '../acceso/Fondo';
 import { Icono } from '../acceso/Iconos';
 import { useSesion } from '../acceso/navegacion';
 import { estiloTarjeta } from '../acceso/Tarjeta';
-import { centimos, escribirSoles } from '../calculo';
+import { centimos, escribirSoles, loQueDebe } from '../calculo';
+import { AHORA_DEBE, FIASTE, leFiasteA } from '../clientes/textos';
+import { useClientes } from '../clientes/useClientes';
 import { color, conAlfa, degradado, espacio, letra, lineal, tamanos } from '../diseno';
 import { NotaSinInternet } from '../productos/Destacado';
 import { dejar, type Vendida, useRecado } from '../productos/recados';
@@ -28,12 +30,11 @@ import {
   escribirCuando,
   escribirHora,
   escribirRedondeo,
+  GUARDADA,
+  RECHAZADA,
 } from '../ventas/textos';
 import { useVentas } from '../ventas/useVentas';
 
-const GUARDADA =
-  'Guardada en tu celular. Se enviará sola cuando haya internet y la app esté abierta.';
-const RECHAZADA = 'El servidor no aceptó esta venta. Anótala aparte.';
 /** Cuánto se espera la respuesta antes de decir que quedó en el celular. */
 const ESPERA_MS = 3000;
 
@@ -51,6 +52,10 @@ function Registrada({ vendida }: { vendida: Vendida }) {
   // En un celular bajo el sello se achica: el aviso de abajo tiene que verse.
   const bajo = useWindowDimensions().height < 750;
   const { id, productos, montoExacto, redondeo, total, pago, vuelto, hora, envio } = vendida;
+  const { de } = useClientes();
+  const fiado = pago.medio === 'fiado';
+  // Con el nombre y la deuda de ahora, que ya cuenta esta venta.
+  const cliente = pago.medio === 'fiado' ? de(pago.cliente_id) : undefined;
   const sesion = useSesion();
   const tiquetera = useTiquetera();
   const falla = fallaDe(useImpresiones().find((una) => una.id === id));
@@ -141,7 +146,7 @@ function Registrada({ vendida }: { vendida: Vendida }) {
           ) : (
             <BotonClaro texto="Volver al inicio" alTocar={volver} />
           )}
-          {noEntro ? null : (
+          {noEntro || fiado ? null : (
             <View style={estilos.anular}>
               <BotonAnular apagado={sinSenal} alTocar={anular} />
               {sinSenal ? <Text style={estilos.porque}>Necesita internet</Text> : null}
@@ -150,7 +155,7 @@ function Registrada({ vendida }: { vendida: Vendida }) {
         </Pie>
       }
     >
-      <View style={estilos.contenido}>
+      <View style={[estilos.contenido, fiado && apretada && estilos.contenidoBajo]}>
         <View
           style={[estilos.arriba, apretada && estilos.arribaBajo, enFila && estilos.arribaEnFila]}
         >
@@ -169,8 +174,23 @@ function Registrada({ vendida }: { vendida: Vendida }) {
           </Text>
         </View>
 
-        <View style={estilos.destacado} accessible>
-          {!efectivo ? (
+        <View
+          style={[estilos.destacado, fiado && apretada && estilos.destacadoBajo]}
+          accessible
+        >
+          {fiado ? (
+            <>
+              {cliente ? (
+                <Text style={[estilos.rotulo, estilos.aQuien]}>
+                  {leFiasteA('')}
+                  <Text style={estilos.nombre}>{cliente.nombre}</Text>
+                </Text>
+              ) : (
+                <Text style={estilos.rotulo}>{FIASTE}</Text>
+              )}
+              <Monto monto={escribirSoles(total)} bajo={apretada} />
+            </>
+          ) : !efectivo ? (
             <Cifra rotulo="Cobraste" monto={escribirSoles(total)} />
           ) : vuelto > 0 ? (
             <Cifra rotulo="Dale de vuelto" monto={escribirSoles(vuelto)} />
@@ -190,7 +210,11 @@ function Registrada({ vendida }: { vendida: Vendida }) {
               <Fila texto="Cobraste" valor={escribirSoles(total)} />
             </>
           ) : null}
-          {pago.medio === 'efectivo' ? (
+          {pago.medio === 'fiado' ? (
+            cliente && !noEntro ? (
+              <Fila texto={AHORA_DEBE} valor={escribirSoles(loQueDebe(cliente.deuda))} fuerte />
+            ) : null
+          ) : pago.medio === 'efectivo' ? (
             <Fila texto="Pagó en efectivo" valor={escribirSoles(centimos(pago.paga_con))} />
           ) : (
             <Fila
@@ -210,23 +234,42 @@ function Cifra({ rotulo, monto }: { rotulo: string; monto: string }) {
   return (
     <>
       <Text style={estilos.rotulo}>{rotulo}</Text>
-      {/* Uno largo no cabe con la letra grande. */}
-      <Text style={[estilos.monto, monto.length > 10 && estilos.largo]}>{monto}</Text>
+      <Monto monto={monto} />
     </>
   );
 }
 
-function Fila({ texto, valor }: { texto: string; valor?: string }) {
+function Monto({ monto, bajo = false }: { monto: string; bajo?: boolean }) {
+  return (
+    // Uno largo no cabe con la letra grande.
+    <Text
+      style={[estilos.monto, bajo && estilos.montoBajo, monto.length > 10 && estilos.largo]}
+    >
+      {monto}
+    </Text>
+  );
+}
+
+function Fila({
+  texto,
+  valor,
+  fuerte = false,
+}: {
+  texto: string;
+  valor?: string;
+  fuerte?: boolean;
+}) {
   return (
     <View style={estilos.fila} accessible>
       <Text style={estilos.filaTexto}>{texto}</Text>
-      {valor ? <Text style={estilos.filaValor}>{valor}</Text> : null}
+      {valor ? <Text style={[estilos.filaValor, fuerte && estilos.fuerte]}>{valor}</Text> : null}
     </View>
   );
 }
 
 const estilos = StyleSheet.create({
   contenido: { gap: 14, paddingBottom: 12 },
+  contenidoBajo: { gap: 10 },
   arriba: { alignItems: 'center', gap: 12, paddingTop: 34 },
   arribaBajo: { gap: 6, paddingTop: 0 },
   arribaEnFila: { flexDirection: 'row', justifyContent: 'center', gap: 10 },
@@ -264,14 +307,19 @@ const estilos = StyleSheet.create({
     paddingHorizontal: espacio.margen,
     alignItems: 'center',
   },
+  destacadoBajo: { paddingVertical: 10, paddingHorizontal: 16 },
+  aQuien: { textAlign: 'center', lineHeight: 22.4 },
+  nombre: { fontFamily: letra.semi, color: color.tinta },
   rotulo: { fontFamily: letra.normal, fontSize: tamanos.cuerpo, color: color.tintaSuave },
   monto: { fontFamily: letra.negrita, fontSize: 56, lineHeight: 67, color: color.verde },
+  montoBajo: { fontSize: 44, lineHeight: 53 },
   largo: { fontSize: tamanos.total, lineHeight: 41 },
   sinVuelto: { fontFamily: letra.negrita, fontSize: tamanos.total, color: color.verde },
   filas: { ...estiloTarjeta, paddingVertical: 16, paddingHorizontal: 18, gap: 9 },
   fila: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
   filaTexto: { fontFamily: letra.normal, fontSize: 15, color: color.tintaSuave },
   filaValor: { fontFamily: letra.normal, fontSize: 15, color: color.tinta },
+  fuerte: { fontFamily: letra.semi },
   dos: { flexDirection: 'row', gap: 10 },
   mitad: { flex: 1 },
   anular: { marginTop: -2, marginBottom: -10 },

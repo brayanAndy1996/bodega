@@ -13,6 +13,7 @@ export function Boton({
   anchoMinimo,
   icono,
   sinFlecha = false,
+  conNombre = false,
 }: {
   texto: string;
   alTocar: () => void;
@@ -23,6 +24,8 @@ export function Boton({
   icono?: NombreDeIcono;
   /** El texto solo, al centro. */
   sinFlecha?: boolean;
+  /** Lleva el nombre de una persona: va en un renglón, y el lector de pantalla lo dice entero. */
+  conNombre?: boolean;
 }) {
   return (
     <Pressable
@@ -43,7 +46,12 @@ export function Boton({
         style={[estilos.relleno, (icono || sinFlecha) && estilos.centrado]}
       >
         {icono ? <Icono nombre={icono} tamano={21} color={color.blanco} grosor={1.9} /> : null}
-        <Text style={[estilos.texto, icono && estilos.textoCentrado]}>{texto}</Text>
+        <Text
+          style={[estilos.texto, (icono || conNombre) && estilos.textoMenor]}
+          numberOfLines={conNombre ? 1 : undefined}
+        >
+          {texto}
+        </Text>
         {icono || sinFlecha ? null : (
           <View style={estilos.circulo}>
             {ocupado ? (
@@ -146,7 +154,7 @@ const estilos = StyleSheet.create({
   textoCompacto: { flexShrink: 1, textAlign: 'center', fontSize: tamanos.detalle },
   suave: { backgroundColor: color.verdeSuave, borderColor: color.verdeSuave },
   centrado: { paddingLeft: 16, paddingRight: 16, justifyContent: 'center', gap: 9 },
-  textoCentrado: { fontSize: tamanos.cuerpo },
+  textoMenor: { fontSize: tamanos.cuerpo },
   relleno: {
     minHeight: tactil.boton,
     paddingVertical: 8,

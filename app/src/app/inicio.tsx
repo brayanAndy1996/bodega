@@ -314,12 +314,12 @@ function UltimaVenta({ ultima, alVer }: { ultima: Ventas['ultima']; alVer: () =>
     );
   }
   const total = escribirSoles(ultima.total);
-  const { anulada } = ultima;
+  const { anulada, fiado } = ultima;
   return (
     <Pressable
       onPress={alVer}
       accessibilityRole="button"
-      accessibilityLabel={`Última venta, ${total}${anulada ? ', anulada' : ''}. Ver ventas`}
+      accessibilityLabel={`Última venta, ${total}${anulada ? ', anulada' : fiado ? ', fiada' : ''}. Ver ventas`}
       style={({ pressed }) => [estilos.tarjetaUltima, pressed && estilos.apagado]}
     >
       <LinearGradient {...lineal(degradado.destacado, 350, 148)} style={estilos.ultima}>
@@ -340,6 +340,8 @@ function UltimaVenta({ ultima, alVer }: { ultima: Ventas['ultima']; alVer: () =>
         <Text style={[estilos.total, anulada && estilos.tachado]}>{total}</Text>
         {anulada ? (
           <Text style={estilos.vuelto}>Anulada</Text>
+        ) : fiado ? (
+          <Text style={estilos.fiado}>Fiado</Text>
         ) : ultima.vuelto > 0 ? (
           <Text style={estilos.vuelto}>
             Vuelto <Text style={estilos.cuanto}>{escribirSoles(ultima.vuelto)}</Text>
@@ -491,6 +493,7 @@ const estilos = StyleSheet.create({
   cuando: { fontFamily: letra.normal, fontSize: tamanos.detalle, color: color.tinta },
   total: { fontFamily: letra.negrita, fontSize: 31, lineHeight: 39, color: color.tinta },
   vuelto: { marginTop: 4, fontFamily: letra.normal, fontSize: 15, color: color.tintaSuave },
+  fiado: { marginTop: 2, fontFamily: letra.semi, fontSize: 15, color: color.verde },
   cuanto: { fontFamily: letra.semi, color: color.verde },
   tachado: { color: color.tintaSuave, textDecorationLine: 'line-through' },
   ver: { marginTop: 6, flexDirection: 'row', alignItems: 'center', gap: 4 },

@@ -72,8 +72,19 @@ export const AVISO_DE_CLIENTE = {
   celular: 'Escribe un celular de 9 números que empiece en 9, o déjalo vacío.',
   sinRespuesta:
     'No hay conexión con el servidor. Toca «Guardar cliente» otra vez: no se crea dos veces.',
+  sinRespuestaAlCorregir:
+    'No hay conexión con el servidor. Toca «Guardar cambios» otra vez.',
   sinInternet: 'Necesitas internet para guardar un cliente.',
 };
+
+export const CORREGIR_CLIENTE = 'Corregir cliente';
+export const COMO_SE_LLAMA = '¿Cómo se llama?';
+export const AYUDA_NOMBRE = 'Como tú le dices: Sra. Carmen, Don Julio del 302.';
+export const CELULAR_OPCIONAL = 'Celular (opcional)';
+export const AYUDA_CELULAR = 'Solo si te lo dio.';
+export const GUARDAR_CLIENTE = 'Guardar cliente';
+export const GUARDAR_CAMBIOS = 'Guardar cambios';
+export const GUARDANDO = 'Guardando…';
 
 /** Otro ya tiene ese nombre o ese celular (`parecidoA`). */
 export const yaLoTiene = (por: 'nombre' | 'celular', nombre: string) =>
@@ -87,6 +98,15 @@ export const VER_SU_CUENTA = 'Ver su cuenta';
 
 // ---------------------------------------------------------------- «Fiados» y «Cuenta»
 
+export const FIADOS = 'Fiados';
+export const CLIENTES = 'Clientes';
+export const AL_DIA = 'Al día';
+export const AGREGAR_CLIENTE = 'Agregar cliente';
+export const CUENTA = 'Cuenta';
+export const MOVIMIENTOS = 'Movimientos';
+export const corregirA = (nombre: string) => `Corregir a ${nombre}`;
+export const VER_MIS_FIADOS = 'Ver mis fiados';
+export const NO_MAS = 'No se pudieron traer más. Toca para probar otra vez.';
 export const TE_DEBEN = 'Te deben en total';
 export const cuantosTeDeben = (n: number) =>
   n === 0 ? 'Nadie te debe.' : n === 1 ? '1 cliente te debe' : `${n} clientes te deben`;

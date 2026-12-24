@@ -142,6 +142,9 @@ function comoPago({ pago, vuelto }: VentaDePapel, ancho: Ancho): Renglon[] {
       return [{ texto: 'Pagó con Yape o Plin' }];
     case 'tarjeta':
       return [{ texto: 'Pagó con tarjeta' }];
+    case 'fiado':
+      // Ni a quién ni cuánto debe: el papel puede quedar en el mostrador (spec 010).
+      return [{ texto: 'Fiado. Queda por pagar.' }];
   }
 }
 

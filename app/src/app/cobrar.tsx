@@ -1,4 +1,4 @@
-// 06b Cobrar.
+// 06b Cobrar y, con «Fiado», 07b.
 import { useIsFocused, useRouter, Stack } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -14,6 +14,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 
 import billete from '../../../docs/diseno/iconos/billete.webp';
 import celular from '../../../docs/diseno/iconos/celular.webp';
+import libreta from '../../../docs/diseno/iconos/libreta.webp';
 import tarjeta from '../../../docs/diseno/iconos/tarjeta.webp';
 import { Aviso } from '../acceso/Aviso';
 import { Boton } from '../acceso/Boton';
@@ -32,16 +33,20 @@ import {
   type Medio,
   vuelto,
 } from '../calculo';
+import { ELIGE_A_QUIEN, fiarA } from '../clientes/textos';
 import { color, conAlfa, degradado, espacio, letra, lineal, tactil, tamanos } from '../diseno';
 import { dejar } from '../productos/recados';
 import { AVISO_DE_COSTO } from '../productos/textos';
 import { useCatalogo } from '../productos/useCatalogo';
-import { useSinVolver } from '../productos/useEnvio';
+import { useReintento, useSinVolver } from '../productos/useEnvio';
 import { imprimirAlCobrar } from '../tiquetera/imprimir';
 import { deEsteCelular } from '../tiquetera/venta';
+import { AQuien } from '../ventas/AQuien';
+import { HojaClientes } from '../ventas/HojaClientes';
 import { cambioDeForma } from '../ventas/lineas';
 import { Pie } from '../ventas/Pie';
 import { CERO_EN_EFECTIVO, escribirBillete, escribirRedondeo } from '../ventas/textos';
+import { useAQuien } from '../ventas/useAQuien';
 import { useVentas, useVentasLeidas } from '../ventas/useVentas';
 import { confirmar, enviarPendientes, importesDe, verVentas } from '../ventas/ventas';
 
@@ -49,13 +54,15 @@ const MEDIOS: { medio: Medio; nombre: string; detalle: string; dibujo: number }[
   { medio: 'efectivo', nombre: 'Efectivo', detalle: 'Calcula el vuelto', dibujo: billete },
   { medio: 'yape_plin', nombre: 'Yape / Plin', detalle: 'Pago con el celular', dibujo: celular },
   { medio: 'tarjeta', nombre: 'Tarjeta', detalle: 'Débito o crédito', dibujo: tarjeta },
+  { medio: 'fiado', nombre: 'Fiado', detalle: 'Se anota en su cuenta', dibujo: libreta },
 ];
 
-const NO_PUDO_GUARDAR =
-  'Tu celular no pudo guardar la venta. Toca «Confirmar venta» otra vez.';
+/** `boton`: cómo se le dice al que hay que tocar. */
+const noPudoGuardar = (boton: string) =>
+  `Tu celular no pudo guardar la venta. Toca ${boton} otra vez.`;
 /** Desde el segundo fallo seguido (spec 007, CA-20). */
-const SIGUE_SIN_PODER =
-  'Tu celular no puede guardar la venta. Quizá está lleno: borra fotos o videos y toca «Confirmar venta» otra vez. Si no puedes, anótala en tu cuaderno.';
+const sigueSinPoder = (boton: string) =>
+  `Tu celular no puede guardar la venta. Quizá está lleno: borra fotos o videos y toca ${boton} otra vez. Si no puedes, anótala en tu cuaderno.`;
 const SIN_MONTO = 'Escribe con cuánto paga.';
 
 export default function Cobrar() {
@@ -63,7 +70,7 @@ export default function Cobrar() {
   const enfocada = useIsFocused();
   // En un celular bajo los medios van en una fila: con cuánto paga tiene que verse sin desplazar.
   const bajo = useWindowDimensions().height < 750;
-  const { sesion, catalogo } = useCatalogo();
+  const { sesion, catalogo, sinInternet, reintentar } = useCatalogo();
   const ventas = useVentas();
   const leidas = useVentasLeidas(sesion);
   const [medio, setMedio] = useState<Medio>('efectivo');
@@ -73,6 +80,11 @@ export default function Cobrar() {
   /** Intentos seguidos sin poder guardar la venta. */
   const [fallos, setFallos] = useState(0);
   const ocupado = useRef(false);
+  const fiado = medio === 'fiado';
+  const aQuien = useAQuien(bajo ? 2 : 3);
+  const { elegido } = aQuien;
+  // «+ Cliente nuevo» se enciende solo al volver la señal.
+  useReintento(fiado && sinInternet);
 
   const { lineas, olvidada } = ventas;
   const otraForma = lineas.some(
@@ -100,17 +112,21 @@ export default function Cobrar() {
   const pagaCon = con === 'justo' ? total : con === 'otro' ? leerSoles(otro) : con;
   const cambio = typeof pagaCon === 'number' ? vuelto(total, pagaCon) : null;
   const falta = efectivo && cambio?.tipo === 'falta';
-  const listo = !enCero && (!efectivo || (cambio !== null && !falta));
+  const listo = fiado
+    ? elegido !== undefined
+    : !enCero && (!efectivo || (cambio !== null && !falta));
 
   async function confirmarVenta() {
-    if (ocupado.current) return;
+    if (ocupado.current || !listo) return;
     ocupado.current = true;
     setGuardando(true);
     const productos = lineas.length;
     const pago =
       medio === 'efectivo'
         ? { medio, paga_con: typeof pagaCon === 'number' ? pagaCon : 0 }
-        : { medio };
+        : medio === 'fiado'
+          ? { medio, cliente_id: elegido!.id }
+          : { medio };
     const resultado = await confirmar(pago);
     if (resultado === 'fallo') {
       ocupado.current = false;
@@ -142,11 +158,12 @@ export default function Cobrar() {
     router.push('/venta-lista');
   }
 
+  const suBoton = fiado ? 'el botón' : '«Confirmar venta»';
   const pie =
     lineas.length === 0 ? undefined : (
       <Pie>
         {fallos > 0 && !guardando ? (
-          <Aviso texto={fallos === 1 ? NO_PUDO_GUARDAR : SIGUE_SIN_PODER} />
+          <Aviso texto={(fallos === 1 ? noPudoGuardar : sigueSinPoder)(suBoton)} />
         ) : null}
         {enCero ? <Aviso texto={CERO_EN_EFECTIVO} /> : null}
         {!efectivo || enCero ? null : cambio ? (
@@ -163,7 +180,10 @@ export default function Cobrar() {
           <Resumen texto={SIN_MONTO} />
         )}
         <Boton
-          texto="Confirmar venta"
+          texto={
+            !fiado ? 'Confirmar venta' : elegido ? fiarA(total, elegido.nombre) : ELIGE_A_QUIEN
+          }
+          conNombre={fiado && elegido !== undefined}
           alTocar={() => void confirmarVenta()}
           ocupado={guardando}
           apagado={!listo}
@@ -171,10 +191,15 @@ export default function Cobrar() {
       </Pie>
     );
 
-  return (
+  const pantalla = (
     <Fondo barra={pie} alFinal={con === 'otro' && efectivo}>
       <Stack.Screen options={{ gestureEnabled: !guardando }} />
-      <View style={estilos.contenido}>
+      <View
+        style={[
+          estilos.contenido,
+          fiado && (bajo ? estilos.contenidoFiadoBajo : estilos.contenidoFiado),
+        ]}
+      >
         <Encabezado titulo="Cobrar" sinVolver={guardando} />
         {lineas.length === 0 ? (
           <ActivityIndicator size="large" color={color.verde} accessibilityLabel="Cargando" />
@@ -198,6 +223,7 @@ export default function Cobrar() {
             </Text>
             <View
               style={[estilos.medios, bajo && estilos.enFila]}
+              accessibilityLabel="¿Cómo paga?"
               accessibilityRole="radiogroup"
             >
               {MEDIOS.map((m) => {
@@ -217,7 +243,7 @@ export default function Cobrar() {
                       elegido && estilos.medioElegido,
                     ]}
                   >
-                    <Image source={m.dibujo} resizeMode="contain" style={estilos.dibujo} />
+                    <Image source={m.dibujo} resizeMode="contain" style={bajo ? estilos.dibujoBajo : estilos.dibujo} />
                     <View style={!bajo && estilos.textos}>
                       <Text
                         style={[
@@ -246,6 +272,18 @@ export default function Cobrar() {
 
             {medio === 'yape_plin' ? (
               <Text style={estilos.mira}>Mira en tu Yape o Plin que llegó el pago.</Text>
+            ) : null}
+            {fiado ? (
+              <AQuien
+                aQuien={aQuien}
+                total={total}
+                bajo={bajo}
+                guardando={guardando}
+                sinInternet={sinInternet}
+                lista={catalogo.conexion?.lista ?? null}
+                fallo={catalogo.fallo?.estado === 'rechazado' ? catalogo.fallo.mensaje : null}
+                alReintentar={reintentar}
+              />
             ) : null}
             {efectivo && !enCero ? (
               <>
@@ -287,6 +325,32 @@ export default function Cobrar() {
         )}
       </View>
     </Fondo>
+  );
+
+  return (
+    <View style={estilos.todo}>
+      {/* Con la hoja abierta, el lector de pantalla no anda por lo de atrás. */}
+      <View
+        style={estilos.todo}
+        importantForAccessibility={aQuien.buscando ? 'no-hide-descendants' : 'auto'}
+        pointerEvents={aQuien.reposa ? 'none' : 'auto'}
+      >
+        {pantalla}
+      </View>
+      {aQuien.buscando ? (
+        <HojaClientes
+          clientes={aQuien.ordenados}
+          repetidos={aQuien.repetidos}
+          sinInternet={sinInternet}
+          alElegir={(id) => {
+            aQuien.elegir(id);
+            aQuien.cerrarHoja();
+          }}
+          alAgregar={aQuien.agregar}
+          alCerrar={aQuien.cerrarHoja}
+        />
+      ) : null}
+    </View>
   );
 }
 
@@ -356,7 +420,10 @@ function Billete({
 }
 
 const estilos = StyleSheet.create({
+  todo: { flex: 1 },
   contenido: { gap: 14, paddingBottom: 8 },
+  contenidoFiado: { gap: 12 },
+  contenidoFiadoBajo: { gap: 8 },
   cuenta: { gap: 4, paddingHorizontal: 4 },
   fila: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
   filaTexto: { fontFamily: letra.normal, fontSize: 15, color: color.tintaSuave },
@@ -389,19 +456,22 @@ const estilos = StyleSheet.create({
     gap: 12,
   },
   medioElegido: { backgroundColor: color.blanco },
-  enFila: { flexDirection: 'row' },
+  enFila: { flexDirection: 'row', padding: 5 },
   medioBajo: {
     flex: 1,
     flexDirection: 'column',
     justifyContent: 'center',
-    paddingLeft: 4,
-    paddingRight: 4,
+    minHeight: 64,
+    paddingLeft: 0,
+    paddingRight: 0,
     gap: 2,
   },
   dibujo: { width: 36, height: 36, marginHorizontal: 4 },
+  dibujoBajo: { width: 32, height: 32 },
   textos: { flex: 1 },
   nombre: { fontFamily: letra.media, fontSize: tamanos.cuerpo, color: color.tinta },
-  nombreBajo: { fontSize: tamanos.detalle, textAlign: 'center' },
+  // «Yape / Plin» mide lo mismo que su cuarta parte: el margen le da un poco más.
+  nombreBajo: { marginHorizontal: -3, fontSize: tamanos.detalle, textAlign: 'center' },
   nombreElegido: { fontFamily: letra.semi },
   detalle: { fontFamily: letra.normal, fontSize: tamanos.detalle, color: color.tintaSuave },
   punto: {

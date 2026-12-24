@@ -33,9 +33,16 @@ export function Destacado({
 }
 
 /** Lo que hay que saber porque no hay internet, con su dibujo. */
-export function NotaSinInternet({ texto }: { texto: string }) {
+export function NotaSinInternet({
+  texto,
+  compacta = false,
+}: {
+  texto: string;
+  /** En un celular bajo, con menos aire. */
+  compacta?: boolean;
+}) {
   return (
-    <Destacado style={estilos.sinInternet}>
+    <Destacado style={[estilos.sinInternet, compacta && estilos.compacta]}>
       <Icono nombre="sinInternet" tamano={24} color={color.verde} grosor={1.9} />
       <Text style={estilos.texto}>{texto}</Text>
     </Destacado>
@@ -51,5 +58,6 @@ const estilos = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
+  compacta: { paddingVertical: 8, paddingHorizontal: 14 },
   texto: { flex: 1, fontFamily: letra.normal, fontSize: 15, lineHeight: 21, color: color.tinta },
 });

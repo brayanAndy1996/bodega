@@ -142,6 +142,10 @@ export const MEDIOS = {
 export const FIADO_NO_SE_ANULA =
   'Una venta fiada todavía no se puede anular. Anótalo en tu cuaderno.';
 
+export const GUARDADA =
+  'Guardada en tu celular. Se enviará sola cuando haya internet y la app esté abierta.';
+export const RECHAZADA = 'El servidor no aceptó esta venta. Anótala aparte.';
+
 export const SIGUE_EN_LA_COLA =
   'Esta venta todavía no llegó a internet. La podrás anular cuando llegue. Si ya devolviste el dinero, acuérdate de anularla: la verás en «Ventas».';
 export const NO_HACE_FALTA_ANULARLA =

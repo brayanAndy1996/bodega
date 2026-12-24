@@ -6,17 +6,20 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icono, type NombreDeIcono } from '../acceso/Iconos';
 import { color, conAlfa, degradado, letra, lineal, tamanos } from '../diseno';
 
-const SECCIONES: { ruta: '/inicio' | '/productos'; icono: NombreDeIcono; texto: string }[] = [
+type Seccion = { ruta: '/inicio' | '/productos' | '/fiados'; icono: NombreDeIcono; texto: string };
+
+const ANTES: Seccion[] = [
   { ruta: '/inicio', icono: 'inicio', texto: 'Inicio' },
   { ruta: '/productos', icono: 'productos', texto: 'Productos' },
 ];
+const FIADOS: Seccion = { ruta: '/fiados', icono: 'cuaderno', texto: 'Fiados' };
 
-/** La barra de abajo de «Inicio», la lista y el detalle. «Escanear» va al medio. */
-export function Barra({ en = 'productos' }: { en?: 'inicio' | 'productos' }) {
+/** La barra de abajo de «Inicio», las listas y los detalles. «Escanear» va al medio. */
+export function Barra({ en = 'productos' }: { en?: 'inicio' | 'productos' | 'fiados' }) {
   const router = useRouter();
   const { bottom } = useSafeAreaInsets();
   const activa = `/${en}`;
-  const punto = ({ ruta, icono, texto }: (typeof SECCIONES)[number]) => (
+  const punto = ({ ruta, icono, texto }: Seccion) => (
     <Punto
       key={ruta}
       icono={icono}
@@ -26,10 +29,9 @@ export function Barra({ en = 'productos' }: { en?: 'inicio' | 'productos' }) {
       alTocar={() => (en === 'inicio' ? router.navigate(ruta) : router.dismissTo(ruta))}
     />
   );
-  const mitad = Math.ceil(SECCIONES.length / 2);
   return (
     <View style={[estilos.barra, { height: 82 + bottom, paddingBottom: bottom }]}>
-      {SECCIONES.slice(0, mitad).map(punto)}
+      {ANTES.map(punto)}
       <Pressable
         // `navigate`: tocar dos veces no abre dos pantallas.
         onPress={() => router.navigate('/escanear')}
@@ -41,7 +43,9 @@ export function Barra({ en = 'productos' }: { en?: 'inicio' | 'productos' }) {
           <Icono nombre="escaner" tamano={29} color={color.blanco} grosor={2} />
         </LinearGradient>
       </Pressable>
-      {SECCIONES.slice(mitad).map(punto)}
+      {punto(FIADOS)}
+      {/* El lugar de «Resumen»: así «Escanear» no se corre. */}
+      <View style={estilos.hueco} />
     </View>
   );
 }
@@ -76,7 +80,7 @@ const estilos = StyleSheet.create({
   barra: {
     // Lo de arriba sigue por detrás de las esquinas redondas.
     marginTop: -28,
-    paddingHorizontal: 10,
+    paddingHorizontal: 6,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     backgroundColor: conAlfa(color.blanco, 0.93),
@@ -96,7 +100,6 @@ const estilos = StyleSheet.create({
     width: 68,
     height: 68,
     marginTop: -10,
-    marginHorizontal: 24,
     padding: 5,
     borderRadius: 34,
     backgroundColor: color.blanco,
@@ -104,6 +107,7 @@ const estilos = StyleSheet.create({
   },
   relleno: { flex: 1, borderRadius: 29, alignItems: 'center', justifyContent: 'center' },
   apagado: { opacity: 0.7 },
+  hueco: { flex: 1 },
   texto: { fontFamily: letra.media, fontSize: tamanos.detalle, color: color.tintaSuave },
   textoActivo: { fontFamily: letra.semi, color: color.verde },
 });

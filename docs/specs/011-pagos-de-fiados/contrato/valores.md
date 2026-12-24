@@ -105,6 +105,7 @@ La bitácora no cambia: la fila dice quién, cuándo y desde qué celular.
 
 ## En el celular
 
+- **«Todo» no cambia bajo el dedo.** Si ya se tocó y la deuda cambia, se suelta, y hay que elegir otra vez viendo el monto nuevo. Al cambiar de medio sigue elegido y se rehace: 8.57 con Yape, 8.50 en efectivo.
 - **No se guarda nada nuevo.** Un pago por confirmar está en memoria, en `pendientes`, y se olvida al salir.
 - Con 200 o 201, el `cliente` entra a la lista en el mismo instante: la deuda cambia en todas las pantallas y no salta con la siguiente bajada.
 - Se paga contra la deuda del **servidor**, no contra la que se ve. Al abrir «Registrar pago» se envían primero los fiados de esa persona que falten: 3 segundos como máximo entre todos.
@@ -114,11 +115,13 @@ La bitácora no cambia: la fila dice quién, cuándo y desde qué celular.
 | Pasa | Texto |
 | --- | --- |
 | Nada elegido | botón apagado: Elige cuánto te paga |
+| Al abrir, mientras se envían sus fiados | Enviando lo que se llevó… · el botón apagado y la casilla ya sirve |
+| No debe, o tiene a favor | No te debe nada. · «Ver su cuenta»; sin casilla ni botón |
 | Atajo | Todo: S/ 29.50 · en efectivo, debiendo 8.57, «Todo: S/ 8.50» |
 | Elegido | botón: Anotar pago de S/ 10.00 |
 | Antes de confirmar | Quedará debiendo S/ 19.50 · Quedará en cero · con redondeo, además «Redondeo − S/ 0.07» |
 | Lo mismo, con un fiado suyo por enviar | Se suma lo que falta enviar: con 12.50 en el servidor y 17.00 por enviar, «Todo: S/ 12.50» deja «Quedará debiendo S/ 17.00», nunca «Quedará en cero» |
-| Escribe más, en efectivo | Debe S/ 22.50. Si te dio S/ 50.00, dale S/ 27.50 de vuelto y toca «Todo». |
+| Escribe más, en efectivo. «Debe» es lo del servidor | Debe S/ 22.50. Si te dio S/ 50.00, dale S/ 27.50 de vuelto y toca «Todo». |
 | Lo mismo, debiendo 8.57 y con 10.00 | Debe S/ 8.57. Si te dio S/ 10.00, dale S/ 1.50 de vuelto y toca «Todo». |
 | Escribe más, con otro medio | Debe S/ 22.50. No puedes anotar más que eso. |
 | Efectivo con céntimos sueltos | el mensaje de `pago_invalido` |

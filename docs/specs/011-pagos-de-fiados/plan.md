@@ -79,7 +79,7 @@ refrescar(): void                                                  // la primera
 
 **Un pago en duda manda** (del ataque a la lógica):
 
-- Se guarda uno por cliente y pago. `pagoEnDuda` da el más antiguo; anotar otro no lo borra. Un 422 tampoco borra una duda que ya había: el servidor lo contesta sin mirar el identificador.
+- Se guarda uno por cliente y pago. `pagoEnDuda` da el más antiguo; anotar otro no lo borra. Un 422 con otro monto o medio tampoco borra la duda que ya había: el servidor lo contesta sin mirar el identificador. Con el mismo sí: ese pago nunca pudo anotarse.
 - «Registrar pago» mira `pagoEnDuda` al abrirse y al volver a ella, y dos toques en el botón de «Cuenta» abren una sola.
 - Con el mismo monto en duda, la pantalla no lo valida contra la deuda ni habla de vuelto, aunque la bajada ya traiga la deuda restada: el botón sigue encendido y solo lo repite.
 - `cliente` es el `id` de la lista, no el de la dirección, que puede venir en mayúsculas.

@@ -11,7 +11,7 @@ import { Icono } from '../acceso/Iconos';
 import { useSesion } from '../acceso/navegacion';
 import { estiloTarjeta } from '../acceso/Tarjeta';
 import { centimos, escribirSoles, loQueDebe } from '../calculo';
-import { AHORA_DEBE, FIASTE, leFiasteA } from '../clientes/textos';
+import { AHORA_DEBE, comoQuedo, FIASTE, leFiasteA } from '../clientes/textos';
 import { useClientes } from '../clientes/useClientes';
 import { color, conAlfa, degradado, espacio, letra, lineal, tamanos } from '../diseno';
 import { NotaSinInternet } from '../productos/Destacado';
@@ -114,8 +114,8 @@ function Registrada({ vendida }: { vendida: Vendida }) {
       {noSalio ? null : papel}
     </>
   );
-  // Y ahí el sello va al lado del título, para que entre el botón que lo arregla.
-  const enFila = bajo && noSalio;
+  // Y ahí, o en un fiado (08g), el sello va al lado del título, para que entren todos los botones.
+  const enFila = bajo && (noSalio || fiado);
   const volver = () => router.dismissTo('/inicio');
 
   return (
@@ -146,7 +146,7 @@ function Registrada({ vendida }: { vendida: Vendida }) {
           ) : (
             <BotonClaro texto="Volver al inicio" alTocar={volver} />
           )}
-          {noEntro || fiado ? null : (
+          {noEntro ? null : (
             <View style={estilos.anular}>
               <BotonAnular apagado={sinSenal} alTocar={anular} />
               {sinSenal ? <Text style={estilos.porque}>Necesita internet</Text> : null}
@@ -212,7 +212,11 @@ function Registrada({ vendida }: { vendida: Vendida }) {
           ) : null}
           {pago.medio === 'fiado' ? (
             cliente && !noEntro ? (
-              <Fila texto={AHORA_DEBE} valor={escribirSoles(loQueDebe(cliente.deuda))} fuerte />
+              loQueDebe(cliente.deuda) > 0 ? (
+                <Fila texto={AHORA_DEBE} valor={escribirSoles(loQueDebe(cliente.deuda))} fuerte />
+              ) : (
+                <Text style={estilos.enCero}>{comoQuedo(cliente.deuda)}</Text>
+              )
             ) : null
           ) : pago.medio === 'efectivo' ? (
             <Fila texto="Pagó en efectivo" valor={escribirSoles(centimos(pago.paga_con))} />
@@ -320,6 +324,12 @@ const estilos = StyleSheet.create({
   filaTexto: { fontFamily: letra.normal, fontSize: 15, color: color.tintaSuave },
   filaValor: { fontFamily: letra.normal, fontSize: 15, color: color.tinta },
   fuerte: { fontFamily: letra.semi },
+  enCero: {
+    fontFamily: letra.semi,
+    fontSize: tamanos.cuerpo,
+    lineHeight: 22.4,
+    color: color.verde,
+  },
   dos: { flexDirection: 'row', gap: 10 },
   mitad: { flex: 1 },
   anular: { marginTop: -2, marginBottom: -10 },

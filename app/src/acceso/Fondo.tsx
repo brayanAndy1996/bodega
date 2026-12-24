@@ -14,7 +14,8 @@ import { degradado, espacio, lineal } from '../diseno';
 /**
  * Fondo del diseño. Se desplaza para que el teclado no tape los campos ni el botón.
  * `fijo`: la pantalla se desplaza sola. `alFinal`: al salir el teclado, muestra lo de abajo.
- * `barra`: va pegada abajo, encima del contenido. `bajarSi`: al volverse cierto, muestra lo de abajo.
+ * `barra`: va pegada abajo, encima del contenido. `bajarSi`: al volverse cierto, muestra lo de abajo; un
+ * número, cada vez que cambia y no es 0.
  */
 export function Fondo({
   children,
@@ -26,7 +27,7 @@ export function Fondo({
   children: ReactNode;
   fijo?: boolean;
   alFinal?: boolean;
-  bajarSi?: boolean;
+  bajarSi?: boolean | number;
   barra?: ReactNode;
 }) {
   const { width, height } = useWindowDimensions();

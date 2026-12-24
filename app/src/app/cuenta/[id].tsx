@@ -1,25 +1,40 @@
-// 15b Cuenta.
+// 15c Cuenta: fiados y pagos. Tocar un fiado abre su venta; un pago, su hoja.
 import type { MovimientoDeCuenta } from '@mi-bodega/cliente';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 
 import { Aviso } from '../../acceso/Aviso';
+import { Boton } from '../../acceso/Boton';
 import { BotonRedondo, Encabezado } from '../../acceso/Encabezado';
 import { Fondo } from '../../acceso/Fondo';
 import { Icono } from '../../acceso/Iconos';
 import { NO_PUDO_CERRAR } from '../../acceso/navegacion';
 import { estiloTarjeta } from '../../acceso/Tarjeta';
-import { centimos, escribirSoles, loQueDebe } from '../../calculo';
+import { aFavor, type Centimos, centimos, escribirSoles, loQueDebe, montoDe } from '../../calculo';
 import { SinCliente } from '../../clientes/FormularioCliente';
+import { HojaPago } from '../../clientes/HojaPago';
 import { Inicial } from '../../clientes/Inicial';
+import { Nota } from '../../clientes/Nota';
+import { pagoEnDuda, type PagoPorAnotar } from '../../clientes/pagos';
 import * as T from '../../clientes/textos';
 import { type ClienteQueSeVe, useClientes } from '../../clientes/useClientes';
 import { useCuenta } from '../../clientes/useCuenta';
-import { color, espacio, letra, radio, tactil, tamanos } from '../../diseno';
+import { color, conAlfa, espacio, letra, radio, tactil, tamanos } from '../../diseno';
 import { Barra } from '../../productos/Barra';
 import { NotaSinInternet } from '../../productos/Destacado';
 import { useCatalogo } from '../../productos/useCatalogo';
 import { useReintento } from '../../productos/useEnvio';
+import { useReposo } from '../../ventas/ConHoja';
+import { escribirRedondeo } from '../../ventas/textos';
 
 type Renglon = ReturnType<typeof useCuenta>['movimientos'][number];
 
@@ -29,7 +44,35 @@ export default function Cuenta() {
   const { catalogo, noPudoCerrar } = useCatalogo();
   const { sinInternet } = useClientes();
   useReintento(sinInternet);
-  const { cliente, movimientos, estado, masFallo, trayendoMas, traerMas } = useCuenta(id);
+  const { cliente, movimientos, estado, masFallo, trayendoMas, traerMas, refrescar } =
+    useCuenta(id);
+  const lista = useRef<FlatList<Renglon>>(null);
+  /** El pago de la hoja, como estaba al abrirla. */
+  const [abierto, setAbierto] = useState<MovimientoDeCuenta | null>(null);
+  /** Se acaba de anular uno desde aquí. */
+  const [anulado, setAnulado] = useState(false);
+  const [duda, setDuda] = useState<PagoPorAnotar | null>(null);
+  const { reposa, reposar } = useReposo();
+  const deQuien = cliente?.id;
+
+  // Al volver a la pantalla y cuando llegan movimientos: si el pago ya está en su cuenta, no hay duda.
+  useFocusEffect(
+    useCallback(() => {
+      setDuda(deQuien && movimientos ? pagoEnDuda(deQuien) : null);
+    }, [deQuien, movimientos]),
+  );
+  // Dos toques seguidos abren una sola pantalla.
+  const pedida = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      pedida.current = false;
+      return () => setAnulado(false);
+    }, []),
+  );
+  const cerrarHoja = useCallback(() => {
+    reposar();
+    setAbierto(null);
+  }, [reposar]);
 
   if (estado === 'no_existe') {
     return (
@@ -46,9 +89,19 @@ export default function Cuenta() {
     );
   }
 
-  const abrir = (venta: string) => router.navigate(`/ventas/${venta}`);
+  function registrarPago() {
+    if (pedida.current || !cliente) return;
+    pedida.current = true;
+    router.navigate(`/pagar/${cliente.id}`);
+  }
 
-  return (
+  // Si otro celular lo anula con la hoja abierta, la hoja lo dice.
+  const pago =
+    abierto &&
+    (movimientos.find((uno): uno is MovimientoDeCuenta => 'id' in uno && uno.id === abierto.id) ??
+      abierto);
+
+  const pantalla = (
     <Fondo fijo barra={<Barra en="fiados" />}>
       <View style={estilos.cabeza}>
         <Encabezado
@@ -65,6 +118,7 @@ export default function Cuenta() {
         />
       </View>
       <FlatList
+        ref={lista}
         data={movimientos}
         keyExtractor={(renglon) => ('porEnviar' in renglon ? renglon.porEnviar.id : renglon.id)}
         renderItem={({ item, index }) => (
@@ -72,7 +126,8 @@ export default function Cuenta() {
             renglon={item}
             primero={index === 0}
             ultimo={index === movimientos.length - 1}
-            alTocar={abrir}
+            alAbrirVenta={(venta) => router.navigate(`/ventas/${venta}`)}
+            alAbrirPago={setAbierto}
           />
         )}
         initialNumToRender={10}
@@ -91,6 +146,20 @@ export default function Cuenta() {
               <NotaSinInternet texto={T.deudasDe(catalogo.conexion?.lista ?? null)} />
             ) : null}
             {cliente ? <Persona cliente={cliente} /> : null}
+            {cliente && loQueDebe(cliente.deuda) > 0 ? (
+              <View style={estilos.pagar}>
+                <Boton texto={T.REGISTRAR_PAGO} apagado={sinInternet} alTocar={registrarPago} />
+                {sinInternet ? <Text style={estilos.porque}>{T.NECESITA_INTERNET}</Text> : null}
+              </View>
+            ) : null}
+            {duda ? (
+              <Nota
+                icono="campana"
+                texto={T.sinConfirmar(duda.monto)}
+                alTocar={registrarPago}
+              />
+            ) : null}
+            {anulado && cliente ? <Nota icono="bien" texto={T.pagoAnulado(cliente.deuda)} /> : null}
             <Text style={estilos.subtitulo} accessibilityRole="header">
               {T.MOVIMIENTOS}
             </Text>
@@ -121,10 +190,40 @@ export default function Cuenta() {
       />
     </Fondo>
   );
+  return (
+    <View style={estilos.todo}>
+      <Stack.Screen options={{ gestureEnabled: !pago }} />
+      {/* Con la hoja abierta, el lector de pantalla no anda por lo de atrás. */}
+      <View
+        style={estilos.todo}
+        accessibilityElementsHidden={pago !== null}
+        importantForAccessibility={pago ? 'no-hide-descendants' : 'auto'}
+        pointerEvents={reposa ? 'none' : 'auto'}
+      >
+        {pantalla}
+      </View>
+      {pago ? (
+        <HojaPago
+          key={pago.id}
+          pago={pago}
+          sinInternet={sinInternet}
+          alCerrar={cerrarHoja}
+          alAnular={() => {
+            cerrarHoja();
+            setAnulado(true);
+            // El aviso va arriba, y el pago podía estar muy abajo.
+            lista.current?.scrollToOffset({ offset: 0, animated: false });
+            refrescar();
+          }}
+        />
+      ) : null}
+    </View>
+  );
 }
 
 function Persona({ cliente: { nombre, celular, deuda } }: { cliente: ClienteQueSeVe }) {
   const debe = loQueDebe(deuda);
+  const sobra = aFavor(deuda);
   return (
     <View style={estilos.persona}>
       <Inicial nombre={nombre} lado={78} />
@@ -132,12 +231,19 @@ function Persona({ cliente: { nombre, celular, deuda } }: { cliente: ClienteQueS
         {nombre}
       </Text>
       {celular ? <Text style={estilos.suave}>{T.escribirCelular(celular)}</Text> : null}
-      {debe > 0 ? (
+      {debe > 0 || sobra > 0 ? (
         <>
-          <Text style={[estilos.suave, estilos.teDebe]}>{T.TE_DEBE}</Text>
-          <Text style={estilos.deuda} numberOfLines={1} adjustsFontSizeToFit>
-            {escribirSoles(debe)}
+          <Text style={[estilos.suave, estilos.teDebe]}>
+            {debe > 0 ? T.TE_DEBE : T.TIENE_A_FAVOR}
           </Text>
+          <Text
+            style={[estilos.deuda, sobra > 0 && estilos.enVerde]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+          >
+            {escribirSoles(debe || sobra)}
+          </Text>
+          {sobra > 0 ? <Text style={estilos.seDescuenta}>{T.SE_DESCUENTA_SOLO}</Text> : null}
         </>
       ) : (
         <Text style={estilos.alDia}>{T.NO_TE_DEBE}</Text>
@@ -151,52 +257,117 @@ function Movimiento({
   renglon,
   primero,
   ultimo,
-  alTocar,
+  alAbrirVenta,
+  alAbrirPago,
 }: {
   renglon: Renglon;
   primero: boolean;
   ultimo: boolean;
-  alTocar: (venta: string) => void;
+  alAbrirVenta: (venta: string) => void;
+  alAbrirPago: (pago: MovimientoDeCuenta) => void;
 }) {
+  const angosta = useWindowDimensions().width < 375;
   const falta = 'porEnviar' in renglon;
-  const { venta, cuando, monto } = falta
-    ? { venta: renglon.porEnviar.id, cuando: T.POR_ENVIAR, monto: renglon.porEnviar.total }
+  const { que, cuando, cuanto, etiqueta, esPago, anulado, redondeo } = falta
+    ? porEnviar(renglon.porEnviar.total)
     : delServidor(renglon);
-  const cuanto = escribirSoles(monto);
+  const venta = falta ? renglon.porEnviar.id : renglon.venta_id;
+  const tinte = anulado ? color.tintaSuave : esPago ? color.verde : color.rojo;
   return (
     <Pressable
       onPress={() => {
-        if (venta) alTocar(venta);
+        if (esPago && !falta) alAbrirPago(renglon);
+        else if (venta) alAbrirVenta(venta);
       }}
-      disabled={!venta}
+      disabled={!esPago && !venta}
       accessibilityRole="button"
-      accessibilityLabel={`${T.SE_LLEVO_FIADO}, ${cuando}, ${cuanto}`}
+      accessibilityLabel={etiqueta}
       style={({ pressed }) => [
         estilos.movimiento,
+        angosta && estilos.angosto,
         primero && estilos.primero,
         ultimo && estilos.ultimo,
         pressed && estilos.tocado,
       ]}
     >
-      <View style={estilos.circulo}>
-        <Icono nombre="carrito" tamano={20} color={color.rojo} grosor={1.9} />
+      <View
+        style={[
+          estilos.circulo,
+          esPago && estilos.circuloPago,
+          anulado && estilos.circuloAnulado,
+        ]}
+      >
+        <Icono nombre={esPago ? 'bien' : 'carrito'} tamano={20} color={tinte} grosor={1.9} />
       </View>
       <View style={estilos.datos}>
-        <Text style={estilos.que}>{T.SE_LLEVO_FIADO}</Text>
+        <Text style={[estilos.que, anulado && estilos.enGris]}>{que}</Text>
         <Text style={falta ? estilos.porEnviar : estilos.cuando}>{cuando}</Text>
+        {redondeo ? <Text style={[estilos.cuando, estilos.redondeo]}>{redondeo}</Text> : null}
       </View>
-      <Text style={estilos.cuanto}>{cuanto}</Text>
-      <Icono nombre="adelante" tamano={18} color={color.tintaSuave} grosor={1.9} />
+      <View
+        style={[
+          estilos.alLado,
+          angosta && estilos.alLadoAngosto,
+          redondeo !== null && estilos.conRedondeo,
+        ]}
+      >
+        <Text
+          style={[estilos.cuanto, esPago && estilos.enVerde, anulado && estilos.tachado]}
+        >
+          {cuanto}
+        </Text>
+        <Icono nombre="adelante" tamano={18} color={color.tintaSuave} grosor={1.9} />
+      </View>
     </Pressable>
   );
 }
 
-const delServidor = ({ venta_id, hora, cambio }: MovimientoDeCuenta) => ({
-  venta: venta_id,
-  cuando: T.cuandoFue(hora),
-  // Hasta la 011 todo movimiento es un fiado: nunca bajo cero.
-  monto: centimos(Math.abs(cambio)),
-});
+type EnLaCuenta = {
+  que: string;
+  cuando: string;
+  cuanto: string;
+  /** Para el lector de pantalla. */
+  etiqueta: string;
+  esPago: boolean;
+  anulado: boolean;
+  redondeo: string | null;
+};
+
+function porEnviar(total: Centimos): EnLaCuenta {
+  const cuanto = escribirSoles(total);
+  return {
+    que: T.SE_LLEVO_FIADO,
+    cuando: T.POR_ENVIAR,
+    cuanto,
+    etiqueta: `${T.SE_LLEVO_FIADO}, ${T.POR_ENVIAR}, ${cuanto}`,
+    esPago: false,
+    anulado: false,
+    redondeo: null,
+  };
+}
+
+function delServidor(movimiento: MovimientoDeCuenta): EnLaCuenta {
+  const { tipo, medio, hora } = movimiento;
+  const monto = montoDe(movimiento);
+  const esPago = tipo === 'pago';
+  const anulado = movimiento.anulado != null;
+  const que = esPago ? (medio ? T.pagoCon(medio) : T.PAGO) : T.SE_LLEVO_FIADO;
+  const cuando = anulado ? T.ANULADO : T.cuandoFue(hora);
+  const cuanto = esPago ? escribirRedondeo(monto) : escribirSoles(monto);
+  const redondeo =
+    movimiento.redondeo > 0 ? T.masRedondeo(centimos(movimiento.redondeo)) : null;
+  return {
+    que,
+    cuando,
+    cuanto,
+    etiqueta: anulado
+      ? T.anuladoDe(tipo, monto)
+      : [que, cuando, cuanto, redondeo].filter(Boolean).join(', '),
+    esPago,
+    anulado,
+    redondeo,
+  };
+}
 
 const estilos = StyleSheet.create({
   todo: { flex: 1 },
@@ -220,6 +391,23 @@ const estilos = StyleSheet.create({
   suave: { fontFamily: letra.normal, fontSize: 15, color: color.tintaSuave },
   teDebe: { paddingTop: 8 },
   deuda: { fontFamily: letra.negrita, fontSize: 42, lineHeight: 50, color: color.tinta },
+  enVerde: { color: color.verde },
+  seDescuenta: {
+    paddingTop: 4,
+    textAlign: 'center',
+    fontFamily: letra.normal,
+    fontSize: 15,
+    lineHeight: 22,
+    color: color.tinta,
+  },
+  pagar: { gap: 6 },
+  porque: {
+    textAlign: 'center',
+    fontFamily: letra.normal,
+    fontSize: tamanos.detalle,
+    lineHeight: 20,
+    color: color.tintaSuave,
+  },
   alDia: {
     paddingTop: 10,
     textAlign: 'center',
@@ -248,7 +436,18 @@ const estilos = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  circuloPago: { backgroundColor: color.verdeSuave },
+  circuloAnulado: { backgroundColor: conAlfa(color.tinta, 0.08) },
   datos: { flex: 1, minWidth: 0 },
+  // Sigue por debajo del monto, que le deja ese renglón libre: así entra en uno.
+  redondeo: { marginRight: -90 },
+  alLado: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  conRedondeo: { paddingBottom: 20 },
+  // Para que «Pagó en efectivo» entre en un renglón.
+  alLadoAngosto: { gap: 8 },
+  angosto: { paddingHorizontal: 12 },
+  enGris: { color: color.tintaSuave },
+  tachado: { color: color.tintaSuave, textDecorationLine: 'line-through' },
   que: { fontFamily: letra.semi, fontSize: 15, color: color.tinta },
   cuando: { fontFamily: letra.normal, fontSize: tamanos.detalle, color: color.tintaSuave },
   porEnviar: { fontFamily: letra.semi, fontSize: tamanos.detalle, color: color.verde },

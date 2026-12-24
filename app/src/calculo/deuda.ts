@@ -52,6 +52,9 @@ export function pagoDe(
 export const vueltoDePago = (deuda: Saldo, entrega: Centimos): Centimos =>
   centimos(Math.max(0, entrega - paraQuedarEnCero(deuda, 'efectivo')));
 
+/** Lo que se llevó o lo que entregó, sin signo. */
+export const montoDe = ({ cambio }: MovimientoDeCuenta): Centimos => centimos(Math.abs(cambio));
+
 /** Lo que vuelve a la deuda al anular ese pago: lo que entregó más su redondeo. */
 export const loQueVuelve = ({ cambio, redondeo }: MovimientoDeCuenta): Centimos =>
   centimos(redondeo - cambio);

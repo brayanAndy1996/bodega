@@ -169,7 +169,7 @@ export const sinConfirmar = (monto: Centimos) =>
 export const pagoCon = (medio: MedioDeCobro) =>
   ({
     efectivo: 'Pagó en efectivo',
-    yape_plin: 'Pagó con Yape o Plin',
+    yape_plin: 'Pagó con Yape\u00a0o\u00a0Plin',
     tarjeta: 'Pagó con tarjeta',
   })[medio];
 export const masRedondeo = (redondeo: Centimos) =>
@@ -218,6 +218,8 @@ export const AVISO_DE_PAGO = {
     'Lo que se llevó todavía no llegó a internet. Podrás anotar su pago cuando llegue.',
   sinRespuesta:
     'No hay conexión con el servidor. Toca el botón otra vez: no se anota dos veces.',
+  /** Al abrir, mientras salen sus fiados por enviar. */
+  enviando: 'Enviando lo que se llevó…',
   sinInternet: 'Necesitas internet para anotar un pago.',
   /** Se repitió, y mientras tanto lo anularon. */
   yaAnulado: 'Este pago ya se había anotado, y después se anuló.',

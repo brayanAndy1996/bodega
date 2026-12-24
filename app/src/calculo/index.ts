@@ -28,6 +28,7 @@ export {
   loQueTeDeben,
   loQueVuelve,
   masFiados,
+  montoDe,
   pagoDe,
   paraQuedarEnCero,
   saldo,

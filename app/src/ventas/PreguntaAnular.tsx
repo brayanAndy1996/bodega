@@ -18,9 +18,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Aviso } from '../acceso/Aviso';
 import { Boton } from '../acceso/Boton';
 import { estiloTarjeta } from '../acceso/Tarjeta';
-import { centimos, escribirSoles } from '../calculo';
+import { centimos, escribirSoles, type Saldo } from '../calculo';
 import { color, conAlfa, degradado, espacio, letra, lineal, radio, tactil, tamanos } from '../diseno';
-import { avisosAlPreguntar, devuelve } from './textos';
+import { avisosAlPreguntar, avisosDeUnFiado, devuelve } from './textos';
 import { useSinApuro } from './useSinApuro';
 
 const FONDO = {
@@ -54,14 +54,29 @@ export function Dinero({
   );
 }
 
+function ConMontoEnNegrita({ frase, total }: { frase: string; total: number }) {
+  const cuanto = escribirSoles(centimos(total));
+  const [antes = '', despues = ''] = frase.split(cuanto);
+  return (
+    <>
+      {antes}
+      <Text style={estilos.negrita}>{cuanto}</Text>
+      {despues}
+    </>
+  );
+}
+
 export function PreguntaAnular({
   venta,
+  cliente,
   anulando,
   fallo,
   alAnular,
   alNo,
 }: {
   venta: VentaDetalle;
+  /** En un fiado, a quién se le fió, con la deuda que se ve. Si no se sabe, sin él. */
+  cliente?: { nombre: string; deuda: Saldo };
   anulando: boolean;
   /** Por qué no se pudo al último intento. */
   fallo: string | null;
@@ -71,6 +86,11 @@ export function PreguntaAnular({
   const { bottom } = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const siAnular = useSinApuro(alAnular);
+  const fiado = venta.pago.medio === 'fiado';
+  // En un fiado, el primero es que no se devuelve dinero: va junto al monto.
+  const [noDevuelvas, ...delFiado] = fiado
+    ? avisosDeUnFiado(centimos(venta.total), cliente?.deuda)
+    : [];
 
   return (
     <View style={estilos.ventana}>
@@ -85,15 +105,24 @@ export function PreguntaAnular({
           <Text style={estilos.titulo} accessibilityRole="header">
             ¿Anular esta venta?
           </Text>
-          <Dinero
-            frase={devuelve(venta)}
-            total={venta.total}
-            style={estilos.dinero}
-            texto={estilos.frase}
-            monto={estilos.monto}
-          />
+          {fiado ? (
+            <View style={estilos.dinero} accessible>
+              <Text style={estilos.frase}>
+                <ConMontoEnNegrita frase={devuelve(venta, cliente?.nombre)} total={venta.total} />
+              </Text>
+              <Text style={estilos.noDevuelvas}>{noDevuelvas}</Text>
+            </View>
+          ) : (
+            <Dinero
+              frase={devuelve(venta)}
+              total={venta.total}
+              style={estilos.dinero}
+              texto={estilos.frase}
+              monto={estilos.monto}
+            />
+          )}
           <View style={estilos.avisos}>
-            {avisosAlPreguntar(venta).map((aviso) => (
+            {[...delFiado, ...avisosAlPreguntar(venta)].map((aviso) => (
               <Text key={aviso} style={estilos.aviso}>
                 {aviso}
               </Text>
@@ -148,6 +177,15 @@ const estilos = StyleSheet.create({
     fontFamily: letra.normal,
     fontSize: tamanos.subtitulo,
     lineHeight: 25,
+    color: color.tinta,
+  },
+  negrita: { fontFamily: letra.negrita },
+  noDevuelvas: {
+    paddingTop: 6,
+    textAlign: 'center',
+    fontFamily: letra.negrita,
+    fontSize: 19,
+    lineHeight: 27.5,
     color: color.tinta,
   },
   monto: {

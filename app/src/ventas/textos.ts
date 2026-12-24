@@ -140,10 +140,6 @@ export const MEDIOS = {
   fiado: 'Fiado',
 };
 
-/** Lo dice «Venta» mientras no ofrezca anular un fiado (011). */
-export const FIADO_NO_SE_ANULA =
-  'Una venta fiada todavía no se puede anular. Anótalo en tu cuaderno.';
-
 export const GUARDADA =
   'Guardada en tu celular. Se enviará sola cuando haya internet y la app esté abierta.';
 export const RECHAZADA = 'El servidor no aceptó esta venta. Anótala aparte.';

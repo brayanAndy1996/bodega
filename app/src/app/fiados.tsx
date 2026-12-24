@@ -20,7 +20,7 @@ import { Fondo } from '../acceso/Fondo';
 import { Icono } from '../acceso/Iconos';
 import { NO_PUDO_CERRAR } from '../acceso/navegacion';
 import { estiloTarjeta } from '../acceso/Tarjeta';
-import { type Centimos, escribirSoles, loQueDebe } from '../calculo';
+import { aFavor, type Centimos, escribirSoles, loQueDebe } from '../calculo';
 import { buscarClientes, conElMismoNombre, paraFiados } from '../clientes/clientes';
 import { SinCliente } from '../clientes/FormularioCliente';
 import { Inicial } from '../clientes/Inicial';
@@ -192,7 +192,8 @@ const Fila = memo(function Fila({
 }) {
   const debe = loQueDebe(deuda);
   const detalle = T.cuandoFio(deuda, ultimaVez) + (repetido ? T.paraDistinguir(celular) : '');
-  const monto = debe > 0 ? escribirSoles(debe) : null;
+  const sobra = aFavor(deuda);
+  const monto = debe > 0 || sobra > 0 ? escribirSoles(debe || sobra) : null;
   return (
     <Pressable
       onPress={() => alTocar(id)}
@@ -208,7 +209,7 @@ const Fila = memo(function Fila({
         <Text style={estilos.detalle}>{detalle}</Text>
       </View>
       {monto ? (
-        <Text style={estilos.deuda}>{monto}</Text>
+        <Text style={[estilos.deuda, sobra > 0 && estilos.aFavor]}>{monto}</Text>
       ) : (
         <Text style={estilos.alDia}>{T.AL_DIA}</Text>
       )}
@@ -321,6 +322,7 @@ const estilos = StyleSheet.create({
   nombre: { fontFamily: letra.semi, fontSize: tamanos.cuerpo, color: color.tinta },
   detalle: { fontFamily: letra.normal, fontSize: tamanos.detalle, color: color.tintaSuave },
   deuda: { fontFamily: letra.semi, fontSize: tamanos.cuerpo, color: color.rojo },
+  aFavor: { color: color.verde },
   alDia: {
     paddingVertical: 5,
     paddingHorizontal: 11,

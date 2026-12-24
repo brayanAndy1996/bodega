@@ -2,7 +2,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Icono } from '../acceso/Iconos';
-import type { Centimos } from '../calculo';
+import { aFavor, type Centimos } from '../calculo';
 import { Inicial } from '../clientes/Inicial';
 import { conEstaDebera, paraDistinguir, yaDebe } from '../clientes/textos';
 import type { ClienteQueSeVe } from '../clientes/useClientes';
@@ -48,7 +48,7 @@ export function FilaDeCliente({
         <Text style={estilos.nombre} numberOfLines={2}>
           {nombre}
         </Text>
-        <Text style={estilos.debe}>{debe}</Text>
+        <Text style={[estilos.debe, aFavor(deuda) > 0 && estilos.aFavor]}>{debe}</Text>
         {debera ? <Text style={[estilos.debe, estilos.debera]}>{debera}</Text> : null}
       </View>
       {elegible ? <Redondel elegido={elegido} /> : null}
@@ -91,6 +91,7 @@ const estilos = StyleSheet.create({
     lineHeight: 18.9,
     color: color.tintaSuave,
   },
+  aFavor: { color: color.verde },
   debera: { fontFamily: letra.semi, color: color.verde },
   redondel: {
     width: 26,

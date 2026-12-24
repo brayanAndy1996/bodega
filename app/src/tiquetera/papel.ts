@@ -131,7 +131,7 @@ function conMonto(texto: string, monto: string, ancho: Ancho): Renglon[] {
   ];
 }
 
-function comoPago({ pago, vuelto }: VentaDePapel, ancho: Ancho): Renglon[] {
+function comoPago({ pago, vuelto, anulada }: VentaDePapel, ancho: Ancho): Renglon[] {
   switch (pago.medio) {
     case 'efectivo':
       return [
@@ -144,7 +144,8 @@ function comoPago({ pago, vuelto }: VentaDePapel, ancho: Ancho): Renglon[] {
       return [{ texto: 'Pagó con tarjeta' }];
     case 'fiado':
       // Ni a quién ni cuánto debe: el papel puede quedar en el mostrador (spec 010).
-      return [{ texto: 'Fiado. Queda por pagar.' }];
+      // Puede imprimirse cuando ya pagó: no dice que falte (spec 011).
+      return [{ texto: anulada === null ? 'Fiado. Anotado en su cuenta.' : 'Fiado.' }];
   }
 }
 

@@ -14,7 +14,7 @@ import { Fondo } from '../../acceso/Fondo';
 import { Icono } from '../../acceso/Iconos';
 import { estiloTarjeta } from '../../acceso/Tarjeta';
 import { centimos, escribirCantidad, escribirSoles, vuelto } from '../../calculo';
-import { FIASTE } from '../../clientes/textos';
+import { comoQuedo, FIASTE } from '../../clientes/textos';
 import { useClientes } from '../../clientes/useClientes';
 import { color, conAlfa, degradado, espacio, letra, lineal, tamanos } from '../../diseno';
 import { actualizarCatalogo } from '../../productos/catalogo';
@@ -38,11 +38,13 @@ import {
   devuelve,
   escribirCuando,
   escribirRedondeo,
-  FIADO_NO_SE_ANULA,
-  GUARDADA,
+  FIADO_NO_ENTRO,
+  FIADO_SIGUE_EN_LA_COLA,
+  FIADO_YA_ANULADO,
   habiaQueDevolver,
   NO_HACE_FALTA_ANULARLA,
-  RECHAZADA,
+  NO_LE_DEVUELVAS,
+  seRestaron,
   SIGUE_EN_LA_COLA,
 } from '../../ventas/textos';
 import { useVentas } from '../../ventas/useVentas';
@@ -106,14 +108,17 @@ export default function Venta() {
   const anulada = venta !== null && (venta.anulada != null || yaEstaba !== null || recien !== null);
   const pago = venta?.pago ?? local?.pago;
   const fiado = pago?.medio === 'fiado';
-  const aQuien = pago?.medio === 'fiado' ? de(pago.cliente_id)?.nombre : undefined;
-  const pregunta = preguntando && venta !== null && !anulada && !fiado;
+  // Con el nombre y la deuda de ahora.
+  const cliente = pago?.medio === 'fiado' ? de(pago.cliente_id) : undefined;
+  const pregunta = preguntando && venta !== null && !anulada;
   /** Ya no hay a qué volver: se va a «Ventas» o, si se vino de «Venta lista», a «Inicio». */
   const terminado = recien !== null || (desdeVentaLista && anulada);
-  const salir = useCallback(
-    () => router.dismissTo(desdeVentaLista ? '/inicio' : '/ventas'),
-    [router, desdeVentaLista],
-  );
+  const salir = useCallback(() => {
+    if (desdeVentaLista) router.dismissTo('/inicio');
+    // A un fiado también se llega desde su «Cuenta»: se vuelve adonde se estaba.
+    else if (fiado && router.canGoBack()) router.back();
+    else router.dismissTo('/ventas');
+  }, [router, desdeVentaLista, fiado]);
   const noAnular = useCallback(() => {
     setPreguntando(false);
     setFallo(null);
@@ -148,7 +153,8 @@ export default function Venta() {
         return setPreguntando(false);
       case 'ya_anulada': {
         olvidarAviso(id);
-        setYaEstaba(resultado.mensaje);
+        // El del servidor habla de devolver dinero.
+        setYaEstaba(fiado ? FIADO_YA_ANULADO : resultado.mensaje);
         setPreguntando(false);
         const como = await abrirVenta(id);
         if (como.estado === 'guardada') setAbierta(como);
@@ -190,7 +196,6 @@ export default function Venta() {
         />
       </>
     ) : null;
-  const noSeAnula = <Text style={estilos.noSeAnula}>{FIADO_NO_SE_ANULA}</Text>;
   const barra = recien ? (
     <Pie>
       <Boton texto="Listo" alTocar={salir} />
@@ -199,20 +204,17 @@ export default function Venta() {
   ) : local ? (
     <Pie>
       {abierta?.estado === 'por_enviar' ? (
-        <NotaSinInternet texto={fiado ? GUARDADA : SIGUE_EN_LA_COLA} />
+        <NotaSinInternet texto={fiado ? FIADO_SIGUE_EN_LA_COLA : SIGUE_EN_LA_COLA} />
       ) : (
-        <Aviso texto={fiado ? RECHAZADA : NO_HACE_FALTA_ANULARLA} />
+        <Aviso texto={fiado ? FIADO_NO_ENTRO : NO_HACE_FALTA_ANULARLA} />
       )}
       <BotonClaro texto="Ver ventas por enviar" alTocar={() => router.navigate('/por-enviar')} />
       {imprimir}
-      {fiado ? noSeAnula : null}
     </Pie>
   ) : venta && !pregunta && (!anulada || imprimir) ? (
     <Pie>
       {imprimir}
-      {anulada ? null : fiado ? (
-        noSeAnula
-      ) : (
+      {anulada ? null : (
         <View>
           <BotonAnular apagado={sinInternet} alTocar={() => setPreguntando(true)} />
           {sinInternet ? <Text style={estilos.porque}>{PARA_ANULAR}</Text> : null}
@@ -239,9 +241,9 @@ export default function Venta() {
             />
             {hora === undefined ? null : <Text style={estilos.cuando}>{escribirCuando(hora)}</Text>}
 
-            {sinInternet && venta && !anulada && !fiado ? <NotaSinInternet texto={PARA_ANULAR} /> : null}
+            {sinInternet && venta && !anulada ? <NotaSinInternet texto={PARA_ANULAR} /> : null}
             {yaEstaba ? <Aviso texto={yaEstaba} /> : null}
-            {recien ? <RecienAnulada venta={recien} /> : null}
+            {recien ? <RecienAnulada venta={recien} nombre={cliente?.nombre} /> : null}
             {!recien && venta && venta.anulada != null ? (
               <View style={estilos.antes} accessible>
                 <Text style={estilos.antesTitulo}>{`Anulada ${escribirCuando(venta.anulada)}`}</Text>
@@ -263,7 +265,14 @@ export default function Venta() {
                     importe: linea.importe,
                   }))}
                 />
-                {fiado ? <Fiado aQuien={aQuien} /> : <ComoPago venta={venta} />}
+                {fiado ? (
+                  <Fiado
+                    aQuien={cliente?.nombre}
+                    queda={recien && cliente ? comoQuedo(cliente.deuda) : null}
+                  />
+                ) : (
+                  <ComoPago venta={venta} />
+                )}
               </>
             ) : local ? (
               <>
@@ -274,7 +283,7 @@ export default function Venta() {
                     importe: importeDe(linea),
                   }))}
                 />
-                {fiado ? <Fiado aQuien={aQuien} /> : null}
+                {fiado ? <Fiado aQuien={cliente?.nombre} /> : null}
               </>
             ) : abierta?.estado === 'no_existe' ? (
               <Text style={estilos.mensaje} accessibilityRole="alert">
@@ -301,6 +310,7 @@ export default function Venta() {
       {pregunta ? (
         <PreguntaAnular
           venta={venta}
+          cliente={cliente}
           anulando={anulando}
           fallo={fallo}
           alAnular={() => void siAnular()}
@@ -311,7 +321,7 @@ export default function Venta() {
   );
 }
 
-function RecienAnulada({ venta }: { venta: VentaDetalle }) {
+function RecienAnulada({ venta, nombre }: { venta: VentaDetalle; nombre?: string }) {
   return (
     <>
       <LinearGradient
@@ -325,13 +335,20 @@ function RecienAnulada({ venta }: { venta: VentaDetalle }) {
             Venta anulada
           </Text>
         </View>
-        <Dinero
-          frase={devuelve(venta)}
-          total={venta.total}
-          style={estilos.hechaDinero}
-          texto={estilos.hechaTexto}
-          monto={estilos.hechaMonto}
-        />
+        {venta.pago.medio === 'fiado' ? (
+          <View style={estilos.hechaDinero} accessible>
+            <Text style={estilos.hechaTexto}>{seRestaron(centimos(venta.total), nombre)}</Text>
+            <Text style={estilos.hechaNoDevuelvas}>{NO_LE_DEVUELVAS}</Text>
+          </View>
+        ) : (
+          <Dinero
+            frase={devuelve(venta)}
+            total={venta.total}
+            style={estilos.hechaDinero}
+            texto={estilos.hechaTexto}
+            monto={estilos.hechaMonto}
+          />
+        )}
       </LinearGradient>
       {avisosAlTerminar(venta).map((aviso) => (
         <Text key={aviso} style={estilos.aviso}>
@@ -378,11 +395,15 @@ function Lineas({ lineas }: { lineas: { texto: string; importe: number }[] }) {
   );
 }
 
-/** Lo que debe se ve en «Cuenta»; aquí, a quién se le fió, con el nombre de ahora. */
-function Fiado({ aQuien }: { aQuien: string | undefined }) {
+/**
+ * A quién se le fió, con el nombre de ahora. Lo que debe se ve en «Cuenta»; aquí, `queda` solo al
+ * acabar de anularla.
+ */
+function Fiado({ aQuien, queda = null }: { aQuien: string | undefined; queda?: string | null }) {
   return (
     <View style={estilos.pago}>
       <Fila texto={aQuien ? 'Fiado a' : 'Fiado'} valor={aQuien} />
+      {queda ? <Text style={estilos.queda}>{queda}</Text> : null}
     </View>
   );
 }
@@ -437,14 +458,6 @@ const estilos = StyleSheet.create({
     fontSize: tamanos.detalle,
     color: color.tintaSuave,
   },
-  noSeAnula: {
-    paddingHorizontal: 6,
-    textAlign: 'center',
-    fontFamily: letra.normal,
-    fontSize: 15,
-    lineHeight: 21.75,
-    color: color.tintaSuave,
-  },
   antes: {
     paddingVertical: 14,
     paddingHorizontal: 18,
@@ -477,6 +490,20 @@ const estilos = StyleSheet.create({
     fontFamily: letra.normal,
     fontSize: tamanos.cuerpo,
     color: color.blanco,
+  },
+  hechaNoDevuelvas: {
+    paddingTop: 6,
+    textAlign: 'center',
+    fontFamily: letra.negrita,
+    fontSize: 19,
+    lineHeight: 27.5,
+    color: color.blanco,
+  },
+  queda: {
+    fontFamily: letra.semi,
+    fontSize: tamanos.cuerpo,
+    lineHeight: 22.4,
+    color: color.verde,
   },
   hechaMonto: {
     textAlign: 'center',

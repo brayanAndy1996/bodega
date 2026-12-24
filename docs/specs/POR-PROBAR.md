@@ -127,3 +127,11 @@ Lo que ninguna máquina comprueba. El usuario lo prueba cuando quiere; nada espe
 | 011 | Celular chico y letra al máximo | «Venta registrada» de un fiado, «Pago anotado» y «Registrar pago» con el teclado abierto: se ven el monto y los botones | |
 | 011 | Botón atrás de Android | Con la hoja «Pago», la cierra. Con la pregunta, la quita y no anula. En «Pago anotado», vuelve a «Cuenta» | |
 | 011 | El papel | Imprimir un fiado que ya se pagó: dice «Fiado. Anotado en su cuenta.» ¿Alguien entiende que todavía debe? | |
+| 012 | Mandar un detalle | Cobrar algo y tocar «Enviar detalle por WhatsApp»: ¿se abre WhatsApp y pregunta a quién? ¿El mensaje se lee bien? | |
+| 012 | Recordar una deuda | Con tu propio número como cliente, desde «Cuenta»: se abre ese chat, con el texto puesto y sin enviar. ¿El tono es el tuyo? | |
+| 012 | Dos WhatsApp | Con WhatsApp y WhatsApp Business instalados: ¿qué pasa? | |
+| 012 | Sin WhatsApp | En un celular que no lo tenga: ¿se entiende qué hacer? Después de cobrar, ¿se ve el recuadro rojo sin desplazar? | |
+| 012 | Fuera de hora | Un domingo o después de las 8 de la noche: ¿la pregunta ayuda o molesta? | |
+| 012 | Volver | Después de enviar, el botón atrás de Android regresa a la misma pantalla | |
+| 012 | Venta larga | Con más de 50 productos: ¿el mensaje llega entero hasta el total? | |
+| 012 | Letra grande y lector de pantalla | «WhatsApp» y la pregunta se leen completas | |

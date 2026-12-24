@@ -188,6 +188,13 @@ Corregir a un cliente (RF-108) ya está: a la 026 le quedan ocultar, anonimizar 
 - **026**: anular el fiado de un cliente oculto le deja saldo a favor: `mover_deuda` debe volver a mostrarlo. Anonimizar a quien tiene saldo a favor también merece aviso.
 - **Publicación**: el servidor se actualiza antes que la app, y pronto la app: la de la 010 muestra un pago como «Se llevó fiado», aunque la deuda está bien.
 
+### Lo que la 012 deja listo, y para quién
+
+- **017**: `abrirWhatsapp(null, texto)` y `BotonWhatsapp` sirven para la lista de compras.
+- **023**: un vendedor sin lápiz no puede agregar el celular; su texto debe decir que lo pida.
+- **026**: anonimizar quita el celular, y con eso el recordatorio.
+- **Publicación**: consultar si el horario restringido para cobrar alcanza a un mensaje de WhatsApp que envía el bodeguero, y revisar los feriados del año: están escritos en `app/src/mensajes/horario.ts`, con Semana Santa hasta 2030.
+
 ## Qué puede ir en paralelo
 
 Dos a la vez como máximo, con el contrato de ambas ya subido:

@@ -7,8 +7,8 @@ Empieza cuando la 011 esté cerrada. No lleva esqueleto: los contratos de `plan.
 | P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F1 | hecha |
 | F1 | frontend | Sonnet · high | 011 cerrada, P1 | — | — | no | hecha |
 | T1 | tester | Sonnet · high | F1 | después | — | no | hecha |
-| V1 | tester | Sonnet · high | T1 | — | — | no | en curso |
-| D1 | devops | Haiku · medium | V1 | — | — | no | pendiente |
+| V1 | tester | Sonnet · high | T1 | — | — | no | hecha |
+| D1 | devops | Haiku · medium | V1 | — | — | no | hecha |
 
 ### P1 · Dibujar las pantallas
 Contexto: `plan.md` («Pantallas»), `valores.md` (los textos), `docs/diseno/README.md`, `docs/diseno/generar/`, pantallas 08, 08e, 08g, 15, 15c, 26 y 26d

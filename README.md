@@ -137,6 +137,15 @@ Solo el dueño puede anular un pago. Necesitas internet. No se puede deshacer: �
 
 La app no devuelve dinero. El pago queda tachado en la cuenta.
 
+## Cómo enviar un detalle o recordar una deuda por WhatsApp
+
+Necesitas internet y WhatsApp en el celular. La app solo abre WhatsApp con el mensaje escrito: lo envías tú.
+
+- **El detalle de una venta:** al terminar de cobrar, o al abrir una venta en **Ver ventas**, toca **Enviar detalle por WhatsApp** y elige a quién.
+- **Una deuda:** abre **Fiados**, toca a la persona y toca **Recordar por WhatsApp**. Tiene que tener su celular anotado. Si es sábado, domingo, feriado o muy tarde, la app te pregunta antes.
+
+Para probarlo, usa tu propio número.
+
 ## Cómo ver las ventas y anular una
 
 Necesitas internet para ver las ventas y para anular.

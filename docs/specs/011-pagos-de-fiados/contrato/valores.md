@@ -11,7 +11,7 @@ Lo que aquí no aparece sigue como en `valores.md` de la 009 y la 010, y como en
 | 409 | `pago_ya_guardado` | El pago que tocaste antes sí se anotó. Revisa la cuenta antes de anotar otro. |
 | 404 | `pago_no_existe` | Ese pago no está en tu bodega. |
 
-Los dos 409 llevan `ChoqueCliente`, con el cliente como está ahora. Los demás, `ErrorApi`. Ninguno dice el nombre. **Se va `fiado_no_se_anula`.**
+Los dos 409 llevan `ChoqueCliente`, con el cliente del pedido como está ahora, aunque el pago sea de otro. Los demás, `ErrorApi`. Ninguno dice el nombre. **Se va `fiado_no_se_anula`.**
 
 ## Pagar
 
@@ -57,6 +57,8 @@ Al anular un pago se quita el suyo. Al anular un pago o un fiado, también **el 
 
 Ese pago es el de la primera `version`, desde la de lo anulado, en que la suma de lo que vale, por `version`, da 0 o menos. Si ahí no hay redondeo, no se quita ninguno. Los demás no se tocan: perdonar 0.03 hace un mes no se cobra hoy.
 
+**Y lo perdonado nunca pasa de lo fiado.** Si después de eso los redondeos que valen suman más que los fiados que valen, se quitan desde el último, en la misma transacción, hasta que no pase. Pueden ser dos. Casi nunca ocurre, pero sin esto quedaría a favor más de lo que pagó (RF-097).
+
 | Pasó | Se anula | Queda |
 | --- | --- | --- |
 | Fiado 8.57; pagó 8.50 en efectivo | el fiado | a favor 8.50, no 8.57 |
@@ -66,6 +68,7 @@ Ese pago es el de la primera `version`, desde la de lo anulado, en que la suma d
 | Fiado 8.57, pagó 8.50 en efectivo; fiado 10.00 | el de 8.57 | debe 1.50 |
 | Fiado 8.57, pagado con Yape; fiado 5.03, pagó 5.00 en efectivo | el de 8.57 | a favor 8.57 |
 | Fiado 8.57; pagó 5.00 con Yape y 3.50 en efectivo | el de 5.00 | debe 5.07 |
+| Fiado 8.57, pagó 8.50; fiado 5.03, pagó 5.00, todo en efectivo | el pago de 8.50, el fiado de 5.03 y el de 8.57, en ese orden | debe 8.57; debe 3.54; a favor 5.00, no 5.03 |
 | Lucía (CO-07): fiado 17.00, pagó 10.00 | el fiado | a favor 10.00; con otro de 12.00, debe 2.00 |
 
 ## La cuenta

@@ -147,6 +147,8 @@ INSERT INTO movimientos_cuenta (…) SELECT …, 'anulacion', v.id, -v.cambio, v
  WHERE v.id = a.id OR v.de_pago = a.id OR (v.tipo = 'redondeo' AND v.version = c.version)
 ```
 
+**A esa consulta le falta la segunda regla de «Qué redondeo se quita»**, que apareció al escribir las pruebas. De los redondeos que sigan valiendo, en orden de `version`, se devuelven también los que hacen que su suma acumulada pase de los fiados que valen sin el anulado: `sum(-cambio) OVER (ORDER BY version) > fiados`. En 60 000 cuentas al azar, sin ella fallan 26; con ella, ninguna, y al anular todo quedan en 0. En 28 de 89 710 anulaciones quitó algo, y a veces dos.
+
 ## Tamaño y corte
 
 Menor que la 010: unas 200 líneas de servidor y, en la app, una pantalla y una hoja. Si se alarga, el corte es anular un pago (su ruta y su hoja), como una A aparte. Anular un fiado no se separa: sin él, un error al fiar no tiene arreglo.

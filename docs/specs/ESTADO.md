@@ -38,8 +38,8 @@ El 2026-12-23 el usuario autorizó seguir con las que faltan, en este orden: 009
 | 013 Varios celulares | A | aprobada | — | Etapa 4. Pantallas dibujadas. Va después de la 012 |
 | 014 Ventas marcadas | A | aprobada | — | Etapa 4. Pantallas dibujadas. Va después de la 013 |
 | 015 Resumen y ganancia | B | aprobada | — | Etapa 4. Pantallas dibujadas. Va después de la 014 |
-| 016 Gastos | C | pendiente | — | Etapa 4 |
-| 017 Avisos y compras | C | pendiente | — | Etapa 4 |
+| 016 Gastos | C | aprobada | — | Etapa 4. Pantallas por dibujar. Va después de la 015 |
+| 017 Avisos y compras | C | aprobada | — | Etapa 4. Pantallas por dibujar. Va después de la 015 |
 | 018 Etiquetas y nombres | C | pendiente | — | Etapa 4 |
 | 019 Fotos | A | pendiente | — | Etapa 4 |
 | 020 Panel: activar bodegas | A | pendiente | — | Etapa 5 |

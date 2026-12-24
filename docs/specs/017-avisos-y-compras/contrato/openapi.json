@@ -1,0 +1,235 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Mi Bodega",
+    "description": "Solo lo que cambia la spec 017: tres tipos y dos códigos. No hay rutas nuevas.",
+    "license": {
+      "name": ""
+    },
+    "version": "0.1.0"
+  },
+  "paths": {},
+  "components": {
+    "schemas": {
+      "Centimos": {
+        "type": "integer",
+        "format": "int64",
+        "description": "Dinero en céntimos enteros.",
+        "example": 450,
+        "minimum": 0
+      },
+      "CodigoError": {
+        "type": "string",
+        "description": "Solo los que agrega la spec 017: la lista entera la genera el servidor.",
+        "enum": [
+          "minimo_invalido",
+          "vencimiento_invalido"
+        ]
+      },
+      "DatosLlegada": {
+        "type": "object",
+        "description": "Cuerpo de `PUT /v1/llegadas/{llegada_id}`: lo que puede anotar un vendedor.",
+        "required": [
+          "producto_id",
+          "se_vende_por",
+          "cantidad"
+        ],
+        "properties": {
+          "cantidad": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Hasta 9 999 unidades o 999 999 gramos.",
+            "example": 50,
+            "minimum": 1
+          },
+          "precio": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Centimos",
+                "description": "El precio de venta nuevo. Sin él, sigue el de ahora."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "producto_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "se_vende_por": {
+            "$ref": "#/components/schemas/SeVendePor",
+            "description": "Como lo veía quien escribió la cantidad."
+          },
+          "vence": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cuándo vence lo que llegó. El producto se queda con la fecha que venza primero.",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "example": "2026-12-24"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DatosProducto": {
+        "type": "object",
+        "description": "Cuerpo de `PUT /v1/productos/{producto_id}`. Un campo que no está aquí se rechaza: un vendedor\nno puede enviar un costo.",
+        "required": [
+          "nombre",
+          "se_vende_por",
+          "precio"
+        ],
+        "properties": {
+          "codigo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Escaneado o escrito, de 8, 12 o 13 cifras. Sin él, la app crea uno propio.",
+            "example": "7751271021975"
+          },
+          "edicion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "La `edicion` que se estaba viendo. Sin ella, el producto es nuevo."
+          },
+          "nombre": {
+            "type": "string",
+            "description": "De 1 a 60 caracteres.",
+            "example": "Leche de ejemplo 400 g"
+          },
+          "precio": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "De 1 a 9 999 999."
+          },
+          "se_vende_por": {
+            "$ref": "#/components/schemas/SeVendePor"
+          },
+          "stock": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Cuánto hay al crearlo, en unidades o gramos. Sin él, queda sin contar; 0 es que no hay. No\nva junto con `edicion`: después, el stock se corrige aparte.",
+            "example": 60,
+            "minimum": 0
+          },
+          "minimo": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "En unidades, hasta 99 999, o en gramos, hasta 9 999 999, según `se_vende_por`. Sin él, queda sin mínimo.",
+            "example": 5,
+            "minimum": 1
+          },
+          "vence": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "De 2020-01-01 a 2099-12-31. Sin él, queda sin fecha.",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "example": "2026-12-24"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Producto": {
+        "type": "object",
+        "required": [
+          "id",
+          "codigo",
+          "nombre",
+          "se_vende_por",
+          "precio",
+          "stock",
+          "contado",
+          "version",
+          "edicion"
+        ],
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "description": "13 u 8 cifras con su dígito de control. Si empieza en 2, lo creó la app.",
+            "example": "7751271021975",
+            "pattern": "^([0-9]{8}|[0-9]{13})$"
+          },
+          "contado": {
+            "type": "boolean",
+            "description": "Si alguien ya dijo cuánto hay, al crearlo, al recibir o al corregir. Si no, `stock` solo\nsuma lo vendido: ni 0 es «Agotado» ni bajo cero falta registrar."
+          },
+          "edicion": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Sube cada vez que alguien guarda estos datos. Se envía al editar."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "precio": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "Por unidad o por kilo, según `se_vende_por`."
+          },
+          "se_vende_por": {
+            "$ref": "#/components/schemas/SeVendePor"
+          },
+          "stock": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Lo que queda: unidades, o gramos si es por kilo. Contado y bajo cero, falta registrar\nmercadería.",
+            "example": 24
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sube con cualquier cambio. De dos copias vale la mayor, y la más alta que se haya bajado\nva en `desde`."
+          },
+          "minimo": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Con cuánto avisa la app: unidades, o gramos si es por kilo. Vacío, avisa al acabarse.",
+            "example": 5,
+            "minimum": 1
+          },
+          "vence": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "El último día en que sirve lo que vence primero.",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "example": "2026-12-24"
+          }
+        }
+      },
+      "SeVendePor": {
+        "type": "string",
+        "enum": [
+          "unidad",
+          "kilo"
+        ]
+      }
+    },
+    "securitySchemes": {
+      "sesion": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
+}

@@ -72,7 +72,19 @@ ingreso('IngresoFaltan',sin_conexion)
 ingreso('IngresoFaltanChico',sin_conexion,CHICO)
 ingreso('IngresoAlEntrar',entrega(FALTAN.format("cuando vuelvas a entrar.")))
 ingreso('IngresoListo',entrega("Listo. Se enviaron las 6 ventas que faltaban."))
-ingreso('IngresoNoEntro',roja_que_abre("1 venta de S/&nbsp;12.00 no entró a tus cuentas. Toca para verla."))
+una_no_entro=roja_que_abre("1 venta de S/&nbsp;12.00 no entró a tus cuentas. Toca para verla.")
+ingreso('IngresoNoEntro',una_no_entro)
+
+# 01c Bienvenida: las mismas tarjetas en el lugar de la canasta. Todo en una columna; lo de «Vende aunque…» baja hasta el final si sobra sitio
+def bienvenida(clave,*tarjetas,tam=(W,H)):
+    screen(clave,'Bienvenida',f'''<div style="min-height: {tam[1]-46}px; display: flex; flex-direction: column; gap: 12px"><div style="width: 56px; height: 56px; flex: none; border-radius: 50%; background: rgba(255,255,255,0.75); display: flex; align-items: center; justify-content: center">{ic("scan",27,GRN,2)}</div>
+<h1 style="margin: 14px 0 0; font-size: 39px; line-height: 1.14; font-weight: 700; letter-spacing: -0.5px"><span style="color: {GRN}">Tu bodega,</span><br>en tu celular</h1>
+<p style="margin: 0; max-width: 300px; font-size: 17px; line-height: 1.5; color: {MUT}">Escanea, vende y lleva la cuenta de tu stock y tus fiados.</p>
+<div style="display: flex; align-items: center; gap: 14px; margin-top: 4px">{btn("Empezar","Registro.dc.html",st=f"min-width: {160 if tam==CHICO else 178}px")}{link("Ya tengo cuenta","Ingreso.dc.html","white-space: nowrap")}</div>
+<div style="margin-top: 4px; display: flex; flex-direction: column; gap: 12px">{"".join(tarjetas)}</div>
+<div style="{CARD}; margin-top: auto; border-radius: 26px; min-height: 56px; padding: 10px 12px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 15px; font-weight: 500">{ic("check",21,GRN,2.4)}<span>Vende aunque se vaya el internet</span></div></div>''',tam=tam)
+bienvenida('BienvenidaFaltan',entrega(FALTAN.format("solas cuando haya internet.")))
+bienvenida('BienvenidaNoEntroChico',entrega(FALTAN.format("cuando vuelvas a entrar.")),una_no_entro,tam=CHICO)
 
 # 24c Ventas por enviar: la que ya estaba en las cuentas, en gris
 MIRALA='Vale la de «Ventas»: mírala antes de anotar nada.'

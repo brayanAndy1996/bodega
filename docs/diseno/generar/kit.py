@@ -260,6 +260,8 @@ NOMBRES={
     'IngresoAlEntrar': '20c-ingreso-al-entrar',
     'IngresoListo': '20c-ingreso-listo',
     'IngresoNoEntro': '20c-ingreso-no-entro',
+    'BienvenidaFaltan': '01c-bienvenida-sin-conexion',
+    'BienvenidaNoEntroChico': '01c-bienvenida-no-entro-360x640',
     'PorEnviarYaEstaba': '24c-por-enviar-ya-estaba',
     'PorEnviarSinSesion': '24c-por-enviar-sin-sesion',
     'CelularesPreguntaB': '32b-celulares-pregunta',

@@ -16,6 +16,7 @@ import { arrancar, boton, botones, leido, lineas, pulsar, seLee, vender, venta }
 import { confirmada, GASEOSA, irA, laVenta, LECHE, llevar, PAN, TIENDA_POR_KILO, YAPE } from '../ventas/tests/ventas';
 import {
   almacen,
+  almacenado,
   avanzar,
   avisos,
   cambiarEstado,
@@ -24,16 +25,20 @@ import {
   error,
   escribir,
   escrito,
+  expuestoEnAlgunLado,
   fallas,
   guardarSesion,
   llenarIngreso,
   llenarRegistro,
   MENSAJE,
+  pasesGuardados,
   prepararCelular,
+  type Puesta,
   type Respuesta,
   sesionGuardada,
   tocable,
   tocar,
+  TOKEN,
 } from './tests/apoyo';
 import {
   CINCO_AJENOS,
@@ -351,28 +356,64 @@ describe('al ingresar con el tope lleno', () => {
     await avanzar(300);
   }
 
-  it('un ingreso que llega tarde no le cambia la bodega a quien ya entró en otra', async () => {
-    const app = await alTope(servidor);
-    await elegir(R);
-    const soltar = servidor.retener('ingresar');
-    await pulsar(T.cerrarYEntrar);
-    // «Volver» espera a la respuesta; un enlace, no.
-    await toqueSeco(botones('Volver')[0]!);
-    await seLee(T.noEntran);
-    await act(() => router.push('/registro'));
-    await avanzar(300);
-    await llenarRegistro({ nombre: 'Bodega nueva', celular: '911222333', pin: '135790' });
-    await pulsar('Crear mi bodega');
-    await avanzar(1000);
-    expect(app.getPathname()).toBe('/inicio');
-    const suya = sesionGuardada();
-    expect(suya).toMatchObject({ bodega: { nombre: 'Bodega nueva' } });
-    soltar(entrada(AJENA));
-    await avanzar(1000);
-    expect(sesionGuardada()).toEqual(suya);
-  });
+  // valores.md, «En el celular»: lo que llega cuando ya se entró por otro lado se cierra con «Salir».
+  const salidas = () => servidor.de('salir').map((p) => p.autorizacion);
+  const SALIR: [string, Puesta][] = [
+    ['contesta bien', 'normal'],
+    ['no contesta nunca', 'colgado'],
+    ['se queda sin red', 'sin_conexion'],
+    ['falla en el servidor', error(503, 'no_disponible', MENSAJE.noDisponible)],
+    ['dice que ya estaba cerrada', error(401, 'sesion_cerrada', SOLO_DEL_SERVIDOR)],
+  ];
 
-  it('un registro que llega tarde, tampoco', async () => {
+  type App = Awaited<ReturnType<typeof arrancar>>;
+  /** Llega la sesión tardía: un solo «Salir», con su token, y la persona no nota nada. */
+  async function seDescarta(app: App, soltarla: () => void, token: string, salir: Puesta) {
+    const queda = () => ({
+      sesion: sesionGuardada(),
+      pases: pasesGuardados(),
+      ruta: app.getPathname(),
+      dice: leido(),
+      avisos: avisos(),
+    });
+    const antes = queda();
+    expect(antes).toMatchObject({ ruta: '/inicio', avisos: [] });
+    expect(salidas()).toEqual([]);
+    servidor.responder('salir', salir);
+    soltarla();
+    await avanzar(1000);
+    expect(salidas()).toEqual([`Bearer ${token}`]);
+    expect(queda()).toEqual(antes);
+    // Pasan el plazo del pedido y dos bajadas: ni se repite ni se dice nada.
+    await avanzar(61_000);
+    expect(salidas()).toEqual([`Bearer ${token}`]);
+    expect(queda()).toEqual(antes);
+    expect(almacenado.filter((t) => t.includes(token))).toEqual([]);
+    expect(expuestoEnAlgunLado(token)).toEqual([]);
+  }
+
+  it.each(SALIR)(
+    'un ingreso que llega tarde no le cambia la bodega a quien ya entró en otra; su «Salir» %s',
+    async (_, salir) => {
+      const app = await alTope(servidor);
+      await elegir(R);
+      const soltar = servidor.retener('ingresar');
+      await pulsar(T.cerrarYEntrar);
+      // «Volver» espera a la respuesta; un enlace, no.
+      await toqueSeco(botones('Volver')[0]!);
+      await seLee(T.noEntran);
+      await act(() => router.push('/registro'));
+      await avanzar(300);
+      await llenarRegistro({ nombre: 'Bodega nueva', celular: '911222333', pin: '135790' });
+      await pulsar('Crear mi bodega');
+      await avanzar(1000);
+      expect(app.getPathname()).toBe('/inicio');
+      expect(sesionGuardada()).toMatchObject({ token: TOKEN, bodega: { nombre: 'Bodega nueva' } });
+      await seDescarta(app, () => soltar(entrada(AJENA)), AJENA.token, salir);
+    },
+  );
+
+  it.each(SALIR)('un registro que llega tarde, tampoco; su «Salir» %s', async (_, salir) => {
     const app = await arrancar(EL_23, '/registro');
     await llenarRegistro();
     const soltar = servidor.retener('registrar_bodega');
@@ -381,10 +422,40 @@ describe('al ingresar con el tope lleno', () => {
     servidor.responder('ingresar', entrada(AJENA));
     await entrar('911222333', '135790');
     expect(sesionGuardada()).toEqual(AJENA);
-    soltar('normal');
-    await avanzar(1000);
+    await seDescarta(app, () => soltar('normal'), TOKEN, salir);
+  });
+
+  it('un ingreso que llega tarde y no hay otra sesión: se guarda, entra y no se envía «Salir»', async () => {
+    const app = await arrancar(EL_23);
+    await tocar('Ya tengo cuenta');
+    await llenarIngreso(NUMERO, PIN);
+    const soltar = servidor.retener('ingresar');
+    await pulsar('Ingresar');
+    await act(() => router.push('/registro'));
+    await campo('Nombre de tu bodega');
+    expect(sesionGuardada()).toBeUndefined();
+    soltar(entrada(AJENA));
+    await avanzar(31_000);
     expect(app.getPathname()).toBe('/inicio');
     expect(sesionGuardada()).toEqual(AJENA);
+    expect(avisos()).toEqual([]);
+    expect(salidas()).toEqual([]);
+  });
+
+  it('un registro que llega tarde y no hay otra sesión: se guarda, entra y no se envía «Salir»', async () => {
+    const app = await arrancar(EL_23, '/registro');
+    await llenarRegistro();
+    const soltar = servidor.retener('registrar_bodega');
+    await pulsar('Crear mi bodega');
+    await pulsar('Ya tengo cuenta');
+    await campo('Tu PIN');
+    expect(sesionGuardada()).toBeUndefined();
+    soltar('normal');
+    await avanzar(31_000);
+    expect(app.getPathname()).toBe('/inicio');
+    expect(sesionGuardada()).toMatchObject({ token: TOKEN, bodega: { nombre: 'Bodega inventada' } });
+    expect(avisos()).toEqual([]);
+    expect(salidas()).toEqual([]);
   });
 
   it('con `inactive` la lista sigue; en segundo plano el PIN se olvida y al volver sale «Ingreso»', async () => {

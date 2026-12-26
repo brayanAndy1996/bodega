@@ -427,8 +427,8 @@ async fn ca_10_cada_marca_con_su_motivo_y_en_su_orden(
             cuando: en(recien, false, Some(recien + MINUTO)),
             ..hecha(0x96, recien, &leche)
         },
-        // El celular iba 5 minutos atrasado: por la calculada se hizo 5:01 después, y la hora que
-        // vale es 1 segundo después del cierre.
+        // Marcada por la calculada, y la hora que vale es 1 segundo después del cierre: se dice
+        // «antes».
         DeVenta {
             cuando: en(recien, false, Some(recien - 1000)),
             ..hecha(0x97, recien, &leche)
@@ -491,7 +491,7 @@ async fn ca_10_cada_marca_con_su_motivo_y_en_su_orden(
             hace_1_hora,
             PorQue::LlegoTrasContar(varios(vec![resto("Leche Gloria 400 g", false, 1)], 0)),
         ),
-        de_leche(0x97, recien, tras(recien - 1000, true)),
+        de_leche(0x97, recien, tras(recien - 1000, false)),
         de_leche(0x96, recien, tras(recien + MINUTO, false)),
         de_leche(0x95, recien, tras(hace_1_hora, true)),
         de_leche(
@@ -530,6 +530,47 @@ async fn ca_10_cada_marca_con_su_motivo_y_en_su_orden(
     );
     // La otra bodega no ve ninguna.
     assert_eq!(cuales(&lista(base, B).await), []);
+}
+
+/// `despues` pide que la hora pase del cierre por más de 5 minutos, al milisegundo.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_10_se_hizo_despues_solo_con_mas_de_5_minutos(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = preparar(conexion);
+    prueba.abrir().await;
+    let base = &prueba.base;
+    let cierre = ahora() - DIA;
+    // De la última que llegó a la primera, como sale en la lista.
+    let casos = [
+        (0x95, 300_001, true),
+        (0x94, 300_000, false),
+        (0x93, 1, false),
+        (0x92, 0, false),
+        (0x91, -1, false),
+    ];
+    for (id, pasa, _) in casos.into_iter().rev() {
+        let hora = cierre + pasa;
+        let pedida = DeVenta {
+            cuando: Cuando::Este(Momento {
+                hora,
+                corregida: false,
+                cierre: Some(cierre),
+            }),
+            ..hecha(id, hora, &[otro(150)])
+        };
+        vendida(base, QUIEN_A, &pedida).await;
+    }
+    let vistas: Vec<_> = lista(base, A)
+        .await
+        .ventas
+        .into_iter()
+        .map(|m| (m.venta.id.as_u128(), m.motivos))
+        .collect();
+    let esperadas =
+        casos.map(|(id, _, despues)| (id, vec![PorQue::TrasUnCierre { cierre, despues }]));
+    assert_eq!(vistas, esperadas);
 }
 
 /// Sin repetir, en el orden de las líneas, 3 como máximo; `mas` dice cuántos no salen.

@@ -11,7 +11,7 @@ use contratos::{
     AlAnular, Centimos, CodigoError, DatosAnulacion, ErrorApi, LineaGuardada, MedioDePago, Pago,
     SumaDelDia, VentaAnulada, VentaDeLista, VentaDetalle, VentasDelDia,
 };
-use datos::{Anulada, DelDia, Hecha, LineaHecha, Modo};
+use datos::{Anulada, DelDia, EnLista, Hecha, LineaHecha, Modo};
 use dominio::Dinero;
 use dominio::dia::Dia;
 use dominio::ventas::Medio;
@@ -24,12 +24,13 @@ use crate::productos::para_la_app;
 use crate::sesion::Sesion;
 use crate::ventas::HORAS;
 
-fn centimos(dinero: Dinero) -> Centimos {
+pub(crate) fn centimos(dinero: Dinero) -> Centimos {
     Centimos(dinero.en_centimos())
 }
 
-fn la_lista(del_dia: DelDia) -> VentasDelDia {
-    let ventas = del_dia.ventas.into_iter().map(|venta| VentaDeLista {
+/// Una venta como sale en una lista.
+pub(crate) fn en_lista(venta: EnLista) -> VentaDeLista {
+    VentaDeLista {
         id: venta.id,
         hora: venta.hora,
         primero: venta.primero,
@@ -42,9 +43,12 @@ fn la_lista(del_dia: DelDia) -> VentasDelDia {
         },
         total: centimos(venta.total),
         anulada: venta.anulada,
-    });
+    }
+}
+
+fn la_lista(del_dia: DelDia) -> VentasDelDia {
     VentasDelDia {
-        ventas: ventas.collect(),
+        ventas: del_dia.ventas.into_iter().map(en_lista).collect(),
         dia: del_dia.dia,
         hoy: del_dia.hoy,
         anterior: del_dia.anterior,

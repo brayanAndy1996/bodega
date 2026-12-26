@@ -4,7 +4,7 @@ use axum::extract::FromRequestParts;
 use axum::http::header;
 use axum::http::request::Parts;
 use contratos::{CodigoError, Token};
-use datos::{Cierre, Huella, Quien};
+use datos::{Cierre, Entrega, Huella, Quien};
 use sha2::{Digest, Sha256};
 
 use crate::Estado;
@@ -22,6 +22,10 @@ pub(crate) struct Sesion {
 /// buscar lo que pide.
 pub(crate) struct Dueno(pub(crate) Quien);
 
+/// Quién envía una venta. Solo lo pide la ruta de vender, que también acepta el token de una sesión
+/// cerrada (`valores.md` de la 014, «Quién puede enviar una venta»).
+pub(crate) struct Envia(pub(crate) Entrega);
+
 /// Lo que guarda la base en lugar del token.
 pub(crate) fn huella_de(token: &str) -> Huella {
     Sha256::digest(token).into()
@@ -29,6 +33,13 @@ pub(crate) fn huella_de(token: &str) -> Huella {
 
 fn hexadecimal(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// La huella del token que trae el pedido, si tiene la forma de uno.
+fn huella_del_pedido(pedido: &Parts) -> Option<Huella> {
+    let valor = pedido.headers.get(header::AUTHORIZATION)?.to_str().ok()?;
+    let token = valor.strip_prefix("Bearer ")?;
+    (token.len() == 64).then(|| huella_de(token))
 }
 
 /// Un token al azar y su huella.
@@ -52,16 +63,9 @@ enum Vista {
 
 impl Vista {
     async fn mirar(pedido: &Parts, estado: &Estado) -> Self {
-        let token = pedido
-            .headers
-            .get(header::AUTHORIZATION)
-            .and_then(|valor| valor.to_str().ok())
-            .and_then(|valor| valor.strip_prefix("Bearer "))
-            .filter(|token| token.len() == 64);
-        let Some(token) = token else {
+        let Some(huella) = huella_del_pedido(pedido) else {
             return Self::Cerrada(None);
         };
-        let huella = huella_de(token);
         // Un solo plazo para las dos consultas.
         let vista = a_tiempo(async {
             Ok(match estado.base.sesion(&huella).await? {
@@ -103,5 +107,24 @@ impl FromRequestParts<Estado> for Dueno {
             return Err(CodigoError::SoloDueno.into());
         }
         Ok(Self(quien))
+    }
+}
+
+impl FromRequestParts<Estado> for Envia {
+    type Rejection = Fallo;
+
+    async fn from_request_parts(pedido: &mut Parts, estado: &Estado) -> Result<Self, Fallo> {
+        // Si está abierta, anota el uso; si no, sabe qué decir.
+        let no_sirve = match Sesion::from_request_parts(pedido, estado).await {
+            Ok(_) => Fallo::sesion_cerrada(None),
+            // La base no contestó: no se la espera de nuevo.
+            Err(fallo) if fallo.interno => return Err(fallo),
+            Err(fallo) => fallo,
+        };
+        let Some(huella) = huella_del_pedido(pedido) else {
+            return Err(no_sirve);
+        };
+        let entrega = a_tiempo(estado.base.entrega(&huella)).await?;
+        entrega.map(Self).ok_or(no_sirve)
     }
 }

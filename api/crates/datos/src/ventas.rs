@@ -241,6 +241,28 @@ impl Lectura {
         Ok(filas.into_iter().map(LineaVendida::from).collect())
     }
 
+    /// Si alguien contó o corrigió alguno más de 5 minutos después de esa hora. Todo lo que ya está en
+    /// el libro llegó antes que la venta que se guarda.
+    async fn se_conto_despues(
+        &mut self,
+        productos: &[Uuid],
+        hora: i64,
+    ) -> Result<bool, sqlx::Error> {
+        sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT FROM movimientos_stock
+                               WHERE bodega_id = $1 AND producto_id = ANY ($2)
+                                 AND motivo NOT IN ('al_recibir', 'cambio_de_forma')
+                                 AND motivo <> 'al_crear'
+                                 AND en > timestamptz 'epoch' + $3::bigint * interval '1 millisecond'
+                                          + interval '5 minutes') AS "despues!""#,
+            self.bodega,
+            productos,
+            hora
+        )
+        .fetch_one(&mut *self.tx)
+        .await
+    }
+
     /// Lo último que se pagó por cada producto, contado como se vendió: la clave es el producto y si
     /// va por kilo. Sin costo conocido, no va.
     async fn costos_de(
@@ -275,8 +297,13 @@ impl Lectura {
     }
 }
 
-/// Por qué tiene que mirarla el dueño, menos la hora: esa la mira la base, que tiene el reloj.
-fn marcas(venta: &Venta<'_>, productos: &[Producto]) -> Vec<String> {
+/// Por qué tiene que mirarla el dueño.
+fn marcas(
+    venta: &Venta<'_>,
+    momento: Momento,
+    productos: &[Producto],
+    tras_contar: bool,
+) -> Vec<String> {
     let otro_total = venta.total_declarado != venta.cuenta.total;
     // Cada línea que tiene producto, con su producto como está ahora.
     let pares = || {
@@ -291,6 +318,9 @@ fn marcas(venta: &Venta<'_>, productos: &[Producto]) -> Vec<String> {
         (otro_total, "total_distinto"),
         (otro_precio, "precio_distinto"),
         (otra_forma, "forma_cambiada"),
+        (momento.corregida, "hora_corregida"),
+        (momento.cierre.is_some(), "tras_un_cierre"),
+        (tras_contar, "llego_tras_contar"),
     ]
     .into_iter()
     .filter(|(pasa, _)| *pasa)
@@ -320,6 +350,9 @@ impl Escritura {
                 Vendido::YaGuardada
             });
         }
+        let Some(momento) = venta.momento else {
+            return Ok(Vendido::FueraDePlazo);
+        };
         let productos = self.0.productos_de(&ids).await?;
         if !ids.iter().all(|id| productos.iter().any(|p| p.id == *id)) {
             return Ok(Vendido::NoExiste);
@@ -330,8 +363,18 @@ impl Escritura {
             return Ok(Vendido::ClienteNoExiste);
         }
 
-        self.agregar_venta(quien, &venta, &marcas(&venta, &productos))
-            .await?;
+        // Solo lo que va a restar del stock.
+        let restan: Vec<Uuid> = vendidos
+            .iter()
+            .filter(|de| {
+                let mismo = |p: &Producto| p.id == de.id && p.por_kilo == de.modo.por_kilo();
+                productos.iter().any(mismo)
+            })
+            .map(|de| de.id)
+            .collect();
+        let tras_contar = self.0.se_conto_despues(&restan, momento.hora).await?;
+        let marcas = marcas(&venta, momento, &productos, tras_contar);
+        self.agregar_venta(quien, &venta, momento, &marcas).await?;
         self.agregar_lineas(quien, &venta, &vendidos).await?;
         if venta.pago.cliente().is_some() {
             self.agregar_a_la_cuenta(venta.id).await?;
@@ -340,36 +383,25 @@ impl Escritura {
         Ok(Vendido::Nueva(self.0.productos_de(&ids).await?))
     }
 
-    /// La hora es ahora menos lo que pasó entre vender y enviar, según el celular. Ese tiempo se
-    /// compara antes de restarlo: puede ser tan largo que no haya fecha para el resultado. Si sale
-    /// casi la del celular, vale la del celular: la otra suma lo que tardó en llegar el pedido.
     async fn agregar_venta(
         &mut self,
         quien: Quien,
         venta: &Venta<'_>,
+        momento: Momento,
         marcas: &[String],
     ) -> Result<(), sqlx::Error> {
         sqlx::query!(
             "INSERT INTO ventas
                  (bodega_id, id, usuario_id, dispositivo, medio, monto_exacto, redondeo, total,
-                  total_declarado, paga_con, cliente_id, hora_celular, reloj_celular, hora, marcas,
-                  version)
-             SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $14, c.hora, c.reloj,
-                    CASE WHEN m.bien THEN least(now(), greatest(b.creada_en, c.hora))
-                         ELSE h.hora END,
-                    $11::text[] || CASE WHEN m.bien THEN '{}' ELSE ARRAY['hora_corregida'] END,
-                    b.version
-               FROM bodegas b,
-                    LATERAL (SELECT
-                        timestamptz 'epoch' + $12::bigint * interval '1 millisecond' AS hora,
-                        timestamptz 'epoch' + $13::bigint * interval '1 millisecond' AS reloj,
-                        ($13::bigint - $12::bigint) * interval '1 millisecond' AS hace) AS c,
-                    LATERAL (SELECT least(now(), CASE WHEN c.hace < now() - b.creada_en
-                                                      THEN now() - c.hace
-                                                      ELSE b.creada_en END) AS hora) AS h,
-                    LATERAL (SELECT c.hora BETWEEN h.hora - interval '5 minutes'
-                                               AND h.hora + interval '5 minutes' AS bien) AS m
-              WHERE b.id = $1",
+                  total_declarado, paga_con, cliente_id, hora_celular, reloj_celular, hora, cierre,
+                  marcas, version)
+             SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
+                    timestamptz 'epoch' + $12::bigint * interval '1 millisecond',
+                    timestamptz 'epoch' + $13::bigint * interval '1 millisecond',
+                    timestamptz 'epoch' + $14::bigint * interval '1 millisecond',
+                    timestamptz 'epoch' + $15::bigint * interval '1 millisecond',
+                    $16, version
+               FROM bodegas WHERE id = $1",
             self.0.bodega,
             venta.id,
             quien.usuario,
@@ -380,10 +412,12 @@ impl Escritura {
             venta.cuenta.total.en_centimos(),
             venta.total_declarado.en_centimos(),
             venta.pago.paga_con(),
-            marcas,
+            venta.pago.cliente(),
             venta.hora,
             venta.reloj,
-            venta.pago.cliente()
+            momento.hora,
+            momento.cierre,
+            marcas
         )
         .execute(&mut *self.0.tx)
         .await?;

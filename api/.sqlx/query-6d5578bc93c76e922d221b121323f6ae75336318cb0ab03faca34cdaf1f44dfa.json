@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ventas\n                 (bodega_id, id, usuario_id, dispositivo, medio, monto_exacto, redondeo, total,\n                  total_declarado, paga_con, cliente_id, hora_celular, reloj_celular, hora, cierre,\n                  marcas, version)\n             SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,\n                    timestamptz 'epoch' + $12::bigint * interval '1 millisecond',\n                    timestamptz 'epoch' + $13::bigint * interval '1 millisecond',\n                    timestamptz 'epoch' + $14::bigint * interval '1 millisecond',\n                    timestamptz 'epoch' + $15::bigint * interval '1 millisecond',\n                    $16, version\n               FROM bodegas WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Uuid",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6d5578bc93c76e922d221b121323f6ae75336318cb0ab03faca34cdaf1f44dfa"
+}

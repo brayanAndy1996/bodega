@@ -1,0 +1,161 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT v.id, floor(extract(epoch FROM v.hora) * 1000)::bigint AS \"hora!\",\n                      v.medio, v.paga_con, v.cliente_id, v.total, v.total_declarado, v.marcas,\n                      v.version, a.venta_id IS NOT NULL AS \"anulada!\", l.nombre AS primero,\n                      round(extract(epoch FROM v.hora_celular) * 1000)::bigint AS \"hora_celular!\",\n                      floor(extract(epoch FROM v.cierre) * 1000)::bigint AS cierre,\n                      (SELECT count(*) FROM venta_lineas\n                        WHERE bodega_id = $1 AND venta_id = v.id) AS \"lineas!\"\n                 FROM (SELECT * FROM ventas\n                        WHERE bodega_id = $1 AND marcas <> '{}' AND version < $2\n                        ORDER BY version DESC LIMIT $3) AS v\n                 JOIN venta_lineas l ON l.bodega_id = $1 AND l.venta_id = v.id AND l.numero = 1\n                 LEFT JOIN anulaciones a ON a.bodega_id = $1 AND a.venta_id = v.id\n                ORDER BY v.version DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ventas",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "hora!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "medio",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ventas",
+            "name": "medio"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "paga_con",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ventas",
+            "name": "paga_con"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "cliente_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ventas",
+            "name": "cliente_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "total",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ventas",
+            "name": "total"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "total_declarado",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ventas",
+            "name": "total_declarado"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "marcas",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "ventas",
+            "name": "marcas"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "version",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ventas",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "anulada!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "primero",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "venta_lineas",
+            "name": "nombre"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "hora_celular!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "cierre",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "lineas!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      null,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "cf3883aa00dbebf07fc6377b85ecde02f966601c3992aff45613ead0f8dad77d"
+}

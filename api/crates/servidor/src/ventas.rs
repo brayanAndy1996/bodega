@@ -8,6 +8,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use contratos::{Centimos, CodigoError, DatosVenta, ErrorApi, LineaDeVenta, Pago, VentaGuardada};
 use datos::{DeProducto, LineaVendida, Modo, Vendido, Venta};
+use dominio::horas::{Relojes, situar};
 use dominio::productos::precio_de_venta;
 use dominio::ventas::{Cuenta, cuenta, linea_por_monto, linea_por_peso, monto_pedido, por_unidad};
 use dominio::{Dinero, Gramos};
@@ -15,9 +16,9 @@ use uuid::Uuid;
 
 use crate::Estado;
 use crate::clientes::el_cliente;
-use crate::fallo::Fallo;
+use crate::fallo::{Fallo, a_tiempo};
 use crate::productos::para_la_app;
-use crate::sesion::Sesion;
+use crate::sesion::Envia;
 
 /// Las horas que admite el contrato: milisegundos desde 1970 hasta el fin del año 9999.
 pub(crate) const HORAS: RangeInclusive<i64> = 0..=253_402_300_799_999;
@@ -126,7 +127,7 @@ fn revisar(pedido: &DatosVenta) -> Option<(Vec<LineaVendida>, datos::Pago, Cuent
 )]
 pub async fn vender(
     State(estado): State<Estado>,
-    sesion: Result<Sesion, Fallo>,
+    envia: Result<Envia, Fallo>,
     venta: Result<Path<Uuid>, PathRejection>,
     cuerpo: Result<Json<DatosVenta>, JsonRejection>,
 ) -> Result<(StatusCode, Json<VentaGuardada>), Fallo> {
@@ -135,8 +136,16 @@ pub async fn vender(
     if !HORAS.contains(&pedido.hora) || !HORAS.contains(&pedido.reloj) {
         return Err(CodigoError::PedidoInvalido.into());
     }
-    let quien = sesion?.quien;
+    let Envia(entrega) = envia?;
     let (lineas, pago, cuenta) = revisar(&pedido).ok_or(CodigoError::VentaInvalida)?;
+    let relojes = Relojes {
+        al_vender: pedido.hora,
+        al_enviar: pedido.reloj,
+        ahora: entrega.ahora,
+    };
+    // Antes de hacer fila: si cierran la sesión mientras espera, la venta se hizo antes del cierre.
+    let vendio = estado.base.quien_vendio(&entrega, relojes.calculada());
+    let (quien, sesion) = a_tiempo(vendio).await?;
     let venta = Venta {
         id,
         lineas: &lineas,
@@ -145,12 +154,12 @@ pub async fn vender(
         total_declarado: Dinero::centimos(pedido.total.0),
         hora: pedido.hora,
         reloj: pedido.reloj,
-        momento: None, // Spec 014: por ahora no se mira, y la hora la calcula la base.
+        momento: situar(relojes, sesion, entrega.apartado),
     };
     let guardar = async {
         let mut escritura = estado.base.escribir(quien.bodega).await?;
         let vendido = escritura.vender(quien, venta).await?;
-        let cliente = match pago.cliente() {
+        let cliente = match pago.cliente().filter(|_| entrega.abierta()) {
             Some(cliente) => escritura.cliente(cliente).await?,
             None => None,
         };
@@ -177,12 +186,18 @@ pub async fn vender(
         Vendido::NoExiste => return Err(CodigoError::ProductoNoExiste.into()),
         Vendido::ClienteNoExiste => return Err(CodigoError::ClienteNoExiste.into()),
     };
+    // Una sesión cerrada entrega y no recibe nada: tampoco se leyó el cliente.
+    let productos = if entrega.abierta() {
+        productos.into_iter().map(para_la_app).collect()
+    } else {
+        vec![]
+    };
     Ok((
         http,
         Json(VentaGuardada {
             id,
             total: Centimos(total.en_centimos()),
-            productos: productos.into_iter().map(para_la_app).collect(),
+            productos,
             cliente: cliente.map(el_cliente),
         }),
     ))

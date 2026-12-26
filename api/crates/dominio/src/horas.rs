@@ -41,7 +41,8 @@ impl Relojes {
     /// Cuándo se vendió según el servidor: ahora, menos lo que pasó en el celular entre vender y
     /// enviar. Nunca en el futuro.
     pub fn calculada(self) -> i64 {
-        todo!("spec 014")
+        let hace = self.al_enviar - self.al_vender;
+        self.ahora - hace.max(0)
     }
 }
 
@@ -49,6 +50,27 @@ impl Relojes {
 /// cierre»). `None`: se hizo más de [`PLAZO`] después del cierre y no se acepta.
 ///
 /// `apartado` es cuándo se le quitó el acceso a quien la envía. Con él se marca siempre.
-pub fn situar(_relojes: Relojes, _sesion: Tramo, _apartado: Option<i64>) -> Option<Momento> {
-    todo!("spec 014")
+pub fn situar(relojes: Relojes, sesion: Tramo, apartado: Option<i64>) -> Option<Momento> {
+    let calculada = relojes.calculada();
+    let pasa_por = |cuanto: i64| move |cierre: &i64| calculada - cierre > cuanto;
+    if sesion.cierre.as_ref().is_some_and(pasa_por(PLAZO)) {
+        return None;
+    }
+    // En este orden y no con `clamp`: el pedido puede llegar en el milisegundo en que empieza la
+    // sesión, y entonces `ahora` queda antes del inicio.
+    let limitar = |hora: i64| hora.max(sesion.inicio).min(relojes.ahora);
+    let segun_el_servidor = limitar(calculada);
+    let corregida = (relojes.al_vender - segun_el_servidor).abs() > TOLERANCIA;
+    let tras_su_cierre = sesion.cierre.filter(pasa_por(TOLERANCIA));
+    Some(Momento {
+        // Si sale casi la del celular, vale la del celular: la otra suma lo que tardó el pedido.
+        // Tras el cierre no: tiene que quedar después de él.
+        hora: if corregida || tras_su_cierre.is_some() {
+            segun_el_servidor
+        } else {
+            limitar(relojes.al_vender)
+        },
+        corregida,
+        cierre: tras_su_cierre.or(apartado),
+    })
 }

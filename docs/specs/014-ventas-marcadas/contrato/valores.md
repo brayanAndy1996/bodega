@@ -90,7 +90,7 @@ La hora calculada se compara con el cierre de la sesión de la que es la venta. 
 | `forma_cambiada` | como en la 008 | por producto: `se_vendio_por` |
 | `llego_tras_contar` | una línea restó del stock y, **antes de que llegara**, alguien contó o corrigió ese producto más de 5 minutos después de la hora de la venta | por producto: cuánto restó, sumando sus líneas |
 
-Los motivos salen en ese orden. En `llego_tras_contar` no cuentan `al_recibir`, `cambio_de_forma` ni el conteo con el que se crea un producto. Productos: sin repetir, en el orden de las líneas, 3 como máximo; `mas` dice cuántos no salen. Si un producto va en varias líneas, en `precio_distinto` cuenta la primera cuyo precio no es el de la lista: da su lugar y su `cobrado`. En `llego_tras_contar` vale todo conteo de ese producto, aunque entre medio haya cambiado de forma y vuelto.
+Los motivos salen en ese orden. `despues` es verdadero si la hora de la venta pasa de `cierre` por más de 5 minutos; dentro de la tolerancia se dice «antes». `llego_tras_contar` se pone al vender: las ventas de antes de esta spec no la reciben. En `llego_tras_contar` no cuentan `al_recibir`, `cambio_de_forma` ni el conteo con el que se crea un producto. Productos: sin repetir, en el orden de las líneas, 3 como máximo; `mas` dice cuántos no salen. Si un producto va en varias líneas, en `precio_distinto` cuenta la primera cuyo precio no es el de la lista: da su lugar y su `cobrado`. En `llego_tras_contar` vale todo conteo de ese producto, aunque entre medio haya cambiado de forma y vuelto.
 
 ## Las marcadas
 

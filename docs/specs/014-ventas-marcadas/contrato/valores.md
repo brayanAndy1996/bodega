@@ -58,6 +58,8 @@ Sesión desde el 21 de diciembre, 8:00 a. m.:
 
 `hora_celular` guarda siempre la original.
 
+Una venta hecha más de 5 minutos después del cierre de su sesión («Tras un cierre») queda con la hora calculada, aunque el celular difiera menos de 5 minutos, y sin `hora_corregida` si solo es por eso. Así `despues` sale bien al compararla con `cierre`.
+
 ## Tras un cierre
 
 La hora calculada se compara con el cierre de la sesión de la que es la venta. Cierre: lunes 21, 6:00 p. m.

@@ -46,9 +46,9 @@ Reglas, tablas y textos exactos: `contrato/valores.md`.
 
 **App**
 
-- CA-16: Cerrado por el servidor con 6 ventas en cola, «Ingreso» las envía sin escribir el PIN y dice cada estado de su tabla.
+- CA-16: Cerrado por el servidor con 6 ventas en cola, «Ingreso» las envía sin escribir el PIN y dice cada estado de su tabla. Al abrir la app sin sesión, o tras «Salir», la bienvenida hace lo mismo.
 - CA-17: Si la app muere tras cualquier envío, o la persona entra mientras se entregan, cada venta entra una vez.
-- CA-18: Con 401 no se pierde ninguna: siguen en el celular, «Ingreso» lo dice, y salen al volver a entrar.
+- CA-18: Con 401 no se pierde ninguna: siguen en el celular, «Ingreso» lo dice, y salen al volver a entrar. Lo mismo si se perdió el pase de su bodega. Con otra bodega abierta, «Ajustes» y «Ventas por enviar» dicen que esperan. Si algo no se pudo leer, se dice.
 - CA-19: Fuera de plazo quedan en «no aceptadas», con el mensaje del servidor, y se abren desde «Ingreso» con sus líneas. Sin sesión no se ve nada más de la bodega.
 - CA-20: Un rechazo con un código desconocido queda en «no aceptadas» con su mensaje. Un 503 o una página web, no.
 - CA-21: «Inicio» avisa solo si hay nuevas; «Ventas», si hay alguna. A un vendedor, nada.

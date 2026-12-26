@@ -31,13 +31,13 @@ useEntrega(): Entrega | null                                     // null: no hay
 // app/src/ventas/useMarcadas.ts
 useMarcadas(): { ventas: VentaMarcada[]; nuevas: number; estado: 'cargando' | 'lista' | 'sin_conexion' | 'solo_dueno'
   mensaje: string | null; hayMas: boolean; masFallo: boolean; traerMas(): void; refrescar(): void
-  revisar(): Promise<{ estado: 'listo' } | { estado: 'fallo'; mensaje: string }> }
+  revisar(): Promise<{ estado: 'listo' } | { estado: 'sin_respuesta' } | { estado: 'fallo'; mensaje: string }> }
 // app/src/ventas/textos.ts
 porQue(marcada: VentaMarcada): string[]                          // un texto por motivo
 ```
 
 - `entrega.ts` usa el envío de `ventas.ts`; no se escribe otro. `verVentas()` da la cola y las no aceptadas también sin sesión, y nunca la venta a medias.
-- `revisar` envía el `hasta` de la primera página.
+- `revisar` envía el `hasta` de la primera página que se veía un segundo antes.
 - Una respuesta de otra sesión se descarta.
 
 **Ojo: esto compila y dice mentira.**
@@ -65,6 +65,8 @@ Con el estilo de 02e, 20b, 24 y 25. Las dibuja otra persona antes de F2, «por r
 **Ventas** (25): una fila bajo la suma, con el mismo icono y «›». Estados: con nuevas; ya revisadas.
 
 **Ingreso** (20b): entre el aviso de por qué se cerró y las casillas, una tarjeta con la nube y su texto. Reemplaza al dibujo y al saludo: el botón tiene que verse **a 360×640**. La de no aceptadas va en rojo y se toca. Estados: enviando; sin conexión con el aviso «Entraron con tu cuenta…»; al entrar; listo; una no aceptada.
+
+**Bienvenida** (01b, nueva: 01c): si hay algo que decir de las ventas de este celular, va en el lugar del dibujo de la canasta, 16 debajo de «Empezar» y «Ya tengo cuenta», de borde a borde y con las mismas piezas que «Ingreso». «Vende aunque se vaya el internet» sigue al final. Todo va en la misma columna, nada flota: a 360×640 los dos botones y la tarjeta se ven sin desplazar, y si no cabe lo demás, se desplaza. Mientras no haya nada que decir, la canasta. Estados: sin conexión; **a 360×640**, al entrar con una no aceptada.
 
 **Ventas por enviar** (24): sin sesión, igual, y «Volver» regresa a «Ingreso». Estado nuevo: la que ya estaba en las cuentas, en gris y no en rojo.
 
@@ -110,6 +112,19 @@ GRANT UPDATE (apartada_en) ON sesiones TO mb_plataforma;
 
 Descartado: cambiar el motivo de las ya cerradas (borra por qué se cerraron, y diría que el acceso se quitó otro día); y la tolerancia de 5 minutos siempre (le quitaría sus últimas ventas a quien salió un minuto antes de que entre otra persona).
 
+**En la app** (ocho hallazgos; las reglas están en `valores.md`):
+
+| Dónde | Qué |
+| --- | --- |
+| `ventas/ventas.ts` | `bodegasPorEnviar(): Promise<string[] \| null>`, las que tienen ventas sin rechazo (`null`: no se pudo leer). `leerParaEntregar` lee toda la cola, primero las que tienen pase. `Ventas.deOtras: number`, contado al leer la de la sesión |
+| `acceso/sesion.ts` | `guardarSesion` conserva los pases que diga `bodegasPorEnviar`. `pasesConBodega` no cambia; la entrega necesita además saber si no se pudieron leer |
+| `ventas/entrega.ts` | `pasesSinSesion` distingue tres: hay sesión, no se pudo leer, y los pases, aunque sean ninguno. Solo el primero no abre el archivo; el segundo pone `ilegible` y se vuelve a probar |
+| `app/index.tsx`, `app/ingreso.tsx` | La bienvenida abre la entrega. Las dos muestran las mismas piezas: van en un solo componente de `ventas/`, no copiadas |
+| `app/por-enviar.tsx`, `app/ajustes.tsx` | Decide `sesionGuardada` y no `leerSesion`. Lo de otra bodega |
+| `ventas/marcadas.ts`, `useMarcadas.ts`, `app/marcadas.tsx` | El `hasta` de un segundo antes. `sin_respuesta` sin texto: lo arma la pantalla con las `nuevas` de ahora. Pedir al volver la señal pasa al hook, y la pantalla deja de tener el suyo |
+
+Descartado: entregar lo de otra bodega con una sesión abierta. Metería dos tokens, dos colas y dos cierres en el envío de cada venta, para algo que sale solo al tocar «Salir».
+
 ## Tamaño y corte
 
 Unas 350 líneas de servidor, una pantalla y la entrega. Si se alarga, el corte es la revisión: sin ella la lista sirve y «Inicio» no avisa. Mutantes: unos 50.
@@ -129,7 +144,7 @@ Unas 350 líneas de servidor, una pantalla y la entrega. Si se alarga, el corte 
 - Si a un celular le cerraron la sesión sin señal, siguió vendiendo, y otra persona entra en él menos de 5 minutos después de una venta que no alcanzó a entregarse, esa queda a nombre de quien entró y sin marca. Casi nunca: «Ingreso» la entrega antes.
 - Quien tiene un celular robado puede inventar ventas y fiados hasta 3 días después del cierre. Quedan marcados y se anulan; cambiar el PIN lo corta.
 - Un celular prendido con una fecha vieja que cae justo entre dos sesiones suyas ve rechazada una venta real. Queda a la vista para el cuaderno.
-- Si nadie vuelve a abrir la app en el celular cerrado, sus ventas no salen.
+- Si nadie vuelve a abrir la app en el celular cerrado, sus ventas no salen. Tampoco las de otra bodega mientras haya una sesión abierta: «Ajustes» y «Ventas por enviar» lo dicen.
 
 ## Checklist de la fábrica
 

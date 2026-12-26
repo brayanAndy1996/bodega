@@ -179,3 +179,10 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Cola sin internet | Vender recién entrado con el celular 40 segundos atrasado, que corrige su hora antes de enviar, y la sesión anterior cerrada hace 20 días → 201, a nombre de quien entró y sin marca | 014 |
 | Cola sin internet | Una persona sale y otra entra un minuto después en el mismo celular, con ventas de la primera por enviar → quedan a nombre de la primera, sin marca | 014 |
 | Cola sin internet | Contar 8 000 veces diez productos y entregar 20 ventas de 200 líneas hechas antes de contar solo uno → la lista abre en 0.5 segundos y nombra solo ese | 014 |
+| Cola sin internet | Con ventas por enviar, el mismo número crea otra bodega, o entran cinco números más → el pase de la primera no se pierde y sus ventas salen al cerrarse la otra | 014 |
+| Cola sin internet | El pase de una bodega con ventas por enviar no dice cuál es, o no se pudo guardar → se cuentan y se dice que saldrán al volver a entrar; nunca van con el token de otra | 014 |
+| Cola sin internet | Morir en «Ingreso» sin señal y abrir la app desde su icono, o tocar «Salir» con ventas trabadas → la bienvenida las entrega y lo dice | 014 |
+| Cola sin internet | Entrar a otra bodega con ventas de la primera en el celular → no salen con su token, y se dice que esperan | 014 |
+| Cola sin internet | El almacén seguro no deja leer la sesión o los pases, o una venta o todo `ventas.db` está roto → lo dice, nunca «Listo» a secas ni «No falta enviar ninguna venta.», y prueba otra vez | 014 |
+| Vender y cobrar | La lista por revisar cambia en el instante en que el dedo baja sobre «Ya revisé las 3» → la que no vio sigue nueva | 014 |
+| Vender y cobrar | Abrir «Inicio» sin señal y que vuelva sin cambiar de pantalla → el aviso de ventas por revisar aparece solo | 014 |

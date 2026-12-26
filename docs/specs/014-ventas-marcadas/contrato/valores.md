@@ -167,7 +167,7 @@ Las horas son de `escribirCuando`, y si empiezan con el día en número llevan �
 | Ventas por revisar | partes | Nuevas · Ya las revisaste |
 | | botón fijo, con nuevas | Ya la revisé · Ya revisé las 3 |
 | | mientras | Guardando… |
-| | sin respuesta | No hay conexión con el servidor. Toca «Ya revisé las 3» otra vez. |
+| | sin respuesta | No hay conexión con el servidor. Toca «Ya revisé las 3» otra vez. (nombra el botón como está ahora: si después llegó otra, «Ya revisé las 4») |
 | | ninguna | No hay ventas por revisar. Si una llega tarde o con algo raro, la verás aquí. |
 | | sin internet | Para ver estas ventas necesitas internet. · «Probar de nuevo» |
 | | sin internet, con la lista ya en pantalla | Sin internet. Puede haber más ventas por revisar. Para marcarlas necesitas internet. · el botón, apagado |
@@ -175,7 +175,9 @@ Las horas son de `escribirCuando`, y si empiezan con el día en número llevan �
 
 El número del botón es `nuevas`, no cuántas se ven.
 
-**Ingreso, con ventas en el celular**
+**Lo que revisa un toque** es lo que se veía un segundo antes. Si la lista cambió hace menos de 1 segundo (llegó otro `hasta`), se envía el `hasta` anterior; si antes no había lista, el de ahora. Con 3 a la vista, llega la cuarta y el dedo baja 0.9 segundos después: se revisan 3 y queda «1 nueva». A 1 segundo o más, se revisan 4.
+
+**Ingreso y bienvenida, con ventas en el celular**
 
 | Pasa | Texto |
 | --- | --- |
@@ -184,6 +186,20 @@ El número del botón es `nuevas`, no cuántas se ven.
 | 401 | Faltan enviar 6 ventas. Se enviarán cuando vuelvas a entrar. No borres la app. (1: «Falta enviar 1 venta. Se enviará cuando vuelvas a entrar. No borres la app.») |
 | Entraron todas | Listo. Se enviaron las 6 ventas que faltaban. (1: «Listo. Se envió la venta que faltaba.») |
 | Alguna no aceptada | la de «Inicio»: 1 venta de S/ 12.00 no entró a tus cuentas. Toca para verla. |
+| Una fila o todo `ventas.db` no se pudo leer, o el celular no pudo leer si hay sesión o sus pases | además de lo de arriba, el aviso de «Inicio»: Tu celular no pudo leer algunas ventas que faltaba enviar. |
+
+- **De arriba abajo**: por qué se cerró (solo en «Ingreso»), la tarjeta, la no aceptada o la que ya estaba, y lo que no se pudo leer. Con cualquiera de ellas se van el dibujo y, en «Ingreso», el saludo.
+- **Una venta sin pase que diga su bodega** cuenta en «Faltan enviar…». Si quedan solo de esas, vale el texto del 401: «Se enviarán cuando vuelvas a entrar». Nunca sale con el token de otra bodega.
+- «Listo» y el aviso de lo que no se pudo leer salen juntos: las seis entraron y quedó una.
+
+**Ventas de otra bodega**, con una sesión abierta. No se envían: esperan a que alguien salga, o entre a su bodega. Cuentan las que no tienen rechazo.
+
+| Dónde | Texto |
+| --- | --- |
+| «Ventas por enviar», en gris, debajo de lo demás; en lugar de «No falta enviar ninguna venta.» si no hay nada más | En este celular faltan enviar 6 ventas de otra bodega. Se enviarán cuando alguien entre a ella. No borres la app. (1: «En este celular falta enviar 1 venta de otra bodega. Se enviará cuando alguien entre a ella. No borres la app.») |
+| «Ajustes», una fila como «Ventas que no entraron a tus cuentas», que abre la anterior | Ventas de otra bodega · 6 ventas por enviar (1: «1 venta por enviar») |
+
+No dicen cuánto suman ni de qué bodega son. «Inicio» no lo dice: ahí no se puede resolver ni quitar.
 
 **Ventas por enviar**, una rechazada por `venta_ya_guardada`:
 
@@ -201,15 +217,16 @@ Sin sesión, una no aceptada solo tiene «Ya la anoté»: «Probar otra vez» vu
 
 ## En el celular
 
-- **`pases`** suma la bodega: `[número, token, bodega]`. La app anterior sigue leyendo los suyos, y los de ella, sin bodega, la reciben al cerrarse esa sesión. Un ingreso descartado (013) no deja pase. Si la sesión ya estaba cerrada al actualizar la app, ese pase no recibe bodega: lo que falte sale al volver a entrar.
-- **La entrega**: sin sesión guardada, «Ingreso» busca en `ventas.db` ventas sin enviar ni rechazo de una bodega que tenga pase, primero la del pase más nuevo, y las envía con ese token, en el orden de siempre. Empieza al mostrar «Ingreso», cada 30 segundos con la app a la vista y al volver a ella. Con 401 no insiste hasta que la app se cierre del todo y se abra otra vez: volver de segundo plano no cuenta.
+- **`pases`** suma la bodega: `[número, token, bodega]`. La app anterior sigue leyendo los suyos, y los de ella, sin bodega, la reciben al cerrarse esa sesión. Un ingreso descartado (013) no deja pase. Al entrar o registrarse se guardan los de los 5 números más recientes, uno por número, y **no se suelta el de una bodega con ventas por enviar**: ni por ser el sexto, ni porque ese número entre a otra bodega. Por eso un número puede tener dos. Así llegan a 10 como máximo; de más, se va el más antiguo. Si la cola no se puede leer, no se suelta ninguno hasta ese tope. Si la sesión ya estaba cerrada al actualizar la app, ese pase no recibe bodega: lo que falte sale al volver a entrar.
+- **La entrega**: sin sesión guardada, «Ingreso», la bienvenida y «Ventas por enviar» buscan en `ventas.db` ventas sin enviar ni rechazo de una bodega que tenga pase, primero la del pase más nuevo, y las envían con ese token, en el orden de siempre. Empieza al mostrar una de las tres, también después de «Salir», y sigue cada 30 segundos con la app a la vista y al volver a ella. Con 401 no insiste hasta que la app se cierre del todo y se abra otra vez: volver de segundo plano no cuenta.
+- **No poder leer no es no tener.** Si falla la lectura de la sesión, de los pases o del archivo, no se envía nada, se dice, y se prueba otra vez a los 30 segundos. «Ventas por enviar» decide con lo mismo: solo si de verdad no hay sesión, o si no se puede saber, se abre sin ella.
 - La entrega no toca la venta a medias ni la última, tampoco las de otra bodega.
 - Con «Ya no entran más celulares» o con el PIN bloqueado a la vista, sigue enviando sin decirlo; la tarjeta se ve al volver.
 - Con una sesión abierta, todo sale con su token, como hoy.
 - Entrar mientras se entrega: la venta que iba en camino se envía otra vez y da 200.
 - **Un rechazo que la app no conoce**: al vender, un 4xx con `codigo` y `mensaje`, que no sea 401 ni 429, vale como `venta_invalida` con ese mensaje. Queda en «no aceptadas», no trabada.
 - **Un fiado sin `cliente`** en la respuesta también entró: la deuda llegará con la lista.
-- Las marcadas no se guardan en el celular. Se piden al mostrar «Inicio», «Ventas» o su pantalla y al volver a la app, una vez por minuto como máximo; al abrir su pantalla, tras revisar y tras anular una venta, siempre. Con 403 no se vuelven a pedir en esa sesión, y no se dice nada en «Inicio» ni en «Ventas».
+- Las marcadas no se guardan en el celular. Se piden al mostrar «Inicio», «Ventas» o su pantalla y al volver a la app, una vez por minuto como máximo; al abrir su pantalla, tras revisar y tras anular una venta, siempre. También enseguida al volver la señal, con cualquiera de las tres a la vista, si el último pedido falló: la señal vuelve cuando la lista de productos baja después de no haber podido. Con 403 no se vuelven a pedir en esa sesión, y no se dice nada en «Inicio» ni en «Ventas».
 
 ## Permisos y «Siempre cuadra»
 

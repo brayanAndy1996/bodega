@@ -20,8 +20,9 @@ Empieza cuando la 013 esté cerrada. Cada agente **escribe solo en las carpetas 
 | F1 | frontend | Opus · high | T3 | verde | — | ∥ B1 | hecha |
 | F2 | frontend | Sonnet · high | F1, P1 | verde | — | ∥ B1, D1, A1 | hecha |
 | D1 | devops | Haiku · medium | B1 | — | — | ∥ A1, F2 | hecha |
-| A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ D1, F2 | en curso |
-| C1 | backend o frontend | Sonnet · high | A1, F2 | verde | — | no | pendiente |
+| A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ D1, F2 | hecha |
+| P2 | quien dibuja | Opus · high | A1 | — | — | ∥ C1 | en curso |
+| C1 | backend o frontend | Sonnet · high | A1, F2 | verde | — | no | en curso |
 | V1 | tester | Opus · high | C1, D1 | — | — | no | pendiente |
 | R1 | arquitecto | Opus · high | V1 | — | — | no | pendiente |
 | D2 | devops | Haiku · medium | R1 | — | — | no | pendiente |
@@ -105,6 +106,12 @@ Contexto: el de su ficha; módulos «Cola sin internet» y «Acceso y sesiones»
 Escribe en: `api/crates/*/tests/adversarial_*.rs`, `app/src/ventas/adversarial*.test.ts`
 Hacer: unas 15 pruebas, primero sin leer el código, empezando por lo que «Agrega» `spec.md`. Tres metas: que un token cerrado lea algo, que una venta se pierda o entre dos veces, y que una rara no llegue al dueño.
 Hecho cuando: cada hallazgo se repite y tiene su fila para `HALLAZGOS.md`.
+
+### P2 · Dibujar la bienvenida con ventas por enviar
+Contexto: `plan.md` («Pantallas», Bienvenida), `valores.md` («Ingreso y bienvenida»), `docs/diseno/generar/spec_014.py`, 01b y 20c
+Escribe en: `docs/diseno/`
+Hacer: 01c en sus dos estados, uno a 360×640, con las piezas de 20c. Lo demás del ataque usa piezas ya dibujadas.
+Hecho cuando: están la fuente, las imágenes y su fila en el README, «por revisar por el usuario».
 
 ### C1 · Corregir hallazgos
 Contexto: las filas de A1 y sus pruebas

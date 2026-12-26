@@ -175,7 +175,7 @@ Las horas son de `escribirCuando`, y si empiezan con el día en número llevan �
 
 El número del botón es `nuevas`, no cuántas se ven.
 
-**Lo que revisa un toque** es lo que se veía un segundo antes. Si la lista cambió hace menos de 1 segundo (llegó otro `hasta`), se envía el `hasta` anterior; si antes no había lista, el de ahora. Con 3 a la vista, llega la cuarta y el dedo baja 0.9 segundos después: se revisan 3 y queda «1 nueva». A 1 segundo o más, se revisan 4.
+**Lo que revisa un toque** es lo que se veía un segundo antes. Si la lista cambió hace menos de 1 segundo (llegó otro `hasta`), se envía el `hasta` que se veía un segundo antes, aunque haya cambiado dos veces; si antes no había lista, el de ahora. Con 3 a la vista, llega la cuarta y el dedo baja 0.9 segundos después: se revisan 3 y queda «1 nueva». A 1 segundo o más, se revisan 4.
 
 **Ingreso y bienvenida, con ventas en el celular**
 
@@ -191,6 +191,8 @@ El número del botón es `nuevas`, no cuántas se ven.
 - **De arriba abajo**: por qué se cerró (solo en «Ingreso»), la tarjeta, la no aceptada o la que ya estaba, y lo que no se pudo leer. Con cualquiera de ellas se van el dibujo y, en «Ingreso», el saludo.
 - **Una venta sin pase que diga su bodega** cuenta en «Faltan enviar…». Si quedan solo de esas, vale el texto del 401: «Se enviarán cuando vuelvas a entrar». Nunca sale con el token de otra bodega.
 - «Listo» y el aviso de lo que no se pudo leer salen juntos: las seis entraron y quedó una.
+
+**Ajustes**, al tocar «Salir» con ventas por enviar: «Hay ventas que todavía no se enviaron. Si sales, se enviarán solas cuando haya internet. No borres la app. Toca «Salir» otra vez para salir.»
 
 **Ventas de otra bodega**, con una sesión abierta. No se envían: esperan a que alguien salga, o entre a su bodega. Cuentan las que no tienen rechazo.
 
@@ -217,7 +219,7 @@ Sin sesión, una no aceptada solo tiene «Ya la anoté»: «Probar otra vez» vu
 
 ## En el celular
 
-- **`pases`** suma la bodega: `[número, token, bodega]`. La app anterior sigue leyendo los suyos, y los de ella, sin bodega, la reciben al cerrarse esa sesión. Un ingreso descartado (013) no deja pase. Al entrar o registrarse se guardan los de los 5 números más recientes, uno por número, y **no se suelta el de una bodega con ventas por enviar**: ni por ser el sexto, ni porque ese número entre a otra bodega. Por eso un número puede tener dos. Así llegan a 10 como máximo; de más, se va el más antiguo. Si la cola no se puede leer, no se suelta ninguno hasta ese tope. Si la sesión ya estaba cerrada al actualizar la app, ese pase no recibe bodega: lo que falte sale al volver a entrar.
+- **`pases`** suma la bodega: `[número, token, bodega]`. La app anterior sigue leyendo los suyos, y los de ella, sin bodega, la reciben al cerrarse esa sesión. Un ingreso descartado (013) no deja pase. Al entrar o registrarse se guardan los de los 5 números más recientes, uno por número, y **no se suelta el de una bodega con ventas por enviar**: ni por ser el sexto, ni porque ese número entre a otra bodega. Por eso un número puede tener dos, de bodegas distintas; si vuelve a entrar a la misma, el nuevo reemplaza al viejo. Si los pases no se pueden leer al entrar, no se escribe encima. Así llegan a 10 como máximo; de más, se va el más antiguo. Si la cola no se puede leer, no se suelta ninguno hasta ese tope. Si la sesión ya estaba cerrada al actualizar la app, ese pase no recibe bodega: lo que falte sale al volver a entrar.
 - **La entrega**: sin sesión guardada, «Ingreso», la bienvenida y «Ventas por enviar» buscan en `ventas.db` ventas sin enviar ni rechazo de una bodega que tenga pase, primero la del pase más nuevo, y las envían con ese token, en el orden de siempre. Empieza al mostrar una de las tres, también después de «Salir», y sigue cada 30 segundos con la app a la vista y al volver a ella. Con 401 no insiste hasta que la app se cierre del todo y se abra otra vez: volver de segundo plano no cuenta.
 - **No poder leer no es no tener.** Si falla la lectura de la sesión, de los pases o del archivo, no se envía nada, se dice, y se prueba otra vez a los 30 segundos. «Ventas por enviar» decide con lo mismo: solo si de verdad no hay sesión, o si no se puede saber, se abre sin ella.
 - La entrega no toca la venta a medias ni la última, tampoco las de otra bodega.

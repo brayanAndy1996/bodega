@@ -175,6 +175,7 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Acceso y sesiones | Tocar «Salir» un instante antes de que el dueño toque «Cerrar» en su lista ya abierta → lo que entregue va marcado | 014 |
 | Acceso y sesiones | El dueño cierra su propio celular, vuelve a entrar en él y después toca «Salir» con ventas por enviar → entran sin marca | 014 |
 | Acceso y sesiones | Robar un celular, tocar «Salir» y días después inventar ventas «de antes» → entran sin marca; aceptado, cambiar el PIN lo corta | 014, para la 023 |
+| Acceso y sesiones | Quitarle el acceso a un celular con 50 000 sesiones mientras otro cobra → se cierra en menos de 1 segundo y nadie recibe 503 | 014 |
 | Vendedores y permisos | Un vendedor retirado entrega con un token del que ya había salido, en otro celular → marcada; y si lo reactivan, lo de ese token también | 014, para la 023 |
 | Cola sin internet | Vender recién entrado con el celular 40 segundos atrasado, que corrige su hora antes de enviar, y la sesión anterior cerrada hace 20 días → 201, a nombre de quien entró y sin marca | 014 |
 | Cola sin internet | Una persona sale y otra entra un minuto después en el mismo celular, con ventas de la primera por enviar → quedan a nombre de la primera, sin marca | 014 |

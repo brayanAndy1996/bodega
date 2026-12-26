@@ -141,7 +141,7 @@ Unas 350 líneas de servidor, una pantalla y la entrega. Si se alarga, el corte 
 ## Riesgos
 
 - **Aceptado**: quien roba un celular y toca «Salir» antes de que el dueño lo mire puede inventar ventas «de antes», sin marca, hasta 90 días. Hace falta una app alterada; con la sesión abierta ya podía hacer lo mismo y más; no ve nada de la bodega; y el dueño las ve en «Ventas» y las anula. Lo corta cambiar el PIN o, si es de un vendedor, retirarlo. Marcar todo lo que llega tras «Salir» marcaría lo normal.
-- Si a un celular le cerraron la sesión sin señal, siguió vendiendo, y otra persona entra en él menos de 5 minutos después de una venta que no alcanzó a entregarse, esa queda a nombre de quien entró y sin marca. Casi nunca: «Ingreso» la entrega antes.
+- Si a un celular le cerraron la sesión sin señal, siguió vendiendo, y otra persona entra en él menos de 5 minutos después de una venta que no alcanzó a entregarse, esa queda a nombre de quien entró, a la hora del ingreso (también si ya es otro día) y sin marca. Casi nunca: «Ingreso» la entrega antes.
 - Quien tiene un celular robado puede inventar ventas y fiados hasta 3 días después del cierre. Quedan marcados y se anulan; cambiar el PIN lo corta.
 - Un celular prendido con una fecha vieja que cae justo entre dos sesiones suyas ve rechazada una venta real. Queda a la vista para el cuaderno.
 - Si nadie vuelve a abrir la app en el celular cerrado, sus ventas no salen. Tampoco las de otra bodega mientras haya una sesión abierta: «Ajustes» y «Ventas por enviar» lo dicen.

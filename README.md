@@ -214,7 +214,7 @@ Si otro celular cambió el stock mientras contabas, la app te dice cuánto dice 
 ## Cómo salir
 
 1. En **Inicio**, toca **Ajustes**, arriba a la derecha.
-2. Toca **Salir**. La app intenta enviar primero las ventas que quedan. Si alguna no se envió, sale «Hay ventas que todavía no se enviaron. Si sales, se enviarán cuando vuelvas a entrar con esta cuenta.» Toca **Salir** otra vez para salir.
+2. Toca **Salir**. La app intenta enviar primero las ventas que quedan. Si alguna no se envió, sale «Hay ventas que todavía no se enviaron. Si sales, se enviarán solas cuando haya internet. No borres la app.» Toca **Salir** otra vez para salir.
 
 ## Cómo cambiar el PIN
 

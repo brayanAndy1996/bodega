@@ -24,14 +24,25 @@ Opción 3.
 - **Cambiar el PIN** cierra las demás sesiones de la persona y quita la condición de conocido a sus otros celulares.
 - El intento se cuenta antes de comprobar el PIN: veinte envíos simultáneos son veinte intentos. Los contadores viven en PostgreSQL.
 - **Sesión**: token al azar; el servidor guarda su huella y el celular lo guarda en `expo-secure-store`. Cada pedido la consulta: un cierre remoto vale al instante.
-- **Básico**: al entrar un celular nuevo se cierran las demás sesiones, bajo el candado de la bodega (ADR 0007).
+- **Básico**: al entrar un celular nuevo se cierran las sesiones de los demás celulares, bajo el candado de la bodega (ADR 0007).
+- **Negocio**: cinco celulares abiertos, contados bajo el mismo candado (spec 013).
 - **Costos**: solo las rutas `/dueno/` los devuelven; el celular nunca los guarda.
 
 ## Consecuencias
 
 - El dueño sigue entrando desde su celular durante un ataque. Con celular nuevo, necesita al administrador.
+- Cerrar un celular no impide volver a entrar en él a quien sabe el PIN. Si lo robaron con el PIN, el remedio es cambiarlo.
 - Muchos clientes de un operador comparten conexión: por eso el límite cuenta solo fallos y es alto.
 - Perder la clave del servidor obliga a restablecer todos los PIN.
 - No comprobado: ver la conexión real del cliente depende del despliegue.
 
-Precisado en la spec 003 (2026-12-22). Los valores exactos están en su `contrato/valores.md`.
+## Varios celulares (spec 013)
+
+- **Se cuentan celulares y no sesiones.** Quien pierde la respuesta y repite su ingreso tiene dos sesiones, y cerrar la anterior podría cerrar la buena.
+- **Con el tope lleno, el dueño elige cuál cerrar en el mismo ingreso** (`cerrar`): el PIN se comprueba una vez, y cerrar y entrar pasan juntos o no pasan. A un vendedor no se le muestra la lista.
+- **El tope no deja afuera al dueño**: se rechaza solo si quedarían más de los que permite el plan y también más de los que había.
+- **Cerrar un celular no le quita lo de «conocido».** Quien tiene en la mano un celular abierto, sin saber el PIN, cerraría los del dueño, bloquearía su número con PIN errados y le impediría volver. Cambiar el PIN sí lo quita, y la app lo ofrece al cerrar.
+- **Entrar, cerrar un celular y cambiar el PIN toman primero el candado**, antes de tocar otra fila: así no se traban. `mb_plataforma` lo toma con `FOR NO KEY UPDATE`, sin subir `version`: el catálogo no cambió. Los dos últimos hacen además la fila de su bodega en el servidor.
+- **Por qué se cerró** lo sabe solo quien trae ese token.
+
+Precisado en las specs 003 (2026-12-22) y 013 (2026-12-26). Los valores exactos están en su `contrato/valores.md`.

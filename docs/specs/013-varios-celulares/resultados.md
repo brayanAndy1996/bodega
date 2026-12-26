@@ -105,7 +105,7 @@ Líneas. Rust con `-C instrument-coverage`, sin las pruebas `pesada_…`; TypeSc
 
 Comparadas con su dibujo a 390×844: 18e (2), 32 (7), 33 (4) y 20b; a 360×640, 32 llena y 33. Los estados sin dibujo se miraron a 360×640. Manda `valores.md`.
 
-- **32, solo este**: el dibujo dice debajo «No hay otro celular abierto.» y la app no. `valores.md` no trae esa frase. A decidir en R1.
+- **32, solo este**: la imagen decía debajo «No hay otro celular abierto.» y la app no. La frase se había quitado de `valores.md` y no está en `fuente/`: la imagen era vieja. En R1 se sacó otra vez.
 - **32, la pregunta**: con «Cuando tenga internet», como manda `valores.md`; la hoja queda 24 puntos más alta. La sombra de la caja blanca se corta en los bordes.
 - **33 a 360×640**: el botón va 6 puntos más arriba.
 - Algunas frases parten en otro lugar, y «PIN.» o «celular.» queda sola en el segundo renglón: Ajustes, recién cerrado y sin internet.

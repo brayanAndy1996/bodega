@@ -33,6 +33,8 @@ docker compose -f infra/docker-compose.yml exec db psql -U mb_migra -d mi_bodega
 
 Un `dispositivo` con una sesión, al menos, sin cerrar, usada en los últimos 90 días y de una persona activa. Se cuenta por bodega.
 
+«Salir» cierra solo la sesión de su token. Si antes se perdió la respuesta de un ingreso, ese celular sigue abierto hasta que el dueño lo cierre (023).
+
 ## Entrar
 
 Vale para `POST /v1/sesiones` y para un registro repetido. Va después de comparar el PIN y de contar el ingreso, en una transacción que toma primero el candado de la bodega:
@@ -157,6 +159,7 @@ El número de «Tu plan permite 5…» es cuántos trae la lista. **Los dibujos 
 - **No se guarda nada nuevo.** El PIN escrito queda en memoria solo mientras «Ya no entran más celulares» está a la vista. Si la app pasa a segundo plano, el PIN se olvida y al volver se ve «Ingreso», con el celular escrito y el PIN vacío.
 - El mensaje del cierre viaja en memoria, no en la dirección, y se lee una vez.
 - `pases` no cambia.
+- Un ingreso o un registro que llega cuando se dejó la pantalla y ya se entró por otro lado no se guarda. La app envía «Salir» con ese token, una vez y sin esperar: si falla, no se dice nada.
 
 **Qué pasa con lo guardado cuando el servidor cierra la sesión.** Es lo que ya hacen la 002, la 007 y la 010; aquí deja de ser raro:
 

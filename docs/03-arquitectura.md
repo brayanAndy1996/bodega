@@ -109,7 +109,7 @@ Toda tabla de tienda lleva `bodega_id` en su clave y en sus referencias.
 | --- | --- | --- |
 | `bodegas` | plan, prueba y pago hasta, `version`, cuántos códigos propios creó | El estado (prueba, activa, gracia, solo ver) se calcula con la hora del servidor. Ningún rol en ejecución puede borrarla |
 | `usuarios` | celular, rol, `pin_hash`, activo | Celular único entre los activos. El rol de tienda no puede leer `pin_hash` |
-| `sesiones` | usuario, celular físico, huella del token, si es conocido, cierre y motivo | Una activa en Básico; cinco en Negocio |
+| `sesiones` | usuario, celular físico (`dispositivo`), `modelo` según él mismo, huella del token, si es conocido, último uso (se anota cada 10 minutos), cierre y motivo | Un celular está **abierto** si tiene alguna sesión sin cerrar, usada en los últimos 90 días y de una persona activa. Uno en Básico; cinco en Negocio. Se cuentan celulares, no sesiones, con el candado de la bodega (ADR 0008). La lista del dueño no dice el `dispositivo` |
 | `intentos_ingreso` | clave (huella, sin celular ni dirección), fallos, bloqueado hasta | El intento se cuenta antes de comprobar el PIN |
 | `productos` | código, nombre, por unidad o kilo, precio, `stock`, `contado`, mínimo, vencimiento, foto, oculto, `version`, `edicion` | Código único por bodega. No guarda costos. `stock` y `contado` (si alguien ya dijo cuánto hay) solo los mueve el libro. `edicion` no sube al mover el stock ni al cambiar solo el costo |
 | `costos` | producto, pagado, cantidad que llegó, si es por kilo, `version`, quién | Solo se agrega, sin dividir. Vale la de mayor `version` contada como hoy se vende el producto. Solo sale por las rutas `/dueno/`; desde la 006, la venta la lee para guardar su costo |

@@ -89,6 +89,7 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Vendedores y permisos | El vendedor baja la leche de 4.50 a 0.50, vende 10 y repone el precio → el dueño ve los dos cambios y la venta a 0.50, con su nombre | catálogo inicial |
 | Vendedores y permisos | Quitar a un vendedor con la app abierta y con internet → en 1 minuto se cierra su sesión y sus pedidos se rechazan | catálogo inicial |
 | Vendedores y permisos | Retirar al vendedor, o cerrarle la sesión, con anulaciones en la fila → entran a su nombre o dan 401; el dueño que repite recibe 409 si ya entró | 009 |
+| Vendedores y permisos | Reactivar a un vendedor que tenía sesiones sin cerrar, con cinco celulares abiertos → no reviven; y si hubiera seis, el dueño igual entra | 013, para la 023 |
 | Vender y cobrar | Dos pesadas de 157 g de papa a S/ 3.50 el kilo, en efectivo → cobra S/ 1.10 con redondeo 0.00; redondear por línea daría S/ 1.00 | catálogo inicial |
 | Vender y cobrar | 1 g de papa a S/ 3.50 el kilo (S/ 0.00), o una venta en efectivo de S/ 0.05 → no se registra una venta de S/ 0.00 | catálogo inicial |
 | Vender y cobrar | S/ 0.10 de azafrán a S/ 9 000 el kilo (0.011 g) → guarda 1 g y cobra S/ 0.10 | catálogo inicial |
@@ -126,6 +127,20 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Fiados y pagos | Bajar por la cuenta mientras otro celular anula el movimiento desde el que se pide la página → no falta ni se repite ninguno | 011 |
 | Fiados y pagos | Una venta y un pago con el mismo identificador, en cualquier orden → entran los dos y cada uno mueve la deuda una vez | 011 |
 | Acceso y sesiones | La app muere en cada paso de «Salir» y se abre sin entrar → no queda ningún nombre, celular ni deuda en sus archivos | 010 |
+| Acceso y sesiones | Quien tiene en la mano un celular abierto del dueño cierra los otros y bloquea el número con PIN errados → el dueño vuelve a entrar desde los suyos con su PIN | 013 |
+| Acceso y sesiones | A cierra a B mientras B cierra a A, con ingresos y cambios de PIN encima → se cierra uno solo, el otro pedido da 401 y nada se traba | 013 |
+| Acceso y sesiones | Ocho celulares nuevos entran a la vez y eligen cerrar el mismo → entra uno y siete reciben 409 | 013 |
+| Acceso y sesiones | Entrar con `cerrar` y el identificador de otra bodega, uno inventado o el `dispositivo` de un celular → 409 como sin él, y nada se cierra | 013 |
+| Acceso y sesiones | Repetir sin parar el ingreso con el PIN correcto y la bodega llena → 409 siempre; no gasta topes ni deja filas | 013 |
+| Acceso y sesiones | Cambiar el plan mientras un ingreso espera su turno → vale el plan nuevo | 013 |
+| Acceso y sesiones | Un modelo de celular de 10 000 letras, con HTML, emojis o texto al revés → se limpia y se corta; nunca impide entrar ni sale en los registros | 013 |
+| Acceso y sesiones | Preguntar por qué se cerró con un token parecido al cerrado → el mensaje de siempre | 013 |
+| Acceso y sesiones | Cientos de cierres de celulares a la vez desde una bodega → las demás venden y entran igual | 013 |
+| Acceso y sesiones | Dejar la app en segundo plano con la lista del tope a la vista, y que otro la abra horas después → hay que escribir el PIN | 013 |
+| Acceso y sesiones | Un ingreso o un registro que llega tarde, con otra bodega ya abierta → no cambia la sesión, y la que sobra se cierra en el servidor | 013 |
+| Acceso y sesiones | Cerrar un celular mientras cobra, mira una cuenta o cambia su PIN → va a «Ingreso» y dice por qué; la venta a medias sigue | 013 |
+| Acceso y sesiones | Cerrar un celular que no puede borrar su sesión guardada → lo avisa y deja probar de nuevo | 013 |
+| Acceso y sesiones | Perder la respuesta de un ingreso, entrar al segundo intento y tocar «Salir» → ese celular no queda en la lista ni ocupa lugar. Hoy queda | 013, para la 023 |
 | Cola sin internet | La misma venta llega dos veces al mismo tiempo, y otra vez con el total cambiado → queda solo la primera, intacta | catálogo inicial |
 | Cola sin internet | El celular se apaga tras enviar 20 de 50 ventas, sin recibir la última respuesta → al volver hay 50 exactas y el stock cuadra | catálogo inicial |
 | Cola sin internet | Venta con el celular adelantado 2 años → entra, pero no queda con fecha del futuro | catálogo inicial |

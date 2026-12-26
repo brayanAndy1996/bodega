@@ -195,6 +195,24 @@ Corregir a un cliente (RF-108) ya está: a la 026 le quedan ocultar, anonimizar 
 - **026**: anonimizar quita el celular, y con eso el recordatorio.
 - **Publicación**: consultar si el horario restringido para cobrar alcanza a un mensaje de WhatsApp que envía el bodeguero, y revisar los feriados del año: están escritos en `app/src/mensajes/horario.ts`, con Semana Santa hasta 2030.
 
+### Lo que la 013 deja listo, y para quién
+
+- **Quien cambie las consultas de `datos/src/celulares.rs`**: los mutantes no tocan SQL. Se les ponen errores a mano y se ve que alguna prueba falle.
+- **Quien escriba con `mb_plataforma` en datos de una bodega** empieza con `con_candado` y va en `en_su_turno`. «Qué es un celular abierto» vive en un solo lugar: `abiertos`.
+- **014**: `cerrada_en` y `motivo_cierre` dicen desde cuándo contar los 3 días, y el token cerrado prueba quién era. Con eso cambia la frase «Si le faltan ventas por enviar…».
+- **020**: activar Básico cierra todos menos el último celular del dueño, en la misma transacción que cambia el plan. `mb_plataforma` necesita permiso para `plan` y `pago_hasta`. Un plan nuevo se agrega en `Plan`: uno que no se conoce da 503.
+- **021**: restablecer un PIN toma el candado, cierra todo y quita `conocido`. Volver a mirar ahí al que, con un celular abierto y sin el PIN, le cierra el suyo al dueño 30 veces.
+- **022**: el tope sale de `Plan`.
+- **023 · La fila de Ajustes**: un vendedor no la ve. Hoy la vería, y adentro leería «Eso solo lo puede ver el dueño.» con un «Probar de nuevo» que no sirve.
+- **023 · Quitar a alguien** cierra sus sesiones en la misma transacción, o al reactivarlo reviven. Quitarlo o cambiarle el rol toma el candado, y `cerrar_celular` vuelve a mirar el rol con él.
+- **023 · Celular compartido**: la lista dice de quién es cada uno, y en Básico un vendedor no debe sacar al dueño.
+- **023 · «Salir» deja abierto el celular** si antes se perdió la respuesta de un ingreso: cierra solo la sesión de su token. Con vendedores que entran y salen a diario, ocupa lugares.
+  - Cerrar también las otras de esa persona en ese celular, con el candado y en su turno.
+  - Lo mismo deja quien entra con otra cuenta por un enlace, sin salir antes, y el celular que no pudo guardar la sesión recién abierta.
+  - Cuidado: la app envía «Salir» con el token de un ingreso que llegó tarde. Ese no debe cerrar la sesión buena.
+- **024**: `celular_cerrado` lleva una sesión en `objeto`: su modelo se busca ahí.
+- **Publicación**: una app que no conoce un código de error dice que no hay conexión, aunque el servidor contestó. Antes de publicar, que muestre el `mensaje` que llega; en la cola de ventas, un código desconocido sigue sin contar como rechazo. La app de la 012 no lo hace: con la bodega llena no dice por qué no entra.
+
 ## Qué puede ir en paralelo
 
 Dos a la vez como máximo, con el contrato de ambas ya subido:

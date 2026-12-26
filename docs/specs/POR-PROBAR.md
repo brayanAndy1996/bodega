@@ -135,3 +135,11 @@ Lo que ninguna máquina comprueba. El usuario lo prueba cuando quiere; nada espe
 | 012 | Volver | Después de enviar, el botón atrás de Android regresa a la misma pantalla | |
 | 012 | Venta larga | Con más de 50 productos: ¿el mensaje llega entero hasta el total? | |
 | 012 | Letra grande y lector de pantalla | «WhatsApp» y la pregunta se leen completas | |
+| 013 | Dos celulares | README, «Cómo probar con dos celulares». Con la misma cuenta en los dos: ¿se reconoce cada uno por su nombre en la lista? | |
+| 013 | Celular perdido | Cerrarlo desde el otro, mirando los dos: ¿sale en menos de un minuto? ¿Se entiende el mensaje? | |
+| 013 | Con ventas por enviar | Vender 3 en modo avión, cerrar ese celular desde el otro, volver la señal y entrar otra vez: las 3 llegan, una vez cada una | |
+| 013 | Lleno | Con cinco abiertos, entrar en otro: ¿se entiende que hay que elegir uno? ¿Se sabe cuál es cuál? | |
+| 013 | Plan Básico | README, «Cómo pasar una bodega de prueba a Básico». Entrar en el segundo: ¿se entiende por qué salió el primero? | |
+| 013 | Salir de la app mientras se elige | Con la lista de los cinco a la vista, ir al inicio del celular y volver: pide el PIN otra vez, con el número ya escrito | |
+| 013 | Botón atrás de Android | Con la pregunta puesta, la quita y no cierra nada. En «Ya no entran más celulares», vuelve a «Ingreso» | |
+| 013 | Letra grande y lector de pantalla | La lista y la pregunta se leen completas. Con la pregunta puesta, el lector no llega a los «Cerrar» de atrás | |

@@ -105,7 +105,7 @@ Los motivos salen en ese orden. En `llego_tras_contar` no cuentan `al_recibir`, 
 
 ## Textos en la app
 
-Las horas son de `escribirCuando`; las del celular en `hora_corregida`, de `escribirFechaEntera`.
+Las horas son de `escribirCuando`, y si empiezan con el día en número llevan «el» delante («que fue el 20 de diciembre…»); las del celular en `hora_corregida`, de `escribirFechaEntera`.
 
 **Cada motivo**
 
@@ -151,8 +151,8 @@ El número del botón es `nuevas`, no cuántas se ven.
 | Pasa | Texto |
 | --- | --- |
 | Está enviando | Enviando 6 ventas… Deja la app abierta. (1: «Enviando 1 venta…») |
-| Sin conexión, o el servidor no pudo recibirlas | Faltan enviar 6 ventas. Se enviarán solas cuando haya internet. No borres la app. |
-| 401 | Faltan enviar 6 ventas. Se enviarán cuando vuelvas a entrar. No borres la app. |
+| Sin conexión, o el servidor no pudo recibirlas | Faltan enviar 6 ventas. Se enviarán solas cuando haya internet. No borres la app. (1: «Falta enviar 1 venta. Se enviará sola cuando haya internet. No borres la app.») |
+| 401 | Faltan enviar 6 ventas. Se enviarán cuando vuelvas a entrar. No borres la app. (1: «Falta enviar 1 venta. Se enviará cuando vuelvas a entrar. No borres la app.») |
 | Entraron todas | Listo. Se enviaron las 6 ventas que faltaban. (1: «Listo. Se envió la venta que faltaba.») |
 | Alguna no aceptada | la de «Inicio»: 1 venta de S/ 12.00 no entró a tus cuentas. Toca para verla. |
 
@@ -168,15 +168,15 @@ Sin sesión, una no aceptada solo tiene «Ya la anoté»: «Probar otra vez» vu
 
 ## En el celular
 
-- **`pases`** suma la bodega: `[número, token, bodega]`. La app anterior sigue leyendo los suyos, y los de ella, sin bodega, la reciben al cerrarse esa sesión. Un ingreso descartado (013) no deja pase.
-- **La entrega**: sin sesión guardada, «Ingreso» busca en `ventas.db` ventas sin enviar ni rechazo de una bodega que tenga pase, primero la del pase más nuevo, y las envía con ese token, en el orden de siempre. Empieza al mostrar «Ingreso», cada 30 segundos con la app a la vista y al volver a ella. Con 401 no insiste hasta que se abra la app otra vez.
+- **`pases`** suma la bodega: `[número, token, bodega]`. La app anterior sigue leyendo los suyos, y los de ella, sin bodega, la reciben al cerrarse esa sesión. Un ingreso descartado (013) no deja pase. Si la sesión ya estaba cerrada al actualizar la app, ese pase no recibe bodega: lo que falte sale al volver a entrar.
+- **La entrega**: sin sesión guardada, «Ingreso» busca en `ventas.db` ventas sin enviar ni rechazo de una bodega que tenga pase, primero la del pase más nuevo, y las envía con ese token, en el orden de siempre. Empieza al mostrar «Ingreso», cada 30 segundos con la app a la vista y al volver a ella. Con 401 no insiste hasta que la app se cierre del todo y se abra otra vez: volver de segundo plano no cuenta.
 - La entrega no toca la venta a medias ni la última, tampoco las de otra bodega.
 - Con «Ya no entran más celulares» o con el PIN bloqueado a la vista, sigue enviando sin decirlo; la tarjeta se ve al volver.
 - Con una sesión abierta, todo sale con su token, como hoy.
 - Entrar mientras se entrega: la venta que iba en camino se envía otra vez y da 200.
 - **Un rechazo que la app no conoce**: al vender, un 4xx con `codigo` y `mensaje`, que no sea 401 ni 429, vale como `venta_invalida` con ese mensaje. Queda en «no aceptadas», no trabada.
 - **Un fiado sin `cliente`** en la respuesta también entró: la deuda llegará con la lista.
-- Las marcadas no se guardan en el celular. Se piden al mostrar «Inicio», «Ventas» o su pantalla y al volver a la app, una vez por minuto como máximo; al abrir su pantalla y tras revisar, siempre. Con 403 no se vuelven a pedir en esa sesión, y no se dice nada en «Inicio» ni en «Ventas».
+- Las marcadas no se guardan en el celular. Se piden al mostrar «Inicio», «Ventas» o su pantalla y al volver a la app, una vez por minuto como máximo; al abrir su pantalla, tras revisar y tras anular una venta, siempre. Con 403 no se vuelven a pedir en esa sesión, y no se dice nada en «Inicio» ni en «Ventas».
 
 ## Permisos y «Siempre cuadra»
 

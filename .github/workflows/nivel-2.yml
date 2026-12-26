@@ -509,6 +509,53 @@ jobs:
           codigo=$(curl -s -o /dev/null -w '%{http_code}' \
             -H "Authorization: Bearer $token" "$url/v1/productos")
           test "$codigo" = "200"
+      - name: Vender con el token del celular cerrado, 201 sin productos, y repetirla igual con 200
+        # Datos inventados. Venta 0b0d0000-…-000000000405 de 1 pan de prueba (…-000000000101, S/ 0.50), en efectivo, con el token del celular 04, ya cerrado.
+        # El cuerpo se arma una vez y se manda dos veces tal cual (mismos «hora» y «reloj»): el segundo envío es la misma venta y da 200.
+        # Va antes del cambio de PIN: con él, los tokens de antes dejan de servir para vender.
+        # El celular cerrado no recibe nada: sin «productos» ni «cliente». Su lista de ventas sigue en 401.
+        run: |
+          url=http://127.0.0.1:8080
+          producto=0b0d0000-0000-4000-8000-000000000101
+          venta=0b0d0000-0000-4000-8000-000000000405
+          token04=$(jq -re '.token' "$RUNNER_TEMP/celular-04.json")
+          ahora=$(date +%s%3N)
+          cuerpo='{"lineas":[{"producto_id":"'"$producto"'","cantidad":1,"precio":50,"modo":"unidad"}],"pago":{"medio":"efectivo","paga_con":50},"total":50,"hora":'"$ahora"',"reloj":'"$ahora"'}'
+          codigo=$(curl -s -o "$RUNNER_TEMP/cerrada.json" -w '%{http_code}' -X PUT \
+            -H 'Content-Type: application/json' -H "Authorization: Bearer $token04" \
+            --data "$cuerpo" "$url/v1/ventas/$venta")
+          test "$codigo" = "201"
+          jq -e --arg id "$venta" '.id == $id and .total == 50 and .productos == [] and (has("cliente") | not)' "$RUNNER_TEMP/cerrada.json" > /dev/null
+          codigo=$(curl -s -o "$RUNNER_TEMP/cerrada.json" -w '%{http_code}' -X PUT \
+            -H 'Content-Type: application/json' -H "Authorization: Bearer $token04" \
+            --data "$cuerpo" "$url/v1/ventas/$venta")
+          test "$codigo" = "200"
+          jq -e --arg id "$venta" '.id == $id and .total == 50 and .productos == []' "$RUNNER_TEMP/cerrada.json" > /dev/null
+          codigo=$(curl -s -o "$RUNNER_TEMP/cerrado.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $token04" "$url/v1/ventas")
+          test "$codigo" = "401"
+          jq -e '.codigo == "sesion_cerrada"' "$RUNNER_TEMP/cerrado.json" > /dev/null
+      - name: Ver la venta en las marcadas, revisarla y dejar nuevas en 0
+        # Datos inventados. La venta 0b0d0000-…-000000000405 llegó de un celular que el dueño cerró: sale marcada como «tras_un_cierre».
+        # «hasta» sale de la misma lista que se lee antes de revisar. Después de revisar, la lista no trae nuevas.
+        run: |
+          url=http://127.0.0.1:8080
+          token=$(jq -re '.token' "$RUNNER_TEMP/registro.json")
+          venta=0b0d0000-0000-4000-8000-000000000405
+          codigo=$(curl -s -o "$RUNNER_TEMP/marcadas.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $token" "$url/v1/dueno/ventas-marcadas")
+          test "$codigo" = "200"
+          jq -e --arg id "$venta" '.nuevas >= 1 and ([.ventas[] | select(.venta.id == $id and .nueva == true and any(.motivos[]; .motivo == "tras_un_cierre"))] | length == 1)' "$RUNNER_TEMP/marcadas.json" > /dev/null
+          hasta=$(jq -re '.hasta' "$RUNNER_TEMP/marcadas.json")
+          codigo=$(curl -s -o "$RUNNER_TEMP/revision.json" -w '%{http_code}' -X PUT \
+            -H 'Content-Type: application/json' -H "Authorization: Bearer $token" \
+            --data '{"hasta":'"$hasta"'}' "$url/v1/dueno/ventas-marcadas/revision")
+          test "$codigo" = "200"
+          jq -e '.nuevas == 0' "$RUNNER_TEMP/revision.json" > /dev/null
+          codigo=$(curl -s -o "$RUNNER_TEMP/marcadas.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $token" "$url/v1/dueno/ventas-marcadas")
+          test "$codigo" = "200"
+          jq -e --arg id "$venta" '.nuevas == 0 and ([.ventas[] | select(.venta.id == $id and .nueva == false)] | length == 1)' "$RUNNER_TEMP/marcadas.json" > /dev/null
       - name: Cambiar el PIN con el token del registro, y probar el viejo y el nuevo
         # El token no se imprime: solo se pasa a curl por cabecera.
         run: |

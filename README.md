@@ -244,7 +244,7 @@ Para cerrar uno, por ejemplo si lo perdiste o ya no lo usas:
 
 1. En la lista, toca **Cerrar** en ese celular.
 2. La app pregunta si quieres cerrarlo. Toca **Sí, cerrar**.
-3. Cuando ese celular tenga internet, dejará de ver tus ventas y tus datos. Para volver a entrar pedirá el PIN. Si le faltaban ventas por enviar, se enviarán cuando vuelva a entrar.
+3. Cuando ese celular tenga internet, dejará de ver tus ventas y tus datos. Para volver a entrar pedirá el PIN. Si le faltaban ventas por enviar, se enviarán solas cuando tenga internet.
 
 Si lo perdiste, cierra el celular y después cambia tu PIN, en **Ajustes**, **Cambiar mi PIN**.
 
@@ -262,6 +262,18 @@ Así ves que cada celular se reconoce por su nombre y que cerrar uno lo saca. Lo
 4. En el primero, ve a **Ajustes**, **Celulares con tu cuenta**. Deben salir los dos, y uno dice **Este celular**.
 5. Toca **Cerrar** en el otro y luego **Sí, cerrar**.
 6. Mira el segundo celular, con la app abierta. En menos de un minuto debe volver a **Ingresar** y decir que el dueño cerró la sesión.
+
+## Cómo probar las ventas por revisar, con dos celulares
+
+Sirve para ver que una venta hecha desde un celular que después se cierra llega igual, y que tú la ves. Usa la misma bodega de prueba en los dos. Entra con el mismo número y el mismo PIN en los dos.
+
+1. En el primer celular, entra con tu cuenta de prueba.
+2. Quita el internet de ese celular: pon el **modo avión**.
+3. Vende algo en efectivo, con un producto que ya tengas cargado. La app lo guarda en el celular.
+4. En el segundo celular, ve a **Ajustes**, **Celulares con tu cuenta**, toca **Cerrar** en el primero y luego **Sí, cerrar**.
+5. Quita el modo avión del primer celular y déjalo con la app abierta. En menos de un minuto vuelve a **Ingreso**, y la venta se envía sola, sin escribir el PIN. Si todavía la está enviando, ahí lo dice.
+6. En el segundo celular, toca **Inicio**. Debe decir «1 venta por revisar. Toca para verla.» Si no sale, espera un minuto y vuelve a tocar **Inicio**.
+7. Toca ese aviso. La venta sale en **Ventas por revisar**, con un aviso: llegó de un celular al que le quitaste el acceso. Toca **Ya la revisé**, y el aviso de **Inicio** desaparece. También puedes abrir **Ventas por revisar** desde **Ventas**.
 
 ## Cómo pasar una bodega de prueba a Básico
 

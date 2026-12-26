@@ -42,11 +42,7 @@ async fn productos(prueba: &Prueba, bodega: &str) {
             .mover(bodega, &id(n), "correccion", "conteo", hay)
             .await;
     }
-    prueba
-        .sql(&format!(
-            "UPDATE bodegas SET creada_en = now() - interval '90 days' WHERE id = '{bodega}'"
-        ))
-        .await;
+    prueba.desde_hace(bodega, "90 days").await;
 }
 
 fn anotado_a(n: u32, total: i64) -> Value {
@@ -515,6 +511,7 @@ async fn ca_18_migrar_una_base_de_la_010(_: PgPoolOptions, conexion: PgConnectOp
     datos::MIGRADOR.run(&prueba.admin).await.unwrap();
 
     let antes = con_la_columna_de_la_013(con_las_columnas_de_la_011(antes));
+    let antes = con_las_columnas_de_la_014(antes);
     assert_eq!(prueba.foto(None).await, antes);
     let app = prueba.servidor(CLAVE);
     let fila = |v: u32, cambio: i64, hora: i64| {
@@ -564,9 +561,10 @@ async fn pesada_ca_18_doscientos_mil_movimientos(_: PgPoolOptions, conexion: PgC
     // Un fiado de 8.57 y su pago de 8.50 con Yape, uno por minuto, 100 000 veces: el cliente 1 tiene las
     // 1 000 primeras y debe 70.00, y las demás se reparten entre los otros 4 999. El primer fiado de todos
     // lleva tres céntimos más, para que pagar todo en efectivo los perdone.
+    prueba.desde_hace(BODEGA, "1100 days").await;
     prueba
         .sql(&format!(
-            "UPDATE bodegas SET creada_en = now() - interval '1100 days', version = 200000;
+            "UPDATE bodegas SET version = 200000;
              INSERT INTO clientes (bodega_id, id, nombre, celular, version)
              SELECT '{BODEGA}', ('c11e27e0-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid,
                     rpad('Cliente inventado ' || n, 40, 'ñ'), (900000000 + n)::text, 0

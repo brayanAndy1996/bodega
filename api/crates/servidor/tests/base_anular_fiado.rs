@@ -53,9 +53,7 @@ async fn con_mostrador(prueba: &Prueba) -> (Router, String) {
             .mover(BODEGA, &id(n), "correccion", "conteo", hay)
             .await;
     }
-    prueba
-        .sql("UPDATE bodegas SET creada_en = now() - interval '90 days'")
-        .await;
+    prueba.desde_hace(BODEGA, "90 days").await;
     prueba.cliente(BODEGA, LUCIA, "Lucía del 302", None).await;
     prueba
         .cliente(BODEGA, CARMEN, "Sra. Carmen", Some("987654321"))

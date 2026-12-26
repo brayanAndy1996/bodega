@@ -31,11 +31,7 @@ async fn con_dos_gaseosas(prueba: &Prueba) -> (Router, String, String) {
     prueba
         .mover(BODEGA, &id(GASEOSA), "correccion", "conteo", 2)
         .await;
-    prueba
-        .sql(&format!(
-            "UPDATE bodegas SET creada_en = now() - interval '30 days' WHERE id = '{BODEGA}'"
-        ))
-        .await;
+    prueba.desde_hace(BODEGA, "30 days").await;
     (app, uno, otro)
 }
 
@@ -64,11 +60,12 @@ async fn queda(prueba: &Prueba) -> Vec<String> {
         .await
 }
 
-/// `venta|marcas|hora` en milisegundos, de la que se vendió antes a la que se vendió después.
+/// `venta|marcas|hora` en milisegundos, de la que se vendió antes a la que se vendió después. Las
+/// marcas, en orden alfabético.
 async fn horas(prueba: &Prueba) -> Vec<String> {
     prueba
         .filas(
-            "SELECT concat_ws('|', right(id::text, 1), marcas::text,
+            "SELECT concat_ws('|', right(id::text, 1), ARRAY(SELECT unnest(marcas) ORDER BY 1)::text,
                               round(extract(epoch FROM hora) * 1000)::bigint)
                FROM ventas ORDER BY hora",
         )
@@ -76,7 +73,8 @@ async fn horas(prueba: &Prueba) -> Vec<String> {
 }
 
 /// CO-10: hay 2, uno vende 2 y el otro 1. Entran las dos, S/ 9.00, y el stock queda en −1. Cada una
-/// conserva la hora de su celular, llegue primero la que llegue, y repetirlas no cambia nada.
+/// conserva la hora de su celular, llegue primero la que llegue, y repetirlas no cambia nada. Las
+/// gaseosas se contaron hace un momento: las dos llegaron después (spec 014).
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_21_dos_celulares_venden_sin_internet(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
@@ -88,8 +86,8 @@ async fn ca_21_dos_celulares_venden_sin_internet(_: PgPoolOptions, conexion: PgC
     assert_eq!(enviada(&app, &otro, 2, &de_una, 201).await, [300, 1]);
     assert_eq!(enviada(&app, &uno, 1, &de_dos, 201).await, [600, -1]);
     let esperadas = [
-        format!("1|{{}}|{}", de_dos["hora"]),
-        format!("2|{{}}|{}", de_una["hora"]),
+        format!("1|{{llego_tras_contar}}|{}", de_dos["hora"]),
+        format!("2|{{llego_tras_contar}}|{}", de_una["hora"]),
     ];
     assert_eq!(queda(&prueba).await, ["2|900|-1"]);
     assert_eq!(horas(&prueba).await, esperadas);
@@ -102,7 +100,7 @@ async fn ca_21_dos_celulares_venden_sin_internet(_: PgPoolOptions, conexion: PgC
 }
 
 /// Lo mismo, con el segundo celular atrasado 2 días: entra igual, y solo a la suya se le corrige la
-/// hora y se le pone la marca.
+/// hora y se le pone esa marca.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_21_uno_de_los_dos_tiene_mal_la_hora(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
@@ -116,9 +114,12 @@ async fn ca_21_uno_de_los_dos_tiene_mal_la_hora(_: PgPoolOptions, conexion: PgCo
     assert_eq!(queda(&prueba).await, ["2|900|-1"]);
 
     let quedaron = horas(&prueba).await;
-    assert_eq!(quedaron[0], format!("1|{{}}|{}", de_dos["hora"]));
+    assert_eq!(
+        quedaron[0],
+        format!("1|{{llego_tras_contar}}|{}", de_dos["hora"])
+    );
     let corregida: i64 = quedaron[1]
-        .strip_prefix("2|{hora_corregida}|")
+        .strip_prefix("2|{hora_corregida,llego_tras_contar}|")
         .unwrap()
         .parse()
         .unwrap();

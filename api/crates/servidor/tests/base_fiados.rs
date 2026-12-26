@@ -62,11 +62,7 @@ async fn productos(prueba: &Prueba, bodega: &str) {
             .mover(bodega, &id(n), "correccion", "conteo", hay)
             .await;
     }
-    prueba
-        .sql(&format!(
-            "UPDATE bodegas SET creada_en = now() - interval '90 days' WHERE id = '{bodega}'"
-        ))
-        .await;
+    prueba.desde_hace(bodega, "90 days").await;
 }
 
 async fn con_mostrador(prueba: &Prueba) -> (Router, String) {
@@ -474,7 +470,8 @@ async fn ca_05_una_atrasada_y_una_con_otro_total(_: PgPoolOptions, conexion: PgC
         [
             format!("01|fiado|237|0|237|237|-|{{}}|11|{CELULAR}"),
             format!("02|fiado|237|0|237|230|-|{{total_distinto}}|12|{CELULAR}"),
-            format!("03|fiado|450|0|450|450|-|{{}}|13|{CELULAR}"),
+            // Las leches se contaron hoy: se restó de lo contado (spec 014).
+            format!("03|fiado|450|0|450|450|-|{{llego_tras_contar}}|13|{CELULAR}"),
         ]
     );
     let cuenta = ver_cuenta(&app, &token, LUCIA, None).await.json(200);
@@ -1001,6 +998,7 @@ async fn ca_15_migrar_una_base_de_la_009(_: PgPoolOptions, conexion: PgConnectOp
     datos::MIGRADOR.run(&prueba.admin).await.unwrap();
 
     let antes = con_la_columna_de_la_013(con_la_columna_de_la_010(antes));
+    let antes = con_las_columnas_de_la_014(antes);
     assert_eq!(prueba.foto(None).await, antes);
     let app = prueba.servidor(CLAVE);
     for token in &tokens {
@@ -1053,9 +1051,10 @@ async fn pesada_ca_15_cinco_mil_clientes_y_doscientos_mil_fiados(
     productos(&prueba, BODEGA).await;
     // Los clientes son del 1 al 5 000. Los fiados, del 1 al 200 000 y uno por minuto: los primeros
     // 195 001 son del 1, y después va uno de cada uno de los demás.
+    prueba.desde_hace(BODEGA, "1100 days").await;
     prueba
         .sql(&format!(
-            "UPDATE bodegas SET creada_en = now() - interval '1100 days', version = 200000;
+            "UPDATE bodegas SET version = 200000;
              INSERT INTO clientes (bodega_id, id, nombre, celular, version)
              SELECT '{BODEGA}', ('c11e27e0-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid,
                     rpad('Cliente inventado ' || n, 40, 'ñ'), (900000000 + n)::text,

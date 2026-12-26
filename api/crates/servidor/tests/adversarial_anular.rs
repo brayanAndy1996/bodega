@@ -44,11 +44,7 @@ async fn sembrar(prueba: &Prueba, bodega: &str) {
             .producto(bodega, &id(n), &codigo, &nombre, forma, 1_000)
             .await;
     }
-    prueba
-        .sql(&format!(
-            "UPDATE bodegas SET creada_en = now() - interval '30 days' WHERE id = '{bodega}'"
-        ))
-        .await;
+    prueba.desde_hace(bodega, "30 days").await;
 }
 
 async fn con_mostrador(prueba: &Prueba) -> (Router, String) {

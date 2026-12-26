@@ -482,7 +482,8 @@ async fn ca_08_mezclado_con_ingresos_y_cambios_de_pin(
 
 // --- CA-12 ---
 
-/// Cada causa con su mensaje, en todas las rutas con sesión del contrato: una nueva entra sola.
+/// Cada causa con su mensaje, en todas las rutas con sesión del contrato: una nueva entra sola. Solo
+/// vender acepta el token de una cerrada (spec 014): pasa del 401 y contesta por lo que envía.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_12_el_motivo_solo_lo_sabe_quien_trae_ese_token(
     _: PgPoolOptions,
@@ -492,7 +493,7 @@ async fn ca_12_el_motivo_solo_lo_sabe_quien_trae_ese_token(
     let (app, _, ahora) = con_abiertos(&prueba, 0).await;
     prueba.vendedor(BODEGA, VENDEDOR).await;
     prueba.vendedor(BODEGA, OTRO_CELULAR).await;
-    let mut casos = vec![("inventado", "f".repeat(64), SESION_CERRADA)];
+    let mut casos = vec![("inventado", "f".repeat(64), SESION_CERRADA, false)];
     for (n, celular, motivo, esperado) in [
         (1, CELULAR, "otro_celular", CERRADA_POR_OTRO_CELULAR),
         (2, VENDEDOR, "otro_celular", CERRADA_POR_OTRO_CELULAR),
@@ -509,6 +510,8 @@ async fn ca_12_el_motivo_solo_lo_sabe_quien_trae_ese_token(
         (8, OTRO_CELULAR, "cerrado_por_el_dueno", SESION_CERRADA),
         (9, OTRO_CELULAR, "otro_celular", SESION_CERRADA),
         (10, OTRO_CELULAR, "ninguno: sigue abierta", SESION_CERRADA),
+        // Como la deja cambiar el PIN: ya no es conocida.
+        (14, CELULAR, "pin_cambiado", SESION_CERRADA),
     ] {
         let abierta = Abierta {
             celular,
@@ -518,6 +521,7 @@ async fn ca_12_el_motivo_solo_lo_sabe_quien_trae_ese_token(
         let cambio = match n {
             7 => "usada_en = now() - interval '90 days'".to_owned(),
             10 => "conocido = true".to_owned(),
+            14 => format!("cerrada_en = now(), motivo_cierre = '{motivo}', conocido = false"),
             11.. => format!(
                 "usada_en = now() - interval '100 days', cerrada_en = now(), motivo_cierre = '{motivo}'"
             ),
@@ -527,7 +531,9 @@ async fn ca_12_el_motivo_solo_lo_sabe_quien_trae_ese_token(
         prueba
             .sql(&format!("UPDATE sesiones SET {cambio} WHERE id = '{cual}'"))
             .await;
-        casos.push((motivo, token, esperado));
+        // Cerrada, usada hace poco y todavía conocida: aunque la persona ya no esté.
+        let entrega = matches!(n, 1..=6 | 8 | 9);
+        casos.push((motivo, token, esperado, entrega));
     }
     prueba
         .sql(&format!(
@@ -556,9 +562,15 @@ async fn ca_12_el_motivo_solo_lo_sabe_quien_trae_ese_token(
         let camino = camino.join("/");
         let esquema = &operacion["requestBody"]["content"]["application/json"]["schema"];
         let cuerpo = (!esquema.is_null()).then(|| ejemplo(&contrato, esquema, BODEGA));
-        for (caso, token, esperado) in &casos {
+        let vende = operacion["operationId"] == "vender";
+        for (caso, token, esperado, entrega) in &casos {
             let r = pedir(&app, &metodo, &camino, Some(token), cuerpo.clone()).await;
-            assert_eq!(r.par(), *esperado, "{metodo} {ruta}, {caso}");
+            let esperado = if vende && *entrega {
+                PRODUCTO_NO_EXISTE
+            } else {
+                *esperado
+            };
+            assert_eq!(r.par(), esperado, "{metodo} {ruta}, {caso}");
         }
         let r = pedir(&app, &metodo, &camino, None, cuerpo).await;
         assert_eq!(r.par(), SESION_CERRADA, "{metodo} {ruta}, sin token");
@@ -644,7 +656,7 @@ async fn de_quien(prueba: &Prueba, tabla: &str, columna: &str, v: u32) -> Vec<St
         .await
 }
 
-/// Lo que envió el cerrado: entró entero a su nombre, o no entró nada.
+/// Lo que mandó el cerrado, menos vender: entró entero a su nombre, o no entró nada.
 #[track_caller]
 fn entro_o_no(r: &Respuesta, guardado: &[String], caso: &str) -> bool {
     if r.estado == 401 {
@@ -658,6 +670,8 @@ fn entro_o_no(r: &Respuesta, guardado: &[String], caso: &str) -> bool {
 }
 
 /// Cincuenta rondas sin ordenarlas: una venta y una anulación del celular que el dueño está cerrando.
+/// La venta entra siempre, llegue antes o después del cierre (spec 014); la anulación, solo si llegó
+/// antes.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_13_cerrar_un_celular_que_esta_enviando(_: PgPoolOptions, conexion: PgConnectOptions) {
     let _turno = sin_vecinos();
@@ -690,16 +704,22 @@ async fn ca_13_cerrar_un_celular_que_esta_enviando(_: PgPoolOptions, conexion: P
         assert_eq!(cuales(&cierre.json(200)["celulares"]), [sesion_id(1)]);
         let caso = format!("ronda {ronda}");
         let guardada = de_quien(&prueba, "ventas", "id", nueva).await;
-        let vendio = entro_o_no(&venta, &guardada, &caso);
+        assert_eq!(venta.json(201)["total"], 450, "{caso}");
+        assert_eq!(guardada, [format!("{VENDEDOR}|2")], "{caso}");
         let guardada = de_quien(&prueba, "anulaciones", "venta_id", de_antes).await;
         let anulo = entro_o_no(&anulacion, &guardada, &caso);
-        let hay = habia - i64::from(vendio) + i64::from(anulo);
+        let hay = habia - 1 + i64::from(anulo);
         assert_eq!(leches(&prueba).await, hay, "{caso}");
 
-        // Después, nada más entra ni sale.
+        // Después solo entrega lo que vendió, sin recibir nada. Lo demás, 401.
+        let r = vender(&app, &vendedor, tarde, una_leche()).await;
+        entregada(&r, 201, tarde, 450);
+        let guardada = de_quien(&prueba, "ventas", "id", tarde).await;
+        assert_eq!(guardada, [format!("{VENDEDOR}|2")], "{caso}");
+        // Con el mismo identificador y otra hora: otra venta, que no entra.
+        let r = vender(&otro, &vendedor, nueva, una_leche()).await;
+        assert_eq!(r.par(), VENTA_YA_GUARDADA, "{caso}");
         for r in [
-            vender(&app, &vendedor, tarde, una_leche()).await,
-            vender(&otro, &vendedor, nueva, una_leche()).await,
             anular(&app, &vendedor, de_antes).await,
             listar(&otro, &vendedor).await,
             ver_venta(&app, &vendedor, de_antes).await,
@@ -707,12 +727,12 @@ async fn ca_13_cerrar_un_celular_que_esta_enviando(_: PgPoolOptions, conexion: P
         ] {
             assert_eq!(r.par(), CERRADA_POR_EL_DUENO, "{caso}");
         }
-        assert_eq!(leches(&prueba).await, hay, "{caso}");
+        assert_eq!(leches(&prueba).await, hay - 1, "{caso}");
     }
 }
 
 /// La venta ya estaba esperando su turno en la base cuando el dueño cerró ese celular: es una venta
-/// que ocurrió. Entra a su nombre o da 401, y cerrar no se queda esperando.
+/// que ocurrió. Entra a su nombre y sin marca (spec 014), y cerrar no se queda esperando.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_13_la_venta_ya_estaba_en_la_fila(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
@@ -734,10 +754,15 @@ async fn ca_13_la_venta_ya_estaba_en_la_fila(_: PgPoolOptions, conexion: PgConne
     assert!(en_la_fila && detenido, "no llegaron a cruzarse");
     assert_eq!(cuales(&cierre.json(200)["celulares"]), [sesion_id(1)]);
     let guardada = de_quien(&prueba, "ventas", "id", 1).await;
-    let vendio = entro_o_no(&venta, &guardada, "en la fila");
-    assert_eq!(leches(&prueba).await, 1000 - i64::from(vendio));
+    assert_eq!(venta.json(201)["total"], 450);
+    assert_eq!(guardada, [format!("{VENDEDOR}|2")]);
+    assert_eq!(leches(&prueba).await, 999);
     let r = vender(&app, &vendedor, 2, una_leche()).await;
-    assert_eq!(r.par(), CERRADA_POR_EL_DUENO);
+    entregada(&r, 201, 2, 450);
+    let marcas = "SELECT marcas::text FROM ventas ORDER BY id";
+    assert_eq!(prueba.filas(marcas).await, ["{}", "{tras_un_cierre}"]);
+    assert_eq!(leches(&prueba).await, 998);
+    assert_eq!(listar(&app, &vendedor).await.par(), CERRADA_POR_EL_DUENO);
 }
 
 // --- CA-15 ---
@@ -902,7 +927,8 @@ async fn ca_15_ca_25_migrar_una_base_de_la_011(_: PgPoolOptions, conexion: PgCon
 
     datos::MIGRADOR.run(&prueba.admin).await.unwrap();
 
-    assert_eq!(prueba.foto(None).await, con_la_columna_de_la_013(antes));
+    let antes = con_las_columnas_de_la_014(con_la_columna_de_la_013(antes));
+    assert_eq!(prueba.foto(None).await, antes);
     let app = prueba.servidor(CLAVE);
     for (n, token) in (1..).zip(&tokens) {
         let esperado = if n <= 7 {

@@ -29,9 +29,7 @@ const DEBE: i64 = 868;
 /// Una bodega de hace 90 días con Carmen y Lucía, que no deben nada. Queda en la versión 2.
 async fn con_clientes(prueba: &Prueba) -> (Router, String) {
     let (app, token) = tienda(prueba).await;
-    prueba
-        .sql("UPDATE bodegas SET creada_en = now() - interval '90 days'")
-        .await;
+    prueba.desde_hace(BODEGA, "90 days").await;
     prueba
         .cliente(BODEGA, CARMEN, "Sra. Carmen", Some("987654321"))
         .await;

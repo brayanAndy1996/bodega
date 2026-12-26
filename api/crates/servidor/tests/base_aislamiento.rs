@@ -556,6 +556,36 @@ fn caso(operacion: &str) -> Option<Caso> {
                 ajenos: vec![("despues_de", listar(B.venta))],
             }
         }
+        "ver_ventas_marcadas" => {
+            let ver = |despues_de: &str| Pedido {
+                metodo: "GET",
+                ruta: format!(
+                    "/v1/dueno/ventas-marcadas?despues_de={despues_de}&bodega_id={}",
+                    B.id
+                ),
+                cuerpo: None,
+            };
+            Caso {
+                propio: (ver(A.venta), 200),
+                ajenos: vec![
+                    // Está marcada: vendió por unidad algo que va por kilo.
+                    ("despues_de", ver(B.venta)),
+                    ("despues_de", ver(&venta_id(FIADO_DE_B))),
+                ],
+            }
+        }
+        "revisar_ventas_marcadas" => {
+            let revisar = |cuerpo: Value| Pedido {
+                metodo: "PUT",
+                ruta: format!("/v1/dueno/ventas-marcadas/revision?bodega_id={}", B.id),
+                cuerpo: Some(cuerpo),
+            };
+            let hasta = json!({ "hasta": i64::MAX });
+            Caso {
+                propio: (revisar(hasta.clone()), 200),
+                ajenos: vec![("bodega_id", revisar(con(hasta, "bodega_id", B.id)))],
+            }
+        }
         "ver_venta" => {
             let ver = |id: &str| Pedido {
                 metodo: "GET",
@@ -837,14 +867,21 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
     );
 
     let contrato = contrato();
-    // Ver la venta de A y anularla van después de venderla, y anular el pago, después de anotarlo. Cambiar el PIN va al final: cierra sus
-    // otras sesiones, y las demás rutas usan el PIN de siempre.
+    // Ver la venta de A y anularla van después de venderla, y anular el pago, después de anotarlo.
+    // Revisar va después, y cambiar el PIN, al final: cierra sus otras sesiones, y las demás rutas usan
+    // el PIN de siempre.
     let mut operaciones = operaciones(&contrato);
     operaciones.sort_by_key(
         |(_, _, operacion)| match operacion["operationId"].as_str() {
-            Some("cambiar_pin") => 2,
+            Some("cambiar_pin") => 3,
+            Some("revisar_ventas_marcadas") => 2,
             Some(
-                "listar_ventas" | "ver_venta" | "anular_venta" | "registrar_pago" | "anular_pago",
+                "listar_ventas"
+                | "ver_ventas_marcadas"
+                | "ver_venta"
+                | "anular_venta"
+                | "registrar_pago"
+                | "anular_pago",
             ) => 1,
             _ => 0,
         },
@@ -1013,8 +1050,8 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
         })
     };
     // Ya tenía un deudor y su fiado. En el orden del contrato: creó un cliente, contó 2.5 kg, corrigió al cliente, compró 1 kg, creó uno con costo, recibió 1 kg,
-    // creó otro, vendió 2 de ese, anotó un pago y lo anuló, y devolvió los 2 al anular. Del fideo vendió 1 y también la anuló.
-    let mut fideo = creado(B.producto, "2413860000031", "Fideo inventado", 280, 19);
+    // creó otro, vendió 2 de ese, anotó un pago y lo anuló, devolvió los 2 al anular y revisó. Del fideo vendió 1 y también la anuló.
+    let mut fideo = creado(B.producto, "2413860000031", "Fideo inventado", 280, 20);
     fideo["stock"] = json!(4);
     fideo["contado"] = json!(true);
     let vendido = creado(NUEVO_DE_A, "2413860000024", "Producto inventado", 100, 14);

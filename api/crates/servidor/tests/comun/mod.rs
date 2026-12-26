@@ -148,6 +148,11 @@ pub const VENTA_INVALIDA: Fallo = (
     422,
     r#"{"codigo":"venta_invalida","mensaje":"Esta venta está vacía, es muy grande o quedaría en S/ 0.00."}"#,
 );
+/// El mismo código, para una venta hecha cuando ya no se podía vender (spec 014).
+pub const FUERA_DE_PLAZO: Fallo = (
+    422,
+    r#"{"codigo":"venta_invalida","mensaje":"Esta venta se hizo más de 3 días después de cerrarse la sesión de este celular."}"#,
+);
 pub const VENTA_YA_GUARDADA: Fallo = (
     409,
     r#"{"codigo":"venta_ya_guardada","mensaje":"Esta venta ya se había guardado con otros datos. Vale la primera."}"#,
@@ -556,6 +561,34 @@ pub async fn vender(app: &Router, token: &str, v: u32, cuerpo: Value) -> Respues
     poner(app, token, &ruta_venta(v), cuerpo).await
 }
 
+/// Comprueba que sea lo que recibe una sesión cerrada al entregar la venta `v` (spec 014): 200 o 201
+/// con el total, sin productos y sin cliente, tampoco en un fiado.
+#[track_caller]
+pub fn entregada(respuesta: &Respuesta, estado: u16, v: u32, total: i64) {
+    assert_eq!(
+        respuesta.json(estado),
+        json!({ "id": venta_id(v), "total": total, "productos": [] })
+    );
+}
+
+/// La misma venta, hecha a esa hora en un celular bien puesto que la envía ahora.
+pub fn hecha_a_las(cuerpo: Value, hora: i64) -> Value {
+    con(con(cuerpo, "hora", hora), "reloj", reloj())
+}
+
+/// `GET /v1/dueno/ventas-marcadas`. Con `despues_de`, lo que sigue a esa venta.
+pub async fn ver_marcadas(app: &Router, token: &str, despues_de: Option<&str>) -> Respuesta {
+    let consulta = despues_de.map(|id| format!("?despues_de={id}"));
+    let ruta = format!("/v1/dueno/ventas-marcadas{}", consulta.unwrap_or_default());
+    pedir(app, "GET", &ruta, Some(token), None).await
+}
+
+/// El dueño dice que ya revisó hasta ahí.
+pub async fn revisar_marcadas(app: &Router, token: &str, hasta: impl Into<Value>) -> Respuesta {
+    let cuerpo = json!({ "hasta": hasta.into() });
+    poner(app, token, "/v1/dueno/ventas-marcadas/revision", cuerpo).await
+}
+
 pub fn ruta_anulacion(v: u32) -> String {
     format!("{}/anulacion", ruta_venta(v))
 }
@@ -770,16 +803,29 @@ impl Prueba {
         .await;
     }
 
-    /// Una sesión abierta de esa cuenta. Da su token, que es `n` en hexadecimal.
+    /// Una sesión abierta de esa cuenta, desde que existe la bodega: ninguna venta queda antes del
+    /// inicio de su sesión (spec 014). Da su token, que es `n` en hexadecimal.
     pub async fn sesion(&self, celular: &str, dispositivo: &str, n: u32) -> String {
         let token = format!("{n:064x}");
         self.sql(&format!(
-            "INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella)
-             SELECT bodega_id, id, '{dispositivo}', sha256('{token}')
-               FROM usuarios WHERE celular = '{celular}' AND activo"
+            "INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella, creada_en)
+             SELECT u.bodega_id, u.id, '{dispositivo}', sha256('{token}'), b.creada_en
+               FROM usuarios u JOIN bodegas b ON b.id = u.bodega_id
+              WHERE u.celular = '{celular}' AND u.activo"
         ))
         .await;
         token
+    }
+
+    /// Hace como si esa bodega existiera desde hace ese tiempo, y sus sesiones también. Lo contado
+    /// queda como está: es de ahora.
+    pub async fn desde_hace(&self, bodega: &str, tiempo: &str) {
+        self.sql(&format!(
+            "UPDATE bodegas SET creada_en = now() - interval '{tiempo}' WHERE id = '{bodega}';
+             UPDATE sesiones s SET creada_en = b.creada_en
+               FROM bodegas b WHERE b.id = '{bodega}' AND s.bodega_id = b.id"
+        ))
+        .await;
     }
 
     /// Esa sesión, abierta. Da su token.
@@ -804,6 +850,52 @@ impl Prueba {
         ))
         .await;
         token
+    }
+
+    /// Cierra la sesión `n` de [`Prueba::abrir`] a esa hora y por ese motivo, como lo deja el servidor:
+    /// tras cambiar el PIN deja además de ser conocida.
+    pub async fn cerrada(&self, n: u32, motivo: &str, cuando: i64) {
+        self.sql(&format!(
+            "UPDATE sesiones SET motivo_cierre = '{motivo}', conocido = '{motivo}' <> 'pin_cambiado',
+                    cerrada_en = timestamptz 'epoch' + {cuando} * interval '1 ms'
+              WHERE id = '{}'",
+            sesion_id(n)
+        ))
+        .await;
+    }
+
+    /// Hace como si todo lo que ya está en el libro de stock se hubiera anotado a esa hora.
+    pub async fn anotado_a_las(&self, hora: i64) {
+        self.sql(&format!(
+            "UPDATE movimientos_stock SET en = timestamptz 'epoch' + {hora} * interval '1 ms'"
+        ))
+        .await;
+    }
+
+    /// Cómo quedó la venta `v`, si está.
+    pub async fn quedo(&self, v: u32) -> Option<Quedo> {
+        let consulta = format!(
+            "SELECT round(extract(epoch FROM v.hora) * 1000)::bigint,
+                    ARRAY(SELECT unnest(v.marcas) ORDER BY 1),
+                    round(extract(epoch FROM v.cierre) * 1000)::bigint, u.celular,
+                    round(extract(epoch FROM v.hora_celular) * 1000)::bigint,
+                    round(extract(epoch FROM v.reloj_celular) * 1000)::bigint
+               FROM ventas v JOIN usuarios u ON u.bodega_id = v.bodega_id AND u.id = v.usuario_id
+              WHERE v.id = '{}'",
+            venta_id(v)
+        );
+        let fila = sqlx::query(AssertSqlSafe(consulta))
+            .fetch_optional(&self.admin)
+            .await
+            .unwrap()?;
+        Some(Quedo {
+            hora: fila.get(0),
+            marcas: fila.get(1),
+            cierre: fila.get(2),
+            persona: fila.get(3),
+            hora_celular: fila.get(4),
+            reloj_celular: fila.get(5),
+        })
     }
 
     /// Los celulares con una sesión sin cerrar, por su número en [`aparato`], de menor a mayor.
@@ -1305,6 +1397,33 @@ pub fn con_la_columna_de_la_013(mut foto: Vec<String>) -> Vec<String> {
     foto
 }
 
+/// La foto de una base de la 013, como debe verse al migrarla: las ventas ganan el cierre, vacío, y las
+/// bodegas, hasta dónde revisó el dueño, en 0. No cambia nada más.
+pub fn con_las_columnas_de_la_014(mut foto: Vec<String>) -> Vec<String> {
+    for fila in &mut foto {
+        for (tabla, nueva) in [("ventas (", ",)"), ("bodegas (", ",0)")] {
+            if fila.starts_with(tabla) {
+                assert_eq!(fila.pop(), Some(')'));
+                fila.push_str(nueva);
+            }
+        }
+    }
+    foto
+}
+
+/// Una venta como quedó en la base. Las horas van en milisegundos desde 1970, y las marcas, en orden
+/// alfabético.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Quedo {
+    pub hora: i64,
+    pub marcas: Vec<String>,
+    pub cierre: Option<i64>,
+    /// El celular de quien quedó como que la hizo.
+    pub persona: String,
+    pub hora_celular: i64,
+    pub reloj_celular: i64,
+}
+
 /// Una venta como la dejaba el servidor antes de la 010. El de ahora escribe una columna que esa base
 /// no tiene: por la ruta no entraría.
 pub struct VentaVieja<'a> {
@@ -1447,11 +1566,25 @@ const DESCUADRES: &str = "
      WHERE p.stock <> l.suma OR p.contado <> l.contado
      ORDER BY 1";
 
-/// Lo que no cuadra de las ventas (specs 006 y 008, `contrato/valores.md`, «Siempre cuadra»). Cada
+/// Lo que no cuadra de las ventas (specs 006, 008 y 014, `contrato/valores.md`, «Siempre cuadra»). Cada
 /// marca se vuelve a sacar de las columnas de la venta y de sus líneas: «Otro monto» no tiene
 /// producto y por eso nunca marca, y lo que va por peso o por monto mueve gramos.
+///
+/// `llego_tras_contar` sale del libro: antes de que la venta llegara, alguien contó o corrigió algo que
+/// ella restó, más de 5 minutos después de la hora de la venta. Se parte de los conteos, que son pocos:
+/// partiendo de cada venta, con 200 000 no alcanza el tiempo.
 const VENTAS_QUE_NO_CUADRAN: &str = "
-    WITH cada AS (
+    WITH tardias AS MATERIALIZED (
+        SELECT DISTINCT v.bodega_id, v.id
+          FROM movimientos_stock c
+          JOIN movimientos_stock m ON m.bodega_id = c.bodega_id AND m.producto_id = c.producto_id
+                                  AND m.tipo = 'venta' AND m.version > c.version
+          JOIN venta_lineas l ON l.bodega_id = m.bodega_id AND l.movimiento_id = m.id
+          JOIN ventas v ON v.bodega_id = l.bodega_id AND v.id = l.venta_id
+         WHERE c.tipo = 'correccion'
+           AND c.motivo NOT IN ('al_crear', 'al_recibir', 'cambio_de_forma')
+           AND c.en > v.hora + interval '5 minutes'
+    ), cada AS (
         SELECT right(v.id::text, 2) AS id, v.monto_exacto,
                count(l.numero) AS lineas, coalesce(max(l.numero), 0) AS ultima,
                coalesce(sum(l.importe), 0) AS suma,
@@ -1462,11 +1595,14 @@ const VENTAS_QUE_NO_CUADRAN: &str = "
                          ('forma_cambiada', bool_or(l.producto_id IS NOT NULL
                                                     AND l.movimiento_id IS NULL)),
                          ('hora_corregida',
-                          abs(extract(epoch FROM v.hora - v.hora_celular)) > 300)
+                          abs(extract(epoch FROM v.hora - v.hora_celular)) > 300),
+                         ('tras_un_cierre', v.cierre IS NOT NULL),
+                         ('llego_tras_contar', t.id IS NOT NULL)
                      ) AS tabla (marca, le_toca) WHERE le_toca ORDER BY 1) AS le_tocan
           FROM ventas v
           LEFT JOIN venta_lineas l ON l.bodega_id = v.bodega_id AND l.venta_id = v.id
-         GROUP BY v.bodega_id, v.id
+          LEFT JOIN tardias t ON t.bodega_id = v.bodega_id AND t.id = v.id
+         GROUP BY v.bodega_id, v.id, t.id
     )
     SELECT 'venta ' || id || ': tiene ' || lineas || ' líneas y la última es la ' || ultima
       FROM cada WHERE lineas = 0 OR lineas <> ultima
@@ -1971,6 +2107,15 @@ pub fn estados(respuestas: &[Respuesta]) -> Vec<u16> {
 
 pub const MINUTO: i64 = 60_000;
 pub const DIA: i64 = 24 * 60 * MINUTO;
+
+/// Por qué se cierra una sesión. `retirado` lo pondrá la 023: hoy solo se pone a mano.
+pub const CIERRES: [&str; 5] = [
+    "salir",
+    "otro_celular",
+    "pin_cambiado",
+    "cerrado_por_el_dueno",
+    "retirado",
+];
 
 /// El `dispositivo` del celular `n`. El 1 es [`DISPOSITIVO`].
 pub fn aparato(n: u32) -> String {

@@ -12,7 +12,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, header};
-use comun::{Prueba, con_la_columna_de_la_009, con_la_columna_de_la_010};
+use comun::{
+    Prueba, con_la_columna_de_la_009, con_la_columna_de_la_010, con_las_columnas_de_la_014,
+};
 use datos::{Base, MIGRADOR};
 use secrecy::SecretString;
 use serde_json::{Value, json};
@@ -141,8 +143,9 @@ async fn tienda((app, admin): &(Router, PgPool), bodega: &'static str, n: u32) -
         orden += &format!(
             "WITH u AS (INSERT INTO usuarios (bodega_id, celular, rol, pin_hash)
                         VALUES ('{bodega}', '9005580{n}{k}', '{rol}', 'inventado') RETURNING id)
-             INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella)
-             SELECT '{bodega}', id, gen_random_uuid(), sha256('{token}') FROM u;"
+             INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella, creada_en)
+             SELECT b.id, u.id, gen_random_uuid(), sha256('{token}'), b.creada_en
+                   FROM u JOIN bodegas b ON b.id = '{bodega}';"
         );
     }
     sql(admin, orden).await;
@@ -1255,6 +1258,7 @@ async fn el_dia_que_se_actualiza(_: PgPoolOptions, conexion: PgConnectOptions) {
     )
     .await;
     let antes = con_la_columna_de_la_010(con_la_columna_de_la_009(t.foto().await));
+    let antes = con_las_columnas_de_la_014(antes);
     MIGRADOR.run(&t.admin).await.unwrap();
     assert_eq!(t.foto().await, antes, "migrar cambió una fila");
     t.cuadra().await;

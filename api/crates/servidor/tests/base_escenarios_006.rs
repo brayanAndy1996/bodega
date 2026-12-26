@@ -164,8 +164,9 @@ impl Mundo {
             orden += &format!(
                 "WITH u AS (INSERT INTO usuarios (bodega_id, celular, rol, pin_hash)
                             VALUES ('{bodega}', '9005560{n}{k}', '{rol}', 'inventado') RETURNING id)
-                 INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella)
-                 SELECT '{bodega}', id, gen_random_uuid(), sha256('{token}') FROM u;"
+                 INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella, creada_en)
+                 SELECT b.id, u.id, gen_random_uuid(), sha256('{token}'), b.creada_en
+                   FROM u JOIN bodegas b ON b.id = '{bodega}';"
             );
         }
         sql(&self.admin, orden).await;
@@ -598,7 +599,7 @@ async fn la_quincena_del_aceite(_: PgPoolOptions, conexion: PgConnectOptions) {
     let al_dia = conteo(&aceite, "unidad", 9, 8, Some("se_malogro"));
     t.pone("correcciones", 301, al_dia.clone()).await.es(201);
 
-    // Una venta de antes del conteo llega después: resta igual.
+    // Una venta de antes del conteo llega después: resta igual, y se marca (spec 014).
     let mut tardia = venta(&[(1, 3, 920)], tarjeta(), 2760);
     tardia["hora"] = (ahora() - 5 * 3_600_000).into();
     let r = t.vende(&vendedor, 104, tardia.clone()).await.es(201);
@@ -651,7 +652,7 @@ async fn la_quincena_del_aceite(_: PgPoolOptions, conexion: PgConnectOptions) {
         ),
         (
             104,
-            "vendedor tarjeta 2760-0=2760 2760 - []",
+            "vendedor tarjeta 2760-0=2760 2760 - [llego_tras_contar]",
             "1 3x920(920) 2154",
             "606",
         ),

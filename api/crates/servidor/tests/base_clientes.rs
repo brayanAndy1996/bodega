@@ -431,9 +431,7 @@ async fn ca_08_otro_celular_baja_la_deuda_nueva(_: PgPoolOptions, conexion: PgCo
     let (app, token) = tienda(&prueba).await;
     let otro = prueba.sesion(CELULAR, OTRO_DISPOSITIVO, 2).await;
     // Ninguna venta es de antes que su bodega.
-    prueba
-        .sql("UPDATE bodegas SET creada_en = now() - interval '1 day'")
-        .await;
+    prueba.desde_hace(BODEGA, "1 day").await;
     let vacia = pedir(&app, "GET", "/v1/clientes", Some(&otro), None).await;
     assert_eq!(vacia.par(), (200, r#"{"clientes":[],"hay_mas":false}"#));
     prueba.cliente(BODEGA, 1, "Sra. Carmen", None).await;
@@ -626,9 +624,7 @@ async fn ca_09_la_cuenta_dice_sus_movimientos(_: PgPoolOptions, conexion: PgConn
 async fn ca_09_ciento_veinte_en_tres_paginas(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
     let (app, token) = tienda(&prueba).await;
-    prueba
-        .sql("UPDATE bodegas SET creada_en = now() - interval '90 days'")
-        .await;
+    prueba.desde_hace(BODEGA, "90 days").await;
     prueba.cliente(BODEGA, 1, "Sra. Carmen", None).await;
     prueba.cliente(BODEGA, 2, "Don Julio", None).await;
     let ayer = reloj() - 86_400_000;

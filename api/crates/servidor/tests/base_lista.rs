@@ -38,11 +38,7 @@ async fn sembrar(prueba: &Prueba, bodega: &str) {
             .mover(bodega, &id(n), "correccion", "conteo", hay)
             .await;
     }
-    prueba
-        .sql(&format!(
-            "UPDATE bodegas SET creada_en = now() - interval '90 days' WHERE id = '{bodega}'"
-        ))
-        .await;
+    prueba.desde_hace(bodega, "90 days").await;
 }
 
 async fn con_mostrador(prueba: &Prueba) -> (Router, String) {
@@ -660,10 +656,10 @@ async fn pesada_ca_13_cualquier_pagina_en_medio_segundo(
     // 1 000 días, de hace 1 000 a ayer. Cada uno tiene 198 ventas, menos el de hace 500, que tiene
     // 2 000 y el de hace 10, ninguna. Son 200 000 justas con las 594 de hace 20.
     let de_un_dia = "CASE n WHEN 500 THEN 2000 WHEN 10 THEN 0 WHEN 20 THEN 594 ELSE 198 END";
+    prueba.desde_hace(BODEGA, "1100 days").await;
     prueba
         .sql(&format!(
-            "UPDATE bodegas SET creada_en = now() - interval '1100 days';
-             INSERT INTO ventas
+            "INSERT INTO ventas
                  (bodega_id, id, usuario_id, dispositivo, medio, monto_exacto, redondeo, total,
                   total_declarado, hora_celular, reloj_celular, hora, marcas, version)
              SELECT u.bodega_id,

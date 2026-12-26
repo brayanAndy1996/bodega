@@ -281,9 +281,11 @@ async fn tienda((app, admin): &(Router, PgPool), bodega: &'static str, n: u32) -
     }
     for (rol, k) in [("dueno", 1), ("vendedor", 2), ("dueno", 3)] {
         orden += &format!(
-            "INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella)
-             SELECT bodega_id, id, 'd15{n}0a10-0000-4000-8000-00000000000{k}', sha256('{}')
-               FROM usuarios WHERE bodega_id = '{bodega}' AND rol = '{rol}';",
+            "INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella, creada_en)
+             SELECT u.bodega_id, u.id, 'd15{n}0a10-0000-4000-8000-00000000000{k}', sha256('{}'),
+                    b.creada_en
+               FROM usuarios u JOIN bodegas b ON b.id = u.bodega_id
+              WHERE b.id = '{bodega}' AND u.rol = '{rol}';",
             token(k)
         );
     }

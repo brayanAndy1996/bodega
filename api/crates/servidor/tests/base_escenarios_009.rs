@@ -308,6 +308,32 @@ fn mundo(conexion: &PgConnectOptions) -> (Router, PgPool) {
     (servidor(conexion), admin)
 }
 
+/// Una foto de [`Tienda::foto`], por tabla y con cada fila leída.
+fn ordenada(foto: Vec<String>) -> Vec<(String, Value)> {
+    let leer = |fila: String| {
+        let (tabla, datos) = fila.split_once(' ').unwrap();
+        (tabla.to_owned(), serde_json::from_str(datos).unwrap())
+    };
+    let mut filas: Vec<(String, Value)> = foto.into_iter().map(leer).collect();
+    filas.sort_by_key(|(tabla, datos)| format!("{tabla} {datos}"));
+    filas
+}
+
+/// La foto de antes, como debe verse al migrar a la 014: las ventas ganan el cierre, vacío, y la
+/// bodega, hasta dónde revisó el dueño, en 0.
+fn con_lo_de_la_014(foto: Vec<String>) -> Vec<(String, Value)> {
+    let mut filas = ordenada(foto);
+    for (tabla, datos) in &mut filas {
+        match tabla.as_str() {
+            "ventas" => datos["cierre"] = Value::Null,
+            "bodegas" => datos["revisadas_hasta"] = json!(0),
+            _ => {}
+        }
+    }
+    filas.sort_by_key(|(tabla, datos)| format!("{tabla} {datos}"));
+    filas
+}
+
 /// `n` distingue los celulares y las sesiones de cada bodega. Existe desde el 1 de febrero.
 async fn tienda((app, admin): &(Router, PgPool), bodega: &'static str, n: u32) -> Tienda {
     let token = |rol: u32| format!("{:064x}", n * 10 + rol);
@@ -328,10 +354,11 @@ async fn tienda((app, admin): &(Router, PgPool), bodega: &'static str, n: u32) -
         ("dueno", 2, 4),
     ] {
         orden += &format!(
-            "INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella)
-             SELECT bodega_id, id, 'd15{n}0900-0000-4000-8000-00000000000{celular}',
-                    sha256('{}')
-               FROM usuarios WHERE bodega_id = '{bodega}' AND rol = '{rol}';",
+            "INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella, creada_en)
+             SELECT u.bodega_id, u.id, 'd15{n}0900-0000-4000-8000-00000000000{celular}',
+                    sha256('{}'), b.creada_en
+               FROM usuarios u JOIN bodegas b ON b.id = u.bodega_id
+              WHERE b.id = '{bodega}' AND u.rol = '{rol}';",
             token(k)
         );
     }
@@ -1627,7 +1654,8 @@ async fn lo_vendido_antes_de_actualizar(_: PgPoolOptions, conexion: PgConnectOpt
 
     let antes = t.foto().await;
     MIGRADOR.run(&t.admin).await.unwrap();
-    assert_eq!(t.foto().await, antes, "migrar cambió una fila");
+    let antes = con_lo_de_la_014(antes);
+    assert_eq!(ordenada(t.foto().await), antes, "migrar cambió una fila");
     t.vende(&vendedor, &ocho, 200, &[(3, 0, false)]).await;
     let vecinos = (None, Some("hoy"));
     let valen = [&tarde, &mixta, &ocho, &grande].map(|venta| (venta, false));

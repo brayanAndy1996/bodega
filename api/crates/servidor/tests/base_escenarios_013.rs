@@ -9,7 +9,8 @@ mod comun;
 use axum::Router;
 use comun::{
     BODEGA, CELULAR, CLAVE, CREDENCIALES_INVALIDAS, Fallo, PIN, Prueba, Respuesta, SESION_CERRADA,
-    SOLO_DUENO, cambiar_pin, efectivo, id, linea, pedir, registrar, salir, vender, venta, yape,
+    SOLO_DUENO, cambiar_pin, efectivo, entregada, id, linea, pedir, registrar, salir, vender,
+    venta, yape,
 };
 use serde_json::{Value, json};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
@@ -340,9 +341,10 @@ async fn el_pin_que_hizo_lugar(_: PgPoolOptions, conexion: PgConnectOptions) {
     casa.afuera(&vende_2, LO_CERRO_EL_DUENO).await;
 }
 
-/// Se pierde el celular 3 con una venta sin enviar. Lo cierran con su identificador de antes,
-/// cambian el PIN, aparece y vuelve a entrar: cada venta queda una vez. Al final, el dueño cierra el
-/// que tiene en la mano (CA-7, CA-9, CA-12 y CA-13).
+/// Se pierde el celular 3 con dos ventas sin enviar. Lo cierran con su identificador de antes, y él
+/// entrega una con el token que tenía (spec 014); cambian el PIN, aparece, vuelve a entrar y entrega la
+/// otra: cada venta queda una vez. Al final, el dueño cierra el que tiene en la mano (CA-7, CA-9, CA-12
+/// y CA-13).
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn el_celular_que_aparecio(_: PgPoolOptions, conexion: PgConnectOptions) {
     let casa = Mundo::nuevo(conexion).await;
@@ -365,18 +367,20 @@ async fn el_celular_que_aparecio(_: PgPoolOptions, conexion: PgConnectOptions) {
 
     let primera = venta(&[linea(1, 2, 435)], efectivo(1000), 870);
     let segunda = venta(&[linea(1, 3, 435)], yape(), 1305);
+    let tercera = venta(&[linea(1, 1, 435)], yape(), 435);
     vender(&casa.app, &vende_3, 1, primera.clone())
         .await
         .json(201);
 
     let quedan = casa.cierra(&dueno_2, &id_de_antes).await;
     assert_eq!(quedan, nombres(&[2, 1]));
-    for token in [&dueno_3, &antes_3, &vende_3] {
+    for (token, estado) in [(&dueno_3, 201), (&antes_3, 200), (&vende_3, 200)] {
         casa.afuera(token, LO_CERRO_EL_DUENO).await;
-        // Ni una nueva ni repetir la que ya estaba, ni salir, ni cambiar el PIN, ni cerrar a otro.
-        for (v, cuerpo) in [(1, &primera), (2, &segunda)] {
+        // Entrega una nueva y repite la que ya estaba, sin ver cuánto hay. Pero ni salir, ni cambiar
+        // el PIN, ni cerrar a otro.
+        for (v, cuerpo, estado, total) in [(1, &primera, 200, 870), (2, &segunda, estado, 1305)] {
             let r = vender(&casa.app, token, v, cuerpo.clone()).await;
-            assert_eq!(r.par(), LO_CERRO_EL_DUENO);
+            entregada(&r, estado, v, total);
         }
         let r = salir(&casa.app, token).await;
         assert_eq!(r.par(), LO_CERRO_EL_DUENO);
@@ -385,24 +389,30 @@ async fn el_celular_que_aparecio(_: PgPoolOptions, conexion: PgConnectOptions) {
         let r = casa.pide_cerrar(token, &id_de_antes).await;
         assert_eq!(r.par(), LO_CERRO_EL_DUENO);
     }
-    assert_eq!(queda(&dueno_2).await, 18);
+    assert_eq!(queda(&dueno_2).await, 15);
 
     // El consejo de la app: cambiar también el PIN. A cada uno se le dice lo suyo.
     let r = cambiar_pin(&casa.app, &dueno_2, PIN, PIN_NUEVO).await;
     assert_eq!(r.estado, 204, "{}", r.texto);
     casa.afuera(&dueno_1, SESION_CERRADA).await;
     casa.afuera(&dueno_3, LO_CERRO_EL_DUENO).await;
+    // Y corta también esa entrega.
+    let r = vender(&casa.app, &dueno_3, 3, tercera.clone()).await;
+    assert_eq!(r.par(), LO_CERRO_EL_DUENO);
+    assert_eq!(queda(&dueno_2).await, 15);
 
     // Estaba bajo el mostrador. El PIN del vendedor no cambió, y sale lo que faltaba enviar.
     let vende_3 = casa.entra(VENDEDOR, 3).await;
-    let r = vender(&casa.app, &vende_3, 1, primera).await;
-    assert_eq!(r.estado, 200, "{}", r.texto);
-    vender(&casa.app, &vende_3, 2, segunda.clone())
+    for (v, cuerpo) in [(1, primera), (2, segunda)] {
+        let r = vender(&casa.app, &vende_3, v, cuerpo).await;
+        assert_eq!(r.estado, 200, "{}", r.texto);
+    }
+    vender(&casa.app, &vende_3, 3, tercera.clone())
         .await
         .json(201);
-    let r = vender(&casa.app, &vende_3, 2, segunda).await;
+    let r = vender(&casa.app, &vende_3, 3, tercera).await;
     assert_eq!(r.estado, 200, "{}", r.texto);
-    assert_eq!(queda(&vende_3).await, 15);
+    assert_eq!(queda(&vende_3).await, 14);
 
     let r = casa.pide_entrar(CELULAR, PIN, 3, None).await;
     assert_eq!(r.par(), CREDENCIALES_INVALIDAS);
@@ -425,7 +435,7 @@ async fn el_celular_que_aparecio(_: PgPoolOptions, conexion: PgConnectOptions) {
         casa.cierres().await,
         [cierre(2, &id_de_antes), cierre(3, &el_3)]
     );
-    assert_eq!(queda(&dueno_2).await, 15);
+    assert_eq!(queda(&dueno_2).await, 14);
 }
 
 /// De Negocio a Básico, de vuelta, y otra vez a Básico. Cambiar de plan no cierra a nadie, quien

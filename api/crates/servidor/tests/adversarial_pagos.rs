@@ -44,11 +44,7 @@ async fn sembrar(prueba: &Prueba, bodega: &str) {
     ] {
         prueba.cliente(bodega, n, nombre, None).await;
     }
-    prueba
-        .sql(&format!(
-            "UPDATE bodegas SET creada_en = now() - interval '90 days' WHERE id = '{bodega}'"
-        ))
-        .await;
+    prueba.desde_hace(bodega, "90 days").await;
 }
 
 /// El servidor, el dueño y un vendedor.

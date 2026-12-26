@@ -60,11 +60,7 @@ async fn sembrar(prueba: &Prueba, bodega: &str) {
             .mover(bodega, &id(n), "correccion", "conteo", hay)
             .await;
     }
-    prueba
-        .sql(&format!(
-            "UPDATE bodegas SET creada_en = now() - interval '30 days' WHERE id = '{bodega}'"
-        ))
-        .await;
+    prueba.desde_hace(bodega, "30 days").await;
 }
 
 async fn con_mostrador(prueba: &Prueba) -> (Router, String) {
@@ -947,7 +943,8 @@ async fn ca_08_la_hora_que_vale(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
     let (app, token) = con_mostrador(&prueba).await;
     let ya = reloj();
-    // Venta y envío según el celular, hace cuánto queda en segundos, y si va marcada.
+    // Venta y envío según el celular, hace cuánto queda en segundos, y si va marcada. Las leches se
+    // contaron al empezar: lo que se vendió más de 5 minutos antes llegó tras contar (spec 014).
     for (v, (que, hora, envio, hace, marcada)) in (1..).zip([
         ("bien", ya - 10 * MINUTO, ya, 600, false),
         (
@@ -987,7 +984,7 @@ async fn ca_08_la_hora_que_vale(_: PgPoolOptions, conexion: PgConnectOptions) {
         let fila = prueba
             .filas(
                 "SELECT concat_ws('|', extract(epoch FROM recibida_en - hora)::bigint,
-                                  marcas::text, (extract(epoch FROM hora_celular) * 1000)::bigint,
+                                  ARRAY(SELECT unnest(marcas) ORDER BY 1)::text, (extract(epoch FROM hora_celular) * 1000)::bigint,
                                   (extract(epoch FROM reloj_celular) * 1000)::bigint,
                                   hora <= recibida_en)
                    FROM ventas ORDER BY version DESC LIMIT 1",
@@ -997,7 +994,10 @@ async fn ca_08_la_hora_que_vale(_: PgPoolOptions, conexion: PgConnectOptions) {
         // El servidor y la base pueden mirar la hora con un instante de diferencia.
         let error = quedo.parse::<i64>().unwrap() - hace;
         assert!((0..=5).contains(&error), "{que}: quedó hace {quedo} s");
-        let marcas = if marcada { "{hora_corregida}" } else { "{}" };
+        let mut esperadas = Vec::new();
+        esperadas.extend(marcada.then_some("hora_corregida"));
+        esperadas.extend((hace > 300).then_some("llego_tras_contar"));
+        let marcas = format!("{{{}}}", esperadas.join(","));
         assert_eq!(resto, format!("{marcas}|{hora}|{envio}|t"), "{que}");
     }
 }
@@ -1411,6 +1411,7 @@ async fn ca_13_migrar_una_base_de_la_005(_: PgPoolOptions, conexion: PgConnectOp
     datos::MIGRADOR.run(&prueba.admin).await.unwrap();
 
     let antes = con_la_columna_de_la_013(con_la_columna_de_la_009(antes));
+    let antes = con_las_columnas_de_la_014(antes);
     assert_eq!(prueba.foto(None).await, antes);
     let app = prueba.servidor(CLAVE);
     for token in &tokens {

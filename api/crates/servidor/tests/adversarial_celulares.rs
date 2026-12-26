@@ -523,7 +523,8 @@ async fn salir_mientras_lo_cierran_deja_una_sola_fila(
 
 /// Lo que un celular ya había mandado cuando lo cerraron, detrás del cierre en la fila: un cliente, un
 /// fiado, un pago, la anulación de otro, un producto, una llegada y un conteo. Entra o da 401 con su
-/// motivo, nunca otra cosa; lo que da 401 no guarda nada. Después no entra ni sale nada más.
+/// motivo, nunca otra cosa; lo que da 401 no guarda nada, y la venta entra siempre (spec 014). Después
+/// solo entran ventas, sin que salga nada.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn lo_que_estaba_en_la_fila_de_un_celular_cerrado_entra_entero_o_no_entra(
     _: PgPoolOptions,
@@ -580,12 +581,26 @@ async fn lo_que_estaba_en_la_fila_de_un_celular_cerrado_entra_entero_o_no_entra(
         prueba.filas(&consulta).await == ["1"]
     };
     assert_eq!(existe("clientes", "id", cliente_id(2)).await, entro[0]);
-    assert_eq!(existe("ventas", "id", venta_id(2)).await, entro[1]);
+    assert!(entro[1], "{} {}", r[2].estado, r[2].texto);
+    assert!(existe("ventas", "id", venta_id(2)).await);
 
-    // Repetir lo mismo, o mandar algo nuevo, ya no guarda ni enseña nada.
+    // Una venta nueva entra sin que se sepa cuánto hay ni cuánto debe el cliente, y repetirla, igual.
+    let nueva = fiada(900);
+    for estado in [201, 200] {
+        let r = vender(&app, cerrado, 12, nueva.clone()).await;
+        entregada(&r, estado, 12, 900);
+    }
+    // Repetir lo demás, o mandar algo nuevo, ya no guarda ni enseña nada.
     let antes = prueba.foto_sin_intentos().await;
+    let ventas = [ruta_venta(2), ruta_venta(12)];
     for mandado in envios(0).into_iter().chain(envios(10)) {
         let ruta = mandado.1.clone();
+        if ventas.contains(&ruta) {
+            // Con otra hora: es otra venta con el mismo identificador.
+            let r = mandar(&app, mandado).await.unwrap();
+            assert_eq!(r.par(), VENTA_YA_GUARDADA, "{ruta}");
+            continue;
+        }
         let r = mandar(&app, mandado).await.unwrap();
         assert_eq!(r.par(), CERRADA_POR_EL_DUENO, "{ruta}");
     }
@@ -602,7 +617,7 @@ async fn lo_que_estaba_en_la_fila_de_un_celular_cerrado_entra_entero_o_no_entra(
 }
 
 /// La venta esperaba el candado antes que el cierre, que llega por otro servidor: es una venta que
-/// ocurrió. Entra a nombre de quien la hizo o da 401, y después no entra ninguna más.
+/// ocurrió. Entra a nombre de quien la hizo, y sin marca. La siguiente entra marcada (spec 014).
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn una_venta_que_ya_esperaba_se_cruza_con_el_cierre_de_otro_servidor(
     _: PgPoolOptions,
@@ -622,15 +637,13 @@ async fn una_venta_que_ya_esperaba_se_cruza_con_el_cierre_de_otro_servidor(
     let guardadas = prueba
         .filas("SELECT right(dispositivo::text, 12)::bigint::text FROM ventas")
         .await;
-    if r[0].estado == 401 {
-        assert_eq!(r[0].par(), CERRADA_POR_EL_DUENO);
-        assert_eq!(guardadas, [""; 0]);
-    } else {
-        assert_eq!(r[0].estado, 201, "{}", r[0].texto);
-        assert_eq!(guardadas, ["2"]);
-    }
+    assert_eq!(r[0].estado, 201, "{}", r[0].texto);
+    assert_eq!(guardadas, ["2"]);
     let r = mandar(&app, vendiendo(2)).await.unwrap();
-    assert_eq!(r.par(), CERRADA_POR_EL_DUENO);
+    entregada(&r, 201, 2, 450);
+    let marcas = "SELECT marcas::text FROM ventas ORDER BY id";
+    assert_eq!(prueba.filas(marcas).await, ["{}", "{tras_un_cierre}"]);
+    assert_eq!(listar(&app, &tokens[1]).await.par(), CERRADA_POR_EL_DUENO);
 }
 
 /// Una bodega cierra celulares sin parar mientras algo suyo tiene el candado. Entrar y comprobar la

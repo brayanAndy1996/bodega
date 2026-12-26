@@ -57,6 +57,8 @@ export default function Ajustes() {
   const sesion = useSesion();
   const sinInternet = useSinInternet();
   const { porEnviar, noAceptadas } = useVentas();
+  // Las que ya estaban en las cuentas no son de las que no entraron.
+  const noEntradas = noAceptadas.filter((venta) => !venta.enCuentas);
   const tiquetera = useTiquetera();
   const [aviso, setAviso] = useState<AvisoDelPin | null>(null);
   const [saliendo, setSaliendo] = useState(false);
@@ -155,11 +157,11 @@ export default function Ajustes() {
               >
                 <Icono nombre="adelante" tamano={20} color={color.tinta} grosor={1.9} />
               </Fila>
-              {noAceptadas.length > 0 ? (
+              {noEntradas.length > 0 ? (
                 <Fila
                   icono="lapiz"
                   titulo="Ventas que no entraron a tus cuentas"
-                  detalle={`${cuantasVentas(noAceptadas.length)} · ${escribirSoles(sumaDe(noAceptadas))}`}
+                  detalle={`${cuantasVentas(noEntradas.length)} · ${escribirSoles(sumaDe(noEntradas))}`}
                   alTocar={() => router.push('/por-enviar')}
                 >
                   <Icono nombre="adelante" tamano={20} color={color.tinta} grosor={1.9} />

@@ -35,7 +35,9 @@ import { actualizarCatalogo } from '../../productos/catalogo';
 import { NotaSinInternet } from '../../productos/Destacado';
 import { useCatalogo } from '../../productos/useCatalogo';
 import { useReintento } from '../../productos/useEnvio';
+import { FilaPorRevisar } from '../../ventas/PorRevisar';
 import { escribirHora, MEDIOS, nombreDelDia } from '../../ventas/textos';
+import { useMarcadas } from '../../ventas/useMarcadas';
 import { useVentas } from '../../ventas/useVentas';
 import { useVentasDelDia } from '../../ventas/useVentasDelDia';
 
@@ -60,6 +62,7 @@ export default function Ventas() {
   const { pagina, ventas, estado, masFallo, trayendoMas, irA, traerMas, refrescar } =
     useVentasDelDia();
   const faltan = useVentas().porEnviar.length;
+  const marcadas = useMarcadas();
 
   // Al volver la señal se pide otra vez.
   const faltaba = useRef(sinInternet);
@@ -103,6 +106,12 @@ export default function Ventas() {
               ) : null}
               <Dias pagina={pagina} cargando={cargando} irA={irA} />
               {!cargando && ventas.length > 0 ? <Suma suma={pagina.suma} /> : null}
+              {marcadas.ventas.length > 0 ? (
+                <FilaPorRevisar
+                  nuevas={marcadas.nuevas}
+                  alTocar={() => router.navigate('/marcadas')}
+                />
+              ) : null}
               {faltan > 0 ? (
                 <PorEnviar cuantas={faltan} alTocar={() => router.navigate('/por-enviar')} />
               ) : null}

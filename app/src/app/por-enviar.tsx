@@ -1,6 +1,9 @@
-// 24 Ventas por enviar (spec 007). Nada de aquí borra una venta que el servidor no tiene.
+// 24 Ventas por enviar (spec 007). Nada de aquí borra una venta que el servidor no tiene. Sin sesión
+// (spec 014) muestra solo lo vendido en este celular.
+import type { SesionAbierta } from '@mi-bodega/cliente';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRef, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Aviso } from '../acceso/Aviso';
@@ -8,6 +11,7 @@ import { Boton, BotonClaro } from '../acceso/Boton';
 import { Encabezado } from '../acceso/Encabezado';
 import { Fondo } from '../acceso/Fondo';
 import { Icono } from '../acceso/Iconos';
+import { leerSesion } from '../acceso/sesion';
 import { estiloTarjeta } from '../acceso/Tarjeta';
 import { escribirSoles, type Centimos } from '../calculo';
 import { fiadoA } from '../clientes/textos';
@@ -16,6 +20,7 @@ import { color, conAlfa, degradado, espacio, letra, lineal, tamanos } from '../d
 import { verCatalogo } from '../productos/catalogo';
 import { useCatalogo } from '../productos/useCatalogo';
 import { sinCortar } from '../productos/textos';
+import { abrirEntrega, verEntrega } from '../ventas/entrega';
 import { importeDe, type Linea, resumenDe } from '../ventas/lineas';
 import {
   cuantasVentas,
@@ -25,8 +30,14 @@ import {
   ILEGIBLE,
   MEDIOS,
   noEntraron,
+  textoDeEntrega,
   TODAVIA_NO,
+  VER_LA_QUE_VALE,
+  YA_ESTABA,
+  YA_ESTABA_SIN_SESION,
+  YA_LA_VI,
 } from '../ventas/textos';
+import { sinAnotar } from '../ventas/SinSenal';
 import { sumaDe, useVentas, useVentasLeidas } from '../ventas/useVentas';
 import {
   enviarPendientes,
@@ -56,10 +67,63 @@ type Fila =
   | { tipo: 'anotadas'; cuantas: number; suma: Centimos };
 
 export default function VentasPorEnviar() {
+  /** `undefined` mientras se lee si hay una sesión guardada. */
+  const [hay, setHay] = useState<boolean>();
+  useEffect(() => {
+    // Si no se puede saber, se sigue como con sesión: `useCatalogo` decide.
+    leerSesion().then(
+      (guardada) => setHay(guardada !== null),
+      () => setHay(true),
+    );
+  }, []);
+  if (hay === undefined) return <Cargando />;
+  return hay ? <ConSesion /> : <SinSesion />;
+}
+
+function Cargando() {
+  return (
+    <Fondo>
+      <ActivityIndicator size="large" color={color.verde} accessibilityLabel="Cargando" />
+    </Fondo>
+  );
+}
+
+function ConSesion() {
   const { sesion } = useCatalogo();
-  const ventas = useVentas();
-  const { de } = useClientes();
   const leidas = useVentasLeidas(sesion);
+  const { de } = useClientes();
+  // Mientras tanto no se muestra nada: si se cerró, `useCatalogo` ya está yendo a «Ingreso».
+  if (!sesion || !leidas) return <Cargando />;
+  return <Lista sesion={sesion} nombreDe={(id) => de(id)?.nombre} />;
+}
+
+/** Lo que falta sale solo desde aquí, con el pase de cada bodega. */
+function SinSesion() {
+  const [leida, setLeida] = useState<'no' | 'si' | 'fallo'>('no');
+  useFocusEffect(
+    useCallback(() => {
+      abrirEntrega().then(
+        () => setLeida('si'),
+        () => setLeida('fallo'),
+      );
+    }, []),
+  );
+  if (leida === 'no') return <Cargando />;
+  return <Lista sesion={null} ilegible={leida === 'fallo'} />;
+}
+
+function Lista({
+  sesion,
+  nombreDe,
+  ilegible = false,
+}: {
+  /** `null`: sin sesión no se ve nada de la bodega, ni se puede probar otra vez. */
+  sesion: SesionAbierta | null;
+  nombreDe?: (cliente: string) => string | undefined;
+  ilegible?: boolean;
+}) {
+  const router = useRouter();
+  const ventas = useVentas();
   const [abiertas, setAbiertas] = useState<ReadonlySet<string>>(new Set());
   const [enviando, setEnviando] = useState(false);
   const ocupado = useRef(false);
@@ -71,22 +135,15 @@ export default function VentasPorEnviar() {
   const [probando, setProbando] = useState<NoAceptada[]>([]);
   const enCurso = useRef(new Set<string>());
   const [avisos, setAvisos] = useState<Record<string, string>>({});
-
-  // Sin sesión no se muestra nada: `useCatalogo` ya está llevando a la bienvenida.
-  if (!sesion || !leidas) {
-    return (
-      <Fondo>
-        <ActivityIndicator size="large" color={color.verde} accessibilityLabel="Cargando" />
-      </Fondo>
-    );
-  }
+  const noSeLee = ventas.ilegible || ilegible;
 
   const enPrueba = new Set(probando.map((venta) => venta.id));
   const porEnviar = ventas.porEnviar.filter((venta) => !enPrueba.has(venta.id));
   const noAceptadas = [
-    ...ventas.noAceptadas.filter((venta) => !venta.anotada),
+    ...sinAnotar(ventas.noAceptadas),
     ...probando.filter((venta) => ventas.porEnviar.some((v) => v.id === venta.id)),
   ].sort((a, b) => a.hora - b.hora);
+  const yaEstaban = ventas.noAceptadas.filter((venta) => venta.enCuentas && !venta.anotada);
   const anotadas = ventas.noAceptadas.filter((venta) => venta.anotada);
 
   const comoFila = (venta: PorEnviar | NoAceptada): Fila => ({ tipo: 'venta', venta });
@@ -102,7 +159,7 @@ export default function VentasPorEnviar() {
   /** Un fiado dice a quién, si se sabe su nombre. */
   const tituloDe = ({ total, pago }: PorEnviar | NoAceptada) =>
     `${escribirSoles(total)} · ${
-      pago.medio === 'fiado' ? fiadoA(de(pago.cliente_id)?.nombre) : MEDIOS[pago.medio]
+      pago.medio === 'fiado' ? fiadoA(nombreDe?.(pago.cliente_id)) : MEDIOS[pago.medio]
     }`;
 
   async function enviar() {
@@ -114,7 +171,11 @@ export default function VentasPorEnviar() {
     const antes = verVentas().porEnviar.length;
     await enviarPendientes();
     const quedan = verVentas().porEnviar;
-    if (quedan.length > 0) {
+    // Sin sesión y tras un 401 no se envía: hay que volver a entrar.
+    const entrega = sesion ? null : verEntrega();
+    if (entrega?.estado === 'al_entrar') {
+      setQuedo({ texto: textoDeEntrega(entrega), cuantas: quedan.length });
+    } else if (quedan.length > 0) {
       const noHayRed =
         !quedan.some((venta) => venta.trabada) ||
         (quedan.length === antes && verCatalogo().fallo?.estado === 'sin_conexion');
@@ -160,7 +221,14 @@ export default function VentasPorEnviar() {
   return (
     <Fondo fijo>
       <View style={estilos.cabeza}>
-        <Encabezado titulo="Ventas por enviar" />
+        <Encabezado
+          titulo="Ventas por enviar"
+          alVolver={
+            sesion
+              ? undefined
+              : () => (router.canGoBack() ? router.back() : router.replace('/ingreso'))
+          }
+        />
       </View>
       <FlatList
         data={filas}
@@ -168,7 +236,7 @@ export default function VentasPorEnviar() {
         initialNumToRender={10}
         maxToRenderPerBatch={10}
         windowSize={7}
-        extraData={[abiertas, de]}
+        extraData={[abiertas, nombreDe]}
         contentContainerStyle={estilos.lista}
         ListHeaderComponent={
           <View style={estilos.arriba}>
@@ -192,13 +260,23 @@ export default function VentasPorEnviar() {
                     titulo={tituloDe(venta)}
                     probando={enPrueba.has(venta.id)}
                     aviso={avisos[venta.id]}
-                    alProbar={() => void probar(venta)}
+                    alProbar={sesion ? () => void probar(venta) : undefined}
                     alAnotar={() => void anotar(venta.id)}
                   />
                 ))}
               </View>
             ) : null}
-            {ventas.ilegible ? <Aviso texto={ILEGIBLE} /> : null}
+            {yaEstaban.map((venta) => (
+              <YaEstaba
+                key={venta.id}
+                venta={venta}
+                titulo={tituloDe(venta)}
+                aviso={avisos[venta.id]}
+                alVer={sesion ? () => router.navigate(`/ventas/${venta.id}`) : undefined}
+                alVista={() => void anotar(venta.id)}
+              />
+            ))}
+            {noSeLee ? <Aviso texto={ILEGIBLE} /> : null}
             {porEnviar.length > 0 ? (
               <LinearGradient {...lineal(degradado.destacado, 350, 250)} style={estilos.tarjeta}>
                 <View style={estilos.cuantas}>
@@ -224,7 +302,7 @@ export default function VentasPorEnviar() {
                   </Text>
                 ) : null}
               </LinearGradient>
-            ) : noAceptadas.length === 0 && !ventas.ilegible ? (
+            ) : noAceptadas.length === 0 && yaEstaban.length === 0 && !noSeLee ? (
               <Vacia />
             ) : null}
           </View>
@@ -322,7 +400,8 @@ function NoEntro({
   titulo: string;
   probando: boolean;
   aviso: string | undefined;
-  alProbar: () => void;
+  /** Sin sesión no hay: se prueba al volver a entrar. */
+  alProbar: (() => void) | undefined;
   alAnotar: () => void;
 }) {
   const [pregunta, setPregunta] = useState(false);
@@ -352,15 +431,17 @@ function NoEntro({
           </>
         ) : (
           <>
-            <View style={estilos.datos}>
-              <BotonClaro
-                texto={probando ? 'Enviando…' : 'Probar otra vez'}
-                suave
-                compacto
-                ocupado={probando}
-                alTocar={alProbar}
-              />
-            </View>
+            {alProbar ? (
+              <View style={estilos.datos}>
+                <BotonClaro
+                  texto={probando ? 'Enviando…' : 'Probar otra vez'}
+                  suave
+                  compacto
+                  ocupado={probando}
+                  alTocar={alProbar}
+                />
+              </View>
+            ) : null}
             <View style={estilos.datos}>
               <BotonClaro
                 texto="Ya la anoté"
@@ -372,6 +453,52 @@ function NoEntro({
             </View>
           </>
         )}
+      </View>
+    </View>
+  );
+}
+
+/** Una que ya estaba en las cuentas con otros datos: ni suma ni va al cuaderno. */
+function YaEstaba({
+  venta,
+  titulo,
+  aviso,
+  alVer,
+  alVista,
+}: {
+  venta: NoAceptada;
+  titulo: string;
+  aviso: string | undefined;
+  /** Sin sesión no se puede abrir la que vale. */
+  alVer: (() => void) | undefined;
+  alVista: () => void;
+}) {
+  return (
+    <View style={estilos.yaEstaba}>
+      <Text style={estilos.queDice} accessibilityRole="alert">
+        {alVer ? YA_ESTABA : YA_ESTABA_SIN_SESION}
+      </Text>
+      <View style={estilos.noEntro}>
+        <View accessible>
+          <Text style={estilos.titulo}>{titulo}</Text>
+          <Text style={estilos.detalle}>{detalleDe(venta)}</Text>
+        </View>
+        <Lineas lineas={venta.lineas} />
+        {aviso ? (
+          <Text style={[estilos.nota, estilos.fuerte]} accessibilityRole="alert">
+            {aviso}
+          </Text>
+        ) : null}
+        <View style={estilos.botones}>
+          {alVer ? (
+            <View style={estilos.datos}>
+              <BotonClaro texto={VER_LA_QUE_VALE} suave compacto alTocar={alVer} />
+            </View>
+          ) : null}
+          <View style={estilos.datos}>
+            <BotonClaro texto={YA_LA_VI} suave compacto alTocar={alVista} />
+          </View>
+        </View>
       </View>
     </View>
   );
@@ -403,6 +530,8 @@ const estilos = StyleSheet.create({
   arriba: { gap: espacio.entre },
   noEntraron: { borderRadius: 24, backgroundColor: color.rojoSuave, padding: 16, gap: 12 },
   cuales: { paddingHorizontal: 2 },
+  yaEstaba: { borderRadius: 24, backgroundColor: conAlfa(color.tinta, 0.08), padding: 16, gap: 12 },
+  queDice: { ...texto, lineHeight: 22, paddingHorizontal: 2 },
   tituloRojo: {
     fontFamily: letra.semi,
     fontSize: tamanos.subtitulo,

@@ -119,14 +119,15 @@ export default function Venta() {
   // Con el nombre y la deuda de ahora.
   const cliente = pago?.medio === 'fiado' ? de(pago.cliente_id) : undefined;
   const pregunta = preguntando && venta !== null && !anulada;
-  /** Ya no hay a qué volver: se va a «Ventas» o, si se vino de «Venta lista», a «Inicio». */
+  /** Ya está hecho: se vuelve adonde se estaba o, si se vino de «Venta lista», a «Inicio». */
   const terminado = recien !== null || (desdeVentaLista && anulada);
   const salir = useCallback(() => {
     if (desdeVentaLista) router.dismissTo('/inicio');
-    // A un fiado también se llega desde su «Cuenta»: se vuelve adonde se estaba.
-    else if (fiado && router.canGoBack()) router.back();
+    // Se llega desde «Ventas», desde una «Cuenta», desde «Ventas por revisar» y desde «Ventas por
+    // enviar». Con un enlace no hay de dónde volver.
+    else if (router.canGoBack()) router.back();
     else router.dismissTo('/ventas');
-  }, [router, desdeVentaLista, fiado]);
+  }, [router, desdeVentaLista]);
   const noAnular = useCallback(() => {
     setPreguntando(false);
     setFallo(null);

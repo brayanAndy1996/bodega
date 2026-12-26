@@ -162,7 +162,9 @@ El número del botón es `nuevas`, no cuántas se ven.
 
 > Esta venta ya estaba en tus cuentas, con otros datos. Vale la de «Ventas»: mírala antes de anotar nada.
 
-Botones «Ver la que vale», solo con sesión, y «Ya la vi», que la aparta igual que «Ya la anoté». No suma en «no entraron a tus cuentas» ni pide el cuaderno. Sin sesión el texto es «Esta venta ya estaba en tus cuentas, con otros datos. No la anotes otra vez.»
+Botones «Ver la que vale», solo con sesión, y «Ya la vi», que la quita de la pantalla: no pasa a «Anotadas aparte» ni suma ahí. No suma en «no entraron a tus cuentas» ni pide el cuaderno.
+
+Para que se vea, «Inicio», «Ajustes» e «Ingreso» llevan a ella en el mismo lugar que las no aceptadas, si no hay de esas ni falta enviar nada: «1 venta ya estaba en tus cuentas. Toca para verla.» (3: «3 ventas ya estaban en tus cuentas. Toca para verlas.»), en gris. «Venta lista», si le toca a la que se acaba de hacer, dice lo mismo que «Ventas por enviar» y no «Anótala aparte». Sin sesión el texto es «Esta venta ya estaba en tus cuentas, con otros datos. No la anotes otra vez.»
 
 Sin sesión y después de un 401, «Enviar ahora» no envía: la pantalla dice lo mismo que «Ingreso» («Se enviarán cuando vuelvas a entrar»). Si en el celular hay ventas de dos bodegas, se cuentan juntas.
 

@@ -4,9 +4,14 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { color, letra, tactil, tamanos } from '../diseno';
 import { estiloTarjeta } from './Tarjeta';
 
-/** «¿Olvidaste tu PIN?», abierta desde el inicio. No llama al servidor. */
-export function Olvido() {
-  const [ayuda, setAyuda] = useState(true);
+/**
+ * «¿Olvidaste tu PIN?», abierta desde el inicio; con `cerrada`, plegada hasta que se toque. No llama al
+ * servidor.
+ */
+export function Olvido({ cerrada = false }: { cerrada?: boolean }) {
+  /** Lo que eligió la persona; antes de tocarla manda `cerrada`. */
+  const [elegida, setAyuda] = useState<boolean | null>(null);
+  const ayuda = elegida ?? !cerrada;
   return (
     <View style={estilos.olvido}>
       <Pressable

@@ -104,10 +104,14 @@ export function NotaDeConexion({
   );
 }
 
+/** Las que no entraron y faltan anotar. Una que ya estaba en las cuentas no es de estas. */
+export const sinAnotar = (noAceptadas: NoAceptada[]) =>
+  noAceptadas.filter((venta) => !venta.anotada && !venta.enCuentas);
+
 /** Lo que no entró a las cuentas y todavía no se anotó. */
 export function NotaDeNoAceptadas({ noAceptadas }: { noAceptadas: NoAceptada[] }) {
   const router = useRouter();
-  const faltan = noAceptadas.filter((venta) => !venta.anotada);
+  const faltan = sinAnotar(noAceptadas);
   if (faltan.length === 0) return null;
   const texto = `${noEntraron(faltan.length, sumaDe(faltan))}. Toca para ${faltan.length === 1 ? 'verla' : 'verlas'}.`;
   return (

@@ -43,6 +43,7 @@ import {
   sePuedeAgregar,
 } from '../ventas/ConHoja';
 import { cuantosVan } from '../ventas/lineas';
+import { NotaPorRevisar } from '../ventas/PorRevisar';
 import { Pregunta } from '../ventas/Pregunta';
 import { NotaDeConexion, NotaDeNoAceptadas, TarjetaBloqueo } from '../ventas/SinSenal';
 import {
@@ -53,6 +54,7 @@ import {
   NADA_EN_LA_VENTA,
   saludo,
 } from '../ventas/textos';
+import { useMarcadas } from '../ventas/useMarcadas';
 import { agregarYVibrar, montoExactoDe, useVentas } from '../ventas/useVentas';
 import type { Ventas } from '../ventas/ventas';
 
@@ -65,6 +67,7 @@ export default function Inicio() {
   const deCatalogo = useCatalogo();
   const { sesion, catalogo, sinInternet } = deCatalogo;
   const ventas = useVentas();
+  const { nuevas } = useMarcadas();
   const { width, height } = useWindowDimensions();
   const conTeclado = useTeclado();
   const [texto, setTexto] = useState('');
@@ -142,6 +145,7 @@ export default function Inicio() {
       />
       <NotaNoSalio />
       <NotaDeNoAceptadas noAceptadas={ventas.noAceptadas} />
+      <NotaPorRevisar nuevas={nuevas} />
       {ventas.ilegible ? <Aviso texto={ILEGIBLE} /> : null}
     </>
   );

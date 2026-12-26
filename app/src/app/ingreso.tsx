@@ -1,7 +1,14 @@
 // 20 Ingreso.
 import { type CelularAbierto, ingresar, salir, SIN_CONEXION } from '@mi-bodega/cliente';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  type ComponentRef,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import {
   AppState,
   Image,
@@ -30,6 +37,11 @@ import { TopeDeCelulares } from '../acceso/TopeDeCelulares';
 import { direccionDelServidor } from '../conexion/direccion';
 import { color, conAlfa, letra, tamanos } from '../diseno';
 import { useRecado } from '../productos/recados';
+import { abrirEntrega } from '../ventas/entrega';
+import { TarjetaEntrega } from '../ventas/TarjetaEntrega';
+import { NotaDeNoAceptadas, sinAnotar } from '../ventas/SinSenal';
+import { useEntrega } from '../ventas/useEntrega';
+import { sesionDeVentas, suscribirVentas, verVentas } from '../ventas/ventas';
 
 /** El mismo texto que da el servidor con `sesion_cerrada`. */
 const SESION_CERRADA = 'Vuelve a entrar con tu celular y tu PIN.';
@@ -41,15 +53,20 @@ export default function Ingreso() {
   const router = useRouter();
   // En un celular bajo el dibujo se achica: el botón tiene que verse.
   const bajo = useWindowDimensions().height < 750;
+  const entrega = useEntrega();
+  const { noAceptadas } = useSyncExternalStore(suscribirVentas, verVentas);
+  const conSesion = useSyncExternalStore(suscribirVentas, sesionDeVentas) !== null;
+  /** Lo de las ventas de este celular va en lugar del dibujo y del saludo. */
+  const rechazadas = conSesion ? [] : sinAnotar(noAceptadas);
+  const conVentas = entrega !== null || rechazadas.length > 0;
   // Solo una marca: el texto no viaja en la dirección, porque un enlace ajeno puede traer otro.
   const { cerrada } = useLocalSearchParams<{ cerrada?: string }>();
   const [celular, setCelular] = useState('');
   const [pin, setPin] = useState('');
   // Lo que dijo el servidor al cerrar la sesión; se lee una vez.
   const cierre = useRecado('cierre');
-  const [aviso, setAviso] = useState<string | null>(
-    cierre ?? (cerrada === 'si' ? SESION_CERRADA : null),
-  );
+  const [porQueCerro] = useState(cierre ?? (cerrada === 'si' ? SESION_CERRADA : null));
+  const [aviso, setAviso] = useState<string | null>(porQueCerro);
   const [tope, setTope] = useState<Tope | null>(null);
   const [bloqueo, setBloqueo] = useState<{ mensaje: string; hasta: number } | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -69,6 +86,13 @@ export default function Ingreso() {
     setPin('');
   }, []);
   const hayTope = useRef(false);
+  // Sin sesión, lo que falta enviar de este celular sale desde aquí. Si no se puede leer, se prueba
+  // la próxima vez.
+  useFocusEffect(
+    useCallback(() => {
+      abrirEntrega().catch(() => {});
+    }, []),
+  );
   useFocusEffect(
     useCallback(
       () => () => {
@@ -179,31 +203,41 @@ export default function Ingreso() {
     );
   }
 
+  // Con la tarjeta, por qué se cerró va arriba de ella; lo que salga al entrar, junto a las casillas.
+  const arriba = conVentas && aviso !== null && aviso === porQueCerro;
+  const olvido = <Olvido cerrada={conVentas} />;
+
   return (
     <Fondo>
-      <View style={estilos.formulario}>
+      <View style={[estilos.formulario, conVentas && bajo && estilos.formularioBajo]}>
         <Encabezado titulo="Ingresar" />
-        <View style={[estilos.saludo, bajo && estilos.saludoBajo]}>
-          <View style={estilos.sombra}>
-            <Image
-              source={tienda}
-              resizeMode="contain"
-              style={[estilos.tienda, bajo && estilos.tiendaBaja]}
-            />
+        {arriba ? <Aviso texto={aviso} /> : null}
+        {entrega ? <TarjetaEntrega entrega={entrega} /> : null}
+        <NotaDeNoAceptadas noAceptadas={rechazadas} />
+        {conVentas ? null : (
+          <View style={[estilos.saludo, bajo && estilos.saludoBajo]}>
+            <View style={estilos.sombra}>
+              <Image
+                source={tienda}
+                resizeMode="contain"
+                style={[estilos.tienda, bajo && estilos.tiendaBaja]}
+              />
+            </View>
+            <Text style={estilos.hola} accessibilityRole="header">
+              Hola de nuevo
+            </Text>
           </View>
-          <Text style={estilos.hola} accessibilityRole="header">
-            Hola de nuevo
-          </Text>
-        </View>
+        )}
         <CampoCelular ref={campoCelular} valor={celular} alCambiar={setCelular} />
         <CampoPin ref={campoPin} rotulo="Tu PIN" valor={pin} alCambiar={setPin} />
-        {aviso ? <Aviso texto={aviso} /> : null}
-        <Olvido />
+        {aviso && !arriba ? <Aviso texto={aviso} /> : null}
+        {conVentas && bajo ? null : olvido}
       </View>
 
       <View style={estilos.abajo}>
         <Text style={estilos.internet}>Para entrar necesitas internet.</Text>
         <Boton texto="Ingresar" alTocar={() => void entrar()} ocupado={enviando} />
+        {conVentas && bajo ? olvido : null}
         <View style={estilos.enlace}>
           <Enlace texto="Crear mi bodega" alTocar={() => router.replace('/registro')} />
         </View>
@@ -214,6 +248,7 @@ export default function Ingreso() {
 
 const estilos = StyleSheet.create({
   formulario: { gap: 15 },
+  formularioBajo: { gap: 9 },
   saludo: { alignItems: 'center', gap: 8, paddingTop: 12, paddingBottom: 4 },
   saludoBajo: { gap: 4, paddingTop: 0, paddingBottom: 0 },
   tienda: { width: 112, height: 112 },

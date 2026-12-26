@@ -39,6 +39,10 @@ export type AnularPago = components['schemas']['AnularPago'];
 export type CelularAbierto = components['schemas']['CelularAbierto'];
 export type CelularesAbiertos = components['schemas']['CelularesAbiertos'];
 export type TopeDeCelulares = components['schemas']['TopeDeCelulares'];
+export type VentasMarcadas = components['schemas']['VentasMarcadas'];
+export type VentaMarcada = components['schemas']['VentaMarcada'];
+export type Motivo = components['schemas']['Motivo'];
+export type Revisadas = components['schemas']['Revisadas'];
 
 export type Resultado<T> =
   | {

@@ -11,10 +11,10 @@ Empieza cuando la 013 esté cerrada. Cada agente **escribe solo en las carpetas 
 | K0 | arquitecto | Opus · medium | 013 cerrada | — | — | ∥ P1 | hecha |
 | P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F2 | hecha |
 | K1 | orquestador | — | 013 cerrada | — | — | ∥ P1 | hecha |
-| K2 | frontend | Sonnet · low | K1 | — | — | ∥ T1, T2, T5, P1 | en curso |
+| K2 | frontend | Sonnet · low | K1 | — | — | ∥ T1, T2, T5, P1 | hecha |
 | T1 | tester | Opus · high | K1 | rojo | — | ∥ T2, T3, T5 | en curso |
 | T2 | tester | Opus · high | K1 | rojo | — | ∥ T1, T3, T5 | en curso |
-| T3 | tester | Opus · high | K2, P1 | rojo | — | ∥ T1, T2, T5, B1 | pendiente |
+| T3 | tester | Opus · high | K2, P1 | rojo | — | ∥ T1, T2, T5, B1 | en curso |
 | T5 | tester | Opus · high | K1 | ocultos | — | ∥ T1, T2, T3 | en curso |
 | B1 | backend | Opus · medium | T1, T2 | verde | — | ∥ T3, F1, F2 | pendiente |
 | F1 | frontend | Opus · high | T3 | verde | — | ∥ B1 | pendiente |

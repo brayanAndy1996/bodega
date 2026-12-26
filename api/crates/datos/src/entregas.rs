@@ -1,7 +1,7 @@
 //! Con qué sesión llega una venta y con cuál se hizo, con el rol `mb_plataforma` (spec 014,
 //! ADR 0006 y 0008). Una sesión cerrada todavía entrega lo que vendió, y no recibe nada.
 
-use dominio::horas::Tramo;
+use dominio::horas::{TOLERANCIA, Tramo};
 
 use crate::{Base, Huella, Quien};
 
@@ -10,7 +10,7 @@ use crate::{Base, Huella, Quien};
 pub struct Entrega {
     pub quien: Quien,
     pub sesion: Tramo,
-    /// Cuándo se le quitó el acceso, si fue el dueño y no la propia persona.
+    /// Cuándo se le quitó el acceso a su celular o a su persona, aunque antes hubiera salido sola.
     pub apartado: Option<i64>,
     /// La hora de la base al llegar el pedido.
     pub ahora: i64,
@@ -34,8 +34,10 @@ impl Base {
             r#"SELECT s.bodega_id, s.usuario_id, s.dispositivo,
                       ceil(extract(epoch FROM s.creada_en) * 1000)::bigint AS "inicio!",
                       floor(extract(epoch FROM s.cerrada_en) * 1000)::bigint AS cierre,
-                      coalesce(s.motivo_cierre IN ('cerrado_por_el_dueno', 'retirado'), false)
-                          AS "apartado!",
+                      floor(extract(epoch FROM coalesce(s.apartada_en,
+                          CASE WHEN s.motivo_cierre IN ('cerrado_por_el_dueno', 'retirado')
+                                    OR NOT u.activo
+                               THEN s.cerrada_en END)) * 1000)::bigint AS apartado,
                       floor(extract(epoch FROM now()) * 1000)::bigint AS "ahora!"
                  FROM sesiones s
                  JOIN usuarios u ON u.bodega_id = s.bodega_id AND u.id = s.usuario_id
@@ -55,14 +57,15 @@ impl Base {
                 inicio: fila.inicio,
                 cierre: fila.cierre,
             },
-            apartado: fila.cierre.filter(|_| fila.apartado),
+            apartado: fila.apartado,
             ahora: fila.ahora,
         }))
     }
 
     /// Quién vendió a esa hora desde ese celular, y en qué sesión: la que envía, si ya había
     /// empezado; si no, la que estaba abierta, o la última en cerrarse antes (`valores.md`, «De qué
-    /// sesión es una venta»). Sin ninguna, la que envía.
+    /// sesión es una venta»). Sin ninguna, la que envía; también si la venta iba a quedar tras el
+    /// cierre de la otra y a la que envía le faltaba poco para empezar: es el reloj, que se corrigió.
     pub async fn quien_vendio(
         &self,
         entrega: &Entrega,
@@ -92,6 +95,11 @@ impl Base {
         )
         .fetch_optional(&self.plataforma)
         .await?;
+        let recien_entro = entrega.sesion.inicio - calculada <= TOLERANCIA;
+        let fila = fila.filter(|fila| {
+            let tras_su_cierre = fila.cierre.is_some_and(|c| calculada - c > TOLERANCIA);
+            !(tras_su_cierre && recien_entro)
+        });
         Ok(fila.map_or(la_que_envia, |fila| {
             let quien = Quien {
                 usuario: fila.usuario_id,

@@ -241,20 +241,23 @@ impl Lectura {
         Ok(filas.into_iter().map(LineaVendida::from).collect())
     }
 
-    /// Si alguien contó o corrigió alguno más de 5 minutos después de esa hora. Todo lo que ya está en
-    /// el libro llegó antes que la venta que se guarda.
+    /// Si la última vez que alguien contó o corrigió alguno fue más de 5 minutos después de esa hora.
+    /// Todo lo que ya está en el libro llegó antes que la venta que se guarda.
     async fn se_conto_despues(
         &mut self,
         productos: &[Uuid],
         hora: i64,
     ) -> Result<bool, sqlx::Error> {
         sqlx::query_scalar!(
-            r#"SELECT EXISTS (SELECT FROM movimientos_stock
-                               WHERE bodega_id = $1 AND producto_id = ANY ($2)
-                                 AND motivo NOT IN ('al_recibir', 'cambio_de_forma')
-                                 AND motivo <> 'al_crear'
-                                 AND en > timestamptz 'epoch' + $3::bigint * interval '1 millisecond'
-                                          + interval '5 minutes') AS "despues!""#,
+            r#"SELECT EXISTS (SELECT FROM unnest($2::uuid[]) AS p (id),
+                                   LATERAL (SELECT en FROM movimientos_stock
+                                             WHERE bodega_id = $1 AND producto_id = p.id
+                                               AND motivo NOT IN ('al_recibir', 'cambio_de_forma')
+                                               AND motivo <> 'al_crear'
+                                             ORDER BY version DESC LIMIT 1) AS ultimo
+                               WHERE ultimo.en > timestamptz 'epoch'
+                                                 + $3::bigint * interval '1 millisecond'
+                                                 + interval '5 minutes') AS "despues!""#,
             self.bodega,
             productos,
             hora

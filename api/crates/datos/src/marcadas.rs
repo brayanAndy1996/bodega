@@ -85,7 +85,7 @@ struct Linea {
     precio: Option<i64>,
     precio_catalogo: Option<i64>,
     movio_stock: bool,
-    /// Antes de que la venta llegara, alguien contó el producto después de la hora de ella.
+    /// El último conteo del producto antes de que la venta llegara fue después de la hora de ella.
     contado: bool,
 }
 
@@ -246,12 +246,13 @@ impl Lectura {
                       l.cantidad, l.precio, l.precio_catalogo,
                       l.movimiento_id IS NOT NULL AS "movio_stock!",
                       'llego_tras_contar' = ANY (v.marcas) AND l.movimiento_id IS NOT NULL
-                      AND EXISTS (SELECT FROM movimientos_stock m
-                                   WHERE m.bodega_id = l.bodega_id
-                                     AND m.producto_id = l.producto_id AND m.version < v.version
-                                     AND m.motivo NOT IN ('al_recibir', 'cambio_de_forma')
-                                     AND m.motivo <> 'al_crear'
-                                     AND m.en > v.hora + interval '5 minutes') AS "contado!"
+                      AND coalesce((SELECT m.en FROM movimientos_stock m
+                                     WHERE m.bodega_id = l.bodega_id
+                                       AND m.producto_id = l.producto_id AND m.version < v.version
+                                       AND m.motivo NOT IN ('al_recibir', 'cambio_de_forma')
+                                       AND m.motivo <> 'al_crear'
+                                     ORDER BY m.version DESC LIMIT 1)
+                                   > v.hora + interval '5 minutes', false) AS "contado!"
                  FROM ventas v
                  JOIN venta_lineas l ON l.bodega_id = v.bodega_id AND l.venta_id = v.id
                 WHERE v.bodega_id = $1 AND v.id = ANY ($2)

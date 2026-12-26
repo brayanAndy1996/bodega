@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.bodega_id, s.usuario_id, s.dispositivo,\n                      ceil(extract(epoch FROM s.creada_en) * 1000)::bigint AS \"inicio!\",\n                      floor(extract(epoch FROM s.cerrada_en) * 1000)::bigint AS cierre,\n                      coalesce(s.motivo_cierre IN ('cerrado_por_el_dueno', 'retirado'), false)\n                          AS \"apartado!\",\n                      floor(extract(epoch FROM now()) * 1000)::bigint AS \"ahora!\"\n                 FROM sesiones s\n                 JOIN usuarios u ON u.bodega_id = s.bodega_id AND u.id = s.usuario_id\n                WHERE s.huella = $1 AND s.usada_en > now() - interval '90 days'\n                  AND CASE WHEN s.cerrada_en IS NULL THEN u.activo ELSE s.conocido END",
+  "query": "SELECT s.bodega_id, s.usuario_id, s.dispositivo,\n                      ceil(extract(epoch FROM s.creada_en) * 1000)::bigint AS \"inicio!\",\n                      floor(extract(epoch FROM s.cerrada_en) * 1000)::bigint AS cierre,\n                      floor(extract(epoch FROM coalesce(s.apartada_en,\n                          CASE WHEN s.motivo_cierre IN ('cerrado_por_el_dueno', 'retirado')\n                                    OR NOT u.activo\n                               THEN s.cerrada_en END)) * 1000)::bigint AS apartado,\n                      floor(extract(epoch FROM now()) * 1000)::bigint AS \"ahora!\"\n                 FROM sesiones s\n                 JOIN usuarios u ON u.bodega_id = s.bodega_id AND u.id = s.usuario_id\n                WHERE s.huella = $1 AND s.usada_en > now() - interval '90 days'\n                  AND CASE WHEN s.cerrada_en IS NULL THEN u.activo ELSE s.conocido END",
   "describe": {
     "columns": [
       {
@@ -50,8 +50,8 @@
       },
       {
         "ordinal": 5,
-        "name": "apartado!",
-        "type_info": "Bool",
+        "name": "apartado",
+        "type_info": "Int8",
         "origin": "Expression"
       },
       {
@@ -76,5 +76,5 @@
       null
     ]
   },
-  "hash": "05b06ebce385f28dce6d0c3a3791cc82d3f7677d47f3d3eb7c4de1adb55f25f3"
+  "hash": "b3393c8345da1aaaf88cef76dbea8bb01b9584853af08c63cf1a78e11edaafab"
 }

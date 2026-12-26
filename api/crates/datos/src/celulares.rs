@@ -122,7 +122,8 @@ pub(crate) async fn dispositivo_de(
 }
 
 /// Cierra todas las sesiones de `dispositivo` que nadie cerró, también las que ya no servían: si no,
-/// revivirían al activar a su persona. Lo anota si `estaba_abierto`, con el identificador que se
+/// revivirían al activar a su persona. En todas las que tuvo, también las que ya estaban cerradas,
+/// queda cuándo se le quitó el acceso. Lo anota si `estaba_abierto`, con el identificador que se
 /// pidió. Necesita el candado de la bodega.
 pub(crate) async fn cerrar_dispositivo(
     conexion: &mut PgConnection,
@@ -140,6 +141,15 @@ pub(crate) async fn cerrar_dispositivo(
     .execute(&mut *conexion)
     .await?
     .rows_affected();
+    // Aparte: «Salir» pudo cerrar una mientras la primera orden esperaba su fila.
+    sqlx::query!(
+        "UPDATE sesiones SET apartada_en = now()
+          WHERE bodega_id = $1 AND dispositivo = $2 AND apartada_en IS NULL",
+        quien.bodega,
+        dispositivo
+    )
+    .execute(&mut *conexion)
+    .await?;
     // «Salir» no espera el candado: pudo cerrarla recién.
     if estaba_abierto && cerradas > 0 {
         let detalle = Detalle {

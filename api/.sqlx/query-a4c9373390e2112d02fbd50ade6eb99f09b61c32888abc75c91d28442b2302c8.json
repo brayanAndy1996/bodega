@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT l.venta_id, l.producto_id, l.nombre, l.modo <> 'unidad' AS \"por_kilo!\",\n                      l.cantidad, l.precio, l.precio_catalogo,\n                      l.movimiento_id IS NOT NULL AS \"movio_stock!\",\n                      'llego_tras_contar' = ANY (v.marcas) AND l.movimiento_id IS NOT NULL\n                      AND EXISTS (SELECT FROM movimientos_stock m\n                                   WHERE m.bodega_id = l.bodega_id\n                                     AND m.producto_id = l.producto_id AND m.version < v.version\n                                     AND m.motivo NOT IN ('al_recibir', 'cambio_de_forma')\n                                     AND m.motivo <> 'al_crear'\n                                     AND m.en > v.hora + interval '5 minutes') AS \"contado!\"\n                 FROM ventas v\n                 JOIN venta_lineas l ON l.bodega_id = v.bodega_id AND l.venta_id = v.id\n                WHERE v.bodega_id = $1 AND v.id = ANY ($2)\n                ORDER BY l.venta_id, l.numero",
+  "query": "SELECT l.venta_id, l.producto_id, l.nombre, l.modo <> 'unidad' AS \"por_kilo!\",\n                      l.cantidad, l.precio, l.precio_catalogo,\n                      l.movimiento_id IS NOT NULL AS \"movio_stock!\",\n                      'llego_tras_contar' = ANY (v.marcas) AND l.movimiento_id IS NOT NULL\n                      AND coalesce((SELECT m.en FROM movimientos_stock m\n                                     WHERE m.bodega_id = l.bodega_id\n                                       AND m.producto_id = l.producto_id AND m.version < v.version\n                                       AND m.motivo NOT IN ('al_recibir', 'cambio_de_forma')\n                                       AND m.motivo <> 'al_crear'\n                                     ORDER BY m.version DESC LIMIT 1)\n                                   > v.hora + interval '5 minutes', false) AS \"contado!\"\n                 FROM ventas v\n                 JOIN venta_lineas l ON l.bodega_id = v.bodega_id AND l.venta_id = v.id\n                WHERE v.bodega_id = $1 AND v.id = ANY ($2)\n                ORDER BY l.venta_id, l.numero",
   "describe": {
     "columns": [
       {
@@ -106,5 +106,5 @@
       null
     ]
   },
-  "hash": "6ec06a202f204e5e862a5076cec7386d034801eecb54cf358619288db41230ed"
+  "hash": "a4c9373390e2112d02fbd50ade6eb99f09b61c32888abc75c91d28442b2302c8"
 }

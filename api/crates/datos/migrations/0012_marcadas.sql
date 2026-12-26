@@ -22,3 +22,8 @@ GRANT UPDATE (revisadas_hasta) ON bodegas TO mb_tienda;
 
 -- Con qué sesión de ese celular se hizo una venta que llega con otra.
 CREATE INDEX sesiones_dispositivo ON sesiones (bodega_id, dispositivo, creada_en);
+
+-- Cuándo el dueño le quitó el acceso al celular de esa sesión. También en las que ya estaban cerradas:
+-- si no, con el token de una salida anterior se entregaría sin marca.
+ALTER TABLE sesiones ADD COLUMN apartada_en timestamptz;
+GRANT UPDATE (apartada_en) ON sesiones TO mb_plataforma;

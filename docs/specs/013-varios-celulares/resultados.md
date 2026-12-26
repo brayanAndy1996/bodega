@@ -26,7 +26,7 @@ Ya están en `api/crates/servidor/tests/base_escenarios_013.rs`, con un solo cam
 | Cada estado de `plan.md` | `node estados.cjs`, en los tres tamaños: 21 estados | Todo se alcanza, nada queda tapado ni cortado, y los botones miden 48 o más |
 | Actualizar | `node antes.cjs`: servidor de la 011 (`b7be481`) y app de la 012 (`dcfc4bd`), y después los de hoy | 21 bien, 0 fallan |
 
-La suite entera no se repitió después de agregar 7 pruebas en Rust y 3 en la app: se corrió cada archivo tocado.
+Después, con todo lo agregado, el orquestador repitió Rust entera: 986 pasan, 0 fallan. La app entera, con el arreglo del ingreso tardío (R1): 7481 pasan, 0 fallan.
 
 Los `.cjs` son guiones temporales, como en la 011: la app exportada para web contra el programa real y PostgreSQL 16 temporal, con Playwright. No quedan en el repositorio. La web no sabe su modelo: el guion lo agrega al pasar el pedido. El lector de pantalla, el botón de atrás y la letra grande no existen ahí: solo están en las pruebas. En la pregunta, la medición marca «tapado» lo que está detrás de la hoja: es lo que debe pasar.
 

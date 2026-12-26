@@ -287,6 +287,27 @@ describe('CA-22 · la pantalla', () => {
     expect(servidor.anulaciones()).toEqual([]);
   });
 
+  it('al anularla y volver antes de un minuto, la tarjeta ya dice «Anulada»', async () => {
+    servidor.marcadas = [unaMarcada(4, { lineas: 4, total: 1700 }, [TRAS_UN_CIERRE])];
+    yaVendida(servidor, 4, 1700, CO_01_COMPLETO, { hora: enLima('2026-12-22T18:40') });
+    const app = await abrir();
+    await seLee('Si no la conoces, anúlala.');
+    await pulsar(tarjetaDe('17.00'));
+    const antes = pedidas();
+    await pulsar('Anular venta');
+    await avanzar(700);
+    await pulsar('Sí, anular');
+    await avanzar(500);
+    expect(servidor.anulaciones()).toHaveLength(1);
+    await pulsar('Volver');
+    await avanzar(500);
+    expect(app.getPathname()).toBe('/marcadas');
+    expect(pedidas()).toBeGreaterThan(antes);
+    await seLee('Anulada');
+    noDice('Si no la conoces');
+    expect(tachados('S/ 17.00')).toEqual([true]);
+  });
+
   it('dos toques seguidos en una abren una sola', async () => {
     lasDelDibujo(servidor);
     yaVendida(servidor, 4, 1700, CO_01_COMPLETO, { hora: enLima('2026-12-22T18:40') });

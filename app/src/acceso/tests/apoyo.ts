@@ -863,7 +863,13 @@ export function instalarServidor() {
     nuevoId: () => deOtro(),
   });
   const deMarcadas = libroDeMarcadas({
-    lista: () => servidor.marcadas,
+    // Anularla en «Venta» también se ve aquí.
+    lista: () => {
+      const anuladas = new Set(ventas.anulaciones().map((a) => a.venta));
+      return servidor.marcadas.map((m) =>
+        anuladas.has(m.venta.id) ? { ...m, venta: { ...m.venta, anulada: true } } : m,
+      );
+    },
     revisadasHasta: () => servidor.revisadasHasta,
     ponerRevisadas(hasta) {
       servidor.revisadasHasta = hasta;

@@ -115,8 +115,12 @@ export const TEXTO_014 = {
   enviandoUna: 'Enviando 1 venta… Deja la app abierta.',
   esperando: (n: number) =>
     `Faltan enviar ${n} ventas. Se enviarán solas cuando haya internet. No borres la app.`,
+  esperandoUna:
+    'Falta enviar 1 venta. Se enviará sola cuando haya internet. No borres la app.',
   alEntrar: (n: number) =>
     `Faltan enviar ${n} ventas. Se enviarán cuando vuelvas a entrar. No borres la app.`,
+  alEntrarUna:
+    'Falta enviar 1 venta. Se enviará cuando vuelvas a entrar. No borres la app.',
   listo: (n: number) => `Listo. Se enviaron las ${n} ventas que faltaban.`,
   listaUna: 'Listo. Se envió la venta que faltaba.',
   noEntro: '1 venta de S/ 12.00 no entró a tus cuentas. Toca para verla.',

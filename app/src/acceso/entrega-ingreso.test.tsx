@@ -154,7 +154,7 @@ describe('CA-16 · «Ingreso» dice en qué va', () => {
     celularCerrado(servidor, SEIS.slice(0, 1));
     servidor.cortado = true;
     await enIngreso();
-    await seLee('Falta enviar 1 venta.', 'No borres la app.');
+    await seLee(T.esperandoUna);
     noDice('Faltan enviar', '1 ventas');
   });
 
@@ -365,6 +365,20 @@ describe('CA-18 · con el PIN cambiado', () => {
     expect(enLaCola()).toEqual([]);
   });
 
+  it('volver de segundo plano no cuenta como abrir la app otra vez: no reintenta', async () => {
+    await enIngreso();
+    await seLee(T.alEntrar(6));
+    for (let vez = 0; vez < 3; vez += 1) await volverDelFondo(600);
+    await avanzar(61_000);
+    expect(enviadas()).toBe(1);
+    await seLee(T.alEntrar(6));
+    // Cerrada del todo y abierta otra vez, sí.
+    await cerrar();
+    await enIngreso();
+    expect(enviadas()).toBe(2);
+    expect(enLaCola()).toEqual(IDS);
+  });
+
   it('entra, vende sin señal y la cierran otra vez: empieza de nuevo, y cuenta solo lo de ahora', async () => {
     await enIngreso();
     await seLee(T.alEntrar(6));
@@ -387,6 +401,36 @@ describe('CA-18 · con el PIN cambiado', () => {
     await enIngreso();
     await seLee(T.alEntrar(6));
     expect(enLaCola()).toEqual(IDS);
+  });
+});
+
+it('CA-18 · con una sola y el PIN cambiado, en singular', async () => {
+  celularCerrado(servidor, SEIS.slice(0, 1));
+  servidor.olvidarToken(TOKEN);
+  await enIngreso();
+  await seLee(T.alEntrarUna);
+  noDice('Faltan enviar', '1 ventas');
+});
+
+describe('CA-26 · ya estaba cerrada al actualizar la app: su pase no dice la bodega', () => {
+  it('no se rompe nada, y las ventas salen al volver a entrar, una vez', async () => {
+    celularCerrado(servidor, SEIS, [PASE_ANTERIOR]);
+    await enIngreso();
+    await avanzar(61_000);
+    await campo('Tu PIN');
+    expect(servidor.pedidos).toEqual([]);
+    expect(enLaCola()).toEqual(IDS);
+    expect(pasesGuardados()).toStrictEqual([PASE_ANTERIOR]);
+
+    await volverAEntrar();
+    await avanzar(31_000);
+    // El pase de antes sigue sirviendo para ingresar.
+    expect(servidor.de('ingresar').map((p) => p.cuerpo?.pase)).toEqual([TOKEN]);
+    expect(servidor.entregadas()).toEqual(IDS.map((id) => [id, OTRO_TOKEN]));
+    expect(entraron()).toEqual(IDS);
+    expect(stock()).toBe(18);
+    expect(enLaCola()).toEqual([]);
+    expect(pasesGuardados()).toStrictEqual([[NUMERO, OTRO_TOKEN, BODEGA.id]]);
   });
 });
 

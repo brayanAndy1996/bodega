@@ -267,14 +267,23 @@ describe('CA-22 · cada motivo, letra por letra', () => {
     expect(textos([motivo], venta)).toEqual([texto]);
   });
 
-  it('un cierre de otro día dice la fecha', () => {
+  it('un cierre de otro día dice la fecha, con «el»', () => {
     const cierre = enLima('2026-12-20T18:00');
-    const [despues, antes] = textos([
-      { motivo: 'tras_un_cierre', cierre, despues: true },
-      { motivo: 'tras_un_cierre', cierre, despues: false },
+    expect(
+      textos([
+        { motivo: 'tras_un_cierre', cierre, despues: true },
+        { motivo: 'tras_un_cierre', cierre, despues: false },
+      ]),
+    ).toEqual([
+      'Se hizo después de cerrarse la sesión de ese celular, que fue el 20 de diciembre, 6:00 p. m. Si no la conoces, anúlala.',
+      'Llegó de un celular al que le quitaste el acceso el 20 de diciembre, 6:00 p. m. Según ese celular, se hizo antes. Si no la conoces, anúlala.',
     ]);
-    expect(despues).toContain('20 de diciembre, 6:00 p. m. Si no la conoces, anúlala.');
-    expect(antes).toContain('20 de diciembre, 6:00 p. m. Según ese celular, se hizo antes.');
+  });
+
+  it('la hora que puso la app, de otro día, también lleva «el»; la del celular, no', () => {
+    expect(textos([HORA_CORREGIDA], { hora: enLima('2026-12-20T08:00') })).toEqual([
+      'La hora de ese celular estaba mal: decía 20 de diciembre de 2028, 10:42 a. m. La app puso el 20 de diciembre, 8:00 a. m.',
+    ]);
   });
 
   it('uno por motivo y en el mismo orden, también con uno desconocido en medio', () => {

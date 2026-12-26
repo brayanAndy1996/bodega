@@ -357,15 +357,31 @@ async fn ca_07_uno_ajeno_y_uno_que_no_existe_son_iguales(
     assert_eq!(listar(&app, &ajeno).await.par(), SIN_PRODUCTOS);
 }
 
-/// Uno que salió solo ya no estaba abierto: 200, sin anotar nada y sin cambiar por qué se cerró.
+/// Uno que salió solo ya no estaba abierto: 200, sin anotar nada y sin cambiar cuándo ni por qué se
+/// cerró. Solo queda la hora en que el dueño le quitó el acceso (spec 014).
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_07_uno_que_ya_habia_salido(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
     let (app, tokens, ahora) = con_abiertos(&prueba, 3).await;
     assert_eq!(salir(&app, &tokens[1]).await.estado, 204);
+    let suya = format!(
+        "SELECT concat_ws('|', motivo_cierre, cerrada_en, apartada_en IS NOT NULL)
+           FROM sesiones WHERE id = '{}'",
+        sesion_id(2)
+    );
+    let al_salir = prueba.filas(&suya).await.remove(0);
+    let (cierre, apartada) = al_salir.rsplit_once('|').unwrap();
+    assert!(cierre.starts_with("salir|2"), "{cierre}");
+    assert_eq!(apartada, "f");
     let antes = prueba.foto(None).await;
     let r = cerrar_celular(&app, &tokens[0], &sesion_id(2)).await;
     assert_eq!(r.json(200), lista(ahora, &[1, 3]));
+    assert_eq!(prueba.filas(&suya).await, [format!("{cierre}|t")]);
+    // Sin esa hora, nada más cambió en toda la base.
+    let apartadas = "WITH q AS (UPDATE sesiones SET apartada_en = NULL
+                                 WHERE apartada_en IS NOT NULL RETURNING id)
+                     SELECT id::text FROM q";
+    assert_eq!(prueba.filas(apartadas).await, [sesion_id(2)]);
     assert_eq!(prueba.foto(None).await, antes);
     assert_eq!(listar(&app, &tokens[1]).await.par(), SESION_CERRADA);
 }

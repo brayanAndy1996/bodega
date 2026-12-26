@@ -33,7 +33,7 @@ async fn lo_que_se_conserva(prueba: &Prueba) -> Vec<String> {
         .textos(
             "SELECT 'bodegas' || (to_jsonb(t) - 'codigos_propios' - 'revisadas_hasta')::text FROM bodegas t
              UNION ALL SELECT 'usuarios' || t::text FROM usuarios t
-             UNION ALL SELECT 'sesiones' || (to_jsonb(t) - 'modelo')::text FROM sesiones t
+             UNION ALL SELECT 'sesiones' || (to_jsonb(t) - 'modelo' - 'apartada_en')::text FROM sesiones t
              UNION ALL SELECT 'bitacora' || t::text FROM bitacora t
              UNION ALL SELECT 'intentos' || t::text FROM intentos_ingreso t
              ORDER BY 1",
@@ -376,8 +376,8 @@ async fn ca_12_migrar_una_base_de_la_006_no_cambia_ninguna_venta(
                       FROM information_schema.column_privileges
                      WHERE table_schema = 'public' AND grantee <> 'mb_migra'
                        AND table_name NOT IN ('anulaciones', 'clientes', 'movimientos_cuenta')
-                       AND column_name NOT IN ('anula', 'cierre', 'cliente_id', 'modelo',
-                                               'revisadas_hasta')
+                       AND column_name NOT IN ('anula', 'apartada_en', 'cierre', 'cliente_id',
+                                               'modelo', 'revisadas_hasta')
                        AND (table_name, column_name, grantee, privilege_type)
                            <> ('bodegas', 'version', 'mb_plataforma', 'UPDATE') ORDER BY 1";
     assert_eq!(
@@ -799,7 +799,7 @@ async fn ca_15_migrar_una_base_de_la_011_no_cambia_ninguna_fila_y_las_sesiones_s
     assert_eq!(base.sesion(&HUELLA_B).await.unwrap(), Some(QUIEN_B));
 }
 
-/// Las dos bodegas venían trabajando con la 013: la duodécima no cambia ninguna fila, sus dos columnas
+/// Las dos bodegas venían trabajando con la 013: la duodécima no cambia ninguna fila, sus tres columnas
 /// quedan sin nada, y las que ya estaban marcadas salen como nuevas (spec 014, CA-15).
 #[sqlx::test(migrations = false)]
 async fn ca_15_migrar_una_base_de_la_013_no_cambia_ninguna_fila_y_las_marcadas_salen_nuevas(
@@ -838,14 +838,14 @@ async fn ca_15_migrar_una_base_de_la_013_no_cambia_ninguna_fila_y_las_marcadas_s
     let nuevas = "SELECT coalesce(string_agg(table_name || '.' || column_name, ' ' ORDER BY 1), '')
                     FROM information_schema.columns
                    WHERE table_schema = 'public'
-                     AND column_name IN ('cierre', 'revisadas_hasta')";
+                     AND column_name IN ('cierre', 'revisadas_hasta', 'apartada_en')";
     let nuevas = nuevas.replace("ORDER BY 1", "ORDER BY table_name");
     assert_eq!(prueba.texto(&nuevas).await, "", "ya estaba la duodécima");
     let resto = "SELECT 'clientes' || t::text FROM clientes t
                  UNION ALL SELECT 'cuentas' || t::text FROM movimientos_cuenta t
                  UNION ALL SELECT 'anulaciones' || t::text FROM anulaciones t
                  UNION ALL SELECT 'stock' || t::text FROM movimientos_stock t
-                 UNION ALL SELECT 'sesiones' || t::text FROM sesiones t
+                 UNION ALL SELECT 'sesiones' || (to_jsonb(t) - 'apartada_en')::text FROM sesiones t
                  UNION ALL SELECT 'fiadas' || concat_ws(' ', id, cliente_id) FROM ventas ORDER BY 1";
     let antes = (prueba.foto_sin_anular().await, prueba.textos(resto).await);
 
@@ -853,13 +853,14 @@ async fn ca_15_migrar_una_base_de_la_013_no_cambia_ninguna_fila_y_las_marcadas_s
 
     assert_eq!(
         prueba.texto(&nuevas).await,
-        "bodegas.revisadas_hasta ventas.cierre"
+        "bodegas.revisadas_hasta sesiones.apartada_en ventas.cierre"
     );
     let despues = (prueba.foto_sin_anular().await, prueba.textos(resto).await);
     assert_eq!(despues, antes);
     let vacias = "SELECT concat_ws(' ', (SELECT count(cierre) FROM ventas),
-                                        (SELECT sum(revisadas_hasta) FROM bodegas))";
-    assert_eq!(prueba.texto(vacias).await, "0 0");
+                                        (SELECT sum(revisadas_hasta) FROM bodegas),
+                                        (SELECT count(apartada_en) FROM sesiones))";
+    assert_eq!(prueba.texto(vacias).await, "0 0 0");
     let sin_revisar = "SELECT count(*)::text FROM pg_constraint WHERE NOT convalidated";
     assert_eq!(prueba.texto(sin_revisar).await, "0");
 

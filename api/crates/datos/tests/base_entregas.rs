@@ -9,7 +9,7 @@ use comun::clientes::{CARMEN, fiado};
 use comun::productos::{LECHE, creado};
 use comun::ventas::{Cuando, DeVenta, Linea, YAPE, ahora, intentar_vender, otro, vender, venta};
 use comun::{A, HUELLA_A, PIN_HASH, PIN_NUEVO, Prueba, QUIEN_A, QUIEN_B, preparar};
-use datos::{Entrega, NuevoPin, PorQue, Quien, Vendido};
+use datos::{Cerrado, Entrega, NuevoPin, PorQue, Quien, Vendido};
 use dominio::Dinero;
 use dominio::horas::{Momento, Relojes, Tramo, situar};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
@@ -35,6 +35,14 @@ const MOTIVOS: [(&str, bool); 5] = [
     ("cerrado_por_el_dueno", true),
     ("retirado", true),
 ];
+
+/// Esa persona en otro celular.
+fn en(quien: Quien, celular: u128) -> Quien {
+    Quien {
+        dispositivo: Uuid::from_u128(celular),
+        ..quien
+    }
+}
 
 async fn abrir_con_vendedor(prueba: &Prueba) {
     prueba.abrir().await;
@@ -108,7 +116,7 @@ async fn ca_05_entrega_la_abierta_y_la_cerrada_por_cualquier_motivo(
 }
 
 /// «Por el motivo que sea»: el vendedor que ya no está entrega aunque su sesión se cerrara antes por
-/// otra cosa. Con la sesión sin cerrar, no.
+/// otra cosa, y las dos dicen que se le quitó el acceso. Con la sesión sin cerrar, no.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_04_entrega_quien_fue_retirado_pero_no_si_su_sesion_no_se_cerro(
     _: PgPoolOptions,
@@ -130,7 +138,7 @@ async fn ca_04_entrega_quien_fue_retirado_pero_no_si_su_sesion_no_se_cerro(
         .await;
     let de = |entrega: Option<Entrega>| entrega.map(|e| (e.quien, e.apartado));
     assert_eq!(de(llega(&prueba, 1).await), Some((VENDEDOR, Some(cierre))));
-    assert_eq!(de(llega(&prueba, 2).await), Some((VENDEDOR, None)));
+    assert_eq!(de(llega(&prueba, 2).await), Some((VENDEDOR, Some(cierre))));
     assert_eq!(llega(&prueba, 3).await, None);
 }
 
@@ -232,7 +240,7 @@ async fn ca_07_de_que_sesion_es_una_venta(_: PgPoolOptions, conexion: PgConnectO
         (1, VENDEDOR, 0, Some(5 * DIA)),
         (2, DUENO, 6 * DIA, Some(8 * DIA)),
     ];
-    let casos: Vec<(&str, Vec<Sesion>, i64, u8)> = vec![
+    let mut casos: Vec<(&str, Vec<Sesion>, i64, u8)> = vec![
         // La tabla.
         (
             "el 21 a las 3:00 p. m.",
@@ -248,7 +256,7 @@ async fn ca_07_de_que_sesion_es_una_venta(_: PgPoolOptions, conexion: PgConnectO
         ),
         // 1. Desde que empezó la que envía, es suya.
         ("al empezar la que envía", sola.clone(), entro, ENVIA),
-        ("un milisegundo antes", sola.clone(), entro - 1, 1),
+        ("un milisegundo antes", sola.clone(), entro - 1, ENVIA),
         ("recién", abiertas.clone(), entro + DIA, ENVIA),
         // 2. La que seguía abierta, y si eran varias, la última en empezar.
         ("dos abiertas, con las dos", abiertas.clone(), 10 * DIA, 2),
@@ -279,7 +287,7 @@ async fn ca_07_de_que_sesion_es_una_venta(_: PgPoolOptions, conexion: PgConnectO
         ("entre las dos seguidas", seguidas.clone(), 6 * DIA - 1, 1),
         ("al empezar la segunda", seguidas, 6 * DIA, 2),
         ("al empezar la primera", sola.clone(), 0, 1),
-        // 3. Antes de la primera no hay ninguna: es de la que envía.
+        // Antes de la primera no hay ninguna: es de la que envía.
         ("antes de todas", sola, -1, ENVIA),
         ("sin otra", vec![], DIA, ENVIA),
         (
@@ -289,6 +297,37 @@ async fn ca_07_de_que_sesion_es_una_venta(_: PgPoolOptions, conexion: PgConnectO
             ENVIA,
         ),
     ];
+    // Regla 3, y su tabla: la que envía entró a las 8:00:00.
+    let hasta = |cierre| vec![(1, VENDEDOR, 0, Some(cierre))];
+    let ayer = entro - 14 * HORA;
+    let recien = entro - 3 * MINUTO;
+    let hace_mucho = entro - 19 * DIA - 14 * HORA;
+    let venta = entro - 40 * SEGUNDO;
+    let abierta = vec![(1, VENDEDOR, 0, None)];
+    let con_otra = |cierre| vec![(1, VENDEDOR, 0, Some(cierre)), (2, DUENO, DIA, Some(ayer))];
+    casos.extend([
+        ("ayer, a los 5 minutos", hasta(ayer), ayer + 300_000, 1),
+        (
+            "ayer, a los 5 minutos y algo",
+            hasta(ayer),
+            ayer + 300_001,
+            1,
+        ),
+        ("ayer, 7:54:59", hasta(ayer), entro - 301_000, 1),
+        ("ayer, casi 7:55", hasta(ayer), entro - 300_001, 1),
+        ("ayer, 7:55:00", hasta(ayer), entro - 300_000, ENVIA),
+        ("se cerró 7:57, venta 7:59:20", hasta(recien), venta, 1),
+        ("cerrada 5 minutos antes", hasta(venta - 300_000), venta, 1),
+        ("un milisegundo más", hasta(venta - 300_001), venta, ENVIA),
+        ("el 1, 7:54:59", hasta(hace_mucho), entro - 301_000, 1),
+        ("el 1, 7:59:20", hasta(hace_mucho), venta, ENVIA),
+        ("sigue abierta, 7:59:20", abierta.clone(), venta, 1),
+        ("sigue abierta, casi 8:00", abierta, entro - 1, 1),
+        ("se cierra a esa hora", hasta(venta), venta, 1),
+        // Cuenta el cierre de la que da la regla 2, no el de la última en empezar.
+        ("dos, y una recién cerrada", con_otra(recien), venta, 1),
+        ("dos, y ninguna recién", con_otra(hace_mucho), venta, ENVIA),
+    ]);
     // Lejos de las que siembra `abrir`.
     let mut huella = 0x10;
     for (n, (que, sesiones, calculada, es_de)) in (0..).zip(casos) {
@@ -610,7 +649,7 @@ async fn ca_07_al_volver_a_entrar_lo_de_antes_es_de_quien_vendio(
     for pedida in [
         fiada,
         hecha(0x92, cierre + HORA),
-        hecha(0x93, entro - MINUTO),
+        hecha(0x93, entro - HORA),
         hecha(0x94, entro),
         hecha(0x95, ahora - HORA),
     ] {
@@ -622,7 +661,7 @@ async fn ca_07_al_volver_a_entrar_lo_de_antes_es_de_quien_vendio(
         [
             format!("91|a2|ce|{}|{{}}|-", cierre - HORA),
             format!("92|a2|ce|{}|{{tras_un_cierre}}|{cierre}", cierre + HORA),
-            format!("93|a2|ce|{}|{{tras_un_cierre}}|{cierre}", entro - MINUTO),
+            format!("93|a2|ce|{}|{{tras_un_cierre}}|{cierre}", entro - HORA),
             format!("94|a1|ce|{entro}|{{}}|-"),
             format!("95|a1|ce|{}|{{}}|-", ahora - HORA),
         ]
@@ -662,6 +701,208 @@ async fn ca_07_un_ingreso_descartado_no_acorta_el_plazo_de_la_buena(
             format!("92|a2|ce|{despues}|{{tras_un_cierre}}|{cierre}"),
         ]
     );
+}
+
+/// La tabla de «A se cerró», con lo que queda guardado: de quién es, a qué hora y si va marcada.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_07_la_tabla_de_quien_recien_entro(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let prueba = preparar(conexion);
+    abrir_con_vendedor(&prueba).await;
+    // La que envía es del dueño, desde las 8:00:00.
+    let entro = ahora() - HORA;
+    let siete_54_59 = entro - 301_000;
+    let siete_59_20 = entro - 40_000;
+    let ayer = entro - 14 * HORA;
+    let hace_mucho = entro - 19 * DIA - 14 * HORA;
+    let mut esperadas = Vec::new();
+    for (n, (cierre, hora, es_de)) in (1..).zip([
+        (Some(ayer), ayer + 300_000, Some(("a2", false))),
+        (Some(ayer), siete_54_59, Some(("a2", true))),
+        (Some(ayer), entro - 300_001, Some(("a2", true))),
+        (Some(ayer), entro - 300_000, Some(("a1", false))),
+        (Some(entro - 180_000), siete_59_20, Some(("a2", false))),
+        (Some(hace_mucho), siete_54_59, None),
+        (Some(hace_mucho), siete_59_20, Some(("a1", false))),
+        (None, siete_59_20, Some(("a2", false))),
+    ]) {
+        let en_ese = |quien| en(quien, 0xCE00 + u128::from(n));
+        let (suya, nueva) = (n, 100 + n);
+        let inicio = entro - 20 * DIA;
+        prueba
+            .abrir_en(en_ese(VENDEDOR), suya, None, inicio, inicio)
+            .await;
+        if let Some(cierre) = cierre {
+            prueba.cerrar_en(suya, "salir", cierre).await;
+        }
+        prueba
+            .abrir_en(en_ese(DUENO), nueva, None, entro, entro)
+            .await;
+        let id = 0x90 + u128::from(n);
+        let vendido = entregar(&prueba, nueva, &hecha(id, hora)).await;
+        let Some((persona, marcada)) = es_de else {
+            assert_eq!(vendido, Some(Vendido::FueraDePlazo), "{n}");
+            continue;
+        };
+        assert!(
+            matches!(vendido, Some(Vendido::Nueva(_))),
+            "{n}: {vendido:?}"
+        );
+        let queda = if persona == "a1" { entro } else { hora };
+        let marca = match cierre.filter(|_| marcada) {
+            Some(cierre) => format!("{{tras_un_cierre}}|{cierre}"),
+            None => "{}|-".to_owned(),
+        };
+        esperadas.push(format!("{id:x}|{persona}|{n:02x}|{queda}|{marca}"));
+    }
+    assert_eq!(quedaron(&prueba).await, esperadas);
+}
+
+/// Cuándo se le quitó el acceso a la sesión con esa huella, si se le quitó.
+async fn apartada(prueba: &Prueba, n: u8) -> Option<i64> {
+    let hora = prueba
+        .texto(&format!(
+            "SELECT coalesce(floor(extract(epoch FROM apartada_en) * 1000)::bigint::text, '-')
+               FROM sesiones WHERE huella = decode(repeat('{n:02x}', 32), 'hex')"
+        ))
+        .await;
+    hora.parse().ok()
+}
+
+/// La tabla «La sesión que envía | Qué pasó antes», fila por fila. El dueño cierra desde el suyo, y
+/// todas las ventas son de antes de cerrarse.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_04_que_paso_antes_con_la_que_envia(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let prueba = preparar(conexion);
+    abrir_con_vendedor(&prueba).await;
+    let base = &prueba.base;
+    let ahora = ahora();
+    let (inicio, salio) = (ahora - 20 * DIA, ahora - 11 * DIA);
+    let hora = salio - HORA;
+    let cierra = async |n: u8| {
+        let cual = prueba.sesion_de(&[n; 32]).await;
+        let antes = prueba.ahora().await;
+        let cerrado = base.cerrar_celular(QUIEN_A, &HUELLA_A, cual).await.unwrap();
+        assert!(matches!(cerrado, Cerrado::Listo(_)), "{n}: {cerrado:?}");
+        antes..=prueba.ahora().await
+    };
+    let entrega = async |n: u8, id: u128| {
+        let vendido = entregar(&prueba, n, &hecha(id, hora)).await;
+        assert!(
+            matches!(vendido, Some(Vendido::Nueva(_))),
+            "{n}: {vendido:?}"
+        );
+    };
+    let sin_marca = |id: u128, persona: &str, celular: &str| {
+        format!("{id:x}|{persona}|{celular}|{hora}|{{}}|-")
+    };
+    let marcada = |id: u128, persona: &str, celular: &str, cierre: i64| {
+        format!("{id:x}|{persona}|{celular}|{hora}|{{tras_un_cierre}}|{cierre}")
+    };
+
+    // Salió, el mismo celular volvió a entrar, y el dueño lo cerró.
+    let uno = en(VENDEDOR, 0xC1);
+    prueba.abrir_en(uno, 1, None, inicio, inicio).await;
+    prueba.cerrar_en(1, "salir", salio).await;
+    let volvio = ahora - 10 * DIA;
+    prueba.abrir_en(uno, 2, None, volvio, volvio).await;
+    let cuando = cierra(2).await;
+    let del_uno = apartada(&prueba, 1).await.unwrap();
+    assert!(cuando.contains(&del_uno), "{del_uno} {cuando:?}");
+    entrega(1, 0x91).await;
+
+    // Salió un minuto antes de que el dueño, con la lista ya abierta, tocara «Cerrar».
+    prueba
+        .abrir_en(en(VENDEDOR, 0xC2), 3, None, inicio, inicio)
+        .await;
+    prueba.cerrar_en(3, "salir", ahora - MINUTO).await;
+    let cuando = cierra(3).await;
+    let del_dos = apartada(&prueba, 3).await.unwrap();
+    assert!(cuando.contains(&del_dos), "{del_dos} {cuando:?}");
+    entrega(3, 0x92).await;
+
+    // Lo cerró el dueño y volvió a entrar: con la nueva no se marca, tampoco si después sale. Con la
+    // de antes, sí.
+    let tres = en(DUENO, 0xC3);
+    prueba.abrir_en(tres, 4, None, inicio, inicio).await;
+    cierra(4).await;
+    assert!(entrar(base, tres, PIN_HASH, &[5; 32]).await.unwrap());
+    entrega(5, 0x93).await;
+    base.cerrar_sesion(&[5; 32], "salir").await.unwrap();
+    entrega(5, 0x94).await;
+    assert_eq!(apartada(&prueba, 5).await, None);
+    let del_tres = apartada(&prueba, 4).await.unwrap();
+    entrega(4, 0x95).await;
+
+    // Salió, y nadie más tocó nada.
+    prueba
+        .abrir_en(en(DUENO, 0xC4), 6, None, inicio, inicio)
+        .await;
+    prueba.cerrar_en(6, "salir", salio).await;
+    entrega(6, 0x96).await;
+
+    // Salió de otro celular, y después retiraron a su persona: cuenta cuándo salió.
+    prueba
+        .abrir_en(en(VENDEDOR, 0xC5), 7, None, inicio, inicio)
+        .await;
+    prueba.cerrar_en(7, "salir", salio).await;
+    entrega(7, 0x97).await;
+    prueba
+        .sql("UPDATE usuarios SET activo = false WHERE rol = 'vendedor'")
+        .await;
+    entrega(7, 0x98).await;
+    // A quien además el dueño le cerró el celular, le sigue valiendo esa hora.
+    entrega(1, 0x99).await;
+
+    assert_eq!(
+        quedaron(&prueba).await,
+        [
+            marcada(0x91, "a2", "c1", del_uno),
+            marcada(0x92, "a2", "c2", del_dos),
+            sin_marca(0x93, "a1", "c3"),
+            sin_marca(0x94, "a1", "c3"),
+            marcada(0x95, "a1", "c3", del_tres),
+            sin_marca(0x96, "a1", "c4"),
+            sin_marca(0x97, "a2", "c5"),
+            marcada(0x98, "a2", "c5", salio),
+            marcada(0x99, "a2", "c1", del_uno),
+        ]
+    );
+}
+
+/// Básico, alternando dos celulares: cada ingreso cierra el otro, y ninguno queda apartado.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_03_alternar_dos_en_basico_no_marca_nada(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let prueba = preparar(conexion);
+    prueba.abrir().await;
+    prueba.sql("UPDATE bodegas SET plan = 'basico'").await;
+    for n in 1..=5 {
+        let quien = en(DUENO, 0xC0 + u128::from(n % 2));
+        let entro = entrar(&prueba.base, quien, PIN_HASH, &[n; 32]).await;
+        assert!(entro.unwrap(), "{n}");
+    }
+    assert_eq!(
+        prueba.motivos(A).await[..5],
+        [
+            "01|otro_celular",
+            "02|otro_celular",
+            "03|otro_celular",
+            "04|otro_celular",
+            "05|-"
+        ]
+    );
+    let mut esperadas = Vec::new();
+    for n in 1..=5 {
+        let entrega = llega(&prueba, n).await.unwrap();
+        assert_eq!(entrega.apartado, None, "{n}");
+        let (id, hora) = (0x90 + u128::from(n), entrega.sesion.inicio);
+        let vendido = entregar(&prueba, n, &hecha(id, hora)).await;
+        assert!(
+            matches!(vendido, Some(Vendido::Nueva(_))),
+            "{n}: {vendido:?}"
+        );
+        esperadas.push(format!("{id:x}|a1|c{}|{hora}|{{}}|-", n % 2));
+    }
+    assert_eq!(quedaron(&prueba).await, esperadas);
 }
 
 /// El mismo celular apartado entrega 8 suyas: entran las 8, marcadas y a su nombre. Si vuelve a

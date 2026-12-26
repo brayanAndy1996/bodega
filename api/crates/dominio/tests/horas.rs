@@ -93,6 +93,14 @@ fn ca_01_la_tabla_que_hora_vale() {
             false,
         ),
         (
+            "40 segundos atrasado, y se corrige antes de enviar",
+            a_las(7, 59) + 30 * SEGUNDO,
+            a_las(8, 0) + 30 * SEGUNDO,
+            a_las(8, 0) + 30 * SEGUNDO,
+            a_las(8, 0),
+            false,
+        ),
+        (
             "adelantado 2 años",
             DOS_ANIOS_DESPUES + 10 * HORA + 42 * MINUTO,
             DOS_ANIOS_DESPUES + 10 * HORA + 52 * MINUTO,

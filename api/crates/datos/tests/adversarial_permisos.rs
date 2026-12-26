@@ -252,6 +252,7 @@ async fn ningun_rol_escapa_con_sql_directo(_: PgPoolOptions, conexion: PgConnect
             &[
                 "UPDATE usuarios SET pin_hash = 'x'",
                 "UPDATE sesiones SET conocido = true",
+                "UPDATE sesiones SET apartada_en = NULL",
                 "SELECT * FROM intentos_ingreso",
                 "UPDATE intentos_ingreso SET fallos = '{}'",
                 // La hora la pone la base.
@@ -474,6 +475,7 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
             "mb_plataforma intentos_ingreso.bloqueado_hasta",
             "mb_plataforma intentos_ingreso.clave",
             "mb_plataforma intentos_ingreso.fallos",
+            "mb_plataforma sesiones.apartada_en",
             "mb_plataforma sesiones.cerrada_en",
             "mb_plataforma sesiones.conocido",
             "mb_plataforma sesiones.motivo_cierre",

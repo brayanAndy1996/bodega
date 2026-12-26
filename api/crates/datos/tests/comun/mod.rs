@@ -380,6 +380,9 @@ impl Prueba {
         let marcadas = "SELECT concat_ws(' ', 'cierre', bodega_id, id, cierre) FROM ventas
                          WHERE cierre IS NOT NULL
                         UNION ALL
+                        SELECT concat_ws(' ', 'apartada', bodega_id, id, apartada_en) FROM sesiones
+                         WHERE apartada_en IS NOT NULL
+                        UNION ALL
                         SELECT concat_ws(' ', 'revisadas', id, revisadas_hasta) FROM bodegas
                          WHERE revisadas_hasta <> 0 ORDER BY 1";
         todo.extend(self.textos(marcadas).await);
@@ -392,7 +395,7 @@ impl Prueba {
         self.textos(
             "SELECT 'bodegas' || (to_jsonb(t) - 'revisadas_hasta')::text FROM bodegas t
              UNION ALL SELECT 'usuarios' || t::text FROM usuarios t
-             UNION ALL SELECT 'sesiones' || (to_jsonb(t) - 'modelo')::text FROM sesiones t
+             UNION ALL SELECT 'sesiones' || (to_jsonb(t) - 'modelo' - 'apartada_en')::text FROM sesiones t
              UNION ALL SELECT 'productos' || t::text FROM productos t
              UNION ALL SELECT 'movimientos' || (to_jsonb(t) - 'anula')::text
                          FROM movimientos_stock t

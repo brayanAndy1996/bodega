@@ -674,6 +674,99 @@ async fn ca_07_cerrar_un_celular_cierra_todas_sus_sesiones(
     }
 }
 
+/// Spec 014, «Tras un cierre»: al cerrar un celular queda la hora en todas las sesiones que tuvo, de
+/// cualquier persona y también en las ya cerradas, que conservan su cierre y su motivo. Cerrarlo otra
+/// vez solo se la pone a las nuevas.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_04_cerrar_aparta_todas_sus_sesiones_y_la_primera_hora_queda(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = preparar(conexion);
+    let [_, _, _, tres, _] = prueba.con_cinco().await;
+    // El 3 tiene además una del vendedor y dos ya cerradas; en B hay uno con su `dispositivo`.
+    let en_b = Quien {
+        dispositivo: dueno(3).dispositivo,
+        ..QUIEN_B
+    };
+    for (quien, n) in [(vendedor(3), 5), (dueno(3), 6), (vendedor(3), 7), (en_b, 8)] {
+        prueba.abrir_a_mano(quien, n, None, 9 * DIA, HORA).await;
+    }
+    let ahora = prueba.ahora().await;
+    prueba.cerrar_en(6, "salir", ahora - 3 * DIA).await;
+    prueba.cerrar_en(7, "pin_cambiado", ahora - 2 * DIA).await;
+    // `huella|apartada|cerrada|motivo` de las que tienen algo de eso.
+    let consulta = "SELECT concat_ws('|', encode(substr(huella, 1, 1), 'hex'),
+                                     coalesce(apartada_en::text, '-'), cerrada_en, motivo_cierre)
+                      FROM sesiones
+                     WHERE apartada_en IS NOT NULL OR cerrada_en IS NOT NULL ORDER BY huella";
+    let antes = prueba.textos(consulta).await;
+    assert_eq!(antes.len(), 2);
+    let sin_apartar = |n: &str| {
+        let suya = antes.iter().find(|f| f.starts_with(n)).unwrap();
+        suya.split_once("|-|").unwrap().1.to_owned()
+    };
+
+    // Con el identificador de una que ya estaba cerrada, que también vale.
+    let vieja = prueba.sesion_de(&[6; 32]).await;
+    prueba.cierra(&HUELLA_A, vieja).await;
+    let hora = "SELECT apartada_en::text FROM sesiones WHERE get_byte(huella, 0) = 3";
+    let primera = prueba.texto(hora).await;
+    let apartadas = [
+        format!("03|{primera}|{primera}|cerrado_por_el_dueno"),
+        format!("05|{primera}|{primera}|cerrado_por_el_dueno"),
+        format!("06|{primera}|{}", sin_apartar("06")),
+        format!("07|{primera}|{}", sin_apartar("07")),
+    ];
+    assert_eq!(prueba.textos(consulta).await, apartadas);
+
+    // Vuelve a entrar: la nueva no hereda nada. Y se cierra otra vez.
+    assert_eq!(prueba.entra(dueno(3), 9, None).await, Apertura::Abierta);
+    assert_eq!(prueba.textos(consulta).await, apartadas);
+    for _ in 0..2 {
+        prueba.cierra(&HUELLA_A, tres).await;
+        let segunda = prueba.texto(&hora.replace("= 3", "= 9")).await;
+        assert_ne!(segunda, primera);
+        let mut esperadas = apartadas.to_vec();
+        esperadas.push(format!("09|{segunda}|{segunda}|cerrado_por_el_dueno"));
+        assert_eq!(prueba.textos(consulta).await, esperadas);
+    }
+}
+
+/// Spec 014: cerrarlo al ingresar con el tope lleno lo aparta igual; entrar de nuevo en uno propio,
+/// salir o cambiar el PIN, no.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_04_al_ingresar_con_el_tope_lleno_se_aparta_y_al_salir_no(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = preparar(conexion);
+    let [_, uno, ..] = prueba.con_cinco().await;
+    let vieja = 9 * DIA;
+    prueba
+        .abrir_a_mano(vendedor(1), 5, None, vieja, vieja)
+        .await;
+    prueba.base.cerrar_sesion(&[5; 32], "salir").await.unwrap();
+    llena(prueba.entra(dueno(6), 6, None).await);
+    let apartadas = "SELECT encode(substr(huella, 1, 1), 'hex') FROM sesiones
+                      WHERE apartada_en IS NOT NULL ORDER BY huella";
+    assert_eq!(prueba.textos(apartadas).await, Vec::<String>::new());
+    let entra = prueba.entra(dueno(6), 6, Some(uno)).await;
+    assert_eq!(entra, Apertura::Abierta);
+    assert_eq!(prueba.textos(apartadas).await, ["01", "05"]);
+
+    prueba.base.cerrar_sesion(&[2; 32], "salir").await.unwrap();
+    assert_eq!(prueba.entra(dueno(3), 7, None).await, Apertura::Abierta);
+    let cambio = NuevoPin {
+        quien: QUIEN_A,
+        sesion: &HUELLA_A,
+        anterior: PIN_HASH,
+        nuevo: PIN_NUEVO,
+    };
+    assert!(prueba.base.cambiar_pin(cambio).await.unwrap());
+    assert_eq!(prueba.textos(apartadas).await, ["01", "05"]);
+}
+
 /// Se cierra también lo que no cuenta como abierto: si no, reviviría al activar a la persona. Sin
 /// nada abierto, no hay fila.
 #[sqlx::test(migrator = "datos::MIGRADOR")]

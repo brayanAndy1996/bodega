@@ -270,11 +270,17 @@ fn segun_la_tabla(sesiones: &[Una], envia: usize, calculada: i64) -> Option<(&'s
     let suya = if calculada >= la_que_envia.inicio {
         la_que_envia
     } else {
+        let faltaba = la_que_envia.inicio - calculada;
         let antes = || sesiones.iter().filter(|s| s.inicio <= calculada).copied();
         antes()
             .filter(abierta_a_esa_hora)
             .max_by_key(|s| s.inicio)
-            .or_else(|| antes().max_by_key(|s| (s.cierre, s.inicio)))
+            .or_else(|| {
+                let ultima = antes().max_by_key(|s| (s.cierre, s.inicio))?;
+                // Regla 3: la que envía empezaba enseguida, y la otra se cerró hace rato.
+                let hace_rato = calculada - ultima.cierre? > 5 * MINUTO;
+                (faltaba > 5 * MINUTO || !hace_rato).then_some(ultima)
+            })
             .unwrap_or(la_que_envia)
     };
     let despues = suya.cierre.map_or(i64::MIN, |cierre| calculada - cierre);
@@ -329,7 +335,12 @@ async fn sesiones_que_se_pisan_al_azar(_: PgPoolOptions, conexion: PgConnectOpti
         for _ in 0..25 {
             v += 1;
             let envia = usize::try_from(azar(10)).unwrap();
-            let hora = ya - azar(22 * 24) * HORA - 15 * MINUTO;
+            // Una de cada cinco, 3 minutos antes de que empiece la que la envía.
+            let hora = if azar(5) == 0 {
+                sesiones[envia].inicio - 3 * MINUTO
+            } else {
+                ya - azar(22 * 24) * HORA - 15 * MINUTO
+            };
             let r = vender(&app, &tokens[envia], v, hecha_a_las(una_leche(), hora)).await;
             let quedo = prueba.quedo(v).await;
             let caso = format!("celular {vuelta}, venta {v}");
@@ -373,7 +384,7 @@ async fn la_entrega_y_el_ingreso_envian_la_misma(_: PgPoolOptions, conexion: PgC
     let servidores = [app.clone(), prueba.servidor(CLAVE)];
     for v in 1..=6 {
         // Unas de antes del cierre y otras de entre el cierre y el ingreso.
-        let hora = ya - 2 * HORA + i64::from(v) * 19 * MINUTO;
+        let hora = ya - 2 * HORA + i64::from(v) * 18 * MINUTO;
         let fiada = venta(&[linea(LECHE, 1, 450)], fiado(1), 450);
         let cuerpo = hecha_a_las(fiada, hora);
         let mut dos = vec![(&*cerrada, v, cuerpo.clone()), (&*nueva, v, cuerpo)];
@@ -609,9 +620,68 @@ async fn una_avalancha_cerrada_no_frena_a_otra_bodega(
 
 // --- Una lista que no abre ---
 
+/// Cuenta ese producto 8 000 veces, como lo dejaría la ruta: uno cada 10 segundos de hace dos días y el
+/// último, hace `ultimo`. Por partes: en una sola orden, mover tantas veces el mismo tarda mucho más.
+async fn contado_8000_veces(prueba: &Prueba, n: u32, ultimo: &str) {
+    for parte in 0..32 {
+        prueba
+            .sql(&format!(
+                "INSERT INTO movimientos_stock
+                     (bodega_id, producto_id, tipo, motivo, por_kilo, cambio, version, usuario_id, en)
+                 SELECT b.id, '{}', 'correccion', 'conteo', false, CASE n % 2 WHEN 0 THEN 1 ELSE -1 END,
+                        b.version + n, u.id,
+                        CASE WHEN {parte} = 31 AND n = 250 THEN now() - interval '{ultimo}'
+                             ELSE now() - interval '2 days'
+                                  + ({parte} * 250 + n) * interval '10 seconds' END
+                   FROM bodegas b JOIN usuarios u ON u.bodega_id = b.id AND u.rol = 'vendedor',
+                        generate_series(1, 250) n;
+                 UPDATE bodegas SET version = version + 250",
+                id(n)
+            ))
+            .await;
+    }
+}
+
+/// Entrega 20 ventas con esas 200 líneas, hechas hace 3 horas, y comprueba que el dueño las ve en 0.5
+/// segundos (CA-14) y que por llegar tras contar nombra solo `resto`: si la lista no abre,
+/// ninguna rara le llega. Deja la base sin ventas.
+async fn abre_y_solo_nombra(prueba: &Prueba, app: &Router, lineas: &[Value], resto: Value) {
+    let ya = reloj();
+    let dueno = sesion(prueba, 1, CELULAR, 1, ya - 60 * DIA).await;
+    let cerrada = sesion(prueba, 2, VENDEDOR, 2, ya - 60 * DIA).await;
+    prueba.cerrada(2, "retirado", ya).await;
+    assert_eq!(lineas.len(), 200);
+    for v in 1..=20 {
+        let larga = venta(lineas, yape(), 200 * 450);
+        let r = vender(app, &cerrada, v, hecha_a_las(larga, ya - 3 * HORA)).await;
+        entregada(&r, 201, v, 200 * 450);
+    }
+    prueba.sql("ANALYZE").await;
+    let mut paginas = Vec::new();
+    for _ in 0..3 {
+        let inicio = Instant::now();
+        let r = ver_marcadas(app, &dueno, None).await;
+        paginas.push((r, inicio.elapsed()));
+    }
+    // «Siempre cuadra» cruza cada conteo con cada línea, y aquí no le alcanza el tiempo.
+    prueba.sql("TRUNCATE ventas, productos CASCADE").await;
+    let motivo = json!({ "motivo": "llego_tras_contar", "mas": 0, "productos": [resto] });
+    for (r, tardo) in &paginas {
+        assert_eq!(r.estado, 200, "en {tardo:?}: {}", r.texto);
+        let vistas = r.json(200);
+        assert_eq!(vistas["nuevas"], 20);
+        let ventas = vistas["ventas"].as_array().unwrap();
+        assert_eq!(ventas.len(), 20);
+        for marcada in ventas {
+            assert_eq!(marcada["motivos"][1], motivo);
+        }
+    }
+    let tardo = mediana(paginas.into_iter().map(|(_, tardo)| tardo).collect());
+    assert!(tardo <= Duration::from_millis(500), "{tardo:?}");
+}
+
 /// Con una sesión abierta alguien cuenta 8 000 veces la leche. Después llegan 20 ventas de 200 líneas de
-/// leche hechas antes del último conteo. El dueño igual ve su lista, y en 0.5 segundos (CA-14): si no
-/// abre, ninguna rara le llega.
+/// leche hechas antes del último conteo.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn pesada_la_lista_abre_con_un_producto_muy_contado(
     _: PgPoolOptions,
@@ -620,53 +690,32 @@ async fn pesada_la_lista_abre_con_un_producto_muy_contado(
     let _turno = sin_vecinos();
     let prueba = Prueba::nueva(conexion);
     let app = bodega(&prueba).await;
-    let ya = reloj();
-    let dueno = sesion(&prueba, 1, CELULAR, 1, ya - 60 * DIA).await;
-    let cerrada = sesion(&prueba, 2, VENDEDOR, 2, ya - 60 * DIA).await;
-    prueba.cerrada(2, "retirado", ya).await;
-    // Como los dejaría la ruta, uno cada 10 segundos de hace dos días; el último, hace una hora. Por
-    // partes: en una sola orden, mover tantas veces el mismo producto tarda mucho más.
-    for parte in 0..32 {
+    contado_8000_veces(&prueba, LECHE, "1 hour").await;
+    let resto = json!({ "nombre": "Leche", "se_vende_por": "unidad", "cantidad": 200 });
+    abre_y_solo_nombra(&prueba, &app, &vec![linea(LECHE, 1, 450); 200], resto).await;
+}
+
+/// Diez productos contados 8 000 veces cada uno, y solo el décimo se contó después de vender. Los otros
+/// nueve tienen miles de conteos y ninguno sirve: buscar entre todos tardaba 4.8 segundos.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn pesada_la_lista_abre_con_diez_muy_contados_y_uno_que_la_marca(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let _turno = sin_vecinos();
+    let prueba = Prueba::nueva(conexion);
+    let app = bodega(&prueba).await;
+    for n in 2..=10_u32 {
+        let (codigo, nombre) = (format!("77500000{n:05}"), format!("Inventado {n}"));
         prueba
-            .sql(&format!(
-                "INSERT INTO movimientos_stock
-                     (bodega_id, producto_id, tipo, motivo, por_kilo, cambio, version, usuario_id, en)
-                 SELECT b.id, '{}', 'correccion', 'conteo', false, CASE n % 2 WHEN 0 THEN 1 ELSE -1 END,
-                        b.version + n, u.id,
-                        CASE WHEN {parte} = 31 AND n = 250 THEN now() - interval '1 hour'
-                             ELSE now() - interval '2 days'
-                                  + ({parte} * 250 + n) * interval '10 seconds' END
-                   FROM bodegas b JOIN usuarios u ON u.bodega_id = b.id AND u.rol = 'vendedor',
-                        generate_series(1, 250) n;
-                 UPDATE bodegas SET version = version + 250",
-                id(LECHE)
-            ))
+            .producto(BODEGA, &id(n), &codigo, &nombre, "unidad", 450)
             .await;
     }
-    let lineas = vec![linea(LECHE, 1, 450); 200];
-    for v in 1..=20 {
-        let larga = venta(&lineas, yape(), 200 * 450);
-        let r = vender(&app, &cerrada, v, hecha_a_las(larga, ya - 3 * HORA)).await;
-        entregada(&r, 201, v, 200 * 450);
+    for n in 1..=10 {
+        let ultimo = if n == 10 { "1 hour" } else { "4 hours" };
+        contado_8000_veces(&prueba, n, ultimo).await;
     }
-    prueba.sql("ANALYZE").await;
-    let mut paginas = Vec::new();
-    for _ in 0..3 {
-        let inicio = Instant::now();
-        let r = ver_marcadas(&app, &dueno, None).await;
-        paginas.push((r, inicio.elapsed()));
-    }
-    // «Siempre cuadra» cruza cada conteo con cada línea, y aquí no le alcanza el tiempo.
-    prueba.sql("TRUNCATE ventas, productos CASCADE").await;
-    for (r, tardo) in &paginas {
-        assert_eq!(r.estado, 200, "en {tardo:?}: {}", r.texto);
-        let vistas = r.json(200);
-        assert_eq!(vistas["nuevas"], 20);
-        for marcada in vistas["ventas"].as_array().unwrap() {
-            let resto = json!([{ "nombre": "Leche", "se_vende_por": "unidad", "cantidad": 200 }]);
-            assert_eq!(marcada["motivos"][1]["productos"], resto);
-        }
-    }
-    let tardo = mediana(paginas.into_iter().map(|(_, tardo)| tardo).collect());
-    assert!(tardo <= Duration::from_millis(500), "{tardo:?}");
+    let lineas: Vec<_> = (0..200).map(|n| linea(n % 10 + 1, 1, 450)).collect();
+    let resto = json!({ "nombre": "Inventado 10", "se_vende_por": "unidad", "cantidad": 20 });
+    abre_y_solo_nombra(&prueba, &app, &lineas, resto).await;
 }

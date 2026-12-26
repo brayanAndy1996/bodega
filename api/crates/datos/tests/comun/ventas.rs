@@ -253,17 +253,23 @@ pub fn movido(producto: &Producto, stock: i64, version: i64) -> Producto {
 
 /// Lo que dice «Siempre cuadra» de `valores.md` y no impide la base, en todas las bodegas. Una
 /// fila por cada cosa que no cuadra. Las que llegaron tras contar se buscan desde los conteos, que
-/// son pocos: partiendo de cada venta, con muchas tarda demasiado.
+/// son pocos: partiendo de cada venta, con muchas tarda demasiado. Cada conteo vale para las que
+/// llegaron entre él y el siguiente de ese producto: así cuenta solo el último que había.
 pub const DESCUADRES: &str = "
-    WITH tras_contar AS MATERIALIZED (
+    WITH conteos AS MATERIALIZED (
+        SELECT bodega_id, producto_id, en, version,
+               lead(version) OVER (PARTITION BY bodega_id, producto_id ORDER BY version) AS siguiente
+          FROM movimientos_stock
+         WHERE tipo = 'correccion'
+           AND motivo NOT IN ('al_recibir', 'cambio_de_forma', 'al_crear')
+    ), tras_contar AS MATERIALIZED (
         SELECT DISTINCT v.bodega_id, v.id
-          FROM movimientos_stock c
+          FROM conteos c
           JOIN ventas v ON v.bodega_id = c.bodega_id AND v.version > c.version
+                       AND (c.siguiente IS NULL OR v.version < c.siguiente)
                        AND c.en > v.hora + interval '5 minutes'
           JOIN venta_lineas l ON l.bodega_id = v.bodega_id AND l.venta_id = v.id
-                             AND l.producto_id = c.producto_id AND l.movimiento_id IS NOT NULL
-         WHERE c.tipo = 'correccion'
-           AND c.motivo NOT IN ('al_recibir', 'cambio_de_forma', 'al_crear'))
+                             AND l.producto_id = c.producto_id AND l.movimiento_id IS NOT NULL)
     SELECT concat(right(v.bodega_id::text, 1), '|', right(v.id::text, 2), ': ', falla.dice)
       FROM ventas v
       LEFT JOIN tras_contar t ON t.bodega_id = v.bodega_id AND t.id = v.id,

@@ -73,7 +73,7 @@ async fn ca_01_la_tabla_que_hora_vale(_: PgPoolOptions, conexion: PgConnectOptio
     const DOS_ANOS: i64 = 730 * DIA;
     let prueba = Prueba::nueva(conexion);
     let app = bodega(&prueba).await;
-    // Entró a las 8:00 y la venta llega a las 10:52, menos en la tercera, que llega a las 8:03.
+    // Entró a las 8:00 y la venta llega a las 10:52, menos en las dos de recién entrado.
     let desde_las_8 = 172 * MINUTO;
     // Cuánto hace que entró; la venta y el envío según el celular, desde ahora; cuál queda y su marca.
     for (v, (que, entro, al_vender, al_enviar, queda, marcada)) in (1..).zip([
@@ -98,6 +98,14 @@ async fn ca_01_la_tabla_que_hora_vale(_: PgPoolOptions, conexion: PgConnectOptio
             3 * MINUTO,
             -5 * MINUTO,
             -3 * MINUTO,
+            Queda::ElInicio,
+            false,
+        ),
+        (
+            "40 segundos atrasado, y se corrige antes de enviar",
+            30 * SEGUNDO,
+            -MINUTO,
+            0,
             Queda::ElInicio,
             false,
         ),

@@ -148,6 +148,63 @@ async fn ca_09_los_5_minutos_al_milisegundo(_: PgPoolOptions, conexion: PgConnec
     assert_eq!(marcas(&prueba).await, esperadas);
 }
 
+/// La hora de un conteo es la de cuando empezó su pedido, antes de hacer fila: de dos que se cruzan
+/// por dos servidores, puede entrar último el que empezó primero. Vale el último en entrar, al vender
+/// y en la lista.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_09_de_dos_conteos_cruzados_vale_el_ultimo_en_entrar(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = preparar(conexion);
+    prueba.abrir().await;
+    prueba.con_stock(QUIEN_A, PAN, 46).await;
+    prueba.con_stock(QUIEN_A, LECHE, 24).await;
+    let conteo = ("correccion", Some("conteo"));
+    prueba
+        .mover(QUIEN_A, LECHE.id, conteo, false, -1)
+        .await
+        .unwrap();
+    let conto = ahora() - HORA;
+    prueba.movido_en(conto).await;
+    // El último en entrar había empezado un segundo antes.
+    prueba
+        .sql(
+            "UPDATE movimientos_stock SET en = en - interval '1 second'
+              WHERE version = (SELECT max(version) FROM movimientos_stock)",
+        )
+        .await;
+    let entre_los_dos = conto - 300_500;
+    let una_leche = (LECHE.id, 1, 450);
+    for (id, hora, lineas) in [
+        (0x91, entre_los_dos, vec![una_leche]),
+        (0x92, conto - 301_000, vec![una_leche]),
+        (0x93, conto - 301_001, vec![una_leche]),
+        (0x94, entre_los_dos, vec![una_leche, (PAN.id, 1, 30)]),
+    ] {
+        vendida(&prueba.base, QUIEN_A, &hecha(id, hora, &lineas)).await;
+    }
+    assert_eq!(
+        marcas(&prueba).await,
+        [
+            "91 {}".to_owned(),
+            "92 {}".to_owned(),
+            format!("93 {TARDE}"),
+            format!("94 {TARDE}")
+        ]
+    );
+    // De la 94, solo el pan.
+    let vistas = lista(&prueba.base, A).await.ventas;
+    let motivos: Vec<_> = vistas.into_iter().map(|m| m.motivos).collect();
+    let solo = |que| {
+        vec![PorQue::LlegoTrasContar(varios(
+            vec![resto(que, false, 1)],
+            0,
+        ))]
+    };
+    assert_eq!(motivos, [solo("Pan francés"), solo("Leche Gloria 400 g")]);
+}
+
 /// Se compara con la hora que vale, y no con la del celular ni con la calculada.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_09_se_compara_con_la_hora_que_vale(_: PgPoolOptions, conexion: PgConnectOptions) {

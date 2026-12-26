@@ -1205,8 +1205,8 @@ async fn ca_09_migrar_conserva_todo_menos_la_leche(_: PgPoolOptions, conexion: P
 
     datos::MIGRADOR.run(&prueba.admin).await.unwrap();
 
-    // Aquí las bodegas van con el nombre de cada columna: las de la 014 se agregan igual.
-    let mut antes = con_la_columna_de_la_013(antes);
+    // Aquí las bodegas van con el nombre de cada columna: la de la 014 se agrega aparte.
+    let mut antes = con_las_columnas_de_la_014(con_la_columna_de_la_013(antes));
     for bodega in antes.iter_mut().filter(|f| f.starts_with("bodegas ")) {
         assert_eq!(bodega.pop(), Some('}'));
         bodega.push_str(", \"revisadas_hasta\": 0}");

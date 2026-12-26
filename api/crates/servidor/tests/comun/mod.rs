@@ -1408,11 +1408,16 @@ pub fn con_la_columna_de_la_013(mut foto: Vec<String>) -> Vec<String> {
     foto
 }
 
-/// La foto de una base de la 013, como debe verse al migrarla: las ventas ganan el cierre, vacío, y las
-/// bodegas, hasta dónde revisó el dueño, en 0. No cambia nada más.
+/// La foto de una base de la 013, como debe verse al migrarla: las ventas ganan el cierre, vacío; las
+/// sesiones, cuándo se les quitó el acceso, vacío; y las bodegas, hasta dónde revisó el dueño, en 0. No
+/// cambia nada más.
 pub fn con_las_columnas_de_la_014(mut foto: Vec<String>) -> Vec<String> {
     for fila in &mut foto {
-        for (tabla, nueva) in [("ventas (", ",)"), ("bodegas (", ",0)")] {
+        for (tabla, nueva) in [
+            ("ventas (", ",)"),
+            ("sesiones (", ",)"),
+            ("bodegas (", ",0)"),
+        ] {
             if fila.starts_with(tabla) {
                 assert_eq!(fila.pop(), Some(')'));
                 fila.push_str(nueva);
@@ -1581,20 +1586,26 @@ const DESCUADRES: &str = "
 /// marca se vuelve a sacar de las columnas de la venta y de sus líneas: «Otro monto» no tiene
 /// producto y por eso nunca marca, y lo que va por peso o por monto mueve gramos.
 ///
-/// `llego_tras_contar` sale del libro: antes de que la venta llegara, alguien contó o corrigió algo que
-/// ella restó, más de 5 minutos después de la hora de la venta. Se parte de los conteos, que son pocos:
+/// `llego_tras_contar` sale del libro: el último conteo o corrección que había de algo que ella restó,
+/// por `version`, fue más de 5 minutos después de la hora de la venta. Cada conteo vale para lo que
+/// llegó entre él y el siguiente. Se parte de los conteos, que son pocos:
 /// partiendo de cada venta, con 200 000 no alcanza el tiempo.
 const VENTAS_QUE_NO_CUADRAN: &str = "
-    WITH tardias AS MATERIALIZED (
+    WITH conteos AS MATERIALIZED (
+        SELECT bodega_id, producto_id, en, version,
+               lead(version) OVER (PARTITION BY bodega_id, producto_id ORDER BY version) AS siguiente
+          FROM movimientos_stock
+         WHERE tipo = 'correccion'
+           AND motivo NOT IN ('al_crear', 'al_recibir', 'cambio_de_forma')
+    ), tardias AS MATERIALIZED (
         SELECT DISTINCT v.bodega_id, v.id
-          FROM movimientos_stock c
+          FROM conteos c
           JOIN movimientos_stock m ON m.bodega_id = c.bodega_id AND m.producto_id = c.producto_id
                                   AND m.tipo = 'venta' AND m.version > c.version
+                                  AND (c.siguiente IS NULL OR m.version < c.siguiente)
           JOIN venta_lineas l ON l.bodega_id = m.bodega_id AND l.movimiento_id = m.id
           JOIN ventas v ON v.bodega_id = l.bodega_id AND v.id = l.venta_id
-         WHERE c.tipo = 'correccion'
-           AND c.motivo NOT IN ('al_crear', 'al_recibir', 'cambio_de_forma')
-           AND c.en > v.hora + interval '5 minutes'
+         WHERE c.en > v.hora + interval '5 minutes'
     ), cada AS (
         SELECT right(v.id::text, 2) AS id, v.monto_exacto,
                count(l.numero) AS lineas, coalesce(max(l.numero), 0) AS ultima,

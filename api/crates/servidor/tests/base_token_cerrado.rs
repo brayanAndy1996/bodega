@@ -8,6 +8,7 @@ use axum::Router;
 use comun::*;
 use datos::Base;
 use serde_json::{Value, json};
+use sqlx::PgPool;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
 const VENDEDOR: &str = "900480319";
@@ -216,6 +217,80 @@ async fn ca_04_un_retirado_con_ocho_ventas(_: PgPoolOptions, conexion: PgConnect
         let motivo = json!({ "motivo": "tras_un_cierre", "cierre": cierre, "despues": v > 4 });
         assert_eq!(marcada["motivos"], json!([motivo]), "{v}");
     }
+}
+
+/// Por las rutas: el dueño le cierra el celular, la persona vuelve a entrar en él y después sale. Lo que
+/// envía con la nueva va sin marca, abierta o cerrada; con la de antes, marcado con la hora en que se le
+/// quitó el acceso, que no cambia al cerrarlo otra vez.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_04_volver_a_entrar_no_marca_y_la_primera_hora_queda(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = Prueba::nueva(conexion);
+    let (app, ya) = bodega(&prueba).await;
+    let dueno = sesion(&prueba, 1, CELULAR, ya).await;
+    let viejo = sesion(&prueba, 2, VENDEDOR, ya).await;
+    let una = |dias: i64| hecha_a_las(venta(&[linea(LECHE, 1, 450)], yape(), 450), ya - dias * DIA);
+    let antes = reloj();
+    let cierra = async || {
+        cerrar_celular(&app, &dueno, &sesion_id(2)).await.json(200);
+        let apartada = format!(
+            "SELECT floor(extract(epoch FROM apartada_en) * 1000)::bigint::text FROM sesiones
+              WHERE id = '{}'",
+            sesion_id(2)
+        );
+        prueba.filas(&apartada).await[0].parse::<i64>().unwrap()
+    };
+    let primera = cierra().await;
+    assert!((antes..=reloj()).contains(&primera));
+
+    let nuevo = entrar(&app, VENDEDOR, 2, json!({})).await.token(201);
+    vender(&app, &nuevo, 1, una(1)).await.json(201);
+    assert_eq!(salir(&app, &nuevo).await.estado, 204);
+    entregada(&vender(&app, &nuevo, 2, una(2)).await, 201, 2, 450);
+    entregada(&vender(&app, &viejo, 3, una(3)).await, 201, 3, 450);
+    // Otra vez, ahora que ninguna sigue abierta.
+    assert_eq!(cierra().await, primera);
+    entregada(&vender(&app, &viejo, 4, una(4)).await, 201, 4, 450);
+    for (v, cierre) in [(1, None), (2, None), (3, Some(primera)), (4, Some(primera))] {
+        let quedo = prueba.quedo(v).await.unwrap();
+        assert_eq!((quedo.cierre, &*quedo.persona), (cierre, VENDEDOR), "{v}");
+        let hora = ya - i64::from(v) * DIA;
+        assert_eq!(quedo.hora, hora, "{v}");
+        assert_eq!(quedo.marcas.len(), usize::from(cierre.is_some()), "{v}");
+    }
+    let vistas = ver_marcadas(&app, &dueno, None).await.json(200);
+    assert_eq!(vistas["nuevas"], 2);
+    let motivo = json!([{ "motivo": "tras_un_cierre", "cierre": primera, "despues": false }]);
+    for marcada in vistas["ventas"].as_array().unwrap() {
+        assert_eq!(marcada["motivos"], motivo);
+    }
+}
+
+/// Básico, alternando dos celulares por la ruta: cada uno entrega lo suyo con el token que perdió, y
+/// nada llega marcado.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_03_alternar_dos_en_basico_no_marca(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let prueba = Prueba::nueva(conexion);
+    let (app, _) = bodega(&prueba).await;
+    prueba.sql("UPDATE bodegas SET plan = 'basico'").await;
+    let mut tokens = Vec::new();
+    for n in [1, 2, 1, 2] {
+        tokens.push(entrar(&app, CELULAR, n, json!({})).await.token(201));
+    }
+    let una = venta(&[linea(LECHE, 1, 450)], yape(), 450);
+    for (v, token) in (1..).zip(&tokens[..3]) {
+        assert_eq!(
+            listar(&app, token).await.par(),
+            CERRADA_POR_OTRO_CELULAR,
+            "{v}"
+        );
+        let r = vender(&app, token, v, hecha_a_las(una.clone(), reloj())).await;
+        entregada(&r, 201, v, 450);
+        assert_eq!(prueba.quedo(v).await.unwrap().marcas.len(), 0, "{v}");
+    }
+    assert_eq!(hay(&prueba).await[0], "21");
 }
 
 // --- CA-5 ---
@@ -558,6 +633,103 @@ async fn ca_08_veinte_en_la_fila_del_mismo_servidor(_: PgPoolOptions, conexion: 
     // La primera ya esperaba en la base antes de que se pidiera el cierre.
     assert_eq!(prueba.quedo(1).await.unwrap().cierre, None);
     assert_eq!(listar(&app, &vende).await.par(), CERRADA_POR_EL_DUENO);
+}
+
+/// El dueño cierra desde dos celulares uno que está entregando con el pase de antes, vendiendo con el
+/// abierto, mirando la lista y saliendo, por tres servidores. Cerrar toca todas las sesiones de ese
+/// celular: nadie se traba, entran todas las ventas, y desde ahí las de antes van marcadas.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_08_cerrar_mientras_entrega_no_se_traba(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let _turno = sin_vecinos();
+    let prueba = Prueba::nueva(conexion);
+    let (app, ya) = bodega(&prueba).await;
+    let fuera = PgPool::connect(&prueba.url("mb_migra")).await.unwrap();
+    let servidores = [app.clone(), prueba.servidor(CLAVE), prueba.servidor(CLAVE)];
+    let duenos = [
+        sesion(&prueba, 1, CELULAR, ya).await,
+        sesion(&prueba, 2, CELULAR, ya).await,
+    ];
+    let una = |v: u32, token: &str| {
+        let cuerpo = hecha_a_las(venta(&[linea(PAN, 1, 30)], yape(), 30), ya - 9 * DIA);
+        ("PUT", ruta_venta(v), Some(token.to_owned()), Some(cuerpo))
+    };
+    let mut cruces = 0;
+    for ronda in 1..=8_u32 {
+        // Tres sesiones de un mismo celular: dos ya cerradas y una abierta.
+        let celular = 10 * ronda;
+        let mut suyos = Vec::new();
+        for n in celular..celular + 3 {
+            let abierta = Abierta {
+                n,
+                celular: VENDEDOR,
+                aparato: celular,
+                modelo: None,
+                entro: ya - 10 * DIA + i64::from(n) * MINUTO,
+                usado: ya - HORA,
+            };
+            suyos.push(prueba.abrir(&abierta).await);
+        }
+        for n in [celular, celular + 1] {
+            prueba.cerrada(n, "salir", ya - HORA).await;
+        }
+        let cerrar = |dueno: &String, n| {
+            let ruta = ruta_celular(&sesion_id(n));
+            ("DELETE", ruta, Some(dueno.clone()), None)
+        };
+        let abierto = Some(suyos[2].clone());
+        let v = 100 * ronda;
+        let mandados = vec![
+            una(v, &suyos[0]),
+            cerrar(&duenos[0], celular + 2),
+            una(v + 1, &suyos[2]),
+            una(v + 2, &suyos[1]),
+            ("GET", "/v1/productos".to_owned(), abierto.clone(), None),
+            cerrar(&duenos[1], celular),
+            una(v + 3, &suyos[0]),
+            ("DELETE", "/v1/sesiones/actual".to_owned(), abierto, None),
+            una(v + 4, &suyos[2]),
+        ];
+        let (r, cruzados) = cruzar(&prueba, &fuera, &servidores, mandados, 3).await;
+        cruces += u32::from(cruzados);
+        let caso = format!("ronda {ronda}");
+        for (cual, permitidos) in [
+            (0, &[201][..]),
+            (1, &[200]),
+            (2, &[201]),
+            (3, &[201]),
+            // Según si llegó antes o después de cerrarse.
+            (4, &[200, 401]),
+            (5, &[200]),
+            (6, &[201]),
+            (7, &[204, 401]),
+            (8, &[201]),
+        ] {
+            let (estado, texto) = (r[cual].estado, &r[cual].texto);
+            assert!(
+                permitidos.contains(&estado),
+                "{caso}, {cual}: {estado} {texto}"
+            );
+        }
+        let distintas = format!(
+            "SELECT count(*) || '|' || count(cerrada_en) || '|' || count(apartada_en)
+                    || '|' || count(DISTINCT apartada_en)
+               FROM sesiones WHERE dispositivo = '{}'",
+            aparato(celular)
+        );
+        assert_eq!(prueba.filas(&distintas).await, ["3|3|3|1"], "{caso}");
+        for (n, token) in (10..).zip(&suyos) {
+            let cuerpo = una(v + n, token).3.unwrap();
+            let r = vender(&app, token, v + n, cuerpo).await;
+            entregada(&r, 201, v + n, 30);
+            let marcas = prueba.quedo(v + n).await.unwrap().marcas;
+            assert_eq!(marcas, ["tras_un_cierre"], "{caso}, {n}");
+        }
+    }
+    assert!(cruces >= 4, "solo se cruzaron {cruces} de 8");
+    // Ocho por ronda, y ninguna dos veces.
+    assert_eq!(hay(&prueba).await[2], "-14");
+    let quedaron = "SELECT count(*)::text FROM ventas";
+    assert_eq!(prueba.filas(quedaron).await, ["64"]);
 }
 
 /// Lo que llega de un celular al que le quitaron el acceso va marcado también si se hizo en una sesión

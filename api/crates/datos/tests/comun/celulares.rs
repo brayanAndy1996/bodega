@@ -93,6 +93,22 @@ impl Prueba {
         .get(0)
     }
 
+    /// Cierra la sesión con la huella `[n; 32]`, a esa hora y por ese motivo.
+    pub async fn cerrar_en(&self, n: u8, motivo: &str, en: i64) {
+        let cerradas = sqlx::query(
+            "UPDATE sesiones SET motivo_cierre = $2,
+                    cerrada_en = timestamptz 'epoch' + $3 * interval '1 millisecond'
+              WHERE huella = $1",
+        )
+        .bind(vec![n; 32])
+        .bind(motivo)
+        .bind(en)
+        .execute(&self.admin)
+        .await
+        .unwrap();
+        assert_eq!(cerradas.rows_affected(), 1, "{n}");
+    }
+
     /// El identificador de la sesión con esa huella.
     pub async fn sesion_de(&self, huella: &Huella) -> Uuid {
         sqlx::query("SELECT id FROM sesiones WHERE huella = $1")

@@ -377,6 +377,12 @@ impl Prueba {
         let modelos = "SELECT concat_ws(' ', 'modelo', bodega_id, id, modelo) FROM sesiones
                         WHERE modelo IS NOT NULL ORDER BY 1";
         todo.extend(self.textos(modelos).await);
+        let marcadas = "SELECT concat_ws(' ', 'cierre', bodega_id, id, cierre) FROM ventas
+                         WHERE cierre IS NOT NULL
+                        UNION ALL
+                        SELECT concat_ws(' ', 'revisadas', id, revisadas_hasta) FROM bodegas
+                         WHERE revisadas_hasta <> 0 ORDER BY 1";
+        todo.extend(self.textos(marcadas).await);
         todo
     }
 
@@ -384,7 +390,7 @@ impl Prueba {
     /// antes.
     pub async fn foto_sin_anular(&self) -> Vec<String> {
         self.textos(
-            "SELECT 'bodegas' || t::text FROM bodegas t
+            "SELECT 'bodegas' || (to_jsonb(t) - 'revisadas_hasta')::text FROM bodegas t
              UNION ALL SELECT 'usuarios' || t::text FROM usuarios t
              UNION ALL SELECT 'sesiones' || (to_jsonb(t) - 'modelo')::text FROM sesiones t
              UNION ALL SELECT 'productos' || t::text FROM productos t
@@ -392,7 +398,8 @@ impl Prueba {
                          FROM movimientos_stock t
              UNION ALL SELECT 'costos' || t::text FROM costos t
              UNION ALL SELECT 'compras' || t::text FROM compras t
-             UNION ALL SELECT 'ventas' || (to_jsonb(t) - 'cliente_id')::text FROM ventas t
+             UNION ALL SELECT 'ventas' || (to_jsonb(t) - 'cliente_id' - 'cierre')::text
+                         FROM ventas t
              UNION ALL SELECT 'lineas' || t::text FROM venta_lineas t
              UNION ALL SELECT 'bitacora' || t::text FROM bitacora t
              UNION ALL SELECT 'intentos' || t::text FROM intentos_ingreso t

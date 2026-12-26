@@ -175,6 +175,16 @@ impl Prueba {
         }
     }
 
+    /// Pone a esa hora, en milisegundos desde 1970, todo lo que se movió hasta ahora: sembrar un
+    /// conteo lo deja recién hecho.
+    pub async fn movido_en(&self, en: i64) {
+        self.sql(&format!(
+            "UPDATE movimientos_stock
+                SET en = timestamptz 'epoch' + {en}::bigint * interval '1 millisecond'"
+        ))
+        .await;
+    }
+
     /// Un costo puesto por `mb_migra`, con la versión que se diga.
     pub async fn sembrar_costo(
         &self,

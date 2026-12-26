@@ -161,12 +161,13 @@ async fn ca_02_ca_05_la_tabla_de_lucia(_: PgPoolOptions, conexion: PgConnectOpti
     let queda = fiada(base, QUIEN_A, &atrasada).await;
     assert_eq!(queda, debe(&lucia, 924, marcada.hora, 14));
 
+    // Las tres se hicieron antes de lo que se contó al sembrar.
     assert_eq!(
         prueba.ventas().await,
         [
-            "a|91|a1|d|fiado|237|0|237|237|-|-|12",
-            "a|92|a1|d|fiado|237|0|237|230|-|total_distinto|13",
-            "a|93|a1|d|fiado|450|0|450|450|-|-|14"
+            "a|91|a1|d|fiado|237|0|237|237|-|llego_tras_contar|12",
+            "a|92|a1|d|fiado|237|0|237|230|-|llego_tras_contar,total_distinto|13",
+            "a|93|a1|d|fiado|450|0|450|450|-|llego_tras_contar|14"
         ]
     );
     // En su lugar de la cuenta, de la más nueva a la más antigua, con la hora de la venta.
@@ -210,7 +211,8 @@ async fn ca_05_la_cuenta_lleva_la_hora_que_vale(_: PgPoolOptions, conexion: PgCo
     let hecha = ver(base, A, 0x91).await.unwrap();
     assert_eq!(
         prueba.ventas().await[0].split('|').nth(10),
-        Some("hora_corregida")
+        // Se hizo 10 minutos antes de lo que se contó al sembrar.
+        Some("hora_corregida,llego_tras_contar")
     );
     assert_eq!(queda.ultima_vez, Some(hecha.hora));
     assert!(hecha.hora <= ahora() - 9 * MINUTO, "{}", hecha.hora);

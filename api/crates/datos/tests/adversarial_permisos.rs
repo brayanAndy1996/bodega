@@ -480,6 +480,7 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
             "mb_plataforma sesiones.usada_en",
             "mb_plataforma usuarios.pin_hash",
             "mb_tienda bodegas.codigos_propios",
+            "mb_tienda bodegas.revisadas_hasta",
             "mb_tienda bodegas.version",
             "mb_tienda clientes.celular",
             "mb_tienda clientes.edicion",
@@ -525,7 +526,7 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
             "mb_tienda productos: bodega_id,codigo,id,nombre,precio,se_vende_por,version",
             "mb_tienda venta_lineas: bodega_id,cantidad,costo,importe,modo,movimiento_id,nombre,\
              numero,precio,precio_catalogo,producto_id,venta_id",
-            "mb_tienda ventas: bodega_id,cliente_id,dispositivo,hora,hora_celular,id,marcas,medio,\
+            "mb_tienda ventas: bodega_id,cierre,cliente_id,dispositivo,hora,hora_celular,id,marcas,medio,\
              monto_exacto,paga_con,redondeo,reloj_celular,total,total_declarado,usuario_id,version",
         ]
     );
@@ -623,8 +624,8 @@ async fn ninguna_funcion_con_mas_permisos_queda_al_alcance(admin: PgPool) {
     );
 }
 
-/// Specs 004 y 010: `mb_tienda` puede cambiar productos, su cuenta de códigos y los datos de un
-/// cliente, solo en la bodega fijada.
+/// Specs 004, 010 y 014: `mb_tienda` puede cambiar productos, su cuenta de códigos, hasta dónde se
+/// revisaron las marcadas y los datos de un cliente, solo en la bodega fijada.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn mb_tienda_no_cambia_productos_ni_codigos_de_otra(
     _: PgPoolOptions,
@@ -657,6 +658,8 @@ async fn mb_tienda_no_cambia_productos_ni_codigos_de_otra(
         (None, "UPDATE clientes SET nombre = 'Otra'", 0),
         (None, "UPDATE productos SET precio = 1", 0),
         (None, "UPDATE bodegas SET codigos_propios = 9", 0),
+        (Some(A), "UPDATE bodegas SET revisadas_hasta = 9", 1),
+        (None, "UPDATE bodegas SET revisadas_hasta = 9", 0),
     ] {
         let mut tx = tienda.begin().await.unwrap();
         if let Some(bodega) = fijada {

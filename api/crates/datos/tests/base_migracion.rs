@@ -2,7 +2,8 @@
 //! sobre una con las cuatro primeras (spec 005, CA-17), la sexta con las cinco primeras (spec 006,
 //! CA-13), la séptima con las seis primeras y ventas guardadas (spec 008, CA-12), la octava con las
 //! siete primeras (spec 009, CA-14), la novena con las ocho primeras (spec 010, CA-15), la décima con las
-//! nueve primeras y lo fiado (spec 011, CA-18), y la undécima con las diez primeras (spec 013, CA-15).
+//! nueve primeras y lo fiado (spec 011, CA-18), la undécima con las diez primeras (spec 013, CA-15), y la
+//! duodécima con las once primeras y ventas marcadas (spec 014, CA-15).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod comun;
@@ -30,7 +31,7 @@ use uuid::Uuid;
 async fn lo_que_se_conserva(prueba: &Prueba) -> Vec<String> {
     prueba
         .textos(
-            "SELECT 'bodegas' || (to_jsonb(t) - 'codigos_propios')::text FROM bodegas t
+            "SELECT 'bodegas' || (to_jsonb(t) - 'codigos_propios' - 'revisadas_hasta')::text FROM bodegas t
              UNION ALL SELECT 'usuarios' || t::text FROM usuarios t
              UNION ALL SELECT 'sesiones' || (to_jsonb(t) - 'modelo')::text FROM sesiones t
              UNION ALL SELECT 'bitacora' || t::text FROM bitacora t
@@ -375,7 +376,8 @@ async fn ca_12_migrar_una_base_de_la_006_no_cambia_ninguna_venta(
                       FROM information_schema.column_privileges
                      WHERE table_schema = 'public' AND grantee <> 'mb_migra'
                        AND table_name NOT IN ('anulaciones', 'clientes', 'movimientos_cuenta')
-                       AND column_name NOT IN ('anula', 'cliente_id', 'modelo')
+                       AND column_name NOT IN ('anula', 'cierre', 'cliente_id', 'modelo',
+                                               'revisadas_hasta')
                        AND (table_name, column_name, grantee, privilege_type)
                            <> ('bodegas', 'version', 'mb_plataforma', 'UPDATE') ORDER BY 1";
     assert_eq!(
@@ -676,7 +678,7 @@ async fn ca_18_migrar_una_base_de_la_010_no_cambia_ninguna_fila_y_ya_se_paga(
     let nuevas = format!("SELECT coalesce(({nuevas}), '')");
     assert_eq!(prueba.texto(&nuevas).await, "", "ya estaba la décima");
     let resto = "SELECT 'clientes' || to_jsonb(t)::text FROM clientes t
-                 UNION ALL SELECT 'ventas' || to_jsonb(t)::text FROM ventas t
+                 UNION ALL SELECT 'ventas' || (to_jsonb(t) - 'cierre')::text FROM ventas t
                  UNION ALL SELECT 'anulaciones' || to_jsonb(t)::text FROM anulaciones t
                  UNION ALL SELECT 'stock' || to_jsonb(t)::text FROM movimientos_stock t
                  UNION ALL
@@ -768,7 +770,7 @@ async fn ca_15_migrar_una_base_de_la_011_no_cambia_ninguna_fila_y_las_sesiones_s
     let resto = "SELECT 'clientes' || t::text FROM clientes t
                  UNION ALL SELECT 'cuentas' || t::text FROM movimientos_cuenta t
                  UNION ALL SELECT 'anulaciones' || t::text FROM anulaciones t
-                 UNION ALL SELECT 'ventas' || t::text FROM ventas t
+                 UNION ALL SELECT 'ventas' || (to_jsonb(t) - 'cierre')::text FROM ventas t
                  UNION ALL SELECT 'stock' || t::text FROM movimientos_stock t ORDER BY 1";
     let antes = (prueba.foto_sin_anular().await, prueba.textos(resto).await);
 
@@ -795,4 +797,82 @@ async fn ca_15_migrar_una_base_de_la_011_no_cambia_ninguna_fila_y_las_sesiones_s
     }
     assert_eq!(base.sesion(&HUELLA_A).await.unwrap(), Some(QUIEN_A));
     assert_eq!(base.sesion(&HUELLA_B).await.unwrap(), Some(QUIEN_B));
+}
+
+/// Las dos bodegas venían trabajando con la 013: la duodécima no cambia ninguna fila, sus dos columnas
+/// quedan sin nada, y las que ya estaban marcadas salen como nuevas (spec 014, CA-15).
+#[sqlx::test(migrations = false)]
+async fn ca_15_migrar_una_base_de_la_013_no_cambia_ninguna_fila_y_las_marcadas_salen_nuevas(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = preparar(conexion);
+    MIGRADOR.run_to(11, &prueba.admin).await.unwrap();
+    prueba.abrir().await;
+    for quien in [QUIEN_A, QUIEN_B] {
+        prueba.con_stock(quien, PAN, 46).await;
+        prueba.sembrar_cliente(quien, CARMEN).await;
+        prueba.sembrar_fiado(quien, 0x91, CARMEN, 857, HORA).await;
+        for id in [0x92, 0x93, 0x94] {
+            prueba
+                .sembrar_venta(quien, Some(id), &[(PAN.id, 5, 30)])
+                .await;
+        }
+        prueba.sembrar_anulacion(quien, 0x94).await;
+    }
+    // Las cuatro marcas de antes: la 92 lleva dos, la 94 está anulada, y la 95 no movió nada.
+    prueba
+        .sql(
+            "UPDATE ventas SET total_declarado = 100, marcas = '{total_distinto,hora_corregida}',
+                    hora_celular = hora + interval '730 days'
+              WHERE id = '00000000-0000-0000-0000-000000000092';
+             UPDATE ventas SET marcas = '{precio_distinto}'
+              WHERE id = '00000000-0000-0000-0000-000000000094';
+             UPDATE venta_lineas SET precio_catalogo = 40
+              WHERE venta_id = '00000000-0000-0000-0000-000000000094'",
+        )
+        .await;
+    prueba
+        .sembrar_venta(QUIEN_A, Some(0x95), &[peso(PAN.id, 1000, 30, 30)])
+        .await;
+    let nuevas = "SELECT coalesce(string_agg(table_name || '.' || column_name, ' ' ORDER BY 1), '')
+                    FROM information_schema.columns
+                   WHERE table_schema = 'public'
+                     AND column_name IN ('cierre', 'revisadas_hasta')";
+    let nuevas = nuevas.replace("ORDER BY 1", "ORDER BY table_name");
+    assert_eq!(prueba.texto(&nuevas).await, "", "ya estaba la duodécima");
+    let resto = "SELECT 'clientes' || t::text FROM clientes t
+                 UNION ALL SELECT 'cuentas' || t::text FROM movimientos_cuenta t
+                 UNION ALL SELECT 'anulaciones' || t::text FROM anulaciones t
+                 UNION ALL SELECT 'stock' || t::text FROM movimientos_stock t
+                 UNION ALL SELECT 'sesiones' || t::text FROM sesiones t
+                 UNION ALL SELECT 'fiadas' || concat_ws(' ', id, cliente_id) FROM ventas ORDER BY 1";
+    let antes = (prueba.foto_sin_anular().await, prueba.textos(resto).await);
+
+    MIGRADOR.run(&prueba.admin).await.unwrap();
+
+    assert_eq!(
+        prueba.texto(&nuevas).await,
+        "bodegas.revisadas_hasta ventas.cierre"
+    );
+    let despues = (prueba.foto_sin_anular().await, prueba.textos(resto).await);
+    assert_eq!(despues, antes);
+    let vacias = "SELECT concat_ws(' ', (SELECT count(cierre) FROM ventas),
+                                        (SELECT sum(revisadas_hasta) FROM bodegas))";
+    assert_eq!(prueba.texto(vacias).await, "0 0");
+    let sin_revisar = "SELECT count(*)::text FROM pg_constraint WHERE NOT convalidated";
+    assert_eq!(prueba.texto(sin_revisar).await, "0");
+
+    // Y ya se ven y se revisan.
+    for (bodega, hay, hasta) in [(A, vec![0x95, 0x94, 0x92], 9), (B, vec![0x94, 0x92], 7)] {
+        let mut lectura = prueba.base.leer(bodega).await.unwrap();
+        let vistas = lectura.ventas_marcadas(None).await.unwrap().unwrap();
+        assert!(vistas.ventas.iter().all(|m| m.nueva), "{vistas:?}");
+        let cuales: Vec<_> = vistas.ventas.iter().map(|m| m.venta.id.as_u128()).collect();
+        assert_eq!((cuales, vistas.hasta), (hay, hasta));
+        drop(lectura);
+        let mut escritura = prueba.base.escribir(bodega).await.unwrap();
+        assert_eq!(escritura.revisar_marcadas(vistas.hasta).await.unwrap(), 0);
+        escritura.confirmar().await.unwrap();
+    }
 }

@@ -7,6 +7,7 @@ use datos::{
     Base, DeProducto, Escritura, LineaVendida, Modo, Pago, Producto, Quien, Vendido, Venta,
 };
 use dominio::Dinero;
+use dominio::horas::Momento;
 use dominio::ventas::Cuenta;
 use sqlx::Row;
 use uuid::Uuid;
@@ -110,6 +111,17 @@ pub fn otro(importe: i64) -> LineaVendida {
     }
 }
 
+/// Cuándo se hizo una venta, según el servidor: con eso ya resuelto llega a `Escritura::vender`.
+#[derive(Clone, Copy, Debug)]
+pub enum Cuando {
+    /// Lo que dicen los dos relojes, con una sesión abierta desde mucho antes.
+    SegunLosRelojes,
+    /// Este, escrito a mano.
+    Este(Momento),
+    /// Más de 3 días después de un cierre.
+    FueraDePlazo,
+}
+
 /// Lo que envía el celular. Las líneas son por unidad, o [`LineaVendida`] si hay de otros modos.
 #[derive(Clone, Debug)]
 pub struct DeVenta<L = (u128, i64, i64)> {
@@ -120,6 +132,32 @@ pub struct DeVenta<L = (u128, i64, i64)> {
     pub total: Option<i64>,
     pub hora: i64,
     pub reloj: i64,
+    /// El reloj del servidor cuando llegó, antes de esperar su turno.
+    pub llega: i64,
+    pub cuando: Cuando,
+}
+
+impl<L> DeVenta<L> {
+    /// Se cuenta aquí aparte, sin las funciones de `dominio` que también están a prueba.
+    fn momento(&self) -> Option<Momento> {
+        match self.cuando {
+            Cuando::Este(momento) => Some(momento),
+            Cuando::FueraDePlazo => None,
+            Cuando::SegunLosRelojes => {
+                let calculada = (self.llega - self.reloj + self.hora).min(self.llega);
+                let corregida = (self.hora - calculada).abs() > 5 * MINUTO;
+                Some(Momento {
+                    hora: if corregida {
+                        calculada
+                    } else {
+                        self.hora.min(self.llega)
+                    },
+                    corregida,
+                    cierre: None,
+                })
+            }
+        }
+    }
 }
 
 /// Milisegundos desde 1970, ahora.
@@ -128,7 +166,8 @@ pub fn ahora() -> i64 {
     i64::try_from(desde.as_millis()).unwrap()
 }
 
-/// Una venta de hace 10 minutos, de un celular con la hora bien puesta.
+/// Una venta de hace 4 minutos, de un celular con la hora bien puesta. Con más de 5, lo que se contó
+/// al sembrar la marcaría `llego_tras_contar`.
 pub fn venta<L: Linea>(id: u128, lineas: &[L], pago: Pago) -> DeVenta<L> {
     let reloj = ahora();
     DeVenta {
@@ -136,8 +175,10 @@ pub fn venta<L: Linea>(id: u128, lineas: &[L], pago: Pago) -> DeVenta<L> {
         lineas: lineas.to_vec(),
         pago,
         total: None,
-        hora: reloj - 10 * MINUTO,
+        hora: reloj - 4 * MINUTO,
         reloj,
+        llega: reloj,
+        cuando: Cuando::SegunLosRelojes,
     }
 }
 
@@ -166,6 +207,7 @@ pub async fn vender_en<L: Linea>(
         total_declarado: Dinero::centimos(pedida.total.unwrap_or(total)),
         hora: pedida.hora,
         reloj: pedida.reloj,
+        momento: pedida.momento(),
     };
     escritura.vender(quien, venta).await
 }
@@ -210,10 +252,21 @@ pub fn movido(producto: &Producto, stock: i64, version: i64) -> Producto {
 }
 
 /// Lo que dice «Siempre cuadra» de `valores.md` y no impide la base, en todas las bodegas. Una
-/// fila por cada cosa que no cuadra.
+/// fila por cada cosa que no cuadra. Las que llegaron tras contar se buscan desde los conteos, que
+/// son pocos: partiendo de cada venta, con muchas tarda demasiado.
 pub const DESCUADRES: &str = "
+    WITH tras_contar AS MATERIALIZED (
+        SELECT DISTINCT v.bodega_id, v.id
+          FROM movimientos_stock c
+          JOIN ventas v ON v.bodega_id = c.bodega_id AND v.version > c.version
+                       AND c.en > v.hora + interval '5 minutes'
+          JOIN venta_lineas l ON l.bodega_id = v.bodega_id AND l.venta_id = v.id
+                             AND l.producto_id = c.producto_id AND l.movimiento_id IS NOT NULL
+         WHERE c.tipo = 'correccion'
+           AND c.motivo NOT IN ('al_recibir', 'cambio_de_forma', 'al_crear'))
     SELECT concat(right(v.bodega_id::text, 1), '|', right(v.id::text, 2), ': ', falla.dice)
-      FROM ventas v,
+      FROM ventas v
+      LEFT JOIN tras_contar t ON t.bodega_id = v.bodega_id AND t.id = v.id,
            LATERAL (
                SELECT count(*) AS cuantas, coalesce(sum(importe), 0) AS suma,
                       array_agg(numero::int ORDER BY numero) AS numeros,
@@ -227,8 +280,10 @@ pub const DESCUADRES: &str = "
                           CASE WHEN l.sin_mover > 0 THEN 'forma_cambiada' END,
                           CASE WHEN greatest(v.hora - v.hora_celular, v.hora_celular - v.hora)
                                     > interval '5 minutes' THEN 'hora_corregida' END,
+                          CASE WHEN t.id IS NOT NULL THEN 'llego_tras_contar' END,
                           CASE WHEN l.con_otro_precio > 0 THEN 'precio_distinto' END,
-                          CASE WHEN v.total_declarado <> v.total THEN 'total_distinto' END],
+                          CASE WHEN v.total_declarado <> v.total THEN 'total_distinto' END,
+                          CASE WHEN v.cierre IS NOT NULL THEN 'tras_un_cierre' END],
                           NULL) AS debidas,
                       ARRAY(SELECT unnest(v.marcas) ORDER BY 1) AS puestas) AS m,
            LATERAL (VALUES

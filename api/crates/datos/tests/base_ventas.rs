@@ -9,14 +9,15 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use comun::productos::{LECHE, PAN, Pedido, bajar, creado, guardar, queda};
 use comun::stock::{Cuenta, Llego, contado, corregir, recibir, recibir_en};
 use comun::ventas::{
-    ARROZ, DIA, DeVenta, GASEOSA, Linea, MINUTO, YAPE, ahora, efectivo, intentar_vender, movido,
-    peso, vender, vender_en, vendida, venta,
+    ARROZ, Cuando, DIA, DeVenta, GASEOSA, Linea, MINUTO, YAPE, ahora, efectivo, intentar_vender,
+    movido, peso, vender, vender_en, vendida, venta,
 };
 use comun::{
     A, B, DESDE_OTRO, Prueba, QUIEN_A, QUIEN_B, a_la_vez, en_ese_orden, preparar, sin_permiso,
 };
 use datos::{Guardado, Motivo, Movido, Pago, Producto, Quien, Vendido};
 use dominio::Dinero;
+use dominio::horas::Momento;
 use dominio::ventas::Medio;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{AssertSqlSafe, Connection};
@@ -946,7 +947,8 @@ async fn ca_05_pasar_a_kilo_mientras_se_vende(_: PgPoolOptions, conexion: PgConn
 
 // --- CA-8: la hora ---
 
-/// La tabla «Hora», y el límite de 5 minutos por los dos lados.
+/// La hora llega hecha: se guarda la que vale y se marca si no es la del celular, sin volver a
+/// calcularla. De dónde sale y sus límites se prueban en `dominio/tests/horas.rs` (spec 014).
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_08_la_hora_sale_de_lo_que_paso_y_no_del_reloj_del_celular(
     _: PgPoolOptions,
@@ -956,59 +958,48 @@ async fn ca_08_la_hora_sale_de_lo_que_paso_y_no_del_reloj_del_celular(
     prueba.abrir().await;
     let base = &prueba.base;
     creado(base, QUIEN_A, PAN).await;
-    let medio = MINUTO / 2;
-    // Cuánto va adelantado el celular al vender y al enviar, cuánto hace que se vendió, y cuánto
-    // hace para el servidor.
+    let ahora = ahora();
+    // Lo que marcaba el celular al vender y al enviar, y la hora que vale, contra la de ahora.
     let casos = [
-        ("bien", 0, 0, 10 * MINUTO, 10 * MINUTO, false),
-        ("recién", 0, 0, 0, 0, false),
+        ("bien", -10 * MINUTO, 0, -10 * MINUTO, false),
+        ("recién", 0, 0, 0, false),
         (
             "dos años",
+            730 * DIA - 10 * MINUTO,
             730 * DIA,
-            730 * DIA,
-            10 * MINUTO,
-            10 * MINUTO,
+            -10 * MINUTO,
             true,
         ),
         (
             "atrasado",
+            -730 * DIA - 10 * MINUTO,
             -730 * DIA,
-            -730 * DIA,
-            10 * MINUTO,
-            10 * MINUTO,
+            -10 * MINUTO,
             true,
         ),
-        ("corregido", 730 * DIA, 0, 10 * MINUTO, 0, true),
-        ("dos días sin internet", 0, 0, 2 * DIA, 2 * DIA, false),
-        // Hasta 5 minutos vale la hora del celular, tal cual.
+        ("corregido", 730 * DIA, 0, 0, true),
+        ("dos días sin internet", -2 * DIA, 0, -2 * DIA, false),
         (
-            "4:30 adelantado",
-            9 * medio,
-            9 * medio,
-            DIA,
-            DIA - 9 * medio,
+            "3:00 atrasado, recién entró",
+            -5 * MINUTO,
+            -3 * MINUTO,
+            -2 * MINUTO,
             false,
         ),
-        ("5:30 adelantado", 11 * medio, 11 * medio, DIA, DIA, true),
-        (
-            "4:30 atrasado",
-            -9 * medio,
-            -9 * medio,
-            DIA,
-            DIA + 9 * medio,
-            false,
-        ),
-        ("5:30 atrasado", -11 * medio, -11 * medio, DIA, DIA, true),
-        ("29 días", 0, 0, 29 * DIA, 29 * DIA, false),
-        // La bodega se creó hace 30.
-        ("40 días", 0, 0, 40 * DIA, 30 * DIA, true),
+        // La bodega se creó hace 30: el límite ya no se mira aquí.
+        ("40 días", -40 * DIA, 0, -40 * DIA, false),
+        ("al milisegundo", -DIA - 1, 0, -DIA - 1, false),
     ];
-    let mut enviadas = Vec::new();
-    for (id, (que, al_vender, al_enviar, hace, _, _)) in (0x91..).zip(casos) {
-        let ahora = ahora();
+    let mut esperadas = Vec::new();
+    for (id, (que, al_vender, al_enviar, vale, corregida)) in (0x91..).zip(casos) {
         let pedida = DeVenta {
-            hora: ahora + al_vender - hace,
+            hora: ahora + al_vender,
             reloj: ahora + al_enviar,
+            cuando: Cuando::Este(Momento {
+                hora: ahora + vale,
+                corregida,
+                cierre: None,
+            }),
             ..venta(id, &[(PAN.id, 1, 30)], YAPE)
         };
         let vendido = intentar_vender(base, QUIEN_A, &pedida).await;
@@ -1016,34 +1007,18 @@ async fn ca_08_la_hora_sale_de_lo_que_paso_y_no_del_reloj_del_celular(
             matches!(vendido, Ok(Vendido::Nueva(_))),
             "{que}: {vendido:?}"
         );
-        enviadas.push(format!("{} {}", pedida.hora, pedida.reloj));
+        let marca = if corregida { "{hora_corregida}" } else { "{}" };
+        esperadas.push(format!(
+            "{} {} {} {marca}",
+            ahora + vale,
+            pedida.hora,
+            pedida.reloj
+        ));
     }
-    let hace = "round(extract(epoch FROM v.recibida_en - v.hora) * 1000)::bigint";
-    let quedaron = prueba.de_las_ventas(A, hace).await;
-    let marcas = marcas(&prueba).await;
-    assert_eq!(quedaron.len(), casos.len());
-    for (n, (que, _, _, _, esperado, marcada)) in casos.into_iter().enumerate() {
-        let hace: i64 = quedaron[n].parse().unwrap();
-        // Unos segundos de margen: lo que tarde el servidor entre una cosa y otra.
-        assert!((hace - esperado).abs() <= 5_000, "{que}: {hace}");
-        assert!(hace >= 0, "{que}: quedó en el futuro");
-        let esperada = if marcada { "{hora_corregida}" } else { "{}" };
-        assert_eq!(marcas[n], esperada, "{que}");
-    }
-    // Sin marca, es la del celular: la persona ve la misma en todos lados.
-    let igual = "(v.hora = v.hora_celular) = (v.marcas = '{}')";
-    assert_eq!(
-        prueba.de_las_ventas(A, igual).await,
-        ["true"; 12],
-        "{enviadas:?}"
-    );
-    // Las dos del celular quedan tal como llegaron.
-    let del_celular = "round(extract(epoch FROM v.hora_celular) * 1000)::bigint || ' ' ||
-                       round(extract(epoch FROM v.reloj_celular) * 1000)::bigint";
-    assert_eq!(prueba.de_las_ventas(A, del_celular).await, enviadas);
-    // Y nunca antes de que se creara la bodega.
-    let antes = "v.hora = b.creada_en";
-    assert_eq!(prueba.de_las_ventas(A, antes).await.pop().unwrap(), "true");
+    let guardada = "concat_ws(' ', round(extract(epoch FROM v.hora) * 1000)::bigint,
+                              round(extract(epoch FROM v.hora_celular) * 1000)::bigint,
+                              round(extract(epoch FROM v.reloj_celular) * 1000)::bigint, v.marcas)";
+    assert_eq!(prueba.de_las_ventas(A, guardada).await, esperadas);
 }
 
 /// Los números más lejanos que acepta el contrato: se guardan, y repetirlos es repetir.
@@ -1054,16 +1029,23 @@ async fn ca_08_las_horas_imposibles_no_rompen_nada(_: PgPoolOptions, conexion: P
     prueba.abrir().await;
     let base = &prueba.base;
     let pan = creado(base, QUIEN_A, PAN).await;
+    // La que vale: ahora, salvo la última, que se limita al inicio de su sesión.
+    let ahora = ahora();
     let casos = [
-        (0, 0, "ahora"),
-        (ULTIMA, ULTIMA, "ahora"),
-        (ULTIMA, 0, "ahora"),
-        (0, ULTIMA, "al crearse"),
+        (0, 0, ahora),
+        (ULTIMA, ULTIMA, ahora),
+        (ULTIMA, 0, ahora),
+        (0, ULTIMA, ahora - 30 * DIA),
     ];
-    for (n, (hora, reloj, queda)) in (1..).zip(casos) {
+    for (n, (hora, reloj, vale)) in (1..).zip(casos) {
         let pedida = DeVenta {
             hora,
             reloj,
+            cuando: Cuando::Este(Momento {
+                hora: vale,
+                corregida: true,
+                cierre: None,
+            }),
             ..venta(0x90 + n, &[(PAN.id, 1, 30)], YAPE)
         };
         let vendidos = i64::try_from(n).unwrap();
@@ -1075,13 +1057,10 @@ async fn ca_08_las_horas_imposibles_no_rompen_nada(_: PgPoolOptions, conexion: P
         assert_eq!(vender(base, QUIEN_A, &pedida).await, repetida);
         let guardada = "concat_ws(' ', round(extract(epoch FROM v.hora_celular) * 1000)::bigint,
                                   round(extract(epoch FROM v.reloj_celular) * 1000)::bigint,
-                                  CASE WHEN v.hora = b.creada_en THEN 'al crearse'
-                                       WHEN v.recibida_en - v.hora < interval '5 seconds'
-                                       THEN 'ahora' END,
-                                  v.marcas)";
+                                  round(extract(epoch FROM v.hora) * 1000)::bigint, v.marcas)";
         assert_eq!(
             prueba.de_las_ventas(A, guardada).await.pop().unwrap(),
-            format!("{hora} {reloj} {queda} {{hora_corregida}}")
+            format!("{hora} {reloj} {vale} {{hora_corregida}}")
         );
     }
 }

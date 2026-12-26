@@ -56,6 +56,8 @@ async fn cuatro_productos(prueba: &Prueba) {
     for (pedido, stock) in [(LECHE, 24), (GASEOSA, 24), (PAN, 24), (PAPA, 3000)] {
         prueba.con_stock(QUIEN_A, pedido, stock).await;
     }
+    // Se contó la víspera: así las que se ponen en marzo no llegan tras contar.
+    prueba.movido_en(MEDIODIA - DIA).await;
 }
 
 /// `cuantas` ventas de «Otro monto» con Yape, puestas de una vez por `mb_migra`: la número n es de

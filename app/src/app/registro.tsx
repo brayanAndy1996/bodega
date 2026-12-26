@@ -1,5 +1,5 @@
 // 19 Registro.
-import { registrarBodega, SIN_CONEXION } from '@mi-bodega/cliente';
+import { registrarBodega, salir, SIN_CONEXION } from '@mi-bodega/cliente';
 import { randomUUID } from 'expo-crypto';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -90,6 +90,8 @@ export default function Registro() {
       // Llegó tarde: se dejó la pantalla y ya se entró por otro lado.
       if (salidas.current !== salida) {
         if ((await sesionGuardada(resultado.datos.token)) === 'otra') {
+          // Esa sesión no se usará: se cierra sin esperar. `salir` nunca lanza.
+          void salir(direccionDelServidor(), resultado.datos.token);
           ocupado.current = false;
           return setEnviando(false);
         }

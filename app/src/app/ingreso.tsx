@@ -1,5 +1,5 @@
 // 20 Ingreso.
-import { type CelularAbierto, ingresar, SIN_CONEXION } from '@mi-bodega/cliente';
+import { type CelularAbierto, ingresar, salir, SIN_CONEXION } from '@mi-bodega/cliente';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -152,7 +152,11 @@ export default function Ingreso() {
       }
       // Llegó tarde: se dejó la pantalla y ya se entró por otro lado.
       if (salidas.current !== salida) {
-        if ((await sesionGuardada(resultado.datos.token)) === 'otra') return terminar();
+        if ((await sesionGuardada(resultado.datos.token)) === 'otra') {
+          // Esa sesión no se usará: se cierra sin esperar. `salir` nunca lanza.
+          void salir(direccionDelServidor(), resultado.datos.token);
+          return terminar();
+        }
       }
       await guardarSesion(resultado.datos, celular);
       irSinVuelta(router, '/inicio');

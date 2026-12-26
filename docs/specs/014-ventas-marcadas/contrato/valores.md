@@ -29,7 +29,7 @@ Al vender ya no se sabe que la sesión se cerró: lo dice el 401 de las listas, 
 Hora calculada = ahora − (`reloj` − `hora`), y nunca después de ahora. «Ahora» es el de la base al llegar el pedido, antes de hacer fila.
 
 1. Si es igual o posterior al inicio de la sesión que envía, es de esa.
-2. Si no, de una sesión de **ese mismo celular, en esa bodega**, que empezó antes o en ese momento: la que a esa hora seguía abierta y, si eran varias, la última en empezar. Si ninguna seguía abierta, la última en cerrarse. Si varias se cerraron a la vez, como cuando el dueño cierra un celular que usan dos personas, la última en empezar.
+2. Si no, de una sesión de **ese mismo celular, en esa bodega**, que empezó antes o en ese momento: la que a esa hora seguía abierta (también si se cerró en ese mismo milisegundo) y, si eran varias, la última en empezar. Si ninguna seguía abierta, la última en cerrarse. Si varias se cerraron a la vez, como cuando el dueño cierra un celular que usan dos personas, la última en empezar.
 3. Si no hay, de la que envía.
 
 Un celular puede tener varias a la vez (013). La de un ingreso que llegó tarde se cierra sola a los pocos segundos con motivo `salir`: sin la regla 2 así escrita, sus 3 días contarían para lo vendido con la buena.
@@ -75,7 +75,7 @@ La hora calculada se compara con el cierre de la sesión de la que es la venta. 
 - Si después vuelve a entrar con su PIN y envía con la sesión nueva, vale la columna del medio: ya probó quién es.
 - El plazo es para **hacer** la venta, no para que llegue: una del lunes a las 5:00 entra también dos semanas después.
 - Con una sesión abierta no hay plazo: llevar más de 3 días sin conexión no marca ni rechaza.
-- `ventas.cierre` guarda cuándo se cerró, solo en las marcadas.
+- `ventas.cierre` guarda, solo en las marcadas, cuándo se cerró la sesión de la que es la venta, si se hizo más de 5 minutos después de ese cierre. Si va marcada solo porque a la que envía le quitaron el acceso, cuándo se cerró la que envía.
 
 **El bloqueo por pago** (RF-006 y RF-087) usa esta misma regla: el fin de la gracia hace de cierre. La enciende la 022; hasta entonces ninguna bodega se bloquea.
 
@@ -90,7 +90,7 @@ La hora calculada se compara con el cierre de la sesión de la que es la venta. 
 | `forma_cambiada` | como en la 008 | por producto: `se_vendio_por` |
 | `llego_tras_contar` | una línea restó del stock y, **antes de que llegara**, alguien contó o corrigió ese producto más de 5 minutos después de la hora de la venta | por producto: cuánto restó, sumando sus líneas |
 
-Los motivos salen en ese orden. En `llego_tras_contar` no cuentan `al_recibir`, `cambio_de_forma` ni el conteo con el que se crea un producto. Productos: sin repetir, en el orden de las líneas, 3 como máximo; `mas` dice cuántos no salen.
+Los motivos salen en ese orden. En `llego_tras_contar` no cuentan `al_recibir`, `cambio_de_forma` ni el conteo con el que se crea un producto. Productos: sin repetir, en el orden de las líneas, 3 como máximo; `mas` dice cuántos no salen. Si un producto va en varias líneas, en `precio_distinto` cuenta la primera cuyo precio no es el de la lista: da su lugar y su `cobrado`. En `llego_tras_contar` vale todo conteo de ese producto, aunque entre medio haya cambiado de forma y vuelto.
 
 ## Las marcadas
 

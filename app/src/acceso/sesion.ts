@@ -51,7 +51,7 @@ export async function guardarSesion({ token, bodega }: SesionAbierta, celular: s
   const numero = ultimasNueve(celular);
   try {
     const otros = (await leerPases()).filter(([n]) => n !== numero);
-    const pases = [[numero, token], ...otros].slice(0, NUMEROS_CON_PASE);
+    const pases = [[numero, token, bodega.id], ...otros].slice(0, NUMEROS_CON_PASE);
     await setItemAsync(PASES, JSON.stringify(pases));
   } catch {
     // Sin pase se entra igual.
@@ -64,31 +64,63 @@ export async function leerPase(celular: string): Promise<string | undefined> {
   return (await leerPases()).find(([n]) => n === numero)?.[1];
 }
 
+/**
+ * De cada pase que dice su bodega, del más nuevo al más antiguo: con él se entregan las ventas de un
+ * celular sin sesión. Nunca lanza.
+ */
+export async function pasesConBodega(): Promise<{ bodega: string; token: string }[]> {
+  return (await leerPases()).flatMap(([, token, bodega]) => (bodega ? [{ bodega, token }] : []));
+}
+
+/** La app anterior guardaba los pases sin su bodega: el de la sesión que se cierra la recibe. */
+async function ponerBodegaEnElPase(token: string) {
+  try {
+    const { token: guardado, bodega } = JSON.parse(
+      (await getItemAsync(SESION)) ?? '{}',
+    ) as Partial<SesionAbierta>;
+    if (guardado !== token || !bodega?.id) return;
+    const pases = await leerPases();
+    if (!pases.some(([, suyo, suBodega]) => suyo === token && !suBodega)) return;
+    const conBodega = pases.map((pase) => (pase[1] === token ? [pase[0], token, bodega.id] : pase));
+    await setItemAsync(PASES, JSON.stringify(conBodega));
+  } catch {
+    // La sesión se cierra igual: lo que falte enviar saldrá al volver a entrar.
+  }
+}
+
 const ultimasNueve = (celular: string) => celular.replace(/[^0-9]/g, '').slice(-9);
 
-/** `[número, token]`, del más reciente al más antiguo. */
-async function leerPases(): Promise<[string, string][]> {
+type Pase = [numero: string, token: string, bodega?: string];
+
+/** Del más reciente al más antiguo. Los que dejó la app anterior no dicen su bodega. */
+async function leerPases(): Promise<Pase[]> {
   try {
     const lista: unknown = JSON.parse((await getItemAsync(PASES)) ?? '[]');
-    return Array.isArray(lista) ? lista.filter(esPase) : [];
+    return Array.isArray(lista) ? lista.filter(esPase).map(entenderPase) : [];
   } catch {
     return [];
   }
 }
 
-const esPase = (v: unknown): v is [string, string] =>
+const esPase = (v: unknown): v is [string, string, unknown?] =>
   Array.isArray(v) && typeof v[0] === 'string' && /^[0-9a-f]{64}$/.test(String(v[1]));
+
+const entenderPase = ([numero, token, bodega]: [string, string, unknown?]): Pase =>
+  typeof bodega === 'string' && bodega ? [numero, token, bodega] : [numero, token];
 
 /**
  * Borra la sesión guardada solo si es la de ese token: una respuesta atrasada no toca una más
  * nueva. Con ella se van el catálogo, lo que esperaba para imprimirse y, si es la persona quien sale,
- * la venta a medias. Las ventas por enviar quedan. `fallo`: el celular no pudo leerla o borrarla.
+ * la venta a medias. Las ventas por enviar quedan, y su pase dice de qué bodega son. `fallo`: el
+ * celular no pudo leerla o borrarla.
  */
 export async function olvidarSesion(
   token: string,
   quien: 'persona' | 'servidor' = 'persona',
 ): Promise<'borrada' | 'ninguna' | 'otra' | 'fallo'> {
   try {
+    // Antes de borrarla: después ya no se sabría.
+    await ponerBodegaEnElPase(token);
     const cual = await sesionGuardada(token);
     if (cual !== 'esa') return cual;
     await deleteItemAsync(SESION);

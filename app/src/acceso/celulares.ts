@@ -2,7 +2,7 @@
 // que manda el servidor no están aquí: se muestran como llegan.
 import type { CelularAbierto } from '@mi-bodega/cliente';
 
-import { escribirCuando } from '../ventas/textos';
+import { conArticulo, escribirCuando } from '../ventas/textos';
 
 // ---------------------------------------------------------------- una fila
 
@@ -10,14 +10,13 @@ export const nombreDe = (celular: CelularAbierto): string => celular.modelo || '
 
 /** «Se usó ayer, 6:15 p. m.» · «Se usó el 20 de diciembre, 4:40 p. m.». */
 export function cuandoSeUso({ usado }: CelularAbierto): string {
-  const cuando = escribirCuando(usado);
-  return `Se usó ${/^\d/.test(cuando) ? 'el ' : ''}${cuando}`;
+  return `Se usó ${conArticulo(escribirCuando(usado))}`;
 }
 
 /** «Entró hoy» · «Entró ayer» · «Entró el 2 de diciembre». */
 export function cuandoEntro({ entro }: CelularAbierto): string {
   const [dia = ''] = escribirCuando(entro).split(',');
-  return `Entró ${/^\d/.test(dia) ? 'el ' : ''}${dia}`;
+  return `Entró ${conArticulo(dia)}`;
 }
 
 export const ESTE_CELULAR = 'Este celular';
@@ -47,7 +46,7 @@ export const preguntaCerrar = (celular: CelularAbierto) => `¿Cerrar ${nombreDe(
 export const AL_CERRAR =
   'Cuando tenga internet, dejará de ver tus ventas y tus datos. Para volver a entrar pedirá el PIN.';
 export const VENTAS_AL_VOLVER =
-  'Si le faltan ventas por enviar, se enviarán cuando vuelva a entrar.';
+  'Si le faltan ventas por enviar, se enviarán solas cuando tenga internet.';
 export const SI_CERRAR = 'Sí, cerrar';
 export const NO = 'No';
 export const CERRANDO = 'Cerrando…';

@@ -164,6 +164,8 @@ El número del botón es `nuevas`, no cuántas se ven.
 
 Botones «Ver la que vale», solo con sesión, y «Ya la vi», que la aparta igual que «Ya la anoté». No suma en «no entraron a tus cuentas» ni pide el cuaderno. Sin sesión el texto es «Esta venta ya estaba en tus cuentas, con otros datos. No la anotes otra vez.»
 
+Sin sesión y después de un 401, «Enviar ahora» no envía: la pantalla dice lo mismo que «Ingreso» («Se enviarán cuando vuelvas a entrar»). Si en el celular hay ventas de dos bodegas, se cuentan juntas.
+
 Sin sesión, una no aceptada solo tiene «Ya la anoté»: «Probar otra vez» vuelve al entrar. Un fiado dice solo «Fiado»: los nombres de los clientes ya se borraron (013).
 
 **Celulares con tu cuenta** (013): en la pregunta cambia solo la última frase: «Si le faltan ventas por enviar, se enviarán solas cuando tenga internet.» El dibujo 32b no trae «Cuando tenga internet, dejará de ver…»: vale la de la 013.

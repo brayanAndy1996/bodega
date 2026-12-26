@@ -1,5 +1,5 @@
 // Lo que dicen las pantallas de vender (spec 006: plan.md, «Pantallas», y valores.md).
-import type { Producto, VentaDetalle } from '@mi-bodega/cliente';
+import type { Motivo, Producto, VentaDetalle, VentaMarcada } from '@mi-bodega/cliente';
 
 import {
   centimos,
@@ -11,6 +11,7 @@ import {
   type Centimos,
   type Saldo,
 } from '../calculo';
+import type { Entrega } from './entrega';
 import type { Ventas } from './ventas';
 
 /** Por qué no entró a la venta. */
@@ -105,6 +106,9 @@ export function escribirCuando(instante: number): string {
           : diaYMes(enLima(instante));
   return `${dia}, ${escribirHora(instante)}`;
 }
+
+/** Dentro de una frase: «el 20 de diciembre, …»; «hoy, …» y «ayer, …» van igual. */
+export const conArticulo = (cuando: string) => (/^\d/.test(cuando) ? `el ${cuando}` : cuando);
 
 /** «24 de diciembre de 2026, 4:15 p. m.». */
 export function escribirFechaEntera(instante: number): string {
@@ -285,3 +289,128 @@ export function avisosAlTerminar(venta: VentaDetalle): string[] {
     ...noVuelven(venta),
   ];
 }
+
+// ---------------------------------------------------------------- las ventas por revisar (spec 014)
+
+export const POR_REVISAR = 'Ventas por revisar';
+/** En «Inicio», con alguna nueva. */
+export const avisoPorRevisar = (nuevas: number) =>
+  `${cuantasVentas(nuevas)} por revisar. Toca para ${nuevas === 1 ? 'verla' : 'verlas'}.`;
+export const NUEVAS = 'Nuevas';
+export const YA_LAS_REVISASTE = 'Ya las revisaste';
+/** En «Ventas», bajo `POR_REVISAR`. */
+export const cuantasNuevas = (nuevas: number) =>
+  nuevas === 0 ? YA_LAS_REVISASTE : `${nuevas} ${nuevas === 1 ? 'nueva' : 'nuevas'}`;
+
+/** El botón. Son todas las nuevas, no solo las que se ven. */
+export const yaRevise = (nuevas: number) =>
+  nuevas === 1 ? 'Ya la revisé' : `Ya revisé las ${nuevas}`;
+export const GUARDANDO = 'Guardando…';
+export const revisarSinRespuesta = (nuevas: number) =>
+  `No hay conexión con el servidor. Toca «${yaRevise(nuevas)}» otra vez.`;
+
+export const NINGUNA_POR_REVISAR = 'No hay ventas por revisar.';
+export const SI_LLEGA_UNA = 'Si una llega tarde o con algo raro, la verás aquí.';
+export const PARA_VER_MARCADAS = 'Para ver estas ventas necesitas internet.';
+export const PUEDE_HABER_MAS =
+  'Sin internet. Puede haber más ventas por revisar. Para marcarlas necesitas internet.';
+
+type Venta = VentaMarcada['venta'];
+const soles = (monto: number) => escribirSoles(centimos(monto));
+const seCobro = ({ medio }: Venta) => (medio === 'fiado' ? 'Se fió' : 'Se cobró');
+/** «1 producto más», si hay más de los que trae el motivo. */
+const losDemas = (mas: number) => (mas > 0 ? [`${cuantosProductos(mas)} más`] : []);
+
+/** «a», «a y b» o «a, b y c». */
+const enumerar = (partes: string[]) =>
+  partes.length < 2
+    ? partes.join('')
+    : `${partes.slice(0, -1).join(', ')} y ${partes.slice(-1).join('')}`;
+
+/** Por qué hay que mirarla: un texto por motivo, en su orden. */
+export const porQue = ({ venta, motivos }: VentaMarcada): string[] =>
+  motivos.map((motivo) => explicar(motivo, venta));
+
+function explicar(motivo: Motivo, venta: Venta): string {
+  const { anulada } = venta;
+  switch (motivo.motivo) {
+    case 'tras_un_cierre': {
+      const cierre = conArticulo(escribirCuando(motivo.cierre));
+      const que = motivo.despues
+        ? `Se hizo después de cerrarse la sesión de ese celular, que fue ${cierre}`
+        : `Llegó de un celular al que le quitaste el acceso ${cierre} Según ese celular, se hizo antes.`;
+      return anulada ? que : `${que} Si no la conoces, anúlala.`;
+    }
+    case 'hora_corregida':
+      return `La hora de ese celular estaba mal: decía ${escribirFechaEntera(motivo.hora_celular)} La app puso ${conArticulo(escribirCuando(venta.hora))}`;
+    case 'total_distinto': {
+      const vale = soles(venta.total);
+      const alAnular =
+        venta.medio === 'fiado'
+          ? ` Al anularla, se restaron ${vale} de su deuda.`
+          : ` Al anularla, la app dijo devolver ${vale}.`;
+      return `El celular dijo ${soles(motivo.declarado)} y la cuenta da ${vale}. En tus cuentas vale ${vale}.${anulada ? alAnular : ''}`;
+    }
+    case 'precio_distinto':
+      return [
+        ...motivo.productos.map(
+          ({ nombre, se_vende_por: forma, cobrado, catalogo }) =>
+            `${seCobro(venta)} ${nombre} a ${soles(cobrado)}${forma === 'kilo' ? ' el kilo' : ''} y en tu lista estaba a ${soles(catalogo)}.`,
+        ),
+        ...losDemas(motivo.mas).map((mas) => `Y ${mas}.`),
+      ].join(' ');
+    case 'forma_cambiada': {
+      const uno = motivo.productos.length === 1 && motivo.mas === 0;
+      return [
+        ...motivo.productos.map(
+          ({ nombre, se_vendio_por: forma }) =>
+            `${nombre} se vendió por ${forma} cuando ya se vendía por ${forma === 'kilo' ? 'unidad' : 'kilo'}.`,
+        ),
+        ...losDemas(motivo.mas).map((mas) => `Y ${mas}.`),
+        `${seCobro(venta)}, pero no se restó del stock. ${uno ? 'Cuéntalo' : 'Cuéntalos'}.`,
+      ].join(' ');
+    }
+    case 'llego_tras_contar': {
+      const cuanto = enumerar([
+        ...motivo.productos.map(
+          ({ nombre, se_vende_por: forma, cantidad }) =>
+            `${escribirCantidad(cantidad, forma)} de ${nombre}`,
+        ),
+        ...losDemas(motivo.mas),
+      ]);
+      const queHacer = anulada
+        ? 'Ya está anulada.'
+        : 'Si al contar ya no estaban, corrige el stock.';
+      return `Se hizo antes de que contaras y llegó después: restó ${cuanto}. ${queHacer}`;
+    }
+    default:
+      return 'Revísala: la app no sabe decir por qué. Actualiza la app.';
+  }
+}
+
+// ---------------------------------------------------------------- «Ingreso», con ventas en el celular
+
+/** Lo que dice la tarjeta. Las no aceptadas van aparte, con el aviso de «Inicio». */
+export function textoDeEntrega({ estado, faltan, entregadas }: Entrega): string {
+  switch (estado) {
+    case 'enviando':
+      return `Enviando ${cuantasVentas(faltan)}… Deja la app abierta.`;
+    case 'listo':
+      return entregadas === 1
+        ? 'Listo. Se envió la venta que faltaba.'
+        : `Listo. Se enviaron las ${entregadas} ventas que faltaban.`;
+    case 'esperando':
+      return `${faltanEnviar(faltan)}. ${faltan === 1 ? 'Se enviará sola' : 'Se enviarán solas'} cuando haya internet. No borres la app.`;
+    case 'al_entrar':
+      return `${faltanEnviar(faltan)}. ${faltan === 1 ? 'Se enviará' : 'Se enviarán'} cuando vuelvas a entrar. No borres la app.`;
+  }
+}
+
+// ---------------------------------------------------------------- una que ya estaba en las cuentas
+
+export const YA_ESTABA =
+  'Esta venta ya estaba en tus cuentas, con otros datos. Vale la de «Ventas»: mírala antes de anotar nada.';
+export const YA_ESTABA_SIN_SESION =
+  'Esta venta ya estaba en tus cuentas, con otros datos. No la anotes otra vez.';
+export const VER_LA_QUE_VALE = 'Ver la que vale';
+export const YA_LA_VI = 'Ya la vi';

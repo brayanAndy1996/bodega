@@ -98,9 +98,25 @@ type EnCola = Confirmada & {
   enCuentas?: true;
 };
 
+/** Con qué token se entregan las ventas de cada bodega cuando no hay sesión. */
+type Pase = { bodega: string; token: string };
+/** Lo que hace falta para entregar sin sesión (spec 014). */
+type Entregando = {
+  /** Del más nuevo al más antiguo. Ninguno si hay una sesión guardada: entonces lo envía ella. */
+  leerPases: () => Promise<Pase[]>;
+  pases: Pase[];
+  /** El token de cada venta de la cola. */
+  tokens: Map<string, string>;
+  /** Los que el servidor ya no recibe: no se insiste. */
+  noSirven: Set<string>;
+  entregadas: number;
+};
+
 /** Las ventas de una sesión. Al salir o cambiar de cuenta se crea otro. */
 type Abierto = {
-  sesion: SesionAbierta;
+  /** `null`: sin sesión, solo se entrega. */
+  sesion: SesionAbierta | null;
+  entrega: Entregando | null;
   actual: Actual;
   /** Mientras se confirma, la venta está aquí y no en `actual`. */
   confirmando: { venta: Actual; resultado: Promise<{ id: string } | 'fallo'> } | null;
@@ -117,6 +133,9 @@ type Abierto = {
   recorrido: Promise<void> | null;
   dejarDeSeguir: () => void;
 };
+
+/** Solo con una sesión se vende. */
+type ConSesion = Abierto & { sesion: SesionAbierta };
 
 const LINEAS_MAXIMAS = 200;
 const HACE_RATO_MS = 3 * 60 * 60 * 1000;
@@ -143,6 +162,8 @@ const VACIO: Ventas = {
 let visto = VACIO;
 // Todo lo que llega tarde compara el suyo con este: si ya es otro, se descarta.
 let abierto: Abierto | null = null;
+const tieneSesion = (mio: Abierto | null): mio is ConSesion => !!mio?.sesion;
+const conSesion = (): ConSesion | null => (tieneSesion(abierto) ? abierto : null);
 const suscritos = new Set<() => void>();
 
 export const verVentas = (): Ventas => visto;
@@ -192,30 +213,79 @@ function cambiarEnCola(
 
 /** Termina al leer lo guardado; lo que falta enviar sale después. */
 export async function abrirVentas(sesion: SesionAbierta): Promise<void> {
-  if (abierto?.sesion.token !== sesion.token) {
+  let mio = abierto;
+  if (mio?.sesion?.token !== sesion.token) {
     cerrarVentas();
     const oyente = AppState.addEventListener('change', (estado) => {
       if (estado === 'active') revisarVenta();
     });
-    abierto = {
-      sesion,
-      actual: NINGUNA,
-      confirmando: null,
-      cola: [],
-      fallaron: [],
-      pedida: null,
-      anuladas: new Set(),
-      leido: false,
-      recorrido: null,
-      dejarDeSeguir: () => oyente.remove(),
-    };
+    mio = abierto = nuevo(sesion, null, () => oyente.remove());
     // Quien espera la sesión no depende de que el archivo se pueda leer.
-    publicar(abierto, {});
+    publicar(mio, {});
   }
-  await leer(abierto);
+  await leer(mio);
 }
 
-/** Sin sesión: deja de enviar y olvida lo que hay en memoria. El archivo queda. */
+const nuevo = (
+  sesion: Abierto['sesion'],
+  entrega: Abierto['entrega'],
+  dejarDeSeguir: () => void,
+): Abierto => ({
+  sesion,
+  entrega,
+  actual: NINGUNA,
+  confirmando: null,
+  cola: [],
+  fallaron: [],
+  pedida: null,
+  anuladas: new Set(),
+  leido: false,
+  recorrido: null,
+  dejarDeSeguir,
+});
+
+/**
+ * Sin sesión: lee las ventas de las bodegas con pase y las envía, cada una con el suyo. Termina al
+ * leerlas; el envío sigue después. Con las ventas de una sesión abiertas no hace nada. `seguir` dice
+ * cuándo probar de nuevo, y devuelve cómo dejar de hacerlo.
+ */
+export async function abrirSinSesion(
+  leerPases: () => Promise<Pase[]>,
+  seguir: () => () => void,
+): Promise<void> {
+  if (tieneSesion(abierto)) return;
+  abierto ??= nuevo(
+    null,
+    { leerPases, pases: [], tokens: new Map(), noSirven: new Set(), entregadas: 0 },
+    seguir(),
+  );
+  const mio = abierto;
+  void enviarPendientes();
+  await leer(mio);
+}
+
+/** Deja de entregar y olvida lo que hay en memoria. Las ventas de una sesión no se tocan. */
+export function cerrarSinSesion(): void {
+  if (abierto && !abierto.sesion) cerrarVentas();
+}
+
+/** En qué va la entrega sin sesión, o `null` si no se está entregando. */
+export function verAvance() {
+  if (!abierto?.entrega) return null;
+  const mio = abierto;
+  const { cola, recorrido } = mio;
+  const faltan = cola.filter((venta) => venta.rechazo === null);
+  const seProbaran = faltan.some((venta) => tokenDe(mio, venta) !== undefined);
+  return {
+    faltan: faltan.length,
+    entregadas: abierto.entrega.entregadas,
+    /** Falta alguna que todavía puede salir sin que nadie entre. */
+    seProbaran,
+    enviando: seProbaran && recorrido !== null,
+  };
+}
+
+/** Deja de enviar y olvida lo que hay en memoria, con sesión o entregando. El archivo queda. */
 export function cerrarVentas(): void {
   abierto?.dejarDeSeguir();
   abierto = null;
@@ -277,7 +347,7 @@ function juntar(guardada: Actual, nueva: Actual): Actual {
 }
 
 /** La venta queda con esas líneas, se ve enseguida y se guarda. */
-function cambiar(mio: Abierto, lineas: Linea[]) {
+function cambiar(mio: ConSesion, lineas: Linea[]) {
   mio.actual =
     lineas.length > 0
       ? { id: mio.actual.id || randomUUID(), lineas, cambio: Date.now() }
@@ -295,7 +365,7 @@ function topeDe(lineas: Linea[]): Tope | null {
   return falla ?? (montoExacto(lineas) > MONTO_MAXIMO ? 'tope_total' : null);
 }
 
-function cambiarSiCabe(mio: Abierto, lineas: Linea[]): 'listo' | Tope {
+function cambiarSiCabe(mio: ConSesion, lineas: Linea[]): 'listo' | Tope {
   const tope = topeDe(lineas);
   if (tope) return tope;
   cambiar(mio, lineas);
@@ -303,12 +373,13 @@ function cambiarSiCabe(mio: Abierto, lineas: Linea[]): 'listo' | Tope {
 }
 
 /** La venta a la que se agrega, o por qué no se puede. `sin_permiso`: no se puede empezar otra. */
-function paraAgregar(): Abierto | 'olvidada' | 'sin_permiso' {
+function paraAgregar(): ConSesion | 'olvidada' | 'sin_permiso' {
   revisarVenta();
   // Sin sesión no hay a quién venderle: la pantalla ya está yendo al ingreso.
-  if (!abierto || visto.olvidada) return 'olvidada';
-  const vacia = abierto.actual.lineas.length === 0;
-  return vacia && visto.permiso.estado !== 'puede' ? 'sin_permiso' : abierto;
+  const mio = conSesion();
+  if (!mio || visto.olvidada) return 'olvidada';
+  const vacia = mio.actual.lineas.length === 0;
+  return vacia && visto.permiso.estado !== 'puede' ? 'sin_permiso' : mio;
 }
 
 const deProducto = (clave: string, { id, nombre, precio }: Producto) => ({
@@ -329,7 +400,7 @@ export function agregar(
   return cambiarSiCabe(mio, sumar(mio.actual.lineas, una));
 }
 
-const lineaCon = (clave: string) => abierto?.actual.lineas.find((l) => l.clave === clave);
+const lineaCon = (clave: string) => conSesion()?.actual.lineas.find((l) => l.clave === clave);
 
 /**
  * Agrega una línea por kilo, o cambia la que ya tiene esa `clave`: dos toques no hacen dos. Al
@@ -341,7 +412,7 @@ export function guardarPesada(
   cuanto: Cuanto,
 ): 'listo' | 'por_unidad' | 'olvidada' | 'sin_permiso' | Tope {
   const habia = lineaCon(clave);
-  const mio = habia ? abierto : paraAgregar();
+  const mio = habia ? conSesion() : paraAgregar();
   if (!mio) return 'olvidada';
   if (typeof mio === 'string') return mio;
   if (!habia && producto.se_vende_por === 'unidad') return 'por_unidad';
@@ -357,25 +428,27 @@ export function guardarOtroMonto(
   clave: string,
   monto: Centimos,
 ): 'listo' | 'olvidada' | 'sin_permiso' | Tope {
-  const mio = lineaCon(clave) ? abierto : paraAgregar();
+  const mio = lineaCon(clave) ? conSesion() : paraAgregar();
   if (!mio) return 'olvidada';
   if (typeof mio === 'string') return mio;
   return cambiarSiCabe(mio, poner(mio.actual.lineas, { clave, modo: 'otro', monto }));
 }
 
 export function quitarLinea(clave: string): void {
-  if (!abierto || !lineaCon(clave)) return;
+  const mio = conSesion();
+  if (!mio || !lineaCon(clave)) return;
   cambiar(
-    abierto,
-    abierto.actual.lineas.filter((l) => l.clave !== clave),
+    mio,
+    mio.actual.lineas.filter((l) => l.clave !== clave),
   );
 }
 
 /** Mira si la venta a medias ya es de hace rato y si se puede empezar otra. */
 export function revisarVenta(): void {
-  if (!abierto) return;
-  const olvidada = olvidadaDe(abierto.actual);
-  if (!olvidada !== !visto.olvidada) publicar(abierto, { olvidada });
+  const mio = conSesion();
+  if (!mio) return;
+  const olvidada = olvidadaDe(mio.actual);
+  if (!olvidada !== !visto.olvidada) publicar(mio, { olvidada });
   revisarPermiso();
 }
 
@@ -384,23 +457,26 @@ suscribirCatalogo(revisarPermiso);
 
 /** Si es el mismo no avisa: las pantallas se repintarían sin parar. */
 function revisarPermiso() {
-  if (!abierto) return;
+  const mio = conSesion();
+  if (!mio) return;
   const { conexion, fallo } = verCatalogo();
   const permiso = permisoDe(conexion, fallo?.estado === 'sin_conexion', Date.now());
-  if (JSON.stringify(permiso) !== JSON.stringify(visto.permiso)) publicar(abierto, { permiso });
+  if (JSON.stringify(permiso) !== JSON.stringify(visto.permiso)) publicar(mio, { permiso });
 }
 
 /** «Seguir con esta venta»: cuenta como un cambio. */
 export function seguirConLaVenta(): void {
-  if (abierto) cambiar(abierto, abierto.actual.lineas);
+  const mio = conSesion();
+  if (mio) cambiar(mio, mio.actual.lineas);
 }
 
 /** La línea por unidad de ese producto. Con 0 se quita. */
 export function cambiarCantidad(productoId: string, cantidad: number): 'listo' | Tope {
   const habia = lineaCon(productoId);
-  if (!abierto || habia?.modo !== 'unidad') return 'listo';
+  const mio = conSesion();
+  if (!mio || habia?.modo !== 'unidad') return 'listo';
   if (cantidad > 0) {
-    return cambiarSiCabe(abierto, poner(abierto.actual.lineas, { ...habia, cantidad }));
+    return cambiarSiCabe(mio, poner(mio.actual.lineas, { ...habia, cantidad }));
   }
   quitarLinea(productoId);
   return 'listo';
@@ -411,25 +487,27 @@ export function cambiarCantidad(productoId: string, cantidad: number): 'listo' |
  * no contesta «listo», no cambió ninguna. `por_kilo`: solo las hay por unidad, y ya va por kilo.
  */
 export function usarPrecio(producto: Producto): 'listo' | 'por_kilo' | Tope {
-  if (!abierto) return 'listo';
-  const { lineas } = abierto.actual;
+  const mio = conSesion();
+  if (!mio) return 'listo';
+  const { lineas } = mio.actual;
   if (!lineas.some((l) => esDe(l, producto))) {
     return producto.se_vende_por === 'kilo' ? 'por_kilo' : 'listo';
   }
   const precio = centimos(producto.precio);
   return cambiarSiCabe(
-    abierto,
+    mio,
     lineas.map((l) => (esDe(l, producto) ? { ...l, precio } : l)),
   );
 }
 
 export function vaciar(): void {
-  if (abierto) cambiar(abierto, []);
+  const mio = conSesion();
+  if (mio) cambiar(mio, []);
 }
 
 /** Guarda la venta para enviarla. No espera al servidor. Dos toques seguidos guardan una. */
 export function confirmar(pago: DatosVenta['pago']): Promise<{ id: string } | 'fallo'> {
-  const mio = abierto;
+  const mio = conSesion();
   if (mio?.confirmando) return mio.confirmando.resultado;
   if (!mio || mio.actual.lineas.length === 0) return Promise.resolve('fallo');
   // Solo se le fía a quien el servidor ya conoce: si no, no la aceptaría nunca.
@@ -453,7 +531,7 @@ export function confirmar(pago: DatosVenta['pago']): Promise<{ id: string } | 'f
 }
 
 async function guardarConfirmada(
-  mio: Abierto,
+  mio: ConSesion,
   venta: Actual,
   pago: Pago,
   total: Centimos,
@@ -504,7 +582,7 @@ async function guardarConfirmada(
 
 /** «Última venta» ya no vale. Si es otra, no hace nada. */
 export function marcarAnulada(id: string): void {
-  const mio = abierto;
+  const mio = conSesion();
   if (!mio) return;
   // Sin leer el archivo no se sabe cuál es la última: se marca al leerlo.
   if (!mio.leido) mio.anuladas.add(id);
@@ -517,7 +595,7 @@ export function marcarAnulada(id: string): void {
 }
 
 /** Mientras esperaba su turno pudo guardarse otra venta: esa no se toca. */
-const escribirAnulada = (db: Archivo['db'], mio: Abierto, id: string) =>
+const escribirAnulada = (db: Archivo['db'], mio: ConSesion, id: string) =>
   db.runAsync(
     `UPDATE ultima SET datos = json_set(datos, '$.anulada', json('true'))
      WHERE bodega = ? AND json_extract(datos, '$.id') = ?`,
@@ -534,10 +612,22 @@ antesDeCadaBajada(enviarPendientes);
 export function enviarPendientes(): Promise<void> {
   const mio = abierto;
   if (!mio) return Promise.resolve();
-  mio.recorrido ??= recorrer(mio).finally(() => {
-    mio.recorrido = null;
-  });
+  if (!mio.recorrido) {
+    mio.recorrido = recorrer(mio).finally(() => {
+      mio.recorrido = null;
+      if (mio.entrega) publicar(mio, {});
+    });
+    // «Ingreso» dice si se está enviando.
+    if (mio.entrega) publicar(mio, {});
+  }
   return mio.recorrido;
+}
+
+/** Con qué token sale esa venta. `undefined`: ya no hay con cuál, hasta que alguien entre. */
+function tokenDe({ sesion, entrega }: Abierto, { id }: EnCola): string | undefined {
+  if (sesion) return sesion.token;
+  const suyo = entrega?.tokens.get(id);
+  return suyo && !entrega?.noSirven.has(suyo) ? suyo : undefined;
 }
 
 /** Una venta por pedido, y cada una una sola vez. Dos fallos seguidos del servidor lo terminan. */
@@ -547,9 +637,9 @@ async function recorrer(mio: Abierto): Promise<void> {
   let fallosSeguidos = 0;
   while (mio === abierto && fallosSeguidos < 2) {
     const venta = siguiente(mio, probadas);
-    if (!venta) return;
+    const token = venta && tokenDe(mio, venta);
+    if (!token) return;
     probadas.add(venta.id);
-    const { token } = mio.sesion;
     const resultado = await vender(direccionDelServidor(), token, venta.id, paraEnviar(venta));
     if (mio !== abierto) return;
     if (resultado.estado === 'listo' || resultado.estado === 'rechazado') anotarContacto(token);
@@ -558,6 +648,7 @@ async function recorrer(mio: Abierto): Promise<void> {
       fallosSeguidos = 0;
       // Todo en el mismo instante: así no saltan el stock ni la deuda que se ven.
       mio.cola = mio.cola.filter((v) => v.id !== venta.id);
+      if (mio.entrega) mio.entrega.entregadas += 1;
       publicar(mio, colaQueSeVe(mio));
       const { productos, cliente } = resultado.datos;
       void guardarEnCatalogo(token, ...productos);
@@ -587,7 +678,10 @@ async function recorrer(mio: Abierto): Promise<void> {
         );
       });
     } else if (resultado.estado === 'rechazado' && resultado.codigo === 'sesion_cerrada') {
-      return perderSesion(token, resultado);
+      if (!mio.entrega) return perderSesion(token, resultado);
+      // Quedan en el celular. Las de otra bodega pueden salir con el suyo.
+      mio.entrega.noSirven.add(token);
+      publicar(mio, {});
     } else {
       mio.fallaron = [...mio.fallaron.filter((id) => id !== venta.id), venta.id];
       const trabada = resultado.estado !== 'sin_conexion';
@@ -599,11 +693,11 @@ async function recorrer(mio: Abierto): Promise<void> {
 }
 
 /** Primero la más antigua de las que nunca fallaron; si no hay, la que falló hace más. */
-function siguiente(
-  { cola, fallaron, pedida }: Abierto,
-  probadas: Set<string>,
-): EnCola | undefined {
-  const quedan = cola.filter((venta) => venta.rechazo === null && !probadas.has(venta.id));
+function siguiente(mio: Abierto, probadas: Set<string>): EnCola | undefined {
+  const { cola, fallaron, pedida } = mio;
+  const quedan = cola.filter(
+    (venta) => venta.rechazo === null && !probadas.has(venta.id) && tokenDe(mio, venta),
+  );
   return (
     quedan.find((venta) => venta.id === pedida) ??
     quedan.sort((a, b) => fallaron.indexOf(a.id) - fallaron.indexOf(b.id))[0]
@@ -655,7 +749,8 @@ export async function enviarEsta(id: string, ms = 3000): Promise<void> {
  * «listo» ya se probó; con «fallo» no salió, porque el celular no pudo guardarlo.
  */
 export async function probarOtraVez(id: string): Promise<'listo' | 'fallo'> {
-  const mio = abierto;
+  // Sin sesión no se ofrece: vuelve al entrar.
+  const mio = conSesion();
   if (!mio) return 'fallo';
   const vuelve = await enFila(async () => {
     const { db } = await leerArchivo(mio);
@@ -696,7 +791,14 @@ let archivo: Archivo | null = null;
 // Todo lo que toca el archivo pasa por aquí. Si falla, se sigue con lo que hay en memoria.
 const enFila = crearFila();
 
-const leer = (mio: Abierto) => enFila(async () => void (await leerArchivo(mio)));
+async function leer(mio: Abierto): Promise<void> {
+  if (mio.entrega && !mio.leido) {
+    // Fuera de la fila: si el almacén seguro tarda, el archivo no espera. Sin pases no se toca.
+    mio.entrega.pases = await mio.entrega.leerPases();
+    if (mio !== abierto || mio.entrega.pases.length === 0) return;
+  }
+  await enFila(async () => void (await leerArchivo(mio)));
+}
 
 /**
  * El archivo, con lo suyo ya en memoria. Si antes no se pudo leer, prueba otra vez. Solo se llama
@@ -710,7 +812,50 @@ async function leerArchivo(mio: Abierto): Promise<Archivo> {
     throw error;
   }
   if (mio.leido) return archivo;
-  const { db, ilegible } = archivo;
+  if (tieneSesion(mio)) await leerLoDeLaSesion(mio, archivo);
+  else if (mio.entrega) await leerParaEntregar(mio, mio.entrega, archivo);
+  void enviarPendientes();
+  return archivo;
+}
+
+type FilaDeCola = { datos: string } & Pick<EnCola, 'id' | 'rechazo'>;
+
+/** Las que se entienden, de la más antigua a la más nueva. */
+const entenderCola = (filas: FilaDeCola[]): EnCola[] =>
+  filas
+    .flatMap(({ id, datos, rechazo }) => {
+      const venta = entender<Confirmada & Partial<Pick<EnCola, 'anotada' | 'enCuentas'>>>(datos);
+      return venta
+        ? [{ ...venta, id, rechazo, trabada: false, anotada: venta.anotada ?? false }]
+        : [];
+    })
+    .sort((a, b) => a.hora - b.hora);
+
+/** Solo la cola: la venta a medias y la última, de la bodega que sean, ni se leen ni se borran. */
+async function leerParaEntregar(
+  mio: Abierto,
+  { pases, tokens }: Entregando,
+  { db, ilegible }: Archivo,
+): Promise<void> {
+  const filas = await db.getAllAsync<FilaDeCola & { bodega: string }>(
+    'SELECT id, bodega, datos, rechazo FROM cola ORDER BY rowid',
+  );
+  // Si una bodega tiene varios pases vale el más nuevo, que va primero.
+  const bodegas = [...new Set(pases.map(({ bodega }) => bodega))];
+  const suyas = bodegas.map((bodega) => filas.filter((fila) => fila.bodega === bodega));
+  suyas.forEach((ventas, i) => {
+    const token = pases.find(({ bodega }) => bodega === bodegas[i])?.token;
+    if (token) ventas.forEach(({ id }) => tokens.set(id, token));
+  });
+  mio.cola = suyas.flatMap(entenderCola);
+  mio.leido = true;
+  publicar(mio, {
+    ...colaQueSeVe(mio),
+    ilegible: ilegible || mio.cola.length < suyas.flat().length,
+  });
+}
+
+async function leerLoDeLaSesion(mio: ConSesion, { db, ilegible }: Archivo): Promise<void> {
   const bodega = mio.sesion.bodega.id;
   // Lo de otra bodega se borra. Si no se puede, igual no se muestra.
   for (const tabla of ['actual', 'ultima']) {
@@ -719,21 +864,14 @@ async function leerArchivo(mio: Abierto): Promise<Archivo> {
   type Fila = { datos: string };
   const actual = await db.getFirstAsync<Fila>('SELECT datos FROM actual WHERE bodega = ?', bodega);
   const ultima = await db.getFirstAsync<Fila>('SELECT datos FROM ultima WHERE bodega = ?', bodega);
-  const cola = await db.getAllAsync<Fila & Pick<EnCola, 'id' | 'rechazo'>>(
+  const cola = await db.getAllAsync<FilaDeCola>(
     'SELECT id, datos, rechazo FROM cola WHERE bodega = ? ORDER BY rowid',
     bodega,
   );
 
   const sinGuardar = mio.actual.lineas.length > 0;
   mio.actual = juntar(entender<Actual>(actual?.datos) ?? NINGUNA, mio.actual);
-  mio.cola = cola
-    .flatMap(({ id, datos, rechazo }) => {
-      const venta = entender<Confirmada & Partial<Pick<EnCola, 'anotada' | 'enCuentas'>>>(datos);
-      return venta
-        ? [{ ...venta, id, rechazo, trabada: false, anotada: venta.anotada ?? false }]
-        : [];
-    })
-    .sort((a, b) => a.hora - b.hora);
+  mio.cola = entenderCola(cola);
   mio.leido = true;
   let laUltima = leerJson<Ventas['ultima']>(ultima?.datos);
   if (laUltima?.id && mio.anuladas.has(laUltima.id)) {
@@ -747,8 +885,6 @@ async function leerArchivo(mio: Abierto): Promise<Archivo> {
     ilegible: ilegible || mio.cola.length < cola.length,
   });
   if (sinGuardar) guardarActual(mio);
-  void enviarPendientes();
-  return archivo;
 }
 
 function leerJson<T>(texto: string | undefined): T | null {
@@ -768,7 +904,7 @@ function entender<T extends { lineas: Linea[] }>(datos: string | undefined): T |
 }
 
 /** Guarda la venta a medias como esté cuando le toque su turno. */
-function guardarActual(mio: Abierto) {
+function guardarActual(mio: ConSesion) {
   void enFila(async () => {
     const { db } = await leerArchivo(mio);
     await escribirActual(db, mio.sesion.bodega.id, mio.confirmando?.venta ?? mio.actual);

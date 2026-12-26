@@ -130,6 +130,8 @@ async function pedirAlServidor<T>(
   leer: (cuerpo: unknown) => T | undefined,
   /** El 200 quiere decir «ya estaba». Al guardar un producto no: ahí también es haberlo cambiado. */
   repite = false,
+  /** Como cuál vale un código que no está en el contrato. Sin decirlo, la respuesta es inesperada. */
+  siNoSeConoce?: (status: number) => CodigoError | undefined,
 ): Promise<Resultado<T> | Inesperada> {
   const corte = new AbortController();
   const reloj = setTimeout(() => corte.abort(), ESPERA_MAXIMA_MS);
@@ -142,8 +144,10 @@ async function pedirAlServidor<T>(
         return { estado: 'listo', datos, ...(repetido ? { repetido } : {}) };
       }
     } else if (!response.ok && esObjeto(error)) {
-      const { codigo, mensaje, producto, cliente, celulares } = error;
-      if (esCodigo(codigo) && typeof mensaje === 'string') {
+      const { codigo: suyo, mensaje, producto, cliente, celulares } = error;
+      const nuevo = typeof suyo === 'string' && siNoSeConoce?.(response.status);
+      const codigo = esCodigo(suyo) ? suyo : nuevo;
+      if (codigo && typeof mensaje === 'string') {
         const espera = error.espera_segundos;
         return {
           estado: 'rechazado',
@@ -317,10 +321,16 @@ function leerCuenta(id: string, cuerpo: unknown): CuentaCliente | undefined {
   return bien ? (cuerpo as CuentaCliente) : undefined;
 }
 
-/** La de esa venta: una de otra no dice nada de esta. Un fiado trae a quien se le fió. */
+/**
+ * La de esa venta: una de otra no dice nada de esta. Un fiado trae a quien se le fió, menos con la
+ * sesión cerrada: también entró, y la deuda llegará con la lista.
+ */
 function leerVenta(id: string, pago: Pago, cuerpo: unknown): VentaGuardada | undefined {
   if (!esObjeto(cuerpo) || cuerpo.id !== id) return undefined;
-  if (pago.medio === 'fiado' && !leerCliente(pago.cliente_id, cuerpo.cliente)) return undefined;
+  const { cliente } = cuerpo;
+  if (pago.medio === 'fiado' && cliente != null && !leerCliente(pago.cliente_id, cliente)) {
+    return undefined;
+  }
   if (!Number.isSafeInteger(cuerpo.total) || !Array.isArray(cuerpo.productos)) return undefined;
   return cuerpo.productos.every(esProducto) ? (cuerpo as VentaGuardada) : undefined;
 }
@@ -359,6 +369,63 @@ function leerVentasDelDia(cuerpo: unknown): VentasDelDia | undefined {
     typeof hay_mas === 'boolean';
   return bien ? (cuerpo as VentasDelDia) : undefined;
 }
+
+const esForma = (v: unknown) => v === 'unidad' || v === 'kilo';
+
+/** Los productos de un motivo, cada uno con su nombre y esos campos. */
+const conProductos = (
+  { productos, mas }: Record<string, unknown>,
+  esUno: (producto: Record<string, unknown>) => boolean,
+) =>
+  esEntero(mas) &&
+  Array.isArray(productos) &&
+  productos.every((p) => esObjeto(p) && typeof p.nombre === 'string' && esUno(p));
+
+function esMotivo(v: unknown): v is Motivo {
+  if (!esObjeto(v)) return false;
+  switch (v.motivo) {
+    case 'tras_un_cierre':
+      return esEntero(v.cierre) && typeof v.despues === 'boolean';
+    case 'hora_corregida':
+      return esEntero(v.hora_celular);
+    case 'total_distinto':
+      return esEntero(v.declarado);
+    case 'precio_distinto':
+      return conProductos(
+        v,
+        (p) => esForma(p.se_vende_por) && esEntero(p.cobrado) && esEntero(p.catalogo),
+      );
+    case 'forma_cambiada':
+      return conProductos(v, (p) => esForma(p.se_vendio_por));
+    case 'llego_tras_contar':
+      return conProductos(v, (p) => esForma(p.se_vende_por) && esEntero(p.cantidad));
+    default:
+      // Uno nuevo no deja sin lista a una app anterior.
+      return typeof v.motivo === 'string';
+  }
+}
+
+const esMarcada = (v: unknown): v is VentaMarcada =>
+  esObjeto(v) &&
+  esVentaDeLista(v.venta) &&
+  Array.isArray(v.motivos) &&
+  v.motivos.every(esMotivo) &&
+  typeof v.nueva === 'boolean';
+
+function leerMarcadas(cuerpo: unknown): VentasMarcadas | undefined {
+  if (!esObjeto(cuerpo)) return undefined;
+  const { ventas, nuevas, hasta, hay_mas } = cuerpo;
+  const bien =
+    Array.isArray(ventas) &&
+    ventas.every(esMarcada) &&
+    esEntero(nuevas) &&
+    esEntero(hasta) &&
+    typeof hay_mas === 'boolean';
+  return bien ? (cuerpo as VentasMarcadas) : undefined;
+}
+
+const leerRevisadas = (cuerpo: unknown) =>
+  esObjeto(cuerpo) && esEntero(cuerpo.nuevas) ? (cuerpo as Revisadas) : undefined;
 
 const AL_ANULAR: unknown[] = ['vuelve', 'vuelve_y_se_conto', 'no_vuelve'];
 
@@ -584,6 +651,12 @@ export function corregirStock(
   );
 }
 
+/** Un rechazo que la app no conoce, si no es por la sesión ni por ir muy seguido, es de la venta. */
+const comoInvalida = (status: number): CodigoError | undefined =>
+  status >= 400 && status < 500 && status !== 401 && status !== 429
+    ? 'venta_invalida'
+    : undefined;
+
 /** `id` es el de la venta: repetirla no la guarda otra vez. */
 export function vender(
   url: string,
@@ -601,6 +674,8 @@ export function vender(
       }),
     [200, 201],
     (cuerpo) => leerVenta(id, datos.pago, cuerpo),
+    false,
+    comoInvalida,
   );
 }
 
@@ -801,5 +876,41 @@ export function cerrarCelular(
       }),
     [200],
     leerCelulares,
+  );
+}
+
+/** Una página de las ventas por revisar; con `despuesDe`, las que siguen a esa. Solo el dueño. */
+export function ventasMarcadas(
+  url: string,
+  token: string,
+  despuesDe?: string,
+): Promise<Resultado<VentasMarcadas>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).GET('/v1/dueno/ventas-marcadas', {
+        headers: conSesion(token),
+        params: { query: { despues_de: despuesDe } },
+        signal,
+      }),
+    [200],
+    leerMarcadas,
+  );
+}
+
+/** Ya las vio hasta ahí; repetirlo no cambia nada. Solo el dueño. */
+export function revisarMarcadas(
+  url: string,
+  token: string,
+  hasta: number,
+): Promise<Resultado<Revisadas>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).PUT('/v1/dueno/ventas-marcadas/revision', {
+        headers: conSesion(token),
+        body: { hasta },
+        signal,
+      }),
+    [200],
+    leerRevisadas,
   );
 }

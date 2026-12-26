@@ -29,7 +29,7 @@ Al vender ya no se sabe que la sesión se cerró: lo dice el 401 de las listas, 
 Hora calculada = ahora − (`reloj` − `hora`), y nunca después de ahora. «Ahora» es el de la base al llegar el pedido, antes de hacer fila.
 
 1. Si es igual o posterior al inicio de la sesión que envía, es de esa.
-2. Si no, de una sesión de **ese mismo celular, en esa bodega**, que empezó antes o en ese momento: la que a esa hora seguía abierta y, si eran varias, la última en empezar. Si ninguna seguía abierta, la última en cerrarse.
+2. Si no, de una sesión de **ese mismo celular, en esa bodega**, que empezó antes o en ese momento: la que a esa hora seguía abierta y, si eran varias, la última en empezar. Si ninguna seguía abierta, la última en cerrarse. Si varias se cerraron a la vez, como cuando el dueño cierra un celular que usan dos personas, la última en empezar.
 3. Si no hay, de la que envía.
 
 Un celular puede tener varias a la vez (013). La de un ingreso que llegó tarde se cierra sola a los pocos segundos con motivo `salir`: sin la regla 2 así escrita, sus 3 días contarían para lo vendido con la buena.

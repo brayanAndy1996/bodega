@@ -52,7 +52,8 @@ export const TEXTO_013 = {
   pregunta: (nombre: string) => `¿Cerrar ${nombre}?`,
   dejara:
     'Cuando tenga internet, dejará de ver tus ventas y tus datos. Para volver a entrar pedirá el PIN.',
-  siLeFaltan: 'Si le faltan ventas por enviar, se enviarán cuando vuelva a entrar.',
+  // La última frase, desde la 014.
+  siLeFaltan: 'Si le faltan ventas por enviar, se enviarán solas cuando tenga internet.',
   si: 'Sí, cerrar',
   no: 'No',
   cerrando: 'Cerrando…',

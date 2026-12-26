@@ -9,6 +9,7 @@ import { cerrarApp } from '../productos/tests/catalogo';
 import { cuerpoDe, idDeRuta } from '../productos/tests/stock';
 import { falla } from '../tests/expo-sqlite';
 import { filasDeCola } from './tests/archivos';
+import { celularCerrado } from './tests/marcadas';
 import {
   arrancar,
   boton,
@@ -140,12 +141,17 @@ describe('CA-1 y CA-2 · la lista', () => {
     expect(app.getPathname()).toBe('/inicio');
   });
 
-  it('un enlace sin sesión va a la bienvenida y no muestra nada de la cola', async () => {
+  // 014: quien fue retirado ya no puede entrar, y necesita ver lo que vendió en ese celular.
+  it('un enlace sin sesión la abre igual, con lo de este celular y sin pedir nada de la bodega', async () => {
+    celularCerrado(servidor, tresVentas(HOY));
+    servidor.cortado = true;
     const app = await arrancar(HOY, RUTA);
     await avanzar(1000);
-    expect(app.getPathname()).toBe('/');
-    expect(screen.queryByText('Ventas por enviar')).toBeNull();
-    expect(servidor.pedidos).toEqual([]);
+    expect(app.getPathname()).toBe(RUTA);
+    await seLee('Faltan enviar 3 ventas', 'S/ 45.50');
+    expect(servidor.pedidos.filter((p) => p.operacion !== 'vender')).toEqual([]);
+    await pulsar('Volver');
+    expect(app.getPathname()).toBe('/ingreso');
   });
 });
 

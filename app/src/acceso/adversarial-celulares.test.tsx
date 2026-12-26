@@ -12,6 +12,7 @@ import { verCatalogo } from '../productos/catalogo';
 import { AJENA, cerrarApp, enElArchivo } from '../productos/tests/catalogo';
 import { noDice, toqueSeco } from '../ventas/tests/anular';
 import { filasDeCola } from '../ventas/tests/archivos';
+import { PASE } from '../ventas/tests/marcadas';
 import { arrancar, boton, botones, leido, lineas, pulsar, seLee, vender, venta } from '../ventas/tests/pantallas';
 import { confirmada, GASEOSA, irA, laVenta, LECHE, llevar, PAN, TIENDA_POR_KILO, YAPE } from '../ventas/tests/ventas';
 import {
@@ -224,6 +225,7 @@ describe('cerrado desde otro, y entra otra bodega', () => {
 
 describe('la venta que se hace mientras lo cierran', () => {
   it.each([5, 45])('confirmada a los %i ms de enterarse, no se pierde ni se repite', async (ms) => {
+    almacen.set('pases', JSON.stringify([PASE]));
     await abierto();
     await vender([GASEOSA, 2]);
     servidor.cerrarEste(SOLO_DEL_SERVIDOR);
@@ -243,8 +245,9 @@ describe('la venta que se hace mientras lo cierran', () => {
     demora.ms = 0;
     await avanzar(60_000);
     const dejo = typeof dio === 'object' && dio !== null ? (dio as { id: string }).id : null;
-    if (dejo) expect(enLaCola()).toEqual([dejo]);
-    expect(servidor.ventas()).toEqual([]);
+    // 014: sale sin volver a entrar, por la sesión que se cierra o desde «Ingreso».
+    expect(servidor.ventas().map((v) => v.id)).toEqual(dejo ? [dejo] : []);
+    expect(enLaCola()).toEqual([]);
 
     await entrar();
     await avanzar(31_000);
@@ -276,7 +279,7 @@ describe('la venta que se hace mientras lo cierran', () => {
 });
 
 describe('«Salir» en un celular ya cerrado', () => {
-  it('con una venta por enviar: sale el mensaje del servidor y la venta entra al volver, una vez', async () => {
+  it('con una venta por enviar: sale el mensaje del servidor y la venta entra sin volver a entrar, una vez', async () => {
     const app = await abierto('/ajustes');
     servidor.cortado = true;
     await llevar(laVenta(), [LECHE, 1]);
@@ -288,7 +291,9 @@ describe('«Salir» en un celular ya cerrado', () => {
     await avanzar(4000);
     expect(app.getPathname()).toBe('/ingreso');
     expect(avisos()).toEqual([SOLO_DEL_SERVIDOR]);
-    expect(enLaCola()).toEqual([id]);
+    // 014: el token cerrado la entrega.
+    expect(enLaCola()).toEqual([]);
+    expect(servidor.ventas().map((v) => v.id)).toEqual([id]);
     await entrar();
     await avanzar(31_000);
     expect(servidor.ventas().map((v) => v.id)).toEqual([id]);

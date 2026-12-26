@@ -402,11 +402,16 @@ describe('vender fiado y ver esa venta', () => {
 
   it.each<[string, unknown]>([
     ['de otro cliente', { ...GUARDADA, cliente: LUCIA }],
-    ['sin el cliente', { ...GUARDADA, cliente: undefined }],
     ['con el cliente a medias', { ...GUARDADA, cliente: { ...CARMEN, deuda: undefined } }],
   ])('CA-27 · una respuesta %s no dice nada de esta venta', async (_, cuerpo) => {
     servidor.responder('vender', { status: 201, cuerpo });
     await expect(enviar()).resolves.toEqual({ estado: 'inesperada' });
+  });
+
+  it('014, CA-5 · un fiado sin el cliente también entró: con la sesión cerrada no se dice', async () => {
+    const cuerpo = { id: VENTA, total: 2250, productos: [] };
+    servidor.responder('vender', { status: 201, cuerpo });
+    await expect(enviar()).resolves.toEqual({ estado: 'listo', datos: cuerpo });
   });
 
   it('una venta que no es fiada sigue sin necesitar al cliente', async () => {

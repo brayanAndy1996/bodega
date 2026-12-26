@@ -96,7 +96,6 @@ describe('vender', () => {
     ['un 500 sin formato', { status: 500, texto: 'error' }],
     ['un 502 de otro servidor', { status: 502, texto: '<html></html>' }],
     ['un 204', { status: 204 }],
-    ['un código que no está en el contrato', error(418, 'soy_una_tetera', 'No')],
     ['una venta sin `id`', { status: 201, cuerpo: { ...guardada(), id: undefined } }],
     ['una venta sin total', { status: 201, cuerpo: { ...guardada(), total: undefined } }],
     ['un total en texto', { status: 201, cuerpo: { ...guardada(), total: '1500' } }],
@@ -105,6 +104,15 @@ describe('vender', () => {
   ])('CA-32 · %s da «inesperada» y no lanza', async (_, respuesta) => {
     servidor.responder('vender', respuesta);
     await expect(vende()).resolves.toEqual({ estado: 'inesperada' });
+  });
+
+  it('014, CA-20 · un código que no está en el contrato vale como `venta_invalida`, con su mensaje', async () => {
+    servidor.responder('vender', error(418, 'soy_una_tetera', 'No'));
+    await expect(vende()).resolves.toStrictEqual({
+      estado: 'rechazado',
+      codigo: 'venta_invalida',
+      mensaje: 'No',
+    });
   });
 
   it('CA-25 · sin red da «sin_conexion» y no lanza', async () => {

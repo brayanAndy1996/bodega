@@ -1,4 +1,5 @@
-// El pase de cada número (003, CA-18; valores.md, «Celular conocido» y «En el celular»).
+// El pase de cada número (003, CA-18; valores.md, «Celular conocido» y «En el celular»). Desde la 014 cada
+// pase dice también de qué bodega es.
 import { screen } from 'expo-router/testing-library';
 
 import {
@@ -7,6 +8,7 @@ import {
   avanzar,
   avisos,
   bloqueo,
+  BODEGA,
   error,
   expuestoEnAlgunLado,
   fallas,
@@ -44,15 +46,19 @@ afterEach(() => {
 
 const enviado = () => servidor.de('ingresar').at(-1)!.cuerpo!;
 
-/** Lo que debe quedar guardado, del más reciente al más antiguo. */
-const lista = (...entradas: [string, string][]) => entradas;
+/** La bodega que responde `entrar`. */
+const SUYA = 'b';
+type Pase = [numero: string, token: string, bodega: string];
+/** Lo que debe quedar guardado, del más reciente al más antiguo. Sin decirla, la bodega es `SUYA`. */
+const lista = (...entradas: ([string, string] | Pase)[]): Pase[] =>
+  entradas.map(([numero, suyo, bodega = SUYA]) => [numero, suyo, bodega]);
 
 /** Ingresa desde un celular sin sesión abierta y devuelve lo que se envió. */
 async function entrar(celular: string, recibe: string) {
   almacen.delete('sesion');
   servidor.responder('ingresar', {
     status: 201,
-    cuerpo: { token: recibe, bodega: { id: 'b', nombre: 'Bodega inventada' } },
+    cuerpo: { token: recibe, bodega: { id: SUYA, nombre: 'Bodega inventada' } },
   });
   await irAIngreso();
   await llenarIngreso(celular);
@@ -93,7 +99,7 @@ describe('CA-18 · el ingreso envía el token anterior de ese número', () => {
     await tocar('Salir');
     await tocar('Ya tengo cuenta');
     expect(almacen.has('sesion')).toBe(false);
-    expect(pasesGuardados()).toStrictEqual(lista(['900480317', OTRO_TOKEN]));
+    expect(pasesGuardados()).toStrictEqual(lista(['900480317', OTRO_TOKEN, BODEGA.id]));
     await llenarIngreso();
     await tocar('Ingresar');
     await irALaLista();
@@ -122,7 +128,8 @@ describe('CA-18 · el ingreso envía el token anterior de ese número', () => {
     await tocar('Crear mi bodega');
     await irALaLista();
     await screen.findByText('Leche inventada');
-    expect(pasesGuardados()).toStrictEqual(lista(['900480317', TOKEN]));
+    const { bodega } = sesionGuardada() as { bodega: { id: string } };
+    expect(pasesGuardados()).toStrictEqual(lista(['900480317', TOKEN, bodega.id]));
     await screen.unmount();
     expect((await entrar('900480317', token(1))).pase).toBe(TOKEN);
   });
@@ -170,11 +177,24 @@ describe('CA-18 · el ingreso envía el token anterior de ese número', () => {
   });
 });
 
+describe('014, CA-26 · los pases que dejó la app anterior, sin bodega', () => {
+  it('se siguen enviando al ingresar, y el nuevo ya la lleva', async () => {
+    almacen.set('pases', JSON.stringify([['900111222', token(9)], ['900480317', token(1)]]));
+    expect((await entrar('900480317', token(2))).pase).toBe(token(1));
+    // El de la otra persona sigue sirviendo: no se sabe de qué bodega es, y no se inventa.
+    expect(pasesGuardados()).toStrictEqual([
+      ...lista(['900480317', token(2)]),
+      ['900111222', token(9)],
+    ]);
+    expect((await entrar('900111222', token(3))).pase).toBe(token(9));
+  });
+});
+
 describe('CA-18 · los 5 números más recientes, el último que entró primero', () => {
   // Entran en un orden distinto del numérico, para que no se confunda con «ordenados».
   const numero = (n: number) => `90000000${n}`;
   /** Los pases de esos números, cada uno con el token de su primer ingreso. */
-  const de = (...n: number[]) => n.map((i): [string, string] => [numero(i), token(i)]);
+  const de = (...n: number[]) => lista(...n.map((i): [string, string] => [numero(i), token(i)]));
 
   it('el sexto saca al que hace más que no entra', async () => {
     for (const n of [6, 2, 5, 1, 4, 3]) await entrar(numero(n), token(n));
@@ -187,9 +207,16 @@ describe('CA-18 · los 5 números más recientes, el último que entró primero'
     for (const n of [2, 5, 1, 4, 3]) await entrar(numero(n), token(n));
     expect(pasesGuardados()).toStrictEqual(de(3, 4, 1, 5, 2));
     expect((await entrar(numero(2), token(12))).pase).toBe(token(2));
-    expect(pasesGuardados()).toStrictEqual([[numero(2), token(12)], ...de(3, 4, 1, 5)]);
+    expect(pasesGuardados()).toStrictEqual([
+      ...lista([numero(2), token(12)]),
+      ...de(3, 4, 1, 5),
+    ]);
     await entrar(numero(7), token(7));
-    expect(pasesGuardados()).toStrictEqual([...de(7), [numero(2), token(12)], ...de(3, 4, 1)]);
+    expect(pasesGuardados()).toStrictEqual([
+      ...de(7),
+      ...lista([numero(2), token(12)]),
+      ...de(3, 4, 1),
+    ]);
   });
 });
 

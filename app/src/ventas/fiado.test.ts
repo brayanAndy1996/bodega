@@ -311,7 +311,6 @@ describe('CA-22 · la deuda que se ve, fila por fila', () => {
 describe('CA-27 · la respuesta con otro cliente es como la de otra venta', () => {
   it.each<[string, Partial<{ cliente: Cliente }>]>([
     ['de otra persona', { cliente: { ...LUCIA, deuda: 99_900, version: 9000 } }],
-    ['sin nadie', {}],
   ])('%s: la venta no se da por enviada, y se envía otra vez', async (_, que) => {
     app = await encenderEntera();
     const soltar = servidor.retener('vender');
@@ -324,6 +323,21 @@ describe('CA-27 · la respuesta con otro cliente es como la de otra venta', () =
     expect(ver().porEnviar).toEqual([]);
     expect(servidor.cuentas()).toMatchObject([{ cliente_id: CARMEN.id, cambio: 1700 }]);
     expect(deuda(CARMEN)).toBe(2950);
+  });
+});
+
+describe('014, CA-5 · la respuesta sin nadie', () => {
+  it('la venta entró: no se envía otra vez, y la deuda llega con la lista', async () => {
+    app = await encenderEntera();
+    const soltar = servidor.retener('vender');
+    const id = await fiar(CARMEN, ...CO_01_COMPLETO);
+    servidor.yaTenia(id, servidor.de('vender')[0]!.cuerpo as never);
+    soltar({ status: 201, cuerpo: { id, total: 1700, productos: [] } });
+    await correr();
+    expect(ver()).toMatchObject({ porEnviar: [], noAceptadas: [] });
+    await avanzar(31_000);
+    expect(servidor.enviadas()).toEqual([id]);
+    expect([deuda(CARMEN), deuda(LUCIA)]).toEqual([2950, 820]);
   });
 });
 

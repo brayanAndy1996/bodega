@@ -37,7 +37,7 @@ jest.mock('expo-crypto', () =>
 );
 
 const PINES = ['480216', '135790'];
-const PASES = JSON.stringify([['900480317', TOKEN]]);
+const PASES = JSON.stringify([['900480317', TOKEN, BODEGA.id]]);
 
 let servidor: ReturnType<typeof prepararCelular>;
 beforeEach(() => {
@@ -82,7 +82,7 @@ describe('CA-17 · con 204', () => {
     });
     expect(cambios()[0]!.cuerpo).toStrictEqual({ actual: '480216', nuevo: '135790' });
     expect(sesionGuardada()).toStrictEqual({ token: TOKEN, bodega: BODEGA });
-    expect(pasesGuardados()).toStrictEqual([['900480317', TOKEN]]);
+    expect(pasesGuardados()).toStrictEqual([['900480317', TOKEN, BODEGA.id]]);
     expect([...almacen.values()].join()).not.toContain('135790');
 
     // La pantalla de cambiar no queda atrás: «Volver» lleva a la lista.
@@ -287,7 +287,7 @@ describe('CA-17 y CA-20 · la sesión ya estaba cerrada', () => {
     expect(await screen.findByText(MENSAJE.sesionCerrada)).toBeOnTheScreen();
     expect(screen.getByText('Hola de nuevo')).toBeOnTheScreen();
     expect(almacen.has('sesion')).toBe(false);
-    expect(pasesGuardados()).toStrictEqual([['900480317', TOKEN]]);
+    expect(pasesGuardados()).toStrictEqual([['900480317', TOKEN, BODEGA.id]]);
   });
 
   it('si el celular no puede borrar la sesión, lo dice y no queda ocupado', async () => {

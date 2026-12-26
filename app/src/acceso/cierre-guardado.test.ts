@@ -1,7 +1,8 @@
 // CA-23 (spec 013; contrato/valores.md, «En el celular»): qué queda en el celular cuando el servidor
 // cierra la sesión, aunque la app muera en medio; que las ventas por enviar salen al volver a entrar,
 // una vez cada una; y que una respuesta tardía no repone nada. La mayor parte ya la hacían la 002, la
-// 007 y la 010: aquí se cuida que siga siendo así. Lo que se lee lo prueba `cierre-pantallas.test.tsx`.
+// 007 y la 010: aquí se cuida que siga siendo así. Desde la 014 las ventas salen sin volver a entrar, desde
+// «Ingreso», y el pase dice su bodega: por dentro, en `ventas/entrega.test.ts`. Lo que se lee lo prueba `cierre-pantallas.test.tsx`.
 import { act } from 'expo-router/testing-library';
 
 import { CARMEN, CLIENTES, losClientes, rastrosDe } from '../clientes/tests/clientes';
@@ -28,6 +29,7 @@ import {
 import {
   almacen,
   avanzar,
+  BODEGA,
   demora,
   DISPOSITIVO,
   guardarSesion,
@@ -48,7 +50,9 @@ jest.mock('expo-crypto', () =>
   jest.requireActual<typeof import('./tests/apoyo')>('./tests/apoyo').cripto,
 );
 
-const PASES = JSON.stringify([['900480317', TOKEN]]);
+const PASES = JSON.stringify([['900480317', TOKEN, BODEGA.id]]);
+/** El que dejó la app anterior: recibe su bodega al cerrarse la sesión (014, CA-26). */
+const PASES_DE_ANTES = JSON.stringify([['900480317', TOKEN]]);
 const TIQUETERA = JSON.stringify({ inventada: 'la elegida' });
 
 let servidor: ReturnType<typeof prepararCelular>;
@@ -59,7 +63,7 @@ beforeEach(() => {
   servidor.productos = TIENDA_POR_KILO;
   servidor.clientes = CLIENTES;
   guardarSesion();
-  almacen.set('pases', PASES);
+  almacen.set('pases', PASES_DE_ANTES);
   almacen.set('tiquetera', TIQUETERA);
 });
 afterEach(async () => {
@@ -215,7 +219,7 @@ describe('CA-23 · la app muere en medio', () => {
 });
 
 describe('CA-23 · al volver a entrar', () => {
-  it('salen las ventas, una vez cada una; stock y deuda exactos, con un fiado cuya respuesta se perdió', async () => {
+  it('ya habían salido las ventas, una vez cada una; stock y deuda exactos, con un fiado cuya respuesta se perdió', async () => {
     const app = await abrir();
     // El servidor guardó este fiado y el celular no lo supo.
     servidor.responder('vender', 'se_pierde');
@@ -230,13 +234,15 @@ describe('CA-23 · al volver a entrar', () => {
     servidor.cortado = false;
     await avanzar(60_000);
     expect(app.getPathname()).toBe('/ingreso');
-    // Cerrado, no entró nada más.
-    expect(servidor.ventas().map((v) => v.id)).toEqual([fiado]);
-    expect(new Set(enLaCola())).toEqual(new Set([fiado, contado]));
+    // 014: con la sesión cerrada se entregan igual, y al celular no vuelve nada de la bodega.
+    expect(servidor.ventas().map((v) => v.id)).toEqual([fiado, contado]);
+    expect(enLaCola()).toEqual([]);
+    expect(verCatalogo()).toMatchObject({ productos: [], clientes: [] });
+    const enviadas = servidor.enviadas().length;
 
     await volverAEntrar();
     await avanzar(31_000);
-    expect(enLaCola()).toEqual([]);
+    expect(servidor.enviadas()).toHaveLength(enviadas);
     expect(servidor.ventas().map((v) => v.id)).toEqual([fiado, contado]);
     // Leche 24 − 1 − 2, gaseosa 24 − 3 y pan 46 − 5; y S/ 12.50 + S/ 17.00.
     const stockDe = (lista: { id: string; stock: number }[]) =>
@@ -276,10 +282,14 @@ describe('CA-23 · al volver a entrar', () => {
     await abrir();
     const soltar = servidor.retener('listar_productos');
     await avanzar(30_000);
-    // Quien se entera es una venta; la lista sigue en camino.
+    // La lista sigue en camino. 014: una venta entra y ya no dice que se cerró; quien se entera es un pago.
     servidor.cerrarEste(SOLO_DEL_SERVIDOR);
     await llevar(laVenta(), [LECHE, 1]);
-    await confirmada(laVenta(), YAPE);
+    const entro = await confirmada(laVenta(), YAPE);
+    await avanzar(1000);
+    expect(servidor.ventas().map((v) => v.id)).toEqual([entro]);
+    expect(almacen.has('sesion')).toBe(true);
+    await act(() => void losPagos().anotarPago(unPago(1, CARMEN, 1000)));
     await avanzar(1000);
     expect(almacen.has('sesion')).toBe(false);
     const viejo = { ...LECHE, nombre: 'Leche de antes', version: 9_999 };

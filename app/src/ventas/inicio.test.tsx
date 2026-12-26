@@ -355,7 +355,8 @@ describe('02b · las notas', () => {
   });
 
   const noAceptar = () =>
-    servidor.responder('vender', error(409, 'venta_ya_guardada', MENSAJE.ventaYaGuardada));
+    // 014: con `venta_ya_guardada` sí está en las cuentas, y no se avisa.
+    servidor.responder('vender', error(422, 'venta_invalida', MENSAJE.ventaInvalida));
   async function venderUna() {
     await vender([VELA, 1]);
     await irACobrar();

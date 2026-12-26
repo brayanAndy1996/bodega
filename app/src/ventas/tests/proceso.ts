@@ -4,6 +4,7 @@
 //
 // - `encender`: solo las ventas, para lo que no depende del catálogo.
 // - `encenderEntera`: las ventas y el catálogo, como al abrir la app (spec 007).
+// - `encenderCerrada`: sin sesión, con la entrega en marcha, como «Ingreso» (spec 014).
 import type { SesionAbierta } from '@mi-bodega/cliente';
 
 import { almacen, almacenSeguro, cripto, olvidarElProceso } from '../../acceso/tests/apoyo';
@@ -12,12 +13,15 @@ import { otroProceso } from '../../tests/expo-sqlite';
 import { type Clientes, losClientes } from '../../clientes/tests/clientes';
 import { losPagos, type Pagos } from '../../clientes/tests/pagos';
 import { type Hechas, lasHechas } from './hechas';
+import { type LaEntrega, laEntrega, losPases, type LosPases } from './marcadas';
 import { irA, terminar, type Ventas } from './ventas';
 
 /** Lo que no es de la app y no muere con ella. */
 const plataforma: Record<string, unknown> = {
   react: jest.requireActual('react'),
   'react-native': jest.requireActual('react-native'),
+  // Cargarlo otra vez cambiaría el `fetch` del servidor simulado (014: `sesion.ts` lo usa).
+  expo: jest.requireActual('expo'),
   'expo-constants': jest.requireActual('expo-constants'),
   'expo-router': jest.requireActual('expo-router'),
   'expo-secure-store': almacenSeguro,
@@ -35,6 +39,10 @@ export type Proceso = {
   clientes: Clientes;
   /** `pagos.ts` entero: anotar y anular un pago (011). */
   pagos: Pagos;
+  /** `entrega.ts` entero: lo que envía un celular sin sesión (014). */
+  entrega: LaEntrega;
+  /** Los pases guardados, de `sesion.ts` (014). */
+  pases: LosPases;
   /** El catálogo de ese mismo proceso: el que `ventas` conoce. */
   catalogo: CatalogoDeLaApp;
   /**
@@ -70,6 +78,8 @@ export function encenderSola(): Proceso {
       hechas: deEsteProceso(lasHechas),
       clientes: deEsteProceso(losClientes),
       pagos: deEsteProceso(losPagos),
+      entrega: deEsteProceso(laEntrega),
+      pases: deEsteProceso(losPases),
       catalogo: jest.requireActual<CatalogoDeLaApp>('../../productos/catalogo'),
       matar() {
         sqlite.morir();
@@ -103,6 +113,20 @@ export async function encenderEntera(
   antes(proceso);
   void proceso.catalogo.abrirCatalogo(sesion, proceso.ventas.abrirVentas(sesion));
   await correr();
+  return proceso;
+}
+
+/** Varios pedidos seguidos no caben en un solo `correr`: esto alcanza para unas diez ventas. */
+export async function correrLaCola() {
+  for (let i = 0; i < 12; i += 1) await correr();
+}
+
+/** Enciende la app sin sesión guardada y empieza a entregar, como al mostrar «Ingreso» (014). */
+export async function encenderCerrada(): Promise<Proceso> {
+  almacen.delete('sesion');
+  const proceso = encenderSola();
+  void proceso.entrega.abrirEntrega();
+  await correrLaCola();
   return proceso;
 }
 

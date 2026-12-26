@@ -1,7 +1,8 @@
-// Apoyo común de las pruebas de la app (specs 002 a 013). No es una prueba: Jest no la ejecuta.
+// Apoyo común de las pruebas de la app (specs 002 a 014). No es una prueba: Jest no la ejecuta.
 // Simula lo que solo existe en un celular (almacén seguro, identificadores) y el servidor; lo
 // que este sabe de stock y costo está en `stock.ts`; lo de ventas, en `ventas.ts`; lo de clientes,
-// fiados y pagos, en `clientes.ts`; y lo de celulares, en `celulares.ts`.
+// fiados y pagos, en `clientes.ts`; lo de celulares, en `celulares.ts`; y lo de las ventas marcadas, en
+// `marcadas.ts`.
 // El catálogo guardado y el archivo `catalogo.db` se manejan desde `productos/tests/`; la venta
 // a medias, la cola y `ventas.db`, desde `ventas/tests/`.
 import type {
@@ -30,6 +31,7 @@ import { camara, permiso } from '../../tests/expo-camera';
 import { vaciarSqlite } from '../../tests/expo-sqlite';
 import { ESTE, libroDeCelulares, MENSAJE_CELULAR } from './celulares';
 import { libroDeClientes, MENSAJE_CLIENTE } from './clientes';
+import { libroDeMarcadas, type MarcadaDelServidor } from './marcadas';
 import { costoMostrado, libroDeStock, MENSAJE_STOCK, unoDe } from './stock';
 import {
   calcular,
@@ -152,6 +154,9 @@ export const MENSAJE = {
   ...MENSAJE_CLIENTE,
   // 013 · valores.md, «Errores nuevos» y «Por qué se cerró».
   ...MENSAJE_CELULAR,
+  // 014 · valores.md, «Errores».
+  fueraDePlazo:
+    'Esta venta se hizo más de 3 días después de cerrarse la sesión de este celular.',
 };
 
 export function guardarSesion() {
@@ -164,7 +169,10 @@ export const sesionGuardada = (): unknown => {
   return texto === undefined ? undefined : (JSON.parse(texto) as unknown);
 };
 
-/** `pases` del celular: `[[número, token], …]`, del más reciente al más antiguo (valores.md). */
+/**
+ * `pases` del celular: `[[número, token, bodega], …]`, del más reciente al más antiguo. Hasta la 013 no
+ * llevaban la bodega (014, valores.md, «En el celular»).
+ */
 export const pasesGuardados = (): unknown => {
   const texto = almacen.get('pases');
   return texto === undefined ? undefined : (JSON.parse(texto) as unknown);
@@ -207,13 +215,17 @@ export type OperacionDePagos = 'registrar_pago' | 'anular_pago';
 /** Las dos de la 013. */
 export type OperacionDeCelulares = 'ver_celulares' | 'cerrar_celular';
 
+/** Las dos de la 014. */
+export type OperacionDeMarcadas = 'ver_ventas_marcadas' | 'revisar_ventas_marcadas';
+
 export type CualOperacion =
   | Operacion
   | OperacionDeStock
   | OperacionDeVentas
   | OperacionDeClientes
   | OperacionDePagos
-  | OperacionDeCelulares;
+  | OperacionDeCelulares
+  | OperacionDeMarcadas;
 
 export type Pedido = {
   operacion: CualOperacion;
@@ -469,6 +481,8 @@ const REVISORES: Record<string, (nombre: string, d: Record<string, unknown>) => 
       : [`${nombre}: medio`]),
   ],
   DatosAnulacion: (nombre, d) => (entre(d.hora, 0, HORA_MAXIMA) ? [] : [`${nombre}: hora`]),
+  DatosRevision: (nombre, d) =>
+    entre(d.hasta, 0, Number.MAX_SAFE_INTEGER) ? [] : [`${nombre}: hasta`],
 };
 
 /** Lo que admite la consulta de cada operación. */
@@ -476,6 +490,7 @@ const CONSULTAS: Partial<Record<CualOperacion, Record<string, (valor: string) =>
   listar_productos: { desde: (valor) => /^\d+$/.test(valor) },
   listar_clientes: { desde: (valor) => /^\d+$/.test(valor) },
   ver_cuenta: { despues_de: esUuid },
+  ver_ventas_marcadas: { despues_de: esUuid },
   listar_ventas: { dia: (valor) => /^\d{4}-\d{2}-\d{2}$/.test(valor), despues_de: esUuid },
 };
 
@@ -547,11 +562,44 @@ export function instalarServidor() {
     entraUnVendedor: false,
     /**
      * Otro celular cierra este: desde ahora, a ese token se le contesta 401 `sesion_cerrada` con ese
-     * mensaje en cualquier ruta. Sin decirlo, es el de la última sesión que se abrió.
+     * mensaje. Sin decirlo, es el de la última sesión que se abrió. Vender es la única ruta que lo sigue
+     * aceptando, y entra sin contar nada: `productos` vacío y sin `cliente` (014). Para que tampoco
+     * entregue, `olvidarToken`.
      */
     cerrarEste(mensaje: string, suToken = ultimoToken) {
       cerrados.set(suToken, mensaje);
       servidor.celulares = servidor.celulares.filter((c) => !c.este);
+    },
+    /** Cambiaron el PIN, o pasó 90 días sin usarse: con ese token cerrado ya no se entrega nada (014). */
+    olvidarToken(suToken = ultimoToken) {
+      if (!cerrados.has(suToken)) throw new Error('Primero hay que cerrar esa sesión');
+      olvidados.add(suToken);
+    },
+    /** Las que hay que mirar, con su motivo (014). Se pone la lista y ya. */
+    marcadas: [] as MarcadaDelServidor[],
+    /** Hasta qué `version` las revisó el dueño. */
+    revisadasHasta: 0,
+    /** Cuántas da cada página de marcadas, como el servidor de verdad. */
+    marcadasPorPagina: 20,
+    /** Quien usa esta app no es el dueño: las dos rutas de marcadas dan 403. */
+    esVendedor: false,
+    /** Los `despues_de` de cada pedido de marcadas, en orden; `null`, la primera página. */
+    paginasDeMarcadas() {
+      return servidor
+        .de('ver_ventas_marcadas')
+        .map((p) => new URL(p.url).searchParams.get('despues_de'));
+    },
+    /** Los `hasta` que se enviaron al revisar, en orden. */
+    revisiones() {
+      return servidor.de('revisar_ventas_marcadas').map((p) => Number(p.cuerpo?.hasta));
+    },
+    /** Las hechas más de 3 días después del cierre: si no habían entrado, 422 con su mensaje (014). */
+    fueraDePlazo: new Set<string>(),
+    /** Con qué token salió cada `PUT` de una venta, en orden: `[venta, token]`. */
+    entregadas() {
+      return servidor
+        .de('vender')
+        .map((p) => [p.ruta.split('/').pop()!, p.autorizacion?.replace('Bearer ', '')]);
     },
     /** Otro celular entra en la bodega, sin mirar el tope. */
     entraOtro(celular: CelularAbierto) {
@@ -773,6 +821,10 @@ export function instalarServidor() {
     responder(operacion: CualOperacion, ...respuestas: (Puesta | Promise<Puesta>)[]) {
       colas.set(operacion, [...(colas.get(operacion) ?? []), ...respuestas]);
     },
+    /** Olvida las respuestas puestas que nadie usó. */
+    sinRespuestasPuestas() {
+      colas.clear();
+    },
     /** La próxima respuesta no llega hasta llamar a la función devuelta. */
     retener(operacion: CualOperacion) {
       let soltar: (respuesta: Puesta) => void = () => {};
@@ -791,6 +843,8 @@ export function instalarServidor() {
 
   /** Los tokens cerrados, con el mensaje de su motivo. */
   const cerrados = new Map<string, string>();
+  /** De esos, los que ya no sirven ni para entregar. */
+  const olvidados = new Set<string>();
   let ultimoToken = TOKEN;
   let entradas = 0;
   /** `OTRO_TOKEN` mientras sirva; si ya se cerró, uno que nunca se dio. */
@@ -807,6 +861,15 @@ export function instalarServidor() {
     tope: () => servidor.tope,
     entraUnVendedor: () => servidor.entraUnVendedor,
     nuevoId: () => deOtro(),
+  });
+  const deMarcadas = libroDeMarcadas({
+    lista: () => servidor.marcadas,
+    revisadasHasta: () => servidor.revisadasHasta,
+    ponerRevisadas(hasta) {
+      servidor.revisadasHasta = hasta;
+    },
+    porPagina: () => servidor.marcadasPorPagina,
+    esVendedor: () => servidor.esVendedor,
   });
   const lista = () => servidor.productos as Producto[];
   // Una sola cuenta por bodega: la suben los productos y los clientes.
@@ -951,9 +1014,33 @@ export function instalarServidor() {
     return { status: actual ? 200 : 201, cuerpo: quedo };
   }
 
+  function recibirVenta(id: string, datos: DatosVenta): Respuesta {
+    if (servidor.trabadas.has(id)) return error(503, 'no_disponible', MENSAJE.noDisponible);
+    const yaEntro = ventas.ventas().some((venta) => venta.id === id);
+    if (!yaEntro && servidor.fueraDePlazo.has(id)) {
+      return error(422, 'venta_invalida', MENSAJE.fueraDePlazo);
+    }
+    return ventas.vender(id, datos);
+  }
+
+  /** Lo que un token cerrado puede saber de su venta: que entró y por cuánto (014). */
+  function sinDatos(respuesta: Respuesta): Respuesta {
+    if (typeof respuesta !== 'object' || respuesta.status >= 300) return respuesta;
+    const { id, total } = respuesta.cuerpo as { id: string; total: number };
+    return { status: respuesta.status, cuerpo: { id, total, productos: [] } };
+  }
+
   function normal(pedido: Pedido): Respuesta {
-    const motivo = cerrados.get(pedido.autorizacion?.replace('Bearer ', '') ?? '');
-    if (motivo !== undefined) return error(401, 'sesion_cerrada', motivo);
+    const suToken = pedido.autorizacion?.replace('Bearer ', '') ?? '';
+    const motivo = cerrados.get(suToken);
+    if (motivo !== undefined) {
+      if (pedido.operacion !== 'vender' || olvidados.has(suToken)) {
+        return error(401, 'sesion_cerrada', motivo);
+      }
+      return sinDatos(
+        recibirVenta(pedido.ruta.split('/').pop()!, pedido.cuerpo as unknown as DatosVenta),
+      );
+    }
     switch (pedido.operacion) {
       case 'registrar_bodega':
         return {
@@ -1015,12 +1102,15 @@ export function instalarServidor() {
           pedido.ruta.split('/').pop()!,
           pedido.cuerpo as unknown as DatosCorreccion,
         );
-      case 'vender': {
-        const id = pedido.ruta.split('/').pop()!;
-        return servidor.trabadas.has(id)
-          ? error(503, 'no_disponible', MENSAJE.noDisponible)
-          : ventas.vender(id, pedido.cuerpo as unknown as DatosVenta);
-      }
+      case 'vender':
+        return recibirVenta(
+          pedido.ruta.split('/').pop()!,
+          pedido.cuerpo as unknown as DatosVenta,
+        );
+      case 'ver_ventas_marcadas':
+        return deMarcadas.ver(new URL(pedido.url).searchParams.get('despues_de'));
+      case 'revisar_ventas_marcadas':
+        return deMarcadas.revisar(Number(pedido.cuerpo?.hasta));
       case 'listar_ventas':
         return ventas.listar(new URL(pedido.url).searchParams);
       case 'ver_venta':
@@ -1125,11 +1215,23 @@ function cerrarElCatalogo() {
   }
 }
 
+/** Lo mismo con lo que entrega un celular sin sesión (014). Mientras el archivo no exista, nada. */
+function cerrarLaEntrega() {
+  try {
+    jest
+      .requireActual<{ cerrarEntrega: () => void }>('../../ventas/entrega')
+      .cerrarEntrega();
+  } catch (fallo) {
+    if (!String(fallo).includes("Cannot find module '../../ventas/entrega'")) throw fallo;
+  }
+}
+
 /**
  * Lo mismo con la venta a medias y la cola, que `ventas.ts` tiene en memoria. Mientras el archivo
  * no exista no hace nada.
  */
 export function cerrarLasVentas() {
+  cerrarLaEntrega();
   let ventas: { cerrarVentas?: () => void };
   try {
     ventas = jest.requireActual('../../ventas/ventas');

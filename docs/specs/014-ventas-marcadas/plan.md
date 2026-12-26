@@ -92,6 +92,24 @@ Un prototipo del servidor entero y de la app sin sus dibujos, ya descartado, sob
 
 **Dónde puede chocar el esqueleto**: calza con `c47030a` y con todo lo que siga sin cambiar `api/`. La migración es la 0012. En `fallo.rs`, `mensaje` va al lado de `cierre`, que también cambia solo el texto. `mover_deuda` y la 0009 a la 0011 no se tocan.
 
+## Lo que cambió el ataque (C1)
+
+En `0012_marcadas.sql`, que todavía no se ha subido, al final. El esqueleto no la trae: manda esto.
+
+```sql
+-- Cuándo el dueño le quitó el acceso al celular de esa sesión. También en las que ya estaban cerradas:
+-- si no, con el token de una salida anterior se entregaría sin marca.
+ALTER TABLE sesiones ADD COLUMN apartada_en timestamptz;
+GRANT UPDATE (apartada_en) ON sesiones TO mb_plataforma;
+```
+
+- `datos/src/celulares.rs`, `cerrar_dispositivo`: además de lo de hoy, siempre, `UPDATE sesiones SET apartada_en = now() WHERE bodega_id = $1 AND dispositivo = $2 AND apartada_en IS NULL`. La bitácora sigue contando solo las que cerró el primero.
+- `datos/src/entregas.rs`, `entrega`: `apartado` es `coalesce(s.apartada_en, CASE WHEN s.motivo_cierre IN ('cerrado_por_el_dueno', 'retirado') OR NOT u.activo THEN s.cerrada_en END)`.
+- `quien_vendio`: la regla 3, después de leer la fila. `situar` no cambia.
+- `datos/src/{ventas,marcadas}.rs`, `se_conto_despues` y `lineas_marcadas`: la hora del último conteo con `ORDER BY version DESC LIMIT 1`, y esa se compara. **No basta con buscar desde el más nuevo uno que cumpla**: medido con 20 ventas de 200 líneas y 8 000 conteos por producto, si la marca es por uno y los otros nueve se contaron antes, así toma 4.8 s; con el último, 17 ms.
+
+Descartado: cambiar el motivo de las ya cerradas (borra por qué se cerraron, y diría que el acceso se quitó otro día); y la tolerancia de 5 minutos siempre (le quitaría sus últimas ventas a quien salió un minuto antes de que entre otra persona).
+
 ## Tamaño y corte
 
 Unas 350 líneas de servidor, una pantalla y la entrega. Si se alarga, el corte es la revisión: sin ella la lista sirve y «Inicio» no avisa. Mutantes: unos 50.
@@ -100,13 +118,15 @@ Unas 350 líneas de servidor, una pantalla y la entrega. Si se alarga, el corte 
 
 - **015**: `dia` ya es confiable. Una marcada cuenta como las demás.
 - **022**: el fin de la gracia entra a `situar` como otro cierre; vale el primero. Decide su frase y si «solo ver» recibe `productos`: esa sesión sigue abierta.
-- **023**: retirar cierra las sesiones con motivo `retirado`. Una venta ya queda a nombre de quien la hizo en ese celular. Conviene guardar también quién la entregó: una app alterada puede elegir la hora de otro.
+- **023**: retirar cierra las sesiones con motivo `retirado` y pone `apartada_en` en todas las de esa persona, también las ya cerradas: así siguen marcando si la reactivan, y con la hora buena. Una venta ya queda a nombre de quien la hizo en ese celular. Conviene guardar también quién la entregó: una app alterada puede elegir la hora de otro.
 - **024**: `ventas.dispositivo` y `sesiones.modelo` dicen de qué celular vino una marcada.
 - **026**: un fiado a un cliente oculto o anonimizado merece su marca: se agrega al `CHECK` y a `Motivo`.
 - **Publicación**: un token cerrado escribe ventas hasta 90 días. Cuenta para el tope de escrituras por bodega.
 
 ## Riesgos
 
+- **Aceptado**: quien roba un celular y toca «Salir» antes de que el dueño lo mire puede inventar ventas «de antes», sin marca, hasta 90 días. Hace falta una app alterada; con la sesión abierta ya podía hacer lo mismo y más; no ve nada de la bodega; y el dueño las ve en «Ventas» y las anula. Lo corta cambiar el PIN o, si es de un vendedor, retirarlo. Marcar todo lo que llega tras «Salir» marcaría lo normal.
+- Si a un celular le cerraron la sesión sin señal, siguió vendiendo, y otra persona entra en él menos de 5 minutos después de una venta que no alcanzó a entregarse, esa queda a nombre de quien entró y sin marca. Casi nunca: «Ingreso» la entrega antes.
 - Quien tiene un celular robado puede inventar ventas y fiados hasta 3 días después del cierre. Quedan marcados y se anulan; cambiar el PIN lo corta.
 - Un celular prendido con una fecha vieja que cae justo entre dos sesiones suyas ve rechazada una venta real. Queda a la vista para el cuaderno.
 - Si nadie vuelve a abrir la app en el celular cerrado, sus ventas no salen.

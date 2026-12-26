@@ -30,7 +30,9 @@ Hora calculada = ahora − (`reloj` − `hora`), y nunca después de ahora. «Ah
 
 1. Si es igual o posterior al inicio de la sesión que envía, es de esa.
 2. Si no, de una sesión de **ese mismo celular, en esa bodega**, que empezó antes o en ese momento: la que a esa hora seguía abierta (también si se cerró en ese mismo milisegundo) y, si eran varias, la última en empezar. Si ninguna seguía abierta, la última en cerrarse. Si varias se cerraron a la vez, como cuando el dueño cierra un celular que usan dos personas, la última en empezar.
-3. Si no hay, de la que envía.
+3. Si no hay, de la que envía. También si ninguna seguía abierta, la de la regla 2 se había cerrado **más de 5 minutos antes** de la venta, y a la que envía le faltaban **5 minutos o menos** para empezar.
+
+Lo segundo es por el reloj: un celular 40 segundos atrasado que corrige su hora recién entrado pone la venta un poco antes de su propio ingreso. Solo actúa donde la otra la dejaría marcada o fuera de plazo: una venta que iba a entrar sin marca nunca cambia de nombre.
 
 Un celular puede tener varias a la vez (013). La de un ingreso que llegó tarde se cierra sola a los pocos segundos con motivo `salir`: sin la regla 2 así escrita, sus 3 días contarían para lo vendido con la buena.
 
@@ -38,6 +40,18 @@ Un celular puede tener varias a la vez (013). La de un ingreso que llegó tarde 
 | --- | --- | --- |
 | A, del 1 al 21 a las 6:00 p. m. · B, descartada: el 1, abierta 3 segundos después de A y cerrada a los 3 segundos | el 21 a las 3:00 p. m. | A, sin marca |
 | las mismas | el 21 a las 6:30 p. m. | A, marcada |
+
+La que envía, B, empezó el 21 a las 8:00:00 a. m. A es de otra persona, y se cerró:
+
+| A se cerró | La venta | Es de |
+| --- | --- | --- |
+| el 20, 6:00:00 p. m. | el 20, 6:05:00 p. m. | A, sin marca |
+| | el 21, 7:54:59 a. m. | A, marcada |
+| | el 21, 7:55:00 a. m. | B, a las 8:00:00, sin marca |
+| el 21, 7:57:00 a. m. | el 21, 7:59:20 a. m. | A, sin marca |
+| el 1, 6:00:00 p. m. | el 21, 7:54:59 a. m. | 422 |
+| | el 21, 7:59:20 a. m. | B, a las 8:00:00, sin marca |
+| sigue abierta | el 21, 7:59:20 a. m. | A, sin marca |
 
 La venta, sus movimientos y su fiado quedan a nombre de la persona de esa sesión.
 
@@ -52,6 +66,7 @@ Sesión desde el 21 de diciembre, 8:00 a. m.:
 | Bien | 10:42 y 10:52 | 10:52 | 10:42, sin marca |
 | 4 minutos atrasado | 10:38 y 10:48 | 10:52 | 10:38, sin marca |
 | 3 minutos atrasado, recién entró | 7:58 y 8:00 | 8:03 | 8:00, sin marca |
+| 40 segundos atrasado, y se corrige antes de enviar | 7:59:30 y 8:00:30 | 8:00:30 | 8:00:00, sin marca |
 | Adelantado 2 años | 10:42 y 10:52 de 2028 | 10:52 | 10:42, marcada |
 | Corregido entre los dos | 2028 y 10:52 | 10:52 | 10:52, marcada |
 | Prendido en 1970 y corregido después, sin otra sesión antes | 1970 y 10:52 | 10:52 | 8:00, marcada |
@@ -73,11 +88,23 @@ La hora calculada se compara con el cierre de la sesión de la que es la venta. 
 | Jueves 24, 6:00 p. m. | entra, marcada | entra, marcada |
 | Jueves 24, 6:00:01 p. m. | 422 | 422 |
 
-- **«Le quitaron el acceso»** es `motivo_cierre` `cerrado_por_el_dueno` (013: desde la lista, o al ingresar con el tope lleno) o `retirado`, que pondrá la 023 en la misma transacción en que retira a la persona.
+- **«Le quitaron el acceso»** se mira en la sesión que envía, si está cerrada. Vale con una de estas:
+  - `sesiones.apartada_en` tiene hora. La pone el dueño al cerrar ese celular (013: desde la lista, o al ingresar con el tope lleno) en **todas** las sesiones de ese celular que hubo hasta entonces, de cualquier persona. También en las que ya estaban cerradas, que conservan su cierre y su motivo, y aunque ninguna siguiera abierta. Si ya tenía hora, no cambia.
+  - `motivo_cierre` es `cerrado_por_el_dueno` o `retirado`.
+  - Su persona ya no está activa.
 - Si después vuelve a entrar con su PIN y envía con la sesión nueva, vale la columna del medio: ya probó quién es.
 - El plazo es para **hacer** la venta, no para que llegue: una del lunes a las 5:00 entra también dos semanas después.
 - Con una sesión abierta no hay plazo: llevar más de 3 días sin conexión no marca ni rechaza.
-- `ventas.cierre` guarda, solo en las marcadas, cuándo se cerró la sesión de la que es la venta, si se hizo más de 5 minutos después de ese cierre. Si va marcada solo porque a la que envía le quitaron el acceso, cuándo se cerró la que envía.
+- `ventas.cierre` guarda, solo en las marcadas, cuándo se cerró la sesión de la que es la venta, si se hizo más de 5 minutos después de ese cierre. Si va marcada solo porque a la que envía le quitaron el acceso, su `apartada_en`; sin ella, cuándo se cerró la que envía.
+
+| La sesión que envía | Qué pasó antes | Una venta de antes de cerrarse |
+| --- | --- | --- |
+| cerrada con «Salir» el 10 | el mismo celular volvió a entrar, y el dueño lo cerró el 21 a las 6:00 p. m. | marcada, `cierre` el 21 a las 6:00 p. m. |
+| cerrada con «Salir» el 21 a las 5:59 p. m. | el dueño, con la lista ya abierta, tocó «Cerrar» a las 6:00 p. m. | marcada, `cierre` el 21 a las 6:00 p. m. |
+| cerrada con «Salir» el 10, en otro celular | retiraron a su persona el 21 | marcada, `cierre` el 10 |
+| nueva, de quien volvió a entrar en el celular que cerró el dueño | | sin marca, también si después toca «Salir» |
+| cerrada con «Salir», y nadie más tocó nada | | sin marca |
+| cerrada por `otro_celular`, al alternar dos en Básico | | sin marca |
 
 **El bloqueo por pago** (RF-006 y RF-087) usa esta misma regla: el fin de la gracia hace de cierre. La enciende la 022; hasta entonces ninguna bodega se bloquea.
 
@@ -90,9 +117,9 @@ La hora calculada se compara con el cierre de la sesión de la que es la venta. 
 | `total_distinto` | como en la 006 | `declarado` |
 | `precio_distinto` | como en la 006 | por producto: `cobrado` y `catalogo` |
 | `forma_cambiada` | como en la 008 | por producto: `se_vendio_por` |
-| `llego_tras_contar` | una línea restó del stock y, **antes de que llegara**, alguien contó o corrigió ese producto más de 5 minutos después de la hora de la venta | por producto: cuánto restó, sumando sus líneas |
+| `llego_tras_contar` | una línea restó del stock y, **antes de que llegara**, alguien contó o corrigió ese producto, y **la última vez** fue más de 5 minutos después de la hora de la venta | por producto: cuánto restó, sumando sus líneas |
 
-Los motivos salen en ese orden. `despues` es verdadero si la hora de la venta pasa de `cierre` por más de 5 minutos; dentro de la tolerancia se dice «antes». `llego_tras_contar` se pone al vender: las ventas de antes de esta spec no la reciben. En `llego_tras_contar` no cuentan `al_recibir`, `cambio_de_forma` ni el conteo con el que se crea un producto. Productos: sin repetir, en el orden de las líneas, 3 como máximo; `mas` dice cuántos no salen. Si un producto va en varias líneas, en `precio_distinto` cuenta la primera cuyo precio no es el de la lista: da su lugar y su `cobrado`. En `llego_tras_contar` vale todo conteo de ese producto, aunque entre medio haya cambiado de forma y vuelto.
+Los motivos salen en ese orden. `despues` es verdadero si la hora de la venta pasa de `cierre` por más de 5 minutos; dentro de la tolerancia se dice «antes». `llego_tras_contar` se pone al vender: las ventas de antes de esta spec no la reciben. En `llego_tras_contar` no cuentan `al_recibir`, `cambio_de_forma` ni el conteo con el que se crea un producto. Productos: sin repetir, en el orden de las líneas, 3 como máximo; `mas` dice cuántos no salen. Si un producto va en varias líneas, en `precio_distinto` cuenta la primera cuyo precio no es el de la lista: da su lugar y su `cobrado`. En `llego_tras_contar` se mira solo el último conteo que había, el de mayor `version`, aunque entre medio haya cambiado de forma y vuelto. Al vender y al listar se busca igual: así, contar mil veces un producto no hace más lenta la lista.
 
 ## Las marcadas
 
@@ -186,6 +213,6 @@ Sin sesión, una no aceptada solo tiene «Ya la anoté»: «Probar otra vez» vu
 
 ## Permisos y «Siempre cuadra»
 
-`mb_tienda` agrega `ventas.cierre` y cambia `bodegas.revisadas_hasta`. `mb_plataforma`, nada nuevo; `mb_tienda` sigue sin ver `sesiones`. La bitácora no cambia.
+`mb_tienda` agrega `ventas.cierre` y cambia `bodegas.revisadas_hasta`. `mb_plataforma` cambia `sesiones.apartada_en`; `mb_tienda` sigue sin ver `sesiones`. La bitácora no cambia.
 
 `cierre` está si y solo si lleva `tras_un_cierre`: lo impide la base. Las pruebas comprueban además, con el resto de las marcas, que `llego_tras_contar` sale del libro según su regla.

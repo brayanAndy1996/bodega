@@ -34,7 +34,7 @@ Reglas, tablas y textos exactos: `contrato/valores.md`.
 - CA-4: Un vendedor retirado con 8 ventas: entran las 8, marcadas y a su nombre.
 - CA-5: Con el token cerrado, vender responde `productos: []` y, en un fiado, sin `cliente`; la deuda sube igual. Las demás rutas de `openapi.json` dan 401, y nada cambia.
 - CA-6: Después de cambiar el PIN, el token de antes ya no entrega: 401. Tampoco uno sin uso en 90 días.
-- CA-7: Al volver a entrar en el mismo celular, lo de antes entra con su hora, a nombre de quien vendió, aunque ahora entre otra persona. Lo hecho entre el cierre y el ingreso va marcado. No cuenta una sesión de otro celular o de otra bodega, ni la de un ingreso que llegó tarde y se cerró (013), si otra seguía abierta.
+- CA-7: Al volver a entrar en el mismo celular, lo de antes entra con su hora, a nombre de quien vendió, aunque ahora entre otra persona. Lo hecho entre el cierre y el ingreso va marcado, menos en los 5 minutos de antes de entrar. No cuenta una sesión de otro celular o de otra bodega, ni la de un ingreso que llegó tarde y se cerró (013), si otra seguía abierta.
 - CA-8: Cerrar un celular mientras 20 ventas suyas esperan su turno: entran las 20, una vez cada una.
 - CA-9: Quedan marcadas `llego_tras_contar` 2 leches vendidas a las 9:00, contadas en 40 a las 10:00 desde otro celular y llegadas a las 11:00: quedan 38. No se marcan si se contó 5 minutos después o menos, si solo llegó mercadería, ni «Otro monto».
 - CA-10 (RF-091): La lista trae cada marca con lo que dice «Marcas», en su orden, y ninguna venta sin marca. 45 marcadas llegan en 20, 20 y 5, cada una una vez, aunque entre otra en medio.
@@ -74,7 +74,8 @@ CO-09, con el token cerrado. CO-10, y después un conteo. Preguntas, ninguna.
 
 - **El celular cerrado entrega con el token que ya tiene**, sin PIN: quien fue retirado no podría volver a entrar, y en Básico entrar cerraría al otro.
 - **Cambiar el PIN corta también esa entrega.** Es la salida del dueño ante un robo, y la app ya se lo ofrece al cerrar. Un celular propio entrega lo suyo al volver a entrar.
-- **Lo que llega de un celular al que el dueño le quitó el acceso va siempre marcado**, aunque diga que es de antes: solo lo dice ese celular.
+- **Lo que llega de un celular al que el dueño le quitó el acceso va siempre marcado**, aunque diga que es de antes y lo envíe con una sesión de la que ya había salido: solo lo dice ese celular.
+- **Robar un celular y tocar «Salir» antes de que el dueño mire no deja marca** (`plan.md`, «Riesgos»): aceptado, y cambiar el PIN lo corta.
 - **No se rechaza por llegar tarde, sino por hacerse tarde.** Con la sesión abierta no hay plazo: el límite que vale lo pone el cierre.
 - **El dueño revisa todas de una vez**, y siguen en la lista. Una por una serían cien toques tras un cambio de precio con otro celular sin señal.
 - **`llego_tras_contar` se guarda como marca**, y no se calcula al mirar como proponía la 007: la lista tendría que recorrer todas las ventas.

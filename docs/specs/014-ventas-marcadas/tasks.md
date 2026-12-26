@@ -121,7 +121,7 @@ Hecho cuando: ningún criterio queda sin comando y salida, o sin su fila de R1.
 ### R1 · Revisión final
 Contexto: el diff completo desde `infra/ci/base-mutantes`, `spec.md`, `resultados.md`
 Escribe en: `docs/`
-Hacer: revisar horas, token cerrado, marcas y nombres. En `03-arquitectura.md`, `ventas`, `bodegas` y «Si algo no cuadra»; en el ADR 0006, quitar «Falta» y sus dos «(014)»; en el 0008, qué puede un token cerrado y que cambiar el PIN lo corta; en `valores.md` de la 013, la frase, y que vender ya no da 401 con la sesión cerrada; en `04-backlog.md`, además de lo que sigue, quitar de «Lo que la 013 deja listo» que un código desconocido no cuenta como rechazo en la cola; ataques nuevos y `POR-PROBAR.md`.
+Hacer: revisar horas, token cerrado, marcas y nombres. En `03-arquitectura.md`, `ventas`, `bodegas` y «Si algo no cuadra»; en el ADR 0006, quitar «Falta» y sus dos «(014)»; en el 0008, qué puede un token cerrado, `apartada_en` y que cambiar el PIN lo corta; en `valores.md` de la 013, la frase, y que vender ya no da 401 con la sesión cerrada; en `04-backlog.md`, además de lo que sigue, quitar de «Lo que la 013 deja listo» que un código desconocido no cuenta como rechazo en la cola; ataques nuevos y `POR-PROBAR.md`.
 Hecho cuando: aprobada, o devuelta con la lista exacta de cambios.
 
 ### D2 · Cerrar

@@ -171,3 +171,11 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Tiquetera | La sesión se cierra mientras se guarda una venta → ningún aviso a quien entra después | 028 |
 | Tiquetera | Cambiar de tiquetera y de ancho con papeles en la fila → cada papel sale con el ancho de la que lo recibe | 028 |
 | Tiquetera | Salir y volver a imprimir la misma venta a mitad del papel → el viejo no contesta por el nuevo | 028 |
+| Acceso y sesiones | Al celular que cerró el dueño le queda el token de una salida anterior, de esa u otra persona, y entrega con él → marcada igual, con la hora en que se le quitó el acceso | 014 |
+| Acceso y sesiones | Tocar «Salir» un instante antes de que el dueño toque «Cerrar» en su lista ya abierta → lo que entregue va marcado | 014 |
+| Acceso y sesiones | El dueño cierra su propio celular, vuelve a entrar en él y después toca «Salir» con ventas por enviar → entran sin marca | 014 |
+| Acceso y sesiones | Robar un celular, tocar «Salir» y días después inventar ventas «de antes» → entran sin marca; aceptado, cambiar el PIN lo corta | 014, para la 023 |
+| Vendedores y permisos | Un vendedor retirado entrega con un token del que ya había salido, en otro celular → marcada; y si lo reactivan, lo de ese token también | 014, para la 023 |
+| Cola sin internet | Vender recién entrado con el celular 40 segundos atrasado, que corrige su hora antes de enviar, y la sesión anterior cerrada hace 20 días → 201, a nombre de quien entró y sin marca | 014 |
+| Cola sin internet | Una persona sale y otra entra un minuto después en el mismo celular, con ventas de la primera por enviar → quedan a nombre de la primera, sin marca | 014 |
+| Cola sin internet | Contar 8 000 veces diez productos y entregar 20 ventas de 200 líneas hechas antes de contar solo uno → la lista abre en 0.5 segundos y nombra solo ese | 014 |

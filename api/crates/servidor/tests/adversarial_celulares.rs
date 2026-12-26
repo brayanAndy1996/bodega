@@ -320,6 +320,10 @@ async fn el_409_no_regala_intentos_para_adivinar_el_pin(
         let r = mandar(&app, con_pin(n, pin)).await.unwrap();
         r.espera(DEMASIADOS_INTENTOS);
     }
+    // Cada error queda en tres topes: los dos del número y el de la conexión. Los 409 y los 429 no
+    // dejan nada. El 429 de un registro responde antes de devolver sus cupos: borrar las cuentas sin
+    // esperarlo se traba con el servidor, que toma las mismas filas en otro orden.
+    prueba.quedan_contados(5 * 3).await;
 
     // A la vez, desde tres servidores y cuarenta conexiones, por las dos rutas.
     let servidores: Vec<_> = (0..3).map(|_| prueba.servidor(CLAVE)).collect();
@@ -333,13 +337,14 @@ async fn el_409_no_regala_intentos_para_adivinar_el_pin(
                 mandar(&app, con_pin(100 + n / 2, pin))
             })
             .collect();
-        let mut probados = 0;
+        let mut probados = 0_usize;
         for (n, pedido) in pedidos.into_iter().enumerate() {
             let r = pedido.await.unwrap();
             assert!([401, 409, 429].contains(&r.estado), "{}", r.texto);
-            probados += u32::from(n % 2 == 0 && comparado(&r));
+            probados += usize::from(n % 2 == 0 && comparado(&r));
         }
         assert!(probados <= 5, "ronda {ronda}: se probaron {probados} PIN");
+        prueba.quedan_contados(probados * 3).await;
     }
 
     // Y con el número bloqueado para los demás, el dueño entra desde el suyo cerrando uno.

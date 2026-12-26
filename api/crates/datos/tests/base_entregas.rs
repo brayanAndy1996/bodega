@@ -9,7 +9,7 @@ use comun::clientes::{CARMEN, fiado};
 use comun::productos::{LECHE, creado};
 use comun::ventas::{Cuando, DeVenta, Linea, YAPE, ahora, intentar_vender, otro, vender, venta};
 use comun::{A, HUELLA_A, PIN_HASH, PIN_NUEVO, Prueba, QUIEN_A, QUIEN_B, preparar};
-use datos::{Entrega, NuevoPin, Quien, Vendido};
+use datos::{Entrega, NuevoPin, PorQue, Quien, Vendido};
 use dominio::Dinero;
 use dominio::horas::{Momento, Relojes, Tramo, situar};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
@@ -549,13 +549,15 @@ async fn ca_07_el_inicio_sube_al_milisegundo(_: PgPoolOptions, conexion: PgConne
 // --- Todo junto, en el orden del servidor ---
 
 /// Lo que hace la ruta: quién la envía, de qué sesión es, cuándo se hizo y guardar. `None`: 401.
+///
+/// Llega a la hora que dice la venta y no a la de la base: así la calculada es exacta.
 async fn entregar<L: Linea>(prueba: &Prueba, n: u8, pedida: &DeVenta<L>) -> Option<Vendido> {
     let base = &prueba.base;
     let entrega = llega(prueba, n).await?;
     let relojes = Relojes {
         al_vender: pedida.hora,
         al_enviar: pedida.reloj,
-        ahora: entrega.ahora,
+        ahora: pedida.llega,
     };
     let vendio = base.quien_vendio(&entrega, relojes.calculada()).await;
     let (quien, sesion) = vendio.unwrap();
@@ -735,6 +737,49 @@ async fn ca_03_en_basico_el_celular_que_se_cerro_al_entrar_en_otro_entrega(
         quedaron(&prueba).await,
         [0x91, 0x92].map(|id| format!("{id:x}|a1|ce|{hora}|{{}}|-"))
     );
+}
+
+/// Si nadie le quitó el acceso, la que va marcada se hizo después: nunca se dice «antes», tampoco con el
+/// celular 4 minutos atrasado. A los 5 minutos justos no va marcada.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_02_al_que_salio_nunca_se_le_dice_antes(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let prueba = preparar(conexion);
+    abrir_con_vendedor(&prueba).await;
+    let ahora = ahora();
+    let (inicio, cierre) = (ahora - 5 * DIA, ahora - DIA);
+    let mut esperadas = Vec::new();
+    let mut id = 0x90;
+    for (n, motivo) in [(1, "salir"), (2, "otro_celular"), (3, "pin_cambiado")] {
+        prueba.abrir_en(VENDEDOR, n, None, inicio, inicio).await;
+        prueba.cerrar_en(n, motivo, cierre).await;
+        for corrido in [-5 * MINUTO, -4 * MINUTO, 0, 4 * MINUTO, 5 * MINUTO] {
+            for (pasa, marcada) in [(300_000, false), (300_001, true)] {
+                id += 1;
+                let base = hecha(id, 0);
+                let pedida = DeVenta {
+                    hora: cierre + pasa + corrido,
+                    reloj: base.llega + corrido,
+                    ..base
+                };
+                let vendido = entregar(&prueba, n, &pedida).await;
+                assert!(matches!(vendido, Some(Vendido::Nueva(_))), "{vendido:?}");
+                if marcada {
+                    let despues = true;
+                    let motivos = vec![PorQue::TrasUnCierre { cierre, despues }];
+                    esperadas.push((id, cierre + pasa, motivos));
+                }
+            }
+        }
+    }
+    esperadas.reverse();
+    let mut lectura = prueba.base.leer(A).await.unwrap();
+    let marcadas = lectura.ventas_marcadas(None).await.unwrap().unwrap();
+    let vistas: Vec<_> = marcadas
+        .ventas
+        .into_iter()
+        .map(|m| (m.venta.id.as_u128(), m.venta.hora, m.motivos))
+        .collect();
+    assert_eq!(vistas, esperadas);
 }
 
 // --- CA-2: guardar con la hora ya resuelta ---

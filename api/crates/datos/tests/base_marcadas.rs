@@ -427,7 +427,7 @@ async fn ca_10_cada_marca_con_su_motivo_y_en_su_orden(
             cuando: en(recien, false, Some(recien + MINUTO)),
             ..hecha(0x96, recien, &leche)
         },
-        // Marcada por la calculada, y la hora que vale es 1 segundo después del cierre: se dice
+        // De uno al que se le quitó el acceso, 1 segundo después: dentro de la tolerancia se dice
         // «antes».
         DeVenta {
             cuando: en(recien, false, Some(recien - 1000)),

@@ -56,17 +56,6 @@ fn una_leche() -> Value {
     venta(&[linea(1, 1, 450)], yape(), 450)
 }
 
-/// Si esa hora es la esperada, contando lo que demoró el pedido que se armó en `ya`.
-#[track_caller]
-fn cerca(hora: i64, esperada: i64, ya: i64, caso: &str) {
-    let demora = reloj() - ya;
-    let corrida = hora - esperada;
-    assert!(
-        (-2..=demora + 2).contains(&corrida),
-        "{caso}: corrida {corrida} ms, y el pedido demoró {demora}"
-    );
-}
-
 // --- CA-1 ---
 
 /// Cuál de las horas queda: la del celular tal cual, el inicio de la sesión, o esa.
@@ -230,6 +219,7 @@ async fn ca_02_la_tabla_tras_un_cierre(_: PgPoolOptions, conexion: PgConnectOpti
                 let caso = format!("{motivo}, con sesión nueva: {con_nueva}, {cuando}");
                 v += 1;
                 let hora = cierre + desde_el_cierre;
+                let armada = reloj();
                 let cuerpo = hecha_a_las(una_leche(), hora);
                 let Some(marcada) = entra else {
                     let antes = prueba.foto(None).await;
@@ -246,15 +236,21 @@ async fn ca_02_la_tabla_tras_un_cierre(_: PgPoolOptions, conexion: PgConnectOpti
                 } else {
                     &NADA
                 };
+                let quedo = prueba.quedo(v).await.unwrap();
+                // Más de 5 minutos después del cierre queda con la hora que cuenta el servidor.
+                let calculada = desde_el_cierre > 5 * MINUTO;
+                if calculada {
+                    cerca(quedo.hora, hora, armada, &caso);
+                }
                 let esperado = Quedo {
-                    hora,
+                    hora: if calculada { quedo.hora } else { hora },
                     marcas: marcas.iter().map(|m| (*m).to_owned()).collect(),
                     cierre: marcada.then_some(cierre),
                     persona: VENDEDOR.to_owned(),
                     hora_celular: hora,
-                    reloj_celular: prueba.quedo(v).await.unwrap().reloj_celular,
+                    reloj_celular: quedo.reloj_celular,
                 };
-                assert_eq!(prueba.quedo(v).await.unwrap(), esperado, "{caso}");
+                assert_eq!(quedo, esperado, "{caso}");
             }
         }
     }
@@ -387,13 +383,20 @@ async fn ca_07_lo_de_antes_es_de_quien_lo_vendio(_: PgPoolOptions, conexion: PgC
         (3, ya - HORA / 2, CELULAR, false),
     ] {
         let una = venta(&[linea(1, 1, 450)], fiado(1), 450);
+        let armada = reloj();
         let r = vender(&app, &token, v, hecha_a_las(una, hora)).await;
         // La sesión que envía está abierta: recibe lo de siempre.
         let r = r.json(201);
         assert_eq!(r["productos"][0]["stock"], 1_000 - i64::from(v));
         assert_eq!(r["cliente"]["deuda"], 450 * i64::from(v));
         let quedo = prueba.quedo(v).await.unwrap();
-        assert_eq!((quedo.hora, &*quedo.persona), (hora, persona), "{v}");
+        // La marcada, con la hora que cuenta el servidor.
+        if marcada {
+            cerca(quedo.hora, hora, armada, &v.to_string());
+        } else {
+            assert_eq!(quedo.hora, hora, "{v}");
+        }
+        assert_eq!(quedo.persona, persona, "{v}");
         assert_eq!(quedo.cierre, marcada.then_some(cierre), "{v}");
         assert_eq!(quedo.marcas.len(), usize::from(marcada), "{v}");
         // `quién` va al final en los dos.
@@ -421,10 +424,17 @@ async fn ca_07_un_ingreso_descartado_no_cuenta(_: PgPoolOptions, conexion: PgCon
     prueba.cerrada(2, "salir", entro + 6 * SEGUNDO).await;
     let nueva = sesion(&prueba, 3, CELULAR, 2, ya - HORA).await;
     for (v, hora, marcada) in [(1, cierre - 3 * HORA, false), (2, cierre + HORA / 2, true)] {
+        let armada = reloj();
         let r = vender(&app, &nueva, v, hecha_a_las(una_leche(), hora)).await;
         assert_eq!(r.estado, 201, "{v}: {}", r.texto);
         let quedo = prueba.quedo(v).await.unwrap();
-        assert_eq!((quedo.hora, &*quedo.persona), (hora, VENDEDOR), "{v}");
+        // La marcada, con la hora que cuenta el servidor.
+        if marcada {
+            cerca(quedo.hora, hora, armada, &v.to_string());
+        } else {
+            assert_eq!(quedo.hora, hora, "{v}");
+        }
+        assert_eq!(quedo.persona, VENDEDOR, "{v}");
         assert_eq!(quedo.cierre, marcada.then_some(cierre), "{v}");
     }
 }
@@ -468,10 +478,17 @@ async fn ca_07_cual_de_varias_sesiones(_: PgPoolOptions, conexion: PgConnectOpti
         ),
         (5, "la que envía", ya - HORA / 2, CELULAR, None),
     ] {
+        let armada = reloj();
         let r = vender(&app, &nueva, v, hecha_a_las(una_leche(), hora)).await;
         assert_eq!(r.estado, 201, "{que}: {}", r.texto);
         let quedo = prueba.quedo(v).await.unwrap();
-        assert_eq!((quedo.hora, &*quedo.persona), (hora, persona), "{que}");
+        // La marcada, con la hora que cuenta el servidor.
+        if cierre.is_some() {
+            cerca(quedo.hora, hora, armada, que);
+        } else {
+            assert_eq!(quedo.hora, hora, "{que}");
+        }
+        assert_eq!(quedo.persona, persona, "{que}");
         assert_eq!(quedo.cierre, cierre, "{que}");
     }
 }

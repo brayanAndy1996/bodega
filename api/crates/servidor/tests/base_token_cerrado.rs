@@ -188,10 +188,17 @@ async fn ca_04_un_retirado_con_ocho_ventas(_: PgPoolOptions, conexion: PgConnect
         // De 4 horas antes a 4 horas después, sin pasar por la hora del cierre.
         let hora = cierre + (i64::from(v) - 4) * HORA - HORA / 2;
         let una = venta(&[linea(LECHE, 1, 450)], fiado(CLIENTA), 450);
+        let armada = reloj();
         let r = vender(&app, &retirado, v, hecha_a_las(una, hora)).await;
         entregada(&r, 201, v, 450);
         let quedo = prueba.quedo(v).await.unwrap();
-        assert_eq!((quedo.hora, &*quedo.persona), (hora, VENDEDOR), "{v}");
+        // Las de después del cierre, con la hora que cuenta el servidor.
+        if v > 4 {
+            cerca(quedo.hora, hora, armada, &v.to_string());
+        } else {
+            assert_eq!(quedo.hora, hora, "{v}");
+        }
+        assert_eq!(quedo.persona, VENDEDOR, "{v}");
         assert_eq!(quedo.marcas, ["tras_un_cierre"], "{v}");
         assert_eq!(quedo.cierre, Some(cierre), "{v}");
     }

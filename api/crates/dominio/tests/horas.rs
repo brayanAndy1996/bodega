@@ -340,7 +340,11 @@ fn ca_02_contra_el_cierre_vale_la_calculada() {
         ] {
             assert_eq!(
                 situar(de(calculada), CERRADA, None),
-                esperado.and_then(|cierre| momento(calculada + corrido, false, cierre)),
+                esperado.and_then(|cierre: Option<i64>| {
+                    // Marcada, queda con la calculada.
+                    let corrido = if cierre.is_some() { 0 } else { corrido };
+                    momento(calculada + corrido, false, cierre)
+                }),
                 "{corrido} {}",
                 calculada - CIERRE
             );
@@ -356,6 +360,43 @@ fn ca_02_contra_el_cierre_vale_la_calculada() {
     // Uno que marca ahora una hora de antes del cierre tampoco.
     let atrasado = relojes(a_las(9, 0), a_las(9, 0), llega);
     assert_eq!(situar(atrasado, CERRADA, None), None);
+}
+
+/// Hecha más de 5 minutos después del cierre, queda con la calculada aunque el celular difiera menos de
+/// 5, y no se dice que su hora estaba mal. Hasta los 5 justos vale la del celular, también si va marcada
+/// porque a la que la envía le quitaron el acceso.
+#[test]
+fn ca_01_ca_02_hecha_tras_el_cierre_queda_con_la_calculada() {
+    let llega = LUNES + 14 * DIA;
+    let apartado = CIERRE + 7 * DIA;
+    for (celular, corrido) in [
+        ("4 minutos atrasado", -4 * MINUTO),
+        ("4 minutos adelantado", 4 * MINUTO),
+        ("5 minutos atrasado", -300_000),
+        ("5 minutos adelantado", 300_000),
+    ] {
+        let de = |calculada: i64| relojes(calculada + corrido, llega + corrido, llega);
+        let (justo, pasa) = (CIERRE + 300_000, CIERRE + 300_001);
+        for (quien, quitado) in [("salió", None), ("lo apartaron", Some(apartado))] {
+            assert_eq!(
+                situar(de(justo), CERRADA, quitado),
+                momento(justo + corrido, false, quitado),
+                "{celular}, {quien}"
+            );
+            assert_eq!(
+                situar(de(pasa), CERRADA, quitado),
+                momento(pasa, false, Some(CIERRE)),
+                "{celular}, {quien}"
+            );
+        }
+        // Con más diferencia sí estaba mal.
+        let mal = corrido.signum() * 300_001;
+        assert_eq!(
+            situar(relojes(pasa + mal, llega + mal, llega), CERRADA, None),
+            momento(pasa, true, Some(CIERRE)),
+            "{celular}"
+        );
+    }
 }
 
 /// Limitarla al inicio no la saca de antes del cierre: se marca solo por la hora.

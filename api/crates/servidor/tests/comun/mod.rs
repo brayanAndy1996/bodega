@@ -520,6 +520,17 @@ pub fn reloj() -> i64 {
     i64::try_from(desde_1970.as_millis()).unwrap()
 }
 
+/// Si esa hora es la esperada, contando lo que demoró el pedido que se armó en `ya`.
+#[track_caller]
+pub fn cerca(hora: i64, esperada: i64, ya: i64, caso: &str) {
+    let demora = reloj() - ya;
+    let corrida = hora - esperada;
+    assert!(
+        (-2..=demora + 2).contains(&corrida),
+        "{caso}: corrida {corrida} ms, y el pedido demoró {demora}"
+    );
+}
+
 /// Una línea de venta del producto `n`, cobrado a ese precio.
 pub fn linea(n: u32, cantidad: i64, precio: i64) -> Value {
     json!({ "modo": "unidad", "producto_id": id(n), "cantidad": cantidad, "precio": precio })

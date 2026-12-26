@@ -7,15 +7,15 @@
 | `api/crates/contratos/src/marcadas.rs` | Tipos de la lista y de la revisión (en el esqueleto) |
 | `api/crates/dominio/src/horas.rs` | Hora que vale, tolerancia y plazo (firmas en el esqueleto) |
 | `api/crates/datos/` | `migrations/0012_marcadas.sql` (en el esqueleto); `src/entregas.rs` y `src/marcadas.rs`, nuevos; `src/ventas.rs`: usar `momento` y las marcas |
-| `api/crates/servidor/src/` | `marcadas.rs`, nuevo; `ventas.rs` y `sesion.rs`: quién envía; `hechas.rs`: compartir cómo se arma `VentaDeLista`; `fallo.rs`, en el esqueleto |
+| `api/crates/servidor/src/` | `marcadas.rs`, nuevo; `ventas.rs` y `sesion.rs`: quién envía, con el mensaje de la 013 si no sirve; `hechas.rs`: compartir cómo se arma `VentaDeLista`; `fallo.rs`, en el esqueleto |
 | `cliente/src/acceso.ts` | Dos funciones, el código desconocido y el fiado sin `cliente` |
-| `app/src/acceso/sesion.ts` | La bodega en `pases` |
+| `app/src/acceso/` | `sesion.ts`: la bodega en `pases`; `celulares.ts`: la frase de la pregunta |
 | `app/src/ventas/` | `entrega.ts`, `useEntrega.ts`, `marcadas.ts`, `useMarcadas.ts`, `Motivos.tsx` y `NotaDeMarcadas.tsx`, nuevos; `ventas.ts`, `textos.ts` |
-| `app/src/app/` | `marcadas.tsx`, nueva; `ingreso`, `por-enviar`, `inicio`, `ventas/index`, `celulares` |
+| `app/src/app/` | `marcadas.tsx`, nueva; `ingreso`, `por-enviar`, `inicio`, `ventas/index` |
 
 ## Contratos
 
-`contrato/esqueleto.patch` se aplica con `git apply --3way`. Su OpenAPI, sobre `01c64a1`, es `contrato/openapi.json`. Rutas nuevas: `ver_ventas_marcadas` y `revisar_ventas_marcadas`.
+`contrato/esqueleto.patch` se aplica con `git apply --3way`. Su OpenAPI, completo y sobre `c47030a`, es `contrato/openapi.json`. Rutas nuevas: `ver_ventas_marcadas` y `revisar_ventas_marcadas`.
 
 ```ts
 // cliente/src/acceso.ts
@@ -43,6 +43,11 @@ porQue(marcada: VentaMarcada): string[]                          // un texto por
 **Ojo: esto compila y dice mentira.**
 - En el esqueleto, `Venta.momento` va en `None` y nadie lo mira: la hora sigue limitada a la creación de la bodega, y un token cerrado recibe 401. Lo prueban CA-1 a CA-7.
 - Con el token cerrado hay que vaciar `productos` **y** `cliente`. El compilador no avisa del segundo: CA-5 fía.
+- `Sesion` guarda en el pedido lo que dijo la base, y para ella un token cerrado no sirve. Quien entrega se busca aparte, solo en la ruta de vender.
+- Revisar es una escritura: va `en_su_turno`. Quién envía y quién vendió se leen antes de la fila.
+- Al abrir `ventas.db`, la app borra la venta a medias y la última de otra bodega: la entrega no puede.
+- Un `guardarEnCatalogo` sin productos igual pide las listas. Con el token cerrado es lo que lleva a «Ingreso»: no se quita.
+- «Ventas por enviar» se queda si se abrió sin sesión. Si la sesión se cierra con ella a la vista, va a «Ingreso», como las demás.
 
 ## Pantallas
 
@@ -75,15 +80,17 @@ Con el estilo de 02e, 20b, 24 y 25. Las dibuja otra persona antes de F2, «por r
 
 ## Lo que enseñó la sonda (PostgreSQL 16)
 
-Un prototipo del servidor entero, ya descartado, sobre `01c64a1`:
+Un prototipo del servidor entero y de la app sin sus dibujos, ya descartado, sobre `c47030a` (013 cerrada):
 
-- «Tras un cierre» salió fila por fila por la ruta, con cuatro motivos; las otras rutas, 401; con el PIN cambiado, 401.
-- Con 200 000 ventas, 20 000 marcadas y 50 000 sesiones cerradas en un celular: listar, 7 a 35 ms; vender una atrasada, 8 a 40; revisar, 7 a 10. Una página de una línea por venta, 6 KB.
+- «Tras un cierre» salió fila por fila por la ruta, con cuatro motivos; las otras rutas, 401; con el PIN cambiado, 401. Un fiado con el token cerrado sube la deuda y no trae `cliente`.
+- **Con «la última sesión que empezó antes», como decía esta spec, un ingreso descartado (013) rechazaba con 422 una venta buena.** Con la regla nueva entra a nombre de quien la hizo.
+- 20 ventas en la fila y el cierre detrás: entran las 20, sin marca.
+- Con 200 000 ventas, 20 000 marcadas y 50 000 sesiones cerradas en un celular: listar, 8 a 31 ms; vender una de otra sesión, 57 a 81; revisar, 5 a 7. Una página de una línea por venta, 6 KB.
 - Leer la hora de inicio de la sesión con `floor` deja ventas una fracción de milisegundo antes de ella. Hay que subir al milisegundo.
 - **En las pruebas viejas, casi todo lo que falló fue el montaje**: siembran la sesión y el conteo «ahora» y venden «hace 10 minutos». Está en `tasks.md`.
-- El esqueleto compila sobre `01c64a1`, clippy de los cuatro crates está limpio y el OpenAPI sale de él. **No se probó encima de la 010 a la 013**, ni nada de la app.
+- La comprobación de `llego_tras_contar` en «Siempre cuadra» parte de los conteos, que son pocos. Partiendo de cada venta, con 200 000 pasa de 5 segundos.
 
-**Dónde puede chocar el esqueleto**: `contratos/lib`, `dominio/lib`, `datos/lib` y `servidor/{lib,fallo}`, que las cuatro specs cambian agregando líneas: se conservan las dos partes. En `fallo.rs`, `mensaje` va al lado de `cliente` y `celulares`. `datos/ventas.rs` y `servidor/ventas.rs` los cambia la 010: aquí se agregan un campo a `Venta` y un caso a `Vendido`. `mover_deuda` y la 0009 a la 0011 no se tocan. `openapi.json` será la suma.
+**Dónde puede chocar el esqueleto**: calza con `c47030a` y con todo lo que siga sin cambiar `api/`. La migración es la 0012. En `fallo.rs`, `mensaje` va al lado de `cierre`, que también cambia solo el texto. `mover_deuda` y la 0009 a la 0011 no se tocan.
 
 ## Tamaño y corte
 

@@ -34,7 +34,7 @@ Reglas, tablas y textos exactos: `contrato/valores.md`.
 - CA-4: Un vendedor retirado con 8 ventas: entran las 8, marcadas y a su nombre.
 - CA-5: Con el token cerrado, vender responde `productos: []` y, en un fiado, sin `cliente`; la deuda sube igual. Las demás rutas de `openapi.json` dan 401, y nada cambia.
 - CA-6: Después de cambiar el PIN, el token de antes ya no entrega: 401. Tampoco uno sin uso en 90 días.
-- CA-7: Al volver a entrar en el mismo celular, lo de antes entra con su hora, a nombre de quien vendió, aunque ahora entre otra persona. Lo hecho entre el cierre y el ingreso va marcado. Una sesión de otro celular o de otra bodega no cuenta.
+- CA-7: Al volver a entrar en el mismo celular, lo de antes entra con su hora, a nombre de quien vendió, aunque ahora entre otra persona. Lo hecho entre el cierre y el ingreso va marcado. No cuenta una sesión de otro celular o de otra bodega, ni la de un ingreso que llegó tarde y se cerró (013), si otra seguía abierta.
 - CA-8: Cerrar un celular mientras 20 ventas suyas esperan su turno: entran las 20, una vez cada una.
 - CA-9: Quedan marcadas `llego_tras_contar` 2 leches vendidas a las 9:00, contadas en 40 a las 10:00 desde otro celular y llegadas a las 11:00: quedan 38. No se marcan si se contó 5 minutos después o menos, si solo llegó mercadería, ni «Otro monto».
 - CA-10 (RF-091): La lista trae cada marca con lo que dice «Marcas», en su orden, y ninguna venta sin marca. 45 marcadas llegan en 20, 20 y 5, cada una una vez, aunque entre otra en medio.
@@ -64,7 +64,7 @@ Se mantienen los límites anteriores: aislamiento por rutas, botones de 48 punto
 
 De «Cola sin internet»: la misma venta dos veces a la vez y con otro total; el celular 2 años adelantado; la hora atrasada 2 días; la venta del domingo y la del martes, con un cierre en lugar del bloqueo por pago; el retirado con 8; cerrar y abrir la app en cada venta después de 3 días; y el código que la app no conoce. De «Acceso»: el celular de Básico, ya cerrado, con 6 ventas.
 
-Agrega: recorrer todas las rutas con un token cerrado; adivinar con él qué ventas o productos existen; inventar ventas «de antes» desde un celular robado; `hora` y `reloj` elegidos para caer en la sesión de otra persona; copiar el `dispositivo` de otro celular; cerrar y volver a entrar mientras se entrega; `hasta` de 9 trillones; cambiar el PIN en medio de la entrega; y miles de marcadas para tapar una.
+Agrega: recorrer todas las rutas con un token cerrado; adivinar con él qué ventas o productos existen; inventar ventas «de antes» desde un celular robado; `hora` y `reloj` elegidos para caer en la sesión de otra persona; copiar el `dispositivo` de otro celular; cerrar y volver a entrar mientras se entrega; un ingreso descartado en medio de la sesión buena; `hasta` de 9 trillones; cambiar el PIN en medio de la entrega; y miles de marcadas para tapar una.
 
 ## Casos de oro y preguntas abiertas
 

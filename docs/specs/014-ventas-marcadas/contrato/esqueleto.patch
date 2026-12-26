@@ -1,25 +1,26 @@
 diff --git a/api/crates/contratos/src/lib.rs b/api/crates/contratos/src/lib.rs
-index 3cc1d0a3cd2f2c3e6cff06fc84122b2aea1fd109..c2c2af5001b53c50884b93bd94abb3e251f5ecb7 100644
+index 634a6493e73c9800cc35c2ece59d4fce72161306..7b3f7fb6c2344453bb19870258030584615fd64d 100644
 --- a/api/crates/contratos/src/lib.rs
 +++ b/api/crates/contratos/src/lib.rs
-@@ -21,12 +21,17 @@ pub struct Salud {
- 
- mod acceso;
+@@ -23,6 +23,7 @@ mod acceso;
+ mod celulares;
+ mod clientes;
  mod errores;
 +mod marcadas;
+ mod pagos;
  mod productos;
  mod stock;
- mod ventas;
- 
- pub use acceso::{BodegaPropia, CambioPin, Ingreso, Pin, Registro, SesionAbierta, Token};
+@@ -35,6 +36,10 @@ pub use clientes::{
+     MovimientoDeCuenta, Saldo, TipoDeMovimiento,
+ };
  pub use errores::{CodigoError, ErrorApi};
 +pub use marcadas::{
 +    ConOtroPrecio, Contado, DatosRevision, DeOtraForma, Motivo, Revisadas, VentaMarcada,
 +    VentasMarcadas,
 +};
+ pub use pagos::{AnularPago, DatosPago, MedioDeCobro, PagoGuardado};
  pub use productos::{
      Centimos, ChoqueProducto, DatosProducto, ListaProductos, Producto, SeVendePor,
- };
 diff --git a/api/crates/contratos/src/marcadas.rs b/api/crates/contratos/src/marcadas.rs
 new file mode 100644
 index 0000000000000000000000000000000000000000..0bc41be4cb75872e3a9d45da3e27b91bcaa44ca5
@@ -140,6 +141,18 @@ index 0000000000000000000000000000000000000000..0bc41be4cb75872e3a9d45da3e27b91b
 +    #[schema(minimum = 0, example = 0)]
 +    pub nuevas: i64,
 +}
+diff --git a/api/crates/contratos/src/ventas.rs b/api/crates/contratos/src/ventas.rs
+index c7429d4437eba02b0596bffba8f0e0eaf13d7530..ce332c2b5901dff6ecc55e5727b85f5530f5abc6 100644
+--- a/api/crates/contratos/src/ventas.rs
++++ b/api/crates/contratos/src/ventas.rs
+@@ -97,6 +97,7 @@ pub struct VentaGuardada {
+     /// Vacío si todo fue «Otro monto».
+     pub productos: Vec<Producto>,
+     /// A quién se le fió, con su deuda de ahora. Solo va en un fiado: lo demás responde como antes.
++    /// Con una sesión cerrada no va, y `productos` llega vacío: entrega lo suyo y no recibe nada.
+     #[serde(skip_serializing_if = "Option::is_none")]
+     #[schema(nullable = false)]
+     pub cliente: Option<Cliente>,
 diff --git a/api/crates/datos/migrations/0012_marcadas.sql b/api/crates/datos/migrations/0012_marcadas.sql
 new file mode 100644
 index 0000000000000000000000000000000000000000..a666ccc28ca0fb28554ef3d3c300f81ea64acc22
@@ -172,10 +185,10 @@ index 0000000000000000000000000000000000000000..a666ccc28ca0fb28554ef3d3c300f81e
 +CREATE INDEX sesiones_dispositivo ON sesiones (bodega_id, dispositivo, creada_en);
 diff --git a/api/crates/datos/src/entregas.rs b/api/crates/datos/src/entregas.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..755283c19778e3bfd1fe01ad453b2a080dd95d12
+index 0000000000000000000000000000000000000000..bbaca685b664b66bdaa0c04c00d70b22772027cf
 --- /dev/null
 +++ b/api/crates/datos/src/entregas.rs
-@@ -0,0 +1,42 @@
+@@ -0,0 +1,43 @@
 +//! Con qué sesión llega una venta y con cuál se hizo, con el rol `mb_plataforma` (spec 014,
 +//! ADR 0006 y 0008). Una sesión cerrada todavía entrega lo que vendió, y no recibe nada.
 +
@@ -209,7 +222,8 @@ index 0000000000000000000000000000000000000000..755283c19778e3bfd1fe01ad453b2a08
 +    }
 +
 +    /// Quién vendió a esa hora desde ese celular, y en qué sesión: la que envía, si ya había
-+    /// empezado; si no, la última que empezó antes. Sin ninguna, la que envía.
++    /// empezado; si no, la que estaba abierta, o la última en cerrarse antes (`valores.md`, «De qué
++    /// sesión es una venta»). Sin ninguna, la que envía.
 +    pub async fn quien_vendio(
 +        &self,
 +        _entrega: &Entrega,
@@ -219,33 +233,33 @@ index 0000000000000000000000000000000000000000..755283c19778e3bfd1fe01ad453b2a08
 +    }
 +}
 diff --git a/api/crates/datos/src/lib.rs b/api/crates/datos/src/lib.rs
-index 828226271dd8e313b5b64567c31aa83fd1815b73..198019a9860a3c40f0b4a9bf9c20a87d40f183b6 100644
+index 4f85ae1be002c10a4465bfbeaf6be94ad8c00526..d51a8c76e59e78305d6dcecd0d75bde67e7aee77 100644
 --- a/api/crates/datos/src/lib.rs
 +++ b/api/crates/datos/src/lib.rs
-@@ -11,8 +11,10 @@ use uuid::Uuid;
- 
- mod acceso;
+@@ -13,8 +13,10 @@ mod acceso;
  mod bitacora;
+ mod celulares;
+ mod clientes;
 +mod entregas;
  mod hechas;
  mod intentos;
 +mod marcadas;
+ mod pagos;
  mod permisos;
  mod productos;
- mod stock;
-@@ -20,8 +22,12 @@ mod ventas;
- 
- pub use acceso::{Alta, Cuenta, Huella, NuevoPin, Persona, Quien, ResultadoAlta};
- pub use bitacora::{Accion, Detalle};
+@@ -30,8 +32,12 @@ pub use clientes::{
+     Cliente, ClienteGuardado, CuentaDeCliente, DatosCliente, DeCuenta, MOVIMIENTOS_POR_PAGINA,
+     TipoDeCuenta,
+ };
 +pub use entregas::Entrega;
  pub use hechas::{AlAnular, Anulada, DelDia, EnLista, Hecha, LineaHecha, Suma, VENTAS_POR_PAGINA};
  pub use intentos::{Conteo, Tope};
 +pub use marcadas::{
 +    ConOtroPrecio, Contado, DeOtraForma, MARCADAS_POR_PAGINA, Marcada, Marcadas, PorQue, Varios,
 +};
+ pub use pagos::{Pagado, PagoAnulado, PagoDeCliente};
  pub use productos::{DatosProducto, Guardado, PAGINA, Producto};
  pub use sqlx::Error;
- pub use stock::{Correccion, DeCompra, Llegada, Motivo, Movido};
 diff --git a/api/crates/datos/src/marcadas.rs b/api/crates/datos/src/marcadas.rs
 new file mode 100644
 index 0000000000000000000000000000000000000000..c8f27aea3372458c0438599b721a84f1e8cae07f
@@ -341,7 +355,7 @@ index 0000000000000000000000000000000000000000..c8f27aea3372458c0438599b721a84f1
 +    }
 +}
 diff --git a/api/crates/datos/src/ventas.rs b/api/crates/datos/src/ventas.rs
-index 5b0c637a1f214066b30e7d1594de8817d1040ec3..345fbafaa3bcb02a965ae6759ff6245eddaef7f0 100644
+index 2a5ab6778eee536db9f602ff2d96bdd44d96a6e9..e86023673631a0b1c611ed9e357ac76793629f36 100644
 --- a/api/crates/datos/src/ventas.rs
 +++ b/api/crates/datos/src/ventas.rs
 @@ -2,6 +2,7 @@
@@ -361,7 +375,7 @@ index 5b0c637a1f214066b30e7d1594de8817d1040ec3..345fbafaa3bcb02a965ae6759ff6245e
  }
  
  /// Una línea de la venta, con su importe ya calculado.
-@@ -155,6 +158,8 @@ pub enum Vendido {
+@@ -179,6 +182,8 @@ pub enum Vendido {
          total: Dinero,
          productos: Vec<Producto>,
      },
@@ -431,39 +445,39 @@ index 0000000000000000000000000000000000000000..32c40ef2cdf5a029d96a8a16c6a08c9b
 +    todo!("spec 014")
 +}
 diff --git a/api/crates/dominio/src/lib.rs b/api/crates/dominio/src/lib.rs
-index 889a0c14f85fe99271fe1b244d6d82c39c9f376b..b4db6506c8796ea939e05f968e1064071d158f91 100644
+index fea58bf8c0b181bd521864f23ccf5616d695d7a3..d7f65a366932ed6592add31c976fd33815eedc97 100644
 --- a/api/crates/dominio/src/lib.rs
 +++ b/api/crates/dominio/src/lib.rs
-@@ -12,6 +12,7 @@
- 
- pub mod acceso;
+@@ -14,6 +14,7 @@ pub mod acceso;
+ pub mod celulares;
+ pub mod clientes;
  pub mod dia;
 +pub mod horas;
+ pub mod pagos;
  pub mod productos;
  pub mod stock;
- pub mod ventas;
 diff --git a/api/crates/servidor/src/fallo.rs b/api/crates/servidor/src/fallo.rs
-index 98e2076c12f469af1abc86e1a8d0b9f94ea6e286..df5f2b0cf075b317392a4edda45fdb5bfaedde5b 100644
+index e235050324b755884fd14bfcb79a246c5ae30914..7cdd5faa66261eb0b28e935ffd49cfc4bb13c755 100644
 --- a/api/crates/servidor/src/fallo.rs
 +++ b/api/crates/servidor/src/fallo.rs
-@@ -20,6 +20,8 @@ pub(crate) struct Fallo {
-     pub(crate) interno: bool,
-     /// El producto que choca, en los 409 de guardar.
-     producto: Option<Box<Producto>>,
+@@ -30,6 +30,8 @@ pub(crate) struct Fallo {
+     celulares: Option<Vec<CelularAbierto>>,
+     /// Por qué se cerró, en el 401 `sesion_cerrada`: cambia solo el mensaje.
+     cierre: Option<Cierre>,
 +    /// En lugar del texto de siempre de ese código.
 +    mensaje: Option<&'static str>,
  }
  
  impl From<CodigoError> for Fallo {
-@@ -29,6 +31,7 @@ impl From<CodigoError> for Fallo {
-             espera_segundos: None,
-             interno: false,
-             producto: None,
+@@ -42,6 +44,7 @@ impl From<CodigoError> for Fallo {
+             cliente: None,
+             celulares: None,
+             cierre: None,
 +            mensaje: None,
          }
      }
  }
-@@ -42,6 +45,17 @@ impl Fallo {
+@@ -79,6 +82,17 @@ impl Fallo {
          }
      }
  
@@ -481,29 +495,29 @@ index 98e2076c12f469af1abc86e1a8d0b9f94ea6e286..df5f2b0cf075b317392a4edda45fdb5b
      /// Algo falló por dentro. `que` va al registro y no lleva datos de nadie.
      pub(crate) fn interno(que: &str) -> Self {
          eprintln!("Fallo: {que}");
-@@ -227,7 +241,8 @@ impl IntoResponse for Fallo {
+@@ -301,7 +315,8 @@ impl IntoResponse for Fallo {
                  "El servidor no responde. Prueba de nuevo en un minuto.",
              ),
          };
 -        let (codigo, mensaje) = (self.codigo, mensaje.to_owned());
 +        let codigo = self.codigo;
 +        let mensaje = self.mensaje.unwrap_or(mensaje).to_owned();
-         match self.producto {
-             Some(producto) => {
-                 let cuerpo = ChoqueProducto {
+         if let Some(celulares) = self.celulares {
+             let cuerpo = TopeDeCelulares {
+                 codigo,
 diff --git a/api/crates/servidor/src/lib.rs b/api/crates/servidor/src/lib.rs
-index 06ebecf4632d207c97b94626ddff328fd338ac8a..f76f96cd9c317eb8bb8125ad410ed643b9d60ac2 100644
+index 3e2eedff49c053c5e8e0d22baaf2d01bded6087d..c2eebda2c0389397edc4be0afd34ddd5f0f27f61 100644
 --- a/api/crates/servidor/src/lib.rs
 +++ b/api/crates/servidor/src/lib.rs
-@@ -30,6 +30,7 @@ mod fallo;
+@@ -32,6 +32,7 @@ mod fallo;
  mod filas;
  mod hechas;
  mod intentos;
 +mod marcadas;
+ mod pagos;
  mod pines;
  mod productos;
- mod sesion;
-@@ -140,6 +141,8 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
+@@ -145,6 +146,8 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
          stock::recibir_como_dueno,
          stock::corregir,
          ventas::vender,
@@ -511,8 +525,8 @@ index 06ebecf4632d207c97b94626ddff328fd338ac8a..f76f96cd9c317eb8bb8125ad410ed643
 +        marcadas::revisar,
          hechas::listar,
          hechas::ver,
-         hechas::anular
-@@ -221,6 +224,8 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
+         hechas::anular,
+@@ -237,6 +240,8 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
              put(stock::recibir_como_dueno),
          )
          .route("/v1/correcciones/{correccion_id}", put(stock::corregir))
@@ -593,20 +607,21 @@ index 0000000000000000000000000000000000000000..e091cb986bd72fd124b7f40086a98de5
 +    todo!("spec 014")
 +}
 diff --git a/api/crates/servidor/src/ventas.rs b/api/crates/servidor/src/ventas.rs
-index 04de9adbc9ea74668df7e7ef50352cc2b55eab76..6bef52fc673d57f5fc05c3db028bd5b9cb2c87bd 100644
+index 29baa89d43f370d3d168ec0c6ea17caca894af31..e421b35671d498d0fa1b7e37fbf33d1993a213d2 100644
 --- a/api/crates/servidor/src/ventas.rs
 +++ b/api/crates/servidor/src/ventas.rs
-@@ -97,6 +97,9 @@ fn revisar(pedido: &DatosVenta) -> Option<(Vec<LineaVendida>, datos::Pago, Cuent
+@@ -101,6 +101,10 @@ fn revisar(pedido: &DatosVenta) -> Option<(Vec<LineaVendida>, datos::Pago, Cuent
  }
  
  /// Guarda una venta que ya ocurrió. Repetir el mismo pedido no la guarda otra vez.
 +///
 +/// Es la única ruta que acepta el token de una sesión cerrada: el celular entrega lo que vendió, y
-+/// la respuesta va sin `productos`. Lo hecho más de 3 días después del cierre se rechaza.
++/// la respuesta va sin `productos` y sin `cliente`. Lo hecho más de 3 días después del cierre se
++/// rechaza.
  #[utoipa::path(
      put,
      path = "/v1/ventas/{venta_id}",
-@@ -137,6 +140,7 @@ pub async fn vender(
+@@ -141,6 +145,7 @@ pub async fn vender(
          total_declarado: Dinero::centimos(pedido.total.0),
          hora: pedido.hora,
          reloj: pedido.reloj,
@@ -614,11 +629,11 @@ index 04de9adbc9ea74668df7e7ef50352cc2b55eab76..6bef52fc673d57f5fc05c3db028bd5b9
      };
      let guardar = async {
          let mut escritura = estado.base.escribir(quien.bodega).await?;
-@@ -158,6 +162,7 @@ pub async fn vender(
+@@ -167,6 +172,7 @@ pub async fn vender(
              (StatusCode::CREATED, cuenta.total, productos)
          }
          Vendido::Repetida { total, productos } => (StatusCode::OK, total, productos),
 +        Vendido::FueraDePlazo => return Err(Fallo::fuera_de_plazo()),
          Vendido::YaGuardada => return Err(CodigoError::VentaYaGuardada.into()),
          Vendido::NoExiste => return Err(CodigoError::ProductoNoExiste.into()),
-     };
+         Vendido::ClienteNoExiste => return Err(CodigoError::ClienteNoExiste.into()),

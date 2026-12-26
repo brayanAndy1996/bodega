@@ -97,6 +97,7 @@ pub struct VentaGuardada {
     /// Vacío si todo fue «Otro monto».
     pub productos: Vec<Producto>,
     /// A quién se le fió, con su deuda de ahora. Solo va en un fiado: lo demás responde como antes.
+    /// Con una sesión cerrada no va, y `productos` llega vacío: entrega lo suyo y no recibe nada.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub cliente: Option<Cliente>,

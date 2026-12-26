@@ -32,6 +32,7 @@ mod fallo;
 mod filas;
 mod hechas;
 mod intentos;
+mod marcadas;
 mod pagos;
 mod pines;
 mod productos;
@@ -145,6 +146,8 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
         stock::recibir_como_dueno,
         stock::corregir,
         ventas::vender,
+        marcadas::listar,
+        marcadas::revisar,
         hechas::listar,
         hechas::ver,
         hechas::anular,
@@ -237,6 +240,8 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
             put(stock::recibir_como_dueno),
         )
         .route("/v1/correcciones/{correccion_id}", put(stock::corregir))
+        .route("/v1/dueno/ventas-marcadas", get(marcadas::listar))
+        .route("/v1/dueno/ventas-marcadas/revision", put(marcadas::revisar))
         .route("/v1/ventas", get(hechas::listar))
         .route(
             "/v1/ventas/{venta_id}",

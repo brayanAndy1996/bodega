@@ -1331,6 +1331,171 @@
         ]
       }
     },
+    "/v1/dueno/ventas-marcadas": {
+      "get": {
+        "tags": [
+          "dueno"
+        ],
+        "summary": "Las ventas que hay que mirar, con su motivo: primero la última que llegó. Solo el dueño.",
+        "operationId": "ver_ventas_marcadas",
+        "parameters": [
+          {
+            "name": "despues_de",
+            "in": "query",
+            "description": "El `id` de la última venta ya recibida",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Las marcadas y cuántas faltan revisar",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VentasMarcadas"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "solo_dueno",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "venta_no_existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/v1/dueno/ventas-marcadas/revision": {
+      "put": {
+        "tags": [
+          "dueno"
+        ],
+        "summary": "El dueño ya miró las marcadas que tenía delante. Las que llegaron después siguen nuevas.",
+        "description": "Repetirlo, o enviar un `hasta` más viejo, no cambia nada. Solo el dueño.",
+        "operationId": "revisar_ventas_marcadas",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosRevision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Cuántas faltan revisar todavía",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Revisadas"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "solo_dueno",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
     "/v1/llegadas/{llegada_id}": {
       "put": {
         "tags": [
@@ -2054,6 +2219,7 @@
           "ventas"
         ],
         "summary": "Guarda una venta que ya ocurrió. Repetir el mismo pedido no la guarda otra vez.",
+        "description": "Es la única ruta que acepta el token de una sesión cerrada: el celular entrega lo que vendió, y\nla respuesta va sin `productos` y sin `cliente`. Lo hecho más de 3 días después del cierre se\nrechaza.",
         "operationId": "vender",
         "parameters": [
           {
@@ -2543,6 +2709,53 @@
           "no_disponible"
         ]
       },
+      "ConOtroPrecio": {
+        "type": "object",
+        "required": [
+          "nombre",
+          "se_vende_por",
+          "cobrado",
+          "catalogo"
+        ],
+        "properties": {
+          "catalogo": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "El de la lista cuando llegó la venta."
+          },
+          "cobrado": {
+            "$ref": "#/components/schemas/Centimos"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "se_vende_por": {
+            "$ref": "#/components/schemas/SeVendePor"
+          }
+        }
+      },
+      "Contado": {
+        "type": "object",
+        "required": [
+          "nombre",
+          "se_vende_por",
+          "cantidad"
+        ],
+        "properties": {
+          "cantidad": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Lo que restó la venta: unidades o gramos.",
+            "example": 2,
+            "minimum": 1
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "se_vende_por": {
+            "$ref": "#/components/schemas/SeVendePor"
+          }
+        }
+      },
       "Costo": {
         "type": "object",
         "description": "Lo que se pagó y lo que llegó, sin dividir: el costo de cada uno sale de aquí sin perder\ncéntimos.",
@@ -2875,6 +3088,23 @@
         },
         "additionalProperties": false
       },
+      "DatosRevision": {
+        "type": "object",
+        "description": "Cuerpo de `PUT /v1/dueno/ventas-marcadas/revision`.",
+        "required": [
+          "hasta"
+        ],
+        "properties": {
+          "hasta": {
+            "type": "integer",
+            "format": "int64",
+            "description": "El `hasta` de la lista que vio. Una que llegó después sigue sin revisar.",
+            "example": 1284,
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
       "DatosVenta": {
         "type": "object",
         "description": "Cuerpo de `PUT /v1/ventas/{venta_id}`: una venta que ya ocurrió.",
@@ -2919,6 +3149,22 @@
           }
         },
         "additionalProperties": false
+      },
+      "DeOtraForma": {
+        "type": "object",
+        "required": [
+          "nombre",
+          "se_vendio_por"
+        ],
+        "properties": {
+          "nombre": {
+            "type": "string"
+          },
+          "se_vendio_por": {
+            "$ref": "#/components/schemas/SeVendePor",
+            "description": "Como se vendió esa vez, no como se vende ahora."
+          }
+        }
       },
       "ErrorApi": {
         "type": "object",
@@ -3310,6 +3556,166 @@
           "fiado"
         ]
       },
+      "Motivo": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Se hizo después de cerrarse la sesión de ese celular, o la envió uno al que se le quitó el\nacceso.",
+            "required": [
+              "cierre",
+              "despues",
+              "motivo"
+            ],
+            "properties": {
+              "cierre": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Cuándo se cerró: milisegundos desde 1970, en UTC.",
+                "example": 1797940000000
+              },
+              "despues": {
+                "type": "boolean",
+                "description": "Se hizo después. Si no, se hizo antes y llegó después."
+              },
+              "motivo": {
+                "type": "string",
+                "enum": [
+                  "tras_un_cierre"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "La hora del celular estaba mal.",
+            "required": [
+              "hora_celular",
+              "motivo"
+            ],
+            "properties": {
+              "hora_celular": {
+                "type": "integer",
+                "format": "int64",
+                "description": "La que marcaba: milisegundos desde 1970, en UTC.",
+                "example": 1861026120000
+              },
+              "motivo": {
+                "type": "string",
+                "enum": [
+                  "hora_corregida"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "El celular cobró otro total. Vale el del servidor.",
+            "required": [
+              "declarado",
+              "motivo"
+            ],
+            "properties": {
+              "declarado": {
+                "$ref": "#/components/schemas/Centimos"
+              },
+              "motivo": {
+                "type": "string",
+                "enum": [
+                  "total_distinto"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Se cobró un precio que no era el de la lista.",
+            "required": [
+              "productos",
+              "mas",
+              "motivo"
+            ],
+            "properties": {
+              "mas": {
+                "type": "integer",
+                "format": "int64",
+                "example": 0,
+                "minimum": 0
+              },
+              "motivo": {
+                "type": "string",
+                "enum": [
+                  "precio_distinto"
+                ]
+              },
+              "productos": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ConOtroPrecio"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Se vendió de una forma cuando ya se vendía de la otra: no se restó del stock.",
+            "required": [
+              "productos",
+              "mas",
+              "motivo"
+            ],
+            "properties": {
+              "mas": {
+                "type": "integer",
+                "format": "int64",
+                "example": 0,
+                "minimum": 0
+              },
+              "motivo": {
+                "type": "string",
+                "enum": [
+                  "forma_cambiada"
+                ]
+              },
+              "productos": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DeOtraForma"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Se hizo antes de contar el producto y llegó después: se restó de lo contado.",
+            "required": [
+              "productos",
+              "mas",
+              "motivo"
+            ],
+            "properties": {
+              "mas": {
+                "type": "integer",
+                "format": "int64",
+                "example": 0,
+                "minimum": 0
+              },
+              "motivo": {
+                "type": "string",
+                "enum": [
+                  "llego_tras_contar"
+                ]
+              },
+              "productos": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Contado"
+                }
+              }
+            }
+          }
+        ],
+        "description": "Por qué hay que mirarla. Los productos son 3 como máximo; `mas` dice cuántos no salen."
+      },
       "MotivoCorreccion": {
         "type": "string",
         "description": "Por qué se corrige el stock.",
@@ -3594,6 +4000,22 @@
           }
         }
       },
+      "Revisadas": {
+        "type": "object",
+        "description": "Ya están revisadas.",
+        "required": [
+          "nuevas"
+        ],
+        "properties": {
+          "nuevas": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cuántas faltan revisar todavía.",
+            "example": 0,
+            "minimum": 0
+          }
+        }
+      },
       "Saldo": {
         "type": "integer",
         "format": "int64",
@@ -3844,7 +4266,7 @@
         "properties": {
           "cliente": {
             "$ref": "#/components/schemas/Cliente",
-            "description": "A quién se le fió, con su deuda de ahora. Solo va en un fiado: lo demás responde como antes."
+            "description": "A quién se le fió, con su deuda de ahora. Solo va en un fiado: lo demás responde como antes.\nCon una sesión cerrada no va, y `productos` llega vacío: entrega lo suyo y no recibe nada."
           },
           "id": {
             "type": "string",
@@ -3860,6 +4282,33 @@
           "total": {
             "$ref": "#/components/schemas/Centimos",
             "description": "El que vale, calculado por el servidor."
+          }
+        }
+      },
+      "VentaMarcada": {
+        "type": "object",
+        "required": [
+          "venta",
+          "nueva",
+          "motivos"
+        ],
+        "properties": {
+          "motivos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Motivo"
+            },
+            "description": "Uno por cada marca, en el orden en que está escrito `Motivo`.",
+            "maxItems": 6,
+            "minItems": 1
+          },
+          "nueva": {
+            "type": "boolean",
+            "description": "Todavía no la revisó el dueño."
+          },
+          "venta": {
+            "$ref": "#/components/schemas/VentaDeLista",
+            "description": "Como en la lista del día."
           }
         }
       },
@@ -3913,6 +4362,42 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/VentaDeLista"
+            }
+          }
+        }
+      },
+      "VentasMarcadas": {
+        "type": "object",
+        "description": "Respuesta de `GET /v1/dueno/ventas-marcadas`: primero la última que llegó.",
+        "required": [
+          "ventas",
+          "nuevas",
+          "hasta",
+          "hay_mas"
+        ],
+        "properties": {
+          "hasta": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Lo que se envía al revisar: hasta dónde llegan las marcadas de ahora. Sin ninguna, 0.",
+            "example": 1284,
+            "minimum": 0
+          },
+          "hay_mas": {
+            "type": "boolean",
+            "description": "Falta más: hay que pedir otra vez con `despues_de` y el `id` de la última."
+          },
+          "nuevas": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cuántas faltan revisar en toda la bodega.",
+            "example": 3,
+            "minimum": 0
+          },
+          "ventas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VentaMarcada"
             }
           }
         }

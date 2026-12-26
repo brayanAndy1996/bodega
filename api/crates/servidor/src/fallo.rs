@@ -30,6 +30,8 @@ pub(crate) struct Fallo {
     celulares: Option<Vec<CelularAbierto>>,
     /// Por qué se cerró, en el 401 `sesion_cerrada`: cambia solo el mensaje.
     cierre: Option<Cierre>,
+    /// En lugar del texto de siempre de ese código.
+    mensaje: Option<&'static str>,
 }
 
 impl From<CodigoError> for Fallo {
@@ -42,6 +44,7 @@ impl From<CodigoError> for Fallo {
             cliente: None,
             celulares: None,
             cierre: None,
+            mensaje: None,
         }
     }
 }
@@ -76,6 +79,17 @@ impl Fallo {
         Self {
             cierre,
             ..CodigoError::SesionCerrada.into()
+        }
+    }
+
+    /// Una venta hecha cuando ya no se podía vender. Lleva un código que toda app conoce: con uno
+    /// nuevo, una sin actualizar la enviaría para siempre.
+    pub(crate) fn fuera_de_plazo() -> Self {
+        Self {
+            mensaje: Some(
+                "Esta venta se hizo más de 3 días después de cerrarse la sesión de este celular.",
+            ),
+            ..CodigoError::VentaInvalida.into()
         }
     }
 
@@ -301,7 +315,8 @@ impl IntoResponse for Fallo {
                 "El servidor no responde. Prueba de nuevo en un minuto.",
             ),
         };
-        let (codigo, mensaje) = (self.codigo, mensaje.to_owned());
+        let codigo = self.codigo;
+        let mensaje = self.mensaje.unwrap_or(mensaje).to_owned();
         if let Some(celulares) = self.celulares {
             let cuerpo = TopeDeCelulares {
                 codigo,

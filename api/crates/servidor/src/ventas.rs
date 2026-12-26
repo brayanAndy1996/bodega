@@ -101,6 +101,10 @@ fn revisar(pedido: &DatosVenta) -> Option<(Vec<LineaVendida>, datos::Pago, Cuent
 }
 
 /// Guarda una venta que ya ocurrió. Repetir el mismo pedido no la guarda otra vez.
+///
+/// Es la única ruta que acepta el token de una sesión cerrada: el celular entrega lo que vendió, y
+/// la respuesta va sin `productos` y sin `cliente`. Lo hecho más de 3 días después del cierre se
+/// rechaza.
 #[utoipa::path(
     put,
     path = "/v1/ventas/{venta_id}",
@@ -141,6 +145,7 @@ pub async fn vender(
         total_declarado: Dinero::centimos(pedido.total.0),
         hora: pedido.hora,
         reloj: pedido.reloj,
+        momento: None, // Spec 014: por ahora no se mira, y la hora la calcula la base.
     };
     let guardar = async {
         let mut escritura = estado.base.escribir(quien.bodega).await?;
@@ -167,6 +172,7 @@ pub async fn vender(
             (StatusCode::CREATED, cuenta.total, productos)
         }
         Vendido::Repetida { total, productos } => (StatusCode::OK, total, productos),
+        Vendido::FueraDePlazo => return Err(Fallo::fuera_de_plazo()),
         Vendido::YaGuardada => return Err(CodigoError::VentaYaGuardada.into()),
         Vendido::NoExiste => return Err(CodigoError::ProductoNoExiste.into()),
         Vendido::ClienteNoExiste => return Err(CodigoError::ClienteNoExiste.into()),

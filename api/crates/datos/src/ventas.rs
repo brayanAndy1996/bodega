@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use dominio::horas::Momento;
 use dominio::stock::{Compra, costo_de};
 use dominio::ventas::{Cuenta, Medio};
 use dominio::{Costo, Dinero};
@@ -23,6 +24,8 @@ pub struct Venta<'a> {
     /// Milisegundos desde 1970: cuándo se confirmó y cuándo se envió, según el celular.
     pub hora: i64,
     pub reloj: i64,
+    /// Cuándo se hizo, según el servidor. `None`: fuera de plazo.
+    pub momento: Option<Momento>,
 }
 
 /// Una línea de la venta, con su importe ya calculado.
@@ -179,6 +182,8 @@ pub enum Vendido {
         total: Dinero,
         productos: Vec<Producto>,
     },
+    /// Se hizo cuando ya no se podía vender, y habían pasado más de 3 días.
+    FueraDePlazo,
     /// Ese identificador ya es de otra venta.
     YaGuardada,
     /// La bodega no tiene alguno de los productos.

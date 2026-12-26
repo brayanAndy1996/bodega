@@ -13,8 +13,10 @@ mod acceso;
 mod bitacora;
 mod celulares;
 mod clientes;
+mod entregas;
 mod hechas;
 mod intentos;
+mod marcadas;
 mod pagos;
 mod permisos;
 mod productos;
@@ -30,8 +32,12 @@ pub use clientes::{
     Cliente, ClienteGuardado, CuentaDeCliente, DatosCliente, DeCuenta, MOVIMIENTOS_POR_PAGINA,
     TipoDeCuenta,
 };
+pub use entregas::Entrega;
 pub use hechas::{AlAnular, Anulada, DelDia, EnLista, Hecha, LineaHecha, Suma, VENTAS_POR_PAGINA};
 pub use intentos::{Conteo, Tope};
+pub use marcadas::{
+    ConOtroPrecio, Contado, DeOtraForma, MARCADAS_POR_PAGINA, Marcada, Marcadas, PorQue, Varios,
+};
 pub use pagos::{Pagado, PagoAnulado, PagoDeCliente};
 pub use productos::{DatosProducto, Guardado, PAGINA, Producto};
 pub use sqlx::Error;

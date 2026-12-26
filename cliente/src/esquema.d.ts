@@ -227,6 +227,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/dueno/ventas-marcadas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Las ventas que hay que mirar, con su motivo: primero la última que llegó. Solo el dueño. */
+        get: operations["ver_ventas_marcadas"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dueno/ventas-marcadas/revision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * El dueño ya miró las marcadas que tenía delante. Las que llegaron después siguen nuevas.
+         * @description Repetirlo, o enviar un `hasta` más viejo, no cambia nada. Solo el dueño.
+         */
+        put: operations["revisar_ventas_marcadas"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/llegadas/{llegada_id}": {
         parameters: {
             query?: never;
@@ -375,7 +412,12 @@ export interface paths {
         };
         /** Una venta con sus líneas, esté anulada o no. */
         get: operations["ver_venta"];
-        /** Guarda una venta que ya ocurrió. Repetir el mismo pedido no la guarda otra vez. */
+        /**
+         * Guarda una venta que ya ocurrió. Repetir el mismo pedido no la guarda otra vez.
+         * @description Es la única ruta que acepta el token de una sesión cerrada: el celular entrega lo que vendió, y
+         *     la respuesta va sin `productos` y sin `cliente`. Lo hecho más de 3 días después del cierre se
+         *     rechaza.
+         */
         put: operations["vender"];
         post?: never;
         delete?: never;
@@ -524,6 +566,23 @@ export interface components {
          * @enum {string}
          */
         CodigoError: "pedido_invalido" | "credenciales_invalidas" | "sesion_cerrada" | "pin_actual_errado" | "celular_registrado" | "nombre_invalido" | "celular_invalido" | "pin_invalido" | "pin_facil" | "pin_igual" | "nombre_de_producto_invalido" | "codigo_invalido" | "codigo_de_otra_tienda" | "precio_invalido" | "producto_no_existe" | "codigo_repetido" | "producto_cambiado" | "cantidad_invalida" | "costo_invalido" | "proveedor_invalido" | "solo_dueno" | "stock_cambiado" | "forma_cambiada" | "ya_guardado" | "venta_invalida" | "venta_ya_guardada" | "venta_no_existe" | "venta_ya_anulada" | "nombre_de_cliente_invalido" | "cliente_no_existe" | "cliente_ya_guardado" | "cliente_cambiado" | "pago_invalido" | "pago_no_existe" | "pago_ya_guardado" | "pago_mayor_que_la_deuda" | "tope_de_celulares" | "celular_no_existe" | "demasiados_intentos" | "demasiados_ingresos" | "conexion_frenada" | "registros_frenados" | "no_disponible";
+        ConOtroPrecio: {
+            /** @description El de la lista cuando llegó la venta. */
+            catalogo: components["schemas"]["Centimos"];
+            cobrado: components["schemas"]["Centimos"];
+            nombre: string;
+            se_vende_por: components["schemas"]["SeVendePor"];
+        };
+        Contado: {
+            /**
+             * Format: int64
+             * @description Lo que restó la venta: unidades o gramos.
+             * @example 2
+             */
+            cantidad: number;
+            nombre: string;
+            se_vende_por: components["schemas"]["SeVendePor"];
+        };
         /**
          * @description Lo que se pagó y lo que llegó, sin dividir: el costo de cada uno sale de aquí sin perder
          *     céntimos.
@@ -675,6 +734,15 @@ export interface components {
             costo_visto?: components["schemas"]["Costo"] | null;
             datos: components["schemas"]["DatosProducto"];
         };
+        /** @description Cuerpo de `PUT /v1/dueno/ventas-marcadas/revision`. */
+        DatosRevision: {
+            /**
+             * Format: int64
+             * @description El `hasta` de la lista que vio. Una que llegó después sigue sin revisar.
+             * @example 1284
+             */
+            hasta: number;
+        };
         /** @description Cuerpo de `PUT /v1/ventas/{venta_id}`: una venta que ya ocurrió. */
         DatosVenta: {
             /**
@@ -696,6 +764,11 @@ export interface components {
              *     venta queda marcada.
              */
             total: components["schemas"]["Centimos"];
+        };
+        DeOtraForma: {
+            nombre: string;
+            /** @description Como se vendió esa vez, no como se vende ahora. */
+            se_vendio_por: components["schemas"]["SeVendePor"];
         };
         /** @description Cuerpo de toda respuesta de error. */
         ErrorApi: {
@@ -837,6 +910,59 @@ export interface components {
          * @enum {string}
          */
         MedioDePago: "efectivo" | "yape_plin" | "tarjeta" | "fiado";
+        /** @description Por qué hay que mirarla. Los productos son 3 como máximo; `mas` dice cuántos no salen. */
+        Motivo: {
+            /**
+             * Format: int64
+             * @description Cuándo se cerró: milisegundos desde 1970, en UTC.
+             * @example 1797940000000
+             */
+            cierre: number;
+            /** @description Se hizo después. Si no, se hizo antes y llegó después. */
+            despues: boolean;
+            /** @enum {string} */
+            motivo: "tras_un_cierre";
+        } | {
+            /**
+             * Format: int64
+             * @description La que marcaba: milisegundos desde 1970, en UTC.
+             * @example 1861026120000
+             */
+            hora_celular: number;
+            /** @enum {string} */
+            motivo: "hora_corregida";
+        } | {
+            declarado: components["schemas"]["Centimos"];
+            /** @enum {string} */
+            motivo: "total_distinto";
+        } | {
+            /**
+             * Format: int64
+             * @example 0
+             */
+            mas: number;
+            /** @enum {string} */
+            motivo: "precio_distinto";
+            productos: components["schemas"]["ConOtroPrecio"][];
+        } | {
+            /**
+             * Format: int64
+             * @example 0
+             */
+            mas: number;
+            /** @enum {string} */
+            motivo: "forma_cambiada";
+            productos: components["schemas"]["DeOtraForma"][];
+        } | {
+            /**
+             * Format: int64
+             * @example 0
+             */
+            mas: number;
+            /** @enum {string} */
+            motivo: "llego_tras_contar";
+            productos: components["schemas"]["Contado"][];
+        };
         /**
          * @description Por qué se corrige el stock.
          * @enum {string}
@@ -971,6 +1097,15 @@ export interface components {
             nombre: string;
             pin: components["schemas"]["Pin"];
         };
+        /** @description Ya están revisadas. */
+        Revisadas: {
+            /**
+             * Format: int64
+             * @description Cuántas faltan revisar todavía.
+             * @example 0
+             */
+            nuevas: number;
+        };
         /**
          * Format: int64
          * @description Céntimos con signo. En una deuda, bajo cero es saldo a favor del cliente.
@@ -1077,7 +1212,10 @@ export interface components {
         };
         /** @description La venta ya está en el servidor. */
         VentaGuardada: {
-            /** @description A quién se le fió, con su deuda de ahora. Solo va en un fiado: lo demás responde como antes. */
+            /**
+             * @description A quién se le fió, con su deuda de ahora. Solo va en un fiado: lo demás responde como antes.
+             *     Con una sesión cerrada no va, y `productos` llega vacío: entrega lo suyo y no recibe nada.
+             */
             cliente?: components["schemas"]["Cliente"];
             /** Format: uuid */
             id: string;
@@ -1088,6 +1226,14 @@ export interface components {
             productos: components["schemas"]["Producto"][];
             /** @description El que vale, calculado por el servidor. */
             total: components["schemas"]["Centimos"];
+        };
+        VentaMarcada: {
+            /** @description Uno por cada marca, en el orden en que está escrito `Motivo`. */
+            motivos: components["schemas"]["Motivo"][];
+            /** @description Todavía no la revisó el dueño. */
+            nueva: boolean;
+            /** @description Como en la lista del día. */
+            venta: components["schemas"]["VentaDeLista"];
         };
         /** @description Respuesta de `GET /v1/ventas`: las ventas de un día de Lima, de la más nueva a la más antigua. */
         VentasDelDia: {
@@ -1113,6 +1259,24 @@ export interface components {
             /** @description Del día entero, no solo de lo que va en esta respuesta. */
             suma: components["schemas"]["SumaDelDia"];
             ventas: components["schemas"]["VentaDeLista"][];
+        };
+        /** @description Respuesta de `GET /v1/dueno/ventas-marcadas`: primero la última que llegó. */
+        VentasMarcadas: {
+            /**
+             * Format: int64
+             * @description Lo que se envía al revisar: hasta dónde llegan las marcadas de ahora. Sin ninguna, 0.
+             * @example 1284
+             */
+            hasta: number;
+            /** @description Falta más: hay que pedir otra vez con `despues_de` y el `id` de la última. */
+            hay_mas: boolean;
+            /**
+             * Format: int64
+             * @description Cuántas faltan revisar en toda la bodega.
+             * @example 3
+             */
+            nuevas: number;
+            ventas: components["schemas"]["VentaMarcada"][];
         };
     };
     responses: never;
@@ -2106,6 +2270,134 @@ export interface operations {
             };
             /** @description Los de guardar_producto, o costo_invalido */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    ver_ventas_marcadas: {
+        parameters: {
+            query?: {
+                /** @description El `id` de la última venta ya recibida */
+                despues_de?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Las marcadas y cuántas faltan revisar */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VentasMarcadas"];
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description solo_dueno */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description venta_no_existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    revisar_ventas_marcadas: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DatosRevision"];
+            };
+        };
+        responses: {
+            /** @description Cuántas faltan revisar todavía */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Revisadas"];
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description solo_dueno */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

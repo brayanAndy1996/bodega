@@ -23,6 +23,7 @@ mod acceso;
 mod celulares;
 mod clientes;
 mod errores;
+mod marcadas;
 mod pagos;
 mod productos;
 mod stock;
@@ -35,6 +36,10 @@ pub use clientes::{
     MovimientoDeCuenta, Saldo, TipoDeMovimiento,
 };
 pub use errores::{CodigoError, ErrorApi};
+pub use marcadas::{
+    ConOtroPrecio, Contado, DatosRevision, DeOtraForma, Motivo, Revisadas, VentaMarcada,
+    VentasMarcadas,
+};
 pub use pagos::{AnularPago, DatosPago, MedioDeCobro, PagoGuardado};
 pub use productos::{
     Centimos, ChoqueProducto, DatosProducto, ListaProductos, Producto, SeVendePor,

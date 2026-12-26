@@ -14,6 +14,7 @@ pub mod acceso;
 pub mod celulares;
 pub mod clientes;
 pub mod dia;
+pub mod horas;
 pub mod pagos;
 pub mod productos;
 pub mod stock;

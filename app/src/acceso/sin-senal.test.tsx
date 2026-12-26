@@ -177,7 +177,7 @@ describe('CA-5 y CA-7 · la fila de las que no entraron', () => {
 
 describe('CA-26 · «Salir» y la sesión ya cerrada por una venta', () => {
   const AVISO =
-    'Hay ventas que todavía no se enviaron. Si sales, se enviarán cuando vuelvas a entrar con esta cuenta. Toca «Salir» otra vez para salir.';
+    'Hay ventas que todavía no se enviaron. Si sales, se enviarán solas cuando haya internet. No borres la app. Toca «Salir» otra vez para salir.';
   const cerrada = error(401, 'sesion_cerrada', MENSAJE.sesionCerrada);
 
   /** Una venta que no puede entrar y otra a medias; luego, «Ajustes». */

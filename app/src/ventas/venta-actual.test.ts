@@ -71,6 +71,8 @@ describe('agregar', () => {
       porEnviar: [],
       noAceptadas: [],
       ilegible: false,
+      // Spec 014: las que esperan de otra bodega.
+      deOtras: 0,
       // Spec 007: sin ningún intento fallido se puede vender, y sin límite que avisar.
       permiso: { estado: 'puede', hasta: null },
     });

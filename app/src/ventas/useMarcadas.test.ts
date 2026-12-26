@@ -322,15 +322,12 @@ describe('CA-23 · revisar', () => {
   });
 
   it.each(['sin_conexion', 'se_pierde'] as const)(
-    'sin respuesta (%s) lo dice con su texto, y repetir sirve',
+    'sin respuesta (%s) lo dice sin texto, que lo pone la pantalla, y repetir sirve',
     async (como) => {
       lasDelDibujo(servidor);
       await abrir();
       servidor.responder('revisar_ventas_marcadas', como);
-      await expect(revisarYa()).resolves.toEqual({
-        estado: 'fallo',
-        mensaje: 'No hay conexión con el servidor. Toca «Ya revisé las 3» otra vez.',
-      });
+      await expect(revisarYa()).resolves.toEqual({ estado: 'sin_respuesta' });
       await expect(revisarYa()).resolves.toEqual({ estado: 'listo' });
       expect(servidor.revisiones()).toEqual([4, 4]);
       expect(ultimo.nuevas).toBe(0);
@@ -365,6 +362,81 @@ describe('CA-23 · revisar', () => {
     await correr();
     expect(ultimo.nuevas).toBe(0);
     expect(ultimo.ventas.some((v) => v.nueva)).toBe(false);
+  });
+});
+
+describe('lo que revisa un toque es lo que se veía un segundo antes', () => {
+  /** Cambia la lista a la vista: llega esa marcada. La cuenta empieza cuando contesta el servidor. */
+  async function cambiaCon(n: number) {
+    llegaOtra(n);
+    const soltar = servidor.retener('ver_ventas_marcadas');
+    await refrescar();
+    soltar('normal');
+    await avanzar(1);
+    expect(totales()).toContain(n * 100);
+  }
+  /** Las tres del dibujo, a la vista hace rato. */
+  async function conTres() {
+    lasDelDibujo(servidor);
+    await abrir();
+    await avanzar(5000);
+  }
+
+  it.each([
+    [1, 4, 1],
+    [900, 4, 1],
+    [1000, 9, 0],
+    [5000, 9, 0],
+  ])(
+    'llega la cuarta y se toca a los %i ms: envía hasta la %i y quedan %i nuevas',
+    async (ms, hasta, quedan) => {
+      await conTres();
+      await cambiaCon(9);
+      if (ms > 1) await avanzar(ms - (ms < 1000 ? 1 : 0));
+      await expect(revisarYa()).resolves.toEqual({ estado: 'listo' });
+      expect(servidor.revisiones()).toEqual([hasta]);
+      expect(ultimo.nuevas).toBe(quedan);
+      expect(ultimo.ventas.filter((v) => v.nueva).map((v) => v.venta.total)).toEqual(
+        quedan ? [900] : [],
+      );
+    },
+  );
+
+  it.each([
+    [300, 4, 2],
+    [600, 9, 1],
+  ])(
+    'cambia dos veces en 600 ms y se toca %i ms después de la segunda: envía hasta la %i',
+    async (ms, hasta, quedan) => {
+      await conTres();
+      await cambiaCon(9);
+      await avanzar(500);
+      await cambiaCon(12);
+      await avanzar(ms);
+      await revisarYa();
+      expect(servidor.revisiones()).toEqual([hasta]);
+      expect(ultimo.nuevas).toBe(quedan);
+    },
+  );
+
+  it('si no había lista antes, envía el de ahora', async () => {
+    lasDelDibujo(servidor);
+    servidor.responder('ver_ventas_marcadas', 'sin_conexion');
+    await abrir();
+    expect(ultimo.estado).toBe('sin_conexion');
+    await avanzar(5000);
+    await refrescar();
+    await revisarYa();
+    expect(servidor.revisiones()).toEqual([4]);
+    expect(ultimo.nuevas).toBe(0);
+  });
+
+  it('si llega la misma lista, no cambió: envía el de ahora', async () => {
+    await conTres();
+    await refrescar();
+    await revisarYa();
+    expect(servidor.revisiones()).toEqual([4]);
+    expect(ultimo.nuevas).toBe(0);
   });
 });
 

@@ -1,11 +1,11 @@
-// CA-16, CA-19, CA-24 y los límites de siempre (spec 014; plan.md, «Pantallas»; docs/diseno 20c y 24c):
-// «Ingreso» con ventas en el celular y «Ventas por enviar» sin sesión, estado por estado. A 360 × 640,
+// CA-16, CA-18, CA-19, CA-24 y los límites de siempre (spec 014; plan.md, «Pantallas»; docs/diseno 01c, 20c
+// y 24c): «Ingreso» y la bienvenida con ventas en el celular, y «Ventas por enviar», estado por estado. A 360 × 640,
 // 360 × 800 y 390 × 844, también con la letra grande: nada queda tapado y se llega a «Ingresar».
 import { cumpleLosLimites, tapados } from '../clientes/tests/pantallas-pagos';
-import { cerrarApp } from '../productos/tests/catalogo';
+import { AJENA, cerrarApp } from '../productos/tests/catalogo';
 import { contrasteBajo } from '../productos/tests/pantallas';
-import { seEscondePor } from '../ventas/tests/alturas';
-import { escribirVentasDeLa006 } from '../ventas/tests/archivos';
+import { seEscondePor, vaEnLoQueSeDesplaza } from '../ventas/tests/alturas';
+import { escribirVentasDeLa006, idDeVenta } from '../ventas/tests/archivos';
 import {
   celularCerrado,
   enIngreso,
@@ -14,10 +14,12 @@ import {
   rechazada,
   SEIS,
   TEXTO_014 as T,
+  unaDe,
 } from '../ventas/tests/marcadas';
 import { arrancar, boton, pulsar, seLee } from '../ventas/tests/pantallas';
 import { irA, TIENDA } from '../ventas/tests/ventas';
 import {
+  aLaVista,
   almacen,
   avanzar,
   guardarSesion,
@@ -130,6 +132,64 @@ const INGRESO: Estado[] = [
   ],
 ];
 
+/** Una fila de la cola que el celular no puede leer. */
+const ROTA = { ...SEIS[0]!, id: idDeVenta(70), lineas: [{ raro: true }] };
+INGRESO.push([
+  'listo, y una que no se pudo leer',
+  async () => {
+    celularCerrado(servidor, [ROTA, ...SEIS]);
+    await enIngreso();
+    await seLee(T.listo(6), T.noSeLeen);
+  },
+]);
+
+/** 01c. En la bienvenida, `enIngreso` la deja a la vista. */
+const BIENVENIDA: Estado[] = [
+  [
+    'enviando',
+    async () => {
+      celularCerrado(servidor);
+      servidor.responder('vender', 'colgado');
+      await enIngreso(EL_23, '/');
+      await seLee(T.enviando(6));
+    },
+  ],
+  [
+    'sin conexión',
+    async () => {
+      celularCerrado(servidor);
+      servidor.cortado = true;
+      await enIngreso(EL_23, '/');
+      await seLee(T.esperando(6));
+    },
+  ],
+  [
+    'al entrar, con una no aceptada',
+    async () => {
+      celularCerrado(servidor, [rechazada(8), ...SEIS]);
+      servidor.olvidarToken(TOKEN);
+      await enIngreso(EL_23, '/');
+      await seLee(T.alEntrar(6), T.noEntro);
+    },
+  ],
+  [
+    'listo, y una que no se pudo leer',
+    async () => {
+      celularCerrado(servidor, [ROTA, ...SEIS]);
+      await enIngreso(EL_23, '/');
+      await seLee(T.listo(6), T.noSeLeen);
+    },
+  ],
+];
+/** La tarjeta de la nube. */
+const laTarjeta = () => {
+  const esa = aLaVista().filter((e) =>
+    /^(Enviando|Faltan enviar|Listo\.)/.test(String(e.props.accessibilityLabel ?? '')),
+  );
+  expect(esa).toHaveLength(1);
+  return esa[0]!;
+};
+
 const YA = 'Esta venta ya se había guardado con otros datos. Vale la primera.';
 const yaEstaba = (n: number) =>
   ({ ...rechazada(n, { rechazo: YA }), enCuentas: true }) as ReturnType<typeof rechazada>;
@@ -162,6 +222,18 @@ const POR_ENVIAR: Estado[] = [
       await boton(T.verLaQueVale);
     },
   ],
+  [
+    'con sesión: una por enviar, una que no entró y las de otra bodega',
+    async () => {
+      guardarSesion();
+      servidor.trabadas.add(IDS[0]!);
+      escribirVentasDeLa006({ cola: [rechazada(8), SEIS[0]!] });
+      unaDe(AJENA.bodega.id, 50);
+      unaDe(AJENA.bodega.id, 51);
+      await enIngreso(EL_23, '/por-enviar');
+      await seLee('Falta enviar 1 venta', T.noEntro.slice(0, 40), T.deOtras(2));
+    },
+  ],
 ];
 
 const GRANDE = 1.3;
@@ -190,6 +262,16 @@ describe.each(TAMANOS)('en %i × %i, letra × %d', (width, height, letra) => {
     expect(tapados(await boton('Ingresar'))).toEqual([]);
   });
 
+  it.each(BIENVENIDA)('la bienvenida, %s: se llega a todo', async (_, poner) => {
+    await poner();
+    await avanzar(300);
+    cumpleLosLimites();
+    expect(avisosTapados()).toEqual([]);
+    expect(tapados(await boton('Empezar'), await boton('Ya tengo cuenta'))).toEqual([]);
+    // Nada flota: va en la misma columna que lo demás.
+    expect(vaEnLoQueSeDesplaza(laTarjeta())).toBe(true);
+  });
+
   it.each(POR_ENVIAR)('«Ventas por enviar», %s', async (_, poner) => {
     await poner();
     cumpleLosLimites();
@@ -207,6 +289,14 @@ describe.each([
     medir(width, height);
     await poner();
     expect(seEscondePor(await boton('Ingresar'))).toBe(0);
+  });
+
+  it.each(BIENVENIDA)('la bienvenida, %s: los dos botones y la tarjeta', async (_, poner) => {
+    medir(width, height);
+    await poner();
+    expect(seEscondePor(await boton('Empezar'))).toBe(0);
+    expect(seEscondePor(await boton('Ya tengo cuenta'))).toBe(0);
+    expect(seEscondePor(laTarjeta())).toBe(0);
   });
 });
 

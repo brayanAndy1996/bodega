@@ -232,7 +232,7 @@ describe('CA-27 · «Corregir» con una venta de ese producto por enviar', () =>
 
 describe('CA-26 · «Salir» con ventas por enviar', () => {
   const AVISO =
-    'Hay ventas que todavía no se enviaron. Si sales, se enviarán cuando vuelvas a entrar con esta cuenta. Toca «Salir» otra vez para salir.';
+    'Hay ventas que todavía no se enviaron. Si sales, se enviarán solas cuando haya internet. No borres la app. Toca «Salir» otra vez para salir.';
 
   async function aAjustes() {
     await pulsar('Ajustes');

@@ -23,6 +23,7 @@ import {
   DISPOSITIVO,
   type instalarServidor,
   TOKEN,
+  token,
 } from '../../acceso/tests/apoyo';
 import { EL_23, SOLO_DEL_SERVIDOR } from '../../acceso/tests/celulares';
 import type { MarcadaDelServidor } from '../../acceso/tests/marcadas';
@@ -70,7 +71,11 @@ export const laEntrega = () => jest.requireActual<LaEntrega>('../entrega');
 export const usarEntrega = () =>
   jest.requireActual<{ useEntrega: () => Entrega | null }>('../useEntrega').useEntrega;
 
-export type AlRevisar = { estado: 'listo' } | { estado: 'fallo'; mensaje: string };
+/** `sin_respuesta` no trae texto: lo arma la pantalla, con las nuevas que haya. */
+export type AlRevisar =
+  | { estado: 'listo' }
+  | { estado: 'sin_respuesta' }
+  | { estado: 'fallo'; mensaje: string };
 export type LasMarcadas = {
   ventas: VentaMarcada[];
   nuevas: number;
@@ -104,13 +109,15 @@ export const TEXTO_014 = {
   yaRevise: (n: number) => `Ya revisé las ${n}`,
   guardando: 'Guardando…',
   sinRespuesta: 'No hay conexión con el servidor. Toca «Ya revisé las 3» otra vez.',
+  sinRespuestaUna: 'No hay conexión con el servidor. Toca «Ya la revisé» otra vez.',
+  sinRespuestaCuatro: 'No hay conexión con el servidor. Toca «Ya revisé las 4» otra vez.',
   ninguna: 'No hay ventas por revisar.',
   siLlega: 'Si una llega tarde o con algo raro, la verás aquí.',
   paraVer: 'Para ver estas ventas necesitas internet.',
   probar: 'Probar de nuevo',
   puedeHaberMas:
     'Sin internet. Puede haber más ventas por revisar. Para marcarlas necesitas internet.',
-  // «Ingreso»
+  // «Ingreso» y la bienvenida
   enviando: (n: number) => `Enviando ${n} ventas… Deja la app abierta.`,
   enviandoUna: 'Enviando 1 venta… Deja la app abierta.',
   esperando: (n: number) =>
@@ -124,6 +131,13 @@ export const TEXTO_014 = {
   listo: (n: number) => `Listo. Se enviaron las ${n} ventas que faltaban.`,
   listaUna: 'Listo. Se envió la venta que faltaba.',
   noEntro: '1 venta de S/ 12.00 no entró a tus cuentas. Toca para verla.',
+  noSeLeen: 'Tu celular no pudo leer algunas ventas que faltaba enviar.',
+  // Ventas de otra bodega, con una sesión abierta
+  deOtras: (n: number) =>
+    `En este celular faltan enviar ${n} ventas de otra bodega. Se enviarán cuando alguien entre a ella. No borres la app.`,
+  deOtrasUna:
+    'En este celular falta enviar 1 venta de otra bodega. Se enviará cuando alguien entre a ella. No borres la app.',
+  filaDeOtras: 'Ventas de otra bodega',
   // «Ventas por enviar»
   yaEstaba:
     'Esta venta ya estaba en tus cuentas, con otros datos. Vale la de «Ventas»: mírala antes de anotar nada.',
@@ -275,6 +289,22 @@ export function celularCerrado(
   almacen.set('pases', JSON.stringify(pases));
   escribirVentasDeLa006({ cola });
   servidor.cerrarEste(SOLO_DEL_SERVIDOR, TOKEN);
+}
+
+/** Un pase inventado: el del número `n`, con su bodega. */
+export const unPase = (n: number, bodega: string): [string, string, string] => [
+  `91122${String(n).padStart(4, '0')}`,
+  token(n),
+  bodega,
+];
+/** La bodega inventada `n`, que también usó este celular. */
+export const otraBodega = (n: number) =>
+  `00000000-0000-4000-b000-${String(n).padStart(12, '0')}`;
+/** Una venta por enviar de S/ 3.00 de esa bodega: una gaseosa, vendida la víspera. */
+export function unaDe(bodega: string, n: number, cambios: Partial<EnCola> = {}) {
+  const una = ventaGuardada(n, 300, [[GASEOSA, 1]], { hora: EL_23 - 90_000_000, ...cambios });
+  escribirVentasDeLa006({ cola: [una] }, bodega);
+  return una.id;
 }
 
 /** Ese celular, con «Ingreso» a la vista y ya pasado un rato. */

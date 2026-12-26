@@ -14,10 +14,10 @@ Empieza cuando la 013 esté cerrada. Cada agente **escribe solo en las carpetas 
 | K2 | frontend | Sonnet · low | K1 | — | — | ∥ T1, T2, T5, P1 | hecha |
 | T1 | tester | Opus · high | K1 | rojo | — | ∥ T2, T3, T5 | hecha |
 | T2 | tester | Opus · high | K1 | rojo | — | ∥ T1, T3, T5 | en curso |
-| T3 | tester | Opus · high | K2, P1 | rojo | — | ∥ T1, T2, T5, B1 | en curso |
+| T3 | tester | Opus · high | K2, P1 | rojo | — | ∥ T1, T2, T5, B1 | hecha |
 | T5 | tester | Opus · high | K1 | ocultos | — | ∥ T1, T2, T3 | hecha |
 | B1 | backend | Opus · medium | T1, T2 | verde | — | ∥ T3, F1, F2 | pendiente |
-| F1 | frontend | Opus · high | T3 | verde | — | ∥ B1 | pendiente |
+| F1 | frontend | Opus · high | T3 | verde | — | ∥ B1 | en curso |
 | F2 | frontend | Sonnet · high | F1, P1 | verde | — | ∥ B1, D1, A1 | pendiente |
 | D1 | devops | Haiku · medium | B1 | — | — | ∥ A1, F2 | pendiente |
 | A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ D1, F2 | pendiente |
@@ -88,7 +88,7 @@ Hecho cuando: pasan sus pruebas de T3, y lint.
 
 ### F2 · Pantallas
 Contexto: `docs/diseno/` de P1 (fuente e imagen), `plan.md` («Pantallas»), `app/src/app/ventas/index.tsx`
-Escribe en: `app/src/app/{marcadas,ingreso,por-enviar,inicio}.tsx`, `app/src/app/ventas/index.tsx`, `app/src/ventas/*.tsx`
+Escribe en: `app/src/app/{marcadas,ingreso,por-enviar,inicio,ajustes}.tsx`, `app/src/app/ventas/index.tsx`, `app/src/ventas/*.tsx`
 Hacer: «Ventas por revisar», las dos entradas, la tarjeta de «Ingreso» y «Ventas por enviar» sin sesión. En las listas, separador en lugar de `gap`.
 Hecho cuando: `npm run lint && npm run tipos && npm test` en verde y `npx expo export --platform android` termina.
 

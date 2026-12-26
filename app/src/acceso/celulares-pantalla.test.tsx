@@ -1,5 +1,8 @@
 // «Celulares con tu cuenta» (spec 013, CA-18, CA-19, CA-20 y CA-25; contrato/valores.md, «Textos en la
 // app»; docs/diseno 18e y 32). Las medidas están en `medidas-celulares.test.tsx`.
+import { act, screen } from 'expo-router/testing-library';
+import { BackHandler } from 'react-native';
+
 import { cerrarApp } from '../productos/tests/catalogo';
 import { colorDe, nombreLeido, ROJO } from '../productos/tests/stock';
 import tokens from '../../../docs/diseno/tokens.json';
@@ -15,6 +18,7 @@ import {
   conEspacioComun,
   error,
   expuestoEnAlgunLado,
+  fallas,
   MENSAJE,
   ocupados,
   prepararCelular,
@@ -161,6 +165,61 @@ describe('CA-19 · cerrar uno', () => {
     noDice(T.pregunta(R));
     expect(cierres()).toEqual([]);
     expect(seCierran()).toEqual([R, 'Motorola moto g54']);
+  });
+
+  it('el botón «atrás» del celular quita la pregunta y no la pantalla; mientras cierra, espera', async () => {
+    const oyentes: Parameters<typeof BackHandler.addEventListener>[1][] = [];
+    jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_, oyente) => {
+      oyentes.push(oyente);
+      return { remove: () => void oyentes.splice(oyentes.indexOf(oyente), 1) };
+    });
+    // Contesta quien se puso al final; `false` es que la app lo dejaría pasar y se saldría.
+    const atras = () => act(() => [...oyentes].reverse().some((oyente) => oyente({} as never)));
+    const app = await enCelulares(servidor);
+    await preguntando(R);
+    expect(await atras()).toBe(true);
+    await avanzar(300);
+    noDice(T.pregunta(R));
+    expect(app.getPathname()).toBe('/celulares');
+
+    await preguntando(R);
+    const soltar = servidor.retener('cerrar_celular');
+    await pulsar(T.si);
+    await seLee(T.cerrando);
+    expect(await atras()).toBe(true);
+    await seLee(T.pregunta(R), T.cerrando);
+    soltar('normal');
+    await avanzar(300);
+    await seLee(T.quedo(R));
+    expect(cierres()).toEqual([REDMI.id]);
+  });
+
+  it('en Android, el lector tampoco alcanza lo que está detrás de la pregunta', async () => {
+    await enCelulares(servidor);
+    const oculto = () => {
+      const detras = { includeHiddenElements: true };
+      let algo = screen.getByLabelText(cerrarA('Motorola moto g54'), detras).parent;
+      while (algo && algo.props.importantForAccessibility !== 'no-hide-descendants') {
+        algo = algo.parent;
+      }
+      return algo !== null;
+    };
+    expect(oculto()).toBe(false);
+    await preguntando(R);
+    expect(oculto()).toBe(true);
+    await pulsar(T.no);
+    expect(oculto()).toBe(false);
+  });
+
+  it('CA-23 · si cerraron este y el celular no puede borrar la sesión, la pregunta se va y se ve por qué', async () => {
+    await enCelulares(servidor);
+    fallas.borrar.add('sesion');
+    await preguntando(R);
+    servidor.cerrarEste(SOLO_DEL_SERVIDOR);
+    await pulsar(T.si);
+    await avanzar(1000);
+    noDice(T.pregunta(R), T.cerrando);
+    await seLee(MENSAJE.noPudoCerrar);
   });
 
   it('dos toques en el mismo punto no cierran: «Sí, cerrar» espera 600 milisegundos', async () => {

@@ -492,3 +492,29 @@ async fn ca_08_el_candado_es_de_una_sola_bodega(_: PgPoolOptions, conexion: PgCo
     assert!(entro(&entra), "{entra:?}");
     confirmar(candado).await;
 }
+
+/// Algo a medias que solo apunta a la bodega, como una fila de la bitácora, no hace esperar a quien
+/// entra ni a quien cierra: el candado es `FOR NO KEY UPDATE`.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_08_una_fila_que_apunta_a_la_bodega_no_frena_el_candado(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = preparar(conexion);
+    prueba.sembrar().await;
+    let uno = prueba.abrir_a_mano(dueno(1), 1, None, DIA, HORA).await;
+    let usuario = QUIEN_A.usuario;
+    let a_medias = prueba
+        .a_medias(&format!(
+            "INSERT INTO bitacora (bodega_id, usuario_id, accion) VALUES ('{A}', '{usuario}', 'salir')"
+        ))
+        .await;
+    let plazo = std::time::Duration::from_secs(10);
+    let cierre = prueba.base.cerrar_celular(QUIEN_A, &HUELLA_A, uno);
+    let cierre = tokio::time::timeout(plazo, cierre).await;
+    assert!(matches!(cierre, Ok(Ok(Cerrado::Listo(_)))), "{cierre:?}");
+    let entra = hacer(prueba.base.clone(), Pedido::Entra(2, None));
+    let entra = tokio::time::timeout(plazo, entra).await.unwrap();
+    assert!(entro(&entra), "{entra:?}");
+    confirmar(a_medias).await;
+}

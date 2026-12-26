@@ -24,6 +24,7 @@ import {
   vender,
   YAPE_PLIN,
 } from './tests/pantallas';
+import { AVISO_YA_ESTABAN, TEXTO_014 } from './tests/marcadas';
 import { CO_01, PAN, TIENDA, VELA } from './tests/ventas';
 
 jest.mock('expo-secure-store', () =>
@@ -212,7 +213,6 @@ describe('CA-25 · sin internet o sin respuesta', () => {
 
 describe('CA-28 · no aceptada', () => {
   it.each([
-    [409, 'venta_ya_guardada', MENSAJE.ventaYaGuardada],
     [404, 'producto_no_existe', MENSAJE.productoNoExiste],
     [422, 'venta_invalida', MENSAJE.ventaInvalida],
   ])('con %i dice qué hacer y el mensaje del servidor', async (status, codigo, mensaje) => {
@@ -222,6 +222,22 @@ describe('CA-28 · no aceptada', () => {
     await seLee(RECHAZADA, mensaje);
     expect(screen.queryByText(GUARDADA)).toBeNull();
     expect(venta().noAceptadas).toHaveLength(1);
+  });
+
+  // 014, CA-24: esa sí está en las cuentas.
+  it('con 409 dice que ya estaba y cuál vale, no «Anótala aparte»; y desde «Inicio» se llega', async () => {
+    const app = await hastaCobrar();
+    servidor.responder('vender', error(409, 'venta_ya_guardada', MENSAJE.ventaYaGuardada));
+    await confirmar();
+    await seLee(TEXTO_014.yaEstaba);
+    expect(leido()).not.toMatch(/Anótala|no aceptó|Vale la primera/);
+    expect(screen.queryByText(GUARDADA)).toBeNull();
+    expect(venta().noAceptadas).toMatchObject([{ enCuentas: true }]);
+    await pulsar('Volver al inicio');
+    await seLee(TEXTO_014.unaYaEstaba);
+    await pulsar(AVISO_YA_ESTABAN);
+    expect(app.getPathname()).toBe('/por-enviar');
+    await seLee(TEXTO_014.yaEstaba);
   });
 
   it('el aviso de una no sale en la venta siguiente', async () => {

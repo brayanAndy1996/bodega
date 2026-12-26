@@ -42,6 +42,7 @@ import {
   TEXTO_014 as T,
   TRAS_UN_CIERRE,
   unaMarcada,
+  yaGuardada,
 } from './tests/marcadas';
 import { arrancar, boton, botones, leido, pulsar, seLee } from './tests/pantallas';
 import { apagado } from './tests/sin-senal';
@@ -114,6 +115,19 @@ describe('CA-21 · «Inicio» avisa solo si hay nuevas', () => {
     await abrir('/inicio');
     await seLee(T.porRevisar(3));
     diceEnOrden('1 venta de S/ 12.00 no entró a tus cuentas', T.porRevisar(3));
+  });
+
+  it('va debajo de la de las que ya estaban en las cuentas, y cada una abre lo suyo', async () => {
+    lasDelDibujo(servidor);
+    escribirVentasDeLa006({ cola: [yaGuardada(8)] });
+    const app = await abrir('/inicio');
+    await seLee(T.unaYaEstaba, T.porRevisar(3));
+    diceEnOrden(T.unaYaEstaba, T.porRevisar(3));
+    await pulsar(T.unaYaEstaba);
+    expect(app.getPathname()).toBe('/por-enviar');
+    await pulsar('Volver');
+    await pulsar(T.porRevisar(3));
+    expect(app.getPathname()).toBe('/marcadas');
   });
 
   it('al llegar una con la app en otra pantalla, se ve al volver a «Inicio» pasado un minuto', async () => {

@@ -1,9 +1,23 @@
 // Ajustes (003, CA-17; plan.md, «Pantallas», 18). «Salir» se prueba en sesion.test.tsx.
-import { screen } from 'expo-router/testing-library';
+import { screen, waitFor } from 'expo-router/testing-library';
 
+import { color } from '../diseno';
+import { colorDe, enRojo } from '../productos/tests/stock';
+import { type EnCola, escribirVentasDeLa006, ventaGuardada } from '../ventas/tests/archivos';
+import {
+  AVISO_YA_ESTABAN,
+  hayAvisoYaEstaban,
+  rechazada,
+  TEXTO_014,
+  yaGuardada,
+  yaVista,
+} from '../ventas/tests/marcadas';
+import { boton, cerrar, leido, pulsar, seLee } from '../ventas/tests/pantallas';
+import { GASEOSA } from '../ventas/tests/ventas';
 import {
   abrirApp,
   almacen,
+  avanzar,
   avisos,
   DISPOSITIVO,
   expuestoEnAlgunLado,
@@ -13,6 +27,7 @@ import {
   prepararCelular,
   TOKEN,
   tocable,
+  tocablesChicos,
   tocar,
   uuid,
   irALaLista,
@@ -104,5 +119,90 @@ describe('CA-17 · Ajustes', () => {
     expect(screen.getByRole('header', { name: 'Productos' })).toBeOnTheScreen();
     await tocar('Inicio');
     expect(await tocable('Ajustes')).toBeOnTheScreen();
+  });
+});
+
+describe('014, CA-24 · las que ya estaban en las cuentas', () => {
+  const NO_ENTRARON = 'Ventas que no entraron a tus cuentas';
+  async function con(...cola: EnCola[]) {
+    escribirVentasDeLa006({ cola }, uuid(1));
+    const app = await abrirApp();
+    await avanzar(1000);
+    await tocar('Ajustes');
+    await tocable('Cambiar mi PIN');
+    return app;
+  }
+
+  it('una: lo dice en gris, donde van las que no entraron, y al tocarla se abre', async () => {
+    const app = await con(yaGuardada(1));
+    // El texto puede ir en dos líneas, como las demás filas.
+    await waitFor(() =>
+      expect(leido()).toMatch(/1 venta ya estaba en tus cuentas\.? Toca para verla\./),
+    );
+    expect(leido()).not.toMatch(/no entr|cuaderno|S\/ 3\.00/);
+    expect(enRojo()).toEqual([]);
+    expect(colorDe(AVISO_YA_ESTABAN)).not.toBe(color.ambar);
+    const nombres = nombresTocables();
+    const puesto = nombres.findIndex((n) => AVISO_YA_ESTABAN.test(n));
+    expect([nombres[puesto - 1], nombres[puesto + 1]]).toEqual(['Tiquetera', 'Cambiar mi PIN']);
+    await pulsar(AVISO_YA_ESTABAN);
+    expect(app.getPathname()).toBe('/por-enviar');
+    await seLee(TEXTO_014.yaEstaba);
+  });
+
+  it('tres, en plural', async () => {
+    await con(yaGuardada(1), yaGuardada(2), yaGuardada(3));
+    await waitFor(() =>
+      expect(leido()).toMatch(/3 ventas ya estaban en tus cuentas\.? Toca para verlas\./),
+    );
+  });
+
+  it('se toca con 48 puntos o más', async () => {
+    await con(yaGuardada(1));
+    await boton(AVISO_YA_ESTABAN);
+    expect(tocablesChicos()).toEqual([]);
+  });
+
+  it('con otra no aceptada manda la fila de siempre', async () => {
+    await con(yaGuardada(1), rechazada(8));
+    await seLee(NO_ENTRARON, '1 venta · S/ 12.00');
+    expect(hayAvisoYaEstaban()).toBe(false);
+  });
+
+  it('con otra por enviar manda el aviso de siempre; cuando sale, se dice', async () => {
+    servidor.cortado = true;
+    await con(yaGuardada(1), ventaGuardada(5, 300, [[GASEOSA, 1]]));
+    await seLee('Falta enviar 1 venta');
+    expect(hayAvisoYaEstaban()).toBe(false);
+    servidor.cortado = false;
+    servidor.productos = [...servidor.productos, GASEOSA];
+    await avanzar(31_000);
+    await boton(AVISO_YA_ESTABAN);
+    expect(leido()).not.toContain('Falta enviar');
+  });
+
+  it('con «Ya la vi» se quita, también al abrir la app otra vez', async () => {
+    const app = await con(yaGuardada(1));
+    await pulsar(AVISO_YA_ESTABAN);
+    await pulsar(TEXTO_014.yaLaVi);
+    await pulsar('Volver');
+    expect(app.getPathname()).toBe('/ajustes');
+    for (const vez of ['al volver', 'al reabrir']) {
+      if (vez === 'al reabrir') {
+        await cerrar();
+        await abrirApp();
+        await avanzar(1000);
+        await tocar('Ajustes');
+      }
+      await tocable('Cambiar mi PIN');
+      expect(hayAvisoYaEstaban()).toBe(false);
+      expect(leido()).not.toContain(NO_ENTRARON);
+    }
+  });
+
+  it('las que ya se habían apartado antes no salen de ningún modo', async () => {
+    await con(yaVista(1), yaVista(2));
+    expect(hayAvisoYaEstaban()).toBe(false);
+    expect(leido()).not.toContain(NO_ENTRARON);
   });
 });

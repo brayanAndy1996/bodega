@@ -9,14 +9,18 @@ import { useEffect } from 'react';
 import { CARMEN, CLIENTES, rastrosDe } from '../clientes/tests/clientes';
 import { cerrarApp, correr } from '../productos/tests/catalogo';
 import { dibujosALaVista } from '../productos/tests/pantallas';
+import { colorDe, enRojo } from '../productos/tests/stock';
+import { color } from '../diseno';
 import { verCatalogo } from '../productos/catalogo';
 import { noDice } from '../ventas/tests/anular';
 import { colaDe, escribirVentasDeLa006, filasDeCola, ventaGuardada } from '../ventas/tests/archivos';
 import {
+  AVISO_YA_ESTABAN,
   celularCerrado,
   DE_LA_ENTREGA,
   enIngreso,
   type Entrega,
+  hayAvisoYaEstaban,
   IDS,
   laEntrega,
   NUMERO,
@@ -26,9 +30,12 @@ import {
   SEIS,
   TEXTO_014 as T,
   usarEntrega,
+  yaGuardada,
+  yaVista,
 } from '../ventas/tests/marcadas';
 import {
   arrancar,
+  boton,
   botones,
   cerrar,
   leido,
@@ -67,6 +74,7 @@ import {
   pasesGuardados,
   prepararCelular,
   tocable,
+  tocablesChicos,
   TOKEN,
   volverDelFondo,
 } from './tests/apoyo';
@@ -558,11 +566,8 @@ describe('CA-19 · las no aceptadas, desde «Ingreso»', () => {
 });
 
 describe('CA-24 · la que ya estaba en las cuentas', () => {
-  const YA = 'Esta venta ya se había guardado con otros datos. Vale la primera.';
-  const yaEstaba = (n: number) =>
-    ({ ...rechazada(n, { rechazo: YA }), total: 300, enCuentas: true }) as ReturnType<
-      typeof rechazada
-    >;
+  const YA = MENSAJE.ventaYaGuardada;
+  const yaEstaba = yaGuardada;
 
   /** Con la sesión abierta y esas ventas en `ventas.db`. */
   async function conSesion(cola: ReturnType<typeof rechazada>[], ruta: string) {
@@ -646,6 +651,104 @@ describe('CA-24 · la que ya estaba en las cuentas', () => {
     await pulsar(T.yaLaVi);
     noDice('ya estaba en tus cuentas');
     expect(app.getPathname()).toBe('/por-enviar');
+  });
+});
+
+describe('CA-24 · las que ya estaban en las cuentas, desde «Ingreso»', () => {
+  it('una: en gris, en lugar del dibujo y del saludo, y al tocarla se abre', async () => {
+    celularCerrado(servidor, [yaGuardada(1)]);
+    const app = await enIngreso();
+    await seLee(T.unaYaEstaba);
+    noDice('Hola de nuevo', 'no entró', 'cuaderno', 'S/ 3.00');
+    expect(dibujosALaVista()).toEqual([]);
+    expect(enRojo()).toEqual([]);
+    expect(colorDe(T.unaYaEstaba)).not.toBe(color.ambar);
+    await pulsar(AVISO_YA_ESTABAN);
+    expect(app.getPathname()).toBe('/por-enviar');
+    await seLee(T.yaEstabaSinSesion);
+    expect(loDemas()).toEqual([]);
+  });
+
+  it('tres, en plural', async () => {
+    celularCerrado(servidor, [yaGuardada(1), yaGuardada(2), yaGuardada(3)]);
+    await enIngreso();
+    await seLee(T.yaEstaban(3));
+  });
+
+  it('se toca con 48 puntos o más', async () => {
+    celularCerrado(servidor, [yaGuardada(1)]);
+    await enIngreso();
+    await boton(AVISO_YA_ESTABAN);
+    expect(tocablesChicos()).toEqual([]);
+  });
+
+  it('se sabe al entregar: las otras cinco entran, y se dice la que ya estaba', async () => {
+    celularCerrado(servidor);
+    servidor.yaTenia(IDS[2]!, {
+      lineas: [{ modo: 'unidad', producto_id: GASEOSA.id, cantidad: 2, precio: 300 }],
+      pago: { medio: 'tarjeta' },
+      total: 600,
+      hora: EL_23 - 600_000,
+      reloj: EL_23,
+    });
+    await enIngreso();
+    await seLee(T.unaYaEstaba);
+    noDice('Faltan enviar', 'Falta enviar', 'no entró', T.listo(6));
+    expect(entraron()).toEqual(IDS);
+    expect(enLaCola()).toEqual([IDS[2]]);
+  });
+
+  it('con otra no aceptada manda el aviso de siempre', async () => {
+    celularCerrado(servidor, [yaGuardada(1), rechazada(8)]);
+    await enIngreso();
+    await seLee(T.noEntro);
+    expect(hayAvisoYaEstaban()).toBe(false);
+  });
+
+  it('con ventas por enviar manda la tarjeta; cuando salen, se dice', async () => {
+    celularCerrado(servidor, [yaGuardada(9), ...SEIS]);
+    servidor.cortado = true;
+    await enIngreso();
+    await seLee(T.esperando(6));
+    expect(hayAvisoYaEstaban()).toBe(false);
+    servidor.cortado = false;
+    await avanzar(31_000);
+    await seLee(T.unaYaEstaba);
+    noDice('Faltan enviar');
+    expect(entraron()).toEqual(IDS);
+  });
+
+  it('si hay que volver a entrar para enviarlas, también manda la tarjeta', async () => {
+    celularCerrado(servidor, [yaGuardada(9), ...SEIS]);
+    servidor.olvidarToken(TOKEN);
+    await enIngreso();
+    await seLee(T.alEntrar(6));
+    expect(hayAvisoYaEstaban()).toBe(false);
+  });
+
+  it('con «Ya la vi» vuelve el saludo, también al abrir la app otra vez', async () => {
+    celularCerrado(servidor, [yaGuardada(1)]);
+    const app = await enIngreso();
+    await pulsar(AVISO_YA_ESTABAN);
+    await pulsar(T.yaLaVi);
+    await seLee(TEXTO_007.vacia);
+    noDice(TEXTO_007.anotadas);
+    await pulsar('Volver');
+    expect(app.getPathname()).toBe('/ingreso');
+    await seLee('Hola de nuevo');
+    expect(hayAvisoYaEstaban()).toBe(false);
+    await cerrar();
+    await enIngreso();
+    await seLee('Hola de nuevo');
+    expect(hayAvisoYaEstaban()).toBe(false);
+  });
+
+  it('las que ya se habían apartado antes no se dicen', async () => {
+    celularCerrado(servidor, [yaVista(1), yaVista(2)]);
+    await enIngreso();
+    await seLee('Hola de nuevo');
+    expect(hayAvisoYaEstaban()).toBe(false);
+    sinNada();
   });
 });
 

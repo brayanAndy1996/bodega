@@ -29,7 +29,7 @@ import type { MarcadaDelServidor } from '../../acceso/tests/marcadas';
 import { escapar } from '../../productos/tests/pantallas';
 import { GASEOSA, nombreLeido } from '../../productos/tests/stock';
 import { colaDe, type EnCola, escribirVentasDeLa006, idDeVenta, ventaGuardada } from './archivos';
-import { arrancar, botones } from './pantallas';
+import { arrancar, botones, leido } from './pantallas';
 import { TIENDA } from './ventas';
 
 type Servidor = ReturnType<typeof instalarServidor>;
@@ -130,7 +130,15 @@ export const TEXTO_014 = {
   yaEstabaSinSesion: 'Esta venta ya estaba en tus cuentas, con otros datos. No la anotes otra vez.',
   verLaQueVale: 'Ver la que vale',
   yaLaVi: 'Ya la vi',
+  // Cómo se llega a ella desde «Inicio», «Ajustes» e «Ingreso»
+  unaYaEstaba: '1 venta ya estaba en tus cuentas. Toca para verla.',
+  yaEstaban: (n: number) => `${n} ventas ya estaban en tus cuentas. Toca para verlas.`,
 };
+
+/** El aviso de las que ya estaban, para tocarlo o para ver que no está. */
+export const AVISO_YA_ESTABAN = /^\d+ ventas? ya estaban? en tus cuentas/;
+export const hayAvisoYaEstaban = () =>
+  /\d ventas? ya estaban? en tus cuentas/.test(leido());
 
 /** Cualquier cosa que «Ingreso» diga de las ventas de este celular. */
 export const DE_LA_ENTREGA = /Enviando \d|Faltan? enviar|Listo\. Se envi|no entr(ó|aron) a tus cuentas/;
@@ -239,6 +247,19 @@ export const rechazada = (n: number, cambios: Partial<EnCola> = {}): EnCola =>
     rechazo: 'Esta venta se hizo más de 3 días después de cerrarse la sesión de este celular.',
     ...cambios,
   });
+
+/** Una de S/ 3.00 que el servidor ya tenía con otros datos: una gaseosa. */
+export const yaGuardada = (n: number, cambios: Partial<EnCola> = {}): EnCola => ({
+  ...ventaGuardada(n, 300, [[GASEOSA, 1]], {
+    hora: EL_23 - 3_600_000,
+    rechazo: 'Esta venta ya se había guardado con otros datos. Vale la primera.',
+    ...cambios,
+  }),
+  ...{ enCuentas: true },
+});
+/** La misma, ya apartada con «Ya la vi» por la app de antes. */
+export const yaVista = (n: number, cambios: Partial<EnCola> = {}) =>
+  yaGuardada(n, { ...cambios, anotada: true });
 
 /**
  * Con la app cerrada: un celular al que el servidor le cerró la sesión y que ya lo sabe. Queda su pase, y

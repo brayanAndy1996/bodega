@@ -14,8 +14,11 @@ import {
   nombresTocables,
   prepararCelular,
   tocable,
+  tocablesChicos,
 } from '../acceso/tests/apoyo';
+import { color } from '../diseno';
 import { TEXTO } from '../productos/tests/pantallas';
+import { colorDe, enRojo } from '../productos/tests/stock';
 import { AVISO_DE_VENTA, SALUDOS } from '../tests/valores-venta';
 import {
   abrirInicio,
@@ -44,7 +47,15 @@ import {
   HOY,
 } from './tests/pantallas';
 import { tachados } from './tests/anular';
-import { escribirVentasDeLa006 } from './tests/archivos';
+import { type EnCola, escribirVentasDeLa006, ventaGuardada } from './tests/archivos';
+import {
+  AVISO_YA_ESTABAN,
+  hayAvisoYaEstaban,
+  rechazada,
+  TEXTO_014,
+  yaGuardada,
+  yaVista,
+} from './tests/marcadas';
 import { CO_01, GASEOSA, laVenta, LECHE, PAN, rutaDeVentas, TIENDA, VELA } from './tests/ventas';
 
 jest.mock('expo-secure-store', () =>
@@ -355,7 +366,7 @@ describe('02b · las notas', () => {
   });
 
   const noAceptar = () =>
-    // 014: con `venta_ya_guardada` sí está en las cuentas, y no se avisa.
+    // 014: con `venta_ya_guardada` sí está en las cuentas, y se avisa de otro modo.
     servidor.responder('vender', error(422, 'venta_invalida', MENSAJE.ventaInvalida));
   async function venderUna() {
     await vender([VELA, 1]);
@@ -383,6 +394,97 @@ describe('02b · las notas', () => {
     writeFileSync(rutaDeVentas(), 'esto no es una base de datos '.repeat(200));
     await abrirInicio(servidor);
     await seLee(AVISO_DE_VENTA.ilegible);
+  });
+});
+
+describe('014, CA-24 · las que ya estaban en las cuentas', () => {
+  const hora = HOY - 3_600_000;
+  const YA = yaGuardada(1, { hora });
+  async function con(...cola: EnCola[]) {
+    escribirVentasDeLa006({ cola });
+    const app = await abrirInicio(servidor);
+    await avanzar(500);
+    return app;
+  }
+
+  it('una: lo dice en gris, sin montos ni cuaderno, y al tocarla se abre', async () => {
+    const app = await con(YA);
+    await seLee(TEXTO_014.unaYaEstaba);
+    expect(leido()).not.toMatch(/no entr|cuaderno|S\/ 3\.00/);
+    expect(enRojo()).toEqual([]);
+    expect(colorDe(TEXTO_014.unaYaEstaba)).not.toBe(color.ambar);
+    await pulsar(AVISO_YA_ESTABAN);
+    expect(app.getPathname()).toBe('/por-enviar');
+    await seLee(TEXTO_014.yaEstaba);
+  });
+
+  it('tres, en plural', async () => {
+    await con(YA, yaGuardada(2, { hora }), yaGuardada(3, { hora }));
+    await seLee(TEXTO_014.yaEstaban(3));
+  });
+
+  it('se toca con 48 puntos o más', async () => {
+    await con(YA);
+    await boton(AVISO_YA_ESTABAN);
+    expect(tocablesChicos()).toEqual([]);
+  });
+
+  it('con otra no aceptada manda el aviso de siempre', async () => {
+    await con(YA, rechazada(8, { hora }));
+    await seLee('1 venta de S/ 12.00 no entró a tus cuentas. Toca para verla.');
+    expect(hayAvisoYaEstaban()).toBe(false);
+  });
+
+  it('sin señal y con otra por enviar manda el de siempre; cuando sale, se dice', async () => {
+    servidor.cortado = true;
+    guardarSesion();
+    servidor.productos = TIENDA;
+    escribirVentasDeLa006({ cola: [YA, ventaGuardada(5, 300, [[GASEOSA, 1]], { hora })] });
+    await arrancar();
+    await avanzar(1000);
+    await seLee('Falta enviar 1 venta.');
+    expect(hayAvisoYaEstaban()).toBe(false);
+    servidor.cortado = false;
+    await avanzar(31_000);
+    await seLee(TEXTO_014.unaYaEstaba);
+    expect(leido()).not.toContain('Falta enviar');
+  });
+
+  it('con una de hace un momento, que todavía no se cuenta, tampoco se dice', async () => {
+    const otra = ventaGuardada(5, 300, [[GASEOSA, 1]], { hora: HOY - 10_000 });
+    servidor.trabadas.add(otra.id);
+    await con(YA, otra);
+    expect(venta().porEnviar).toHaveLength(1);
+    expect(hayAvisoYaEstaban()).toBe(false);
+  });
+
+  it('una ya anotada en el cuaderno no la esconde', async () => {
+    await con(YA, rechazada(8, { hora, anotada: true }));
+    await seLee(TEXTO_014.unaYaEstaba);
+  });
+
+  it('con «Ya la vi» se quita, también al abrir la app otra vez', async () => {
+    const app = await con(YA);
+    await pulsar(AVISO_YA_ESTABAN);
+    await pulsar(TEXTO_014.yaLaVi);
+    await pulsar('Volver');
+    expect(app.getPathname()).toBe('/inicio');
+    expect(hayAvisoYaEstaban()).toBe(false);
+    await reiniciar();
+    await tocable('Ajustes');
+    await avanzar(500);
+    expect(hayAvisoYaEstaban()).toBe(false);
+  });
+
+  it('las que ya se habían apartado antes no se cuentan', async () => {
+    await con(YA, yaVista(2, { hora }));
+    await seLee(TEXTO_014.unaYaEstaba);
+  });
+
+  it('y si todas se apartaron, no se dice nada', async () => {
+    await con(yaVista(1, { hora }), yaVista(2, { hora }));
+    expect(venta().noAceptadas).toHaveLength(2);
+    expect(leido()).not.toMatch(/en tus cuentas|a tus cuentas/);
   });
 });
 

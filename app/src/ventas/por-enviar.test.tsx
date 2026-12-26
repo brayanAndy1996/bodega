@@ -9,7 +9,7 @@ import { cerrarApp } from '../productos/tests/catalogo';
 import { cuerpoDe, idDeRuta } from '../productos/tests/stock';
 import { falla } from '../tests/expo-sqlite';
 import { filasDeCola } from './tests/archivos';
-import { celularCerrado } from './tests/marcadas';
+import { celularCerrado, TEXTO_014, yaGuardada, yaVista } from './tests/marcadas';
 import {
   arrancar,
   boton,
@@ -485,6 +485,69 @@ describe('CA-7 · «Ya la anoté»', () => {
     await pulsar('Sí, ya la anoté');
     await seLee(T.anotadas, '1 venta · S/ 12.00');
     expect(leido()).not.toContain(T.noPudoAnotar);
+  });
+});
+
+describe('014, CA-24 · «Ya la vi» la quita: no es de las anotadas aparte', () => {
+  const YA_LA_VI = TEXTO_014.yaLaVi;
+  const hora = HOY - HORA;
+  const reabrir = async () => {
+    await screen.unmount();
+    await cerrarApp();
+    await arrancar(HOY, RUTA);
+    await avanzar(1000);
+  };
+
+  it('sola: la pantalla queda vacía, también al abrir la app otra vez', async () => {
+    await conSenal(servidor, HOY, { cola: [yaGuardada(1, { hora })] }, RUTA);
+    await seLee(TEXTO_014.yaEstaba, 'S/ 3.00');
+    await pulsar(YA_LA_VI);
+    for (const vez of ['al tocar', 'al reabrir']) {
+      if (vez === 'al reabrir') await reabrir();
+      await seLee(T.vacia);
+      expect(leido()).not.toMatch(/ya estaba|Anotadas aparte|S\/ 3\.00/);
+      expect(filas()).toEqual([]);
+    }
+  });
+
+  it('con una anotada en el cuaderno: solo esa queda, y su suma no cambia', async () => {
+    const cola = [yaGuardada(1, { hora }), anotada(2, HOY)];
+    await conSenal(servidor, HOY, { cola }, RUTA);
+    await seLee(T.anotadas, '1 venta · S/ 12.00');
+    await pulsar(YA_LA_VI);
+    for (const vez of ['al tocar', 'al reabrir']) {
+      if (vez === 'al reabrir') await reabrir();
+      await seLee(T.anotadas, '1 venta · S/ 12.00');
+      expect(leido()).not.toMatch(/ya estaba|2 ventas|S\/ 15\.00|S\/ 3\.00/);
+      expect(filas()).toHaveLength(1);
+    }
+  });
+
+  it('con dos, quita solo la que se tocó', async () => {
+    const cola = [yaGuardada(1, { hora }), yaGuardada(2, { hora: hora + 60_000, total: 700 })];
+    await conSenal(servidor, HOY, { cola }, RUTA);
+    await waitFor(() => expect(botones(YA_LA_VI)).toHaveLength(2));
+    await fireEvent.press(botones(YA_LA_VI)[0]!);
+    await avanzar(300);
+    await seLee('S/ 7.00', TEXTO_014.yaEstaba);
+    expect(botones(YA_LA_VI)).toHaveLength(1);
+    expect(leido()).not.toMatch(/Anotadas aparte|S\/ 3\.00 ·/);
+  });
+
+  it('las que ya se habían apartado antes tampoco salen', async () => {
+    const cola = [yaVista(1, { hora }), yaVista(2, { hora })];
+    await conSenal(servidor, HOY, { cola }, RUTA);
+    await seLee(T.vacia);
+    expect(leido()).not.toMatch(/ya estaba|Anotadas aparte|S\/ [36]\.00/);
+    expect(filas()).toEqual([]);
+  });
+
+  it('ni suman con las que sí se anotaron en el cuaderno', async () => {
+    const cola = [yaVista(1, { hora }), anotada(2, HOY)];
+    await conSenal(servidor, HOY, { cola }, RUTA);
+    await seLee(T.anotadas, '1 venta · S/ 12.00');
+    expect(leido()).not.toMatch(/2 ventas|S\/ 15\.00|S\/ 3\.00/);
+    expect(filas()).toHaveLength(1);
   });
 });
 

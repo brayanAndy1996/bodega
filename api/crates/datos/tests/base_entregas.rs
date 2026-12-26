@@ -376,6 +376,40 @@ async fn ca_07_si_se_cerraron_a_la_vez_es_de_la_ultima_en_empezar(
     }
 }
 
+/// La segunda se cerró en el mismo milisegundo en que se vendió: seguía abierta, y es la última en
+/// empezar. Si se cerró un milisegundo antes, ya no, y es de la primera, que se cerró después.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_07_cerrada_en_ese_mismo_milisegundo_todavia_cuenta_como_abierta(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = preparar(conexion);
+    abrir_con_vendedor(&prueba).await;
+    let ahora = ahora();
+    let en = |dias: i64| ahora - dias * DIA;
+    let tramo = |inicio, cierre| Tramo {
+        inicio,
+        cierre: Some(cierre),
+    };
+    let (primera, segunda) = (tramo(en(9), en(2)), tramo(en(8), en(5)));
+    for (n, quien, sesion) in [(1, VENDEDOR, primera), (2, DUENO, segunda)] {
+        prueba
+            .abrir_en(quien, n, None, sesion.inicio, sesion.inicio)
+            .await;
+        prueba.cerrar_en(n, "salir", sesion.cierre.unwrap()).await;
+    }
+    prueba.abrir_en(DUENO, 3, None, en(1), en(1)).await;
+    let entrega = llega(&prueba, 3).await.unwrap();
+    for (calculada, esperado) in [
+        (en(5) - 1, (DUENO, segunda)),
+        (en(5), (DUENO, segunda)),
+        (en(5) + 1, (VENDEDOR, primera)),
+    ] {
+        let vendio = prueba.base.quien_vendio(&entrega, calculada).await;
+        assert_eq!(vendio.unwrap(), esperado, "{}", calculada - en(5));
+    }
+}
+
 /// Ese mismo celular, en esa bodega: copiar la hora de otro no pone la venta a nombre de su dueño.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_07_no_cuenta_la_sesion_de_otro_celular_ni_de_otra_bodega(

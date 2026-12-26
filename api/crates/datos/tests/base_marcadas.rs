@@ -17,8 +17,8 @@ use comun::ventas::{
 };
 use comun::{A, B, DESDE_OTRO, Prueba, QUIEN_A, QUIEN_B, preparar, sin_permiso};
 use datos::{
-    Base, ConOtroPrecio, Contado, DeOtraForma, EnLista, LineaVendida, MARCADAS_POR_PAGINA, Marcada,
-    Marcadas, Motivo, Movido, PorQue, Quien, Varios, Vendido,
+    Base, ConOtroPrecio, Contado, DeOtraForma, EnLista, Guardado, LineaVendida,
+    MARCADAS_POR_PAGINA, Marcada, Marcadas, Motivo, Movido, PorQue, Quien, Varios, Vendido,
 };
 use dominio::Dinero;
 use dominio::horas::Momento;
@@ -290,6 +290,37 @@ async fn ca_09_lo_que_no_se_resto_de_lo_contado_no_se_marca(
             "93 {}".to_owned(),
             format!("94 {TARDE}")
         ]
+    );
+}
+
+/// Contado por unidad, pasó a kilo y volvió: ese conteo vale igual.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_09_vale_un_conteo_de_antes_de_cambiar_de_forma_y_volver(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = preparar(conexion);
+    prueba.abrir().await;
+    let base = &prueba.base;
+    prueba.con_stock(QUIEN_A, LECHE, 24).await;
+    for (por_kilo, edicion) in [(true, 1), (false, 2)] {
+        let otra_forma = Pedido {
+            por_kilo,
+            edicion: Some(edicion),
+            ..LECHE
+        };
+        let guardado = guardar(base, QUIEN_A, otra_forma).await;
+        assert!(matches!(guardado, Guardado::Editado(_)), "{guardado:?}");
+    }
+    let pedida = hecha(0x91, ahora() - HORA, &[(LECHE.id, 2, 450)]);
+    vendida(base, QUIEN_A, &pedida).await;
+    assert_eq!(marcas(&prueba).await, [format!("91 {TARDE}")]);
+    assert_eq!(
+        lista(base, A).await.ventas[0].motivos,
+        [PorQue::LlegoTrasContar(varios(
+            vec![resto("Leche Gloria 400 g", false, 2)],
+            0
+        ))]
     );
 }
 
@@ -584,17 +615,17 @@ async fn ca_10_tres_productos_y_cuantos_mas(_: PgPoolOptions, conexion: PgConnec
     else {
         panic!("{primera:?}");
     };
-    // Entre la leche y la gaseosa, el orden depende de qué línea se mira: aquí no se comprueba.
-    assert_eq!((precios.productos.len(), precios.mas), (3, 2));
+    // La leche entra por su segunda línea, después de la gaseosa.
     assert_eq!(
-        precios.productos[0],
-        precio("Piña en almíbar", false, 900, 980)
-    );
-    assert!(
-        precios
-            .productos
-            .contains(&precio("Leche Gloria 400 g", false, 400, 450)),
-        "{precios:?}"
+        *precios,
+        varios(
+            vec![
+                precio("Piña en almíbar", false, 900, 980),
+                precio("Gaseosa inventada 1 L", false, 250, 300),
+                precio("Leche Gloria 400 g", false, 400, 450)
+            ],
+            2
+        )
     );
     assert_eq!(
         *contados,
@@ -606,6 +637,39 @@ async fn ca_10_tres_productos_y_cuantos_mas(_: PgPoolOptions, conexion: PgConnec
             ],
             2
         )
+    );
+}
+
+/// La leche va a su precio, a 4.00 y a 4.20: la primera a otro precio da su lugar y lo cobrado.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_10_en_varias_lineas_cuenta_la_primera_con_otro_precio(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = preparar(conexion);
+    prueba.abrir().await;
+    let base = &prueba.base;
+    for pedido in [LECHE, PINA, PAN] {
+        creado(base, QUIEN_A, pedido).await;
+    }
+    let lineas = [
+        (LECHE.id, 1, 450),
+        (PINA.id, 1, 900),
+        (LECHE.id, 1, 400),
+        (PAN.id, 1, 20),
+        (LECHE.id, 1, 420),
+    ];
+    vendida(base, QUIEN_A, &venta(0x91, &lineas, YAPE)).await;
+    assert_eq!(
+        lista(base, A).await.ventas[0].motivos,
+        [PorQue::PrecioDistinto(varios(
+            vec![
+                precio("Piña en almíbar", false, 900, 980),
+                precio("Leche Gloria 400 g", false, 400, 450),
+                precio("Pan francés", false, 20, 30)
+            ],
+            0
+        ))]
     );
 }
 

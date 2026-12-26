@@ -389,3 +389,23 @@ fn ca_02_una_de_antes_que_envia_quien_fue_apartado_se_marca_con_ese_cierre() {
         None
     );
 }
+
+/// Hecha entre los dos cierres: vale el de la sesión de la que es, desde el primer milisegundo pasados
+/// los 5 minutos hasta el último del plazo, y no el de la que envía.
+#[test]
+fn ca_02_hecha_tras_su_cierre_se_marca_con_el_suyo_aunque_aparten_a_la_que_envia() {
+    let apartado = CIERRE + 7 * DIA;
+    for (despues, cierre) in [
+        (300_000, apartado),
+        (300_001, CIERRE),
+        (DIA, CIERRE),
+        (259_200_000, CIERRE),
+    ] {
+        let hora = CIERRE + despues;
+        assert_eq!(
+            situar(hecha(hora), CERRADA, Some(apartado)),
+            momento(hora, false, Some(cierre)),
+            "{despues}"
+        );
+    }
+}

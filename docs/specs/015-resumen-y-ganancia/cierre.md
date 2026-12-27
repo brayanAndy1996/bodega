@@ -20,12 +20,12 @@ Escenarios reservados: no aplica, es nivel B.
 
 | Campo | Valor |
 | --- | --- |
-| Horas | Falta: se anota al terminar GitHub |
+| Horas | 4.6, con las esperas de GitHub |
 | Costo o tokens | Unos 3.3 millones de tokens de subagentes, sin contar los dibujos ni K0 |
 | Escalamientos | 0 |
 | Hallazgos (baja / media / alta) | 7 / 1 / 0 |
 | Rendimiento a la primera | 11 de 15 tareas |
-| Mutantes muertos | 100 % (39 de 39), sobre `94056fd`; en curso sobre `33200bb` |
+| Mutantes muertos | 100 % (40 de 40), sobre `33200bb` |
 | Defectos escapados | 0 (se actualiza si aparecen) |
 
 Pruebas totales: Rust 1170 pasan, 0 fallan; app 8420 pasan, 0 fallan.

@@ -23,7 +23,7 @@ Empieza cuando la 014 esté cerrada; P1 puede ir ya. Cada agente **escribe solo 
 | C1 | backend o frontend | Sonnet · high | A1, F2 | verde | — | no | hecha |
 | V1 | tester | Sonnet · high | C1, D1 | — | — | no | hecha |
 | E1 | arquitecto | Sonnet · medium | V1 | — | — | no | hecha |
-| D2 | devops | Haiku · medium | E1 | — | — | no | pendiente |
+| D2 | devops | Haiku · medium | E1 | — | — | no | hecha |
 
 ## Preparación
 

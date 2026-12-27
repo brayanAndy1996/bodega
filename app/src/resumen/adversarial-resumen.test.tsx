@@ -145,9 +145,11 @@ it('si el servidor no contesta el envío, el resumen no espera para siempre', as
   expect(pedidos(servidor)[0]).toBeGreaterThan(antes);
 });
 
-// La venta entró, pero la respuesta se perdió por la mala señal: el celular la tiene por enviar. Si la
-// suma ya la cuenta, no puede decir a la vez «Sin contar 1 por enviar»: el dueño la sumaría dos veces.
-it('una venta que entró sin saberlo no está a la vez en la suma y por enviar', async () => {
+// La venta entró, pero la respuesta se perdió por la mala señal: el celular la tiene por enviar. Hasta el
+// siguiente envío puede salir sumada y a la vez «Sin contar 1 por enviar»: ese rato está aceptado en la
+// 015, porque si el resumen empezara el envío cambiaría el orden de las ventas. Lo que sí se promete: se
+// suma una sola vez, y en 30 segundos como máximo ya no falta.
+it('una venta que entró sin saberlo se suma una vez, y en 30 segundos ya no sale por enviar', async () => {
   queSume();
   await abrirCon(servidor, '/inicio');
   await avanzar(61_000);
@@ -157,14 +159,18 @@ it('una venta que entró sin saberlo no está a la vez en la suma y por enviar',
   await irACobrar();
   await confirmar();
   expect(servidor.ventas()).toHaveLength(1);
+  expect(venta().porEnviar).toHaveLength(1);
   await pulsar('Volver al inicio');
-  const dobles: string[] = [];
-  for (let s = 0; s < 70; s += 1) {
-    const faltan = venta().porEnviar.length;
-    if (hoyVendiste() === 6200 && faltan > 0) dobles.push(`${s} s: ${T.sinContar(faltan)}`);
+  for (let s = 0; s <= 70; s += 1) {
+    expect([s, hoyVendiste()]).toEqual([s, 6200]);
+    if (s >= 30) {
+      expect([s, venta().porEnviar.length]).toEqual([s, 0]);
+      noDice(T.sinContar(1));
+    }
     await avanzar(1000);
   }
-  // Al final está una sola vez, y ya no falta.
-  expect([venta().porEnviar.length, hoyVendiste()]).toEqual([0, 6200]);
-  expect(dobles).toEqual([]);
+  // Se envió otra vez con el mismo identificador, y sigue siendo una.
+  expect(new Set(servidor.de('vender').map((p) => p.ruta)).size).toBe(1);
+  expect(servidor.de('vender').length).toBeGreaterThan(2);
+  expect(servidor.ventas()).toHaveLength(1);
 });

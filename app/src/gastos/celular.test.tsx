@@ -7,6 +7,8 @@ import path from 'node:path';
 import {
   almacen,
   avanzar,
+  avisos,
+  fallas,
   demora,
   escrito,
   expuestoEnAlgunLado,
@@ -21,7 +23,7 @@ import { cerrarApp, delDuenoEnElCelular } from '../productos/tests/catalogo';
 import { abrirCon } from '../resumen/tests/apoyo';
 import { carpeta } from '../tests/expo-sqlite';
 import { alFondo, dice, noDice } from '../ventas/tests/anular';
-import { HOY, pulsar } from '../ventas/tests/pantallas';
+import { botones, HOY, opciones, pulsar } from '../ventas/tests/pantallas';
 import { irA, TIENDA_POR_KILO } from '../ventas/tests/ventas';
 import {
   abrirGastos,
@@ -356,3 +358,76 @@ it('«Salir», con la hoja escrita debajo, lleva a la bienvenida; la misma perso
   expect([await escrito(T.enQue), await escrito(T.cuanto)]).toEqual(['', '']);
   noDice(...AVISOS);
 });
+
+// El almacén no deja borrar la sesión cerrada: se dice, y no queda a la vista nada del dueño.
+const NO_PUDO = 'Tu celular no pudo cerrar la sesión. Prueba de nuevo.';
+
+async function sinPoderBorrar(caso: 'gastos' | 'compras' | 'anotar' | 'quitar') {
+  const app = await abrirCon(servidor);
+  await pulsar(T.ver);
+  if (caso === 'compras') await lado('Compras');
+  if (caso === 'anotar') {
+    await abrirHoja();
+    await llenar('Cuyes del tío', '5');
+  }
+  if (caso === 'quitar') await preguntar('Zanahorias del primo');
+  const { token } = JSON.parse(almacen.get('sesion')!) as { token: string };
+  fallas.borrar.add('sesion');
+  servidor.cerrarEste('Cerraron la sesión desde otro celular.', token);
+  if (caso === 'anotar') await enviar();
+  else if (caso === 'quitar') await tocarY(T.si);
+  else await volverDelFondo(61);
+  await avanzar(2000);
+  return app;
+}
+
+function soloElAviso() {
+  expect(avisos()).toEqual([NO_PUDO]);
+  nadaDeAntes();
+  noDice('Gastaste', 'Compraste', 'Este mes', T.enQue, T.pregunta, T.si, T.llegoMas, T.necesita);
+  expect(botones(/^(Anotar gasto|Quitar )/)).toEqual([]);
+  expect(opciones(/^(Gastos|Compras)$/)).toEqual([]);
+  for (const v of ['Cuyes del tío', '5']) expect(screen.queryAllByDisplayValue(v)).toEqual([]);
+}
+
+it.each(['gastos', 'compras', 'anotar', 'quitar'] as const)(
+  'no se puede borrar la sesión, en %s: el aviso y nada más',
+  async (caso) => {
+    await sinPoderBorrar(caso);
+    soloElAviso();
+  },
+);
+
+// El aviso tiene que oírse, y hay que poder salir: la hoja o la pregunta ya no están.
+it.each(['anotar', 'quitar'] as const)(
+  'no se puede borrar la sesión, con %s abierto: el lector de pantalla llega a «Volver»',
+  async (caso) => {
+    await sinPoderBorrar(caso);
+    expect(botones('Volver')).toHaveLength(1);
+  },
+);
+
+it.each(['gastos', 'compras'] as const)(
+  'cuando el almacén vuelve a dejar, desde %s se llega al ingreso y al entrar todo funciona',
+  async (caso) => {
+    const app = await sinPoderBorrar(caso);
+    fallas.borrar.clear();
+    await pulsar('Volver');
+    await pulsar('Inicio');
+    await avanzar(2000);
+    expect(app.getPathname()).toBe('/ingreso');
+    expect(almacen.has('sesion')).toBe(false);
+    await llenarIngreso();
+    await tocar('Ingresar');
+    await tocable('Ajustes');
+    await avanzar(2000);
+    await act(() => router.push('/gastos'));
+    await avanzar(500);
+    dice('Gastaste', 'S/ 9182.73', 'Zanahorias del primo');
+    noDice(NO_PUDO);
+    await abrirHoja();
+    await llenar('Escoba', '9');
+    await enviar();
+    dice('Listo. Anotaste S/ 9.00 de Escoba.', 'S/ 9191.73');
+  },
+);

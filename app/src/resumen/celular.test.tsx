@@ -7,19 +7,23 @@ import path from 'node:path';
 import {
   almacen,
   avanzar,
+  avisos,
+  error,
+  fallas,
+  volverDelFondo,
   expuestoEnAlgunLado,
   llenarIngreso,
   prepararCelular,
   tocable,
   tocar,
 } from '../acceso/tests/apoyo';
-import { conHoy } from '../acceso/tests/resumen';
+import { conHoy, elMartes } from '../acceso/tests/resumen';
 import { cerrarApp, delDuenoEnElCelular } from '../productos/tests/catalogo';
 import { carpeta } from '../tests/expo-sqlite';
 import { dice, noDice } from '../ventas/tests/anular';
 import { abrirInicio, HOY, pulsar } from '../ventas/tests/pantallas';
 import { irA, TIENDA_POR_KILO } from '../ventas/tests/ventas';
-import { periodo } from './tests/apoyo';
+import { abrirCon, periodo } from './tests/apoyo';
 
 jest.mock('expo-secure-store', () =>
   jest.requireActual<typeof import('../acceso/tests/apoyo')>('../acceso/tests/apoyo')
@@ -92,3 +96,60 @@ it('tras «Salir» y entrar, no queda ninguna cifra de la cuenta anterior', asyn
   await pulsar('Resumen');
   noDice('7373.73', '9182.73', '6363.63', 'Vendiste');
 });
+
+// 016: el almacén no deja borrar la sesión cerrada. Se dice, y no queda nada del dueño.
+const NO_PUDO = 'Tu celular no pudo cerrar la sesión. Prueba de nuevo.';
+const DEL_DUENO = [
+  'ganancia',
+  '14.25',
+  'Gastos',
+  '12.00',
+  'No están restados',
+  'Ver gastos',
+  'costo anotado',
+  '4.90',
+];
+
+it.each([
+  ['a todo se le contesta que la sesión se cerró', false],
+  ['solo la lista de productos lo sabe, y las ventas quedan', true],
+])(
+  'no se puede borrar la sesión y %s: el aviso, sin ganancia ni gastos; después todo funciona',
+  async (_, quedanLasVentas) => {
+    servidor.resumen = elMartes();
+    const app = await abrirCon(servidor);
+    dice('14.25', '12.00', 'ganancia');
+    const { token } = JSON.parse(almacen.get('sesion')!) as { token: string };
+    const cerrar = () => servidor.cerrarEste('Cerraron la sesión desde otro celular.', token);
+    fallas.borrar.add('sesion');
+    if (quedanLasVentas) {
+      servidor.responder(
+        'listar_productos',
+        error(401, 'sesion_cerrada', 'Cerraron la sesión desde otro celular.'),
+      );
+    } else cerrar();
+    await volverDelFondo(61);
+    await avanzar(2000);
+    expect(app.getPathname()).toBe('/resumen');
+    expect(avisos()).toEqual([NO_PUDO]);
+    noDice(...DEL_DUENO);
+    if (quedanLasVentas) {
+      dice('Vendiste', 'S/ 57.50', 'ventas', 'en efectivo');
+      await periodo('Este mes');
+      noDice('ganancia', '274.32', 'Gastos', '462.90', 'costo anotado');
+      cerrar();
+    }
+
+    fallas.borrar.clear();
+    await pulsar('Inicio');
+    await avanzar(2000);
+    expect(app.getPathname()).toBe('/ingreso');
+    await llenarIngreso();
+    await tocar('Ingresar');
+    await tocable('Ajustes');
+    await avanzar(2000);
+    await pulsar('Resumen');
+    dice('S/ 57.50', 'ganancia', 'S/ 12.00', 'No están restados de tu ganancia ni de tu efectivo.');
+    noDice(NO_PUDO);
+  },
+);

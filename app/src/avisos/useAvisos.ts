@@ -8,7 +8,7 @@ import { losAvisos } from './avisos';
 const CADA_MS = 60_000;
 
 /** El día de Lima. Se mira cada minuto con la app a la vista, y al volver a ella. */
-function useHoy(): string {
+export function useHoy(): string {
   const [hoy, setHoy] = useState(hoyDelCelular);
   useEffect(() => {
     const mirar = () => setHoy(hoyDelCelular());

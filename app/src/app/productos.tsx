@@ -4,20 +4,30 @@ import { useRouter } from 'expo-router';
 import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import {
   FlatList,
+  Image,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
 
+import canasta from '../../../docs/diseno/iconos/canasta.webp';
 import { Fondo } from '../acceso/Fondo';
 import { Icono } from '../acceso/Iconos';
 import { estiloTarjeta } from '../acceso/Tarjeta';
+import { useAvisos } from '../avisos/useAvisos';
 import { color, conAlfa, degradado, espacio, letra, lineal, tamanos } from '../diseno';
 import { Barra } from '../productos/Barra';
-import { buscar } from '../productos/buscar';
 import { NotaSinInternet } from '../productos/Destacado';
+import {
+  type Filtro,
+  filtrar,
+  FILTROS,
+  filtroVacio,
+  textoDeFiltro,
+} from '../productos/filtros';
 import { SinTarjetas } from '../productos/SinTarjetas';
 import { TarjetaProducto } from '../productos/TarjetaProducto';
 import { useCatalogo } from '../productos/useCatalogo';
@@ -37,7 +47,17 @@ export default function Productos() {
   const [texto, setTexto] = useState('');
   // La casilla responde al instante; la lista se filtra después.
   const buscado = useDeferredValue(texto);
-  const lista = useMemo(() => buscar(catalogo.productos, buscado), [catalogo.productos, buscado]);
+  // Siempre se abre en «Todos».
+  const [filtro, setFiltro] = useState<Filtro>('todos');
+  const avisos = useAvisos(catalogo.productos);
+  const lista = useMemo(
+    () => filtrar(filtro, buscado, catalogo.productos, avisos),
+    [filtro, buscado, catalogo.productos, avisos],
+  );
+  const vacio =
+    catalogo.productos.length > 0 && !deCatalogo.noPudoCerrar
+      ? filtroVacio(filtro, buscado)
+      : null;
   const abrir = useCallback((id: string) => router.navigate(`/producto/${id}`), [router]);
   const nuevo = () => router.navigate('/producto/nuevo');
 
@@ -75,12 +95,40 @@ export default function Productos() {
             style={estilos.entrada}
           />
         </View>
+        {catalogo.productos.length > 0 ? (
+          // A 360 de ancho se deslizan de lado.
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            style={estilos.filtros}
+            contentContainerStyle={estilos.filaDeFiltros}
+          >
+            {FILTROS.map((cual) => (
+              <BotonDeFiltro
+                key={cual}
+                texto={textoDeFiltro(cual, avisos)}
+                elegido={cual === filtro}
+                alTocar={() => setFiltro(cual)}
+              />
+            ))}
+          </ScrollView>
+        ) : null}
       </View>
 
       <FlatList
+        // Cada filtro empieza desde arriba.
+        key={filtro}
         data={lista}
         keyExtractor={(producto) => producto.id}
-        renderItem={({ item }) => <TarjetaProducto producto={item} alTocar={abrir} />}
+        renderItem={({ item }) => (
+          <TarjetaProducto
+            producto={item}
+            alTocar={abrir}
+            hoy={filtro === 'por_vencer' ? avisos.hoy : undefined}
+          />
+        )}
+        ItemSeparatorComponent={Separador}
         initialNumToRender={10}
         maxToRenderPerBatch={10}
         windowSize={7}
@@ -89,12 +137,67 @@ export default function Productos() {
         contentContainerStyle={estilos.lista}
         ListHeaderComponent={
           sinInternet && catalogo.productos.length > 0 ? (
-            <NotaSinInternet texto={deCuandoSon(catalogo.conexion?.lista)} />
+            <View style={estilos.sobreLaLista}>
+              <NotaSinInternet texto={deCuandoSon(catalogo.conexion?.lista)} />
+            </View>
           ) : undefined
         }
-        ListEmptyComponent={<SinTarjetas deCatalogo={deCatalogo} alAgregar={nuevo} />}
+        ListEmptyComponent={
+          vacio ? (
+            <Nada texto={vacio} />
+          ) : (
+            <SinTarjetas deCatalogo={deCatalogo} alAgregar={nuevo} />
+          )
+        }
       />
     </Fondo>
+  );
+}
+
+function BotonDeFiltro({
+  texto,
+  elegido,
+  alTocar,
+}: {
+  texto: string;
+  elegido: boolean;
+  alTocar: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={alTocar}
+      accessibilityRole="button"
+      accessibilityLabel={texto}
+      accessibilityState={{ selected: elegido }}
+      style={({ pressed }) => [estilos.filtro, pressed && estilos.apagado]}
+    >
+      {elegido ? (
+        // El texto va dentro del degradado: es su fondo.
+        <LinearGradient {...lineal(degradado.boton, 110, 48)} style={estilos.dentroDeFiltro}>
+          <Text style={[estilos.textoFiltro, estilos.textoElegido]}>{texto}</Text>
+        </LinearGradient>
+      ) : (
+        <View style={estilos.dentroDeFiltro}>
+          <Text style={estilos.textoFiltro}>{texto}</Text>
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
+const Separador = () => <View style={estilos.separador} />;
+
+/** Un filtro sin nada que mostrar. */
+function Nada({ texto }: { texto: string }) {
+  return (
+    <View style={estilos.nada}>
+      <View style={estilos.sombra}>
+        <Image source={canasta} resizeMode="contain" style={estilos.canasta} />
+      </View>
+      <Text style={estilos.fraseDeNada} accessibilityLiveRegion="polite">
+        {texto}
+      </Text>
+    </View>
   );
 }
 
@@ -137,5 +240,36 @@ const estilos = StyleSheet.create({
     color: color.tinta,
   },
   // Abajo sobra lo que tapa la barra.
-  lista: { paddingTop: 11, paddingHorizontal: espacio.margen, paddingBottom: 40, gap: 11 },
+  lista: { paddingTop: 11, paddingHorizontal: espacio.margen, paddingBottom: 40 },
+  separador: { height: 11 },
+  sobreLaLista: { marginBottom: 11 },
+  filtros: { flexGrow: 0, marginHorizontal: -espacio.margen },
+  filaDeFiltros: { gap: 8, paddingHorizontal: espacio.margen },
+  filtro: {
+    minHeight: 48,
+    minWidth: 48,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: color.blanco,
+    backgroundColor: color.tarjeta,
+    overflow: 'hidden',
+  },
+  dentroDeFiltro: {
+    flexGrow: 1,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  textoFiltro: { fontFamily: letra.semi, fontSize: tamanos.detalle, color: color.tinta },
+  textoElegido: { color: color.blanco },
+  nada: { paddingTop: 48, paddingHorizontal: 10, alignItems: 'center', gap: 18 },
+  sombra: { filter: `drop-shadow(0px 16px 16px ${conAlfa(color.tinta, 0.2)})` },
+  canasta: { width: 150, height: 150 },
+  fraseDeNada: {
+    textAlign: 'center',
+    fontFamily: letra.semi,
+    fontSize: tamanos.encabezado,
+    lineHeight: 28,
+    color: color.tinta,
+  },
 });

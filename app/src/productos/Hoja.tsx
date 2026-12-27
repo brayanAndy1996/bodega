@@ -4,7 +4,7 @@ import type { Producto, Resultado } from '@mi-bodega/cliente';
 import { randomUUID } from 'expo-crypto';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, useIsFocused, useRouter } from 'expo-router';
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type ComponentRef, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Pressable,
@@ -201,6 +201,7 @@ export function Ventana({
   encima = false,
   alCerrar,
   bloqueada = false,
+  bajarSi = 0,
 }: {
   children: ReactNode;
   pie?: ReactNode;
@@ -210,8 +211,14 @@ export function Ventana({
   encima?: boolean;
   alCerrar: () => void;
   bloqueada?: boolean;
+  /** Mientras no sea 0 se muestra lo de abajo, también al salir el teclado; al cambiar, otra vez. */
+  bajarSi?: number;
 }) {
   const { width, height } = useWindowDimensions();
+  const desplazable = useRef<ComponentRef<typeof ScrollView>>(null);
+  useEffect(() => {
+    if (bajarSi) desplazable.current?.scrollToEnd();
+  }, [bajarSi]);
   const { top, bottom } = useSafeAreaInsets();
   const abajo = compacta
     ? Math.max(espacio.entre, bottom + 8)
@@ -235,6 +242,10 @@ export function Ventana({
       >
         <LinearGradient {...lineal(FONDO, width, height * 0.7)} style={estilos.hoja}>
           <ScrollView
+            ref={desplazable}
+            onLayout={() => {
+              if (bajarSi) desplazable.current?.scrollToEnd();
+            }}
             style={estilos.desplazable}
             contentContainerStyle={[
               estilos.contenido,
@@ -301,8 +312,10 @@ export function Hoja({
   boton,
   apagado = false,
   alTocar,
+  bajarSi,
   children,
 }: {
+  bajarSi?: number;
   hoja: ReturnType<typeof useHoja<object>>;
   producto: Producto;
   titulo: string;
@@ -335,7 +348,7 @@ export function Hoja({
   return (
     <>
       <Stack.Screen options={{ gestureEnabled: !enviando }} />
-      <Ventana alCerrar={cerrar} bloqueada={enviando} pie={pie}>
+      <Ventana alCerrar={cerrar} bloqueada={enviando} pie={pie} bajarSi={bajarSi}>
         <Cabeza
           dibujo={producto.nombre}
           titulo={titulo}

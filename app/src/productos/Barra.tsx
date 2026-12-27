@@ -22,8 +22,11 @@ const RESUMEN: Seccion = { ruta: '/resumen', icono: 'grafico', texto: 'Resumen' 
 /** La barra de abajo de «Inicio», las listas y los detalles. «Escanear» va al medio. */
 export function Barra({
   en = 'productos',
+  regresa = en !== 'inicio',
 }: {
   en?: 'inicio' | 'productos' | 'fiados' | 'resumen';
+  /** Tocar vuelve o reemplaza, sin abrir encima. «Avisos» marca «Inicio» y regresa. */
+  regresa?: boolean;
 }) {
   const router = useRouter();
   const { bottom } = useSafeAreaInsets();
@@ -35,7 +38,7 @@ export function Barra({
       texto={texto}
       activo={ruta === activa}
       // Desde «Inicio» se entra encima, para que «atrás» vuelva a él; lo demás regresa.
-      alTocar={() => (en === 'inicio' ? router.navigate(ruta) : router.dismissTo(ruta))}
+      alTocar={() => (regresa ? router.dismissTo(ruta) : router.navigate(ruta))}
     />
   );
   return (

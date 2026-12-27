@@ -26,6 +26,8 @@ import { BotonRedondo } from '../acceso/Encabezado';
 import { Fondo } from '../acceso/Fondo';
 import { Icono } from '../acceso/Iconos';
 import { estiloTarjeta, Marco } from '../acceso/Tarjeta';
+import { Campana } from '../avisos/Campana';
+import { useAvisos } from '../avisos/useAvisos';
 import { escribirSoles } from '../calculo';
 import { color, conAlfa, degradado, espacio, letra, lineal, tamanos } from '../diseno';
 import { Barra } from '../productos/Barra';
@@ -69,6 +71,7 @@ export default function Inicio() {
   const router = useRouter();
   const deCatalogo = useCatalogo();
   const { sesion, catalogo, sinInternet } = deCatalogo;
+  const { cuantos } = useAvisos(catalogo.productos);
   const ventas = useVentas();
   const { cifras, estado } = useResumen();
   const tarde = useTardo(cifras === null);
@@ -164,6 +167,10 @@ export default function Inicio() {
     </>
   );
 
+  // Un nombre que no cabe en un renglón va en dos, más chico y sin la tienda.
+  const letras = sesion?.bodega.nombre.length ?? 0;
+  const nombreLargo = letras > 16 || (letras > 13 && width < 390);
+
   const barra = (
     <View>
       {!olvidada && lineas.length > 0 ? (
@@ -185,18 +192,28 @@ export default function Inicio() {
     <Fondo fijo barra={barra}>
       <View style={estilos.cabeza}>
         <View style={estilos.encabezado}>
-          <Image source={tienda} resizeMode="contain" style={estilos.tienda} />
+          {nombreLargo ? null : (
+            <Image source={tienda} resizeMode="contain" style={estilos.tienda} />
+          )}
           <View style={estilos.titulos}>
             <Text style={estilos.saludo}>{saludo(Date.now())}</Text>
-            <Text style={estilos.bodega} accessibilityRole="header">
+            <Text
+              style={[estilos.bodega, nombreLargo && estilos.bodegaLarga]}
+              numberOfLines={nombreLargo ? 2 : 1}
+              accessibilityRole="header"
+            >
               {sesion?.bodega.nombre}
             </Text>
           </View>
-          <BotonRedondo
-            icono="ajustes"
-            etiqueta="Ajustes"
-            alTocar={() => router.navigate('/ajustes')}
-          />
+          <View style={estilos.botones}>
+            <BotonRedondo
+              icono="ajustes"
+              etiqueta="Ajustes"
+              lado={48}
+              alTocar={() => router.navigate('/ajustes')}
+            />
+            <Campana cuantos={cuantos} alTocar={() => router.navigate('/avisos')} />
+          </View>
         </View>
         {olvidada || bloqueo ? null : notasArriba ? notas : null}
         {olvidada || bloqueo ? null : (
@@ -486,6 +503,8 @@ const estilos = StyleSheet.create({
     lineHeight: 24,
     color: color.tinta,
   },
+  bodegaLarga: { fontSize: tamanos.cuerpo, lineHeight: 20 },
+  botones: { flexDirection: 'row', gap: 8 },
   casilla: {
     ...estiloTarjeta,
     height: 52,

@@ -3,8 +3,8 @@ import { guardarProductoDueno, type Producto } from '@mi-bodega/cliente';
 import { LinearGradient } from 'expo-linear-gradient';
 import { randomUUID } from 'expo-crypto';
 import { Stack, useIsFocused, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, type TextInput, View } from 'react-native';
 
 import { Aviso } from '../acceso/Aviso';
 import { Boton } from '../acceso/Boton';
@@ -13,6 +13,9 @@ import { Encabezado } from '../acceso/Encabezado';
 import { Fondo } from '../acceso/Fondo';
 import { Icono } from '../acceso/Iconos';
 import { cerradaPorElServidor, NO_PUDO_CERRAR } from '../acceso/navegacion';
+import { CampoFecha } from '../avisos/CampoFecha';
+import { casillasDe, leerFecha } from '../avisos/fecha';
+import { CUANDO_VENCE } from '../avisos/textos';
 import {
   costoDe,
   escribirCantidad,
@@ -29,6 +32,15 @@ import { guardarEnCatalogo, verCatalogo } from './catalogo';
 import { leerCodigo, sinSeparadores } from './codigo';
 import { Destacado, NotaSinInternet } from './Destacado';
 import { faltaEnviar, VENTA_POR_ENVIAR } from './Hoja';
+import {
+  avisosDeAhora,
+  leerMinimo,
+  MINIMO,
+  minimoEnCasilla,
+  OTRA_VEZ_EL_MINIMO,
+  SIN_MINIMO,
+  UNIDAD_DEL_MINIMO,
+} from './minimo';
 import { Pista } from './Pista';
 import { dejar, useRecado } from './recados';
 import { precioDe } from './TarjetaProducto';
@@ -74,6 +86,17 @@ export function Formulario({
   // `null`: la persona no ha tocado «Te costó», que muestra el de ahora.
   const [costoEscrito, setCostoEscrito] = useState<string | null>(null);
   const [stock, setStock] = useState('');
+  const [minimo, setMinimo] = useState(
+    minimoEnCasilla(original?.minimo, original?.se_vende_por ?? 'unidad'),
+  );
+  // El mínimo se vació al cambiar de unidad a kilo, o al revés.
+  const [minimoBorrado, setMinimoBorrado] = useState(false);
+  const casillaDeMinimo = useRef<ComponentRef<typeof TextInput>>(null);
+  const [vence, setVence] = useState(() => casillasDe(original?.vence));
+  const [fechaMal, setFechaMal] = useState<{ texto: string | null; intento: number }>({
+    texto: null,
+    intento: 0,
+  });
   const [edicion, setEdicion] = useState(original?.edicion);
   const [aviso, setAviso] = useState(delEscaner?.aviso ?? null);
   const [repetido, setRepetido] = useState<Producto | null>(null);
@@ -148,6 +171,16 @@ export function Formulario({
     if (typeof cuantos !== 'number' && cuantos !== 'vacio') {
       return setAviso(avisoDeCantidad(cuantos, forma, 'hay'));
     }
+    const leidoMinimo = leerMinimo(minimo, forma);
+    if ('aviso' in leidoMinimo) {
+      casillaDeMinimo.current?.focus();
+      return setAviso(leidoMinimo.aviso);
+    }
+    const fecha = leerFecha(vence.dia, vence.mes, vence.anio);
+    if ('aviso' in fecha) {
+      setAviso(null);
+      return setFechaMal(({ intento }) => ({ texto: fecha.aviso, intento: intento + 1 }));
+    }
     let costo: number | undefined;
     if (costoEscrito !== null && costoEscrito !== textoVisto) {
       const leido = leerSoles(costoEscrito);
@@ -181,6 +214,9 @@ export function Formulario({
         precio: monto,
         ...(edicion ? { edicion } : {}),
         ...(typeof cuantos === 'number' ? { stock: cuantos } : {}),
+        // Vacíos no viajan.
+        ...(leidoMinimo.minimo === null ? {} : { minimo: leidoMinimo.minimo }),
+        ...(fecha.fecha ? { vence: fecha.fecha } : {}),
       },
       ...(costo === undefined ? {} : { costo, ...(par ? { costo_visto: par } : {}) }),
     });
@@ -247,7 +283,7 @@ export function Formulario({
         <Aviso texto={aviso}>
           {cambiado ? (
             <Text style={estilos.ahora}>
-              {`Ahora está así: ${cambiado.nombre}, por ${cambiado.se_vende_por}, ${precioDe(cambiado)}${original ? '' : `, ${resumenDeStock(cambiado)}`}.${costoDeAhora(cambiado)}`}
+              {`Ahora está así: ${cambiado.nombre}, por ${cambiado.se_vende_por}, ${precioDe(cambiado)}${original ? '' : `, ${resumenDeStock(cambiado)}`}${avisosDeAhora(cambiado)}.${costoDeAhora(cambiado)}`}
             </Text>
           ) : null}
         </Aviso>
@@ -276,7 +312,12 @@ export function Formulario({
   );
 
   return (
-    <Fondo barra={pie} bajarSi={nota !== null}>
+    <Fondo
+      barra={pie}
+      // Con la fecha mal se muestra el final, donde están sus casillas y su aviso.
+      bajarSi={fechaMal.texto ? fechaMal.intento + 1 : nota !== null}
+      alFinal={fechaMal.texto !== null}
+    >
       <Stack.Screen options={{ gestureEnabled: !enviando }} />
       <View style={estilos.formulario}>
         <Encabezado titulo={original ? 'Editar producto' : 'Producto nuevo'} sinVolver={enviando} />
@@ -327,6 +368,10 @@ export function Formulario({
                 onPress={() => {
                   setForma(valor);
                   corregir();
+                  if (!elegida && minimo.trim()) {
+                    setMinimo('');
+                    setMinimoBorrado(true);
+                  }
                   // Lo que costaba era de la otra forma: al editar, la casilla se vacía.
                   if (original && !elegida) setCostoEscrito(null);
                 }}
@@ -403,6 +448,38 @@ export function Formulario({
             </Pista>
           </CampoCantidad>
         )}
+        <View style={estilos.conAyuda}>
+          <Campo
+            ref={casillaDeMinimo}
+            rotulo={MINIMO}
+            sufijo={UNIDAD_DEL_MINIMO[forma]}
+            value={minimo}
+            onChangeText={(texto) => {
+              setMinimo(texto);
+              setMinimoBorrado(false);
+              corregir();
+            }}
+            editable={!enviando}
+            keyboardType={kilo ? 'decimal-pad' : 'number-pad'}
+          />
+          {minimoBorrado ? (
+            <Pista tono={color.tinta}>{OTRA_VEZ_EL_MINIMO[forma]}</Pista>
+          ) : minimo.trim() ? null : (
+            <Pista>{SIN_MINIMO}</Pista>
+          )}
+        </View>
+        <CampoFecha
+          titulo={CUANDO_VENCE}
+          valor={vence}
+          alCambiar={(cambios) => {
+            setVence((antes) => ({ ...antes, ...cambios }));
+            setFechaMal((mal) => ({ ...mal, texto: null }));
+            corregir();
+          }}
+          aviso={fechaMal.texto}
+          intento={fechaMal.intento}
+          editable={!enviando}
+        />
       </View>
     </Fondo>
   );

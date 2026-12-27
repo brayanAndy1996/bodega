@@ -11,11 +11,14 @@ export function BotonRedondo({
   etiqueta,
   alTocar,
   apagado = false,
+  lado = 46,
 }: {
   icono: NombreDeIcono;
   etiqueta: string;
   alTocar: () => void;
   apagado?: boolean;
+  /** En «Inicio» son de 48, como la campana. */
+  lado?: number;
 }) {
   return (
     <Pressable
@@ -25,7 +28,11 @@ export function BotonRedondo({
       hitSlop={1}
       accessibilityRole="button"
       accessibilityLabel={etiqueta}
-      style={[estilos.redondo, apagado && estilos.apagado]}
+      style={[
+        estilos.redondo,
+        { width: lado, height: lado, borderRadius: lado / 2 },
+        apagado && estilos.apagado,
+      ]}
     >
       <Icono nombre={icono} tamano={21} color={color.tinta} grosor={1.9} />
     </Pressable>
@@ -75,9 +82,6 @@ const estilos = StyleSheet.create({
     gap: 8,
   },
   redondo: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
     backgroundColor: color.tarjeta,
     alignItems: 'center',
     justifyContent: 'center',

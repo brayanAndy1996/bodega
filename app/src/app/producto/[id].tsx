@@ -12,6 +12,8 @@ import { BotonRedondo, Volver } from '../../acceso/Encabezado';
 import { Fondo } from '../../acceso/Fondo';
 import { Icono } from '../../acceso/Iconos';
 import { estiloTarjeta } from '../../acceso/Tarjeta';
+import { venceEnDetalle } from '../../avisos/textos';
+import { useHoy } from '../../avisos/useAvisos';
 import { centimos, costoDe, escribirCantidad, escribirSoles, ganancia, uno } from '../../calculo';
 import { color, conAlfa, espacio, letra, lineal, tactil, tamanos } from '../../diseno';
 import { Barra } from '../../productos/Barra';
@@ -37,6 +39,7 @@ export default function Detalle() {
   const deCatalogo = useCatalogo();
   const { width, height } = useWindowDimensions();
   const [aviso, setAviso] = useState<string | null>(null);
+  const hoy = useHoy();
   useFocusEffect(
     useCallback(() => {
       const guardado = tomar('guardado');
@@ -63,6 +66,7 @@ export default function Detalle() {
     transform: [{ rotate: `${giro}deg` }],
   });
   const editar = () => router.navigate(`/editar/${producto.id}`);
+  const vence = producto.vence ? venceEnDetalle(producto.vence, hoy) : null;
 
   return (
     <Fondo barra={<Barra />}>
@@ -106,6 +110,11 @@ export default function Detalle() {
             {producto.se_vende_por === 'kilo' ? <Text style={estilos.forma}>el kilo</Text> : null}
           </View>
         </View>
+        {vence ? (
+          <Text style={[estilos.forma, estilos.vence, vence.vencido && estilos.vencido]}>
+            {vence.texto}
+          </Text>
+        ) : null}
         <Cuadros producto={producto} costo={costo} alEscribirCosto={editar} />
         <View style={estilos.acciones}>
           <View style={estilos.accion}>
@@ -277,6 +286,9 @@ const estilos = StyleSheet.create({
   nombre: { fontFamily: letra.negrita, fontSize: 25, lineHeight: 31, color: color.tinta },
   forma: { fontFamily: letra.normal, fontSize: 15, color: color.tintaSuave },
   precios: { alignItems: 'flex-end' },
+  // Pegada a «Se vende por…»: el espacio de la columna es de 14.
+  vence: { marginTop: -12 },
+  vencido: { color: color.rojo },
   precio: { fontFamily: letra.negrita, fontSize: 30, lineHeight: 36, color: color.tinta },
   cuadros: { flexDirection: 'row', gap: 10 },
   cuadro: { ...estiloTarjeta, flexGrow: 1, flexBasis: 0, paddingVertical: 12, paddingHorizontal: 6 },

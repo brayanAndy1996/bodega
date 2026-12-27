@@ -1,9 +1,13 @@
 // 12c Llegó mercadería, como hoja sobre el detalle.
 import { type Producto, recibirMercaderia } from '@mi-bodega/cliente';
 import { useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Campo } from '../../acceso/Campo';
+import { CampoFecha } from '../../avisos/CampoFecha';
+import { leerFecha } from '../../avisos/fecha';
+import { alRecibir, CUANDO_VENCE_LO_QUE_LLEGO } from '../../avisos/textos';
 import {
   centimos,
   costoDe,
@@ -57,6 +61,9 @@ function HojaDeLlegada({
       cantidad: '',
       pagado: '',
       proveedor: '',
+      dia: '',
+      mes: '',
+      anio: '',
       precio: enCasilla(producto.precio),
       // El precio viaja solo si se cambia el que se mostró.
       precioAntes: producto.precio,
@@ -67,6 +74,10 @@ function HojaDeLlegada({
   const [costo] = useCosto(producto.id, deCatalogo.sesion?.token, producto.version);
   const cantidad = leerCantidad(b.cantidad, b.forma, 'llega');
   const kilo = b.forma === 'kilo';
+  const [fechaMal, setFechaMal] = useState<{ texto: string | null; intento: number }>({
+    texto: null,
+    intento: 0,
+  });
 
   /** Lo que cuesta cada uno con lo escrito, o lo que queda si no se escribe lo pagado. */
   function nota(): { texto: string; pierde?: boolean } | null {
@@ -109,6 +120,12 @@ function HojaDeLlegada({
       return hoja.avisar(AVISO_DE_COSTO[pagado]);
     }
     const proveedor = b.proveedor.trim();
+    const fecha = leerFecha(b.dia, b.mes, b.anio);
+    if ('aviso' in fecha) {
+      hoja.avisar(null);
+      return setFechaMal(({ intento }) => ({ texto: fecha.aviso, intento: intento + 1 }));
+    }
+    const { fecha: vence } = fecha;
 
     void hoja.enviar(
       async (token) => {
@@ -118,6 +135,7 @@ function HojaDeLlegada({
             se_vende_por: b.forma,
             cantidad,
             ...(precio === centimos(b.precioAntes) ? {} : { precio }),
+            ...(vence ? { vence } : {}),
           },
           ...(pagado === 'vacio' ? {} : { pagado }),
           ...(proveedor ? { proveedor } : {}),
@@ -150,6 +168,7 @@ function HojaDeLlegada({
           : 'Sumar al stock'
       }
       alTocar={sumar}
+      bajarSi={fechaMal.texto ? fechaMal.intento : 0}
     >
       <View style={estilos.casillas}>
         <CampoCantidad
@@ -183,6 +202,18 @@ function HojaDeLlegada({
           rotulo="¿A quién le compraste? (opcional)"
           value={b.proveedor}
           onChangeText={(texto) => escribir({ proveedor: texto })}
+          editable={!enviando}
+        />
+        <CampoFecha
+          titulo={CUANDO_VENCE_LO_QUE_LLEGO}
+          antes={alRecibir(producto)}
+          valor={{ dia: b.dia, mes: b.mes, anio: b.anio }}
+          alCambiar={(cambios) => {
+            escribir(cambios);
+            setFechaMal((mal) => ({ ...mal, texto: null }));
+          }}
+          aviso={fechaMal.texto}
+          intento={fechaMal.intento}
           editable={!enviando}
         />
         <Campo

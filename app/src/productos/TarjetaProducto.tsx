@@ -5,8 +5,10 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Icono } from '../acceso/Iconos';
 import { estiloTarjeta, Marco } from '../acceso/Tarjeta';
-import { centimos, escribirSoles, textoDeStock } from '../calculo';
+import { diasParaVencer } from '../avisos/avisos';
+import { centimos, escribirSoles } from '../calculo';
 import { color, degradado, letra, lineal, tamanos } from '../diseno';
+import { stockDeTarjeta, venceEnFila } from './filtros';
 import { Ilustracion } from './Ilustracion';
 
 export const precioDe = (producto: Producto) => escribirSoles(centimos(producto.precio));
@@ -16,13 +18,22 @@ export const TarjetaProducto = memo(function TarjetaProducto({
   producto,
   alTocar,
   van,
+  hoy,
 }: {
   producto: Producto;
   alTocar: (id: string) => void;
   /** Vendiendo: tocarla suma 1. Dice cuántos van en la venta; 0, ninguno. */
   van?: number;
+  /** En «Por vencer»: en lugar del stock se dice cuándo vence. */
+  hoy?: string;
 }) {
-  const stock = textoDeStock(producto);
+  const stock =
+    hoy && producto.vence
+      ? {
+          texto: venceEnFila(producto.vence, hoy),
+          tono: diasParaVencer(producto.vence, hoy) < 0 ? 'alerta' : 'pronto',
+        }
+      : stockDeTarjeta(producto);
   const precio = precioDe(producto);
   const vende = van !== undefined;
   const nombre = `${producto.nombre}, ${stock.texto}, ${precio}`;
@@ -38,7 +49,13 @@ export const TarjetaProducto = memo(function TarjetaProducto({
       </Marco>
       <View style={estilos.datos}>
         <Text style={estilos.nombre}>{producto.nombre}</Text>
-        <Text style={[estilos.stock, stock.tono === 'alerta' && estilos.alerta]}>
+        <Text
+          style={[
+            estilos.stock,
+            stock.tono === 'alerta' && estilos.alerta,
+            stock.tono === 'pronto' && estilos.pronto,
+          ]}
+        >
           {stock.texto}
         </Text>
         {van ? <Text style={estilos.van}>{`Van ${van}`}</Text> : null}
@@ -69,6 +86,7 @@ const estilos = StyleSheet.create({
   nombre: { fontFamily: letra.semi, fontSize: 15, lineHeight: 19.5, color: color.tinta },
   stock: { fontFamily: letra.normal, fontSize: tamanos.detalle, color: color.tintaSuave },
   alerta: { color: color.rojo },
+  pronto: { color: color.ambar },
   van: { fontFamily: letra.semi, fontSize: tamanos.detalle, color: color.verde },
   mas: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   precio: { fontFamily: letra.semi, fontSize: tamanos.cuerpo, color: color.tinta },

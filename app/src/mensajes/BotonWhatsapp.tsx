@@ -3,6 +3,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import { BotonClaro } from '../acceso/Boton';
+import type { NombreDeIcono } from '../acceso/Iconos';
 import { color, letra, radio } from '../diseno';
 import { NO_SE_ABRIO, QUE_REVISAR } from './textos';
 
@@ -11,6 +12,7 @@ export function BotonWhatsapp({
   etiqueta,
   apagado,
   encima = false,
+  icono = 'chat',
   alTocar,
 }: {
   texto: string;
@@ -19,13 +21,15 @@ export function BotonWhatsapp({
   apagado: boolean;
   /** Chico, con el dibujo encima. */
   encima?: boolean;
+  /** La lista de compras lleva el de compartir: WhatsApp pregunta a quién. */
+  icono?: NombreDeIcono;
   alTocar: () => void;
 }) {
   return (
     <BotonClaro
       texto={texto}
       etiqueta={etiqueta}
-      icono="chat"
+      icono={icono}
       apagado={apagado}
       encima={encima}
       alTocar={alTocar}

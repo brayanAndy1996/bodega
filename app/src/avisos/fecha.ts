@@ -21,7 +21,8 @@ export function leerFecha(
   if (!d && !m && !a) return { fecha: null };
   if (!m) return { aviso: AVISO_DE_FECHA.faltaElMes };
 
-  if (!/^([0-9]{2}|[0-9]{4})$/.test(a)) return { aviso: AVISO_DE_FECHA.formaDelAnio };
+  // «20» solo es un año a medio escribir.
+  if (a === '20' || !/^([0-9]{2}|[0-9]{4})$/.test(a)) return { aviso: AVISO_DE_FECHA.formaDelAnio };
   const elAnio = Number(a.length === 2 ? `20${a}` : a);
   if (elAnio < 2020 || elAnio > 2099) return { aviso: AVISO_DE_FECHA.anio };
 

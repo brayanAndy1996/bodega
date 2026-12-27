@@ -6,6 +6,7 @@ use dominio::stock::{Compra, costo_de, uno};
 use dominio::{Costo, Dinero};
 use uuid::Uuid;
 
+use crate::gastos::escrito_el_dia;
 use crate::stock::Movimiento;
 use crate::{Accion, Detalle, Escritura, Lectura, Motivo, Quien};
 
@@ -172,12 +173,16 @@ impl Escritura {
         let se_muestra = ultimo.and_then(|compra| costo_de(uno(datos.por_kilo), compra));
         let costo_nuevo = datos.costo.filter(|&costo| Some(costo) != se_muestra);
 
+        let vence = datos.vence.map(escrito_el_dia);
+
         // Ya está guardado así, sin mirar el costo ni el stock.
         let mismo_producto = antes.as_ref().is_some_and(|p| {
             codigo.or(propio) == Some(p.codigo.as_str())
                 && p.nombre == nombre
                 && p.por_kilo == datos.por_kilo
                 && p.precio == precio
+                && p.minimo == datos.minimo
+                && p.vence == vence
         });
 
         match &antes {
@@ -226,6 +231,7 @@ impl Escritura {
                 por_kilo: p.por_kilo,
                 cambio: -p.stock,
                 motivo: Some(Motivo::CambioDeForma),
+                vence: None,
             };
             self.agregar_al_libro(quien, a_cero).await?;
         }
@@ -234,18 +240,22 @@ impl Escritura {
             // La versión es la de la bodega, que esta transacción ya subió y tiene tomada.
             sqlx::query!(
                 "INSERT INTO productos
-                     (bodega_id, id, codigo, nombre, se_vende_por, precio, version)
-                 SELECT $1, $2, $3, $4, $5, $6, version FROM bodegas WHERE id = $1
+                     (bodega_id, id, codigo, nombre, se_vende_por, precio, minimo, vence, version)
+                 SELECT $1, $2, $3, $4, $5, $6, $7, $8::text::date, version
+                   FROM bodegas WHERE id = $1
                  ON CONFLICT (bodega_id, id) DO UPDATE
                      SET codigo = excluded.codigo, nombre = excluded.nombre,
                          se_vende_por = excluded.se_vende_por, precio = excluded.precio,
+                         minimo = excluded.minimo, vence = excluded.vence,
                          version = excluded.version, edicion = productos.edicion + 1",
                 self.0.bodega,
                 datos.id,
                 codigo,
                 nombre,
                 if datos.por_kilo { "kilo" } else { "unidad" },
-                precio
+                precio,
+                datos.minimo,
+                vence
             )
             .execute(&mut *self.0.tx)
             .await?;
@@ -259,6 +269,7 @@ impl Escritura {
                 por_kilo: datos.por_kilo,
                 cambio: stock,
                 motivo: Some(Motivo::AlCrear),
+                vence: None,
             };
             self.agregar_al_libro(quien, conteo).await?;
         }

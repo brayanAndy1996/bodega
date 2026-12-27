@@ -59,8 +59,8 @@ pub fn cantidad_contada(cantidad: i64, por_kilo: bool) -> Option<i64> {
 }
 
 /// Con cuánto se avisa que se acaba: de 1 a 99 999 unidades, o a 9 999 999 gramos (RF-012).
-pub fn cantidad_de_aviso(_minimo: i64, _por_kilo: bool) -> Option<i64> {
-    todo!("spec 017")
+pub fn cantidad_de_aviso(minimo: i64, por_kilo: bool) -> Option<i64> {
+    cantidad_contada(minimo, por_kilo).filter(|&minimo| minimo > 0)
 }
 
 /// Lo que se pagó, de S/ 0.01 a S/ 99 999.99.

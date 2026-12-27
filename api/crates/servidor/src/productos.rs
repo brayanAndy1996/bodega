@@ -9,8 +9,10 @@ use contratos::{
     Producto, ProductoDueno, SeVendePor,
 };
 use datos::{Guardado, Quien};
+use dominio::dia::Dia;
 use dominio::productos::{Codigo, NombreProducto, precio_de_venta};
-use dominio::stock::{Compra, cantidad_contada, lo_pagado};
+use dominio::stock::{Compra, cantidad_contada, cantidad_de_aviso, lo_pagado};
+use dominio::vencimiento::vencimiento_vale;
 use uuid::Uuid;
 
 use crate::Estado;
@@ -111,12 +113,30 @@ pub async fn guardar(
     Ok((http, Json(guardado.producto)))
 }
 
-/// El 400 que el tipo no ve: el stock se dice al crear, y después se corrige aparte.
+/// Los 400 que el tipo no ve: el stock se dice al crear, y después se corrige aparte; y la fecha
+/// tiene que ser un día que exista.
 pub(crate) fn sin_stock_al_editar(pedido: DatosProducto) -> Result<DatosProducto, Fallo> {
     if pedido.edicion.is_some() && pedido.stock.is_some() {
         return Err(CodigoError::PedidoInvalido.into());
     }
+    dia_escrito(pedido.vence.as_deref())?;
     Ok(pedido)
+}
+
+/// La fecha de vencimiento tal como llegó. Si no es un día que exista, 400.
+pub(crate) fn dia_escrito(vence: Option<&str>) -> Result<Option<Dia>, Fallo> {
+    vence
+        .map(|texto| Dia::leer(texto).ok_or(CodigoError::PedidoInvalido.into()))
+        .transpose()
+}
+
+/// El 422 de la fecha: un día que existe pero de un año que no se anota.
+pub(crate) fn fecha_de_vencimiento(vence: Option<&str>) -> Result<Option<Dia>, Fallo> {
+    let vence = dia_escrito(vence)?;
+    if vence.is_some_and(|vence| !vencimiento_vale(vence)) {
+        return Err(CodigoError::VencimientoInvalido.into());
+    }
+    Ok(vence)
 }
 
 /// Lo que comparten las dos rutas de guardar: revisa lo escrito y lo guarda. El costo que
@@ -141,6 +161,11 @@ pub(crate) async fn guardar_producto(
         .stock
         .map(|hay| cantidad_contada(hay, por_kilo).ok_or(CodigoError::CantidadInvalida))
         .transpose()?;
+    let minimo = pedido
+        .minimo
+        .map(|minimo| cantidad_de_aviso(minimo, por_kilo).ok_or(CodigoError::MinimoInvalido))
+        .transpose()?;
+    let vence = fecha_de_vencimiento(pedido.vence.as_deref())?;
     let costo = costo
         .map(|costo| lo_pagado(costo.0).ok_or(CodigoError::CostoInvalido))
         .transpose()?;
@@ -152,8 +177,8 @@ pub(crate) async fn guardar_producto(
         precio,
         edicion: pedido.edicion,
         stock,
-        minimo: pedido.minimo.map(|_| todo!("spec 017")),
-        vence: pedido.vence.map(|_| todo!("spec 017")),
+        minimo,
+        vence,
         costo,
         // Solo se compara con el de ahora: no hace falta revisarlo.
         costo_visto: costo_visto.map(|visto| Compra {

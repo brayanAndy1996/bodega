@@ -133,7 +133,7 @@ fn escrito(Mes { anio, mes }: Mes) -> String {
 }
 
 /// Como «2026-12-22».
-fn escrito_el_dia(Dia { anio, mes, dia }: Dia) -> String {
+pub(crate) fn escrito_el_dia(Dia { anio, mes, dia }: Dia) -> String {
     format!("{anio:04}-{mes:02}-{dia:02}")
 }
 

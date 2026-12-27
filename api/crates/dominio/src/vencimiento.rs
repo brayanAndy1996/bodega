@@ -4,17 +4,16 @@
 use crate::dia::Dia;
 
 /// Si esa fecha se puede anotar: del año 2020 al 2099. Una que ya pasó también.
-pub fn vencimiento_vale(_vence: Dia) -> bool {
-    todo!("spec 017")
+pub fn vencimiento_vale(vence: Dia) -> bool {
+    (2020..=2099).contains(&vence.anio)
 }
 
 /// La fecha con que se queda el producto al recibir más. `habia` es su stock antes de sumar, y
 /// `contado`, si alguien ya lo había contado.
-pub fn queda(
-    _vencia: Option<Dia>,
-    _nueva: Option<Dia>,
-    _habia: i64,
-    _contado: bool,
-) -> Option<Dia> {
-    todo!("spec 017")
+pub fn queda(vencia: Option<Dia>, nueva: Option<Dia>, habia: i64, contado: bool) -> Option<Dia> {
+    // Lo de antes se acabó: su fecha ya no dice nada.
+    if contado && habia <= 0 {
+        return nueva;
+    }
+    vencia.into_iter().chain(nueva).min()
 }

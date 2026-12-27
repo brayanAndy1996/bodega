@@ -12,10 +12,10 @@ Empieza cuando la 016 esté cerrada. Cada agente **escribe solo en las carpetas 
 | K0 | arquitecto | Opus · medium | 016 programada | — | — | ∥ P1 | hecha; `git apply` lo prueba K1 |
 | K1 | orquestador | — | K0, 016 cerrada | — | — | no | hecha |
 | T0 | tester | Sonnet · high | K1 | rojo, en la app | — | no | hecha |
-| B1 | backend | Sonnet · high | T0 | — | — | ∥ F1, F2 | en curso |
+| B1 | backend | Sonnet · high | T0 | — | — | ∥ F1, F2 | hecha |
 | F1 | frontend | Sonnet · medium | T0 | — | — | ∥ B1 | en curso |
 | F2 | frontend | Sonnet · high | F1, P1 | — | — | ∥ B1, T1 | pendiente |
-| T1 | tester | Sonnet · high | B1 | después | — | ∥ F2, T2 | pendiente |
+| T1 | tester | Sonnet · high | B1 | después | — | ∥ F2, T2 | en curso |
 | T2 | tester | Sonnet · high | F2 | después | — | ∥ T1 | pendiente |
 | V1 | tester | Sonnet · high | T1, T2 | — | — | no | pendiente |
 | D1 | devops | Haiku · medium | V1 | — | — | no | pendiente |

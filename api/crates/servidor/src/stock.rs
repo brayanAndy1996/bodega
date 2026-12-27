@@ -15,7 +15,9 @@ use uuid::Uuid;
 
 use crate::Estado;
 use crate::fallo::{Fallo, a_tiempo};
-use crate::productos::{guardar_producto, para_la_app, sin_stock_al_editar};
+use crate::productos::{
+    dia_escrito, fecha_de_vencimiento, guardar_producto, para_la_app, sin_stock_al_editar,
+};
 use crate::sesion::{Dueno, Sesion};
 
 /// Solo para lo que responden las rutas `/v1/dueno/`.
@@ -58,6 +60,7 @@ async fn anotar_llegada(
         .precio
         .map(|precio| precio_de_venta(precio.0).ok_or(CodigoError::PrecioInvalido))
         .transpose()?;
+    let vence = fecha_de_vencimiento(pedido.vence.as_deref())?;
     let es_del_dueno = del_dueno.is_some();
     let (pagado, proveedor) = del_dueno.unwrap_or_default();
     let pagado = pagado
@@ -72,7 +75,7 @@ async fn anotar_llegada(
         por_kilo,
         cantidad,
         precio,
-        vence: pedido.vence.map(|_| todo!("spec 017")),
+        vence,
         compra: es_del_dueno.then_some(DeCompra {
             pagado,
             proveedor: proveedor.as_ref(),
@@ -189,6 +192,7 @@ pub async fn recibir(
 ) -> Result<(StatusCode, Json<Producto>), Fallo> {
     let Path(id) = llegada?;
     let Json(pedido) = cuerpo?;
+    dia_escrito(pedido.vence.as_deref())?;
     let quien = sesion?.quien;
     let (http, anotada) = anotar_llegada(&estado, quien, id, pedido, None).await?;
     Ok((http, Json(anotada.producto)))
@@ -224,6 +228,7 @@ pub async fn recibir_como_dueno(
 ) -> Result<(StatusCode, Json<ProductoDueno>), Fallo> {
     let Path(id) = llegada?;
     let Json(pedido) = cuerpo?;
+    dia_escrito(pedido.llegada.vence.as_deref())?;
     let Dueno(quien) = dueno?;
     let del_dueno = Some((pedido.pagado, pedido.proveedor));
     let (http, anotada) = anotar_llegada(&estado, quien, id, pedido.llegada, del_dueno).await?;

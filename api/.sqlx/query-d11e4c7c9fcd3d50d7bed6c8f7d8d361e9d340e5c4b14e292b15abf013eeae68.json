@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO productos\n                     (bodega_id, id, codigo, nombre, se_vende_por, precio, minimo, vence, version)\n                 SELECT $1, $2, $3, $4, $5, $6, $7, $8::text::date, version\n                   FROM bodegas WHERE id = $1\n                 ON CONFLICT (bodega_id, id) DO UPDATE\n                     SET codigo = excluded.codigo, nombre = excluded.nombre,\n                         se_vende_por = excluded.se_vende_por, precio = excluded.precio,\n                         minimo = excluded.minimo, vence = excluded.vence,\n                         version = excluded.version, edicion = productos.edicion + 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d11e4c7c9fcd3d50d7bed6c8f7d8d361e9d340e5c4b14e292b15abf013eeae68"
+}

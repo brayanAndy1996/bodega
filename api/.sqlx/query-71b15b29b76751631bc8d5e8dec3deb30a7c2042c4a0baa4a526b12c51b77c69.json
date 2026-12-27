@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE productos SET precio = $3, vence = $4::text::date, edicion = edicion + 1\n                  WHERE bodega_id = $1 AND id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "71b15b29b76751631bc8d5e8dec3deb30a7c2042c4a0baa4a526b12c51b77c69"
+}

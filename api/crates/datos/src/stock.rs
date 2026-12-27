@@ -3,9 +3,11 @@
 
 use dominio::dia::Dia;
 use dominio::stock::{Compra, Proveedor};
+use dominio::vencimiento::queda;
 use dominio::{Costo, Dinero};
 use uuid::Uuid;
 
+use crate::gastos::escrito_el_dia;
 use crate::{Accion, Detalle, Escritura, Lectura, Producto, Quien};
 
 /// Mercadería que llega de un producto.
@@ -103,6 +105,8 @@ pub(crate) struct Movimiento {
     pub cambio: i64,
     /// Con motivo es una corrección; sin él, una llegada.
     pub motivo: Option<Motivo>,
+    /// La fecha que se escribió al recibir; solo una llegada la lleva.
+    pub vence: Option<Dia>,
 }
 
 /// Una fila del libro, con su compra si la anotó el dueño.
@@ -112,6 +116,7 @@ struct Anotado {
     motivo: Option<String>,
     por_kilo: bool,
     cambio: i64,
+    vence: Option<String>,
     con_compra: bool,
     pagado: Option<i64>,
     proveedor: Option<String>,
@@ -132,6 +137,7 @@ impl Anotado {
             && self.producto_id == llegada.producto
             && self.por_kilo == llegada.por_kilo
             && self.cambio == llegada.cantidad
+            && self.vence == llegada.vence.map(escrito_el_dia)
             && compra == pedida
     }
 
@@ -199,6 +205,7 @@ impl Lectura {
         sqlx::query_as!(
             Anotado,
             r#"SELECT m.producto_id, m.tipo, m.motivo, m.por_kilo, m.cambio,
+                      to_char(m.vence, 'YYYY-MM-DD') AS vence,
                       c.id IS NOT NULL AS "con_compra!", c.pagado AS "pagado?",
                       c.proveedor AS "proveedor?"
                  FROM movimientos_stock m
@@ -244,6 +251,15 @@ impl Escritura {
             return Ok(Movido::FormaCambiada(antes));
         }
 
+        // Se mira lo que había antes de sumar: después ya no se sabe si se había acabado.
+        let vence = queda(
+            antes.vence.as_deref().and_then(Dia::leer),
+            llegada.vence,
+            antes.stock,
+            antes.contado,
+        )
+        .map(escrito_el_dia);
+
         // Nadie lo contó y ya se vendió: lo que llega es todo lo que hay.
         if !antes.contado && antes.stock < 0 {
             let a_cero = Movimiento {
@@ -252,6 +268,7 @@ impl Escritura {
                 por_kilo: antes.por_kilo,
                 cambio: -antes.stock,
                 motivo: Some(Motivo::AlRecibir),
+                vence: None,
             };
             self.agregar_al_libro(quien, a_cero).await?;
         }
@@ -261,6 +278,7 @@ impl Escritura {
             por_kilo: llegada.por_kilo,
             cambio: llegada.cantidad,
             motivo: None,
+            vence: llegada.vence,
         };
         self.agregar_al_libro(quien, movimiento).await?;
         if let Some(compra) = llegada.compra {
@@ -274,14 +292,16 @@ impl Escritura {
                     .await?;
             }
         }
-        if precio != antes.precio {
+        // Un solo cambio para los dos: la edición sube una vez.
+        if precio != antes.precio || vence != antes.vence {
             // La versión ya la subió el libro.
             sqlx::query!(
-                "UPDATE productos SET precio = $3, edicion = edicion + 1
+                "UPDATE productos SET precio = $3, vence = $4::text::date, edicion = edicion + 1
                   WHERE bodega_id = $1 AND id = $2",
                 self.0.bodega,
                 antes.id,
-                precio
+                precio,
+                vence
             )
             .execute(&mut *self.0.tx)
             .await?;
@@ -290,7 +310,7 @@ impl Escritura {
         let despues = self.0.producto_guardado(antes.id).await?;
         self.anotar_stock(quien, Accion::MercaderiaRecibida, &antes, &despues)
             .await?;
-        // Aquí solo pudo cambiar el precio.
+        // De lo que se anota aquí solo pudo cambiar el precio: la fecha no va a la bitácora.
         self.anotar_producto(quien, Some(&antes), &despues).await?;
         Ok(Movido::Nuevo(despues))
     }
@@ -328,6 +348,7 @@ impl Escritura {
             por_kilo: correccion.por_kilo,
             cambio,
             motivo: Some(correccion.motivo),
+            vence: None,
         };
         self.agregar_al_libro(quien, movimiento).await?;
         let despues = self.0.producto_guardado(antes.id).await?;
@@ -348,8 +369,10 @@ impl Escritura {
         };
         sqlx::query!(
             "INSERT INTO movimientos_stock
-                 (bodega_id, id, producto_id, tipo, motivo, por_kilo, cambio, version, usuario_id)
-             SELECT $1, coalesce($2, gen_random_uuid()), $3, $4, $5, $6, $7, version, $8
+                 (bodega_id, id, producto_id, tipo, motivo, por_kilo, cambio, version, usuario_id,
+                  vence)
+             SELECT $1, coalesce($2, gen_random_uuid()), $3, $4, $5, $6, $7, version, $8,
+                    $9::text::date
                FROM bodegas WHERE id = $1",
             self.0.bodega,
             movimiento.id,
@@ -358,7 +381,8 @@ impl Escritura {
             movimiento.motivo.map(Motivo::nombre),
             movimiento.por_kilo,
             movimiento.cambio,
-            quien.usuario
+            quien.usuario,
+            movimiento.vence.map(escrito_el_dia)
         )
         .execute(&mut *self.0.tx)
         .await?;

@@ -1,0 +1,268 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Mi Bodega",
+    "description": "Solo lo que agrega la spec 018: dos rutas, cuatro tipos y un código.",
+    "license": {
+      "name": ""
+    },
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/v1/etiquetas": {
+      "post": {
+        "tags": [
+          "productos"
+        ],
+        "summary": "Un PDF con las etiquetas pedidas, con el nombre, el precio y el código de ahora. No guarda nada.",
+        "operationId": "crear_etiquetas",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoEtiquetas"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "El PDF",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "producto_no_existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "etiquetas_invalidas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/v1/nombres/{codigo}": {
+      "get": {
+        "tags": [
+          "productos"
+        ],
+        "summary": "El nombre de un producto de fábrica, según Open Food Facts. Nunca frena: si no se sabe, `null`.",
+        "operationId": "buscar_nombre",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "description": "De 8, 12 o 13 cifras, con su dígito de control",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "7750000000014"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "El nombre, o `null`: no está, no contestó, está apagado, se pasó un tope, o el código lo creó una tienda",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NombreEncontrado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "codigo_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CodigoError": {
+        "type": "string",
+        "description": "Solo el que agrega la spec 018: la lista entera la genera el servidor.",
+        "enum": [
+          "etiquetas_invalidas"
+        ]
+      },
+      "ErrorApi": {
+        "type": "object",
+        "description": "Sin cambios.",
+        "required": [
+          "codigo",
+          "mensaje"
+        ],
+        "properties": {
+          "codigo": {
+            "$ref": "#/components/schemas/CodigoError"
+          },
+          "mensaje": {
+            "type": "string"
+          }
+        }
+      },
+      "EtiquetasDeProducto": {
+        "type": "object",
+        "required": [
+          "producto_id",
+          "cuantas"
+        ],
+        "properties": {
+          "producto_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cuantas": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Sumando todas, hasta 200.",
+            "example": 12,
+            "minimum": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "NombreEncontrado": {
+        "type": "object",
+        "required": [
+          "nombre"
+        ],
+        "properties": {
+          "nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "De 1 a 60 caracteres, listo para la casilla. Viene de Open Food Facts: hay que decirlo donde se muestre.",
+            "example": "Leche evaporada Vaquita 400 g"
+          }
+        }
+      },
+      "PedidoEtiquetas": {
+        "type": "object",
+        "description": "Cuerpo de `POST /v1/etiquetas`.",
+        "required": [
+          "tamano",
+          "etiquetas"
+        ],
+        "properties": {
+          "tamano": {
+            "$ref": "#/components/schemas/TamanoEtiquetas"
+          },
+          "etiquetas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EtiquetasDeProducto"
+            },
+            "description": "En el orden en que salen. Cada producto, una sola vez."
+          }
+        },
+        "additionalProperties": false
+      },
+      "TamanoEtiquetas": {
+        "type": "string",
+        "description": "Hoja A4, hoja carta, o una etiqueta de 50×25 mm por página.",
+        "enum": [
+          "a4",
+          "carta",
+          "etiquetera"
+        ]
+      }
+    },
+    "securitySchemes": {
+      "sesion": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
+}

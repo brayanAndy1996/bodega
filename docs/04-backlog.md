@@ -40,7 +40,7 @@ Pruebas cada etapa cuando quieras: el desarrollo no espera por ti.
 | 015 Resumen y ganancia | 4 | B | Vendido, ganancia, efectivo y más vendidos | 043 | 10* | 011, 014 | P2, P16 |
 | 016 Gastos | 4 | C | Anotar gastos y verlos junto al resumen | 044* | — | 015 | P16 ✎ |
 | 017 Avisos y compras | 4 | C | Lo que se acaba, lo que vence y la lista de compras | 011*, 040, 041, 042 | — | 005 | P9, P11, P12, P17 ✎ |
-| 018 Etiquetas y nombres | 4 | C | PDF de etiquetas y nombres automáticos | 015, 018 | — | 004 | P11, P13, P18 |
+| 018 Etiquetas y nombres | 4 | C | PDF de etiquetas y nombres automáticos | 015, 018 | — | 004 | P9, P10, P11, P13, P18 ✎ |
 | 019 Fotos | 4 | A | Foto del producto, visible solo para su bodega | 012* | — | 004 | P11 |
 | 020 Panel: activar bodegas | 5 | A | Entras a tu panel, ves las bodegas y las activas | 070, 071, 104, 105 | 11* | 003 | ✎ |
 | 021 PIN olvidado | 5 | A | Restableces un PIN y liberas un número ajeno | 003, 072, 073, 106 | — | 020 | ✎ |

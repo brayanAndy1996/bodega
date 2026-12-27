@@ -586,6 +586,25 @@ fn caso(operacion: &str) -> Option<Caso> {
                 ajenos: vec![("bodega_id", revisar(con(hasta, "bodega_id", B.id)))],
             }
         }
+        // Un parámetro no hace nada: lo de B sobra, y sus cifras no entran en las de A.
+        "ver_resumen" | "ver_resumen_dueno" => {
+            let ruta = if operacion == "ver_resumen_dueno" {
+                "/v1/dueno/resumen"
+            } else {
+                "/v1/resumen"
+            };
+            Caso {
+                propio: (
+                    Pedido {
+                        metodo: "GET",
+                        ruta: format!("{ruta}?bodega_id={}", B.id),
+                        cuerpo: Some(json!({ "bodega_id": B.id })),
+                    },
+                    200,
+                ),
+                ajenos: vec![],
+            }
+        }
         "ver_venta" => {
             let ver = |id: &str| Pedido {
                 metodo: "GET",

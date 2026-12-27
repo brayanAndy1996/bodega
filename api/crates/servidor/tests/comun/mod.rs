@@ -1,5 +1,6 @@
 //! Montaje de las pruebas del servidor: base, pedidos, conexiones fingidas, errores esperados y
-//! la comprobación de saldos, ventas, anulaciones y deudas que corre al terminar cada prueba con base.
+//! la comprobación de saldos, ventas, anulaciones, deudas y resúmenes que corre al terminar cada prueba
+//! con base.
 // Cada archivo de pruebas usa solo una parte.
 #![allow(dead_code)]
 
@@ -22,7 +23,7 @@ use secrecy::SecretString;
 use serde_json::{Value, json};
 use servidor::{Ajustes, Extremo};
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
-use sqlx::{AssertSqlSafe, ConnectOptions, Connection, Row};
+use sqlx::{AssertSqlSafe, ConnectOptions, Connection, PgConnection, Row};
 use tokio::task::JoinHandle;
 use tower::ServiceExt;
 
@@ -1939,6 +1940,336 @@ async fn cuentas_distintas(conexion: &PgConnectOptions) -> Result<Vec<String>, s
     Ok(distintas)
 }
 
+// --- El resumen (spec 015) ---
+
+pub async fn ver_resumen(app: &Router, token: &str) -> Respuesta {
+    pedir(app, "GET", "/v1/resumen", Some(token), None).await
+}
+
+pub async fn ver_resumen_dueno(app: &Router, token: &str) -> Respuesta {
+    pedir(app, "GET", "/v1/dueno/resumen", Some(token), None).await
+}
+
+/// Lo de un día, medio y día en que se anuló, sumando venta por venta.
+struct Ventas {
+    dia: String,
+    medio: String,
+    anulada: Option<String>,
+    cuantas: i64,
+    total: i64,
+    /// Líneas con costo, y su importe menos su costo.
+    con_costo: i64,
+    margen: i64,
+    /// El redondeo de las ventas que tienen alguna línea con costo.
+    redondeo: i64,
+    sin_costo: i64,
+}
+
+/// La segunda cuenta de «Siempre cuadra» (spec 015, `contrato/valores.md`): lo que las tablas dicen de
+/// esa bodega en los periodos que terminan en `hoy`, con la forma de [`contratos::Resumen`] y, aparte,
+/// las tres ganancias. No copia la consulta del servidor: suma cada venta con sus líneas y cada pago, y
+/// reparte en Rust.
+pub async fn segunda_cuenta(
+    base: &mut PgConnection,
+    bodega: &str,
+    hoy: &str,
+) -> Result<(Value, Value), sqlx::Error> {
+    let consulta = format!(
+        "SELECT ARRAY(SELECT (date '{hoy}' - n)::text FROM generate_series(6, 0, -1) n),
+                date_trunc('month', date '{hoy}')::date::text"
+    );
+    let fila = sqlx::query(AssertSqlSafe(consulta))
+        .fetch_one(&mut *base)
+        .await?;
+    let (semana, mes): (Vec<String>, String) = (fila.get(0), fila.get(1));
+    let consulta = format!(
+        "WITH cada AS (
+             SELECT v.dia::text AS dia, v.medio, v.total, v.redondeo,
+                    (SELECT (a.en AT TIME ZONE 'America/Lima')::date::text FROM anulaciones a
+                      WHERE a.bodega_id = v.bodega_id AND a.venta_id = v.id) AS anulada,
+                    l.con_costo, l.margen, l.sin_costo
+               FROM ventas v
+              CROSS JOIN LATERAL (
+                    SELECT count(costo) AS con_costo,
+                           coalesce(sum(importe - costo), 0) AS margen,
+                           coalesce(sum(importe) FILTER (WHERE costo IS NULL), 0) AS sin_costo
+                      FROM venta_lineas
+                     WHERE bodega_id = v.bodega_id AND venta_id = v.id) l
+              WHERE v.bodega_id = '{bodega}'
+         )
+         SELECT dia, medio, anulada, count(*), sum(total)::bigint, sum(con_costo)::bigint,
+                sum(margen)::bigint,
+                coalesce(sum(redondeo) FILTER (WHERE con_costo > 0), 0)::bigint,
+                sum(sin_costo)::bigint
+           FROM cada GROUP BY dia, medio, anulada"
+    );
+    let ventas: Vec<Ventas> = sqlx::query(AssertSqlSafe(consulta))
+        .fetch_all(&mut *base)
+        .await?
+        .iter()
+        .map(|f| Ventas {
+            dia: f.get(0),
+            medio: f.get(1),
+            anulada: f.get(2),
+            cuantas: f.get(3),
+            total: f.get(4),
+            con_costo: f.get(5),
+            margen: f.get(6),
+            redondeo: f.get(7),
+            sin_costo: f.get(8),
+        })
+        .collect();
+    // Por día y producto: `(día, id, nombre de ahora, unidades, gramos, importe)`.
+    let consulta = format!(
+        "SELECT v.dia::text, p.id::text, p.nombre,
+                coalesce(sum(l.cantidad) FILTER (WHERE l.modo = 'unidad'), 0)::bigint,
+                coalesce(sum(l.cantidad) FILTER (WHERE l.modo IN ('peso', 'monto')), 0)::bigint,
+                sum(l.importe)::bigint
+           FROM ventas v
+           JOIN venta_lineas l ON l.bodega_id = v.bodega_id AND l.venta_id = v.id
+           JOIN productos p ON p.bodega_id = l.bodega_id AND p.id = l.producto_id
+          WHERE v.bodega_id = '{bodega}'
+            AND NOT EXISTS (SELECT FROM anulaciones a
+                             WHERE a.bodega_id = v.bodega_id AND a.venta_id = v.id)
+          GROUP BY v.dia, p.id, p.nombre"
+    );
+    let productos: Vec<(String, String, String, i64, i64, i64)> =
+        sqlx::query(AssertSqlSafe(consulta))
+            .fetch_all(&mut *base)
+            .await?
+            .iter()
+            .map(|f| (f.get(0), f.get(1), f.get(2), f.get(3), f.get(4), f.get(5)))
+            .collect();
+    // Los pagos y los redondeos que valen, fila por fila: `(día, tipo, medio, céntimos)`.
+    let consulta = format!(
+        "SELECT (m.hora AT TIME ZONE 'America/Lima')::date::text, m.tipo, m.medio, -m.cambio
+           FROM movimientos_cuenta m
+          WHERE m.bodega_id = '{bodega}' AND m.tipo IN ('pago', 'redondeo')
+            AND NOT EXISTS (SELECT FROM movimientos_cuenta a
+                             WHERE a.bodega_id = m.bodega_id AND a.anula = m.id)"
+    );
+    let cuenta: Vec<(String, String, Option<String>, i64)> = sqlx::query(AssertSqlSafe(consulta))
+        .fetch_all(&mut *base)
+        .await?
+        .iter()
+        .map(|f| (f.get(0), f.get(1), f.get(2), f.get(3)))
+        .collect();
+
+    let periodo = |desde: &str| {
+        let dentro = |dia: &str| dia >= desde && dia <= hoy;
+        let [mut cuantas, mut vendido, mut fiado, mut efectivo] = [0; 4];
+        let [mut de_pagos, mut devuelto, mut con_costo] = [0; 3];
+        let [mut ganancia, mut sin_costo] = [0; 2];
+        for v in &ventas {
+            match &v.anulada {
+                Some(anulada) => {
+                    if v.medio == "efectivo" && v.dia.as_str() < desde && dentro(anulada) {
+                        devuelto += v.total;
+                    }
+                }
+                None if dentro(&v.dia) => {
+                    cuantas += v.cuantas;
+                    vendido += v.total;
+                    fiado += if v.medio == "fiado" { v.total } else { 0 };
+                    efectivo += if v.medio == "efectivo" { v.total } else { 0 };
+                    con_costo += v.con_costo;
+                    ganancia += v.margen - v.redondeo;
+                    sin_costo += v.sin_costo;
+                }
+                None => {}
+            }
+        }
+        for (dia, tipo, medio, monto) in &cuenta {
+            if !dentro(dia) {
+                continue;
+            }
+            if tipo == "redondeo" {
+                ganancia -= monto;
+            } else if medio.as_deref() == Some("efectivo") {
+                de_pagos += monto;
+                efectivo += monto;
+            }
+        }
+        let mut suman: Vec<(&str, &str, i64, i64, i64)> = Vec::new();
+        for (dia, id, nombre, unidades, gramos, importe) in &productos {
+            if !dentro(dia) {
+                continue;
+            }
+            match suman.iter_mut().find(|p| p.0 == id) {
+                Some(p) => {
+                    p.2 += unidades;
+                    p.3 += gramos;
+                    p.4 += importe;
+                }
+                None => suman.push((id, nombre, *unidades, *gramos, *importe)),
+            }
+        }
+        // De más soles a menos; empatados, por nombre y luego por `id`, en el orden de bytes.
+        suman.sort_by(|a, b| b.4.cmp(&a.4).then(a.1.cmp(b.1)).then(a.0.cmp(b.0)));
+        let mas_vendidos: Vec<Value> = suman
+            .iter()
+            .take(3)
+            .map(|(id, nombre, unidades, gramos, importe)| {
+                json!({
+                    "producto_id": id, "nombre": nombre, "unidades": unidades, "gramos": gramos,
+                    "importe": importe,
+                })
+            })
+            .collect();
+        let se_sabe = cuantas == 0 || con_costo > 0;
+        (
+            json!({
+                "desde": desde, "ventas": cuantas, "vendido": vendido, "fiado": fiado,
+                "efectivo": efectivo, "de_pagos": de_pagos, "devuelto": devuelto,
+                "mas_vendidos": mas_vendidos,
+            }),
+            json!({ "ganancia": se_sabe.then_some(ganancia), "sin_costo": sin_costo }),
+        )
+    };
+    let dias: Vec<Value> = semana
+        .iter()
+        .map(|dia| {
+            let vendido: i64 = ventas
+                .iter()
+                .filter(|v| v.anulada.is_none() && &v.dia == dia)
+                .map(|v| v.total)
+                .sum();
+            json!({ "dia": dia, "vendido": vendido })
+        })
+        .collect();
+    let (de_hoy, gano_hoy) = periodo(hoy);
+    let (de_7_dias, gano_7) = periodo(&semana[0]);
+    let (del_mes, gano_mes) = periodo(&mes);
+    Ok((
+        json!({
+            "hoy": hoy, "de_hoy": de_hoy, "de_7_dias": de_7_dias, "del_mes": del_mes, "dias": dias,
+        }),
+        json!({ "de_hoy": gano_hoy, "de_7_dias": gano_7, "del_mes": gano_mes }),
+    ))
+}
+
+/// En qué no coincide lo que respondió la ruta del dueño con la segunda cuenta de esa bodega, cifra por
+/// cifra. Vacío: cuadra.
+pub async fn resumen_descuadrado(
+    base: &mut PgConnection,
+    bodega: &str,
+    dicho: &Value,
+) -> Result<Vec<String>, sqlx::Error> {
+    let Some(hoy) = dicho["resumen"]["hoy"].as_str() else {
+        return Ok(vec![format!("no es un resumen: {dicho}")]);
+    };
+    let (resumen, ganancias) = segunda_cuenta(base, bodega, hoy).await?;
+    let mut distintos = Vec::new();
+    let mut comparar = |que: &str, ruta: &Value, tablas: &Value| {
+        if ruta != tablas {
+            distintos.push(format!("{que}: la ruta dice {ruta} y las tablas {tablas}"));
+        }
+    };
+    for periodo in ["de_hoy", "de_7_dias", "del_mes"] {
+        for campo in [
+            "desde",
+            "ventas",
+            "vendido",
+            "fiado",
+            "efectivo",
+            "de_pagos",
+            "devuelto",
+            "mas_vendidos",
+        ] {
+            let que = format!("{periodo}.{campo}");
+            comparar(
+                &que,
+                &dicho["resumen"][periodo][campo],
+                &resumen[periodo][campo],
+            );
+        }
+        comparar(
+            &format!("ganancia {periodo}"),
+            &dicho[periodo],
+            &ganancias[periodo],
+        );
+    }
+    comparar("dias", &dicho["resumen"]["dias"], &resumen["dias"]);
+    let dias = dicho["resumen"]["dias"].as_array();
+    let suma: i64 = dias
+        .into_iter()
+        .flatten()
+        .filter_map(|dia| dia["vendido"].as_i64())
+        .sum();
+    comparar(
+        "lo que suman los días",
+        &json!(suma),
+        &dicho["resumen"]["de_7_dias"]["vendido"],
+    );
+    Ok(distintos)
+}
+
+/// Los resúmenes que no cuadran (spec 015, «Siempre cuadra»), en cada bodega con ventas o pagos: las
+/// dos rutas, contra [`segunda_cuenta`] y contra `GET /v1/ventas`. Entra con una sesión propia, que
+/// borra al salir.
+async fn resumenes_distintos(conexion: &PgConnectOptions) -> Result<Vec<String>, sqlx::Error> {
+    const TOKEN: &str = "5a1d07";
+    let mut base = conexion.connect().await?;
+    let bodegas = "SELECT bodega_id::text FROM ventas
+                   UNION SELECT bodega_id::text FROM movimientos_cuenta ORDER BY 1 LIMIT 12";
+    let bodegas = sqlx::query(bodegas).fetch_all(&mut base).await?;
+    let mut distintos = Vec::new();
+    for (n, fila) in (0..).zip(bodegas) {
+        let bodega: String = fila.get(0);
+        let token = format!("{TOKEN}{n:058x}");
+        let abrir = format!(
+            "INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella)
+             SELECT bodega_id, id, gen_random_uuid(), sha256('{token}')
+               FROM usuarios WHERE bodega_id = '{bodega}' AND rol = 'dueno' AND activo LIMIT 1"
+        );
+        let abiertas = sqlx::raw_sql(AssertSqlSafe(abrir))
+            .execute(&mut base)
+            .await?;
+        if abiertas.rows_affected() == 0 {
+            continue;
+        }
+        let app = Prueba::servidor_de(conexion, ajustes(CLAVE));
+        let del_dueno = ver_resumen_dueno(&app, &token).await;
+        let de_todos = ver_resumen(&app, &token).await;
+        let cual = &bodega[bodega.len() - 2..];
+        if (del_dueno.estado, de_todos.estado) != (200, 200) {
+            distintos.push(format!(
+                "bodega {cual}: contestan {} y {}",
+                del_dueno.estado, de_todos.estado
+            ));
+        } else {
+            let dicho: Value = serde_json::from_str(&del_dueno.texto).unwrap_or_default();
+            let todos: Value = serde_json::from_str(&de_todos.texto).unwrap_or_default();
+            if todos != dicho["resumen"] {
+                distintos.push(format!(
+                    "bodega {cual}: las dos rutas dicen cosas distintas"
+                ));
+            }
+            for que in resumen_descuadrado(&mut base, &bodega, &dicho).await? {
+                distintos.push(format!("bodega {cual}: {que}"));
+            }
+            let lista = ventas_del_dia(&app, &token, "").await;
+            let lista: Value = serde_json::from_str(&lista.texto).unwrap_or_default();
+            let de_hoy = &todos["de_hoy"];
+            if (&lista["suma"]["vendido"], &lista["suma"]["ventas"])
+                != (&de_hoy["vendido"], &de_hoy["ventas"])
+                || todos["dias"][6]["vendido"] != lista["suma"]["vendido"]
+            {
+                distintos.push(format!(
+                    "bodega {cual}: hoy no es lo de GET /v1/ventas, {}",
+                    lista["suma"]
+                ));
+            }
+        }
+        let cerrar = format!("DELETE FROM sesiones WHERE huella = sha256('{token}')");
+        sqlx::raw_sql(AssertSqlSafe(cerrar))
+            .execute(&mut base)
+            .await?;
+    }
+    base.close().await?;
+    Ok(distintos)
+}
+
 /// Lo que da `consulta`, en otro hilo y con su propio reactor: `drop` no puede esperar a la base
 /// dentro del de la prueba.
 fn aparte<T: Send>(
@@ -1978,6 +2309,8 @@ impl Drop for Prueba {
         assert_eq!(dias, nada, "lo vendido de un día no cuadra con la ruta");
         let cuentas = aparte(20, cuentas_distintas(&self.conexion));
         assert_eq!(cuentas, nada, "lo que responde una cuenta no suma su deuda");
+        let resumenes = aparte(60, resumenes_distintos(&self.conexion));
+        assert_eq!(resumenes, nada, "el resumen no cuadra");
     }
 }
 

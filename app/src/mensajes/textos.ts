@@ -1,5 +1,6 @@
 // Los mensajes que van a WhatsApp y lo que dicen sus pantallas (spec 012, contrato/valores.md).
 // Aquí no se calcula ningún monto: se escriben los que llegan.
+import { fechaEnPalabras } from '../avisos/textos';
 import { centimos, escribirSoles, type Centimos } from '../calculo';
 import type { VentaDePapel } from '../tiquetera/papel';
 import { escribirFechaEntera, escribirRedondeo } from '../ventas/textos';
@@ -54,6 +55,20 @@ export const mensajeDeDeuda = (bodega: string, deuda: Centimos): string =>
     `Le recordamos que tiene ${escribirSoles(deuda)} por pagar.`,
     'Si ya pagó, no tome en cuenta este mensaje. ¡Gracias!',
   ].join('\n');
+
+const EN_LA_LISTA = 100;
+
+/** Solo nombres: ni cantidades, ni precios, ni costos (spec 017). `hoy`: «2026-12-22». */
+export function listaDeCompras(bodega: string, hoy: string, nombres: string[]): string {
+  const mas = nombres.length - EN_LA_LISTA;
+  return [
+    bodega,
+    `Lista de compras · ${fechaEnPalabras(hoy)}`,
+    '',
+    ...nombres.slice(0, EN_LA_LISTA).map((nombre) => `- ${nombre}`),
+    ...(mas > 0 ? [`y ${mas} más`] : []),
+  ].join('\n');
+}
 
 // ---------------------------------------------------------------- las pantallas
 

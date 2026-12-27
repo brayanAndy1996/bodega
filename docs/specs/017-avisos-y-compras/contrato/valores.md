@@ -93,7 +93,7 @@ https://wa.me/?text=Bodega%20Rosita%0ALista%20de%20compras%20%C2%B7%2022%20de%20
 
 ## Fecha escrita (solo en la app)
 
-Tres casillas de números: «Día», «Mes» y «Año». El aviso sale al tocar el botón, bajo las casillas, y se quita al escribir en una; lo entendido, mientras se escribe. Las tres vacías: sin fecha. Dos cifras de año son 20 y esas dos.
+Tres casillas de números: «Día», «Mes» y «Año». El aviso sale al tocar el botón, bajo las casillas, y se quita al escribir en una; lo entendido, mientras se escribe. Las tres vacías: sin fecha. Dos cifras de año son 20 y esas dos, menos `20`: es un año a medio escribir, y no dice nada debajo.
 
 | Día | Mes | Año | Queda |
 | --- | --- | --- | --- |
@@ -105,7 +105,7 @@ Tres casillas de números: «Día», «Mes» y «Año». El aviso sale al tocar 
 | Día | Mes | Año | Aviso |
 | --- | --- | --- | --- |
 | `24` | — | `26` | Escribe el mes y el año. Si no dice el día, déjalo vacío. |
-| `24` | `12` | — · `7` · `202` | Escribe el año así: 2027 |
+| `24` | `12` | — · `7` · `20` · `202` | Escribe el año así: 2027 |
 | `29` | `2` | `2027` | Ese día no existe. Revísalo. |
 | `31` | `4` | `27` | Ese día no existe. Revísalo. |
 | `0` | `12` | `26` | Ese día no existe. Revísalo. |

@@ -106,6 +106,8 @@ const CODIGOS: Record<CodigoError, true> = {
   registros_frenados: true,
   no_disponible: true,
   cantidad_invalida: true,
+  minimo_invalido: true,
+  vencimiento_invalido: true,
   costo_invalido: true,
   proveedor_invalido: true,
   solo_dueno: true,
@@ -223,7 +225,10 @@ function esProducto(v: unknown): v is Producto {
     Number.isSafeInteger(v.stock) &&
     typeof v.contado === 'boolean' &&
     Number.isSafeInteger(v.version) &&
-    Number.isSafeInteger(v.edicion)
+    Number.isSafeInteger(v.edicion) &&
+    // Los dos pueden faltar: un producto sin ellos, o de un servidor anterior.
+    (v.minimo == null || Number.isSafeInteger(v.minimo)) &&
+    esDiaONada(v.vence)
   );
 }
 

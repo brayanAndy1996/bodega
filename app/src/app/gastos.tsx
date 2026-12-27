@@ -64,8 +64,11 @@ const CADA_MS = 30_000;
 
 export default function GastosYCompras() {
   const sesion = useSyncExternalStore(suscribirVentas, sesionDeVentas);
-  // Con otra sesión se monta de nuevo: ni la lista, ni lo escrito, ni los avisos pasan a ella.
-  return <DeUnaSesion key={sesion?.token ?? ''} />;
+  const [deQuien, setDeQuien] = useState(sesion?.token);
+  if (sesion && sesion.token !== deQuien) setDeQuien(sesion.token);
+  // Con otra sesión se monta de nuevo: ni la lista, ni lo escrito, ni los avisos pasan a ella. Al
+  // quedar sin ninguna no: montada de nuevo iría a la bienvenida, sin decir por qué se cerró.
+  return <DeUnaSesion key={deQuien ?? ''} />;
 }
 
 function DeUnaSesion() {

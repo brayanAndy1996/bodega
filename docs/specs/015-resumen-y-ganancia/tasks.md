@@ -10,7 +10,7 @@ Empieza cuando la 014 esté cerrada; P1 puede ir ya. Cada agente **escribe solo 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta T3 | hecha |
 | K0 | arquitecto | Opus · medium | 014 cerrada | — | — | ∥ P1 | hecha |
-| K1 | orquestador | — | K0 | — | — | ∥ P1 | pendiente |
+| K1 | orquestador | — | K0 | — | — | ∥ P1 | hecha |
 | K2 | frontend | Sonnet · low | K1 | — | — | ∥ T1, T2, P1 | pendiente |
 | T1 | tester | Opus · high | K1 | rojo | — | ∥ T2, T3 | pendiente |
 | T2 | tester | Sonnet · high | K1 | rojo | — | ∥ T1, T3 | pendiente |

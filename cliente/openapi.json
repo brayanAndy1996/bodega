@@ -1331,6 +1331,62 @@
         ]
       }
     },
+    "/v1/dueno/resumen": {
+      "get": {
+        "tags": [
+          "dueno"
+        ],
+        "summary": "El resumen con la ganancia. Solo el dueño.",
+        "operationId": "ver_resumen_dueno",
+        "responses": {
+          "200": {
+            "description": "El resumen y las ganancias, del mismo instante",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumenDueno"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "solo_dueno",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
     "/v1/dueno/ventas-marcadas": {
       "get": {
         "tags": [
@@ -1864,6 +1920,52 @@
           },
           "422": {
             "description": "codigo_invalido, codigo_de_otra_tienda, nombre_de_producto_invalido, precio_invalido o cantidad_invalida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/v1/resumen": {
+      "get": {
+        "tags": [
+          "resumen"
+        ],
+        "summary": "Lo vendido hoy, en 7 días y en el mes. No lleva ganancias ni costos.",
+        "operationId": "ver_resumen",
+        "responses": {
+          "200": {
+            "description": "El resumen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Resumen"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
             "content": {
               "application/json": {
                 "schema": {
@@ -3166,6 +3268,25 @@
           }
         }
       },
+      "DiaVendido": {
+        "type": "object",
+        "description": "Lo que se vendió un día.",
+        "required": [
+          "dia",
+          "vendido"
+        ],
+        "properties": {
+          "dia": {
+            "type": "string",
+            "description": "Un día de Lima.",
+            "example": "2026-12-22",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "vendido": {
+            "$ref": "#/components/schemas/Centimos"
+          }
+        }
+      },
       "ErrorApi": {
         "type": "object",
         "description": "Cuerpo de toda respuesta de error.",
@@ -3196,6 +3317,30 @@
           "responde",
           "no_responde"
         ]
+      },
+      "Ganancia": {
+        "type": "object",
+        "description": "Lo que se ganó en un periodo.",
+        "required": [
+          "sin_costo"
+        ],
+        "properties": {
+          "ganancia": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Saldo",
+                "description": "Lo cobrado menos el costo de lo que tiene costo, menos los redondeos. Bajo cero, se perdió.\nVacía si hubo ventas y nada de lo vendido tenía costo."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sin_costo": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "Lo vendido que no tenía costo anotado al venderse. No está en `ganancia`."
+          }
+        }
       },
       "Ingreso": {
         "type": "object",
@@ -3534,6 +3679,46 @@
             "items": {
               "$ref": "#/components/schemas/Producto"
             }
+          }
+        }
+      },
+      "MasVendido": {
+        "type": "object",
+        "description": "Un producto y todo lo que se vendió de él en el periodo.",
+        "required": [
+          "producto_id",
+          "nombre",
+          "unidades",
+          "gramos",
+          "importe"
+        ],
+        "properties": {
+          "gramos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Lo que se vendió por kilo. Los dos llevan algo solo si el producto cambió de forma en el\nperiodo.",
+            "example": 0,
+            "minimum": 0
+          },
+          "importe": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "La suma de sus líneas, antes del redondeo de cada venta."
+          },
+          "nombre": {
+            "type": "string",
+            "description": "El de ahora.",
+            "example": "Leche de ejemplo 400 g"
+          },
+          "producto_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unidades": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Lo que se vendió por unidad.",
+            "example": 5,
+            "minimum": 0
           }
         }
       },
@@ -3878,6 +4063,63 @@
           }
         }
       },
+      "Periodo": {
+        "type": "object",
+        "description": "Cuenta solo las ventas y los pagos que valen: lo anulado no suma.",
+        "required": [
+          "desde",
+          "ventas",
+          "vendido",
+          "fiado",
+          "efectivo",
+          "de_pagos",
+          "devuelto",
+          "mas_vendidos"
+        ],
+        "properties": {
+          "de_pagos": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "La parte de `efectivo` que son pagos de fiados."
+          },
+          "desde": {
+            "type": "string",
+            "description": "Su primer día. El último es siempre hoy.",
+            "example": "2026-12-22",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "devuelto": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "Efectivo de ventas anteriores al periodo que se anularon dentro de él. No está restado de\n`efectivo`."
+          },
+          "efectivo": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "Las ventas en efectivo y los pagos de fiados en efectivo. Puede pasar de `vendido`."
+          },
+          "fiado": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "La parte de `vendido` que se fió, aunque ya la hayan pagado."
+          },
+          "mas_vendidos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MasVendido"
+            },
+            "description": "Los tres productos que más soles sumaron, de mayor a menor.",
+            "maxItems": 3
+          },
+          "vendido": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "Lo cobrado por ellas y lo fiado, por el día de la venta."
+          },
+          "ventas": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cuántas ventas.",
+            "example": 5,
+            "minimum": 0
+          }
+        }
+      },
       "Pin": {
         "type": "string",
         "description": "PIN que escribe la persona. Sin `Debug` ni `Serialize`: no se muestra ni se devuelve.",
@@ -3997,6 +4239,69 @@
           },
           "pin": {
             "$ref": "#/components/schemas/Pin"
+          }
+        }
+      },
+      "Resumen": {
+        "type": "object",
+        "description": "Lo vendido en tres periodos que terminan hoy. No lleva ganancias ni costos.",
+        "required": [
+          "hoy",
+          "de_hoy",
+          "de_7_dias",
+          "del_mes",
+          "dias"
+        ],
+        "properties": {
+          "de_7_dias": {
+            "$ref": "#/components/schemas/Periodo",
+            "description": "Hoy y los seis días anteriores."
+          },
+          "de_hoy": {
+            "$ref": "#/components/schemas/Periodo"
+          },
+          "del_mes": {
+            "$ref": "#/components/schemas/Periodo",
+            "description": "Desde el día 1 de este mes hasta hoy."
+          },
+          "dias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiaVendido"
+            },
+            "description": "Los mismos siete días, del más antiguo a hoy. Uno sin ventas va en 0.",
+            "maxItems": 7,
+            "minItems": 7
+          },
+          "hoy": {
+            "type": "string",
+            "description": "El día de Lima de ahora, según el servidor.",
+            "example": "2026-12-22",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          }
+        }
+      },
+      "ResumenDueno": {
+        "type": "object",
+        "description": "El resumen con lo que solo ve el dueño.",
+        "required": [
+          "resumen",
+          "de_hoy",
+          "de_7_dias",
+          "del_mes"
+        ],
+        "properties": {
+          "de_7_dias": {
+            "$ref": "#/components/schemas/Ganancia"
+          },
+          "de_hoy": {
+            "$ref": "#/components/schemas/Ganancia"
+          },
+          "del_mes": {
+            "$ref": "#/components/schemas/Ganancia"
+          },
+          "resumen": {
+            "$ref": "#/components/schemas/Resumen"
           }
         }
       },

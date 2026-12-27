@@ -227,6 +227,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/dueno/resumen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** El resumen con la ganancia. Solo el dueño. */
+        get: operations["ver_resumen_dueno"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/dueno/ventas-marcadas": {
         parameters: {
             query?: never;
@@ -328,6 +345,23 @@ export interface paths {
         get?: never;
         /** Crea o edita un producto. Repetir el mismo pedido no cambia nada. */
         put: operations["guardar_producto"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/resumen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lo vendido hoy, en 7 días y en el mes. No lleva ganancias ni costos. */
+        get: operations["ver_resumen"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -770,6 +804,15 @@ export interface components {
             /** @description Como se vendió esa vez, no como se vende ahora. */
             se_vendio_por: components["schemas"]["SeVendePor"];
         };
+        /** @description Lo que se vendió un día. */
+        DiaVendido: {
+            /**
+             * @description Un día de Lima.
+             * @example 2026-12-22
+             */
+            dia: string;
+            vendido: components["schemas"]["Centimos"];
+        };
         /** @description Cuerpo de toda respuesta de error. */
         ErrorApi: {
             codigo: components["schemas"]["CodigoError"];
@@ -786,6 +829,12 @@ export interface components {
          * @enum {string}
          */
         EstadoBase: "responde" | "no_responde";
+        /** @description Lo que se ganó en un periodo. */
+        Ganancia: {
+            ganancia?: components["schemas"]["Saldo"] | null;
+            /** @description Lo vendido que no tenía costo anotado al venderse. No está en `ganancia`. */
+            sin_costo: components["schemas"]["Centimos"];
+        };
         /** @description Cuerpo de `POST /v1/sesiones`. */
         Ingreso: {
             /** @example 900 000 001 */
@@ -899,6 +948,31 @@ export interface components {
             /** @description Falta más: hay que pedir otra vez desde la `version` del último. */
             hay_mas: boolean;
             productos: components["schemas"]["Producto"][];
+        };
+        /** @description Un producto y todo lo que se vendió de él en el periodo. */
+        MasVendido: {
+            /**
+             * Format: int64
+             * @description Lo que se vendió por kilo. Los dos llevan algo solo si el producto cambió de forma en el
+             *     periodo.
+             * @example 0
+             */
+            gramos: number;
+            /** @description La suma de sus líneas, antes del redondeo de cada venta. */
+            importe: components["schemas"]["Centimos"];
+            /**
+             * @description El de ahora.
+             * @example Leche de ejemplo 400 g
+             */
+            nombre: string;
+            /** Format: uuid */
+            producto_id: string;
+            /**
+             * Format: int64
+             * @description Lo que se vendió por unidad.
+             * @example 5
+             */
+            unidades: number;
         };
         /**
          * @description Con qué pagó.
@@ -1029,6 +1103,35 @@ export interface components {
             cliente: components["schemas"]["Cliente"];
             pago: components["schemas"]["MovimientoDeCuenta"];
         };
+        /** @description Cuenta solo las ventas y los pagos que valen: lo anulado no suma. */
+        Periodo: {
+            /** @description La parte de `efectivo` que son pagos de fiados. */
+            de_pagos: components["schemas"]["Centimos"];
+            /**
+             * @description Su primer día. El último es siempre hoy.
+             * @example 2026-12-22
+             */
+            desde: string;
+            /**
+             * @description Efectivo de ventas anteriores al periodo que se anularon dentro de él. No está restado de
+             *     `efectivo`.
+             */
+            devuelto: components["schemas"]["Centimos"];
+            /** @description Las ventas en efectivo y los pagos de fiados en efectivo. Puede pasar de `vendido`. */
+            efectivo: components["schemas"]["Centimos"];
+            /** @description La parte de `vendido` que se fió, aunque ya la hayan pagado. */
+            fiado: components["schemas"]["Centimos"];
+            /** @description Los tres productos que más soles sumaron, de mayor a menor. */
+            mas_vendidos: components["schemas"]["MasVendido"][];
+            /** @description Lo cobrado por ellas y lo fiado, por el día de la venta. */
+            vendido: components["schemas"]["Centimos"];
+            /**
+             * Format: int64
+             * @description Cuántas ventas.
+             * @example 5
+             */
+            ventas: number;
+        };
         /** @description PIN que escribe la persona. Sin `Debug` ni `Serialize`: no se muestra ni se devuelve. */
         Pin: string;
         Producto: {
@@ -1096,6 +1199,28 @@ export interface components {
              */
             nombre: string;
             pin: components["schemas"]["Pin"];
+        };
+        /** @description Lo vendido en tres periodos que terminan hoy. No lleva ganancias ni costos. */
+        Resumen: {
+            /** @description Hoy y los seis días anteriores. */
+            de_7_dias: components["schemas"]["Periodo"];
+            de_hoy: components["schemas"]["Periodo"];
+            /** @description Desde el día 1 de este mes hasta hoy. */
+            del_mes: components["schemas"]["Periodo"];
+            /** @description Los mismos siete días, del más antiguo a hoy. Uno sin ventas va en 0. */
+            dias: components["schemas"]["DiaVendido"][];
+            /**
+             * @description El día de Lima de ahora, según el servidor.
+             * @example 2026-12-22
+             */
+            hoy: string;
+        };
+        /** @description El resumen con lo que solo ve el dueño. */
+        ResumenDueno: {
+            de_7_dias: components["schemas"]["Ganancia"];
+            de_hoy: components["schemas"]["Ganancia"];
+            del_mes: components["schemas"]["Ganancia"];
+            resumen: components["schemas"]["Resumen"];
         };
         /** @description Ya están revisadas. */
         Revisadas: {
@@ -2288,6 +2413,53 @@ export interface operations {
             };
         };
     };
+    ver_resumen_dueno: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El resumen y las ganancias, del mismo instante */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResumenDueno"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description solo_dueno */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
     ver_ventas_marcadas: {
         parameters: {
             query?: {
@@ -2704,6 +2876,44 @@ export interface operations {
             };
             /** @description codigo_invalido, codigo_de_otra_tienda, nombre_de_producto_invalido, precio_invalido o cantidad_invalida */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    ver_resumen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El resumen */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Resumen"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

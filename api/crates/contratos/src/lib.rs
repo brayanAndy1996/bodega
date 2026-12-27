@@ -26,6 +26,7 @@ mod errores;
 mod marcadas;
 mod pagos;
 mod productos;
+mod resumen;
 mod stock;
 mod ventas;
 
@@ -44,6 +45,7 @@ pub use pagos::{AnularPago, DatosPago, MedioDeCobro, PagoGuardado};
 pub use productos::{
     Centimos, ChoqueProducto, DatosProducto, ListaProductos, Producto, SeVendePor,
 };
+pub use resumen::{DiaVendido, Ganancia, MasVendido, Periodo, Resumen, ResumenDueno};
 pub use stock::{
     Costo, DatosCorreccion, DatosLlegada, DatosLlegadaDueno, DatosProductoDueno, MotivoCorreccion,
     ProductoDueno,

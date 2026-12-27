@@ -330,6 +330,19 @@ Sirve para anotar y quitar gastos, ver tus compras y ver que **Resumen** los cue
 10. Las flechas junto a **Este mes** llevan a otros meses que tengan algo.
 11. Con la lista a la vista, pon el modo avión, sal de la app y vuelve. Sale «Sin internet. Puede faltar lo último que anotaste.» y bajo **Anotar gasto** dice «Necesita internet». Si entras sin haber visto la lista, dice «Para ver tus gastos necesitas internet.».
 
+## Cómo probar los avisos y la lista de compras
+
+Sirve para ver que la app avisa lo que se acaba y lo que vence. Usa datos inventados.
+
+1. Levanta el servidor con `docker compose -f infra/docker-compose.yml up -d --build` y corre `npm run app`, como en **Cómo empezar**.
+2. Crea **Gaseosa 500 ml** sin código, con 8 unidades, **Avísame cuando queden** 5 y una fecha de dentro de una semana.
+3. En **Inicio**, la campana dice 1. Tócala: la gaseosa sale en **Vencimientos**.
+4. Vende 3 gaseosas. La campana sigue en 1 y la gaseosa sale además en **Se están acabando**.
+5. Toca **Enviar lista de compras**: se abre WhatsApp con el nombre, sin cantidades ni precios.
+6. En el producto, toca **Llegó más** y suma 24. Deja de estar en **Se están acabando**.
+7. Edítalo y borra las tres casillas de la fecha. La campana queda sin número.
+8. Pon el celular en modo avión: **Avisos** se ve igual y el botón de la lista dice **Necesita internet**.
+
 ## Cómo pasar una bodega de prueba a Básico
 
 En Básico se usa un celular a la vez: si entras en otro, el primero se cierra. Sirve para probarlo.

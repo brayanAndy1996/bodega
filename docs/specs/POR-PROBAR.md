@@ -168,3 +168,10 @@ Lo que ninguna máquina comprueba. El usuario lo prueba cuando quiere; nada espe
 | 016 | Las compras | ¿Sirve verlas así, una fila por producto, o harían falta juntas por proveedor? | |
 | 016 | Letra grande y lector de pantalla | La tarjeta, las filas y la hoja se leen completas | |
 | 016 | Avisos con el teclado abierto | En un celular chico, en «Llegó más», «Otro monto», «Por kilo» y «Corregir», tocar el botón sin llenar algo: ¿se ven a la vez el aviso y la casilla? | |
+| 017 | Poner mínimos de verdad | En 10 productos: ¿se entiende «Avísame cuando queden»? ¿El aviso llega a tiempo? | |
+| 017 | Fechas de envases | Copiar 10 fechas, también las que solo dicen mes y año: ¿las tres casillas ayudan? | |
+| 017 | La lista de compras | Enviarla a quien compra: ¿falta decir cuánto queda o cuánto pedir? | |
+| 017 | La campana | Tras una semana de uso, ¿el número sirve o ya no se mira? | |
+| 017 | Recibir algo que vence | Con uno que ya tenía fecha: ¿se entiende con cuál se queda? | |
+| 017 | Letra grande y lector de pantalla | «Avisos», los filtros y las tres casillas se leen completos | |
+| 017 | El teclado en la fecha y el mínimo | En un celular chico, escribir mal la fecha o poner 0 de mínimo y tocar el botón: ¿se ven la casilla, el aviso y el botón? | |

@@ -23,3 +23,4 @@
 - [ ] ¿Cambia lo que el celular guarda o espera del servidor? → qué pasa con quien viene de la versión anterior
 - [ ] ¿Una función de la base corre con permisos propios (`SECURITY DEFINER`)? → nadie puede ejecutarla ni engancharla a otra tabla
 - [ ] ¿Alguien escribe un dato mirando otro que puede cambiar mientras tanto? → el pedido dice cuál veía
+- [ ] ¿Una fila pone algo al lado de un nombre? → se mira a 360 con «Mantequilla» y el texto más largo del otro lado: ninguna palabra se parte

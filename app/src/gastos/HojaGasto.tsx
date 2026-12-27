@@ -94,12 +94,13 @@ export function HojaGasto({
 
   async function enviar() {
     if (ocupado.current) return;
+    // Antes de avisar: con el teclado abierto, en un celular bajo el aviso tapa la casilla.
+    Keyboard.dismiss();
     if (!concepto.trim()) return setAviso(SIN_CONCEPTO);
     if (typeof leido !== 'number') return setAviso(AVISO_DE_MONTO[leido]);
     ocupado.current = true;
     setEnviando(true);
     setAviso(null);
-    Keyboard.dismiss();
     const resultado = await anotar(id, { concepto, monto: leido, fecha });
     ocupado.current = false;
     setEnviando(false);

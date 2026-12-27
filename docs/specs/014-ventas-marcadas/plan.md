@@ -154,6 +154,7 @@ Unas 350 líneas de servidor, una pantalla y la entrega. Si se alarga, el corte 
 ## Riesgos
 
 - **Aceptado**: quien roba un celular y toca «Salir» antes de que el dueño lo mire puede inventar ventas «de antes», sin marca, hasta 90 días. Hace falta una app alterada; con la sesión abierta ya podía hacer lo mismo y más; no ve nada de la bodega; y el dueño las ve en «Ventas» y las anula. Lo corta cambiar el PIN o, si es de un vendedor, retirarlo. Marcar todo lo que llega tras «Salir» marcaría lo normal. En Básico pasa sin tocar «Salir»: al entrar en otro, el celular perdido se cierra por `otro_celular`, que no marca. El remedio es el mismo.
+- **Aceptado** (R1): un celular más de 3 días adelantado que corrige su hora y tarda en enviar hasta que la hora real alcanza la falsa. Para entonces `reloj` ya no es menor que `hora` y, con la sesión cerrada, da 422. El servidor no puede distinguirlo de una venta hecha fuera de plazo. Queda a la vista para el cuaderno.
 - Si a un celular le cerraron la sesión sin señal, siguió vendiendo, y otra persona entra en él menos de 5 minutos después de una venta que no alcanzó a entregarse, esa queda a nombre de quien entró, a la hora del ingreso (también si ya es otro día) y sin marca. Casi nunca: «Ingreso» la entrega antes.
 - Quien tiene un celular robado puede inventar ventas y fiados hasta 3 días después del cierre. Quedan marcados y se anulan; cambiar el PIN lo corta.
 - Un celular prendido con una fecha vieja que cae justo entre dos sesiones suyas ve rechazada una venta real. Queda a la vista para el cuaderno.

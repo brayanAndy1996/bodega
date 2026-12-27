@@ -217,8 +217,9 @@ Una columna de 560 de ancho como máximo, igual en computadora y en celular.
 | | `gracia` | Venció el 06/02/2027 |
 | | `solo_ver` | Venció el 06/02/2027 |
 | Estado | etiqueta | En prueba · Activa · En gracia · Solo ver |
-| Bodega | botones | Activar o ampliar · Volver |
-| | pagos | Pagos anotados · Todavía no hay pagos. · 1 mes · Básico · S/ 30.00, o «Sin cobro» · Anotado el 01/02/2027 por {usuario} · Deshecho |
+| Bodega | arriba, bajo el estado | Registrada el 22/12/2026 |
+| | botones | Activar o ampliar · Volver |
+| | pagos | Pagos anotados · Todavía no hay pagos. · 1 mes · Básico · S/ 30.00, o «Sin cobro» · Anotado el 01/02/2027. Usuario: {usuario} · Deshecho |
 | | el último | Deshacer |
 | Activar | preguntas | ¿Qué plan? Básico: un celular / Negocio: hasta 5 celulares · ¿Cuántos meses? · ¿Cuánto te pagó? |
 | | bajo el monto | Si no le cobraste, escribe 0. |

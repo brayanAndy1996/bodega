@@ -42,7 +42,7 @@ El 2026-12-23 el usuario autorizó seguir con las que faltan, en este orden: 009
 | 017 Avisos y compras | C | en curso | D1 | Etapa 4. Pantallas dibujadas |
 | 018 Etiquetas y nombres | C | aprobada | K1 | Etapa 4. Pantallas dibujadas. Va después de la 017 |
 | 019 Fotos | A | aprobada | K0 | Etapa 4. Pantallas dibujadas. Va después de la 018 |
-| 020 Panel: activar bodegas | A | aprobada | P1 | Etapa 5. Va después de la 019 |
+| 020 Panel: activar bodegas | A | aprobada | K0 | Etapa 5. Pantallas dibujadas. Va después de la 019 |
 | 021 PIN olvidado | A | pendiente | — | Etapa 5 |
 | 022 Suscripción | B | pendiente | — | Etapa 5 |
 | 023 Vendedores | A | pendiente | — | Etapa 5 |

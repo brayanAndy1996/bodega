@@ -6,7 +6,7 @@ Empieza cuando la 019 esté cerrada: las dos agregan migración y dependencias. 
 
 | ID | Rol | Modelo · esfuerzo | Depende de | TDD | ADV | ∥ | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F2 | en curso |
+| P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F2 | hecha |
 | K0 | arquitecto | Opus · medium | 019 programada | — | — | ∥ P1 | pendiente |
 | K1 | orquestador | — | K0, 019 cerrada | — | — | no | pendiente |
 | K2 | frontend | Sonnet · low | K1 | — | — | ∥ T1, T2, T5 | pendiente |
@@ -125,7 +125,7 @@ Hecho cuando: ningún criterio queda sin comando y salida.
 ### R1 · Revisión final
 Contexto: el diff completo desde `infra/ci/base-mutantes`, `spec.md`, `resultados.md`
 Escribe en: `docs/`
-Hacer: revisar orden, topes, candado, permisos y secretos. En `03-arquitectura.md`: las cuatro tablas, «El panel no lee ventas ni clientes», las filas y las versiones; en `03b-datos-personales.md`, qué ve el administrador y sus propios datos; notas en los ADR 0009 y 0014; en `04-backlog.md`, «Lo que la 020 deja listo»; ataques nuevos. CO-11 entra a los requerimientos solo si el usuario lo aprueba.
+Hacer: revisar orden, topes, candado, permisos y secretos. En `03-arquitectura.md`: las cuatro tablas, «El panel no lee ventas ni clientes», las filas y las versiones; en `03b-datos-personales.md`, qué ve el administrador y sus propios datos; notas en los ADR 0009 y 0014; en `04-backlog.md`, «Lo que la 020 deja listo»; ataques nuevos.
 Hecho cuando: aprobada, o devuelta con la lista exacta de cambios.
 
 ### D1 · Cerrar

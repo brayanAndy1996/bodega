@@ -5,7 +5,7 @@ Las 18 pantallas que aprobó el usuario el 2026-12-22. «P5» en los requerimien
 - `pantallas/`: cómo se ve cada una (390×844, al doble de resolución). Los datos son de ejemplo.
 - `fuente/`: la misma pantalla en HTML, para copiar medidas y textos exactos. No es código de la app.
 - `tokens.json`: colores, letra, radios y espacios. La app los toma de aquí; no se escriben colores a mano.
-- `generar/`: cómo se hacen. `python3 spec_NNN.py` escribe el HTML con las piezas de `kit.py`; `NODE_PATH=$(npm root -g) node capturar.cjs 19-registro` saca la imagen. Un nombre que termina en `-360x640` se captura en ese tamaño.
+- `generar/`: cómo se hacen. `python3 spec_NNN.py` escribe el HTML con las piezas de `kit.py`; `NODE_PATH=$(npm root -g) node capturar.cjs 19-registro` saca la imagen. Un nombre que termina en `-360x640` o en `-1280x800` se captura en ese tamaño.
 - `iconos/`: ilustraciones de productos (licencia MIT). Se usan cuando el producto no tiene foto.
 
 ## Agregadas por el equipo, por revisar por el usuario
@@ -32,6 +32,7 @@ Las 18 pantallas que aprobó el usuario el 2026-12-22. «P5» en los requerimien
 | 17b Avisos (5: con todo, bajado hasta el final, sin nada, sin internet y 360×640), 02j Inicio con la campana (3), 09f Productos con sus filtros (3), 11e Producto nuevo con mínimo y vencimiento (2), 12d Llegó mercadería con la fecha (2) y 10e Detalle con «Vence el…». Cuatro son de 360×640: en «Inicio», un nombre de 40 letras va en dos renglones y sin la tienda; en «Llegó mercadería», lo que llegó y lo pagado siguen arriba, al desplazar | 017 |
 | 13b Etiquetas (6: con 24, en cero, desde «Detalle», sin códigos, sin internet y más de 200), 09g Productos con la etiqueta junto al «+», 10f Detalle con «Imprimir etiqueta», 11f Producto nuevo con el nombre que llega solo (2), 18f Ajustes con «Nombres automáticos» y «Tamaño de etiquetas» (2) y el papel: la hoja A4 y una etiqueta de cerca, con las medidas de `valores.md`. Tres son de 360×640: en «Etiquetas», el dibujo va sin su marco. La muestra de arriba en 13b no va a escala, para que su letra mida 14; el papel sí, menos la línea de recorte de la hoja, más gruesa para que se vea. En 18f, «Ajustes» está bajado hasta el final | 018 |
 | 11g Producto nuevo con la caja de la foto (5: sin foto y con foto, también a 360×640, y guardado pero falta la foto), 38 Foto del producto (4: la cámara, también a 360×640; sin permiso y preparando), 10g Detalle con la foto, 09h Productos, 02k Inicio y 03g Escanear, con fotos y dibujos mezclados. Donde irá una foto hay un dibujo de `iconos/` sobre un color liso que llena el cuadro; el dibujo de siempre va suelto o en su marco claro. La foto mide lo mismo que el dibujo que reemplaza, menos en «Detalle», donde es un cuadrado de 196. En «Lo más vendido» los dos bajan de 50 a 44: a 360 de ancho, una foto de 50 toca el «+». En 03g, lo de «En esta venta» sigue con su dibujo | 019 |
+| El panel del administrador, una página web de una sola columna de 560: 39 Ingreso (4), 40 Bodegas (5), 41 Bodega (3) y 42 Activar (4). Dos son de 1280×800 y dos de 360×640; a 360×640, «Activar» está bajado hasta el final. En cada bodega, el estado va debajo del nombre, y la pregunta de deshacer es la hoja de 26 y 37 | 020 |
 
 ## Cambios aprobados que aún no están dibujados
 
@@ -45,4 +46,4 @@ Se dibujan y se aprueban con la spec que los use. El detalle está en `docs/02-r
 
 ## Pantallas que faltan
 
-Suscripción, vendedores, datos personales y borrar cuenta, y el panel del administrador.
+Suscripción, vendedores, datos personales y borrar cuenta, y del panel, lo de la 021.

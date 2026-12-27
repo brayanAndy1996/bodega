@@ -331,9 +331,26 @@ NOMBRES={
     'ProductosH': '09h-productos-con-fotos',
     'InicioK': '02k-inicio-con-fotos',
     'EscanearG': '03g-escanear-con-foto',
+    'PanelIngreso': '39-panel-ingreso',
+    'PanelIngresoAncho': '39-panel-ingreso-1280x800',
+    'PanelIngresoErrado': '39-panel-ingreso-datos-errados',
+    'PanelIngresoEspera': '39-panel-ingreso-esperar',
+    'PanelBodegas': '40-panel-bodegas',
+    'PanelBodegasAncho': '40-panel-bodegas-1280x800',
+    'PanelBodegasChico': '40-panel-bodegas-nombre-largo-360x640',
+    'PanelBodegasNada': '40-panel-bodegas-sin-resultados',
+    'PanelBodegasSinConexion': '40-panel-bodegas-sin-conexion',
+    'PanelBodega': '41-panel-bodega-sin-pagos',
+    'PanelBodegaPagos': '41-panel-bodega',
+    'PanelDeshacer': '41-panel-bodega-deshacer',
+    'PanelActivar': '42-panel-activar',
+    'PanelActivarResumen': '42-panel-activar-resumen',
+    'PanelActivarChico': '42-panel-activar-resumen-360x640',
+    'PanelActivarDuda': '42-panel-activar-sin-respuesta',
 }
 # `tam`: el del celular chico, con «-360x640» al final del nombre del archivo.
 CHICO=(360,640)
+ANCHO=(1280,800)  # el panel en una computadora, con «-1280x800»
 def screen(file,title,body,active=None,gap=16,over='',tam=(W,H)):
     S[file]=title
     body,over=[re.sub(r'(\d) (g|kg|ml|L)(?=[<" /])',r'\1&nbsp;\2',x) for x in (body,over)]

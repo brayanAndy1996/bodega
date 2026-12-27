@@ -3,7 +3,7 @@
 import type { SesionAbierta } from '@mi-bodega/cliente';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Aviso } from '../acceso/Aviso';
@@ -11,7 +11,7 @@ import { Boton, BotonClaro } from '../acceso/Boton';
 import { Encabezado } from '../acceso/Encabezado';
 import { Fondo } from '../acceso/Fondo';
 import { Icono } from '../acceso/Iconos';
-import { leerSesion } from '../acceso/sesion';
+import { useHaySesion } from '../acceso/useHaySesion';
 import { estiloTarjeta } from '../acceso/Tarjeta';
 import { escribirSoles, type Centimos } from '../calculo';
 import { fiadoA } from '../clientes/textos';
@@ -26,6 +26,7 @@ import {
   cuantasVentas,
   cuantosProductos,
   escribirCuando,
+  faltanDeOtra,
   faltanEnviar,
   ILEGIBLE,
   MEDIOS,
@@ -37,7 +38,7 @@ import {
   YA_ESTABA_SIN_SESION,
   YA_LA_VI,
 } from '../ventas/textos';
-import { sinAnotar } from '../ventas/SinSenal';
+import { sinAnotar, yaEstaban as lasQueYaEstaban } from '../ventas/SinSenal';
 import { sumaDe, useVentas, useVentasLeidas } from '../ventas/useVentas';
 import {
   enviarPendientes,
@@ -67,17 +68,9 @@ type Fila =
   | { tipo: 'anotadas'; cuantas: number; suma: Centimos };
 
 export default function VentasPorEnviar() {
-  /** `undefined` mientras se lee si hay una sesión guardada. */
-  const [hay, setHay] = useState<boolean>();
-  useEffect(() => {
-    // Si no se puede saber, se sigue como con sesión: `useCatalogo` decide.
-    leerSesion().then(
-      (guardada) => setHay(guardada !== null),
-      () => setHay(true),
-    );
-  }, []);
-  if (hay === undefined) return <Cargando />;
-  return hay ? <ConSesion /> : <SinSesion />;
+  const hay = useHaySesion();
+  if (hay === null) return <Cargando />;
+  return hay === 'si' ? <ConSesion /> : <SinSesion noSeSabe={hay === 'no_se_sabe'} />;
 }
 
 function Cargando() {
@@ -98,18 +91,20 @@ function ConSesion() {
 }
 
 /** Lo que falta sale solo desde aquí, con el pase de cada bodega. */
-function SinSesion() {
-  const [leida, setLeida] = useState<'no' | 'si' | 'fallo'>('no');
+function SinSesion({
+  noSeSabe,
+}: {
+  /** El celular no pudo leer si hay una sesión: puede haber ventas que aquí no se ven. */
+  noSeSabe: boolean;
+}) {
+  const [leida, setLeida] = useState(false);
   useFocusEffect(
     useCallback(() => {
-      abrirEntrega().then(
-        () => setLeida('si'),
-        () => setLeida('fallo'),
-      );
+      void abrirEntrega().then(() => setLeida(true));
     }, []),
   );
-  if (leida === 'no') return <Cargando />;
-  return <Lista sesion={null} ilegible={leida === 'fallo'} />;
+  if (!leida) return <Cargando />;
+  return <Lista sesion={null} ilegible={noSeSabe} />;
 }
 
 function Lista({
@@ -143,8 +138,8 @@ function Lista({
     ...sinAnotar(ventas.noAceptadas),
     ...probando.filter((venta) => ventas.porEnviar.some((v) => v.id === venta.id)),
   ].sort((a, b) => a.hora - b.hora);
-  const yaEstaban = ventas.noAceptadas.filter((venta) => venta.enCuentas && !venta.anotada);
-  const anotadas = ventas.noAceptadas.filter((venta) => venta.anotada);
+  const yaEstaban = lasQueYaEstaban(ventas.noAceptadas);
+  const anotadas = ventas.noAceptadas.filter((venta) => venta.anotada && !venta.enCuentas);
 
   const comoFila = (venta: PorEnviar | NoAceptada): Fila => ({ tipo: 'venta', venta });
   const filas: Fila[] = [
@@ -302,10 +297,20 @@ function Lista({
                   </Text>
                 ) : null}
               </LinearGradient>
-            ) : noAceptadas.length === 0 && yaEstaban.length === 0 && !noSeLee ? (
+            ) : noAceptadas.length === 0 &&
+              yaEstaban.length === 0 &&
+              ventas.deOtras === 0 &&
+              !noSeLee ? (
               <Vacia />
             ) : null}
           </View>
+        }
+        ListFooterComponent={
+          ventas.deOtras > 0 ? (
+            <View style={estilos.yaEstaba}>
+              <Text style={estilos.queDice}>{faltanDeOtra(ventas.deOtras)}</Text>
+            </View>
+          ) : undefined
         }
         renderItem={({ item }) =>
           item.tipo === 'venta' ? (

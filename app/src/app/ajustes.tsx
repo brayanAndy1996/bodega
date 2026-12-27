@@ -29,8 +29,15 @@ import { useSinInternet } from '../productos/useSinInternet';
 import { useTiquetera } from '../tiquetera/elegida';
 import { enAjustes } from '../tiquetera/textos';
 import { Pie } from '../ventas/Pie';
-import { seCuenta } from '../ventas/SinSenal';
-import { cuantasVentas, faltanEnviar } from '../ventas/textos';
+import { seCuenta, yaEstabanSolas } from '../ventas/SinSenal';
+import {
+  cuantasVentas,
+  faltanEnviar,
+  porEnviarDeOtra,
+  tocaParaVer,
+  VENTAS_DE_OTRA,
+  yaEstabanEnCuentas,
+} from '../ventas/textos';
 import { enviarConPlazo, sumaDe, useVentas } from '../ventas/useVentas';
 import { abrirVentas, olvidarVentaActual, verVentas } from '../ventas/ventas';
 
@@ -38,7 +45,7 @@ const LO_DEMAS =
   'Lo demás ya está guardado en internet. No borres la app ni sus datos hasta que se envíen.';
 
 const HAY_PENDIENTES =
-  'Hay ventas que todavía no se enviaron. Si sales, se enviarán cuando vuelvas a entrar con esta cuenta. Toca «Salir» otra vez para salir.';
+  'Hay ventas que todavía no se enviaron. Si sales, se enviarán solas cuando haya internet. No borres la app. Toca «Salir» otra vez para salir.';
 
 /**
  * Un envío encontró la sesión cerrada antes que «Salir». El fallo se olvida al borrar el catálogo,
@@ -56,9 +63,10 @@ export default function Ajustes() {
   const router = useRouter();
   const sesion = useSesion();
   const sinInternet = useSinInternet();
-  const { porEnviar, noAceptadas } = useVentas();
+  const { porEnviar, noAceptadas, deOtras } = useVentas();
   // Las que ya estaban en las cuentas no son de las que no entraron.
   const noEntradas = noAceptadas.filter((venta) => !venta.enCuentas);
+  const yaEstaban = yaEstabanSolas({ porEnviar, noAceptadas }).length;
   const tiquetera = useTiquetera();
   const [aviso, setAviso] = useState<AvisoDelPin | null>(null);
   const [saliendo, setSaliendo] = useState(false);
@@ -167,6 +175,26 @@ export default function Ajustes() {
                   <Icono nombre="adelante" tamano={20} color={color.tinta} grosor={1.9} />
                 </Fila>
               ) : null}
+              {yaEstaban > 0 ? (
+                <Fila
+                  icono="bien"
+                  titulo={yaEstabanEnCuentas(yaEstaban)}
+                  detalle={tocaParaVer(yaEstaban)}
+                  alTocar={() => router.push('/por-enviar')}
+                >
+                  <Icono nombre="adelante" tamano={20} color={color.tinta} grosor={1.9} />
+                </Fila>
+              ) : null}
+              {deOtras > 0 ? (
+                <Fila
+                  icono="nube"
+                  titulo={VENTAS_DE_OTRA}
+                  detalle={porEnviarDeOtra(deOtras)}
+                  alTocar={() => router.push('/por-enviar')}
+                >
+                  <Icono nombre="adelante" tamano={20} color={color.tinta} grosor={1.9} />
+                </Fila>
+              ) : null}
               <Fila
                 icono="candado"
                 titulo="Cambiar mi PIN"
@@ -249,7 +277,7 @@ function Fila({
   apagado = false,
   children,
 }: {
-  icono: 'candado' | 'salida' | 'lapiz' | 'impresora' | 'celular';
+  icono: 'candado' | 'salida' | 'lapiz' | 'impresora' | 'celular' | 'bien' | 'nube';
   titulo: string;
   detalle: string;
   alTocar: () => void;

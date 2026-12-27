@@ -79,6 +79,8 @@ export type Ventas = {
   noAceptadas: NoAceptada[];
   /** Un archivo no se pudo leer y podía tener ventas por enviar. */
   ilegible: boolean;
+  /** Con una sesión: cuántas faltan enviar de otras bodegas. No se envían con ella. */
+  deOtras: number;
   /** Si se puede empezar una venta. Terminar la que está a medias se puede siempre. */
   permiso: Permiso;
 };
@@ -100,12 +102,17 @@ type EnCola = Confirmada & {
 
 /** Con qué token se entregan las ventas de cada bodega cuando no hay sesión. */
 type Pase = { bodega: string; token: string };
+/**
+ * Con qué se entrega, del pase más nuevo al más antiguo. `hay_sesion`: entonces lo envía ella.
+ * `no_se_pudo_leer`: se prueba otra vez.
+ */
+export type ConQueEntregar = Pase[] | 'hay_sesion' | 'no_se_pudo_leer';
 /** Lo que hace falta para entregar sin sesión (spec 014). */
 type Entregando = {
-  /** Del más nuevo al más antiguo. Ninguno si hay una sesión guardada: entonces lo envía ella. */
-  leerPases: () => Promise<Pase[]>;
-  pases: Pase[];
-  /** El token de cada venta de la cola. */
+  leerPases: () => Promise<ConQueEntregar>;
+  /** `null`: todavía no se leyeron. */
+  pases: Pase[] | null;
+  /** El token de cada venta de la cola que tiene pase. */
   tokens: Map<string, string>;
   /** Los que el servidor ya no recibe: no se insiste. */
   noSirven: Set<string>;
@@ -156,6 +163,7 @@ const VACIO: Ventas = {
   porEnviar: [],
   noAceptadas: [],
   ilegible: false,
+  deOtras: 0,
   permiso: permisoDe(null, false, 0),
 };
 
@@ -245,18 +253,18 @@ const nuevo = (
 });
 
 /**
- * Sin sesión: lee las ventas de las bodegas con pase y las envía, cada una con el suyo. Termina al
- * leerlas; el envío sigue después. Con las ventas de una sesión abiertas no hace nada. `seguir` dice
- * cuándo probar de nuevo, y devuelve cómo dejar de hacerlo.
+ * Sin sesión: lee las ventas del celular y envía las de las bodegas con pase, cada una con el suyo.
+ * Termina al leerlas; el envío sigue después. Con las ventas de una sesión abiertas no hace nada.
+ * `seguir` dice cuándo probar de nuevo, y devuelve cómo dejar de hacerlo.
  */
 export async function abrirSinSesion(
-  leerPases: () => Promise<Pase[]>,
+  leerPases: Entregando['leerPases'],
   seguir: () => () => void,
 ): Promise<void> {
   if (tieneSesion(abierto)) return;
   abierto ??= nuevo(
     null,
-    { leerPases, pases: [], tokens: new Map(), noSirven: new Set(), entregadas: 0 },
+    { leerPases, pases: null, tokens: new Map(), noSirven: new Set(), entregadas: 0 },
     seguir(),
   );
   const mio = abierto;
@@ -791,11 +799,30 @@ let archivo: Archivo | null = null;
 // Todo lo que toca el archivo pasa por aquí. Si falla, se sigue con lo que hay en memoria.
 const enFila = crearFila();
 
+/**
+ * Las bodegas con ventas por enviar en este celular, o `null` si no se pudo leer todo. Nunca lanza.
+ */
+export async function bodegasPorEnviar(): Promise<string[] | null> {
+  let bodegas: string[] | null = null;
+  await enFila(async () => {
+    archivo ??= await abrirArchivo();
+    const filas = await archivo.db.getAllAsync<{ bodega: string }>(
+      'SELECT DISTINCT bodega FROM cola WHERE rechazo IS NULL',
+    );
+    if (!archivo.ilegible) bodegas = filas.map(({ bodega }) => bodega);
+  });
+  return bodegas;
+}
+
 async function leer(mio: Abierto): Promise<void> {
   if (mio.entrega && !mio.leido) {
-    // Fuera de la fila: si el almacén seguro tarda, el archivo no espera. Sin pases no se toca.
-    mio.entrega.pases = await mio.entrega.leerPases();
-    if (mio !== abierto || mio.entrega.pases.length === 0) return;
+    // Fuera de la fila: si el almacén seguro tarda, el archivo no espera.
+    const pases = await mio.entrega.leerPases();
+    // Otra lectura pudo terminar antes.
+    if (mio !== abierto || mio.leido) return;
+    if (pases === 'hay_sesion') return publicar(mio, { ilegible: false });
+    if (pases === 'no_se_pudo_leer') return publicar(mio, { ilegible: true });
+    mio.entrega.pases = pases;
   }
   await enFila(async () => void (await leerArchivo(mio)));
 }
@@ -807,13 +834,15 @@ async function leer(mio: Abierto): Promise<void> {
 async function leerArchivo(mio: Abierto): Promise<Archivo> {
   try {
     archivo ??= await abrirArchivo();
+    if (mio.leido) return archivo;
+    if (tieneSesion(mio)) await leerLoDeLaSesion(mio, archivo);
+    else if (mio.entrega?.pases) {
+      await leerParaEntregar(mio, mio.entrega.pases, mio.entrega.tokens, archivo);
+    }
   } catch (error) {
     publicar(mio, { ilegible: true });
     throw error;
   }
-  if (mio.leido) return archivo;
-  if (tieneSesion(mio)) await leerLoDeLaSesion(mio, archivo);
-  else if (mio.entrega) await leerParaEntregar(mio, mio.entrega, archivo);
   void enviarPendientes();
   return archivo;
 }
@@ -831,10 +860,14 @@ const entenderCola = (filas: FilaDeCola[]): EnCola[] =>
     })
     .sort((a, b) => a.hora - b.hora);
 
-/** Solo la cola: la venta a medias y la última, de la bodega que sean, ni se leen ni se borran. */
+/**
+ * Solo la cola: la venta a medias y la última, de la bodega que sean, ni se leen ni se borran. Van
+ * primero las que tienen pase; las demás se cuentan, y esperan a que alguien entre.
+ */
 async function leerParaEntregar(
   mio: Abierto,
-  { pases, tokens }: Entregando,
+  pases: Pase[],
+  tokens: Map<string, string>,
   { db, ilegible }: Archivo,
 ): Promise<void> {
   const filas = await db.getAllAsync<FilaDeCola & { bodega: string }>(
@@ -847,11 +880,12 @@ async function leerParaEntregar(
     const token = pases.find(({ bodega }) => bodega === bodegas[i])?.token;
     if (token) ventas.forEach(({ id }) => tokens.set(id, token));
   });
-  mio.cola = suyas.flatMap(entenderCola);
+  const sinPase = filas.filter((fila) => !bodegas.includes(fila.bodega));
+  mio.cola = [...suyas, sinPase].flatMap(entenderCola);
   mio.leido = true;
   publicar(mio, {
     ...colaQueSeVe(mio),
-    ilegible: ilegible || mio.cola.length < suyas.flat().length,
+    ilegible: ilegible || mio.cola.length < filas.length,
   });
 }
 
@@ -866,6 +900,10 @@ async function leerLoDeLaSesion(mio: ConSesion, { db, ilegible }: Archivo): Prom
   const ultima = await db.getFirstAsync<Fila>('SELECT datos FROM ultima WHERE bodega = ?', bodega);
   const cola = await db.getAllAsync<FilaDeCola>(
     'SELECT id, datos, rechazo FROM cola WHERE bodega = ? ORDER BY rowid',
+    bodega,
+  );
+  const deOtras = await db.getFirstAsync<{ cuantas: number }>(
+    'SELECT count(*) AS cuantas FROM cola WHERE bodega <> ? AND rechazo IS NULL',
     bodega,
   );
 
@@ -883,6 +921,7 @@ async function leerLoDeLaSesion(mio: ConSesion, { db, ilegible }: Archivo): Prom
     ...colaQueSeVe(mio),
     ultima: laUltima,
     ilegible: ilegible || mio.cola.length < cola.length,
+    deOtras: deOtras?.cuantas ?? 0,
   });
   if (sinGuardar) guardarActual(mio);
 }

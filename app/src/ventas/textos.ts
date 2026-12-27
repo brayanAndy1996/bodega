@@ -47,6 +47,8 @@ export const noEntraron = (n: number, suma: Centimos) =>
     ? `1 venta de ${escribirSoles(suma)} no entró a tus cuentas`
     : `${n} ventas, ${escribirSoles(suma)}, no entraron a tus cuentas`;
 
+export const tocaParaVer = (n: number) => `Toca para ${n === 1 ? 'verla' : 'verlas'}.`;
+
 /** El aviso de stock de todo lo que se lleva, o `null`. Con el stock que se ve (RF-025). */
 export function avisoDeStock(
   { stock, contado, se_vende_por: forma }: Pick<Producto, 'stock' | 'contado' | 'se_vende_por'>,
@@ -295,7 +297,7 @@ export function avisosAlTerminar(venta: VentaDetalle): string[] {
 export const POR_REVISAR = 'Ventas por revisar';
 /** En «Inicio», con alguna nueva. */
 export const avisoPorRevisar = (nuevas: number) =>
-  `${cuantasVentas(nuevas)} por revisar. Toca para ${nuevas === 1 ? 'verla' : 'verlas'}.`;
+  `${cuantasVentas(nuevas)} por revisar. ${tocaParaVer(nuevas)}`;
 export const NUEVAS = 'Nuevas';
 export const YA_LAS_REVISASTE = 'Ya las revisaste';
 /** En «Ventas», bajo `POR_REVISAR`. */
@@ -388,7 +390,7 @@ function explicar(motivo: Motivo, venta: Venta): string {
   }
 }
 
-// ---------------------------------------------------------------- «Ingreso», con ventas en el celular
+// ---------------------------------------------------------------- «Ingreso» y la bienvenida, con ventas en el celular
 
 /** Lo que dice la tarjeta. Las no aceptadas van aparte, con el aviso de «Inicio». */
 export function textoDeEntrega({ estado, faltan, entregadas }: Entrega): string {
@@ -408,9 +410,19 @@ export function textoDeEntrega({ estado, faltan, entregadas }: Entrega): string 
 
 // ---------------------------------------------------------------- una que ya estaba en las cuentas
 
+/** En «Inicio», «Ajustes», «Ingreso» y la bienvenida, con `tocaParaVer`. */
+export const yaEstabanEnCuentas = (n: number) =>
+  `${cuantasVentas(n)} ya ${n === 1 ? 'estaba' : 'estaban'} en tus cuentas`;
 export const YA_ESTABA =
   'Esta venta ya estaba en tus cuentas, con otros datos. Vale la de «Ventas»: mírala antes de anotar nada.';
 export const YA_ESTABA_SIN_SESION =
   'Esta venta ya estaba en tus cuentas, con otros datos. No la anotes otra vez.';
 export const VER_LA_QUE_VALE = 'Ver la que vale';
 export const YA_LA_VI = 'Ya la vi';
+
+// ---------------------------------------------------------------- las de otra bodega, con una sesión
+
+export const VENTAS_DE_OTRA = 'Ventas de otra bodega';
+export const porEnviarDeOtra = (n: number) => `${cuantasVentas(n)} por enviar`;
+export const faltanDeOtra = (n: number) =>
+  `En este celular ${n === 1 ? 'falta' : 'faltan'} enviar ${cuantasVentas(n)} de otra bodega. ${n === 1 ? 'Se enviará' : 'Se enviarán'} cuando alguien entre a ella. No borres la app.`;

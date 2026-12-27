@@ -7,7 +7,6 @@ import {
   useEffect,
   useRef,
   useState,
-  useSyncExternalStore,
 } from 'react';
 import {
   AppState,
@@ -37,11 +36,7 @@ import { TopeDeCelulares } from '../acceso/TopeDeCelulares';
 import { direccionDelServidor } from '../conexion/direccion';
 import { color, conAlfa, letra, tamanos } from '../diseno';
 import { useRecado } from '../productos/recados';
-import { abrirEntrega } from '../ventas/entrega';
-import { TarjetaEntrega } from '../ventas/TarjetaEntrega';
-import { NotaDeNoAceptadas, sinAnotar } from '../ventas/SinSenal';
-import { useEntrega } from '../ventas/useEntrega';
-import { sesionDeVentas, suscribirVentas, verVentas } from '../ventas/ventas';
+import { useVentasDelCelular, VentasDelCelular } from '../ventas/VentasDelCelular';
 
 /** El mismo texto que da el servidor con `sesion_cerrada`. */
 const SESION_CERRADA = 'Vuelve a entrar con tu celular y tu PIN.';
@@ -53,12 +48,9 @@ export default function Ingreso() {
   const router = useRouter();
   // En un celular bajo el dibujo se achica: el botón tiene que verse.
   const bajo = useWindowDimensions().height < 750;
-  const entrega = useEntrega();
-  const { noAceptadas } = useSyncExternalStore(suscribirVentas, verVentas);
-  const conSesion = useSyncExternalStore(suscribirVentas, sesionDeVentas) !== null;
   /** Lo de las ventas de este celular va en lugar del dibujo y del saludo. */
-  const rechazadas = conSesion ? [] : sinAnotar(noAceptadas);
-  const conVentas = entrega !== null || rechazadas.length > 0;
+  const ventas = useVentasDelCelular();
+  const conVentas = ventas !== null;
   // Solo una marca: el texto no viaja en la dirección, porque un enlace ajeno puede traer otro.
   const { cerrada } = useLocalSearchParams<{ cerrada?: string }>();
   const [celular, setCelular] = useState('');
@@ -86,13 +78,6 @@ export default function Ingreso() {
     setPin('');
   }, []);
   const hayTope = useRef(false);
-  // Sin sesión, lo que falta enviar de este celular sale desde aquí. Si no se puede leer, se prueba
-  // la próxima vez.
-  useFocusEffect(
-    useCallback(() => {
-      abrirEntrega().catch(() => {});
-    }, []),
-  );
   useFocusEffect(
     useCallback(
       () => () => {
@@ -212,9 +197,9 @@ export default function Ingreso() {
       <View style={[estilos.formulario, conVentas && bajo && estilos.formularioBajo]}>
         <Encabezado titulo="Ingresar" />
         {arriba ? <Aviso texto={aviso} /> : null}
-        {entrega ? <TarjetaEntrega entrega={entrega} /> : null}
-        <NotaDeNoAceptadas noAceptadas={rechazadas} />
-        {conVentas ? null : (
+        {ventas ? (
+          <VentasDelCelular {...ventas} />
+        ) : (
           <View style={[estilos.saludo, bajo && estilos.saludoBajo]}>
             <View style={estilos.sombra}>
               <Image

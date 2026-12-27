@@ -4,7 +4,6 @@ import {
   type Resultado,
   revisarMarcadas,
   type SesionAbierta,
-  SIN_CONEXION,
   type VentaMarcada,
   type VentasMarcadas,
   ventasMarcadas,
@@ -13,7 +12,6 @@ import {
 import { direccionDelServidor } from '../conexion/direccion';
 import { perderSesion } from '../productos/catalogo';
 import { suscribirAnuladas } from './hechas';
-import { revisarSinRespuesta } from './textos';
 import { sesionDeVentas, suscribirVentas } from './ventas';
 
 export type Marcadas = {
@@ -28,14 +26,21 @@ export type Marcadas = {
   /** No se pudo traer la página siguiente. */
   masFallo: boolean;
 };
-export type AlRevisar = { estado: 'listo' } | { estado: 'fallo'; mensaje: string };
+/** `sin_respuesta` va sin texto: la pantalla nombra el botón como esté en ese momento. */
+export type AlRevisar =
+  | { estado: 'listo' }
+  | { estado: 'sin_respuesta' }
+  | { estado: 'fallo'; mensaje: string };
 
 /** Las de una sesión. Al cerrarla o cambiarla se olvida todo. */
 type Abierta = {
   sesion: SesionAbierta;
   visto: Marcadas;
-  /** Hasta dónde llegan las nuevas que se ven: es lo que se envía al revisar. */
-  hasta: number | null;
+  /**
+   * Hasta dónde llegan las nuevas que se ven, y desde cuándo. Al final, lo de ahora; antes, lo que se
+   * veía hace menos de un segundo.
+   */
+  cambios: { hasta: number; desde: number }[];
   /** Cuándo se pidió la última vez. */
   pedida: number | null;
   /** El pedido de la primera página que vale; una respuesta de otro se descarta. */
@@ -47,6 +52,8 @@ type Abierta = {
 };
 
 const CADA_MS = 60_000;
+/** Lo que tarda el dedo en bajar: una lista más nueva no la vio quien toca. */
+const DE_VERLA_MS = 1000;
 const VACIA: Marcadas = {
   ventas: [],
   nuevas: 0,
@@ -90,7 +97,7 @@ function laDeAhora(): Abierta | null {
     abierta = {
       sesion,
       visto: VACIA,
-      hasta: null,
+      cambios: [],
       pedida: null,
       pedido: null,
       pedidoDeMas: null,
@@ -127,7 +134,7 @@ function pedir(mia: Abierta): Promise<void> {
   // A quien no es el dueño no se le vuelve a decir nada en esta sesión.
   if (mia.visto.estado === 'solo_dueno') return Promise.resolve();
   mia.pedida = Date.now();
-  if (mia.hasta === null) publicar(mia, { estado: 'cargando' });
+  if (mia.cambios.length === 0) publicar(mia, { estado: 'cargando' });
   const pedido = ventasMarcadas(direccionDelServidor(), mia.sesion.token).then((resultado) => {
     if (mia !== abierta || mia.pedido !== pedido) return;
     mia.pedido = null;
@@ -147,7 +154,7 @@ function recibir(mia: Abierta, resultado: Resultado<VentasMarcadas>) {
     const lugar = habia.findIndex((v) => v.venta.id === ultima);
     const debajo = lugar < 0 ? [] : habia.slice(lugar + 1);
     if (debajo.length === 0) mia.pedidoDeMas = null;
-    mia.hasta = hasta;
+    anotarCambio(mia, hasta);
     return publicar(mia, {
       ventas: juntar(mia, ventas, debajo),
       nuevas,
@@ -157,12 +164,29 @@ function recibir(mia: Abierta, resultado: Resultado<VentasMarcadas>) {
     });
   }
   if (resultado.estado === 'rechazado' && resultado.codigo === 'solo_dueno') {
-    mia.hasta = null;
+    mia.cambios = [];
     mia.pedidoDeMas = null;
     return publicar(mia, { ...VACIA, estado: 'solo_dueno', mensaje: resultado.mensaje });
   }
   publicar(mia, { estado: 'sin_conexion' });
 }
+
+// En valor absoluto: el reloj del celular puede retroceder.
+const yaSeVeia = ({ desde }: { desde: number }) => Math.abs(Date.now() - desde) >= DE_VERLA_MS;
+
+function anotarCambio(mia: Abierta, hasta: number) {
+  if (mia.cambios.at(-1)?.hasta === hasta) return;
+  const recientes = mia.cambios.filter((cambio) => !yaSeVeia(cambio));
+  mia.cambios = [
+    ...mia.cambios.filter(yaSeVeia).slice(-1),
+    ...recientes,
+    { hasta, desde: Date.now() },
+  ];
+}
+
+/** Lo que se veía hace un segundo; si no había lista, lo de ahora. `undefined`: no hay lista. */
+const loQueVio = ({ cambios }: Abierta) =>
+  (cambios.filter(yaSeVeia).at(-1) ?? cambios.at(-1))?.hasta;
 
 /** Van de la última que llegó a la primera: debajo de una ya revisada no hay nuevas. */
 function juntar({ anuladas }: Abierta, arriba: VentaMarcada[], debajo: VentaMarcada[]) {
@@ -209,19 +233,17 @@ async function traerDesde(mia: Abierta, ultima: string): Promise<void> {
 /** Todas las nuevas que vio pasan a revisadas. Dos toques hacen un solo pedido. */
 export function revisarLasMarcadas(): Promise<AlRevisar> {
   const mia = abierta;
-  if (!mia || mia.hasta === null) {
-    return Promise.resolve({ estado: 'fallo', mensaje: SIN_CONEXION });
-  }
-  mia.revisando ??= enviarRevision(mia, mia.hasta).finally(() => {
+  const hasta = mia ? loQueVio(mia) : undefined;
+  if (!mia || hasta === undefined) return Promise.resolve({ estado: 'sin_respuesta' });
+  mia.revisando ??= enviarRevision(mia, hasta).finally(() => {
     mia.revisando = null;
   });
   return mia.revisando;
 }
 
 async function enviarRevision(mia: Abierta, hasta: number): Promise<AlRevisar> {
-  const sinRespuesta = revisarSinRespuesta(mia.visto.nuevas);
   const resultado = await revisarMarcadas(direccionDelServidor(), mia.sesion.token, hasta);
-  if (resultado.estado === 'sin_conexion') return { estado: 'fallo', mensaje: sinRespuesta };
+  if (resultado.estado === 'sin_conexion') return { estado: 'sin_respuesta' };
   if (resultado.estado === 'rechazado') {
     if (mia === abierta) seCerro(mia, resultado);
     return { estado: 'fallo', mensaje: resultado.mensaje };
@@ -229,8 +251,8 @@ async function enviarRevision(mia: Abierta, hasta: number): Promise<AlRevisar> {
   if (mia !== abierta) return { estado: 'listo' };
   publicar(mia, {
     nuevas: resultado.datos.nuevas,
-    // Si mientras tanto llegó otra lista, sus nuevas las dice el pedido que sigue.
-    ...(mia.hasta === hasta
+    // Si hay otra lista más nueva, sus nuevas las dice el pedido que sigue.
+    ...(mia.cambios.at(-1)?.hasta === hasta
       ? { ventas: mia.visto.ventas.map((v) => ({ ...v, nueva: false })) }
       : {}),
   });

@@ -5,12 +5,14 @@ import { deleteItemAsync, getItemAsync, setItemAsync } from 'expo-secure-store';
 
 import { borrarCatalogo } from '../productos/catalogo';
 import { olvidarImpresiones } from '../tiquetera/imprimir';
-import { cerrarVentas, olvidarVentaActual } from '../ventas/ventas';
+import { bodegasPorEnviar, cerrarVentas, olvidarVentaActual } from '../ventas/ventas';
 
 const SESION = 'sesion';
 const DISPOSITIVO = 'dispositivo';
 const PASES = 'pases';
 const NUMEROS_CON_PASE = 5;
+/** Con los de bodegas que tienen ventas por enviar. */
+const PASES_COMO_MAXIMO = 10;
 
 /**
  * `null` si no hay sesión o lo guardado no se puede leer. Sin sesión se borra el catálogo: la app
@@ -23,10 +25,24 @@ export async function leerSesion(): Promise<SesionAbierta | null> {
       void borrarCatalogo();
       return null;
     }
-    const sesion = JSON.parse(texto) as Partial<SesionAbierta>;
-    return sesion.token && sesion.bodega?.nombre ? (sesion as SesionAbierta) : null;
+    return entenderSesion(texto);
   } catch {
     return null;
+  }
+}
+
+function entenderSesion(texto: string): SesionAbierta | null {
+  const sesion = JSON.parse(texto) as Partial<SesionAbierta>;
+  return sesion.token && sesion.bodega?.nombre ? (sesion as SesionAbierta) : null;
+}
+
+/** Si hay una sesión que `leerSesion` pueda dar. No poder leerla no es no tenerla. */
+export async function haySesion(): Promise<'si' | 'no' | 'no_se_sabe'> {
+  try {
+    const texto = await getItemAsync(SESION);
+    return texto && entenderSesion(texto) ? 'si' : 'no';
+  } catch {
+    return 'no_se_sabe';
   }
 }
 
@@ -48,20 +64,39 @@ export async function guardarSesion({ token, bodega }: SesionAbierta, celular: s
   await setItemAsync(SESION, JSON.stringify({ token, bodega }));
   // Se puede entrar sin haber salido: nada de la bodega anterior se imprime en esta.
   olvidarImpresiones();
-  const numero = ultimasNueve(celular);
+  // Antes de leer los pases: así nadie los cambia entre leerlos y guardarlos.
+  const conVentas = await bodegasPorEnviar();
   try {
-    const otros = (await leerPases()).filter(([n]) => n !== numero);
-    const pases = [[numero, token, bodega.id], ...otros].slice(0, NUMEROS_CON_PASE);
+    const habia = await leerPases();
+    // Si no se pueden leer, escribir encima borraría los de las ventas por enviar.
+    if (!habia) return;
+    const pases = conElNuevo([ultimasNueve(celular), token, bodega.id], habia, conVentas);
     await setItemAsync(PASES, JSON.stringify(pases));
   } catch {
     // Sin pase se entra igual.
   }
 }
 
+/**
+ * Los de los números más recientes, uno por número, y los de toda bodega con ventas por enviar: sin el
+ * suyo no saldrían hasta que alguien entre a ella. `conVentas` es `null` si no se pudo saber cuáles son.
+ */
+function conElNuevo(nuevo: Required<Pase>, habia: Pase[], conVentas: string[] | null): Pase[] {
+  const [numero, , bodega] = nuevo;
+  const numeros = new Set([numero]);
+  const otros = habia.filter(([suNumero, , suya]) => {
+    if (suNumero === numero && (!suya || suya === bodega)) return false;
+    const reciente = !numeros.has(suNumero) && numeros.size < NUMEROS_CON_PASE;
+    if (reciente) numeros.add(suNumero);
+    return reciente || !conVentas || (suya !== undefined && conVentas.includes(suya));
+  });
+  return [nuevo, ...otros].slice(0, PASES_COMO_MAXIMO);
+}
+
 /** El token de la última sesión de ese número en este celular, si se puede leer. */
 export async function leerPase(celular: string): Promise<string | undefined> {
   const numero = ultimasNueve(celular);
-  return (await leerPases()).find(([n]) => n === numero)?.[1];
+  return (await leerPases())?.find(([n]) => n === numero)?.[1];
 }
 
 /**
@@ -69,7 +104,13 @@ export async function leerPase(celular: string): Promise<string | undefined> {
  * celular sin sesión. Nunca lanza.
  */
 export async function pasesConBodega(): Promise<{ bodega: string; token: string }[]> {
-  return (await leerPases()).flatMap(([, token, bodega]) => (bodega ? [{ bodega, token }] : []));
+  return (await pasesParaEntregar()) ?? [];
+}
+
+/** Los mismos, o `null` si el celular no los pudo leer. */
+export async function pasesParaEntregar(): Promise<{ bodega: string; token: string }[] | null> {
+  const pases = await leerPases();
+  return pases?.flatMap(([, token, bodega]) => (bodega ? [{ bodega, token }] : [])) ?? null;
 }
 
 /** La app anterior guardaba los pases sin su bodega: el de la sesión que se cierra la recibe. */
@@ -80,7 +121,7 @@ async function ponerBodegaEnElPase(token: string) {
     ) as Partial<SesionAbierta>;
     if (guardado !== token || !bodega?.id) return;
     const pases = await leerPases();
-    if (!pases.some(([, suyo, suBodega]) => suyo === token && !suBodega)) return;
+    if (!pases?.some(([, suyo, suBodega]) => suyo === token && !suBodega)) return;
     const conBodega = pases.map((pase) => (pase[1] === token ? [pase[0], token, bodega.id] : pase));
     await setItemAsync(PASES, JSON.stringify(conBodega));
   } catch {
@@ -92,10 +133,19 @@ const ultimasNueve = (celular: string) => celular.replace(/[^0-9]/g, '').slice(-
 
 type Pase = [numero: string, token: string, bodega?: string];
 
-/** Del más reciente al más antiguo. Los que dejó la app anterior no dicen su bodega. */
-async function leerPases(): Promise<Pase[]> {
+/**
+ * Del más reciente al más antiguo. Los que dejó la app anterior no dicen su bodega. `null`: el celular
+ * no los pudo leer. Los que no se entienden no están.
+ */
+async function leerPases(): Promise<Pase[] | null> {
+  let texto: string | null;
   try {
-    const lista: unknown = JSON.parse((await getItemAsync(PASES)) ?? '[]');
+    texto = await getItemAsync(PASES);
+  } catch {
+    return null;
+  }
+  try {
+    const lista: unknown = JSON.parse(texto ?? '[]');
     return Array.isArray(lista) ? lista.filter(esPase).map(entenderPase) : [];
   } catch {
     return [];

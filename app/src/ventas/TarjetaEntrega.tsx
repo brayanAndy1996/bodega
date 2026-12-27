@@ -1,4 +1,5 @@
-// 20c: en qué va la entrega de las ventas de este celular, en «Ingreso» (spec 014).
+// 20c: en qué va la entrega de las ventas de este celular, en «Ingreso» y en la bienvenida (01c)
+// (spec 014).
 import { LinearGradient } from 'expo-linear-gradient';
 import { StyleSheet, Text, View } from 'react-native';
 

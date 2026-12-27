@@ -35,6 +35,7 @@ import {
   escribirRedondeo,
   GUARDADA,
   RECHAZADA,
+  YA_ESTABA,
 } from '../ventas/textos';
 import { useVentas } from '../ventas/useVentas';
 
@@ -92,7 +93,9 @@ function Registrada({ vendida }: { vendida: Vendida }) {
   const rechazo = noAceptadas.find((venta) => venta.id === id && !venta.anotada);
   const limite = permiso.estado === 'puede' ? permiso.hasta : null;
   const efectivo = pago.medio === 'efectivo';
-  const aviso = rechazo ? (
+  const aviso = rechazo?.enCuentas ? (
+    <Aviso texto={YA_ESTABA} />
+  ) : rechazo ? (
     <Aviso texto={RECHAZADA}>
       <Text style={estilos.motivo}>{rechazo.mensaje}</Text>
     </Aviso>

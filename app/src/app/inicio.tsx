@@ -144,7 +144,7 @@ export default function Inicio() {
         aMedias={lineas.length > 0}
       />
       <NotaNoSalio />
-      <NotaDeNoAceptadas noAceptadas={ventas.noAceptadas} />
+      <NotaDeNoAceptadas porEnviar={porEnviar} noAceptadas={ventas.noAceptadas} />
       <NotaPorRevisar nuevas={nuevas} />
       {ventas.ilegible ? <Aviso texto={ILEGIBLE} /> : null}
     </>

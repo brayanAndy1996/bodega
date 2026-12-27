@@ -3,7 +3,7 @@
 import type { VentaMarcada } from '@mi-bodega/cliente';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -27,6 +27,7 @@ import { actualizarCatalogo } from '../productos/catalogo';
 import { Destacado } from '../productos/Destacado';
 import { useCatalogo } from '../productos/useCatalogo';
 import { useReintento } from '../productos/useEnvio';
+import type { AlRevisar } from '../ventas/marcadas';
 import {
   escribirCuando,
   GUARDANDO,
@@ -37,6 +38,7 @@ import {
   POR_REVISAR,
   porQue,
   PUEDE_HABER_MAS,
+  revisarSinRespuesta,
   SI_LLEGA_UNA,
   YA_LAS_REVISASTE,
   yaRevise,
@@ -55,7 +57,7 @@ export default function VentasPorRevisar() {
   const { ventas, nuevas, estado, mensaje, masFallo, traerMas, refrescar, revisar } =
     useMarcadas();
   const [guardando, setGuardando] = useState(false);
-  const [fallo, setFallo] = useState<string | null>(null);
+  const [fallo, setFallo] = useState<Exclude<AlRevisar, { estado: 'listo' }> | null>(null);
   const { width, height } = useWindowDimensions();
   const { bottom } = useSafeAreaInsets();
 
@@ -63,13 +65,6 @@ export default function VentasPorRevisar() {
   useEffect(() => {
     if (sesion) refrescar();
   }, [sesion, refrescar]);
-
-  // Al volver la señal se piden otra vez.
-  const faltaba = useRef(sinInternet);
-  useEffect(() => {
-    if (faltaba.current && !sinInternet) refrescar();
-    faltaba.current = sinInternet;
-  }, [sinInternet, refrescar]);
 
   // Si solo falló este pedido, con la lista a la vista, se prueba solo.
   const hayLista = ventas.length > 0;
@@ -87,7 +82,7 @@ export default function VentasPorRevisar() {
     setGuardando(true);
     const resultado = await revisar();
     setGuardando(false);
-    if (resultado.estado === 'fallo') setFallo(resultado.mensaje);
+    if (resultado.estado !== 'listo') setFallo(resultado);
   }
 
   function probarDeNuevo() {
@@ -120,7 +115,9 @@ export default function VentasPorRevisar() {
           <Text style={estilos.textoAviso}>{PUEDE_HABER_MAS}</Text>
         </Destacado>
       ) : fallo ? (
-        <Aviso texto={fallo} />
+        <Aviso
+          texto={fallo.estado === 'fallo' ? fallo.mensaje : revisarSinRespuesta(nuevas)}
+        />
       ) : null}
       <Boton
         texto={guardando ? GUARDANDO : yaRevise(nuevas)}

@@ -1,6 +1,6 @@
-// 01b Bienvenida. Con la sesión guardada se entra directo a «Inicio».
+// 01b Bienvenida. Con la sesión guardada se entra directo a «Inicio». Si hay algo que decir de las ventas
+// de este celular, va en lugar del dibujo (01c, spec 014).
 import { Redirect, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import baguette from '../../../docs/diseno/iconos/baguette.webp';
@@ -15,8 +15,9 @@ import tomate from '../../../docs/diseno/iconos/tomate.webp';
 import { Boton, Enlace } from '../acceso/Boton';
 import { Fondo } from '../acceso/Fondo';
 import { Icono } from '../acceso/Iconos';
-import { leerSesion } from '../acceso/sesion';
+import { useHaySesion } from '../acceso/useHaySesion';
 import { color, conAlfa, espacio, letra, tamanos } from '../diseno';
+import { useVentasDelCelular, VentasDelCelular } from '../ventas/VentasDelCelular';
 
 const sombra = (y: number, alfa: number) =>
   ({ filter: `drop-shadow(0px ${y}px ${y}px ${conAlfa(color.tinta, alfa)})` }) as const;
@@ -72,18 +73,14 @@ function Dibujo() {
 export default function Bienvenida() {
   const router = useRouter();
   const { width } = useWindowDimensions();
-  // `null` mientras se lee la sesión guardada.
-  const [haySesion, setHaySesion] = useState<boolean | null>(null);
+  const hay = useHaySesion();
+  const ventas = useVentasDelCelular(hay !== null && hay !== 'si');
 
-  useEffect(() => {
-    void leerSesion().then((sesion) => setHaySesion(sesion !== null));
-  }, []);
-
-  if (haySesion) return <Redirect href="/inicio" />;
+  if (hay === 'si') return <Redirect href="/inicio" />;
 
   return (
     <Fondo>
-      {haySesion === null ? (
+      {hay === null ? (
         <ActivityIndicator
           size="large"
           color={color.verde}
@@ -109,9 +106,17 @@ export default function Bienvenida() {
             </View>
           </View>
 
-          <View style={estilos.huecoArriba} />
-          <Dibujo />
-          <View style={estilos.huecoAbajo} />
+          {ventas ? (
+            <View style={estilos.ventas}>
+              <VentasDelCelular {...ventas} />
+            </View>
+          ) : (
+            <>
+              <View style={estilos.huecoArriba} />
+              <Dibujo />
+              <View style={estilos.huecoAbajo} />
+            </>
+          )}
 
           <View style={estilos.promesa}>
             <Icono nombre="bien" tamano={21} color={color.verde} grosor={2.4} />
@@ -159,6 +164,8 @@ const estilos = StyleSheet.create({
     rowGap: 4,
     marginTop: 4,
   },
+  // Lo que sobra queda debajo: la promesa sigue al final.
+  ventas: { flexGrow: 1, marginTop: espacio.interno, paddingBottom: espacio.entre, gap: espacio.entre },
   // Reparten el alto que sobra como en el diseño: 66 sobre el dibujo y 30 debajo.
   huecoArriba: { flexGrow: 66, minHeight: 8 },
   huecoAbajo: { flexGrow: 30, minHeight: 8 },

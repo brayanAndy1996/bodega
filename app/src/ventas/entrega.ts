@@ -2,8 +2,14 @@
 // celular»). El envío y lo que se ve son los de `ventas.ts`: aquí solo se decide con qué pases y cuándo.
 import { AppState } from 'react-native';
 
-import { pasesConBodega, sesionGuardada } from '../acceso/sesion';
-import { abrirSinSesion, cerrarSinSesion, enviarPendientes, verAvance } from './ventas';
+import { haySesion, pasesParaEntregar } from '../acceso/sesion';
+import {
+  abrirSinSesion,
+  cerrarSinSesion,
+  type ConQueEntregar,
+  enviarPendientes,
+  verAvance,
+} from './ventas';
 
 export type Entrega = {
   /** `esperando`: se enviarán solas. `al_entrar`: el servidor pide volver a entrar. */
@@ -15,9 +21,11 @@ export type Entrega = {
 
 const CADA_MS = 30_000;
 
-/** Si hay una sesión guardada, o no se puede saber, no se entrega nada. */
-async function pasesSinSesion() {
-  return (await sesionGuardada('')) === 'ninguna' ? pasesConBodega() : [];
+/** Solo se entrega si de verdad no hay una sesión: no poder leerla no es no tenerla. */
+async function pasesSinSesion(): Promise<ConQueEntregar> {
+  const hay = await haySesion();
+  if (hay === 'si') return 'hay_sesion';
+  return (hay === 'no' ? await pasesParaEntregar() : null) ?? 'no_se_pudo_leer';
 }
 
 /** Cada 30 segundos con la app a la vista, y al volver a ella. */

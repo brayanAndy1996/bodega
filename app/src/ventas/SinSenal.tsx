@@ -26,10 +26,12 @@ import {
   escribirFechaEntera,
   faltanEnviar,
   noEntraron,
+  tocaParaVer,
   TODAVIA_NO,
+  yaEstabanEnCuentas,
 } from './textos';
 import { sumaDe } from './useVentas';
-import type { NoAceptada, PorEnviar } from './ventas';
+import type { NoAceptada, PorEnviar, Ventas } from './ventas';
 
 const SIN_INTERNET = 'Sin internet. Puedes seguir vendiendo: las ventas se guardan en tu celular.';
 const TERMINA = 'Termina esta venta. Para empezar otra, conéctate a internet.';
@@ -108,12 +110,29 @@ export function NotaDeConexion({
 export const sinAnotar = (noAceptadas: NoAceptada[]) =>
   noAceptadas.filter((venta) => !venta.anotada && !venta.enCuentas);
 
-/** Lo que no entró a las cuentas y todavía no se anotó. */
-export function NotaDeNoAceptadas({ noAceptadas }: { noAceptadas: NoAceptada[] }) {
+/** Las que ya estaban en las cuentas y nadie ha visto todavía. */
+export const yaEstaban = (noAceptadas: NoAceptada[]) =>
+  noAceptadas.filter((venta) => venta.enCuentas && !venta.anotada);
+
+/** De esas, las que se avisan fuera de «Ventas por enviar»: solo si no hay nada más urgente. */
+export const yaEstabanSolas = ({
+  porEnviar,
+  noAceptadas,
+}: Pick<Ventas, 'porEnviar' | 'noAceptadas'>) =>
+  porEnviar.length === 0 && sinAnotar(noAceptadas).length === 0 ? yaEstaban(noAceptadas) : [];
+
+/**
+ * En rojo, lo que no entró a las cuentas y todavía no se anotó. Si no hay de esas ni falta enviar nada,
+ * en gris, las que ya estaban.
+ */
+export function NotaDeNoAceptadas(ventas: Pick<Ventas, 'porEnviar' | 'noAceptadas'>) {
   const router = useRouter();
-  const faltan = sinAnotar(noAceptadas);
-  if (faltan.length === 0) return null;
-  const texto = `${noEntraron(faltan.length, sumaDe(faltan))}. Toca para ${faltan.length === 1 ? 'verla' : 'verlas'}.`;
+  const faltan = sinAnotar(ventas.noAceptadas);
+  const enRojo = faltan.length > 0;
+  const cuantas = enRojo ? faltan.length : yaEstabanSolas(ventas).length;
+  if (cuantas === 0) return null;
+  const que = enRojo ? noEntraron(cuantas, sumaDe(faltan)) : yaEstabanEnCuentas(cuantas);
+  const texto = `${que}. ${tocaParaVer(cuantas)}`;
   return (
     <Pressable
       onPress={() => router.navigate('/por-enviar')}
@@ -124,12 +143,17 @@ export function NotaDeNoAceptadas({ noAceptadas }: { noAceptadas: NoAceptada[] }
         estilos.caja,
         estilos.nota,
         estilos.tocable,
-        estilos.roja,
+        enRojo ? estilos.roja : estilos.gris,
         pressed && estilos.tocado,
       ]}
     >
-      <Text style={[estilos.textoNota, estilos.textoRojo]}>{texto}</Text>
-      <Icono nombre="adelante" tamano={20} color={color.rojo} grosor={1.9} />
+      <Text style={[estilos.textoNota, enRojo && estilos.textoRojo]}>{texto}</Text>
+      <Icono
+        nombre="adelante"
+        tamano={20}
+        color={enRojo ? color.rojo : color.tinta}
+        grosor={1.9}
+      />
     </Pressable>
   );
 }
@@ -236,6 +260,7 @@ const estilos = StyleSheet.create({
   },
   faltan: { minHeight: 50 },
   roja: { backgroundColor: color.rojoSuave, borderColor: color.rojoSuave },
+  gris: { backgroundColor: conAlfa(color.tinta, 0.08), borderColor: 'transparent' },
   textoNota: {
     flex: 1,
     fontFamily: letra.normal,

@@ -375,7 +375,7 @@ function FilaDeCompra({
     <Pressable
       onPress={alTocar}
       accessibilityRole="button"
-      accessibilityLabel={`${nombre}, ${cuanto}, ${cuando}, ${monto}`}
+      accessibilityLabel={[nombre, cuanto, cuando, monto, proveedor].filter(Boolean).join(', ')}
       style={({ pressed }) => [estilos.fila, pressed && estilos.tocado]}
     >
       <View style={estilos.datos}>

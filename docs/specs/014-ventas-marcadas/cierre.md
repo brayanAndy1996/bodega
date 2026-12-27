@@ -23,7 +23,7 @@ Escenarios reservados pasados a la suite: sí, los 5 (`base_escenarios_014.rs`).
 | Escalamientos | 0 |
 | Hallazgos (baja / media / alta) | 16 / 6 / 0 |
 | Rendimiento a la primera | 13 de 18 tareas |
-| Mutantes muertos | 100 % (98 de 98), sobre `149da5a` |
+| Mutantes muertos | 100 % (100 de 100), sobre `586ccd2` |
 | Defectos escapados | 0 (se actualiza si aparecen) |
 
 Pruebas totales: Rust 1118 pasan, 0 fallan; app 8273 pasan, 0 fallan (un archivo se repitió solo, porque la memoria no alcanzó).

@@ -202,6 +202,9 @@ async function pedirCifras(mio: Abierto): Promise<Resultado<Cifras> | null> {
     }
     if (suyo.estado !== 'rechazado' || suyo.codigo !== 'solo_dueno') return suyo;
     mio.esVendedor = true;
+    // Ya no es el dueño: la ganancia se quita ahora, aunque falle el otro pedido.
+    const { cifras } = mio.visto;
+    if (cifras) publicar(mio, { cifras: { ...cifras, ganancias: null } });
   }
   const deTodos = await verResumen(url, token);
   return deTodos.estado === 'listo'

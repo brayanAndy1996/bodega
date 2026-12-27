@@ -6,7 +6,6 @@ use axum::extract::State;
 use contratos::{
     DiaVendido, ErrorApi, Ganancia, MasVendido, Periodo, Resumen, ResumenDueno, Saldo,
 };
-use uuid::Uuid;
 
 use crate::Estado;
 use crate::fallo::{Fallo, a_tiempo};
@@ -64,14 +63,27 @@ fn una_ganancia(ganancia: datos::Ganancia) -> Ganancia {
 
 impl Estado {
     /// Corre `tarea`, un resumen de esa bodega, cuando le toque: pasan de uno en uno, y así no ocupan
-    /// las conexiones que otra bodega necesita.
+    /// las conexiones que otra bodega necesita. Ya con el turno, y antes de leer, se vuelve a mirar
+    /// quién pide, en el mismo plazo que la lectura.
     async fn en_fila_de_resumen<T>(
         &self,
-        bodega: Uuid,
+        sesion: &Sesion,
+        del_dueno: bool,
         tarea: impl Future<Output = Result<T, datos::Error>>,
     ) -> Result<T, Fallo> {
+        let bodega = sesion.quien.bodega;
         let fila = self.filas.de_resumen(bodega, limite_de_espera()).await?;
-        con_filas(std::slice::from_ref(&fila), a_tiempo(tarea)).await
+        let en_su_turno = async {
+            a_tiempo(async {
+                match sesion.ya_no_puede(self, del_dueno).await? {
+                    Some(fallo) => Ok(Err(fallo)),
+                    None => tarea.await.map(Ok),
+                }
+            })
+            .await
+            .and_then(|leido| leido)
+        };
+        con_filas(std::slice::from_ref(&fila), en_su_turno).await
     }
 }
 
@@ -91,7 +103,7 @@ impl Estado {
 pub async fn ver(State(estado): State<Estado>, sesion: Sesion) -> Result<Json<Resumen>, Fallo> {
     let bodega = sesion.quien.bodega;
     let resumen = estado
-        .en_fila_de_resumen(bodega, async {
+        .en_fila_de_resumen(&sesion, false, async {
             let mut lectura = estado.base.leer(bodega).await?;
             let hoy = lectura.hoy().await?;
             lectura.resumen(hoy).await
@@ -116,11 +128,12 @@ pub async fn ver(State(estado): State<Estado>, sesion: Sesion) -> Result<Json<Re
 )]
 pub async fn ver_como_dueno(
     State(estado): State<Estado>,
-    dueno: Dueno,
+    sesion: Sesion,
+    _dueno: Dueno,
 ) -> Result<Json<ResumenDueno>, Fallo> {
-    let bodega = dueno.0.bodega;
+    let bodega = sesion.quien.bodega;
     let (resumen, ganancias) = estado
-        .en_fila_de_resumen(bodega, async {
+        .en_fila_de_resumen(&sesion, true, async {
             let mut lectura = estado.base.leer(bodega).await?;
             let hoy = lectura.hoy().await?;
             Ok((lectura.resumen(hoy).await?, lectura.ganancias(hoy).await?))

@@ -67,13 +67,33 @@ impl Vista {
             return Self::Cerrada(None);
         };
         // Un solo plazo para las dos consultas.
-        let vista = a_tiempo(async {
-            Ok(match estado.base.sesion(&huella).await? {
-                Some(quien) => Self::Abierta(Sesion { quien, huella }),
-                None => Self::Cerrada(estado.base.por_que_se_cerro(&huella).await?),
-            })
-        });
+        let vista = a_tiempo(Self::consultar(huella, estado));
         vista.await.unwrap_or(Self::SinBase)
+    }
+
+    async fn consultar(huella: Huella, estado: &Estado) -> Result<Self, datos::Error> {
+        Ok(match estado.base.sesion(&huella).await? {
+            Some(quien) => Self::Abierta(Sesion { quien, huella }),
+            None => Self::Cerrada(estado.base.por_que_se_cerro(&huella).await?),
+        })
+    }
+}
+
+impl Sesion {
+    /// Pregunta otra vez, para quien esperó su turno: mientras tanto pudieron cerrar la sesión o, si
+    /// la ruta es `del_dueno`, cambiarle el rol. Da con qué responder si ya no puede. Quien llama
+    /// pone el plazo.
+    pub(crate) async fn ya_no_puede(
+        &self,
+        estado: &Estado,
+        del_dueno: bool,
+    ) -> Result<Option<Fallo>, datos::Error> {
+        Ok(match Vista::consultar(self.huella, estado).await? {
+            Vista::Abierta(sesion) => (del_dueno && !estado.base.es_dueno(sesion.quien).await?)
+                .then(|| CodigoError::SoloDueno.into()),
+            Vista::Cerrada(cierre) => Some(Fallo::sesion_cerrada(cierre)),
+            Vista::SinBase => Some(Fallo::ya_anotado()),
+        })
     }
 }
 

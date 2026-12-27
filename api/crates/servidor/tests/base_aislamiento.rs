@@ -1154,7 +1154,8 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
         [(json!(B.nombre_cliente), json!(4_417_903))]
     );
 
-    // Cada una ve lo suyo, y B sigue con su sesión.
+    // Cada una ve lo suyo, y B sigue con su sesión. Anotar y quitar un gasto también suben la versión
+    // de la bodega, como todo lo que se guarda.
     let sembrado = |bodega: &Bodega, stock: i64, version: i64| {
         json!({
             "id": bodega.producto, "codigo": bodega.codigo, "nombre": bodega.nombre_producto,
@@ -1170,19 +1171,19 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
     };
     // Ya tenía un deudor y su fiado. En el orden del contrato: creó un cliente, contó 2.5 kg, corrigió al cliente, compró 1 kg, creó uno con costo, recibió 1 kg,
     // creó otro, vendió 2 de ese, anotó un pago y lo anuló, devolvió los 2 al anular y revisó. Del fideo vendió 1 y también la anuló.
-    let mut fideo = creado(B.producto, "2413860000031", "Fideo inventado", 280, 20);
+    let mut fideo = creado(B.producto, "2413860000031", "Fideo inventado", 280, 22);
     fideo["stock"] = json!(4);
     fideo["contado"] = json!(true);
-    let vendido = creado(NUEVO_DE_A, "2413860000024", "Producto inventado", 100, 14);
+    let vendido = creado(NUEVO_DE_A, "2413860000024", "Producto inventado", 100, 16);
     let de_a = [
         creado(
             CON_COSTO_DE_A,
             "2413860000017",
             "Producto inventado",
             100,
-            8,
+            9,
         ),
-        sembrado(&A, 4_500, 9),
+        sembrado(&A, 4_500, 10),
         vendido,
         fideo,
     ];

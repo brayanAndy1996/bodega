@@ -202,6 +202,64 @@ fn ca_15_un_costo_sembrado_se_denuncia() {
     );
 }
 
+/// Spec 016, CA-7: el control del contrato falla si alguien agrega los gastos a `GET /v1/resumen`, o
+/// a cualquier ruta que no sea del dueño.
+#[test]
+fn ca_07_un_gasto_sembrado_se_denuncia() {
+    let numero = json!({ "type": "integer" });
+    let mut contrato_con = contrato();
+    let campos = contrato_con
+        .pointer_mut("/components/schemas/Resumen/properties")
+        .unwrap();
+    campos["gastos"] = numero.clone();
+    assert_eq!(fugas(&contrato_con), ["GET /v1/resumen: gastos"]);
+
+    // La suma de un mes se llama `gastado`: suelta, también se nota.
+    let mut contrato_con = contrato();
+    let campos = contrato_con
+        .pointer_mut("/components/schemas/Resumen/properties")
+        .unwrap();
+    campos["gastado"] = numero.clone();
+    assert_eq!(fugas(&contrato_con), ["GET /v1/resumen: gastado"]);
+
+    // Con otro nombre pero con su tipo: se nota por el tipo y por lo que lleva dentro.
+    let mut contrato_con = contrato();
+    let campos = contrato_con
+        .pointer_mut("/components/schemas/Resumen/properties")
+        .unwrap();
+    campos["extra"] = json!({ "$ref": "#/components/schemas/GastosDelMes" });
+    let dicho = fugas(&contrato_con);
+    for nombre in ["GastosDelMes", "Gasto", "gastos", "gastado"] {
+        let linea = format!("GET /v1/resumen: {nombre}");
+        assert!(dicho.contains(&linea), "{nombre}: {dicho:?}");
+    }
+
+    // Y las cuatro rutas, mudadas fuera de `/v1/dueno/`, se denuncian todas.
+    let mut contrato_con = contrato();
+    let rutas = contrato_con["paths"].as_object_mut().unwrap();
+    for ruta in [
+        "/v1/dueno/gastos",
+        "/v1/dueno/gastos/{gasto_id}",
+        "/v1/dueno/gastos/{gasto_id}/anulacion",
+        "/v1/dueno/compras",
+    ] {
+        let movida = rutas.remove(ruta).unwrap();
+        rutas.insert(ruta.replace("/dueno", ""), movida);
+    }
+    let dicho = fugas(&contrato_con);
+    for ruta in [
+        "GET /v1/gastos:",
+        "PUT /v1/gastos/{gasto_id}:",
+        "PUT /v1/gastos/{gasto_id}/anulacion:",
+        "GET /v1/compras:",
+    ] {
+        assert!(
+            dicho.iter().any(|fuga| fuga.starts_with(ruta)),
+            "{ruta}: {dicho:?}"
+        );
+    }
+}
+
 /// Vender es de todos: ni lo que pide, ni lo que responde, ni sus errores tienen dónde llevar un
 /// costo, y ningún vendedor recibe «solo el dueño» (spec 006, CA-10). Tampoco los modos de la spec
 /// 008 (CA-11).

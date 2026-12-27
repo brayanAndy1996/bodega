@@ -2223,9 +2223,8 @@ pub async fn resumen_descuadrado(
 }
 
 /// Los resúmenes que no cuadran (spec 015, «Siempre cuadra»), en cada bodega con ventas, pagos o
-/// gastos: las
-/// dos rutas, contra [`segunda_cuenta`] y contra `GET /v1/ventas`. Entra con una sesión propia, que
-/// borra al salir.
+/// gastos: las dos rutas, contra [`segunda_cuenta`], contra `GET /v1/ventas` y contra
+/// `GET /v1/dueno/gastos`. Entra con una sesión propia, que borra al salir.
 async fn resumenes_distintos(conexion: &PgConnectOptions) -> Result<Vec<String>, sqlx::Error> {
     const TOKEN: &str = "5a1d07";
     let mut base = conexion.connect().await?;
@@ -2278,6 +2277,15 @@ async fn resumenes_distintos(conexion: &PgConnectOptions) -> Result<Vec<String>,
                 distintos.push(format!(
                     "bodega {cual}: hoy no es lo de GET /v1/ventas, {}",
                     lista["suma"]
+                ));
+            }
+            // Y los gastos del mes son los que suma su lista (spec 016, «Siempre cuadra»).
+            let gastos = pedir(&app, "GET", "/v1/dueno/gastos", Some(&token), None).await;
+            let gastos: Value = serde_json::from_str(&gastos.texto).unwrap_or_default();
+            if dicho["del_mes"]["gastos"] != gastos["suma"]["gastado"] {
+                distintos.push(format!(
+                    "bodega {cual}: el mes dice {} de gastos y GET /v1/dueno/gastos suma {}",
+                    dicho["del_mes"]["gastos"], gastos["suma"]["gastado"]
                 ));
             }
         }
@@ -2761,9 +2769,16 @@ pub const DEL_DUENO: &str = "/v1/dueno/";
 /// Si un campo, un tipo o un parámetro se llama como algo que solo sabe el dueño.
 pub fn es_de_costos(nombre: &str) -> bool {
     let nombre = nombre.to_lowercase();
-    ["costo", "pagado", "proveedor", "ganancia", "gasto"]
-        .iter()
-        .any(|palabra| nombre.contains(palabra))
+    [
+        "costo",
+        "pagado",
+        "proveedor",
+        "ganancia",
+        "gasto",
+        "gastad",
+    ]
+    .iter()
+    .any(|palabra| nombre.contains(palabra))
 }
 
 // --- El programa ---

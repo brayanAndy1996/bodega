@@ -79,6 +79,8 @@ async fn sembrar(admin: &PgPool) {
                  (bodega_id, id, cliente_id, tipo, venta_id, cambio, hora, version, usuario_id)
              VALUES ('{bodega}', '{bodega}', '{bodega}', 'fiado', '{fiado}', 1700, now(), 6,
                      '{bodega}');
+             INSERT INTO gastos (bodega_id, id, concepto, monto, fecha, usuario_id)
+             VALUES ('{bodega}', '{bodega}', 'Luz inventada', 8640, current_date, '{bodega}');
              INSERT INTO bitacora (bodega_id, usuario_id, dispositivo, accion)
              VALUES ('{bodega}', '{bodega}', '{bodega}', 'ingreso');
              INSERT INTO intentos_ingreso (clave, fallos) VALUES ('\\x{huella}', '{{now}}');"
@@ -115,6 +117,7 @@ async fn foto(admin: &PgPool) -> Vec<String> {
          UNION ALL SELECT 'anulaciones' || t::text FROM anulaciones t
          UNION ALL SELECT 'clientes' || t::text FROM clientes t
          UNION ALL SELECT 'cuentas' || t::text FROM movimientos_cuenta t
+         UNION ALL SELECT 'gastos' || t::text FROM gastos t
          UNION ALL SELECT 'bitacora' || t::text FROM bitacora t
          UNION ALL SELECT 'intentos' || t::text FROM intentos_ingreso t ORDER BY 1",
     )
@@ -243,6 +246,14 @@ async fn ningun_rol_escapa_con_sql_directo(_: PgPoolOptions, conexion: PgConnect
             "CREATE TEMPORARY TABLE intrusa (x int)",
             "SELECT mover_stock()",
             "SELECT mover_deuda()",
+            // Spec 016: de un gasto solo se puede decir quién lo quitó y cuándo.
+            "UPDATE gastos SET id = id",
+            "UPDATE gastos SET bodega_id = bodega_id",
+            "UPDATE gastos SET concepto = concepto",
+            "UPDATE gastos SET monto = monto",
+            "UPDATE gastos SET fecha = fecha",
+            "UPDATE gastos SET en = now()",
+            "UPDATE gastos SET usuario_id = usuario_id",
         ]
         .map(str::to_owned)
         .to_vec();
@@ -260,6 +271,9 @@ async fn ningun_rol_escapa_con_sql_directo(_: PgPoolOptions, conexion: PgConnect
                 "INSERT INTO costos (en) VALUES (now())",
                 "INSERT INTO anulaciones (en) VALUES (now())",
                 "INSERT INTO movimientos_cuenta (en) VALUES (now())",
+                "INSERT INTO gastos (en) VALUES (now())",
+                "INSERT INTO gastos (quitado_en) VALUES (now())",
+                "INSERT INTO gastos (quitado_por) VALUES (NULL)",
             ]
         } else {
             &[
@@ -300,6 +314,12 @@ async fn ningun_rol_escapa_con_sql_directo(_: PgPoolOptions, conexion: PgConnect
                 "UPDATE productos SET version = version",
                 "UPDATE productos SET edicion = edicion",
                 "UPDATE bodegas SET codigos_propios = 0",
+                "SELECT * FROM gastos",
+                "SELECT count(*) FROM gastos",
+                "SELECT concepto FROM gastos",
+                "INSERT INTO gastos (bodega_id) VALUES (NULL)",
+                "UPDATE gastos SET quitado_en = now()",
+                "UPDATE gastos SET quitado_por = NULL",
             ]
         };
         ordenes.extend(ajenas.iter().map(|orden| (*orden).to_owned()));
@@ -316,6 +336,7 @@ async fn ningun_rol_escapa_con_sql_directo(_: PgPoolOptions, conexion: PgConnect
             "anulaciones",
             "clientes",
             "movimientos_cuenta",
+            "gastos",
             "bitacora",
             "intentos_ingreso",
         ] {
@@ -380,6 +401,7 @@ async fn mb_tienda_no_ve_a_b_por_caminos_indirectos(_: PgPoolOptions, conexion: 
             "SELECT a::text FROM anulaciones a",
             "SELECT c::text FROM clientes c",
             "SELECT m::text FROM movimientos_cuenta m",
+            "SELECT g::text FROM gastos g",
             "SELECT s::text FROM pg_stats s WHERE schemaname = 'public'",
             "SELECT query FROM pg_stat_activity WHERE usename <> current_user AND query NOT LIKE '<%' AND query <> ''",
             "SELECT query_to_xml('SELECT * FROM productos', true, true, '')::text",
@@ -646,6 +668,7 @@ async fn mb_tienda_no_cambia_productos_ni_codigos_de_otra(
     let de_b = format!(
         "SELECT p::text FROM productos p WHERE bodega_id = '{B}'
          UNION ALL SELECT c::text FROM clientes c WHERE bodega_id = '{B}'
+         UNION ALL SELECT g::text FROM gastos g WHERE bodega_id = '{B}'
          UNION ALL SELECT b::text FROM bodegas b WHERE id = '{B}' ORDER BY 1"
     );
     let antes = textos(&admin, &de_b).await;
@@ -667,6 +690,17 @@ async fn mb_tienda_no_cambia_productos_ni_codigos_de_otra(
         (None, "UPDATE bodegas SET codigos_propios = 9", 0),
         (Some(A), "UPDATE bodegas SET revisadas_hasta = 9", 1),
         (None, "UPDATE bodegas SET revisadas_hasta = 9", 0),
+        // Spec 016: con A fijada se quita solo lo de A.
+        (
+            Some(A),
+            "UPDATE gastos SET quitado_en = now(), quitado_por = bodega_id",
+            1,
+        ),
+        (
+            None,
+            "UPDATE gastos SET quitado_en = now(), quitado_por = bodega_id",
+            0,
+        ),
     ] {
         let mut tx = tienda.begin().await.unwrap();
         if let Some(bodega) = fijada {
@@ -790,6 +824,12 @@ async fn mb_tienda_no_mueve_ni_anota_nada_de_otra(_: PgPoolOptions, conexion: Pg
                      '{bodega}')"
         )
     };
+    let gasto = |bodega, usuario| {
+        format!(
+            "INSERT INTO gastos (bodega_id, id, concepto, monto, fecha, usuario_id)
+             VALUES ('{bodega}', gen_random_uuid(), 'x', 1, current_date, '{usuario}')"
+        )
+    };
     let en_b = fiado_en(B);
     // 42501: la seguridad por fila; 23503: la referencia; P0001: el disparador, que no lo ve.
     for (fijada, orden, codigos) in [
@@ -833,6 +873,9 @@ async fn mb_tienda_no_mueve_ni_anota_nada_de_otra(_: PgPoolOptions, conexion: Pg
         (None, movimiento(A, A, A), &["42501"]),
         (None, costo(A, A), &["42501"]),
         (None, compra(A), &["42501"]),
+        (Some(A), gasto(B, B), &["42501"]),
+        (Some(A), gasto(A, B), &["23503"]),
+        (None, gasto(A, A), &["42501"]),
     ] {
         let mut tx = tienda.begin().await.unwrap();
         if let Some(bodega) = fijada {

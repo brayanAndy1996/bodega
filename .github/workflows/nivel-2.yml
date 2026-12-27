@@ -556,6 +556,34 @@ jobs:
             -H "Authorization: Bearer $token" "$url/v1/dueno/ventas-marcadas")
           test "$codigo" = "200"
           jq -e --arg id "$venta" '.nuevas == 0 and ([.ventas[] | select(.venta.id == $id and .nueva == false)] | length == 1)' "$RUNNER_TEMP/marcadas.json" > /dev/null
+      - name: Pedir el resumen con el token del dueño, comparar vendido de hoy con la lista y dar 401 al token cerrado en las dos
+        # Datos inventados. La venta 0b0d0000-…-000000000405 es de 50 en efectivo, llegó de un celular cerrado y cuenta en «vendido» de hoy.
+        # Orden de las rutas: 401, 403, 200. Con el token del dueño, «vendido» de las dos es el de «suma» en GET /v1/ventas.
+        run: |
+          url=http://127.0.0.1:8080
+          venta=0b0d0000-0000-4000-8000-000000000405
+          token=$(jq -re '.token' "$RUNNER_TEMP/registro.json")
+          token04=$(jq -re '.token' "$RUNNER_TEMP/celular-04.json")
+          codigo=$(curl -s -o "$RUNNER_TEMP/ventas-hoy.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $token" "$url/v1/ventas")
+          test "$codigo" = "200"
+          jq -e --arg id "$venta" '([.ventas[] | select(.id == $id and .anulada == false and .total == 50)] | length == 1)' "$RUNNER_TEMP/ventas-hoy.json" > /dev/null
+          codigo=$(curl -s -o "$RUNNER_TEMP/resumen-hoy.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $token" "$url/v1/resumen")
+          test "$codigo" = "200"
+          jq -e --slurpfile lista "$RUNNER_TEMP/ventas-hoy.json" '.de_hoy.vendido == $lista[0].suma.vendido' "$RUNNER_TEMP/resumen-hoy.json" > /dev/null
+          codigo=$(curl -s -o "$RUNNER_TEMP/resumen-dueno-hoy.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $token" "$url/v1/dueno/resumen")
+          test "$codigo" = "200"
+          jq -e --slurpfile lista "$RUNNER_TEMP/ventas-hoy.json" '.resumen.de_hoy.vendido == $lista[0].suma.vendido' "$RUNNER_TEMP/resumen-dueno-hoy.json" > /dev/null
+          codigo=$(curl -s -o "$RUNNER_TEMP/cerrado-resumen.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $token04" "$url/v1/resumen")
+          test "$codigo" = "401"
+          jq -e '.codigo == "sesion_cerrada"' "$RUNNER_TEMP/cerrado-resumen.json" > /dev/null
+          codigo=$(curl -s -o "$RUNNER_TEMP/cerrado-resumen-dueno.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $token04" "$url/v1/dueno/resumen")
+          test "$codigo" = "401"
+          jq -e '.codigo == "sesion_cerrada"' "$RUNNER_TEMP/cerrado-resumen-dueno.json" > /dev/null
       - name: Cambiar el PIN con el token del registro, y probar el viejo y el nuevo
         # El token no se imprime: solo se pasa a curl por cabecera.
         run: |

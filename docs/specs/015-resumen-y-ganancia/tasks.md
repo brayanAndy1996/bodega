@@ -18,7 +18,7 @@ Empieza cuando la 014 esté cerrada; P1 puede ir ya. Cada agente **escribe solo 
 | B1 | backend | Sonnet · high | T1, T2 | verde | — | ∥ T3, F1, F2 | hecha |
 | F1 | frontend | Sonnet · high | T3 | verde | — | ∥ B1, D1, A1 | hecha |
 | F2 | frontend | Sonnet · high | F1, P1 | verde | — | ∥ B1, D1, A1 | hecha |
-| D1 | devops | Haiku · medium | B1 | — | — | ∥ A1, F1, F2 | pendiente |
+| D1 | devops | Haiku · medium | B1 | — | — | ∥ A1, F1, F2 | hecha |
 | A1 | adversario | Opus · medium | B1 | — | sí | ∥ D1, F1, F2 | pendiente |
 | C1 | backend o frontend | Sonnet · high | A1, F2 | verde | — | no | pendiente |
 | V1 | tester | Sonnet · high | C1, D1 | — | — | no | pendiente |

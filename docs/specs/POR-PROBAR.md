@@ -167,3 +167,4 @@ Lo que ninguna máquina comprueba. El usuario lo prueba cuando quiere; nada espe
 | 016 | Leer la tarjeta | En «Resumen», ¿se entiende que la ganancia no resta los gastos? | |
 | 016 | Las compras | ¿Sirve verlas así, una fila por producto, o harían falta juntas por proveedor? | |
 | 016 | Letra grande y lector de pantalla | La tarjeta, las filas y la hoja se leen completas | |
+| 016 | Avisos con el teclado abierto | En un celular chico, en «Llegó más», «Otro monto», «Por kilo» y «Corregir», tocar el botón sin llenar algo: ¿se ven a la vez el aviso y la casilla? | |

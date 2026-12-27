@@ -21,9 +21,9 @@ Opción 3.
 - **Desconocidos**: un contador por número: 5 fallos, 15 minutos; 10 en un día, 24 horas. No afecta a los conocidos.
 - **Por conexión**: 30 fallos por hora y 10 registros al día. Los conocidos ni gastan ni sufren ese límite. Los pedidos de una misma conexión hacen fila aparte. Un número sin cuenta responde igual que uno con cuenta.
 - **Aciertos**: 30 sesiones por persona en 24 horas. Sin tope, quien sabe el PIN llena la base.
-- **Cambiar el PIN** cierra las demás sesiones de la persona y quita la condición de conocido a sus otros celulares.
+- **Cambiar el PIN** cierra las demás sesiones de la persona y quita la condición de conocido a sus otros celulares. Corta también la entrega de sus tokens cerrados.
 - El intento se cuenta antes de comprobar el PIN: veinte envíos simultáneos son veinte intentos. Los contadores viven en PostgreSQL.
-- **Sesión**: token al azar; el servidor guarda su huella y el celular lo guarda en `expo-secure-store`. Cada pedido la consulta: un cierre remoto vale al instante.
+- **Sesión**: token al azar; el servidor guarda su huella y el celular lo guarda en `expo-secure-store`. Cada pedido la consulta: un cierre remoto vale al instante para todo, menos para entregar lo vendido (spec 014).
 - **Básico**: al entrar un celular nuevo se cierran las sesiones de los demás celulares, bajo el candado de la bodega (ADR 0007).
 - **Negocio**: cinco celulares abiertos, contados bajo el mismo candado (spec 013).
 - **Costos**: solo las rutas `/dueno/` los devuelven; el celular nunca los guarda.
@@ -45,4 +45,13 @@ Opción 3.
 - **Entrar, cerrar un celular y cambiar el PIN toman primero el candado**, antes de tocar otra fila: así no se traban. `mb_plataforma` lo toma con `FOR NO KEY UPDATE`, sin subir `version`: el catálogo no cambió. Los dos últimos hacen además la fila de su bodega en el servidor.
 - **Por qué se cerró** lo sabe solo quien trae ese token.
 
-Precisado en las specs 003 (2026-12-22) y 013 (2026-12-26). Los valores exactos están en su `contrato/valores.md`.
+## Qué puede un token cerrado (spec 014)
+
+- **Solo `PUT /v1/ventas/{id}`**, si se usó en los últimos 90 días y sigue siendo `conocido`. Todo lo demás da 401, también anular y ver. No recibe productos ni clientes, no anota su uso ni ocupa un lugar del tope.
+- **`apartada_en` dice cuándo el dueño le quitó el acceso a un celular.** Se pone en todas las sesiones de ese celular, de cualquier persona y también en las ya cerradas, que conservan su cierre y su motivo. Sin eso, con el token de una salida anterior se entregaría sin marca. Entrar otra vez con el PIN crea una sesión nueva, sin ella.
+- **Se marca igual** lo que llega con una sesión cerrada por el dueño o por retiro, o de una persona que ya no está activa.
+- **Cambiar el PIN lo corta**: esos tokens dejan de ser conocidos y dan 401. Es el remedio ante un robo. Un celular propio entrega lo suyo al volver a entrar.
+- **Aceptado**: tras «Salir», o en Básico tras entrar en otro celular, quien tenga el perdido y una app alterada puede inventar ventas «de antes», sin marca, hasta 90 días. No ve nada, el dueño las ve en «Ventas», y cambiar el PIN lo corta.
+- **En el celular**, cada pase dice su bodega. No se suelta el de una con ventas por enviar; son 10 como máximo.
+
+Precisado en las specs 003 (2026-12-22), 013 (2026-12-26) y 014 (2026-12-27). Los valores exactos están en su `contrato/valores.md`.

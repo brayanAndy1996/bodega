@@ -137,9 +137,20 @@ Lo que ninguna máquina comprueba. El usuario lo prueba cuando quiere; nada espe
 | 012 | Letra grande y lector de pantalla | «WhatsApp» y la pregunta se leen completas | |
 | 013 | Dos celulares | README, «Cómo probar con dos celulares». Con la misma cuenta en los dos: ¿se reconoce cada uno por su nombre en la lista? | |
 | 013 | Celular perdido | Cerrarlo desde el otro, mirando los dos: ¿sale en menos de un minuto? ¿Se entiende el mensaje? | |
-| 013 | Con ventas por enviar | Vender 3 en modo avión, cerrar ese celular desde el otro, volver la señal y entrar otra vez: las 3 llegan, una vez cada una | |
+| 013 | Con ventas por enviar | Vender 3 en modo avión, cerrar ese celular desde el otro y volver la señal: las 3 llegan solas, una vez cada una, sin entrar otra vez (014) | |
 | 013 | Lleno | Con cinco abiertos, entrar en otro: ¿se entiende que hay que elegir uno? ¿Se sabe cuál es cuál? | |
 | 013 | Plan Básico | README, «Cómo pasar una bodega de prueba a Básico». Entrar en el segundo: ¿se entiende por qué salió el primero? | |
 | 013 | Salir de la app mientras se elige | Con la lista de los cinco a la vista, ir al inicio del celular y volver: pide el PIN otra vez, con el número ya escrito | |
 | 013 | Botón atrás de Android | Con la pregunta puesta, la quita y no cierra nada. En «Ya no entran más celulares», vuelve a «Ingreso» | |
 | 013 | Letra grande y lector de pantalla | La lista y la pregunta se leen completas. Con la pregunta puesta, el lector no llega a los «Cerrar» de atrás | |
+| 014 | Celular cerrado | README, «Cómo probar las ventas por revisar, con dos celulares»: ¿el celular cerrado dice que está enviando? ¿Llega al otro? | |
+| 014 | Plan Básico | Alternar dos celulares, vendiendo sin señal en los dos: llegan todas, una vez cada una. Las que un celular hizo después de que entró el otro salen en «Ventas por revisar» | |
+| 014 | Hora mal puesta | Adelantar la hora un día, vender y mirar «Ventas por revisar»: ¿se entiende? | |
+| 014 | Contar y que llegue tarde | Vender sin señal en uno, contar en el otro, dar señal: ¿se entiende qué hacer? | |
+| 014 | Revisar | ¿Se nota el aviso en «Inicio»? ¿Está claro qué hace «Ya revisé las 3»? | |
+| 014 | Volver al mismo lugar | Con 30 ventas por revisar o más (cambiar un precio y luego dar señal a un celular que vendió sin ella), bajar hasta el final, tocar una apenas deja de moverse y volver. En la versión web, con 45, dos veces la lista salió vacía hasta moverla: ¿pasa en el celular? | |
+| 014 | Otra bodega en el mismo celular | Vender 2 en modo avión, cambiar el PIN desde otro celular, quitar el modo avión y entrar con la cuenta de otra bodega de prueba: ¿se entiende lo que dicen «Ajustes» y «Ventas por enviar»? Al volver a entrar a la primera, llegan las 2 | |
+| 014 | En segundo plano | Con el celular cerrado y ventas por enviar, pasar a otra app y volver: sigue enviando | |
+| 014 | Botón atrás de Android | Desde «Venta», vuelve a «Ventas por revisar». Desde «Ventas por enviar» sin sesión, vuelve a «Ingreso» o a la bienvenida | |
+| 014 | Letra grande y lector de pantalla | Las tarjetas y el botón de «Ventas por revisar», y la tarjeta de «Ingreso», se leen completos. El lector dice solo cuándo terminó de enviar | |
+| 014 | Pantallas que nadie dibujó: ¿se ven bien? | «Ajustes» con «Ventas de otra bodega», con «1 venta ya estaba en tus cuentas» y con «Lo de esta bodega está guardado en internet». La nota gris de «Inicio». «Ventas por enviar» con «En este celular faltan enviar…», sin sesión con unas que salen y otras que esperan, y sin el botón. «Ingreso» con «Otras 2 se enviarán cuando vuelvas a entrar». Los motivos con nombres largos. Las imágenes de lo demás están en `docs/diseno/pantallas/`, 01c, 02h, 20c, 24c, 25b, 32b y 34 | |

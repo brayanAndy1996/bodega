@@ -76,7 +76,7 @@ El dueño puede cerrar el suyo: el pedido siguiente da 401. La app no lo ofrece;
 
 ## Por qué se cerró
 
-Un token cerrado sigue dando 401 `sesion_cerrada`. Cambia solo el `mensaje`:
+Un token cerrado sigue dando 401 `sesion_cerrada`, menos al vender: desde la 014 entrega lo suyo, sin recibir datos (`valores.md` de la 014, «Quién puede enviar una venta»). Cambia solo el `mensaje`:
 
 | `motivo_cierre` | `mensaje` |
 | --- | --- |
@@ -133,7 +133,7 @@ El nombre es `modelo` o, si no hay, «Celular sin nombre». Las horas las escrib
 | Una fila | es este | Samsung SM-A145M · Este celular |
 | Una fila | los demás | Redmi 23053RN02A · Se usó ayer, 6:15 p. m. · Entró el 2 de diciembre · «Cerrar» |
 | Una fila | entró hoy o ayer | Entró hoy · Entró ayer |
-| La pregunta | | ¿Cerrar Redmi 23053RN02A? · Cuando tenga internet, dejará de ver tus ventas y tus datos. Para volver a entrar pedirá el PIN. · Si le faltan ventas por enviar, se enviarán cuando vuelva a entrar. · «Sí, cerrar» · «No» |
+| La pregunta | | ¿Cerrar Redmi 23053RN02A? · Cuando tenga internet, dejará de ver tus ventas y tus datos. Para volver a entrar pedirá el PIN. · Si le faltan ventas por enviar, se enviarán solas cuando tenga internet. · «Sí, cerrar» · «No» |
 | La pregunta | mientras | Cerrando… |
 | Listo | | Redmi 23053RN02A quedó cerrado. · ¿Lo perdiste? Cambia también tu PIN. · «Cambiar mi PIN» |
 | Sin respuesta | al cerrar, encima de «Sí, cerrar» | No hay conexión con el servidor. Toca «Sí, cerrar» otra vez. |
@@ -158,7 +158,7 @@ El número de «Tu plan permite 5…» es cuántos trae la lista. **Los dibujos 
 
 - **No se guarda nada nuevo.** El PIN escrito queda en memoria solo mientras «Ya no entran más celulares» está a la vista. Si la app pasa a segundo plano, el PIN se olvida y al volver se ve «Ingreso», con el celular escrito y el PIN vacío.
 - El mensaje del cierre viaja en memoria, no en la dirección, y se lee una vez.
-- `pases` no cambia.
+- `pases` no cambia. Desde la 014 cada uno dice su bodega.
 - Un ingreso o un registro que llega cuando se dejó la pantalla y ya se entró por otro lado no se guarda. La app envía «Salir» con ese token, una vez y sin esperar: si falla, no se dice nada.
 
 **Qué pasa con lo guardado cuando el servidor cierra la sesión.** Es lo que ya hacen la 002, la 007 y la 010; aquí deja de ser raro:
@@ -178,4 +178,4 @@ El número de «Tu plan permite 5…» es cuántos trae la lista. **Los dibujos 
 
 - Sin internet, un celular cerrado no se entera: sigue mostrando lo que tenía, y vende hasta 3 días (007).
 - Una respuesta tardía de la sesión cerrada se descarta: no repone un producto ni un cliente, ni cambia el mensaje de quien ya volvió a entrar.
-- Al volver a entrar, las listas se bajan de nuevo y salen las ventas por enviar. Si el servidor ya tenía una cuya respuesta se perdió, su stock y su deuda se cuentan dos veces hasta que esa sale de la cola, y una desde entonces.
+- Al volver a entrar, las listas se bajan de nuevo y salen las ventas por enviar que queden: desde la 014 se envían también sin entrar. Si el servidor ya tenía una cuya respuesta se perdió, su stock y su deuda se cuentan dos veces hasta que esa sale de la cola, y una desde entonces.

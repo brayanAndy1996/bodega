@@ -188,3 +188,6 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Cola sin internet | Volver a entrar a la misma bodega y que el celular muera antes de guardar el pase → lo vendido después no sale con el token anterior | 014 |
 | Vender y cobrar | La lista por revisar cambia en el instante en que el dedo baja sobre «Ya revisé las 3» → la que no vio sigue nueva | 014 |
 | Vender y cobrar | Abrir «Inicio» sin señal y que vuelva sin cambiar de pantalla → el aviso de ventas por revisar aparece solo | 014 |
+| Vender y cobrar | Bajar hasta el final de una lista por páginas y refrescarla con la siguiente en camino: con las mismas, con 3 más y con 25 más → llegan todas, una vez cada una, o se dice que faltan | 014 |
+| Cola sin internet | Vender con el celular adelantado, cerrarle la sesión, corregir la hora y enviar a los 5 días → 201, con la hora en que llega y marcada; con `reloj` igual a `hora`, 422 | 014 |
+| Cola sin internet | Una venta trabada por un 503 y después un 401 → ningún texto dice que la app sigue probando ni que saldrá sola | 014 |

@@ -10,7 +10,7 @@
 | `api/crates/servidor/src/` | `marcadas.rs`, nuevo; `ventas.rs` y `sesion.rs`: quién envía, con el mensaje de la 013 si no sirve; `hechas.rs`: compartir cómo se arma `VentaDeLista`; `fallo.rs`, en el esqueleto |
 | `cliente/src/acceso.ts` | Dos funciones, el código desconocido y el fiado sin `cliente` |
 | `app/src/acceso/` | `sesion.ts`: la bodega en `pases`; `celulares.ts`: la frase de la pregunta |
-| `app/src/ventas/` | `entrega.ts`, `useEntrega.ts`, `marcadas.ts`, `useMarcadas.ts`, `Motivos.tsx` y `NotaDeMarcadas.tsx`, nuevos; `ventas.ts`, `textos.ts` |
+| `app/src/ventas/` | `entrega.ts`, `useEntrega.ts`, `marcadas.ts`, `useMarcadas.ts`, `PorRevisar.tsx`, `TarjetaEntrega.tsx` y `VentasDelCelular.tsx`, nuevos; `ventas.ts`, `textos.ts` |
 | `app/src/app/` | `marcadas.tsx`, nueva; `ingreso`, `por-enviar`, `inicio`, `ventas/index` |
 
 ## Contratos
@@ -126,6 +126,18 @@ Descartado: cambiar el motivo de las ya cerradas (borra por qué se cerraron, y 
 
 Descartado: entregar lo de otra bodega con una sesión abierta. Metería dos tokens, dos colas y dos cierres en el envío de cada venta, para algo que sale solo al tocar «Salir».
 
+## Lo que cambia la revisión (R1)
+
+Tres problemas bajos de V1, en la app, y uno de R1, en `dominio`. Las reglas y los textos están en `valores.md`.
+
+| Dónde | Qué |
+| --- | --- |
+| `ventas/marcadas.ts`, `recibir` | Lo que decide si la página en camino sirve es la última de la lista, no si hay ventas debajo |
+| `app/por-enviar.tsx`, `ventas/textos.ts` | El texto de la tarjeta sale de `useEntrega()` (`faltan` y `alEntrar`) y no del toque. `textoDeEntrega` queda para «Ingreso» y la bienvenida |
+| `ventas/ventas.ts` | Con el 401, las ventas de ese token dejan de estar `trabada` |
+| `app/ajustes.tsx` | Los dos textos de la nube miran `deOtras` |
+| `dominio/src/horas.rs`, `situar` | Mira el plazo solo si `al_enviar` no es menor que `al_vender`. La hora, las marcas y las firmas no cambian |
+
 ## Tamaño y corte
 
 Unas 350 líneas de servidor, una pantalla y la entrega. Si se alarga, el corte es la revisión: sin ella la lista sirve y «Inicio» no avisa. Mutantes: unos 50.
@@ -141,10 +153,11 @@ Unas 350 líneas de servidor, una pantalla y la entrega. Si se alarga, el corte 
 
 ## Riesgos
 
-- **Aceptado**: quien roba un celular y toca «Salir» antes de que el dueño lo mire puede inventar ventas «de antes», sin marca, hasta 90 días. Hace falta una app alterada; con la sesión abierta ya podía hacer lo mismo y más; no ve nada de la bodega; y el dueño las ve en «Ventas» y las anula. Lo corta cambiar el PIN o, si es de un vendedor, retirarlo. Marcar todo lo que llega tras «Salir» marcaría lo normal.
+- **Aceptado**: quien roba un celular y toca «Salir» antes de que el dueño lo mire puede inventar ventas «de antes», sin marca, hasta 90 días. Hace falta una app alterada; con la sesión abierta ya podía hacer lo mismo y más; no ve nada de la bodega; y el dueño las ve en «Ventas» y las anula. Lo corta cambiar el PIN o, si es de un vendedor, retirarlo. Marcar todo lo que llega tras «Salir» marcaría lo normal. En Básico pasa sin tocar «Salir»: al entrar en otro, el celular perdido se cierra por `otro_celular`, que no marca. El remedio es el mismo.
 - Si a un celular le cerraron la sesión sin señal, siguió vendiendo, y otra persona entra en él menos de 5 minutos después de una venta que no alcanzó a entregarse, esa queda a nombre de quien entró, a la hora del ingreso (también si ya es otro día) y sin marca. Casi nunca: «Ingreso» la entrega antes.
 - Quien tiene un celular robado puede inventar ventas y fiados hasta 3 días después del cierre. Quedan marcados y se anulan; cambiar el PIN lo corta.
 - Un celular prendido con una fecha vieja que cae justo entre dos sesiones suyas ve rechazada una venta real. Queda a la vista para el cuaderno.
+- Con `reloj` menor que `hora` no hay plazo (R1). Quien altere la app puede usarlo, y no gana nada: con un token cerrado ya podía declarar una hora de antes del cierre, sin plazo y a veces sin marca. Así la venta va siempre marcada y con la hora en que llega. Cambiar el PIN lo corta igual.
 - Si nadie vuelve a abrir la app en el celular cerrado, sus ventas no salen. Tampoco las de otra bodega mientras haya una sesión abierta: «Ajustes» y «Ventas por enviar» lo dicen.
 
 ## Checklist de la fábrica

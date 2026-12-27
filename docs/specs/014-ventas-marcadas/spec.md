@@ -29,7 +29,7 @@ Reglas, tablas y textos exactos: `contrato/valores.md`.
 **Servidor**
 
 - CA-1 (RF-088): La tabla «Qué hora vale», fila por fila, en `dominio` y por la ruta. La original se guarda siempre.
-- CA-2 (RF-087): La tabla «Tras un cierre», fila por fila y con los cinco motivos. Con 422 no se guarda nada, y repetir una que ya entró da 200 aunque el plazo haya pasado.
+- CA-2 (RF-087): La tabla «Tras un cierre», fila por fila y con los cinco motivos. Si el celular corrigió su hora hacia atrás antes de enviar, no hay plazo. Con 422 no se guarda nada, y repetir una que ya entró da 200 aunque el plazo haya pasado.
 - CA-3 (S4): En Básico, un celular ya cerrado con 6 ventas las entrega: seis 201, y repetidas, seis 200. El stock baja una vez.
 - CA-4: Un vendedor retirado con 8 ventas: entran las 8, marcadas y a su nombre.
 - CA-5: Con el token cerrado, vender responde `productos: []` y, en un fiado, sin `cliente`; la deuda sube igual. Las demás rutas de `openapi.json` dan 401, y nada cambia.

@@ -107,9 +107,7 @@ Pruebas cada etapa cuando quieras: el desarrollo no espera por ti.
 
 - **009**: abrir una venta que sigue en la cola, `enviarConPlazo` para enviarla antes de anular, y sus líneas escritas por `resumenDe`. Los nombres de los medios viven dentro de `por-enviar.tsx`: hay que sacarlos de ahí para no escribirlos dos veces.
 - **010**: «Ventas por enviar» no compila hasta darle nombre al medio «Fiado». `cliente_no_existe` se agrega a mano a `DEFINITIVOS`, en `ventas.ts`.
-- **014 · Un rechazo nuevo no entra solo en «no aceptadas»**, aunque el plan de la 007 lo dé por hecho. Un código que la app no conoce deja la venta trabada: «La app sigue probando», para siempre.
-  - Se agrega en `cliente/src/acceso.ts` y en `DEFINITIVOS`.
-  - A una app sin actualizar conviene contestarle con un código que ya conozca, como `venta_invalida`, y su mensaje.
+- **Un rechazo nuevo en la cola**: cerrado en la 014. Un código que la app no conoce vale como `venta_invalida`, con su mensaje. Una app anterior a la 014 no lo hace: a esa conviene contestarle con un código que ya conozca.
 - **014 · Sesión cerrada con ventas en cola**: la cola queda en el celular. Falta decirlo en «Ingreso».
 - **014 · Tres frases para el dueño**, en el plan de la 007, «Listo para lo que sigue»: lo vendido con otra forma y lo que llegó después de contar.
 - **014 · El límite que vale**: quien cierra y abre la app en cada venta, con un wifi que no contesta, vende más de 3 días.
@@ -211,7 +209,18 @@ Corregir a un cliente (RF-108) ya está: a la 026 le quedan ocultar, anonimizar 
   - Lo mismo deja quien entra con otra cuenta por un enlace, sin salir antes, y el celular que no pudo guardar la sesión recién abierta.
   - Cuidado: la app envía «Salir» con el token de un ingreso que llegó tarde. Ese no debe cerrar la sesión buena.
 - **024**: `celular_cerrado` lleva una sesión en `objeto`: su modelo se busca ahí.
-- **Publicación**: una app que no conoce un código de error dice que no hay conexión, aunque el servidor contestó. Antes de publicar, que muestre el `mensaje` que llega; en la cola de ventas, un código desconocido sigue sin contar como rechazo. La app de la 012 no lo hace: con la bodega llena no dice por qué no entra.
+- **Publicación**: una app que no conoce un código de error dice que no hay conexión, aunque el servidor contestó. Antes de publicar, que muestre el `mensaje` que llega. En la cola de ventas ya está: desde la 014 vale como `venta_invalida`. La app de la 012 no lo hace: con la bodega llena no dice por qué no entra.
+
+### Lo que la 014 deja listo, y para quién
+
+- **Quien cambie las consultas de `datos/src/{entregas,marcadas}.rs`**: los mutantes no tocan SQL. Se les ponen errores a mano y se ve que alguna prueba falle.
+- **015**: `dia` ya es confiable, y una marcada cuenta como las demás.
+- **022**: el fin de la gracia entra a `situar` como otro cierre; vale el primero. Decide su frase, y si «solo ver» recibe `productos` al vender: esa sesión sigue abierta.
+- **023 · Retirar a alguien** cierra sus sesiones con motivo `retirado` y pone `apartada_en` en todas, también en las ya cerradas: así siguen marcando si lo reactivan, y con la hora buena.
+- **023 · Quién hizo la venta** ya lo dice el servidor, por celular y hora. Conviene guardar también quién la entregó: una app alterada puede elegir la hora de otro.
+- **024**: `ventas.dispositivo` y `sesiones.modelo` dicen de qué celular vino una marcada.
+- **026**: un fiado a un cliente oculto o anonimizado merece su marca. Se agrega al `CHECK` y a `Motivo`; una app anterior dice «Revísala: la app no sabe decir por qué. Actualiza la app.»
+- **Publicación**: un token cerrado escribe ventas hasta 90 días y cuenta para el tope de escrituras por bodega. El servidor se actualiza antes que la app.
 
 ## Qué puede ir en paralelo
 

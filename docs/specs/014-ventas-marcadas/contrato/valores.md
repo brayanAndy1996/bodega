@@ -94,6 +94,14 @@ La hora calculada se compara con el cierre de la sesión de la que es la venta. 
   - Su persona ya no está activa.
 - Si después vuelve a entrar con su PIN y envía con la sesión nueva, vale la columna del medio: ya probó quién es.
 - El plazo es para **hacer** la venta, no para que llegue: una del lunes a las 5:00 entra también dos semanas después.
+- **Si `reloj` es menor que `hora`, el plazo no se mira.** El celular iba adelantado y corrigió su hora antes de enviar: no se sabe cuándo se hizo la venta, y no se rechaza por eso. Vale la hora en que llega y va marcada como hecha tras el cierre, si llega más de 5 minutos después de él. Lo demás no cambia. Con `reloj` igual a `hora`, el plazo sí se mira.
+
+| Mismo cierre, un celular 2 años adelantado. Llega el sábado 26, 10:00 a. m. | `hora` | `reloj` | Queda |
+| --- | --- | --- | --- |
+| La hizo el lunes 21 a las 5:00 p. m. y corrigió su hora antes de enviar | 21 de diciembre de 2028, 5:00 p. m. | 26 de diciembre de 2026, 10:00 a. m. | sábado 26, 10:00 a. m.; `tras_un_cierre`, con `cierre` el lunes a las 6:00 p. m. y `despues`, y `hora_corregida` |
+| La misma, sin corregir la hora | 21 de diciembre de 2028, 5:00 p. m. | 26 de diciembre de 2028, 10:00 a. m. | lunes 21, 5:00 p. m.; solo `hora_corregida` |
+| La hizo el sábado a las 10:00 a. m., con la hora bien | 26 de diciembre de 2026, 10:00 a. m. | la misma | 422 |
+
 - Con una sesión abierta no hay plazo: llevar más de 3 días sin conexión no marca ni rechaza.
 - `ventas.cierre` guarda, solo en las marcadas, cuándo se cerró la sesión de la que es la venta, si se hizo más de 5 minutos después de ese cierre. Si va marcada solo porque a la que envía le quitaron el acceso, su `apartada_en`; sin ella, cuándo se cerró la que envía.
 
@@ -204,6 +212,15 @@ El número del botón es `nuevas`, no cuántas se ven.
 
 No dicen cuánto suman ni de qué bodega son. «Inicio» no lo dice: ahí no se puede resolver ni quitar.
 
+Mientras haya de esas, la tarjeta de la nube de «Ajustes» no dice que todo está guardado:
+
+| La tarjeta decía | Dice |
+| --- | --- |
+| Tus datos están guardados en internet · Si pierdes o cambias tu celular, entra con tu número y tu PIN. | **Lo de esta bodega está guardado en internet** · Lo de otra bodega, todavía no. No borres la app ni sus datos. |
+| Faltan enviar 3 ventas · Lo demás ya está guardado en internet. No borres la app ni sus datos hasta que se envíen. | **Faltan enviar 3 ventas** · Lo demás de esta bodega ya está guardado en internet. No borres la app ni sus datos hasta que se envíen. |
+
+Cuál de las dos sale se decide como hasta ahora, y solo la segunda se toca. Cuántas son de otra bodega lo dice su fila, más abajo. Sin ventas de otra bodega, nada cambia.
+
 **Ventas por enviar**, una rechazada por `venta_ya_guardada`:
 
 > Esta venta ya estaba en tus cuentas, con otros datos. Vale la de «Ventas»: mírala antes de anotar nada.
@@ -212,7 +229,25 @@ Botones «Ver la que vale», solo con sesión, y «Ya la vi», que la quita de l
 
 Para que se vea, «Inicio», «Ajustes» e «Ingreso» llevan a ella en el mismo lugar que las no aceptadas, si no hay de esas ni falta enviar nada: «1 venta ya estaba en tus cuentas. Toca para verla.» (3: «3 ventas ya estaban en tus cuentas. Toca para verlas.»), en gris. «Venta lista», si le toca a la que se acaba de hacer, dice lo mismo que «Ventas por enviar» y no «Anótala aparte». Sin sesión el texto es «Esta venta ya estaba en tus cuentas, con otros datos. No la anotes otra vez.»
 
-Sin sesión y después de un 401, «Enviar ahora» no envía: la pantalla dice lo mismo que «Ingreso» («Se enviarán cuando vuelvas a entrar»). Si en el celular hay ventas de dos bodegas, se cuentan juntas.
+**Ventas por enviar, sin sesión**: qué dice la tarjeta, debajo de «Faltan enviar 8 ventas» y su suma. Sale de cuántas pueden salir **en ese momento**, no de haber tocado: la app prueba sola cada 30 segundos y el texto cambia con ella.
+
+| De las que faltan, pueden salir | Texto, antes y después de tocar | «Enviar ahora» |
+| --- | --- | --- |
+| todas | el de siempre: Están guardadas en tu celular. Se envían solas cuando hay internet y la app está abierta. | sí |
+| 6 de 8 | Están guardadas en tu celular. 6 se envían solas cuando hay internet y la app está abierta. Las otras 2 se enviarán cuando vuelvas a entrar. (1 y 1: «1 se envía sola cuando hay internet y la app está abierta. La otra se enviará cuando vuelvas a entrar.») | sí |
+| ninguna: sin pase, o tras un 401 | Están guardadas en tu celular. Se enviarán cuando vuelvas a entrar. (1: «Está guardada en tu celular. Se enviará cuando vuelvas a entrar.») | no sale: no enviaría nada |
+
+Debajo del botón, después de tocarlo, solo cómo les fue a **las que pueden salir**, con los textos de la 007:
+
+| Pasa | Debajo del botón |
+| --- | --- |
+| No hay internet | Todavía no hay conexión. Prende los datos o acércate a un wifi. |
+| El servidor contestó, pero quedan de esas | No todas entraron. La app sigue probando sola. |
+| Ya no queda ninguna que pueda salir: entraron, o llegó un 401 | nada. Baja el número de arriba, cambia el texto y se va el botón. Con lector, el texto nuevo se lee solo |
+
+- «Faltan enviar… Se enviarán cuando vuelvas a entrar. No borres la app.» es de «Ingreso» y la bienvenida: aquí no se repite, porque el número está en el título y «No borres la app ni sus datos…», al final de la lista.
+- La fila de una venta que ya no puede salir tampoco dice «La app sigue probando», aunque antes hubiera quedado trabada.
+- Si hay ventas de dos bodegas, se cuentan juntas. Con sesión, nada cambia.
 
 Sin sesión, una no aceptada solo tiene «Ya la anoté»: «Probar otra vez» vuelve al entrar. Un fiado dice solo «Fiado»: los nombres de los clientes ya se borraron (013).
 
@@ -229,6 +264,15 @@ Sin sesión, una no aceptada solo tiene «Ya la anoté»: «Probar otra vez» vu
 - Entrar mientras se entrega: la venta que iba en camino se envía otra vez y da 200.
 - **Un rechazo que la app no conoce**: al vender, un 4xx con `codigo` y `mensaje`, que no sea 401 ni 429, vale como `venta_invalida` con ese mensaje. Queda en «no aceptadas», no trabada.
 - **Un fiado sin `cliente`** en la respuesta también entró: la deuda llegará con la lista.
+- **La página siguiente de las marcadas, en camino cuando llega otra vez la primera** (al revisar, al volver a la app o al abrir la pantalla): sirve mientras la última venta de la lista siga siendo la misma, haya o no ventas debajo de la primera página. Si la última cambió, se descarta, porque dejaría un hueco; y si quedan más, se pide otra enseguida desde la nueva última, sin esperar a que la persona baje. Si falla, sale «No se pudieron traer más. Toca para probar otra vez.» Así la lista nunca queda corta sin decirlo.
+
+| Había | Llega la primera página con | La que venía en camino |
+| --- | --- | --- |
+| 20 de 45 | las mismas 20 | sirve: quedan 40 |
+| 40 de 45 | las mismas 20 primeras | sirve: quedan 45 |
+| 20 de 45 | 3 nuevas y 17 de esas; las otras 3 siguen debajo | sirve: quedan 43 de 48 |
+| 20 de 45 | 20 de 25 nuevas, ninguna de las que había | se descarta, y se pide desde la última de esas 20: quedan 40 de 70 |
+
 - Las marcadas no se guardan en el celular. Se piden al mostrar «Inicio», «Ventas» o su pantalla y al volver a la app, una vez por minuto como máximo; al abrir su pantalla, tras revisar y tras anular una venta, siempre. También enseguida al volver la señal, con cualquiera de las tres a la vista, si el último pedido falló: la señal vuelve cuando la lista de productos baja después de no haber podido. Con 403 no se vuelven a pedir en esa sesión, y no se dice nada en «Inicio» ni en «Ventas».
 
 ## Permisos y «Siempre cuadra»

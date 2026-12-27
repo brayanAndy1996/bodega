@@ -305,6 +305,18 @@ NOMBRES={
     'LlegoD': '12d-llego',
     'LlegoChico': '12d-llego-se-acabo-360x640',
     'ProductoE': '10e-detalle-vence',
+    'EtiquetasB': '13b-etiquetas',
+    'EtiquetasCero': '13b-etiquetas-en-cero',
+    'EtiquetasDetalle': '13b-etiquetas-desde-detalle',
+    'EtiquetasVacia': '13b-etiquetas-sin-codigos',
+    'EtiquetasSinInternet': '13b-etiquetas-sin-internet',
+    'EtiquetasChico': '13b-etiquetas-mas-de-200-360x640',
+    'ProductosG': '09g-productos',
+    'ProductoF': '10f-detalle-imprimir-etiqueta',
+    'ProductoNuevoF': '11f-producto-nuevo-nombre',
+    'ProductoNuevoBuscando': '11f-producto-nuevo-buscando-360x640',
+    'AjustesF': '18f-ajustes',
+    'AjustesFChico': '18f-ajustes-nombres-apagado-360x640',
 }
 # `tam`: el del celular chico, con «-360x640» al final del nombre del archivo.
 CHICO=(360,640)

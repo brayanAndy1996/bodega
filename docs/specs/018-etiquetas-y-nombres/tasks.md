@@ -6,7 +6,7 @@ Empieza cuando la 017 esté cerrada; P1 no espera. Cada agente **escribe solo en
 
 | ID | Rol | Modelo · esfuerzo | Depende de | TDD | ADV | ∥ | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F2 | en curso |
+| P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F2 | hecha |
 | K0 | arquitecto | Opus · medium | 017 cerrada | — | — | ∥ P1 | pendiente |
 | K1 | orquestador | — | K0 | — | — | no | pendiente |
 | T0 | tester | Sonnet · high | K1 | — | — | no | pendiente |

@@ -667,7 +667,7 @@ export interface components {
          * @description Qué salió mal. La app decide con esto; el texto es para la persona.
          * @enum {string}
          */
-        CodigoError: "pedido_invalido" | "credenciales_invalidas" | "sesion_cerrada" | "pin_actual_errado" | "celular_registrado" | "nombre_invalido" | "celular_invalido" | "pin_invalido" | "pin_facil" | "pin_igual" | "nombre_de_producto_invalido" | "codigo_invalido" | "codigo_de_otra_tienda" | "precio_invalido" | "producto_no_existe" | "codigo_repetido" | "producto_cambiado" | "cantidad_invalida" | "costo_invalido" | "proveedor_invalido" | "solo_dueno" | "stock_cambiado" | "forma_cambiada" | "ya_guardado" | "venta_invalida" | "venta_ya_guardada" | "venta_no_existe" | "venta_ya_anulada" | "nombre_de_cliente_invalido" | "cliente_no_existe" | "cliente_ya_guardado" | "cliente_cambiado" | "pago_invalido" | "pago_no_existe" | "pago_ya_guardado" | "pago_mayor_que_la_deuda" | "tope_de_celulares" | "celular_no_existe" | "concepto_invalido" | "gasto_invalido" | "fecha_invalida" | "gasto_ya_guardado" | "gasto_no_existe" | "compra_no_existe" | "demasiados_intentos" | "demasiados_ingresos" | "conexion_frenada" | "registros_frenados" | "no_disponible";
+        CodigoError: "pedido_invalido" | "credenciales_invalidas" | "sesion_cerrada" | "pin_actual_errado" | "celular_registrado" | "nombre_invalido" | "celular_invalido" | "pin_invalido" | "pin_facil" | "pin_igual" | "nombre_de_producto_invalido" | "codigo_invalido" | "codigo_de_otra_tienda" | "precio_invalido" | "producto_no_existe" | "codigo_repetido" | "producto_cambiado" | "cantidad_invalida" | "minimo_invalido" | "vencimiento_invalido" | "costo_invalido" | "proveedor_invalido" | "solo_dueno" | "stock_cambiado" | "forma_cambiada" | "ya_guardado" | "venta_invalida" | "venta_ya_guardada" | "venta_no_existe" | "venta_ya_anulada" | "nombre_de_cliente_invalido" | "cliente_no_existe" | "cliente_ya_guardado" | "cliente_cambiado" | "pago_invalido" | "pago_no_existe" | "pago_ya_guardado" | "pago_mayor_que_la_deuda" | "tope_de_celulares" | "celular_no_existe" | "concepto_invalido" | "gasto_invalido" | "fecha_invalida" | "gasto_ya_guardado" | "gasto_no_existe" | "compra_no_existe" | "demasiados_intentos" | "demasiados_ingresos" | "conexion_frenada" | "registros_frenados" | "no_disponible";
         /** @description Mercadería que anotó el dueño. */
         Compra: {
             /**
@@ -853,6 +853,11 @@ export interface components {
             producto_id: string;
             /** @description Como lo veía quien escribió la cantidad. */
             se_vende_por: components["schemas"]["SeVendePor"];
+            /**
+             * @description Cuándo vence lo que llegó. El producto se queda con la fecha que venza primero.
+             * @example 2026-12-24
+             */
+            vence?: string | null;
         };
         /** @description Cuerpo de `PUT /v1/dueno/llegadas/{llegada_id}`. */
         DatosLlegadaDueno: {
@@ -886,6 +891,13 @@ export interface components {
              */
             edicion?: number | null;
             /**
+             * Format: int64
+             * @description En unidades, hasta 99 999, o en gramos, hasta 9 999 999, según `se_vende_por`. Sin él, queda
+             *     sin mínimo.
+             * @example 5
+             */
+            minimo?: number | null;
+            /**
              * @description De 1 a 60 caracteres.
              * @example Leche de ejemplo 400 g
              */
@@ -900,6 +912,11 @@ export interface components {
              * @example 60
              */
             stock?: number | null;
+            /**
+             * @description De 2020-01-01 a 2099-12-31. Sin él, queda sin fecha.
+             * @example 2026-12-24
+             */
+            vence?: string | null;
         };
         /** @description Cuerpo de `PUT /v1/dueno/productos/{producto_id}`. */
         DatosProductoDueno: {
@@ -1331,6 +1348,12 @@ export interface components {
             edicion: number;
             /** Format: uuid */
             id: string;
+            /**
+             * Format: int64
+             * @description Con cuánto avisa la app: unidades, o gramos si es por kilo. Vacío, avisa al acabarse.
+             * @example 5
+             */
+            minimo?: number | null;
             nombre: string;
             /** @description Por unidad o por kilo, según `se_vende_por`. */
             precio: components["schemas"]["Centimos"];
@@ -1342,6 +1365,11 @@ export interface components {
              * @example 24
              */
             stock: number;
+            /**
+             * @description El último día en que sirve lo que vence primero.
+             * @example 2026-12-24
+             */
+            vence?: string | null;
             /**
              * Format: int64
              * @description Sube con cualquier cambio. De dos copias vale la mayor, y la más alta que se haya bajado
@@ -2656,7 +2684,7 @@ export interface operations {
                     "application/json": components["schemas"]["ChoqueProducto"];
                 };
             };
-            /** @description cantidad_invalida, precio_invalido, costo_invalido o proveedor_invalido */
+            /** @description cantidad_invalida, precio_invalido, vencimiento_invalido, costo_invalido o proveedor_invalido */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3166,7 +3194,7 @@ export interface operations {
                     "application/json": components["schemas"]["ChoqueProducto"];
                 };
             };
-            /** @description cantidad_invalida o precio_invalido */
+            /** @description cantidad_invalida, precio_invalido o vencimiento_invalido */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3382,7 +3410,7 @@ export interface operations {
                     "application/json": components["schemas"]["ChoqueProducto"];
                 };
             };
-            /** @description codigo_invalido, codigo_de_otra_tienda, nombre_de_producto_invalido, precio_invalido o cantidad_invalida */
+            /** @description codigo_invalido, codigo_de_otra_tienda, nombre_de_producto_invalido, precio_invalido, cantidad_invalida, minimo_invalido o vencimiento_invalido */
             422: {
                 headers: {
                     [name: string]: unknown;

@@ -49,6 +49,9 @@ pub struct DatosLlegada {
     pub cantidad: i64,
     /// El precio de venta nuevo. Sin él, sigue el de ahora.
     pub precio: Option<Centimos>,
+    /// Cuándo vence lo que llegó. El producto se queda con la fecha que venza primero.
+    #[schema(pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", example = "2026-12-24")]
+    pub vence: Option<String>,
 }
 
 /// Cuerpo de `PUT /v1/dueno/llegadas/{llegada_id}`.

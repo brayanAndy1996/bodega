@@ -58,6 +58,11 @@ pub fn cantidad_contada(cantidad: i64, por_kilo: bool) -> Option<i64> {
     (0..=maximo).contains(&cantidad).then_some(cantidad)
 }
 
+/// Con cuánto se avisa que se acaba: de 1 a 99 999 unidades, o a 9 999 999 gramos (RF-012).
+pub fn cantidad_de_aviso(_minimo: i64, _por_kilo: bool) -> Option<i64> {
+    todo!("spec 017")
+}
+
 /// Lo que se pagó, de S/ 0.01 a S/ 99 999.99.
 pub fn lo_pagado(centimos: i64) -> Option<Costo> {
     (1..=9_999_999)

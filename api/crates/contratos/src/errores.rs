@@ -41,6 +41,10 @@ pub enum CodigoError {
     ProductoCambiado,
     /// 422: la cantidad no es un entero dentro de los topes.
     CantidadInvalida,
+    /// 422: con cuánto avisar no va de 1 a 99 999 unidades, o a 9 999 999 gramos.
+    MinimoInvalido,
+    /// 422: la fecha de vencimiento no va del año 2020 al 2099.
+    VencimientoInvalido,
     /// 422: lo pagado, o lo que cuesta, no va de S/ 0.01 a S/ 99 999.99.
     CostoInvalido,
     /// 422: el proveedor queda vacío o pasa de 60 caracteres.

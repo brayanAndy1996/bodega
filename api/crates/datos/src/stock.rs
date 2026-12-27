@@ -1,6 +1,7 @@
 //! Llegadas, correcciones y costo (ADR 0007). `productos.stock` y `contado` los mueve la base al
 //! agregar una fila a `movimientos_stock`: aquí nunca se escriben.
 
+use dominio::dia::Dia;
 use dominio::stock::{Compra, Proveedor};
 use dominio::{Costo, Dinero};
 use uuid::Uuid;
@@ -17,6 +18,8 @@ pub struct Llegada<'a> {
     pub por_kilo: bool,
     pub cantidad: i64,
     pub precio: Option<Dinero>,
+    /// Cuándo vence lo que llegó.
+    pub vence: Option<Dia>,
     /// `None` si la anota un vendedor.
     pub compra: Option<DeCompra<'a>>,
 }

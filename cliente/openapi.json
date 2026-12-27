@@ -1395,7 +1395,7 @@
             }
           },
           "422": {
-            "description": "cantidad_invalida, precio_invalido, costo_invalido o proveedor_invalido",
+            "description": "cantidad_invalida, precio_invalido, vencimiento_invalido, costo_invalido o proveedor_invalido",
             "content": {
               "application/json": {
                 "schema": {
@@ -2053,7 +2053,7 @@
             }
           },
           "422": {
-            "description": "cantidad_invalida o precio_invalido",
+            "description": "cantidad_invalida, precio_invalido o vencimiento_invalido",
             "content": {
               "application/json": {
                 "schema": {
@@ -2329,7 +2329,7 @@
             }
           },
           "422": {
-            "description": "codigo_invalido, codigo_de_otra_tienda, nombre_de_producto_invalido, precio_invalido o cantidad_invalida",
+            "description": "codigo_invalido, codigo_de_otra_tienda, nombre_de_producto_invalido, precio_invalido, cantidad_invalida, minimo_invalido o vencimiento_invalido",
             "content": {
               "application/json": {
                 "schema": {
@@ -3194,6 +3194,8 @@
           "codigo_repetido",
           "producto_cambiado",
           "cantidad_invalida",
+          "minimo_invalido",
+          "vencimiento_invalido",
           "costo_invalido",
           "proveedor_invalido",
           "solo_dueno",
@@ -3611,6 +3613,15 @@
           "se_vende_por": {
             "$ref": "#/components/schemas/SeVendePor",
             "description": "Como lo veía quien escribió la cantidad."
+          },
+          "vence": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cuándo vence lo que llegó. El producto se queda con la fecha que venza primero.",
+            "example": "2026-12-24",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
           }
         },
         "additionalProperties": false
@@ -3690,6 +3701,16 @@
             "format": "int32",
             "description": "La `edicion` que se estaba viendo. Sin ella, el producto es nuevo."
           },
+          "minimo": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "En unidades, hasta 99 999, o en gramos, hasta 9 999 999, según `se_vende_por`. Sin él, queda\nsin mínimo.",
+            "example": 5,
+            "minimum": 1
+          },
           "nombre": {
             "type": "string",
             "description": "De 1 a 60 caracteres.",
@@ -3711,6 +3732,15 @@
             "description": "Cuánto hay al crearlo, en unidades o gramos. Sin él, queda sin contar; 0 es que no hay. No\nva junto con `edicion`: después, el stock se corrige aparte.",
             "example": 60,
             "minimum": 0
+          },
+          "vence": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "De 2020-01-01 a 2099-12-31. Sin él, queda sin fecha.",
+            "example": "2026-12-24",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
           }
         },
         "additionalProperties": false
@@ -4806,6 +4836,16 @@
             "type": "string",
             "format": "uuid"
           },
+          "minimo": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Con cuánto avisa la app: unidades, o gramos si es por kilo. Vacío, avisa al acabarse.",
+            "example": 5,
+            "minimum": 1
+          },
           "nombre": {
             "type": "string"
           },
@@ -4821,6 +4861,15 @@
             "format": "int64",
             "description": "Lo que queda: unidades, o gramos si es por kilo. Contado y bajo cero, falta registrar\nmercadería.",
             "example": 24
+          },
+          "vence": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "El último día en que sirve lo que vence primero.",
+            "example": "2026-12-24",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
           },
           "version": {
             "type": "integer",

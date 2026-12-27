@@ -33,6 +33,15 @@ pub struct Producto {
     /// Si alguien ya dijo cuánto hay, al crearlo, al recibir o al corregir. Si no, `stock` solo
     /// suma lo vendido: ni 0 es «Agotado» ni bajo cero falta registrar.
     pub contado: bool,
+    // Los dos de abajo, vacíos, no viajan: son miles de productos y casi ninguno los lleva.
+    /// Con cuánto avisa la app: unidades, o gramos si es por kilo. Vacío, avisa al acabarse.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(minimum = 1, example = 5)]
+    pub minimo: Option<i64>,
+    /// El último día en que sirve lo que vence primero.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", example = "2026-12-24")]
+    pub vence: Option<String>,
     /// Sube con cualquier cambio. De dos copias vale la mayor, y la más alta que se haya bajado
     /// va en `desde`.
     pub version: i64,
@@ -60,6 +69,13 @@ pub struct DatosProducto {
     /// va junto con `edicion`: después, el stock se corrige aparte.
     #[schema(minimum = 0, example = 60)]
     pub stock: Option<i64>,
+    /// En unidades, hasta 99 999, o en gramos, hasta 9 999 999, según `se_vende_por`. Sin él, queda
+    /// sin mínimo.
+    #[schema(minimum = 1, example = 5)]
+    pub minimo: Option<i64>,
+    /// De 2020-01-01 a 2099-12-31. Sin él, queda sin fecha.
+    #[schema(pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", example = "2026-12-24")]
+    pub vence: Option<String>,
 }
 
 /// Respuesta de `GET /v1/productos`: lo que cambió, de lo más antiguo a lo más reciente.

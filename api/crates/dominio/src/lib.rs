@@ -19,6 +19,7 @@ pub mod horas;
 pub mod pagos;
 pub mod productos;
 pub mod stock;
+pub mod vencimiento;
 pub mod ventas;
 
 /// Dinero que se cobra o se paga, en céntimos.

@@ -1,5 +1,6 @@
 //! Productos de una bodega: lo que cambió y guardar uno (ADR 0006 y 0007).
 
+use dominio::dia::Dia;
 use dominio::productos::{Codigo, NombreProducto};
 use dominio::stock::{Compra, costo_de, uno};
 use dominio::{Costo, Dinero};
@@ -23,6 +24,10 @@ pub struct Producto {
     pub stock: i64,
     /// Si alguien ya dijo cuánto hay. Lo mueve la base, igual que `stock`.
     pub contado: bool,
+    /// Con cuánto avisa la app: unidades, o gramos si es por kilo.
+    pub minimo: Option<i64>,
+    /// Cuándo vence lo que vence primero, como «2026-12-24».
+    pub vence: Option<String>,
     pub version: i64,
     pub edicion: i32,
 }
@@ -40,6 +45,9 @@ pub struct DatosProducto<'a> {
     pub edicion: Option<i32>,
     /// Cuánto hay al crearlo; `None` lo deja sin contar. Al editar no se mira.
     pub stock: Option<i64>,
+    /// Con cuánto avisar, en la forma de venta de este mismo pedido.
+    pub minimo: Option<i64>,
+    pub vence: Option<Dia>,
     /// Lo que cuesta uno, o un kilo. `None` si lo guarda un vendedor o si no se escribió.
     pub costo: Option<Costo>,
     /// El que se veía al escribir `costo`. Solo se mira al editar sin cambiar la forma de venta.
@@ -75,7 +83,8 @@ impl Lectura {
         let productos = sqlx::query_as!(
             Producto,
             r#"SELECT id, codigo, nombre, se_vende_por = 'kilo' AS "por_kilo!", precio,
-                      stock, contado, version, edicion
+                      stock, contado, minimo, to_char(vence, 'YYYY-MM-DD') AS vence,
+                      version, edicion
                  FROM productos WHERE bodega_id = $1 AND version > $2
                 ORDER BY version FETCH FIRST $3 ROWS WITH TIES"#,
             self.bodega,
@@ -92,7 +101,8 @@ impl Lectura {
         sqlx::query_as!(
             Producto,
             r#"SELECT id, codigo, nombre, se_vende_por = 'kilo' AS "por_kilo!", precio,
-                      stock, contado, version, edicion
+                      stock, contado, minimo, to_char(vence, 'YYYY-MM-DD') AS vence,
+                      version, edicion
                  FROM productos WHERE bodega_id = $1 AND id = $2"#,
             self.bodega,
             id
@@ -110,7 +120,8 @@ impl Lectura {
         sqlx::query_as!(
             Producto,
             r#"SELECT id, codigo, nombre, se_vende_por = 'kilo' AS "por_kilo!", precio,
-                      stock, contado, version, edicion
+                      stock, contado, minimo, to_char(vence, 'YYYY-MM-DD') AS vence,
+                      version, edicion
                  FROM productos WHERE bodega_id = $1 AND id = ANY ($2)
                 ORDER BY array_position($2, id)"#,
             self.bodega,
@@ -129,7 +140,8 @@ impl Lectura {
         sqlx::query_as!(
             Producto,
             r#"SELECT id, codigo, nombre, se_vende_por = 'kilo' AS "por_kilo!", precio,
-                      stock, contado, version, edicion
+                      stock, contado, minimo, to_char(vence, 'YYYY-MM-DD') AS vence,
+                      version, edicion
                  FROM productos WHERE bodega_id = $1 AND codigo = $2"#,
             self.bodega,
             codigo

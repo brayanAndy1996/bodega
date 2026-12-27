@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, codigo, nombre, se_vende_por = 'kilo' AS \"por_kilo!\", precio,\n                      stock, contado, version, edicion\n                 FROM productos WHERE bodega_id = $1 AND version > $2\n                ORDER BY version FETCH FIRST $3 ROWS WITH TIES",
+  "query": "SELECT id, codigo, nombre, se_vende_por = 'kilo' AS \"por_kilo!\", precio,\n                      stock, contado, minimo, to_char(vence, 'YYYY-MM-DD') AS vence,\n                      version, edicion\n                 FROM productos WHERE bodega_id = $1 AND version > $2\n                ORDER BY version FETCH FIRST $3 ROWS WITH TIES",
   "describe": {
     "columns": [
       {
@@ -77,6 +77,23 @@
       },
       {
         "ordinal": 7,
+        "name": "minimo",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "productos",
+            "name": "minimo"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "vence",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
         "name": "version",
         "type_info": "Int8",
         "origin": {
@@ -87,7 +104,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 10,
         "name": "edicion",
         "type_info": "Int4",
         "origin": {
@@ -113,9 +130,11 @@
       false,
       false,
       false,
+      true,
+      null,
       false,
       false
     ]
   },
-  "hash": "799f4d816921f85e208b47cd70d0a30a3d3f95eb23cff7f5fe5cd26d02359253"
+  "hash": "65b7daa4c4e35c5559ce921cbc908a3153b28babf5e50791c88a59140fe9e107"
 }

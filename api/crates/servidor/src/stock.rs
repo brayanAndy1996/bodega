@@ -72,6 +72,7 @@ async fn anotar_llegada(
         por_kilo,
         cantidad,
         precio,
+        vence: pedido.vence.map(|_| todo!("spec 017")),
         compra: es_del_dueno.then_some(DeCompra {
             pagado,
             proveedor: proveedor.as_ref(),
@@ -176,7 +177,7 @@ pub async fn guardar_como_dueno(
         (status = 401, description = "sesion_cerrada", body = ErrorApi),
         (status = 404, description = "producto_no_existe", body = ErrorApi),
         (status = 409, description = "forma_cambiada o ya_guardado", body = ChoqueProducto),
-        (status = 422, description = "cantidad_invalida o precio_invalido", body = ErrorApi),
+        (status = 422, description = "cantidad_invalida, precio_invalido o vencimiento_invalido", body = ErrorApi),
         (status = 503, description = "no_disponible", body = ErrorApi)
     )
 )]
@@ -211,7 +212,7 @@ pub async fn recibir(
         (status = 403, description = "solo_dueno", body = ErrorApi),
         (status = 404, description = "producto_no_existe", body = ErrorApi),
         (status = 409, description = "forma_cambiada o ya_guardado", body = ChoqueProducto),
-        (status = 422, description = "cantidad_invalida, precio_invalido, costo_invalido o proveedor_invalido", body = ErrorApi),
+        (status = 422, description = "cantidad_invalida, precio_invalido, vencimiento_invalido, costo_invalido o proveedor_invalido", body = ErrorApi),
         (status = 503, description = "no_disponible", body = ErrorApi)
     )
 )]

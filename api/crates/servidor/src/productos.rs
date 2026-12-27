@@ -31,6 +31,8 @@ pub(crate) fn para_la_app(producto: datos::Producto) -> Producto {
         precio: Centimos(producto.precio),
         stock: producto.stock,
         contado: producto.contado,
+        minimo: producto.minimo,
+        vence: producto.vence,
         version: producto.version,
         edicion: producto.edicion,
     }
@@ -91,7 +93,7 @@ pub async fn listar(
         (status = 401, description = "sesion_cerrada", body = ErrorApi),
         (status = 404, description = "producto_no_existe", body = ErrorApi),
         (status = 409, description = "codigo_repetido o producto_cambiado", body = ChoqueProducto),
-        (status = 422, description = "codigo_invalido, codigo_de_otra_tienda, nombre_de_producto_invalido, precio_invalido o cantidad_invalida", body = ErrorApi),
+        (status = 422, description = "codigo_invalido, codigo_de_otra_tienda, nombre_de_producto_invalido, precio_invalido, cantidad_invalida, minimo_invalido o vencimiento_invalido", body = ErrorApi),
         (status = 503, description = "no_disponible", body = ErrorApi)
     )
 )]
@@ -150,6 +152,8 @@ pub(crate) async fn guardar_producto(
         precio,
         edicion: pedido.edicion,
         stock,
+        minimo: pedido.minimo.map(|_| todo!("spec 017")),
+        vence: pedido.vence.map(|_| todo!("spec 017")),
         costo,
         // Solo se compara con el de ahora: no hace falta revisarlo.
         costo_visto: costo_visto.map(|visto| Compra {

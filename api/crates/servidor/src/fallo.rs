@@ -245,6 +245,14 @@ impl IntoResponse for Fallo {
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "Esa cantidad no sirve o es muy grande. Revísala.",
             ),
+            C::MinimoInvalido => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "Esa cantidad para avisarte no sirve o es muy grande. Revísala, o déjala vacía.",
+            ),
+            C::VencimientoInvalido => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "Revisa la fecha de vencimiento: el año va de 2020 a 2099.",
+            ),
             C::CostoInvalido => (
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "Lo que pagaste va de S/ 0.01 a S/ 99999.99. Si no lo sabes, déjalo vacío.",

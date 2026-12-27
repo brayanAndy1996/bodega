@@ -12,9 +12,11 @@ import {
 } from './ventas';
 
 export type Entrega = {
-  /** `esperando`: se enviarán solas. `al_entrar`: el servidor pide volver a entrar. */
+  /** `esperando`: se enviarán solas. `al_entrar`: todas necesitan que alguien vuelva a entrar. */
   estado: 'enviando' | 'esperando' | 'al_entrar' | 'listo';
   faltan: number;
+  /** Cuántas de `faltan` no salen hasta volver a entrar. */
+  alEntrar: number;
   /** Las que entraron desde que se abrió. */
   entregadas: number;
 };
@@ -68,8 +70,8 @@ export function verEntrega(): Entrega | null {
 function calcular(): Entrega | null {
   const avance = verAvance();
   if (!avance) return null;
-  const { faltan, entregadas, seProbaran, enviando } = avance;
-  if (faltan === 0) return entregadas > 0 ? { estado: 'listo', faltan, entregadas } : null;
-  const estado = enviando ? 'enviando' : seProbaran ? 'esperando' : 'al_entrar';
-  return { estado, faltan, entregadas };
+  const { faltan, alEntrar, entregadas, enviando } = avance;
+  if (faltan === 0) return entregadas > 0 ? { estado: 'listo', faltan, alEntrar, entregadas } : null;
+  const estado = enviando ? 'enviando' : alEntrar < faltan ? 'esperando' : 'al_entrar';
+  return { estado, faltan, alEntrar, entregadas };
 }

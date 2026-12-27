@@ -86,7 +86,7 @@ function conElNuevo(nuevo: Required<Pase>, habia: Pase[], conVentas: string[] | 
   const numeros = new Set([numero]);
   const otros = habia.filter(([suNumero, , suya]) => {
     if (suNumero === numero && (!suya || suya === bodega)) return false;
-    const reciente = !numeros.has(suNumero) && numeros.size < NUMEROS_CON_PASE;
+    const reciente = suNumero !== SIN_NUMERO && !numeros.has(suNumero) && numeros.size < NUMEROS_CON_PASE;
     if (reciente) numeros.add(suNumero);
     return reciente || !conVentas || (suya !== undefined && conVentas.includes(suya));
   });
@@ -96,6 +96,7 @@ function conElNuevo(nuevo: Required<Pase>, habia: Pase[], conVentas: string[] | 
 /** El token de la última sesión de ese número en este celular, si se puede leer. */
 export async function leerPase(celular: string): Promise<string | undefined> {
   const numero = ultimasNueve(celular);
+  if (numero === SIN_NUMERO) return undefined;
   return (await leerPases())?.find(([n]) => n === numero)?.[1];
 }
 
@@ -113,7 +114,11 @@ export async function pasesParaEntregar(): Promise<{ bodega: string; token: stri
   return pases?.flatMap(([, token, bodega]) => (bodega ? [{ bodega, token }] : [])) ?? null;
 }
 
-/** La app anterior guardaba los pases sin su bodega: el de la sesión que se cierra la recibe. */
+/**
+ * El pase de la sesión que se cierra dice su bodega: la app anterior los guardaba sin ella. Si ninguno
+ * lleva su token, porque no se pudo guardar al entrar, se agrega: si no, lo vendido saldría con el de una
+ * sesión anterior.
+ */
 async function ponerBodegaEnElPase(token: string) {
   try {
     const { token: guardado, bodega } = JSON.parse(
@@ -121,8 +126,12 @@ async function ponerBodegaEnElPase(token: string) {
     ) as Partial<SesionAbierta>;
     if (guardado !== token || !bodega?.id) return;
     const pases = await leerPases();
-    if (!pases?.some(([, suyo, suBodega]) => suyo === token && !suBodega)) return;
-    const conBodega = pases.map((pase) => (pase[1] === token ? [pase[0], token, bodega.id] : pase));
+    if (!pases) return;
+    const suyo = pases.find((pase) => pase[1] === token);
+    if (suyo?.[2]) return;
+    const conBodega = suyo
+      ? pases.map((pase) => (pase[1] === token ? [pase[0], token, bodega.id] : pase))
+      : [[SIN_NUMERO, token, bodega.id], ...pases].slice(0, PASES_COMO_MAXIMO);
     await setItemAsync(PASES, JSON.stringify(conBodega));
   } catch {
     // La sesión se cierra igual: lo que falte enviar saldrá al volver a entrar.
@@ -131,6 +140,8 @@ async function ponerBodegaEnElPase(token: string) {
 
 const ultimasNueve = (celular: string) => celular.replace(/[^0-9]/g, '').slice(-9);
 
+/** El de un pase que se agregó al cerrarse la sesión: ya no se sabe con qué número entró. */
+const SIN_NUMERO = '';
 type Pase = [numero: string, token: string, bodega?: string];
 
 /**

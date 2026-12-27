@@ -166,9 +166,9 @@ function Lista({
     const antes = verVentas().porEnviar.length;
     await enviarPendientes();
     const quedan = verVentas().porEnviar;
-    // Sin sesión y tras un 401 no se envía: hay que volver a entrar.
+    // Sin sesión, las que no tienen con qué salir esperan a que alguien vuelva a entrar.
     const entrega = sesion ? null : verEntrega();
-    if (entrega?.estado === 'al_entrar') {
+    if (entrega && entrega.alEntrar > 0) {
       setQuedo({ texto: textoDeEntrega(entrega), cuantas: quedan.length });
     } else if (quedan.length > 0) {
       const noHayRed =

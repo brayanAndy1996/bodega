@@ -283,13 +283,13 @@ export function verAvance() {
   const mio = abierto;
   const { cola, recorrido } = mio;
   const faltan = cola.filter((venta) => venta.rechazo === null);
-  const seProbaran = faltan.some((venta) => tokenDe(mio, venta) !== undefined);
+  const alEntrar = faltan.filter((venta) => tokenDe(mio, venta) === undefined).length;
   return {
     faltan: faltan.length,
     entregadas: abierto.entrega.entregadas,
-    /** Falta alguna que todavía puede salir sin que nadie entre. */
-    seProbaran,
-    enviando: seProbaran && recorrido !== null,
+    /** De las que faltan, las que no pueden salir hasta que alguien entre. */
+    alEntrar,
+    enviando: alEntrar < faltan.length && recorrido !== null,
   };
 }
 

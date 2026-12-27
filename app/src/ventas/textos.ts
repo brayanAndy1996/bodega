@@ -393,16 +393,23 @@ function explicar(motivo: Motivo, venta: Venta): string {
 // ---------------------------------------------------------------- «Ingreso» y la bienvenida, con ventas en el celular
 
 /** Lo que dice la tarjeta. Las no aceptadas van aparte, con el aviso de «Inicio». */
-export function textoDeEntrega({ estado, faltan, entregadas }: Entrega): string {
+export function textoDeEntrega({ estado, faltan, alEntrar, entregadas }: Entrega): string {
+  const salen = faltan - alEntrar;
+  const solas = `${salen === 1 ? 'se enviará sola' : 'se enviarán solas'} cuando haya internet`;
   switch (estado) {
-    case 'enviando':
-      return `Enviando ${cuantasVentas(faltan)}… Deja la app abierta.`;
+    case 'enviando': {
+      const lasOtras =
+        alEntrar === 1 ? 'Otra se enviará' : `Otras ${alEntrar} se enviarán`;
+      return `Enviando ${cuantasVentas(salen)}… Deja la app abierta.${alEntrar > 0 ? ` ${lasOtras} cuando vuelvas a entrar.` : ''}`;
+    }
     case 'listo':
       return entregadas === 1
         ? 'Listo. Se envió la venta que faltaba.'
         : `Listo. Se enviaron las ${entregadas} ventas que faltaban.`;
     case 'esperando':
-      return `${faltanEnviar(faltan)}. ${faltan === 1 ? 'Se enviará sola' : 'Se enviarán solas'} cuando haya internet. No borres la app.`;
+      return alEntrar > 0
+        ? `${faltanEnviar(faltan)}: ${salen} ${solas} y ${alEntrar}, cuando vuelvas a entrar. No borres la app.`
+        : `${faltanEnviar(faltan)}. S${solas.slice(1)}. No borres la app.`;
     case 'al_entrar':
       return `${faltanEnviar(faltan)}. ${faltan === 1 ? 'Se enviará' : 'Se enviarán'} cuando vuelvas a entrar. No borres la app.`;
   }

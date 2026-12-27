@@ -43,6 +43,11 @@ export type VentasMarcadas = components['schemas']['VentasMarcadas'];
 export type VentaMarcada = components['schemas']['VentaMarcada'];
 export type Motivo = components['schemas']['Motivo'];
 export type Revisadas = components['schemas']['Revisadas'];
+export type Resumen = components['schemas']['Resumen'];
+export type Periodo = components['schemas']['Periodo'];
+export type MasVendido = components['schemas']['MasVendido'];
+export type ResumenDueno = components['schemas']['ResumenDueno'];
+export type Ganancia = components['schemas']['Ganancia'];
 
 export type Resultado<T> =
   | {

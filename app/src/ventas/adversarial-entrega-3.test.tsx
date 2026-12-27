@@ -1,6 +1,6 @@
 // Tercera ronda del ataque a la entrega (spec 014, R1): «Ventas por enviar» sin sesión, con ventas de dos
 // bodegas y una sin pase. La señal, el servidor, los 401 y los toques van al azar; en cada momento la
-// tarjeta tiene que decir lo que de verdad puede salir.
+// tarjeta tiene que decir lo que de verdad puede salir y, si ya se tocó, cómo terminó el último intento.
 import { fireEvent } from 'expo-router/testing-library';
 
 import { avanzar, prepararCelular, TOKEN } from '../acceso/tests/apoyo';
@@ -69,35 +69,31 @@ it.each(Array.from({ length: 12 }, (_, i) => i + 1))(
     for (let n = 50; n < 50 + al(4); n += 1) tokenDe.set(unaDe(AJENA.bodega.id, n), AJENA.token);
     if (al(3) === 0) tokenDe.set(unaDe(otraBodega(2), 60), null);
     const todas = [...tokenDe.keys()];
-    const olvidados = new Set<string>();
 
-    /** Con esos ya contestó 401: la app no vuelve a probar. */
-    const conocidos = () =>
-      new Set(
-        servidor
-          .de('vender')
-          .filter((_, i) => rechazos.has(i))
-          .map((p) => p.autorizacion!.slice('Bearer '.length)),
-      );
-    const rechazos = new Set<number>();
-    let mirados = 0;
-    /** Lo que contestó el servidor a cada envío: con el token olvidado y con señal, un 401. */
-    const mirar = () => {
-      const envios = servidor.de('vender');
-      for (; mirados < envios.length; mirados += 1) {
-        const suyo = envios[mirados]!.autorizacion!.slice('Bearer '.length);
-        if (!servidor.cortado && olvidados.has(suyo)) rechazos.add(mirados);
+    /** Lo que recibió el celular por cada envío, en orden. `null`: se cortó. */
+    const recibido: { suyo: string; status: number | null }[] = [];
+    const simulado = globalThis.fetch;
+    globalThis.fetch = async (entrada, opciones) => {
+      const antes = servidor.de('vender').length;
+      let status: number | null = null;
+      try {
+        const respuesta = await simulado(entrada, opciones);
+        status = respuesta.status;
+        return respuesta;
+      } finally {
+        const envio = servidor.de('vender')[antes];
+        if (envio) recibido.push({ suyo: envio.autorizacion!.slice('Bearer '.length), status });
       }
     };
     const historia: string[] = [];
-    let tocado: { texto: string; salen: number } | null = null;
+    let tocado = false;
 
-    const comprobar = (recienTocado: boolean) => {
-      mirar();
+    const comprobar = () => {
       const donde = historia.join(' · ');
       const enCola = new Set(filasDeCola().map((f) => f.id));
       const faltan = todas.filter((id) => enCola.has(id));
-      const malos = conocidos();
+      // Con esos ya contestó 401: la app no vuelve a probar.
+      const malos = new Set(recibido.filter((r) => r.status === 401).map((r) => r.suyo));
       const salen = faltan.filter((id) => {
         const suyo = tokenDe.get(id);
         return suyo && !malos.has(suyo);
@@ -119,17 +115,12 @@ it.each(Array.from({ length: 12 }, (_, i) => i + 1))(
         boton: salen.length > 0 ? 1 : 0,
       });
       const debajo = [T.todaviaNo, T.noTodas].filter((t) => dice.includes(t));
-      if (recienTocado) {
-        tocado =
-          salen.length > 0
-            ? { texto: servidor.cortado ? T.todaviaNo : T.noTodas, salen: salen.length }
-            : null;
-        expect({ donde, debajo }).toEqual({ donde, debajo: tocado ? [tocado.texto] : [] });
-      } else {
-        // Sin tocar otra vez puede seguir lo del último toque, pero nada nuevo.
-        const puede = tocado?.salen === salen.length ? [tocado.texto] : [];
-        expect({ donde, debajo }).toEqual({ donde, debajo: puede });
-      }
+      // Un intento termina en el primer envío que se corta: el último envío dice cómo terminó.
+      const seCorto = recibido.at(-1)?.status === null;
+      expect({ donde, debajo }).toEqual({
+        donde,
+        debajo: tocado && salen.length > 0 ? [seCorto ? T.todaviaNo : T.noTodas] : [],
+      });
       // «La app sigue probando» en una fila, solo de las que pueden salir.
       const probando = dice.split(T.trabada).length - 1;
       expect({ donde, probando: probando <= salen.length }).toEqual({ donde, probando: true });
@@ -138,9 +129,9 @@ it.each(Array.from({ length: 12 }, (_, i) => i + 1))(
     servidor.cortado = al(2) === 0;
     historia.push(servidor.cortado ? 'sin señal' : 'con señal');
     await enIngreso(EL_23, '/por-enviar');
-    comprobar(false);
+    comprobar();
     for (let paso = 0; paso < 30; paso += 1) {
-      const que = al(6);
+      const que = al(7);
       if (que === 0) {
         servidor.cortado = !servidor.cortado;
         historia.push(servidor.cortado ? 'se va la señal' : 'vuelve la señal');
@@ -154,14 +145,21 @@ it.each(Array.from({ length: 12 }, (_, i) => i + 1))(
       }
       if (que === 2 && al(4) === 0) {
         const suyo = al(2) ? TOKEN : AJENA.token;
-        olvidados.add(suyo);
         servidor.olvidarToken(suyo);
         historia.push(`se olvida ${suyo === TOKEN ? 'el de aquí' : 'el de la otra'}`);
+        continue;
+      }
+      if (que === 6) {
+        // Contesta a uno o a dos envíos, y se corta en el siguiente.
+        const bien = 1 + al(2);
+        servidor.responder('vender', ...Array<'normal'>(bien).fill('normal'), 'sin_conexion');
+        historia.push(`se corta tras ${bien}`);
         continue;
       }
       const toca = que >= 3 && botones('Enviar ahora').length > 0;
       if (toca) {
         historia.push('toca');
+        tocado = true;
         const doble = al(2) === 0;
         const boton = botones('Enviar ahora')[0]!;
         await fireEvent.press(boton);
@@ -172,7 +170,7 @@ it.each(Array.from({ length: 12 }, (_, i) => i + 1))(
         await avanzar(30_000);
         await avanzar(1000);
       }
-      comprobar(toca);
+      comprobar();
     }
     // Ninguna salió con el token de otra bodega, y ninguna entró dos veces.
     for (const [id, suyo] of servidor.entregadas()) expect(suyo).toBe(tokenDe.get(id!));

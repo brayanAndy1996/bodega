@@ -21,6 +21,7 @@ import { Boton } from '../acceso/Boton';
 import { Encabezado } from '../acceso/Encabezado';
 import { Fondo } from '../acceso/Fondo';
 import { Icono } from '../acceso/Iconos';
+import { NO_PUDO_CERRAR } from '../acceso/navegacion';
 import { estiloTarjeta } from '../acceso/Tarjeta';
 import { color, conAlfa, espacio, letra, tactil, tamanos } from '../diseno';
 import { HojaGasto } from '../gastos/HojaGasto';
@@ -73,7 +74,7 @@ export default function GastosYCompras() {
 
 function DeUnaSesion() {
   const router = useRouter();
-  const { sesion, sinInternet } = useCatalogo();
+  const { sesion, sinInternet, noPudoCerrar } = useCatalogo();
   useReintento(sinInternet);
   const {
     lado,
@@ -113,7 +114,8 @@ function DeUnaSesion() {
     return () => clearInterval(reloj);
   }, [fallaSolo, refrescar]);
 
-  const ajeno = estado === 'solo_dueno';
+  // Con la sesión cerrada que el celular no pudo borrar, tampoco queda nada a la vista.
+  const ajeno = estado === 'solo_dueno' || noPudoCerrar;
   const cargando = estado === 'cargando';
   const sinRed = sinInternet || estado === 'sin_conexion';
 
@@ -190,7 +192,7 @@ function DeUnaSesion() {
             ItemSeparatorComponent={Separador}
             ListHeaderComponent={
               ajeno ? (
-                <Aviso texto={mensaje ?? ''} />
+                <Aviso texto={noPudoCerrar ? NO_PUDO_CERRAR : (mensaje ?? '')} />
               ) : (
                 <View style={estilos.arriba}>
                   <Periodos

@@ -12,9 +12,11 @@ import {
 } from 'react-native';
 
 import celular from '../../../docs/diseno/iconos/celular.webp';
+import { Aviso } from '../acceso/Aviso';
 import { Boton } from '../acceso/Boton';
 import { BotonRedondo } from '../acceso/Encabezado';
 import { Fondo } from '../acceso/Fondo';
+import { NO_PUDO_CERRAR } from '../acceso/navegacion';
 import { centimos, escribirSoles } from '../calculo';
 import { color, conAlfa, espacio, letra, tamanos } from '../diseno';
 import { Barra } from '../productos/Barra';
@@ -49,7 +51,7 @@ import { useVentas } from '../ventas/useVentas';
 
 export default function Resumen() {
   const router = useRouter();
-  const { sinInternet } = useCatalogo();
+  const { sinInternet, noPudoCerrar } = useCatalogo();
   useReintento(sinInternet);
   const { cifras, estado, refrescar } = useResumen();
   const porEnviar = useVentas().porEnviar.length;
@@ -74,9 +76,11 @@ export default function Resumen() {
             alTocar={() => router.navigate('/ajustes')}
           />
         </View>
+        {noPudoCerrar ? <Aviso texto={NO_PUDO_CERRAR} /> : null}
         {cifras ? (
           <ConCifras
-            cifras={cifras}
+            // Con la sesión cerrada que el celular no pudo borrar, sin la ganancia ni los gastos.
+            cifras={noPudoCerrar ? { ...cifras, ganancias: null } : cifras}
             cual={cual}
             alElegir={setCual}
             sinInternet={sinInternet || estado === 'sin_conexion'}

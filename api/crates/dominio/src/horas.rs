@@ -49,11 +49,15 @@ impl Relojes {
 /// Sitúa una venta en la sesión en que se hizo (`valores.md` de la 014, «Qué hora vale» y «Tras un
 /// cierre»). `None`: se hizo más de [`PLAZO`] después del cierre y no se acepta.
 ///
+/// Si `al_enviar` es menor que `al_vender`, el celular iba adelantado y corrigió su hora: no se
+/// sabe cuándo se hizo, así que el plazo no se mira y vale la hora en que llega.
+///
 /// `apartado` es cuándo se le quitó el acceso a quien la envía. Con él se marca siempre.
 pub fn situar(relojes: Relojes, sesion: Tramo, apartado: Option<i64>) -> Option<Momento> {
     let calculada = relojes.calculada();
     let pasa_por = |cuanto: i64| move |cierre: &i64| calculada - cierre > cuanto;
-    if sesion.cierre.as_ref().is_some_and(pasa_por(PLAZO)) {
+    let se_sabe_cuando = relojes.al_enviar >= relojes.al_vender;
+    if se_sabe_cuando && sesion.cierre.as_ref().is_some_and(pasa_por(PLAZO)) {
         return None;
     }
     // En este orden y no con `clamp`: el pedido puede llegar en el milisegundo en que empieza la

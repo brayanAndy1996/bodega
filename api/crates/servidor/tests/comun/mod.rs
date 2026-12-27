@@ -1967,8 +1967,8 @@ struct Ventas {
 
 /// La segunda cuenta de «Siempre cuadra» (spec 015, `contrato/valores.md`): lo que las tablas dicen de
 /// esa bodega en los periodos que terminan en `hoy`, con la forma de [`contratos::Resumen`] y, aparte,
-/// las tres ganancias. No copia la consulta del servidor: suma cada venta con sus líneas y cada pago, y
-/// reparte en Rust.
+/// las tres ganancias, con lo gastado (spec 016). No copia la consulta del servidor: suma cada venta con
+/// sus líneas, cada pago y cada gasto sin quitar, y reparte en Rust.
 pub async fn segunda_cuenta(
     base: &mut PgConnection,
     bodega: &str,
@@ -2054,6 +2054,17 @@ pub async fn segunda_cuenta(
         .iter()
         .map(|f| (f.get(0), f.get(1), f.get(2), f.get(3)))
         .collect();
+    // Los gastos sin quitar, fila por fila: `(día, céntimos)`.
+    let consulta = format!(
+        "SELECT fecha::text, monto FROM gastos
+          WHERE bodega_id = '{bodega}' AND quitado_en IS NULL"
+    );
+    let gastos: Vec<(String, i64)> = sqlx::query(AssertSqlSafe(consulta))
+        .fetch_all(&mut *base)
+        .await?
+        .iter()
+        .map(|f| (f.get(0), f.get(1)))
+        .collect();
 
     let periodo = |desde: &str| {
         let dentro = |dia: &str| dia >= desde && dia <= hoy;
@@ -2117,13 +2128,20 @@ pub async fn segunda_cuenta(
             })
             .collect();
         let se_sabe = cuantas == 0 || con_costo > 0;
+        let gastado: i64 = gastos
+            .iter()
+            .filter(|(dia, _)| dentro(dia))
+            .map(|(_, monto)| monto)
+            .sum();
         (
             json!({
                 "desde": desde, "ventas": cuantas, "vendido": vendido, "fiado": fiado,
                 "efectivo": efectivo, "de_pagos": de_pagos, "devuelto": devuelto,
                 "mas_vendidos": mas_vendidos,
             }),
-            json!({ "ganancia": se_sabe.then_some(ganancia), "sin_costo": sin_costo }),
+            json!({
+                "ganancia": se_sabe.then_some(ganancia), "sin_costo": sin_costo, "gastos": gastado,
+            }),
         )
     };
     let dias: Vec<Value> = semana
@@ -2204,14 +2222,16 @@ pub async fn resumen_descuadrado(
     Ok(distintos)
 }
 
-/// Los resúmenes que no cuadran (spec 015, «Siempre cuadra»), en cada bodega con ventas o pagos: las
+/// Los resúmenes que no cuadran (spec 015, «Siempre cuadra»), en cada bodega con ventas, pagos o
+/// gastos: las
 /// dos rutas, contra [`segunda_cuenta`] y contra `GET /v1/ventas`. Entra con una sesión propia, que
 /// borra al salir.
 async fn resumenes_distintos(conexion: &PgConnectOptions) -> Result<Vec<String>, sqlx::Error> {
     const TOKEN: &str = "5a1d07";
     let mut base = conexion.connect().await?;
     let bodegas = "SELECT bodega_id::text FROM ventas
-                   UNION SELECT bodega_id::text FROM movimientos_cuenta ORDER BY 1 LIMIT 12";
+                   UNION SELECT bodega_id::text FROM movimientos_cuenta
+                   UNION SELECT bodega_id::text FROM gastos ORDER BY 1 LIMIT 12";
     let bodegas = sqlx::query(bodegas).fetch_all(&mut base).await?;
     let mut distintos = Vec::new();
     for (n, fila) in (0..).zip(bodegas) {
@@ -2741,7 +2761,7 @@ pub const DEL_DUENO: &str = "/v1/dueno/";
 /// Si un campo, un tipo o un parámetro se llama como algo que solo sabe el dueño.
 pub fn es_de_costos(nombre: &str) -> bool {
     let nombre = nombre.to_lowercase();
-    ["costo", "pagado", "proveedor", "ganancia"]
+    ["costo", "pagado", "proveedor", "ganancia", "gasto"]
         .iter()
         .any(|palabra| nombre.contains(palabra))
 }

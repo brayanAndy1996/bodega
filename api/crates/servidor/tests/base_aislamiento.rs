@@ -112,7 +112,35 @@ const OTRO_ABIERTO_DE_A: &str = "5e510000-0000-4000-8000-00000000000c";
 
 /// Crear con el identificador de B sale bien: en A es uno nuevo, igual que el de una llegada. No cabe
 /// entre los ajenos, que no pueden salir bien, y se comprueba al final de la prueba.
-const NUEVO_AL_FINAL: [(&str, &str); 1] = [("crear_cliente", "cliente_id")];
+const NUEVO_AL_FINAL: [(&str, &str); 2] = [
+    ("crear_cliente", "cliente_id"),
+    ("anotar_gasto", "gasto_id"),
+];
+
+/// El gasto que anota A, y el de B, que ya está en la base.
+const GASTO_DE_A: &str = "9a570000-0000-4000-8000-00000000000a";
+const GASTO_DE_B: &str = "9a570000-0000-4000-8000-00000000000b";
+const CONCEPTO_DE_B: &str = "Flete ajeno";
+const MONTO_DE_B: &str = "5281947";
+
+/// El día de hoy en Lima, como «2026-12-22»: es cinco horas menos que UTC todo el año.
+fn hoy_en_lima() -> String {
+    let dias = (reloj() / 1_000 - 5 * 3_600).div_euclid(86_400);
+    // De días desde 1970 a año, mes y día, contando los años desde marzo.
+    let z = dias + 719_468;
+    let (era, de_era) = (z.div_euclid(146_097), z.rem_euclid(146_097));
+    let anio_de_era = (de_era - de_era / 1_460 + de_era / 36_524 - de_era / 146_096) / 365;
+    let del_anio = de_era - (365 * anio_de_era + anio_de_era / 4 - anio_de_era / 100);
+    let desde_marzo = (5 * del_anio + 2) / 153;
+    let dia = del_anio - (153 * desde_marzo + 2) / 5 + 1;
+    let mes = (desde_marzo + 2) % 12 + 1;
+    let anio = era * 400 + anio_de_era + i64::from(mes <= 2);
+    format!("{anio:04}-{mes:02}-{dia:02}")
+}
+
+fn datos_de_gasto() -> Value {
+    json!({ "concepto": "Luz", "monto": 8_640, "fecha": hoy_en_lima() })
+}
 
 /// Lo que solo sabe el dueño de B: ni su monto ni su proveedor salen de su bodega.
 const PAGADO_DE_B: &str = "7319083";
@@ -634,6 +662,51 @@ fn caso(operacion: &str) -> Option<Caso> {
                 ],
             }
         }
+        // La compra y el gasto de B no sirven para seguir una lista de A.
+        "ver_gastos" | "ver_compras" => {
+            let (ruta, ajeno) = if operacion == "ver_gastos" {
+                ("/v1/dueno/gastos", GASTO_DE_B)
+            } else {
+                ("/v1/dueno/compras", B.llegada)
+            };
+            let ver = |consulta: String| Pedido {
+                metodo: "GET",
+                ruta: format!("{ruta}?bodega_id={}{consulta}", B.id),
+                cuerpo: None,
+            };
+            Caso {
+                propio: (ver(String::new()), 200),
+                ajenos: vec![("despues_de", ver(format!("&despues_de={ajeno}")))],
+            }
+        }
+        // Como el de una llegada, el identificador de un gasto es de cada bodega: con el de B se anota
+        // uno nuevo (se comprueba al final).
+        "anotar_gasto" => {
+            let anotar = || Pedido {
+                metodo: "PUT",
+                ruta: format!("/v1/dueno/gastos/{GASTO_DE_A}?bodega_id={}", B.id),
+                cuerpo: Some(datos_de_gasto()),
+            };
+            let mut con_bodega = anotar();
+            con_bodega.cuerpo = con_bodega.cuerpo.map(|c| con(c, "bodega_id", B.id));
+            Caso {
+                propio: (anotar(), 201),
+                ajenos: vec![("bodega_id", con_bodega)],
+            }
+        }
+        "quitar_gasto" => {
+            let quitar = |gasto: &str| Pedido {
+                metodo: "PUT",
+                ruta: format!("/v1/dueno/gastos/{gasto}/anulacion?bodega_id={}", B.id),
+                cuerpo: Some(json!({})),
+            };
+            let mut con_bodega = quitar(GASTO_DE_A);
+            con_bodega.cuerpo = con_bodega.cuerpo.map(|c| con(c, "bodega_id", B.id));
+            Caso {
+                propio: (quitar(GASTO_DE_A), 200),
+                ajenos: vec![("gasto_id", quitar(GASTO_DE_B)), ("bodega_id", con_bodega)],
+            }
+        }
         _ => return None,
     };
     Some(caso)
@@ -847,6 +920,16 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
     prueba
         .fiado(A.id, DEUDOR_DE_A, FIADO_DE_A, 500, reloj() - 1_000)
         .await;
+    // Y anotó un gasto.
+    prueba
+        .sql(&format!(
+            "INSERT INTO gastos (bodega_id, id, concepto, monto, fecha, usuario_id)
+             SELECT bodega_id, '{GASTO_DE_B}', '{CONCEPTO_DE_B}', {MONTO_DE_B},
+                    (now() AT TIME ZONE 'America/Lima')::date, id
+               FROM usuarios WHERE bodega_id = '{}'",
+            B.id
+        ))
+        .await;
     let mut token_de_a = tokens[0].clone();
     let consulta = format!("SELECT id::text FROM usuarios WHERE bodega_id = '{}'", B.id);
     let dueno_b = prueba.filas(&consulta).await.remove(0);
@@ -876,13 +959,16 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
         &tokens[1],
         ABIERTO_DE_B,
         MODELO_DE_B,
+        GASTO_DE_B,
+        CONCEPTO_DE_B,
+        MONTO_DE_B,
     ];
     let filas_de_b = prueba.foto(Some(B.id)).await;
     assert_eq!(
         filas_de_b.len(),
-        18,
+        19,
         "bodega, dueño, sesión, producto, 2 del libro, costo, compra, 3 de bitácora, venta y línea; \
-         cliente, su fiado con su línea y su fila en la cuenta, y su pago"
+         cliente, su fiado con su línea y su fila en la cuenta, su pago y su gasto"
     );
 
     let contrato = contrato();
@@ -900,7 +986,8 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
                 | "ver_venta"
                 | "anular_venta"
                 | "registrar_pago"
-                | "anular_pago",
+                | "anular_pago"
+                | "quitar_gasto",
             ) => 1,
             _ => 0,
         },
@@ -1004,6 +1091,19 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
                 respuesta.texto
             );
         }
+    }
+    assert_eq!(prueba.foto(Some(B.id)).await, filas_de_b);
+
+    // Con el identificador del gasto de B se anota uno de A, y el de B no cambia.
+    let ruta = format!("/v1/dueno/gastos/{GASTO_DE_B}");
+    let respuesta = poner(&app, &token_de_a, &ruta, datos_de_gasto()).await;
+    assert_eq!(respuesta.json(201)["concepto"], "Luz");
+    for dato in de_b {
+        assert!(
+            dato == GASTO_DE_B || !respuesta.texto.contains(dato),
+            "{dato}: {}",
+            respuesta.texto
+        );
     }
     assert_eq!(prueba.foto(Some(B.id)).await, filas_de_b);
 

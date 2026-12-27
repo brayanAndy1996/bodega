@@ -452,6 +452,7 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
             "mb_tienda clientes: INSERT,SELECT,UPDATE",
             "mb_tienda compras: INSERT,SELECT",
             "mb_tienda costos: INSERT,SELECT",
+            "mb_tienda gastos: INSERT,SELECT,UPDATE",
             "mb_tienda movimientos_cuenta: INSERT,SELECT",
             "mb_tienda movimientos_stock: INSERT,SELECT",
             "mb_tienda productos: INSERT,SELECT,UPDATE",
@@ -488,6 +489,8 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
             "mb_tienda clientes.edicion",
             "mb_tienda clientes.nombre",
             "mb_tienda clientes.version",
+            "mb_tienda gastos.quitado_en",
+            "mb_tienda gastos.quitado_por",
             "mb_tienda productos.codigo",
             "mb_tienda productos.edicion",
             "mb_tienda productos.nombre",
@@ -498,14 +501,15 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
     );
     // Al agregar: sin la hora, en `productos` sin `stock`, `contado` ni `edicion`, y en `ventas`
     // sin cuándo llegó ni de qué día es. En `anulaciones`, sin `en`. En `clientes`, sin `deuda`,
-    // `ultima_vez` ni `edicion`, y en su libro, sin `en`: el `id` de un pago nace en el celular.
+    // `ultima_vez` ni `edicion`, y en su libro, sin `en`: el `id` de un pago nace en el celular. En
+    // `gastos`, sin `en` ni nada de cuando se quita.
     let al_agregar = textos(
         &admin,
         "SELECT r.rolname || ' ' || c.relname || ': ' || string_agg(a.attname, ',' ORDER BY a.attname)
            FROM pg_roles r, pg_class c JOIN pg_attribute a ON a.attrelid = c.oid
           WHERE r.rolname IN ('mb_tienda', 'mb_plataforma') AND a.attnum > 0
             AND c.relnamespace = 'public'::regnamespace AND c.relkind = 'r'
-            AND c.relname IN ('anulaciones', 'bitacora', 'clientes', 'compras', 'costos',
+            AND c.relname IN ('anulaciones', 'bitacora', 'clientes', 'compras', 'costos', 'gastos',
                               'movimientos_cuenta', 'movimientos_stock', 'productos',
                               'venta_lineas', 'ventas')
             AND has_column_privilege(r.oid, c.oid, a.attnum, 'INSERT')
@@ -521,6 +525,7 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
             "mb_tienda clientes: bodega_id,celular,id,nombre,version",
             "mb_tienda compras: bodega_id,id,pagado,proveedor",
             "mb_tienda costos: bodega_id,cantidad,pagado,por_kilo,producto_id,usuario_id,version",
+            "mb_tienda gastos: bodega_id,concepto,fecha,id,monto,usuario_id",
             "mb_tienda movimientos_cuenta: anula,bodega_id,cambio,cliente_id,de_pago,dispositivo,hora,id,\
              medio,tipo,usuario_id,venta_id,version",
             "mb_tienda movimientos_stock: anula,bodega_id,cambio,id,motivo,por_kilo,producto_id,tipo,\

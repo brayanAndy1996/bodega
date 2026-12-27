@@ -281,8 +281,8 @@ async fn ca_01_el_martes_de_la_bodega(_: PgPoolOptions, conexion: PgConnectOptio
     assert_eq!(cuenta["de_hoy"], de_hoy);
     assert_eq!(cuenta["de_7_dias"], de_7_dias);
     assert_eq!(cuenta["dias"], dias);
-    let gano_hoy = json!({ "ganancia": 1_425, "sin_costo": 490 });
-    let gano_7 = json!({ "ganancia": 12_660, "sin_costo": 490 });
+    let gano_hoy = json!({ "ganancia": 1_425, "sin_costo": 490, "gastos": 0 });
+    let gano_7 = json!({ "ganancia": 12_660, "sin_costo": 490, "gastos": 0 });
     assert_eq!(ganancias["de_hoy"], gano_hoy);
     assert_eq!(ganancias["de_7_dias"], gano_7);
     // En el mes entero entran los 22 días solo si hoy es 20 o más.
@@ -302,7 +302,7 @@ async fn ca_01_el_martes_de_la_bodega(_: PgPoolOptions, conexion: PgConnectOptio
         );
         assert_eq!(
             ganancias["del_mes"],
-            json!({ "ganancia": 27_432, "sin_costo": 490 })
+            json!({ "ganancia": 27_432, "sin_costo": 490, "gastos": 0 })
         );
     }
 
@@ -365,6 +365,7 @@ async fn ca_10_cada_descuadre_se_nota(_: PgPoolOptions, conexion: PgConnectOptio
         }
         donde.push(format!("/{periodo}/ganancia"));
         donde.push(format!("/{periodo}/sin_costo"));
+        donde.push(format!("/{periodo}/gastos"));
     }
     for cual in donde {
         let mut otro = dicho.clone();
@@ -512,7 +513,10 @@ async fn ca_02_anuladas_redondeos_y_costos(_: PgPoolOptions, conexion: PgConnect
     .await;
     let r = del_dueno(&app, &token).await;
     assert_eq!(fila(&r, "de_hoy"), (300, 300, None, 305, 0));
-    assert_eq!(r["de_hoy"], json!({ "ganancia": null, "sin_costo": 305 }));
+    assert_eq!(
+        r["de_hoy"],
+        json!({ "ganancia": null, "sin_costo": 305, "gastos": 0 })
+    );
 
     // 4.55 con costo 3.80 y 1.02 sin costo: 5.57 baja a 5.50, y gana 0.68.
     let (cual, token) = vacia(&prueba, 3).await;
@@ -780,8 +784,14 @@ async fn ca_07_sin_ganancia_ni_senal_de_costos(_: PgPoolOptions, conexion: PgCon
     assert!(vistas.iter().all(|vista| *vista == vistas[0]), "{vistas:?}");
     // Lo que las hace distintas sí está en la del dueño: 3 leches a 0.70, menos 0.05 de redondeo.
     let [con, sin] = [0, 1].map(|n| del_dueno_de_cada_una[n]["de_hoy"].clone());
-    assert_eq!(con, json!({ "ganancia": 205, "sin_costo": 105 }));
-    assert_eq!(sin, json!({ "ganancia": null, "sin_costo": 1_455 }));
+    assert_eq!(
+        con,
+        json!({ "ganancia": 205, "sin_costo": 105, "gastos": 0 })
+    );
+    assert_eq!(
+        sin,
+        json!({ "ganancia": null, "sin_costo": 1_455, "gastos": 0 })
+    );
 }
 
 /// 401, 403 y 200, en ese orden, con el mensaje de la 013; un parámetro no hace nada.
@@ -877,7 +887,7 @@ async fn ca_08_cada_bodega_solo_lo_suyo(_: PgPoolOptions, conexion: PgConnectOpt
         "del_mes": vacio(&c.primero_del_mes), "dias": c.semana([0; 7]),
     });
     assert_eq!(ver_resumen(&app, &nueva).await.json(200), ceros);
-    let nada = json!({ "ganancia": 0, "sin_costo": 0 });
+    let nada = json!({ "ganancia": 0, "sin_costo": 0, "gastos": 0 });
     assert_eq!(
         del_dueno(&app, &nueva).await,
         json!({ "resumen": ceros, "de_hoy": nada, "de_7_dias": nada, "del_mes": nada })

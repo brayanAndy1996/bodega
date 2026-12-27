@@ -65,7 +65,7 @@ describe('verResumen y verResumenDueno', () => {
       estado: 'listo',
       datos: { de_hoy: { ganancia: null } },
     });
-    const sinEl = { ...elMartes(), de_hoy: { sin_costo: 490 } };
+    const sinEl = { ...elMartes(), de_hoy: { sin_costo: 490, gastos: 1200 } };
     servidor.responder('ver_resumen_dueno', { status: 200, cuerpo: sinEl });
     await expect(verDueno()).resolves.toEqual({ estado: 'listo', datos: sinEl });
     servidor.resumen = conHoy({}, -50);
@@ -147,8 +147,9 @@ describe('la forma que no es la del contrato no entra', () => {
   it.each<[string, Respuesta]>([
     ['sin resumen', { status: 200, cuerpo: { ...elMartes(), resumen: undefined } }],
     ['sin una de las tres ganancias', { status: 200, cuerpo: { ...elMartes(), del_mes: undefined } }],
-    ['sin `sin_costo`', { status: 200, cuerpo: { ...elMartes(), de_hoy: { ganancia: 1425 } } }],
-    ['una ganancia como texto', { status: 200, cuerpo: { ...elMartes(), de_hoy: { ganancia: '14.25', sin_costo: 0 } } }],
+    ['sin `sin_costo`', { status: 200, cuerpo: { ...elMartes(), de_hoy: { ganancia: 1425, gastos: 1200 } } }],
+    ['sin `gastos`', { status: 200, cuerpo: { ...elMartes(), de_hoy: { ganancia: 1425, sin_costo: 490 } } }],
+    ['una ganancia como texto', { status: 200, cuerpo: { ...elMartes(), de_hoy: { ganancia: '14.25', sin_costo: 0, gastos: 1200 } } }],
   ])('del dueño, %s', async (_, respuesta) => {
     servidor.responder('ver_resumen_dueno', respuesta);
     await expect(verDueno()).resolves.toEqual({ estado: 'sin_conexion' });

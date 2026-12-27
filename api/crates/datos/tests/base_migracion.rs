@@ -377,7 +377,7 @@ async fn ca_12_migrar_una_base_de_la_006_no_cambia_ninguna_venta(
     let permisos = "SELECT concat_ws(' ', table_name, column_name, grantee, privilege_type)
                       FROM information_schema.column_privileges
                      WHERE table_schema = 'public' AND grantee <> 'mb_migra'
-                       AND table_name NOT IN ('anulaciones', 'clientes', 'movimientos_cuenta')
+                       AND table_name NOT IN ('anulaciones', 'clientes', 'movimientos_cuenta', 'gastos')
                        AND column_name NOT IN ('anula', 'apartada_en', 'cierre', 'cliente_id',
                                                'modelo', 'revisadas_hasta')
                        AND (table_name, column_name, grantee, privilege_type)
@@ -921,7 +921,7 @@ async fn ca_12_migrar_una_base_de_la_014_no_cambia_filas_ni_permisos(
                      ORDER BY 1";
     let antes = (prueba.foto().await, prueba.textos(permisos).await);
 
-    MIGRADOR.run(&prueba.admin).await.unwrap();
+    MIGRADOR.run_to(13, &prueba.admin).await.unwrap();
 
     assert_eq!(
         prueba.texto(indices).await,

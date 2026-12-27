@@ -79,9 +79,9 @@ export function elMartes(): ResumenDueno {
   }));
   return {
     resumen: { hoy: '2026-12-22', de_hoy, de_7_dias, del_mes, dias },
-    de_hoy: { ganancia: 1425, sin_costo: 490 },
-    de_7_dias: { ganancia: 12660, sin_costo: 490 },
-    del_mes: { ganancia: 27432, sin_costo: 490 },
+    de_hoy: { ganancia: 1425, sin_costo: 490, gastos: 1200 },
+    de_7_dias: { ganancia: 12660, sin_costo: 490, gastos: 2650 },
+    del_mes: { ganancia: 27432, sin_costo: 490, gastos: 46290 },
   };
 }
 
@@ -102,6 +102,6 @@ export function conHoy(
   return {
     ...martes,
     resumen: { ...martes.resumen, de_hoy, dias },
-    de_hoy: { ganancia, sin_costo: sinCosto },
+    de_hoy: { ...martes.de_hoy, ganancia, sin_costo: sinCosto },
   };
 }

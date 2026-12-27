@@ -223,7 +223,7 @@ describe('CA-14 · el martes', () => {
   ] as const)('sin ventas, %s: su texto, la canasta, ceros y nada más', async (cual, texto, clave) => {
     const resumen = elMartes();
     resumen.resumen[clave] = { ...resumen.resumen[clave], ...NADA };
-    resumen[clave] = { ganancia: 0, sin_costo: 0 };
+    resumen[clave] = { ganancia: 0, sin_costo: 0, gastos: 0 };
     servidor.resumen = resumen;
     await abrir();
     await periodo(cual);

@@ -82,10 +82,14 @@ describe('CA-13 · abrir la app', () => {
     await abrirApp();
     await tocable('Ajustes');
     expect(screen.queryByText('Empezar')).toBeNull();
-    // 010: después de los productos bajan también los clientes. 014: «Inicio» pide las marcadas.
+    // 010: después de los productos bajan también los clientes. 014: «Inicio» pide las marcadas. 015:
+    // y el resumen.
     const pedidos = servidor.pedidos.filter(
-      (p) => !['listar_clientes', 'ver_ventas_marcadas'].includes(p.operacion),
+      (p) => !['listar_clientes', 'ver_ventas_marcadas', 'ver_resumen_dueno'].includes(p.operacion),
     );
+    expect(servidor.de('ver_resumen_dueno')).toMatchObject([
+      { metodo: 'GET', ruta: '/v1/dueno/resumen', autorizacion: `Bearer ${TOKEN}`, cuerpo: null },
+    ]);
     expect(pedidos).toHaveLength(1);
     expect(pedidos[0]).toMatchObject({
       metodo: 'GET',

@@ -282,15 +282,16 @@ describe('CA-23 · al volver a entrar', () => {
     await abrir();
     const soltar = servidor.retener('listar_productos');
     await avanzar(30_000);
-    // La lista sigue en camino. 014: una venta entra y ya no dice que se cerró; quien se entera es un pago.
+    // La lista sigue en camino. 014: una venta entra y ya no dice que se cerró. 015: al entrar se pide el
+    // resumen sin esperar el minuto (CA-17), y es quien se entera (CA-7).
+    const antes = servidor.resumenes().length;
     servidor.cerrarEste(SOLO_DEL_SERVIDOR);
     await llevar(laVenta(), [LECHE, 1]);
     const entro = await confirmada(laVenta(), YAPE);
     await avanzar(1000);
     expect(servidor.ventas().map((v) => v.id)).toEqual([entro]);
-    expect(almacen.has('sesion')).toBe(true);
-    await act(() => void losPagos().anotarPago(unPago(1, CARMEN, 1000)));
-    await avanzar(1000);
+    expect(servidor.resumenes()).toHaveLength(antes + 1);
+    expect(servidor.de('ver_resumen_dueno').at(-1)!.autorizacion).toBe(`Bearer ${TOKEN}`);
     expect(almacen.has('sesion')).toBe(false);
     const viejo = { ...LECHE, nombre: 'Leche de antes', version: 9_999 };
     soltar({ status: 200, cuerpo: { productos: [viejo], hay_mas: false } });

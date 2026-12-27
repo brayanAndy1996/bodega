@@ -959,6 +959,82 @@ async fn ca_09_ciento_veinte_compras(_: PgPoolOptions, conexion: PgConnectOption
     assert_eq!(vistos, orden);
 }
 
+// --- Lo que faltó en la 016 ---
+
+/// Spec 016, CA-7: el concepto puede nombrar a alguien. Mostrar un gasto dice cuál es, y no en qué.
+#[test]
+fn ca_07_el_debug_de_un_gasto_no_trae_el_concepto() {
+    let secreto = gasto(7, "Deuda con Zutano inventado", 864, "2026-12-21");
+    let texto = format!("{secreto:?}");
+    assert!(!texto.contains("Zutano"), "{texto}");
+    assert!(!texto.contains("concepto"), "{texto}");
+    for se_ve in [
+        "Gasto",
+        "00000000-0000-0000-0000-000000000007",
+        "864",
+        "2026-12-21",
+    ] {
+        assert!(texto.contains(se_ve), "falta {se_ve}: {texto}");
+    }
+}
+
+/// Spec 016, CA-9: con 50 gastos justos salen los 50 y no hay más; con 51, sí, y queda 1.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_09_cincuenta_gastos_justos(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let prueba = preparar(conexion);
+    prueba.abrir().await;
+    for n in 1..=50 {
+        anotado(&prueba.base, QUIEN_A, HOY, n, "Agua", 100, HOY).await;
+    }
+    let lista = gastos(&prueba.base, A, HOY, "2026-12", None).await.unwrap();
+    assert_eq!((lista.gastos.len(), lista.hay_mas), (50, false));
+    assert_eq!(lista.suma.gastos, 50);
+
+    anotado(&prueba.base, QUIEN_A, HOY, 51, "Agua", 100, HOY).await;
+    let lista = gastos(&prueba.base, A, HOY, "2026-12", None).await.unwrap();
+    assert_eq!((lista.gastos.len(), lista.hay_mas), (50, true));
+    let ultimo = lista.gastos.last().map(|g| g.id);
+    let resto = gastos(&prueba.base, A, HOY, "2026-12", ultimo)
+        .await
+        .unwrap();
+    assert_eq!((resto.gastos.len(), resto.hay_mas), (1, false));
+}
+
+/// Spec 016, CA-9: lo mismo con las compras.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_09_cincuenta_compras_justas(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let prueba = preparar(conexion);
+    prueba.abrir().await;
+    creado(&prueba.base, QUIEN_A, PAN).await;
+    let una = |n: u128| Llego {
+        id: n,
+        producto: PAN.id,
+        por_kilo: false,
+        cantidad: 1,
+        precio: None,
+        compra: Some((Some(100), None)),
+    };
+    for n in 1..=50 {
+        recibir(&prueba.base, QUIEN_A, una(n)).await;
+    }
+    prueba
+        .sql("UPDATE movimientos_stock SET en = timestamptz '2026-12-22 10:00:00+00'")
+        .await;
+    let lista = compras(&prueba.base, A, "2026-12", None).await.unwrap();
+    assert_eq!((lista.compras.len(), lista.hay_mas), (50, false));
+    assert_eq!(lista.suma.compras, 50);
+
+    recibir(&prueba.base, QUIEN_A, una(51)).await;
+    prueba
+        .sql("UPDATE movimientos_stock SET en = timestamptz '2026-12-22 10:00:00+00'")
+        .await;
+    let lista = compras(&prueba.base, A, "2026-12", None).await.unwrap();
+    assert_eq!((lista.compras.len(), lista.hay_mas), (50, true));
+    let ultima = lista.compras.last().map(|c| c.id);
+    let resto = compras(&prueba.base, A, "2026-12", ultima).await.unwrap();
+    assert_eq!((resto.compras.len(), resto.hay_mas), (1, false));
+}
+
 // --- CA-10 ---
 
 /// CA-10: una base de la 015 con datos, al migrar, no cambia ninguna fila ni ningún permiso de lo que

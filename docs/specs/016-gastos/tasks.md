@@ -16,7 +16,7 @@ Empieza cuando la 015 esté cerrada. Cada agente **escribe solo en las carpetas 
 | F1 | frontend | Sonnet · high | T0, P1 | — | — | ∥ B1, T1 | hecha |
 | T1 | tester | Sonnet · high | B1 | después | — | ∥ F1, T2 | hecha |
 | T2 | tester | Sonnet · high | F1 | después | — | ∥ T1 | hecha |
-| V1 | tester | Sonnet · high | T1, T2 | — | — | no | pendiente |
+| V1 | tester | Sonnet · high | T1, T2 | — | — | no | hecha |
 | D1 | devops | Haiku · medium | V1 | — | — | no | pendiente |
 
 ### P1 · Dibujar las pantallas

@@ -38,7 +38,7 @@ El 2026-12-23 el usuario autorizó seguir con las que faltan, en este orden: 009
 | 013 Varios celulares | A | hecha | — | Lo del celular, en `POR-PROBAR.md` |
 | 014 Ventas marcadas | A | hecha | — | Lo del celular, en `POR-PROBAR.md` |
 | 015 Resumen y ganancia | B | hecha | — | Lo del celular, en `POR-PROBAR.md` |
-| 016 Gastos | C | en curso | T1 y T2 | Etapa 4. Pantallas dibujadas. Va después de la 015 |
+| 016 Gastos | C | en curso | D1 | Etapa 4. Pantallas dibujadas. Va después de la 015 |
 | 017 Avisos y compras | C | aprobada | — | Etapa 4. Pantallas dibujadas. Va después de la 015 |
 | 018 Etiquetas y nombres | C | pendiente | — | Etapa 4 |
 | 019 Fotos | A | pendiente | — | Etapa 4 |

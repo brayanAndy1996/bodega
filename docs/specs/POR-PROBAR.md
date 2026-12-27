@@ -162,3 +162,8 @@ Lo que ninguna máquina comprueba. El usuario lo prueba cuando quiere; nada espe
 | 015 | Letra grande y lector de pantalla | Los cuadros, las barras y los avisos se leen completos | |
 | 015 | Sin señal y en segundo plano | Mirar el resumen, poner modo avión, salir de la app y volver: quedan las cifras con su aviso. Al volver la señal se ponen al día | |
 | 015 | Botón atrás de Android | En «Resumen», vuelve a la pantalla de antes | |
+| 016 | Anotar los gastos de verdad de una semana | ¿Los seis para tocar son los que más usas? ¿Falta alguno? | |
+| 016 | Un recibo de otro día | Con las flechas, llegar a hace 10 días: ¿cansa? | |
+| 016 | Leer la tarjeta | En «Resumen», ¿se entiende que la ganancia no resta los gastos? | |
+| 016 | Las compras | ¿Sirve verlas así, una fila por producto, o harían falta juntas por proveedor? | |
+| 016 | Letra grande y lector de pantalla | La tarjeta, las filas y la hoja se leen completas | |

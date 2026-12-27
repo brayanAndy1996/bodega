@@ -1,7 +1,11 @@
 import { useSyncExternalStore } from 'react';
 
 import { type Entrega, verEntrega } from './entrega';
-import { suscribirVentas } from './ventas';
+import { type Quedaron, suscribirVentas, verQuedaron } from './ventas';
 
 /** En qué va la entrega de un celular sin sesión. `null`: no hay nada que decir. */
 export const useEntrega = (): Entrega | null => useSyncExternalStore(suscribirVentas, verEntrega);
+
+/** Cómo terminó el último intento, lo haya pedido alguien o no. `null`: con sesión, o sin ninguno. */
+export const useQuedaron = (): Quedaron | null =>
+  useSyncExternalStore(suscribirVentas, verQuedaron);

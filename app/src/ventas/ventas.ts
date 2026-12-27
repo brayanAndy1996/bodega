@@ -107,6 +107,8 @@ type Pase = { bodega: string; token: string };
  * `no_se_pudo_leer`: se prueba otra vez.
  */
 export type ConQueEntregar = Pase[] | 'hay_sesion' | 'no_se_pudo_leer';
+/** Si se cortó por no haber conexión, y cuántas de las que pueden salir faltan. */
+export type Quedaron = { sinRed: boolean; cuantas: number };
 /** Lo que hace falta para entregar sin sesión (spec 014). */
 type Entregando = {
   leerPases: () => Promise<ConQueEntregar>;
@@ -117,8 +119,8 @@ type Entregando = {
   /** Los que el servidor ya no recibe: no se insiste. */
   noSirven: Set<string>;
   entregadas: number;
-  /** La última que no entró fue porque no había conexión. */
-  sinRed: boolean;
+  /** Cómo terminó el último recorrido. */
+  quedaron: Quedaron | null;
 };
 
 /** Las ventas de una sesión. Al salir o cambiar de cuenta se crea otro. */
@@ -272,7 +274,7 @@ export async function abrirSinSesion(
       tokens: new Map(),
       noSirven: new Set(),
       entregadas: 0,
-      sinRed: false,
+      quedaron: null,
     },
     seguir(),
   );
@@ -296,12 +298,14 @@ export function verAvance() {
   return {
     faltan: faltan.length,
     entregadas: abierto.entrega.entregadas,
-    sinRed: abierto.entrega.sinRed,
     /** De las que faltan, las que no pueden salir hasta que alguien entre. */
     alEntrar,
     enviando: alEntrar < faltan.length && recorrido !== null,
   };
 }
+
+/** Sin sesión, cómo terminó el último recorrido. Es el mismo objeto hasta que termine otro. */
+export const verQuedaron = (): Quedaron | null => abierto?.entrega?.quedaron ?? null;
 
 /** Deja de enviar y olvida lo que hay en memoria, con sesión o entregando. El archivo queda. */
 export function cerrarVentas(): void {
@@ -631,10 +635,14 @@ export function enviarPendientes(): Promise<void> {
   const mio = abierto;
   if (!mio) return Promise.resolve();
   if (!mio.recorrido) {
-    mio.recorrido = recorrer(mio).finally(() => {
-      mio.recorrido = null;
-      if (mio.entrega) publicar(mio, {});
-    });
+    mio.recorrido = recorrer(mio)
+      .then((sinRed) => {
+        if (mio.entrega) mio.entrega.quedaron = { sinRed, cuantas: queSalen(mio).length };
+      })
+      .finally(() => {
+        mio.recorrido = null;
+        if (mio.entrega) publicar(mio, {});
+      });
     // «Ingreso» dice si se está enviando.
     if (mio.entrega) publicar(mio, {});
   }
@@ -648,18 +656,25 @@ function tokenDe({ sesion, entrega }: Abierto, { id }: EnCola): string | undefin
   return suyo && !entrega?.noSirven.has(suyo) ? suyo : undefined;
 }
 
-/** Una venta por pedido, y cada una una sola vez. Dos fallos seguidos del servidor lo terminan. */
-async function recorrer(mio: Abierto): Promise<void> {
+/** Las que faltan y tienen con qué token salir. */
+const queSalen = (mio: Abierto) =>
+  mio.cola.filter((venta) => venta.rechazo === null && tokenDe(mio, venta));
+
+/**
+ * Una venta por pedido, y cada una una sola vez. Dos fallos seguidos del servidor lo terminan.
+ * Contesta si se cortó por no haber conexión.
+ */
+async function recorrer(mio: Abierto): Promise<boolean> {
   await leer(mio);
   const probadas = new Set<string>();
   let fallosSeguidos = 0;
   while (mio === abierto && fallosSeguidos < 2) {
     const venta = siguiente(mio, probadas);
     const token = venta && tokenDe(mio, venta);
-    if (!token) return;
+    if (!token) return false;
     probadas.add(venta.id);
     const resultado = await vender(direccionDelServidor(), token, venta.id, paraEnviar(venta));
-    if (mio !== abierto) return;
+    if (mio !== abierto) return false;
     if (resultado.estado === 'listo' || resultado.estado === 'rechazado') anotarContacto(token);
 
     if (resultado.estado === 'listo') {
@@ -696,7 +711,10 @@ async function recorrer(mio: Abierto): Promise<void> {
         );
       });
     } else if (resultado.estado === 'rechazado' && resultado.codigo === 'sesion_cerrada') {
-      if (!mio.entrega) return perderSesion(token, resultado);
+      if (!mio.entrega) {
+        await perderSesion(token, resultado);
+        return false;
+      }
       // Quedan en el celular. Las de otra bodega pueden salir con el suyo.
       mio.entrega.noSirven.add(token);
       // Con ese token ya no se prueba ninguna.
@@ -705,20 +723,18 @@ async function recorrer(mio: Abierto): Promise<void> {
     } else {
       mio.fallaron = [...mio.fallaron.filter((id) => id !== venta.id), venta.id];
       const trabada = resultado.estado !== 'sin_conexion';
-      if (mio.entrega) mio.entrega.sinRed = !trabada;
       if (trabada !== venta.trabada) cambiarEnCola(mio, venta.id, { trabada });
-      if (!trabada) return;
+      if (!trabada) return true;
       fallosSeguidos += 1;
     }
   }
+  return false;
 }
 
 /** Primero la más antigua de las que nunca fallaron; si no hay, la que falló hace más. */
 function siguiente(mio: Abierto, probadas: Set<string>): EnCola | undefined {
-  const { cola, fallaron, pedida } = mio;
-  const quedan = cola.filter(
-    (venta) => venta.rechazo === null && !probadas.has(venta.id) && tokenDe(mio, venta),
-  );
+  const { fallaron, pedida } = mio;
+  const quedan = queSalen(mio).filter((venta) => !probadas.has(venta.id));
   return (
     quedan.find((venta) => venta.id === pedida) ??
     quedan.sort((a, b) => fallaron.indexOf(a.id) - fallaron.indexOf(b.id))[0]

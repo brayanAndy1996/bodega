@@ -72,6 +72,9 @@ export default function Ajustes() {
   /** Ya se dijo que quedan ventas por enviar. */
   const avisado = useRef(false);
 
+  // Se enviaron solas con el aviso a la vista.
+  if (aviso?.texto === HAY_PENDIENTES && porEnviar.length === 0) setAviso(null);
+
   useFocusEffect(useCallback(() => recibirAvisoDelPin(setAviso), []));
 
   async function cerrar(abierta: SesionAbierta) {

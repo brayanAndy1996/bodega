@@ -39,14 +39,13 @@ import {
   YA_LA_VI,
 } from '../ventas/textos';
 import { sinAnotar, yaEstaban as lasQueYaEstaban } from '../ventas/SinSenal';
-import { useEntrega } from '../ventas/useEntrega';
+import { useEntrega, useQuedaron } from '../ventas/useEntrega';
 import { sumaDe, useVentas, useVentasLeidas } from '../ventas/useVentas';
 import {
   enviarPendientes,
   type NoAceptada,
   type PorEnviar,
   probarOtraVez,
-  verAvance,
   verVentas,
   yaLaAnote,
 } from '../ventas/ventas';
@@ -122,8 +121,14 @@ function Lista({
   const [abiertas, setAbiertas] = useState<ReadonlySet<string>>(new Set());
   const [enviando, setEnviando] = useState(false);
   const ocupado = useRef(false);
-  /** Cómo quedó el último intento; vale mientras puedan salir las mismas. */
+  /** Cómo quedó el último toque; vale mientras sigan faltando las mismas. */
   const [quedo, setQuedo] = useState<{ texto: string; cuantas: number } | null>(null);
+  const quedaron = useQuedaron();
+  /** Sin sesión, después de tocar dice cómo le fue al último intento, también a los que hace sola. */
+  const debajo =
+    quedo && quedaron
+      ? { texto: quedaron.sinRed ? TODAVIA_NO : NO_TODAS, cuantas: quedaron.cuantas }
+      : quedo;
   /** Una que se probó sin red: se dice también arriba, que es donde se tocó. */
   const [sinRed, setSinRed] = useState(false);
   // Las que se están probando siguen con las no aceptadas hasta que se sepa en qué quedaron.
@@ -168,16 +173,10 @@ function Lista({
     const antes = verVentas().porEnviar.length;
     await enviarPendientes();
     const quedan = verVentas().porEnviar;
-    // Solo sin sesión.
-    const avance = verAvance();
-    const noHayRed = avance
-      ? avance.sinRed
-      : !quedan.some((venta) => venta.trabada) ||
-        (quedan.length === antes && verCatalogo().fallo?.estado === 'sin_conexion');
-    setQuedo({
-      texto: noHayRed ? TODAVIA_NO : NO_TODAS,
-      cuantas: quedan.length - (avance?.alEntrar ?? 0),
-    });
+    const noHayRed =
+      !quedan.some((venta) => venta.trabada) ||
+      (quedan.length === antes && verCatalogo().fallo?.estado === 'sin_conexion');
+    setQuedo({ texto: noHayRed ? TODAVIA_NO : NO_TODAS, cuantas: quedan.length });
     ocupado.current = false;
     setEnviando(false);
   }
@@ -297,9 +296,9 @@ function Lista({
                     alTocar={() => void enviar()}
                   />
                 ) : null}
-                {salen > 0 && quedo?.cuantas === salen ? (
+                {salen > 0 && debajo?.cuantas === salen ? (
                   <Text style={estilos.explica} accessibilityRole="alert">
-                    {quedo.texto}
+                    {debajo.texto}
                   </Text>
                 ) : null}
               </LinearGradient>

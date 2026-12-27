@@ -20,8 +20,8 @@ import {
 import { conHoy, elMartes } from '../acceso/tests/resumen';
 import { cerrarApp, delDuenoEnElCelular } from '../productos/tests/catalogo';
 import { carpeta } from '../tests/expo-sqlite';
-import { dice, noDice } from '../ventas/tests/anular';
-import { abrirInicio, HOY, pulsar } from '../ventas/tests/pantallas';
+import { dice, girando, noDice } from '../ventas/tests/anular';
+import { abrirInicio, botones, HOY, pulsar } from '../ventas/tests/pantallas';
 import { irA, TIENDA_POR_KILO } from '../ventas/tests/ventas';
 import { abrirCon, periodo } from './tests/apoyo';
 
@@ -151,5 +151,22 @@ it.each([
     await pulsar('Resumen');
     dice('S/ 57.50', 'ganancia', 'S/ 12.00', 'No están restados de tu ganancia ni de tu efectivo.');
     noDice(NO_PUDO);
+  },
+);
+
+it.each(['se le contesta que la sesión se cerró', 'se queda sin conexión'])(
+  'sin cifras y sin poder borrar la sesión, si el resumen %s: solo el aviso, sin rueda ni «Probar de nuevo»',
+  async (caso) => {
+    servidor.resumen = elMartes();
+    fallas.borrar.add('sesion');
+    const cerrada = error(401, 'sesion_cerrada', 'Cerraron la sesión desde otro celular.');
+    servidor.responder('listar_productos', cerrada);
+    servidor.responder('ver_resumen_dueno', caso === 'se queda sin conexión' ? 'sin_conexion' : cerrada);
+    await abrirCon(servidor);
+    await avanzar(2000);
+    expect(avisos()).toEqual([NO_PUDO]);
+    expect(girando()).toBe(false);
+    noDice('Probar de nuevo', 'necesitas internet', 'Vendiste', ...DEL_DUENO);
+    expect(botones('Probar de nuevo')).toEqual([]);
   },
 );

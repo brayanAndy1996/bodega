@@ -431,3 +431,23 @@ it.each(['gastos', 'compras'] as const)(
     dice('Listo. Anotaste S/ 9.00 de Escoba.', 'S/ 9191.73');
   },
 );
+
+// El 403 llega por la lista, al volver a la app, con algo abierto encima.
+it.each(['la hoja', 'la pregunta'])(
+  '403 por la lista con %s abierta: el lector llega al mensaje y a «Volver»',
+  async (encima) => {
+    const app = await abrirCon(servidor);
+    await pulsar(T.ver);
+    if (encima === 'la hoja') await abrirHoja();
+    else await preguntar('Zanahorias del primo');
+    servidor.esVendedor = true;
+    await volverDelFondo(61);
+    await avanzar(1000);
+    expect(avisos()).toEqual(['Eso solo lo puede ver el dueño.']);
+    // Con lo que el lector de pantalla alcanza, no con lo dibujado.
+    expect(screen.queryByText('Eso solo lo puede ver el dueño.')).not.toBeNull();
+    noDice(T.enQue, T.pregunta, 'Zanahorias', 'Gastaste');
+    await pulsar('Volver');
+    expect(app.getPathname()).toBe('/resumen');
+  },
+);

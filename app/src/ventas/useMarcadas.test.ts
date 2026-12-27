@@ -354,6 +354,64 @@ describe('CA-22 · con 45, por páginas', () => {
     });
   });
 
+  describe('«No se pudieron traer más» ya estaba a la vista y llega otra vez la primera', () => {
+    const seguidas = (desde: number, cuantas: number) =>
+      Array.from({ length: cuantas }, (_, i) => (desde - i) * 100);
+    async function conElAviso() {
+      servidor.responder('ver_ventas_marcadas', 'sin_conexion');
+      await traer();
+      expect(ultimo).toMatchObject({ hayMas: true, masFallo: true });
+    }
+
+    it.each([
+      ['20 de 45 y las mismas 20', 0, 45, 20],
+      ['40 de 45 y las mismas 20 primeras', 1, 45, 40],
+      ['20 de 45 y 3 nuevas', 0, 48, 23],
+    ])('%s: con la misma última sigue, sin pedir otra', async (_, bajadas, hay, quedan) => {
+      await abrir();
+      for (let i = 0; i < bajadas; i += 1) await traer();
+      await conElAviso();
+      servidor.marcadas = muchasMarcadas(hay);
+      const antes = pedidas();
+      await refrescar();
+      expect(totales()).toEqual(seguidas(hay, quedan));
+      expect(ultimo).toMatchObject({ hayMas: true, masFallo: true });
+      expect(pedidas()).toBe(antes + 1);
+      // Al tocarlo sigue donde iba.
+      await traer();
+      expect(totales()).toEqual(seguidas(hay, Math.min(hay, quedan + 20)));
+      expect(ultimo.masFallo).toBe(false);
+    });
+
+    it('la última cambió y quedan más: se quita y se pide otra desde la nueva última', async () => {
+      await abrir();
+      await conElAviso();
+      servidor.marcadas = muchasMarcadas(70);
+      await refrescar();
+      expect(totales()).toEqual(seguidas(70, 40));
+      expect(ultimo).toMatchObject({ hayMas: true, masFallo: false });
+      expect(servidor.paginasDeMarcadas()).toEqual([
+        null,
+        idDeVenta(26),
+        null,
+        idDeVenta(51),
+      ]);
+    });
+
+    it.each([
+      ['la última cambió', 0, 15],
+      ['la última es la misma', 25, 20],
+    ])('no quedan más (%s): se quita, y no se pide otra', async (_, sinLasPrimeras, quedan) => {
+      await abrir();
+      await conElAviso();
+      servidor.marcadas = muchasMarcadas(sinLasPrimeras + quedan).slice(sinLasPrimeras);
+      await refrescar();
+      expect(totales()).toEqual(seguidas(sinLasPrimeras + quedan, quedan));
+      expect(ultimo).toMatchObject({ hayMas: false, masFallo: false });
+      expect(servidor.paginasDeMarcadas()).toEqual([null, idDeVenta(26), null]);
+    });
+  });
+
   it('si la página siguiente dice que la sesión se cerró, a «Ingreso»', async () => {
     const app = await abrir();
     servidor.responder('ver_ventas_marcadas', error(401, 'sesion_cerrada', SOLO_DEL_SERVIDOR));

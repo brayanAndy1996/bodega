@@ -230,6 +230,9 @@ export type OperacionDeResumen = 'ver_resumen' | 'ver_resumen_dueno';
 /** Las cuatro de la 016. */
 export type OperacionDeGastos = 'anotar_gasto' | 'quitar_gasto' | 'ver_gastos' | 'ver_compras';
 
+/** La de la 018 que la app pide sola. */
+export type OperacionDeNombres = 'buscar_nombre';
+
 export type CualOperacion =
   | Operacion
   | OperacionDeStock
@@ -239,7 +242,8 @@ export type CualOperacion =
   | OperacionDeCelulares
   | OperacionDeMarcadas
   | OperacionDeResumen
-  | OperacionDeGastos;
+  | OperacionDeGastos
+  | OperacionDeNombres;
 
 export type Pedido = {
   operacion: CualOperacion;
@@ -1241,6 +1245,9 @@ export function instalarServidor() {
           pedido.ruta.split('/').pop()!,
           pedido.cuerpo as unknown as DatosPago,
         );
+      // 018: como con los nombres apagados. La prueba que quiera un nombre lo pone con `responder`.
+      case 'buscar_nombre':
+        return { status: 200, cuerpo: { nombre: null } };
       case 'anular_pago':
         return deClientes.anularPago(pedido.ruta.split('/').at(-2)!, pedido.cuerpo ?? {});
     }

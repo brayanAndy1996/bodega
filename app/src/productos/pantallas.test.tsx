@@ -64,6 +64,8 @@ const BUSCAR = 'Buscar por nombre o código';
 // 006: «Inicio» reemplaza a «Ajustes» en la barra. 010, CA-32: y «Fiados». 015, CA-13: y «Resumen».
 const BARRA = ['Productos', 'Escanear', 'Inicio', 'Fiados', 'Resumen'];
 const tarjetaDe = (nombre: string) => new RegExp(escapar(nombre));
+// 018: la cabeza de «Productos» suma «Etiquetas» junto al «+».
+const CABEZA = ['Producto nuevo', 'Etiquetas'];
 const TARJETAS = [GLORIA, FRANCES].map((p) => tarjetaDe(p.nombre));
 const DOS = [GLORIA, FRANCES];
 // 017: los filtros de la lista. Ninguno de estos dos está contado ni tiene fecha: van sin número.
@@ -126,13 +128,13 @@ const PANTALLAS: Pantalla[] = [
     nombre: '09b con productos',
     abrir: () => abrirLista(servidor, DOS),
     textos: ['Productos', 'Bodega inventada', 'Sin contar', 'S/ 4.50', 'Inicio'],
-    tocables: ['Producto nuevo', BUSCAR, ...FILTROS, ...TARJETAS, ...BARRA],
+    tocables: [...CABEZA, BUSCAR, ...FILTROS, ...TARJETAS, ...BARRA],
   },
   {
     nombre: '09b vacía',
     abrir: () => abrirLista(servidor, []),
     textos: ['Productos', 'Bodega inventada', TEXTO.vacia, TEXTO.vaciaDetalle, 'Agregar producto'],
-    tocables: ['Producto nuevo', BUSCAR, 'Agregar producto', ...BARRA],
+    tocables: [...CABEZA, BUSCAR, 'Agregar producto', ...BARRA],
   },
   {
     nombre: '09b sin resultados',
@@ -142,7 +144,7 @@ const PANTALLAS: Pantalla[] = [
       await screen.findByText(TEXTO.sinResultados);
     },
     textos: ['Productos', TEXTO.sinResultados, TEXTO.sinResultadosDetalle],
-    tocables: ['Producto nuevo', BUSCAR, ...FILTROS, ...BARRA],
+    tocables: [...CABEZA, BUSCAR, ...FILTROS, ...BARRA],
   },
   {
     nombre: '09b sin internet',
@@ -152,7 +154,7 @@ const PANTALLAS: Pantalla[] = [
       await screen.findByText(TEXTO.notaSinInternet);
     },
     textos: ['Productos', 'Bodega inventada', TEXTO.notaSinInternet],
-    tocables: ['Producto nuevo', BUSCAR, ...FILTROS, ...TARJETAS, ...BARRA],
+    tocables: [...CABEZA, BUSCAR, ...FILTROS, ...TARJETAS, ...BARRA],
   },
   {
     nombre: '09b sin catálogo ni internet',
@@ -166,7 +168,7 @@ const PANTALLAS: Pantalla[] = [
     },
     textos: ['Productos', MENSAJE.sinConexion, 'Probar de nuevo'],
     tocables: ['Probar de nuevo', ...BARRA],
-    opcionales: ['Producto nuevo', BUSCAR],
+    opcionales: [...CABEZA, BUSCAR],
   },
   {
     nombre: '09b bajando la primera vez',
@@ -179,7 +181,7 @@ const PANTALLAS: Pantalla[] = [
     },
     textos: ['Productos', TEXTO.bajando],
     tocables: [...BARRA],
-    opcionales: ['Producto nuevo', BUSCAR],
+    opcionales: [...CABEZA, BUSCAR],
   },
   {
     nombre: '03b con la cámara',
@@ -281,6 +283,7 @@ const PANTALLAS: Pantalla[] = [
       /Falta lo que te costó/,
       'Llegó más',
       'Contar',
+      'Imprimir etiqueta',
       ...BARRA,
     ],
   },

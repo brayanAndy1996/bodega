@@ -707,6 +707,42 @@ fn caso(operacion: &str) -> Option<Caso> {
                 ajenos: vec![("gasto_id", quitar(GASTO_DE_B)), ("bodega_id", con_bodega)],
             }
         }
+        // 018: un producto de B no entra en las etiquetas de A, ni solo ni junto a uno de A.
+        "crear_etiquetas" => {
+            let pedir_de = |productos: &[&str]| {
+                let etiquetas: Vec<Value> = productos
+                    .iter()
+                    .map(|producto| json!({ "producto_id": producto, "cuantas": 1 }))
+                    .collect();
+                Pedido {
+                    metodo: "POST",
+                    ruta: format!("/v1/etiquetas?bodega_id={}", B.id),
+                    cuerpo: Some(json!({ "tamano": "a4", "etiquetas": etiquetas })),
+                }
+            };
+            let mut con_bodega = pedir_de(&[A.producto]);
+            con_bodega.cuerpo = con_bodega.cuerpo.map(|c| con(c, "bodega_id", B.id));
+            Caso {
+                propio: (pedir_de(&[A.producto]), 200),
+                ajenos: vec![
+                    ("producto_id", pedir_de(&[B.producto])),
+                    ("producto_id", pedir_de(&[A.producto, B.producto])),
+                    ("bodega_id", con_bodega),
+                ],
+            }
+        }
+        // 018: no lee datos de ninguna bodega, así que no tiene ajenos.
+        "buscar_nombre" => Caso {
+            propio: (
+                Pedido {
+                    metodo: "GET",
+                    ruta: format!("/v1/nombres/7750000000014?bodega_id={}", B.id),
+                    cuerpo: None,
+                },
+                200,
+            ),
+            ajenos: vec![],
+        },
         _ => return None,
     };
     Some(caso)

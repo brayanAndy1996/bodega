@@ -154,6 +154,7 @@ impl Mundo {
         let ajustes = Ajustes {
             clave_pin: SecretString::from(CLAVE.to_owned()),
             proxy,
+            nombres: None,
         };
         servidor::rutas(base.clone(), ajustes).unwrap()
     }

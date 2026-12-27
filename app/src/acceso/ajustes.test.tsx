@@ -47,6 +47,11 @@ const TEXTOS = [
   'Si pierdes o cambias tu celular, entra con tu número y tu PIN.',
   NOMBRE,
   'Nombre de tu bodega',
+  // 018, CA-17 y CA-21: los nombres automáticos y el tamaño de las etiquetas, que empieza en A4.
+  'Nombres automáticos',
+  'Los busca en internet por su código',
+  'Tamaño de etiquetas',
+  'Hoja A4',
   // 028, CA-9: la fila de la tiquetera.
   'Tiquetera',
   'Conecta una para imprimir tus ventas',
@@ -81,15 +86,21 @@ describe('CA-17 · Ajustes', () => {
   it('tiene los textos del diseño, con el nombre de la bodega, sin el token', async () => {
     await irAAjustes();
     verTextos();
+    // 018, CA-20: de dónde vienen los nombres, con su licencia. La frase va con dos enlaces dentro.
+    expect(leido()).toMatch(
+      /Los nombres automáticos vienen de ?Open Food Facts ?, con la licencia ?ODbL ?\./,
+    );
     expect(avisos()).toEqual([]);
     expect(screen.queryByText(MENSAJE.pinCambiado)).toBeNull();
     expect(expuestoEnAlgunLado(TOKEN)).toEqual([]);
   });
 
-  it('solo se tocan «Volver», «Tiquetera», «Cambiar mi PIN», «Celulares con tu cuenta» y «Salir»: ni la bodega ni una barra inferior', async () => {
+  it('solo se tocan «Volver», las filas, menos la de la bodega, y los dos enlaces de la nota: ni una barra inferior', async () => {
     await irAAjustes();
+    // 018: «Nombres automáticos», «Tamaño de etiquetas» y los enlaces a la fuente y la licencia.
     expect(nombresTocables().sort()).toEqual([
-      'Cambiar mi PIN', 'Celulares con tu cuenta', 'Salir', 'Tiquetera', 'Volver',
+      'Cambiar mi PIN', 'Celulares con tu cuenta', 'Nombres automáticos', 'ODbL', 'Open Food Facts',
+      'Salir', 'Tamaño de etiquetas', 'Tiquetera', 'Volver',
     ]);
   });
 

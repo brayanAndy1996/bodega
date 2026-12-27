@@ -142,6 +142,7 @@ impl Mundo {
         let ajustes = Ajustes {
             clave_pin: SecretString::from("clave-inventada-para-los-escenarios"),
             proxy: None,
+            nombres: None,
         };
         Self {
             app: servidor::rutas(base, ajustes).unwrap(),

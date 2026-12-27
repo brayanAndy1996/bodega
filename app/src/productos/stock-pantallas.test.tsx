@@ -61,7 +61,8 @@ afterEach(() => {
 
 // 006: «Inicio» reemplaza a «Ajustes» en la barra. 010, CA-32: y «Fiados». 015, CA-13: y «Resumen».
 const BARRA = ['Productos', 'Escanear', 'Inicio', 'Fiados', 'Resumen'];
-const DETALLE = ['Volver', 'Editar producto', 'Llegó más', ...BARRA];
+// 018: y «Imprimir etiqueta», en la tarjeta del código.
+const DETALLE = ['Volver', 'Editar producto', 'Llegó más', 'Imprimir etiqueta', ...BARRA];
 const PAGO = '¿Cuánto pagaste por todo? (opcional)';
 // 017: las tres casillas de la fecha.
 const FECHA = ['Día', 'Mes', 'Año'];
@@ -96,6 +97,8 @@ const PANTALLAS: Pantalla[] = [
       abrirLista(servidor, [PAN, { ...GASEOSA, stock: -2 }, VELA, { ...PAPA, stock: 0 }]),
     tocables: [
       'Producto nuevo',
+      // 018: junto al «+».
+      'Etiquetas',
       'Buscar por nombre o código',
       // 017: la gaseosa en −2 y la papa en 0 se acaban.
       'Todos',

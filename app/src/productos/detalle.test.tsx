@@ -86,7 +86,8 @@ describe('CA-20 · el detalle', () => {
   it('no tiene botones de lo que viene después', async () => {
     await abrirDetalle(servidor, GLORIA);
     await screen.findByText('Falta lo que te costó');
-    expect(screen.queryByText(/imprimir|etiqueta|vencimiento|mínimo|historial/i)).toBeNull();
+    // 018, CA-15: «Imprimir etiqueta» ya está.
+    expect(screen.queryByText(/vencimiento|mínimo|historial/i)).toBeNull();
     const nombres = nombresTocables().map((n) =>
       n.includes('Falta lo que te costó') ? 'Falta lo que te costó' : n,
     );
@@ -99,6 +100,8 @@ describe('CA-20 · el detalle', () => {
         'Falta lo que te costó',
         // 010, CA-32: la barra.
         'Fiados',
+        // 018, CA-15.
+        'Imprimir etiqueta',
         'Llegó más',
         'Productos',
         // 015, CA-13.

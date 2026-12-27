@@ -378,6 +378,8 @@ async fn ca_05_las_demas_rutas_dan_401(_: PgPoolOptions, conexion: PgConnectOpti
         "{cliente_id}" => cliente_id(CLIENTA),
         "{pago_id}" => pago_id(1),
         "{celular_id}" => sesion_id(1),
+        // 018: la Leche de CO-01.
+        "{codigo}" => "7751271021975".to_owned(),
         // Todavía no hay ninguno: con la sesión cerrada no se llega a buscarlo.
         "{gasto_id}" => "9a57a000-0000-4000-8000-000000000001".to_owned(),
         otro => panic!("{otro}: di aquí cuál existe"),

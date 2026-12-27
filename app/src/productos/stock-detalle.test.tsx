@@ -102,11 +102,11 @@ describe('CA-19 · el stock en el detalle', () => {
     },
   );
 
-  it('no tiene «Imprimir etiqueta»', async () => {
+  // Desde la 018 (CA-15) sí lo tiene: antes esta prueba decía que no.
+  it('tiene «Imprimir etiqueta»', async () => {
     await abrirDetalle(servidor, PAN);
     await seLeen('46', 'en stock');
-    expect(screen.queryByText(/imprimir|etiqueta/i)).toBeNull();
-    expect(screen.queryByRole('button', { name: /imprimir|etiqueta/i })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Imprimir etiqueta' })).toBeOnTheScreen();
   });
 
   it('el stock cambia solo cuando otro celular lo mueve', async () => {

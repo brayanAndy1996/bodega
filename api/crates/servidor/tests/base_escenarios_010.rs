@@ -254,6 +254,7 @@ fn servidor(conexion: &PgConnectOptions) -> Router {
     let ajustes = Ajustes {
         clave_pin: SecretString::from("clave-inventada-para-los-escenarios"),
         proxy: None,
+        nombres: None,
     };
     servidor::rutas(base, ajustes).unwrap()
 }

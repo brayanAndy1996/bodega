@@ -300,6 +300,7 @@ pub fn ajustes(clave: &str) -> Ajustes {
     Ajustes {
         clave_pin: SecretString::from(clave.to_owned()),
         proxy: None,
+        nombres: None,
     }
 }
 
@@ -324,7 +325,8 @@ pub async fn enviar(app: &Router, pedido: Request<Body>) -> Respuesta {
     let respuesta = app.clone().oneshot(pedido).await.unwrap();
     let estado = respuesta.status().as_u16();
     let cuerpo = to_bytes(respuesta.into_body(), 1024 * 1024).await.unwrap();
-    let texto = String::from_utf8(cuerpo.to_vec()).unwrap();
+    // Un PDF no es texto: lo que no se entienda se cambia, y el estado se puede mirar igual.
+    let texto = String::from_utf8_lossy(&cuerpo).into_owned();
     Respuesta { estado, texto }
 }
 

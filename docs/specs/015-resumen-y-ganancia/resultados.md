@@ -16,7 +16,7 @@ Ninguno: nivel B. Hubo un ataque corto (`servidor/tests/adversarial_resumen.rs` 
 | Datos | en `api/`: `scripts/con-postgres.sh cargo test -p datos --locked --no-fail-fast --test base_resumen --test base_resumen_azar --test base_migracion` | 25, 4 y 12 pasan, 0 fallan |
 | Servidor | en `api/`: `scripts/con-postgres.sh cargo test -p servidor --locked --no-fail-fast --test base_resumen --test adversarial_resumen --test base_aislamiento --test base_token_cerrado --test costos -- --test-threads 1` | 12, 6, 4, 13 y 6 pasan, 0 fallan |
 | Orden | lint, tipos, clippy, fmt y generados, por el orquestador | Limpio |
-| Mutantes de Rust | `infra/ci/mutantes.sh`, en GitHub, sobre `94056fd` | En curso en GitHub |
+| Mutantes de Rust | `infra/ci/mutantes.sh`, en GitHub, sobre `94056fd` | 100 % (39 de 39) |
 | Versión web contra el servidor real | `node flujo.cjs` | 75 comprobaciones bien, 0 fallan |
 | Base de la 014 actualizada | `bash subir.sh` | 18 comprobaciones bien, 0 fallan |
 | Capturas | `node estados.cjs`, a 390×844, 360×800 y 360×640 | Sin errores en la página; ver «Diferencias» |
@@ -53,7 +53,7 @@ Comandos: «Datos», «Servidor» y «App» de la tabla de arriba. Salida: todas
 | CA-22 A 360×640 | App: `resumen/medidas.test.tsx` (22). Captura a 360×640: vendido y sus tres cuadros se ven sin desplazar, también con los dos avisos | Cumplido |
 | Botones de 48 y letra de 14 | Medidos en la web en los tres tamaños: ningún botón de menos de 48 ni letra de menos de 14 | Cumplido |
 | Cobertura de 90 % | Ver abajo | Cumplido |
-| Mutantes en 80 % | En curso en GitHub | Sin dato |
+| Mutantes en 80 % | GitHub sobre `94056fd`: 100 % (39 de 39) | Cumplido |
 
 ## La versión web contra la suma a mano
 

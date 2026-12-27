@@ -5,6 +5,8 @@
 
 mod comun;
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use axum::Router;
@@ -593,21 +595,38 @@ async fn una_avalancha_cerrada_no_frena_a_otra_bodega(
         })
         .collect();
     let mut peor = Duration::ZERO;
+    let mut pasos = Vec::new();
     for v in 1..=5 {
         let inicio = Instant::now();
         let normal = venta(&[otro_monto(100)], yape(), 100);
         vender(&app, &ajena, v, normal).await.json(201);
+        let vendio = inicio.elapsed();
         listar(&app, &ajena).await.json(200);
-        peor = peor.max(inicio.elapsed());
+        let las_dos = inicio.elapsed();
+        pasos.push(format!(
+            "venta {v} {vendio:?}, lista {:?}",
+            las_dos - vendio
+        ));
+        peor = peor.max(las_dos);
     }
     let inicio = Instant::now();
     entrar(&app, OTRO_CELULAR, 8, json!({})).await.token(201);
-    peor = peor.max(inicio.elapsed());
+    let entro = inicio.elapsed();
+    pasos.push(format!("entrar {entro:?}"));
     let inicio = Instant::now();
     let cambio = cambiar_pin(&app, &dueno, PIN, PIN_NUEVO).await;
     assert_eq!(cambio.estado, 204, "{}", cambio.texto);
-    peor = peor.max(inicio.elapsed());
-    assert!(peor <= Duration::from_secs(3), "{peor:?}");
+    let cambio = inicio.elapsed();
+    let en_fila = avalancha.iter().filter(|una| !una.is_finished()).count();
+    pasos.push(format!(
+        "cambiar el PIN {cambio:?}, con {en_fila} ventas todavía en la fila"
+    ));
+    peor = peor.max(entro).max(cambio);
+    assert!(
+        peor <= Duration::from_secs(3),
+        "{peor:?}:\n{}",
+        pasos.join("\n")
+    );
     let mut entraron = 0;
     for una in avalancha {
         let estado = una.await.unwrap();
@@ -616,6 +635,96 @@ async fn una_avalancha_cerrada_no_frena_a_otra_bodega(
     }
     let hay = format!("SELECT count(*)::text FROM ventas WHERE bodega_id = '{BODEGA}'");
     assert_eq!(prueba.filas(&hay).await, [entraron.to_string()]);
+}
+
+/// Un celular alterado manda 300 ventas a la vez y repone cada una que termina, sin parar. Cerrar el
+/// celular y cambiar el PIN hacen fila detrás de ellas: con muchas más, o con ventas de 200 líneas, el
+/// dueño llega a recibir 503 (spec 015, A1). Lo que no puede pasar es que reintentar no sirva. Cambiado el
+/// PIN, solo entra lo que ya estaba en la fila.
+async fn el_dueno_corta_las_ventas_sin_parar(conexion: PgConnectOptions, abierta: bool) {
+    const INTENTOS: usize = 12;
+    let _turno = sin_vecinos();
+    let prueba = Prueba::nueva(conexion);
+    let app = bodega(&prueba).await;
+    let ya = reloj();
+    let dueno = sesion(&prueba, 1, CELULAR, 1, ya - 10 * DIA).await;
+    let robado = sesion(&prueba, 2, CELULAR, 2, ya - 10 * DIA).await;
+    sesion(&prueba, 3, VENDEDOR, 3, ya - 10 * DIA).await;
+    if !abierta {
+        prueba.cerrada(2, "cerrado_por_el_dueno", ya - HORA).await;
+    }
+    let (siguiente, entraron) = (Arc::new(AtomicU32::new(1)), Arc::new(AtomicU32::new(0)));
+    let sin_parar: Vec<_> = (0..300)
+        .map(|_| {
+            let (app, robado) = (app.clone(), robado.clone());
+            let (siguiente, entraron) = (siguiente.clone(), entraron.clone());
+            // Cada uno manda otra apenas le contestan, hasta que su token ya no sirve.
+            tokio::spawn(async move {
+                loop {
+                    let v = siguiente.fetch_add(1, Ordering::Relaxed);
+                    let r = vender(&app, &robado, v, rara()).await;
+                    match r.estado {
+                        201 => entraron.fetch_add(1, Ordering::Relaxed),
+                        401 => return,
+                        _ => {
+                            assert_eq!(r.par(), NO_DISPONIBLE);
+                            0
+                        }
+                    };
+                }
+            })
+        })
+        .collect();
+    // Que ya se haya repuesto una vuelta entera.
+    while entraron.load(Ordering::Relaxed) < 300 {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    let mut contado = Vec::new();
+    // El robado si sigue abierto; si no, otro: cerrar pasa por la misma fila.
+    let cual = sesion_id(if abierta { 2 } else { 3 });
+    for (que, listo) in [("cerrar", 200), ("cambiar el PIN", 204)] {
+        let mut pudo = false;
+        for _ in 0..INTENTOS {
+            let inicio = Instant::now();
+            let r = if listo == 200 {
+                cerrar_celular(&app, &dueno, &cual).await
+            } else {
+                cambiar_pin(&app, &dueno, PIN, PIN_NUEVO).await
+            };
+            contado.push(format!("{que}: {} en {:?}", r.estado, inicio.elapsed()));
+            pudo = r.estado == listo;
+            if pudo {
+                break;
+            }
+            assert_eq!(r.par(), NO_DISPONIBLE, "{que}");
+        }
+        assert!(pudo, "el dueño no puede cortarlo:\n{}", contado.join("\n"));
+    }
+    // Todos terminan con un 401: el ataque se acabó.
+    for uno in sin_parar {
+        let termino = tokio::time::timeout(Duration::from_secs(30), uno).await;
+        termino.expect("siguen entrando ventas").unwrap();
+    }
+    let hay = format!("SELECT count(*)::text FROM ventas WHERE bodega_id = '{BODEGA}'");
+    let entraron = entraron.load(Ordering::Relaxed).to_string();
+    assert_eq!(prueba.filas(&hay).await, [entraron]);
+}
+
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn cambiar_el_pin_corta_un_token_cerrado_que_vende_sin_parar(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    el_dueno_corta_las_ventas_sin_parar(conexion, false).await;
+}
+
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn cambiar_el_pin_corta_un_token_abierto_que_vende_sin_parar(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    el_dueno_corta_las_ventas_sin_parar(conexion, true).await;
 }
 
 // --- Una lista que no abre ---

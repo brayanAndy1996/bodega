@@ -1,6 +1,5 @@
 // 25 «Ventas»: lo que se vendió cada día, de la más nueva a la más antigua.
 import type { VentaDeLista, VentasDelDia } from '@mi-bodega/cliente';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { type ReactNode, useEffect, useRef } from 'react';
 import {
@@ -18,25 +17,18 @@ import celular from '../../../../docs/diseno/iconos/celular.webp';
 import { Boton } from '../../acceso/Boton';
 import { Encabezado } from '../../acceso/Encabezado';
 import { Fondo } from '../../acceso/Fondo';
-import { Icono, type NombreDeIcono } from '../../acceso/Iconos';
+import { Icono } from '../../acceso/Iconos';
 import { estiloTarjeta } from '../../acceso/Tarjeta';
 import { centimos, escribirSoles } from '../../calculo';
-import {
-  color,
-  conAlfa,
-  degradado,
-  espacio,
-  letra,
-  lineal,
-  tactil,
-  tamanos,
-} from '../../diseno';
+import { color, conAlfa, espacio, letra, tactil, tamanos } from '../../diseno';
 import { actualizarCatalogo } from '../../productos/catalogo';
 import { NotaSinInternet } from '../../productos/Destacado';
 import { useCatalogo } from '../../productos/useCatalogo';
 import { useReintento } from '../../productos/useEnvio';
+import { Flechas } from '../../ventas/Flechas';
 import { PorEnviar } from '../../ventas/PorEnviar';
 import { FilaPorRevisar } from '../../ventas/PorRevisar';
+import { TarjetaSuma } from '../../ventas/TarjetaSuma';
 import { escribirHora, MEDIOS, nombreDelDia } from '../../ventas/textos';
 import { useMarcadas } from '../../ventas/useMarcadas';
 import { useVentas } from '../../ventas/useVentas';
@@ -49,6 +41,8 @@ const NO_HUBO = 'Ese día no hubo ventas.';
 const NO_MAS = 'No se pudieron traer más. Toca para probar otra vez.';
 
 const soles = (monto: number) => escribirSoles(centimos(monto));
+
+const ETIQUETAS_DE_DIA = ['Día anterior con ventas', 'Día siguiente'] as const;
 
 export default function Ventas() {
   const router = useRouter();
@@ -99,7 +93,15 @@ export default function Ventas() {
               {sinInternet || estado === 'sin_conexion' ? (
                 <NotaSinInternet texto={PUEDE_HABER_MAS} />
               ) : null}
-              <Dias pagina={pagina} cargando={cargando} irA={irA} />
+              {/* Se mueve entre los días que tienen ventas. */}
+              <Flechas
+                texto={nombreDelDia(pagina.dia, pagina.hoy)}
+                anterior={pagina.anterior}
+                siguiente={pagina.siguiente}
+                etiquetas={ETIQUETAS_DE_DIA}
+                cargando={cargando}
+                irA={irA}
+              />
               {!cargando && ventas.length > 0 ? <Suma suma={pagina.suma} /> : null}
               {marcadas.ventas.length > 0 ? (
                 <FilaPorRevisar
@@ -161,85 +163,21 @@ export default function Ventas() {
   );
 }
 
-/** Se mueve entre los días que tienen ventas. */
-function Dias({
-  pagina: { dia, hoy, anterior, siguiente },
-  cargando,
-  irA,
-}: {
-  pagina: VentasDelDia;
-  cargando: boolean;
-  irA: (dia: string) => void;
-}) {
-  return (
-    <View style={estilos.dias}>
-      <Flecha
-        icono="atras"
-        etiqueta="Día anterior con ventas"
-        dia={anterior}
-        cargando={cargando}
-        irA={irA}
-      />
-      <Text style={estilos.dia}>{nombreDelDia(dia, hoy)}</Text>
-      <Flecha
-        icono="adelante"
-        etiqueta="Día siguiente"
-        dia={siguiente}
-        cargando={cargando}
-        irA={irA}
-      />
-    </View>
-  );
-}
-
-function Flecha({
-  icono,
-  etiqueta,
-  dia,
-  cargando,
-  irA,
-}: {
-  icono: NombreDeIcono;
-  etiqueta: string;
-  /** Vacío: no hay más por ese lado. */
-  dia: string | null | undefined;
-  cargando: boolean;
-  irA: (dia: string) => void;
-}) {
-  const apagada = cargando || !dia;
-  return (
-    <Pressable
-      onPress={() => {
-        if (dia) irA(dia);
-      }}
-      disabled={apagada}
-      accessibilityRole="button"
-      accessibilityLabel={etiqueta}
-      accessibilityState={{ disabled: apagada }}
-      style={({ pressed }) => [estilos.flecha, pressed && estilos.tocado, !dia && estilos.sinUso]}
-    >
-      <Icono nombre={icono} tamano={20} color={color.verde} grosor={2.4} />
-    </Pressable>
-  );
-}
-
 function Suma({ suma }: { suma: VentasDelDia['suma'] }) {
   const { ventas, vendido, anuladas, anulado } = suma;
   return (
-    <LinearGradient {...lineal(degradado.destacado, 350, 130)} style={estilos.suma} accessible>
-      <Text style={estilos.vendiste}>Vendiste</Text>
-      <View style={estilos.cuanto}>
-        <Text style={estilos.vendido}>{soles(vendido)}</Text>
-        <Text style={estilos.cuantas}>{`${ventas} ${ventas === 1 ? 'venta' : 'ventas'}`}</Text>
-      </View>
-      {anuladas > 0 ? (
-        <Text style={estilos.detalle}>
-          {anuladas === 1
+    <TarjetaSuma
+      titulo="Vendiste"
+      monto={soles(vendido)}
+      cuantas={`${ventas} ${ventas === 1 ? 'venta' : 'ventas'}`}
+      detalle={
+        anuladas === 0
+          ? null
+          : anuladas === 1
             ? `1 anulada de ${soles(anulado)}, no suma`
-            : `${anuladas} anuladas, ${soles(anulado)}, no suman`}
-        </Text>
-      ) : null}
-    </LinearGradient>
+            : `${anuladas} anuladas, ${soles(anulado)}, no suman`
+      }
+    />
   );
 }
 
@@ -308,41 +246,6 @@ const estilos = StyleSheet.create({
   arriba: { gap: espacio.entre, paddingBottom: espacio.entre },
   separador: { height: espacio.entre },
   trayendo: { marginTop: espacio.entre },
-  dias: {
-    ...estiloTarjeta,
-    borderRadius: 26,
-    alignSelf: 'center',
-    minWidth: 240,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  flecha: { width: 52, height: tactil.minimo, alignItems: 'center', justifyContent: 'center' },
-  sinUso: { opacity: 0.3 },
-  dia: { fontFamily: letra.semi, fontSize: tamanos.subtitulo, color: color.tinta },
-  suma: {
-    paddingVertical: 16,
-    paddingHorizontal: 18,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: color.blanco,
-    boxShadow: `0px 8px 22px ${conAlfa(color.tinta, 0.08)}`,
-  },
-  vendiste: { fontFamily: letra.normal, fontSize: 15, color: color.tinta },
-  cuanto: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    columnGap: 10,
-  },
-  vendido: {
-    fontFamily: letra.negrita,
-    fontSize: tamanos.total,
-    lineHeight: 43,
-    color: color.tinta,
-  },
-  cuantas: { fontFamily: letra.media, fontSize: tamanos.cuerpo, color: color.tinta },
   fila: {
     ...estiloTarjeta,
     minHeight: 66,

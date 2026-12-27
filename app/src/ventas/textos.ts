@@ -91,7 +91,7 @@ export const CERO_EN_EFECTIVO = `En efectivo quedaría en ${escribirSoles(centim
 // ---------------------------------------------------------------- la hora, en Lima (UTC − 5)
 
 const DIA_MS = 24 * 60 * 60 * 1000;
-const MESES = [
+export const MESES = [
   'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre',
   'octubre', 'noviembre', 'diciembre',
 ];

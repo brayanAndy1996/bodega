@@ -13,7 +13,7 @@ Empieza cuando la 015 esté cerrada. Cada agente **escribe solo en las carpetas 
 | K1 | orquestador | — | K0, 015 cerrada | — | — | no | hecha |
 | T0 | tester | Sonnet · medium | K1 | rojo | — | no | hecha |
 | B1 | backend | Sonnet · high | T0 | — | — | ∥ F1 | hecha |
-| F1 | frontend | Sonnet · high | T0, P1 | — | — | ∥ B1, T1 | pendiente |
+| F1 | frontend | Sonnet · high | T0, P1 | — | — | ∥ B1, T1 | hecha |
 | T1 | tester | Sonnet · high | B1 | después | — | ∥ F1, T2 | pendiente |
 | T2 | tester | Sonnet · high | F1 | después | — | ∥ T1 | pendiente |
 | V1 | tester | Sonnet · high | T1, T2 | — | — | no | pendiente |

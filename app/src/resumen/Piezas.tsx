@@ -30,10 +30,19 @@ const soles = (monto: number) => escribirSoles(centimos(monto));
 export const sinMonedaSiEsLargo = (monto: string, caben: number) =>
   monto.length > caben ? monto.replace(/^S\/\s/, '') : monto;
 
-export function Periodos({ elegido, alElegir }: { elegido: Cual; alElegir: (c: Cual) => void }) {
+/** Uno de varios: los periodos del resumen, o «Gastos» y «Compras». */
+export function Periodos<T extends string>({
+  opciones,
+  elegido,
+  alElegir,
+}: {
+  opciones: readonly { cual: T; texto: string }[];
+  elegido: T;
+  alElegir: (cual: T) => void;
+}) {
   return (
     <View style={estilos.periodos} accessibilityRole="tablist">
-      {PERIODOS.map(({ cual, texto }) => {
+      {opciones.map(({ cual, texto }) => {
         const activo = cual === elegido;
         return (
           <Pressable

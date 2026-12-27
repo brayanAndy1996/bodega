@@ -48,6 +48,11 @@ export type Periodo = components['schemas']['Periodo'];
 export type MasVendido = components['schemas']['MasVendido'];
 export type ResumenDueno = components['schemas']['ResumenDueno'];
 export type Ganancia = components['schemas']['Ganancia'];
+export type Gasto = components['schemas']['Gasto'];
+export type DatosGasto = components['schemas']['DatosGasto'];
+export type GastosDelMes = components['schemas']['GastosDelMes'];
+export type Compra = components['schemas']['Compra'];
+export type ComprasDelMes = components['schemas']['ComprasDelMes'];
 
 export type Resultado<T> =
   | {
@@ -121,6 +126,12 @@ const CODIGOS: Record<CodigoError, true> = {
   pago_mayor_que_la_deuda: true,
   tope_de_celulares: true,
   celular_no_existe: true,
+  concepto_invalido: true,
+  gasto_invalido: true,
+  fecha_invalida: true,
+  gasto_ya_guardado: true,
+  gasto_no_existe: true,
+  compra_no_existe: true,
 };
 
 type Respuesta = { data?: unknown; error?: unknown; response: Response };
@@ -947,7 +958,10 @@ function leerResumen(cuerpo: unknown): Resumen | undefined {
 
 /** La ganancia puede no venir, o venir en `null`: no se sabe. */
 const esGanancia = (v: unknown): v is Ganancia =>
-  esObjeto(v) && esEntero(v.sin_costo) && (v.ganancia == null || esEntero(v.ganancia));
+  esObjeto(v) &&
+  esEntero(v.sin_costo) &&
+  esEntero(v.gastos) &&
+  (v.ganancia == null || esEntero(v.ganancia));
 
 function leerResumenDueno(cuerpo: unknown): ResumenDueno | undefined {
   if (!esObjeto(cuerpo)) return undefined;
@@ -973,5 +987,132 @@ export function verResumenDueno(url: string, token: string): Promise<Resultado<R
       crearCliente(url).GET('/v1/dueno/resumen', { headers: conSesion(token), signal }),
     [200],
     leerResumenDueno,
+  );
+}
+
+const esGasto = (v: unknown): v is Gasto =>
+  esObjeto(v) &&
+  typeof v.id === 'string' &&
+  typeof v.concepto === 'string' &&
+  esEntero(v.monto) &&
+  typeof v.fecha === 'string';
+
+/** El de ese `id`: uno de otro no dice nada de este. */
+const leerGasto = (id: string, cuerpo: unknown) =>
+  esGasto(cuerpo) && cuerpo.id === id ? cuerpo : undefined;
+
+const esCompra = (v: unknown): v is Compra =>
+  esObjeto(v) &&
+  typeof v.id === 'string' &&
+  typeof v.producto_id === 'string' &&
+  typeof v.nombre === 'string' &&
+  esForma(v.se_vende_por) &&
+  esEntero(v.cantidad) &&
+  (v.pagado == null || esEntero(v.pagado)) &&
+  (v.proveedor == null || typeof v.proveedor === 'string') &&
+  typeof v.dia === 'string';
+
+/** Lo común de las dos listas de un mes. */
+const esDeUnMes = (v: unknown): v is Record<string, unknown> =>
+  esObjeto(v) &&
+  typeof v.mes === 'string' &&
+  typeof v.hoy === 'string' &&
+  esDiaONada(v.anterior) &&
+  esDiaONada(v.siguiente) &&
+  typeof v.hay_mas === 'boolean';
+
+function leerGastosDelMes(cuerpo: unknown): GastosDelMes | undefined {
+  if (!esDeUnMes(cuerpo)) return undefined;
+  const { suma, gastos } = cuerpo;
+  const bien =
+    esObjeto(suma) &&
+    [suma.gastos, suma.gastado].every(esEntero) &&
+    Array.isArray(gastos) &&
+    gastos.every(esGasto);
+  return bien ? (cuerpo as GastosDelMes) : undefined;
+}
+
+function leerComprasDelMes(cuerpo: unknown): ComprasDelMes | undefined {
+  if (!esDeUnMes(cuerpo)) return undefined;
+  const { suma, compras } = cuerpo;
+  const bien =
+    esObjeto(suma) &&
+    [suma.compras, suma.pagado, suma.sin_monto].every(esEntero) &&
+    Array.isArray(compras) &&
+    compras.every(esCompra);
+  return bien ? (cuerpo as ComprasDelMes) : undefined;
+}
+
+/** `id` nace en el celular: repetirlo no lo suma otra vez. Solo el dueño. */
+export function anotarGasto(
+  url: string,
+  token: string,
+  id: string,
+  datos: DatosGasto,
+): Promise<Resultado<Gasto>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).PUT('/v1/dueno/gastos/{gasto_id}', {
+        headers: conSesion(token),
+        params: { path: { gasto_id: id } },
+        body: datos,
+        signal,
+      }),
+    [200, 201],
+    (cuerpo) => leerGasto(id, cuerpo),
+    true,
+  );
+}
+
+/** Repetirlo no cambia nada. Solo el dueño. */
+export function quitarGasto(url: string, token: string, id: string): Promise<Resultado<Gasto>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).PUT('/v1/dueno/gastos/{gasto_id}/anulacion', {
+        headers: conSesion(token),
+        params: { path: { gasto_id: id } },
+        body: {},
+        signal,
+      }),
+    [200],
+    (cuerpo) => leerGasto(id, cuerpo),
+  );
+}
+
+/** Una página de los gastos de un mes: sin `mes`, el de hoy. Solo el dueño. */
+export function verGastos(
+  url: string,
+  token: string,
+  mes?: string,
+  despuesDe?: string,
+): Promise<Resultado<GastosDelMes>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).GET('/v1/dueno/gastos', {
+        headers: conSesion(token),
+        params: { query: { mes, despues_de: despuesDe } },
+        signal,
+      }),
+    [200],
+    leerGastosDelMes,
+  );
+}
+
+/** Como `verGastos`, con las compras. */
+export function verCompras(
+  url: string,
+  token: string,
+  mes?: string,
+  despuesDe?: string,
+): Promise<Resultado<ComprasDelMes>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).GET('/v1/dueno/compras', {
+        headers: conSesion(token),
+        params: { query: { mes, despues_de: despuesDe } },
+        signal,
+      }),
+    [200],
+    leerComprasDelMes,
   );
 }

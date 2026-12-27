@@ -21,6 +21,7 @@ import { Barra } from '../productos/Barra';
 import { actualizarCatalogo } from '../productos/catalogo';
 import { Destacado, NotaSinInternet } from '../productos/Destacado';
 import { useCatalogo } from '../productos/useCatalogo';
+import { TarjetaGastos } from '../gastos/TarjetaGastos';
 import { useReintento } from '../productos/useEnvio';
 import type { Cifras } from '../resumen/resumen';
 import {
@@ -82,6 +83,7 @@ export default function Resumen() {
             porEnviar={porEnviar}
             bajo={bajo}
             alVerPorEnviar={() => router.navigate('/por-enviar')}
+            alVerGastos={() => router.navigate('/gastos')}
           />
         ) : estado === 'sin_conexion' ? (
           <View style={estilos.sinCifras}>
@@ -111,6 +113,7 @@ function ConCifras({
   porEnviar,
   bajo,
   alVerPorEnviar,
+  alVerGastos,
 }: {
   cifras: Cifras;
   cual: Cual;
@@ -119,6 +122,7 @@ function ConCifras({
   porEnviar: number;
   bajo: boolean;
   alVerPorEnviar: () => void;
+  alVerGastos: () => void;
 }) {
   const periodo = resumen[cual];
   // `null`: no es el dueño, y no se dice nada de ganancias ni de costos.
@@ -146,7 +150,7 @@ function ConCifras({
 
   return (
     <>
-      <Periodos elegido={cual} alElegir={alElegir} />
+      <Periodos opciones={PERIODOS} elegido={cual} alElegir={alElegir} />
       <Vendiste vendido={periodo.vendido} baja={bajo || (sinInternet && porEnviar > 0)} />
       {sinInternet ? <NotaSinInternet texto={SIN_INTERNET_CON_CIFRAS} compacta={bajo} /> : null}
       {porEnviar > 0 ? <PorEnviar cuantas={porEnviar} alTocar={alVerPorEnviar} /> : null}
@@ -162,6 +166,7 @@ function ConCifras({
       ) : periodo.ventas === 0 ? (
         <SinVentas texto={PERIODOS.find((p) => p.cual === cual)!.sinVentas} />
       ) : null}
+      {suya ? <TarjetaGastos gastos={suya.gastos} alVer={alVerGastos} /> : null}
       <ParaCuadrar periodo={periodo} />
     </>
   );

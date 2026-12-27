@@ -637,26 +637,22 @@ async fn una_avalancha_cerrada_no_frena_a_otra_bodega(
     assert_eq!(prueba.filas(&hay).await, [entraron.to_string()]);
 }
 
-/// Un celular alterado manda 300 ventas a la vez y repone cada una que termina, sin parar. Cerrar el
-/// celular y cambiar el PIN hacen fila detrás de ellas: con muchas más, o con ventas de 200 líneas, el
-/// dueño llega a recibir 503 (spec 015, A1). Lo que no puede pasar es que reintentar no sirva. Cambiado el
-/// PIN, solo entra lo que ya estaba en la fila.
-async fn el_dueno_corta_las_ventas_sin_parar(conexion: PgConnectOptions, abierta: bool) {
-    const INTENTOS: usize = 12;
-    let _turno = sin_vecinos();
-    let prueba = Prueba::nueva(conexion);
-    let app = bodega(&prueba).await;
-    let ya = reloj();
-    let dueno = sesion(&prueba, 1, CELULAR, 1, ya - 10 * DIA).await;
-    let robado = sesion(&prueba, 2, CELULAR, 2, ya - 10 * DIA).await;
-    sesion(&prueba, 3, VENDEDOR, 3, ya - 10 * DIA).await;
-    if !abierta {
-        prueba.cerrada(2, "cerrado_por_el_dueno", ya - HORA).await;
-    }
+/// Un celular alterado manda 300 ventas a la vez y repone cada una que termina, sin parar. Cerrar un
+/// celular y cambiar el PIN no hacen esa fila (spec 015, A1): salen a la primera, y sin esperar a que
+/// entren las que ya estaban. Cambiado el PIN, solo entra lo que estaba en la fila. `robado` es la sesión
+/// que vende y `cual`, el celular que se cierra.
+async fn el_dueno_corta_las_ventas_sin_parar(
+    prueba: &Prueba,
+    app: &Router,
+    dueno: &str,
+    robado: &str,
+    cual: &str,
+) {
+    const A_LA_VEZ: u32 = 300;
     let (siguiente, entraron) = (Arc::new(AtomicU32::new(1)), Arc::new(AtomicU32::new(0)));
-    let sin_parar: Vec<_> = (0..300)
+    let sin_parar: Vec<_> = (0..A_LA_VEZ)
         .map(|_| {
-            let (app, robado) = (app.clone(), robado.clone());
+            let (app, robado) = (app.clone(), robado.to_owned());
             let (siguiente, entraron) = (siguiente.clone(), entraron.clone());
             // Cada uno manda otra apenas le contestan, hasta que su token ya no sirve.
             tokio::spawn(async move {
@@ -675,40 +671,32 @@ async fn el_dueno_corta_las_ventas_sin_parar(conexion: PgConnectOptions, abierta
             })
         })
         .collect();
+    let van = || entraron.load(Ordering::Relaxed);
     // Que ya se haya repuesto una vuelta entera.
-    while entraron.load(Ordering::Relaxed) < 300 {
+    while van() < A_LA_VEZ {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
 
-    let mut contado = Vec::new();
-    // El robado si sigue abierto; si no, otro: cerrar pasa por la misma fila.
-    let cual = sesion_id(if abierta { 2 } else { 3 });
-    for (que, listo) in [("cerrar", 200), ("cambiar el PIN", 204)] {
-        let mut pudo = false;
-        for _ in 0..INTENTOS {
-            let inicio = Instant::now();
-            let r = if listo == 200 {
-                cerrar_celular(&app, &dueno, &cual).await
-            } else {
-                cambiar_pin(&app, &dueno, PIN, PIN_NUEVO).await
-            };
-            contado.push(format!("{que}: {} en {:?}", r.estado, inicio.elapsed()));
-            pudo = r.estado == listo;
-            if pudo {
-                break;
-            }
-            assert_eq!(r.par(), NO_DISPONIBLE, "{que}");
-        }
-        assert!(pudo, "el dueño no puede cortarlo:\n{}", contado.join("\n"));
-    }
+    let antes = van();
+    cerrar_celular(app, dueno, cual).await.json(200);
+    let al_cerrar = van() - antes;
+    let antes = van();
+    let cambio = cambiar_pin(app, dueno, PIN, PIN_NUEVO).await;
+    assert_eq!(cambio.estado, 204, "{}", cambio.texto);
+    let al_cambiar = van() - antes;
+    // Detrás de las que ya estaban en la fila serían 300 o casi. No se mide el tiempo, sino cuántas.
+    assert!(
+        al_cerrar < A_LA_VEZ / 2 && al_cambiar < A_LA_VEZ * 3 / 4,
+        "mientras el dueño esperaba entraron {al_cerrar} ventas al cerrar y {al_cambiar} al cambiar el PIN"
+    );
+
     // Todos terminan con un 401: el ataque se acabó.
     for uno in sin_parar {
         let termino = tokio::time::timeout(Duration::from_secs(30), uno).await;
         termino.expect("siguen entrando ventas").unwrap();
     }
     let hay = format!("SELECT count(*)::text FROM ventas WHERE bodega_id = '{BODEGA}'");
-    let entraron = entraron.load(Ordering::Relaxed).to_string();
-    assert_eq!(prueba.filas(&hay).await, [entraron]);
+    assert_eq!(prueba.filas(&hay).await, [van().to_string()]);
 }
 
 #[sqlx::test(migrator = "datos::MIGRADOR")]
@@ -716,7 +704,16 @@ async fn cambiar_el_pin_corta_un_token_cerrado_que_vende_sin_parar(
     _: PgPoolOptions,
     conexion: PgConnectOptions,
 ) {
-    el_dueno_corta_las_ventas_sin_parar(conexion, false).await;
+    let _turno = sin_vecinos();
+    let prueba = Prueba::nueva(conexion);
+    let app = bodega(&prueba).await;
+    let ya = reloj();
+    let dueno = sesion(&prueba, 1, CELULAR, 1, ya - 10 * DIA).await;
+    let robado = sesion(&prueba, 2, CELULAR, 2, ya - 10 * DIA).await;
+    prueba.cerrada(2, "cerrado_por_el_dueno", ya - HORA).await;
+    // El robado ya está cerrado: se cierra otro.
+    sesion(&prueba, 3, VENDEDOR, 3, ya - 10 * DIA).await;
+    el_dueno_corta_las_ventas_sin_parar(&prueba, &app, &dueno, &robado, &sesion_id(3)).await;
 }
 
 #[sqlx::test(migrator = "datos::MIGRADOR")]
@@ -724,7 +721,13 @@ async fn cambiar_el_pin_corta_un_token_abierto_que_vende_sin_parar(
     _: PgPoolOptions,
     conexion: PgConnectOptions,
 ) {
-    el_dueno_corta_las_ventas_sin_parar(conexion, true).await;
+    let _turno = sin_vecinos();
+    let prueba = Prueba::nueva(conexion);
+    let app = bodega(&prueba).await;
+    let ya = reloj();
+    let dueno = sesion(&prueba, 1, CELULAR, 1, ya - 10 * DIA).await;
+    let robado = sesion(&prueba, 2, CELULAR, 2, ya - 10 * DIA).await;
+    el_dueno_corta_las_ventas_sin_parar(&prueba, &app, &dueno, &robado, &sesion_id(2)).await;
 }
 
 // --- Una lista que no abre ---

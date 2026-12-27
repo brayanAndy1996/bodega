@@ -4,6 +4,8 @@
 
 mod comun;
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use axum::Router;
@@ -475,6 +477,115 @@ async fn quien_le_cierra_el_celular_al_dueno_sale_apenas_el_dueno_entra_y_lo_sac
         assert_eq!(cuales(&lista["celulares"]), [mio.as_str()]);
         assert_eq!(listar(&app, &dueno).await.par(), SIN_PRODUCTOS);
     }
+}
+
+/// Un celular robado, abierto con la cuenta del dueño, repite 300 veces a la vez «cerrar celular» y
+/// «cambiar PIN» con un PIN que no es, y repone cada pedido. Son la misma fila y el mismo número que usa
+/// el dueño: igual cambia su PIN a la primera, porque cada uno pasa rápido y el PIN malo se frena al
+/// quinto. Otra bodega vende mientras tanto.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn cerrar_y_errar_el_pin_sin_parar_no_demora_al_dueno(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let _turno = sin_vecinos();
+    let prueba = Prueba::nueva(conexion);
+    let (app, tokens, ahora) = con_abiertos(&prueba, 3).await;
+    prueba.cuenta(BODEGA_B, DUENO_B).await;
+    let ajena = Abierta {
+        celular: DUENO_B,
+        ..la_del_dueno(9, ahora)
+    };
+    let ajeno = prueba.abrir(&ajena).await;
+    let errados = Arc::new(AtomicUsize::new(0));
+    let pasaron = Arc::new(AtomicUsize::new(0));
+    let sin_parar: Vec<_> = (0..300)
+        .map(|n| {
+            let (app, robado) = (app.clone(), tokens[1].clone());
+            let (errados, pasaron) = (errados.clone(), pasaron.clone());
+            tokio::spawn(async move {
+                loop {
+                    let r = if n % 2 == 0 {
+                        cambiar_pin(&app, &robado, ERRADO, NUEVO).await
+                    } else {
+                        cerrar_celular(&app, &robado, &sesion_id(3)).await
+                    };
+                    match r.estado {
+                        401 => return,
+                        403 => _ = errados.fetch_add(1, Ordering::Relaxed),
+                        estado => assert!([200, 429, 503].contains(&estado), "{}", r.texto),
+                    }
+                    pasaron.fetch_add(1, Ordering::Relaxed);
+                }
+            })
+        })
+        .collect();
+    while pasaron.load(Ordering::Relaxed) < 600 {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    let una = venta(&[otro_monto(100)], yape(), 100);
+    vender(&app, &ajeno, 1, una).await.json(201);
+    let r = cambiar_pin(&app, &tokens[0], PIN, NUEVO).await;
+    assert_eq!(r.estado, 204, "{}", r.texto);
+    for uno in sin_parar {
+        let termino = tokio::time::timeout(Duration::from_secs(30), uno).await;
+        termino.expect("el robado sigue adentro").unwrap();
+    }
+    assert_eq!(errados.load(Ordering::Relaxed), 5);
+    assert_eq!(prueba.sin_cerrar().await, [1, 9]);
+}
+
+/// El mismo celular robado, con una app alterada que mira la lista y cierra todo lo que no es él, sin
+/// parar. No sabe el PIN; el dueño sí.
+///
+/// OJO, ESTO NO ESTÁ RESUELTO. Con lo que hoy manda la app, el dueño **no** puede sacarlo: cada sesión que
+/// abre se la cierran antes de que llegue a cambiar su PIN, y a los 30 ingresos queda fuera 24 horas. Lo
+/// exige la 021: que la app ofrezca entrar cerrando los demás celulares (HALLAZGOS, 013).
+///
+/// Aquí se protege solo la salida que el servidor ya tiene, y sobre la que se hará eso: entrar con
+/// `cerrar` y el identificador del robado lo saca en el mismo paso, y el PIN cambia después. La app solo
+/// la ofrece con el tope lleno.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn el_dueno_saca_a_quien_le_cierra_el_celular_sin_parar(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = Prueba::nueva(conexion);
+    let (app, tokens, _) = con_abiertos(&prueba, 2).await;
+    let vueltas = Arc::new(AtomicUsize::new(0));
+    let ladron = tokio::spawn({
+        let (app, robado, vueltas) = (app.clone(), tokens[0].clone(), vueltas.clone());
+        async move {
+            loop {
+                let lista = ver_celulares(&app, &robado).await;
+                if lista.estado == 401 {
+                    return lista;
+                }
+                for id in cuales(&lista.json(200)["celulares"]) {
+                    if id != sesion_id(1) {
+                        cerrar_celular(&app, &robado, &id).await;
+                    }
+                }
+                vueltas.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+    });
+    // Ya le cerró al dueño el suyo, y sigue.
+    while vueltas.load(Ordering::Relaxed) < 3 {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(listar(&app, &tokens[1]).await.par(), CERRADA_POR_EL_DUENO);
+
+    let con_cerrar = json!({ "pase": tokens[1], "cerrar": sesion_id(1) });
+    let dueno = entrar(&app, CELULAR, 2, con_cerrar).await.token(201);
+    let fuera = tokio::time::timeout(Duration::from_secs(30), ladron).await;
+    let fuera = fuera.expect("el robado sigue adentro").unwrap();
+    assert_eq!(fuera.par(), CERRADA_POR_EL_DUENO);
+    let cambio = cambiar_pin(&app, &dueno, PIN, NUEVO).await;
+    assert_eq!(cambio.estado, 204, "{}", cambio.texto);
+    assert_eq!(listar(&app, &dueno).await.par(), SIN_PRODUCTOS);
+    assert_eq!(prueba.sin_cerrar().await, [2]);
 }
 
 /// «Salir» en un celular mientras el dueño lo cierra desde otro: se cierra una vez, por un motivo, y

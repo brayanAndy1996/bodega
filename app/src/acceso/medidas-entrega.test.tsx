@@ -17,6 +17,7 @@ import {
   unaDe,
 } from '../ventas/tests/marcadas';
 import { arrancar, boton, pulsar, seLee } from '../ventas/tests/pantallas';
+import { TEXTO_007 } from '../ventas/tests/sin-senal';
 import { irA, TIENDA } from '../ventas/tests/ventas';
 import {
   aLaVista,
@@ -233,6 +234,25 @@ const POR_ENVIAR: Estado[] = [
       servidor.cortado = true;
       await enIngreso(EL_23, '/por-enviar');
       await seLee('Faltan enviar 6 ventas');
+    },
+  ],
+  [
+    'sin sesión: seis pueden salir y dos no, y se tocó sin conexión',
+    async () => {
+      celularCerrado(servidor);
+      dosSinPase();
+      servidor.cortado = true;
+      await enIngreso(EL_23, '/por-enviar');
+      await pulsar('Enviar ahora');
+      await seLee(T.salenSeisDeOcho, TEXTO_007.todaviaNo);
+    },
+  ],
+  [
+    'sin sesión: ninguna puede salir',
+    async () => {
+      celularCerrado(servidor, SEIS, []);
+      await enIngreso(EL_23, '/por-enviar');
+      await seLee(T.ningunaSale);
     },
   ],
   [

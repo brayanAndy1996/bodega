@@ -145,6 +145,20 @@ export const TEXTO_014 = {
   deOtrasUna:
     'En este celular falta enviar 1 venta de otra bodega. Se enviará cuando alguien entre a ella. No borres la app.',
   filaDeOtras: 'Ventas de otra bodega',
+  // La nube de «Ajustes», mientras haya de esas
+  nubeDeEsta: 'Lo de esta bodega está guardado en internet',
+  loDeOtra: 'Lo de otra bodega, todavía no. No borres la app ni sus datos.',
+  loDemasDeEsta:
+    'Lo demás de esta bodega ya está guardado en internet. No borres la app ni sus datos hasta que se envíen.',
+  // «Ventas por enviar» sin sesión, según cuántas pueden salir. Si pueden todas, el de la 007.
+  salenSeisDeOcho:
+    'Están guardadas en tu celular. 6 se envían solas cuando hay internet y la app está abierta. Las otras 2 se enviarán cuando vuelvas a entrar.',
+  salenDosDeOcho:
+    'Están guardadas en tu celular. 2 se envían solas cuando hay internet y la app está abierta. Las otras 6 se enviarán cuando vuelvas a entrar.',
+  saleUnaDeDos:
+    'Están guardadas en tu celular. 1 se envía sola cuando hay internet y la app está abierta. La otra se enviará cuando vuelvas a entrar.',
+  ningunaSale: 'Están guardadas en tu celular. Se enviarán cuando vuelvas a entrar.',
+  ningunaSaleUna: 'Está guardada en tu celular. Se enviará cuando vuelvas a entrar.',
   // «Ventas por enviar»
   yaEstaba:
     'Esta venta ya estaba en tus cuentas, con otros datos. Vale la de «Ventas»: mírala antes de anotar nada.',

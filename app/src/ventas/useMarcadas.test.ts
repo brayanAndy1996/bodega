@@ -270,6 +270,90 @@ describe('CA-22 · con 45, por páginas', () => {
     expect(totales()).toEqual(Array.from({ length: 70 }, (_, i) => (70 - i) * 100));
   });
 
+  describe('la página siguiente viene en camino y llega otra vez la primera', () => {
+    /** Pide la siguiente, llega la primera otra vez con esas en la bodega, y recién llega la siguiente. */
+    async function enCamino(hay: number, como: Parameters<ReturnType<typeof servidor.retener>>[0]) {
+      const soltar = servidor.retener('ver_ventas_marcadas');
+      await act(() => ultimo.traerMas());
+      servidor.marcadas = muchasMarcadas(hay);
+      // Lo que pasa al tocar «Ya revisé las 45» o al volver a la app.
+      await refrescar();
+      soltar(como);
+      await correr();
+    }
+    /** De la última que llegó hacia atrás, sin huecos. */
+    const seguidas = (desde: number, cuantas: number) =>
+      Array.from({ length: cuantas }, (_, i) => (desde - i) * 100);
+
+    it('20 de 45 y llegan las mismas 20: sirve, y quedan 40', async () => {
+      await abrir();
+      await enCamino(45, 'normal');
+      // La pantalla ya avisó que llegó al final, y con la misma lista no vuelve a avisar.
+      expect(totales()).toEqual(seguidas(45, 40));
+      expect(ultimo).toMatchObject({ hayMas: true, masFallo: false });
+      // Sirvió la que venía: no hizo falta otra.
+      expect(servidor.paginasDeMarcadas()).toEqual([null, idDeVenta(26), null]);
+    });
+
+    it('40 de 45 y llegan las mismas 20 primeras: sirve, y quedan 45', async () => {
+      await abrir();
+      await traer();
+      await enCamino(45, 'normal');
+      expect(totales()).toEqual(seguidas(45, 45));
+      expect(ultimo).toMatchObject({ hayMas: false, masFallo: false });
+      expect(servidor.paginasDeMarcadas()).toEqual([null, idDeVenta(26), idDeVenta(6), null]);
+    });
+
+    it('20 de 45 y llegan 3 nuevas: sirve, y quedan 43 de 48', async () => {
+      await abrir();
+      await enCamino(48, 'normal');
+      expect(totales()).toEqual(seguidas(48, 43));
+      expect(ultimo).toMatchObject({ nuevas: 48, hayMas: true, masFallo: false });
+      expect(servidor.paginasDeMarcadas()).toEqual([null, idDeVenta(26), null]);
+    });
+
+    it('20 de 45 y llegan 20 de 25 nuevas: se descarta y se pide desde la nueva última: 40 de 70', async () => {
+      await abrir();
+      await enCamino(70, 'normal');
+      expect(totales()).toEqual(seguidas(70, 40));
+      expect(ultimo).toMatchObject({ nuevas: 70, hayMas: true, masFallo: false });
+      expect(servidor.paginasDeMarcadas()).toEqual([null, idDeVenta(26), null, idDeVenta(51)]);
+    });
+
+    it('si falla la que venía y la última es la misma, lo dice', async () => {
+      await abrir();
+      await enCamino(45, 'sin_conexion');
+      expect(totales()).toEqual(seguidas(45, 20));
+      expect(ultimo).toMatchObject({ hayMas: true, masFallo: true });
+      await traer();
+      expect(totales()).toEqual(seguidas(45, 40));
+      expect(ultimo.masFallo).toBe(false);
+    });
+
+    it('si falla el nuevo pedido, lo dice, y al tocar sigue desde ahí', async () => {
+      await abrir();
+      const soltar = servidor.retener('ver_ventas_marcadas');
+      await act(() => ultimo.traerMas());
+      servidor.marcadas = muchasMarcadas(70);
+      servidor.responder('ver_ventas_marcadas', 'normal', 'sin_conexion');
+      await refrescar();
+      soltar('normal');
+      await correr();
+      expect(totales()).toEqual(seguidas(70, 20));
+      expect(ultimo).toMatchObject({ hayMas: true, masFallo: true });
+      await traer();
+      expect(totales()).toEqual(seguidas(70, 40));
+      expect(ultimo).toMatchObject({ hayMas: true, masFallo: false });
+    });
+
+    it('si falla la que se descarta, no se dice: la nueva ya llegó', async () => {
+      await abrir();
+      await enCamino(70, 'sin_conexion');
+      expect(totales()).toEqual(seguidas(70, 40));
+      expect(ultimo).toMatchObject({ hayMas: true, masFallo: false });
+    });
+  });
+
   it('si la página siguiente dice que la sesión se cerró, a «Ingreso»', async () => {
     const app = await abrir();
     servidor.responder('ver_ventas_marcadas', error(401, 'sesion_cerrada', SOLO_DEL_SERVIDOR));

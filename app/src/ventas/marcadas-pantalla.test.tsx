@@ -7,6 +7,7 @@ import { act, screen } from 'expo-router/testing-library';
 import {
   almacen,
   avanzar,
+  cambiarEstado,
   error,
   expuestoEnAlgunLado,
   guardarSesion,
@@ -352,6 +353,25 @@ describe('CA-22 · la pantalla', () => {
     await alFondo();
     await pulsar('No se pudieron traer más. Toca para probar otra vez.');
     expect(siguientes()).toEqual([idDeVenta(6), idDeVenta(6)]);
+    noDice('No se pudieron traer más');
+  });
+
+  it('CA-22 · llegan 25 con la siguiente en camino y falla el nuevo pedido: lo dice, y se toca', async () => {
+    servidor.marcadas = muchasMarcadas(45);
+    await abrir();
+    const soltar = servidor.retener('ver_ventas_marcadas');
+    await alFondo();
+    servidor.marcadas = muchasMarcadas(70);
+    servidor.responder('ver_ventas_marcadas', 'normal', 'sin_conexion');
+    await cambiarEstado('background');
+    irA(Date.now() + 61_000);
+    await cambiarEstado('active');
+    await avanzar(500);
+    soltar('normal');
+    await avanzar(500);
+    await seLee(T.yaRevise(70), 'No se pudieron traer más. Toca para probar otra vez.');
+    await pulsar('No se pudieron traer más. Toca para probar otra vez.');
+    expect(siguientes()).toEqual([idDeVenta(26), idDeVenta(51), idDeVenta(51)]);
     noDice('No se pudieron traer más');
   });
 

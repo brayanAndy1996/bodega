@@ -22,7 +22,8 @@ import {
   unaDe,
   yaGuardada,
 } from './tests/marcadas';
-import { arrancar, botones, pulsar, seLee, venta } from './tests/pantallas';
+import { arrancar, boton, botones, pulsar, seLee, venta } from './tests/pantallas';
+import { TEXTO_007 } from './tests/sin-senal';
 import { GASEOSA, irA, TIENDA } from './tests/ventas';
 
 jest.mock('expo-secure-store', () =>
@@ -49,6 +50,8 @@ afterEach(async () => {
   jest.restoreAllMocks();
 });
 
+const NUBE = 'Tus datos están guardados en internet';
+const SI_PIERDES = 'Si pierdes o cambias tu celular, entra con tu número y tu PIN.';
 const NINGUNA_FALTA = 'No falta enviar ninguna venta.';
 const FILA = /^Ventas de otra bodega/;
 /** Las que dejó en este celular quien usa la otra bodega. */
@@ -85,6 +88,18 @@ describe('«Ventas por enviar»', () => {
     await abrir('/por-enviar');
     await seLee(T.deOtrasUna);
     noDice(NINGUNA_FALTA, '1 ventas');
+  });
+
+  it('con seis suyas, la tarjeta y «Enviar ahora» siguen como siempre', async () => {
+    dejoOtra(2);
+    escribirVentasDeLa006({ cola: SEIS });
+    servidor.cortado = true;
+    await abrir('/por-enviar');
+    await seLee('Faltan enviar 6 ventas', TEXTO_007.guardadas);
+    await pulsar('Enviar ahora');
+    await seLee(TEXTO_007.todaviaNo, TEXTO_007.guardadas);
+    noDice('vuelvas a entrar', '8 ventas', 'Las otras');
+    await boton('Enviar ahora');
   });
 
   it('debajo de lo demás: las suyas se cuentan aparte', async () => {
@@ -137,6 +152,46 @@ describe('«Ajustes»', () => {
     await pulsar(FILA);
     expect(app.getPathname()).toBe('/por-enviar');
     await seLee(T.deOtras(6));
+  });
+
+  it.each([1, 6])('con %i de otra, la nube solo responde por esta bodega, y no se toca', async (n) => {
+    dejoOtra(n);
+    await abrir('/ajustes');
+    await seLee(T.nubeDeEsta, T.loDeOtra);
+    diceEnOrden(T.nubeDeEsta, T.loDeOtra, T.filaDeOtras);
+    noDice(NUBE, SI_PIERDES, 'Lo demás');
+    expect(botones(/Lo de (esta|otra) bodega/)).toEqual([]);
+  });
+
+  it('con tres suyas por enviar: lo demás de esta bodega, y al tocarla se abre la lista', async () => {
+    dejoOtra(6);
+    escribirVentasDeLa006({ cola: SEIS.slice(0, 3) });
+    servidor.cortado = true;
+    const app = await abrir('/ajustes');
+    await seLee('Faltan enviar 3 ventas', T.loDemasDeEsta, '6 ventas por enviar');
+    noDice(NUBE, TEXTO_007.loDemas, T.nubeDeEsta, '9 ventas');
+    // Con lector se oye lo mismo que se lee.
+    const nube = await boton('Faltan enviar 3 ventas');
+    expect(nube.props.accessibilityHint).toBe(T.loDemasDeEsta);
+    await pulsar('Faltan enviar 3 ventas');
+    expect(app.getPathname()).toBe('/por-enviar');
+  });
+
+  it('sin ventas de otra, o con solo rechazadas, dice lo de siempre', async () => {
+    escribirVentasDeLa006({ cola: [rechazada(8), yaGuardada(9)] }, AJENA.bodega.id);
+    await abrir('/ajustes');
+    await seLee(NUBE, SI_PIERDES);
+    noDice('de esta bodega', 'otra bodega');
+  });
+
+  it('sin ventas de otra y con tres suyas, también lo de siempre', async () => {
+    escribirVentasDeLa006({ cola: SEIS.slice(0, 3) });
+    servidor.cortado = true;
+    await abrir('/ajustes');
+    await seLee('Faltan enviar 3 ventas', TEXTO_007.loDemas);
+    noDice('de esta bodega', 'otra bodega');
+    const nube = await boton('Faltan enviar 3 ventas');
+    expect(nube.props.accessibilityHint).toBe(TEXTO_007.loDemas);
   });
 
   it('una, en singular', async () => {

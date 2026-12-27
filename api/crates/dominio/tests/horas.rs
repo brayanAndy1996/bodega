@@ -370,6 +370,104 @@ fn ca_02_contra_el_cierre_vale_la_calculada() {
     assert_eq!(situar(atrasado, CERRADA, None), None);
 }
 
+/// El celular iba adelantado y corrigió su hora antes de enviar: no se sabe cuándo la hizo. Vale la hora
+/// en que llega, marcada como hecha tras el cierre, y el plazo no se mira: llega cuando llegue, entra.
+#[test]
+fn ca_02_si_el_celular_corrigio_su_hora_antes_de_enviar_no_hay_plazo() {
+    let marcada = Some(CIERRE);
+    for (despues, cierre) in [
+        // Hasta los 5 minutos no se dice nada, como con cualquier otra.
+        (300_000, None),
+        (300_001, marcada),
+        (DIA, marcada),
+        (259_200_000, marcada),
+        (259_200_001, marcada),
+        (14 * DIA, marcada),
+        (365 * DIA, marcada),
+    ] {
+        let llega = CIERRE + despues;
+        for (celular, al_vender, al_enviar, corregida) in [
+            ("dos años", llega + 730 * DIA, llega, true),
+            ("10 minutos", llega + 10 * MINUTO, llega, true),
+            ("un milisegundo", llega + 1, llega, false),
+            // Sigue mal después de corregirlo, y aun así se atrasó entre los dos.
+            (
+                "todavía en 2028",
+                DOS_ANIOS_DESPUES + 1,
+                DOS_ANIOS_DESPUES,
+                true,
+            ),
+            // El reloj que marca al vender una hora de antes del cierre tampoco dice cuándo fue.
+            ("a 1970", a_las(17, 0), EN_1970, true),
+        ] {
+            let relojes = relojes(al_vender, al_enviar, llega);
+            assert_eq!(
+                situar(relojes, CERRADA, None),
+                momento(llega, corregida, cierre),
+                "{celular}, llega a los {despues}"
+            );
+            // Si además le quitaron el acceso, se marca siempre; tras su cierre, con el suyo.
+            let apartado = CIERRE + 7 * DIA;
+            assert_eq!(
+                situar(relojes, CERRADA, Some(apartado)),
+                momento(llega, corregida, cierre.or(Some(apartado))),
+                "{celular}, llega a los {despues}, le quitaron el acceso"
+            );
+        }
+    }
+}
+
+/// La tabla del celular 2 años adelantado que llega el sábado 26 a las 10:00 a. m.
+#[test]
+fn ca_02_la_tabla_del_celular_adelantado() {
+    let sabado = a_las(10, 0) + 5 * DIA;
+    let en_2028 = |hora: i64| hora - LUNES + DOS_ANIOS_DESPUES;
+    let lunes_a_las_5 = a_las(17, 0);
+    for (que, al_vender, al_enviar, queda) in [
+        (
+            "corrigió su hora antes de enviar",
+            en_2028(lunes_a_las_5),
+            sabado,
+            momento(sabado, true, Some(CIERRE)),
+        ),
+        (
+            "sin corregir la hora",
+            en_2028(lunes_a_las_5),
+            en_2028(sabado),
+            momento(lunes_a_las_5, true, None),
+        ),
+        ("la hizo el sábado, con la hora bien", sabado, sabado, None),
+    ] {
+        let relojes = relojes(al_vender, al_enviar, sabado);
+        assert_eq!(situar(relojes, CERRADA, None), queda, "{que}");
+    }
+}
+
+/// El borde, al milisegundo: con el envío a la misma hora que la venta, o después, el plazo sigue.
+#[test]
+fn ca_02_el_plazo_solo_se_perdona_si_el_envio_va_antes_que_la_venta() {
+    let vence = CIERRE + 259_200_000;
+    let marcada = |hora: i64| momento(hora, true, Some(CIERRE));
+    let vendio = DOS_ANIOS_DESPUES;
+    for (al_enviar, llega, esperado) in [
+        (vendio - 1, vence, marcada(vence)),
+        (vendio - 1, vence + 1, marcada(vence + 1)),
+        (vendio, vence, marcada(vence)),
+        (vendio, vence + 1, None),
+        (vendio + 1, vence + 1, marcada(vence)),
+        (vendio + 1, vence + 2, None),
+    ] {
+        let relojes = relojes(vendio, al_enviar, llega);
+        let caso = (al_enviar - vendio, llega - vence);
+        assert_eq!(situar(relojes, CERRADA, None), esperado, "{caso:?}");
+        assert_eq!(
+            situar(relojes, CERRADA, Some(CIERRE)),
+            esperado,
+            "{caso:?}, le quitaron el acceso"
+        );
+    }
+}
+
 /// Hecha más de 5 minutos después del cierre, queda con la calculada aunque el celular difiera menos de
 /// 5, y no se dice que su hora estaba mal. Hasta los 5 justos vale la del celular, también si va marcada
 /// porque a la que la envía le quitaron el acceso.

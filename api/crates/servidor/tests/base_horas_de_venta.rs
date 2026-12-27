@@ -295,6 +295,49 @@ async fn ca_02_el_plazo_es_para_hacerla(_: PgPoolOptions, conexion: PgConnectOpt
     assert_eq!(prueba.foto(None).await, antes);
 }
 
+/// Un celular adelantado que corrige su hora antes de enviar (`reloj` menor que `hora`), a los 5 días del
+/// cierre: no se sabe cuándo vendió, así que entra a la hora en que llega y marcada como hecha tras el
+/// cierre. Con las dos horas iguales el plazo sigue: 422, y no se guarda nada.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_02_con_la_hora_corregida_antes_de_enviar_no_hay_plazo(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = Prueba::nueva(conexion);
+    let app = bodega(&prueba).await;
+    let ya = reloj();
+    let cierre = ya - 5 * DIA;
+    for (n, motivo) in (1..).zip(["salir", "cerrado_por_el_dueno"]) {
+        let token = sesion(&prueba, n, VENDEDOR, n, cierre - 20 * DIA).await;
+        prueba.cerrada(n, motivo, cierre).await;
+        let adelantado = ya + 730 * DIA;
+        let una = |reloj: i64| con(con(una_leche(), "hora", adelantado), "reloj", reloj);
+
+        let antes = prueba.foto(None).await;
+        let r = vender(&app, &token, n, una(adelantado)).await;
+        assert_eq!(r.par(), FUERA_DE_PLAZO, "{motivo}");
+        assert_eq!(prueba.foto(None).await, antes, "{motivo}");
+
+        // Basta un milisegundo menos.
+        for (v, al_enviar) in [(n * 10, ya), (n * 10 + 1, adelantado - 1)] {
+            let caso = format!("{motivo}, venta {v}");
+            let armada = reloj();
+            let r = vender(&app, &token, v, una(al_enviar)).await;
+            assert_eq!(r.estado, 201, "{caso}: {}", r.texto);
+            let quedo = prueba.quedo(v).await.unwrap();
+            cerca(quedo.hora, armada, armada, &caso);
+            assert_eq!(quedo.marcas, ["hora_corregida", "tras_un_cierre"], "{caso}");
+            assert_eq!(quedo.cierre, Some(cierre), "{caso}");
+            assert_eq!(quedo.persona, VENDEDOR, "{caso}");
+            assert_eq!(
+                (quedo.hora_celular, quedo.reloj_celular),
+                (adelantado, al_enviar),
+                "{caso}"
+            );
+        }
+    }
+}
+
 /// El orden: 400, 401, 422 por la forma, ya guardada, fuera de plazo, y recién entonces lo que no existe.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_02_en_que_orden_se_rechaza(_: PgPoolOptions, conexion: PgConnectOptions) {

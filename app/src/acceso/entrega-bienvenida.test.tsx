@@ -21,7 +21,7 @@ import {
   unaDe,
   yaGuardada,
 } from '../ventas/tests/marcadas';
-import { arrancar, boton, leido, pulsar, seLee } from '../ventas/tests/pantallas';
+import { arrancar, boton, botones, leido, pulsar, seLee } from '../ventas/tests/pantallas';
 import { GASEOSA, irA, TIENDA } from '../ventas/tests/ventas';
 import {
   almacen,
@@ -331,12 +331,11 @@ describe('CA-18 · las ventas de una bodega sin pase', () => {
     });
   });
 
-  it('en «Ventas por enviar» sin sesión, también: con su suma, y «Enviar ahora» lo explica', async () => {
+  it('en «Ventas por enviar» sin sesión, también: con su suma, y sin «Enviar ahora»', async () => {
     celularCerrado(servidor, SEIS, []);
     await enIngreso(EL_23, '/por-enviar');
-    await seLee('Faltan enviar 6 ventas', 'S/ 18.00');
-    await pulsar('Enviar ahora');
-    await seLee(T.alEntrar(6));
+    await seLee('Faltan enviar 6 ventas', 'S/ 18.00', T.ningunaSale);
+    expect(botones('Enviar ahora')).toEqual([]);
     expect(servidor.pedidos).toEqual([]);
   });
 

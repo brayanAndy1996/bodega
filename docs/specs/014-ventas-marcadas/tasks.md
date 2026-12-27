@@ -23,9 +23,9 @@ Empieza cuando la 013 esté cerrada. Cada agente **escribe solo en las carpetas 
 | A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ D1, F2 | hecha |
 | P2 | quien dibuja | Opus · high | A1 | — | — | ∥ C1 | hecha |
 | C1 | backend o frontend | Sonnet · high | A1, F2 | verde | — | no | hecha |
-| V1 | tester | Opus · high | C1, D1 | — | — | no | en curso |
-| R1 | arquitecto | Opus · high | V1 | — | — | no | pendiente |
-| D2 | devops | Haiku · medium | R1 | — | — | no | pendiente |
+| V1 | tester | Opus · high | C1, D1 | — | — | no | hecha |
+| R1 | arquitecto | Opus · high | V1 | — | — | no | hecha |
+| D2 | devops | Haiku · medium | R1 | — | — | no | hecha |
 
 ## Preparación
 

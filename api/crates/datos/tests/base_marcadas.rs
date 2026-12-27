@@ -811,6 +811,30 @@ async fn ca_10_solo_nombra_lo_contado_antes_de_que_llegara(
     assert!(marcada.venta.anulada);
 }
 
+/// Los que solo tienen lo que no es contar no se nombran, aunque vayan en una venta marcada por otro.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_10_no_nombra_lo_que_no_se_conto(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let prueba = preparar(conexion);
+    prueba.abrir().await;
+    let base = &prueba.base;
+    prueba.con_stock(QUIEN_A, LECHE, 24).await;
+    let mut lineas = Vec::new();
+    for (id, motivo) in (0x1001..).zip([Motivo::AlCrear, Motivo::AlRecibir, Motivo::CambioDeForma])
+    {
+        creado(base, QUIEN_A, Pedido { id, ..PAN }).await;
+        let fila = ("correccion", Some(motivo.nombre()));
+        prueba.mover(QUIEN_A, id, fila, false, 10).await.unwrap();
+        lineas.push((id, 1, 30));
+    }
+    lineas.push((LECHE.id, 2, 450));
+    vendida(base, QUIEN_A, &hecha(0x91, ahora() - HORA, &lineas)).await;
+    let solo_leche = [PorQue::LlegoTrasContar(varios(
+        vec![resto("Leche Gloria 400 g", false, 2)],
+        0,
+    ))];
+    assert_eq!(lista(base, A).await.ventas[0].motivos, solo_leche);
+}
+
 /// Salen con cualquier medio, también anuladas y ya revisadas.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_10_salen_las_fiadas_las_anuladas_y_las_revisadas(

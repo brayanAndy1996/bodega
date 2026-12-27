@@ -237,6 +237,48 @@ describe('CA-22 · con 45, por páginas', () => {
     expect(new Set(totales()).size).toBe(totales().length);
   });
 
+  it('si las revisó en otro celular, al refrescar las de más abajo tampoco siguen nuevas', async () => {
+    await abrir();
+    await traer();
+    expect(ultimo.ventas.filter((v) => v.nueva)).toHaveLength(40);
+    servidor.revisadasHasta = 45;
+    await refrescar();
+    expect(ultimo).toMatchObject({ nuevas: 0, hayMas: true });
+    expect(ultimo.ventas.map((v) => v.nueva)).toEqual(Array(40).fill(false));
+  });
+
+  it('con todas bajadas, refrescar no dice que hay más', async () => {
+    await abrir();
+    await traer();
+    await traer();
+    await refrescar();
+    expect(ultimo.ventas).toHaveLength(45);
+    expect(ultimo.hayMas).toBe(false);
+  });
+
+  it('llegan 25 con la página siguiente en camino: no queda un hueco entre las nuevas y esa', async () => {
+    await abrir();
+    const soltar = servidor.retener('ver_ventas_marcadas');
+    await act(() => ultimo.traerMas());
+    servidor.marcadas = muchasMarcadas(70);
+    await refrescar();
+    soltar('normal');
+    await correr();
+    const vistas = totales();
+    expect(vistas).toEqual(vistas.map((_, i) => (70 - i) * 100));
+    for (let i = 0; i < 3; i += 1) await traer();
+    expect(totales()).toEqual(Array.from({ length: 70 }, (_, i) => (70 - i) * 100));
+  });
+
+  it('si la página siguiente dice que la sesión se cerró, a «Ingreso»', async () => {
+    const app = await abrir();
+    servidor.responder('ver_ventas_marcadas', error(401, 'sesion_cerrada', SOLO_DEL_SERVIDOR));
+    await traer();
+    await avanzar(500);
+    expect(app.getPathname()).toBe('/ingreso');
+    expect(motivos[0]).toBe(SOLO_DEL_SERVIDOR);
+  });
+
   it('dos avisos de «llegó al final» hacen un solo pedido', async () => {
     await abrir();
     await ir(() => {
@@ -418,6 +460,27 @@ describe('lo que revisa un toque es lo que se veía un segundo antes', () => {
       expect(ultimo.nuevas).toBe(quedan);
     },
   );
+
+  it('sin la lista de después, la que llegó y no vio sigue a la vista como nueva', async () => {
+    await conTres();
+    await cambiaCon(9);
+    servidor.responder('ver_ventas_marcadas', 'sin_conexion');
+    await revisarYa();
+    expect(servidor.revisiones()).toEqual([4]);
+    expect(ultimo.nuevas).toBe(1);
+    expect(ultimo.ventas.filter((v) => v.nueva).map((v) => v.venta.total)).toContain(900);
+  });
+
+  it('con el reloj del celular una hora atrás: vuelve a pedir la lista, y revisa la que ve', async () => {
+    await conTres();
+    await cambiaCon(9);
+    jest.setSystemTime(Date.now() - 3_600_000);
+    const antes = pedidas();
+    await ir(() => router.push('/otra'));
+    expect(pedidas()).toBe(antes + 1);
+    await revisarYa();
+    expect(servidor.revisiones()).toEqual([9]);
+  });
 
   it('si no había lista antes, envía el de ahora', async () => {
     lasDelDibujo(servidor);

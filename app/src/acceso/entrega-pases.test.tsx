@@ -146,6 +146,15 @@ describe('si la cola no se puede leer, no se suelta ninguno', () => {
     ]);
   });
 
+  it('pero si vuelve a la misma bodega, el nuevo reemplaza al suyo y al que no decía bodega', async () => {
+    dejar(PASE, [NUMERO, token(9)], unPase(1, otraBodega(1)));
+    await entra({ ...SESION, token: token(20) }, NUMERO);
+    expect(pasesGuardados()).toStrictEqual([
+      [NUMERO, token(20), BODEGA.id],
+      unPase(1, otraBodega(1)),
+    ]);
+  });
+
   it('hasta 10: de más, se va el más antiguo', async () => {
     const diez = Array.from({ length: 10 }, (_, i) => unPase(i + 1, otraBodega(i + 1)));
     dejar(...diez);
@@ -181,6 +190,21 @@ describe('al cerrarse una sesión cuyo pase no se pudo guardar, se agrega con el
       unPase(1, otraBodega(1)),
       [NUMERO, OTRO_TOKEN, BODEGA.id],
     ]);
+  });
+
+  it('si los pases no se pueden leer, no se escribe encima', async () => {
+    dejar(PASE);
+    fallas.leer.add('pases');
+    await seCierra(LA_SUYA);
+    fallas.leer.clear();
+    expect(pasesGuardados()).toStrictEqual([PASE]);
+  });
+
+  it('un cierre que llega tarde no toca los pases: la sesión guardada ya es otra', async () => {
+    dejar(PASE);
+    almacen.set('sesion', JSON.stringify(SESION));
+    await expect(terminar(olvidarSesion(OTRO_TOKEN, 'servidor'))).resolves.toBe('otra');
+    expect(pasesGuardados()).toStrictEqual([PASE]);
   });
 
   it('dos sesiones así: quedan los dos, también cuando entra alguien', async () => {

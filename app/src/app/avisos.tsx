@@ -2,7 +2,15 @@
 import type { Producto } from '@mi-bodega/cliente';
 import { useRouter } from 'expo-router';
 import type { ReactElement } from 'react';
-import { FlatList, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  FlatList,
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 
 import calendario from '../../../docs/diseno/iconos/calendario.webp';
 import { Encabezado } from '../acceso/Encabezado';
@@ -149,6 +157,9 @@ export default function Avisos() {
 
 const Separador = () => <View style={estilos.separador} />;
 
+/** Con menos que esto al lado de la etiqueta, las palabras se parten: la etiqueta baja. */
+const ANCHO_DE_LOS_TEXTOS = 123;
+
 function Fila({
   producto,
   debajo,
@@ -162,6 +173,7 @@ function Fila({
   rojo: boolean;
   alTocar: (id: string) => void;
 }) {
+  const { fontScale } = useWindowDimensions();
   return (
     <Pressable
       onPress={() => alTocar(producto.id)}
@@ -172,12 +184,14 @@ function Fila({
       <Marco lado={56}>
         <Ilustracion nombre={producto.nombre} lado={42} />
       </Marco>
-      <View style={estilos.datos}>
-        <Text style={estilos.nombre}>{producto.nombre}</Text>
-        <Text style={[estilos.debajo, rojo && estilos.rojo]}>{debajo}</Text>
-      </View>
-      <View style={[estilos.etiqueta, rojo && estilos.etiquetaRoja]}>
-        <Text style={[estilos.textoEtiqueta, rojo && estilos.rojo]}>{texto}</Text>
+      <View style={estilos.alLado}>
+        <View style={[estilos.datos, { flexBasis: ANCHO_DE_LOS_TEXTOS * fontScale }]}>
+          <Text style={estilos.nombre}>{producto.nombre}</Text>
+          <Text style={[estilos.debajo, rojo && estilos.rojo]}>{debajo}</Text>
+        </View>
+        <View style={[estilos.etiqueta, rojo && estilos.etiquetaRoja]}>
+          <Text style={[estilos.textoEtiqueta, rojo && estilos.rojo]}>{texto}</Text>
+        </View>
       </View>
     </Pressable>
   );
@@ -221,7 +235,16 @@ const estilos = StyleSheet.create({
     gap: 11,
   },
   apagado: { opacity: 0.7 },
-  datos: { flex: 1, minWidth: 0 },
+  alLado: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: 11,
+    rowGap: 5,
+  },
+  datos: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
   nombre: { fontFamily: letra.semi, fontSize: 15, lineHeight: 19.5, color: color.tinta },
   debajo: {
     fontFamily: letra.normal,

@@ -1,0 +1,28 @@
+# Pruebas con base que miden tiempos. En una máquina cargada fallan sin que haya un error.
+# Cada una corre sola: ocupa todos los turnos de nextest.
+# Unas miden que un pedido, una avalancha o una base parada no frenen a otro.
+# Otras comparan tiempos entre sí.
+# Entran por el nombre las que empiezan con `pesada_`, las que dicen `no_frena`, `no_frenan`
+# o `no_demora`, y las de la base que no responde o está congelada.
+# El resto va en la lista del final.
+[[profile.default.overrides]]
+filter = '''
+binary(/^(base|adversarial)_/) & (
+  test(/^pesada_/)
+  | test(/no_(frena|frenan|demora)/)
+  | test(/si_la_base_no_responde|con_la_base_congelada/)
+  | test(=ca_05_pin_errado_y_celular_sin_cuenta_no_se_distinguen)
+  | test(=ca_10_un_bloqueado_no_gasta_un_calculo)
+  | test(=ca_503_la_base_se_traba_al_guardar_o_al_bajar)
+  | test(=cerrar_celulares_sin_parar_no_deja_a_otra_bodega_sin_vender)
+  | test(=cortar_en_cualquier_paso_no_deja_nada_tomado)
+  | test(=cortar_ventas_enormes_no_se_salta_la_fila)
+  | test(=cuentas_propias_no_dejan_fuera_a_otro_dueno)
+  | test(=escribir_mucho_en_una_bodega_no_deja_a_otra_sin_vender)
+  | test(=muchas_sesiones_no_impiden_cambiar_el_pin)
+  | test(=ni_el_tiempo_ni_las_cabeceras_delatan_una_cuenta)
+  | test(=se_cae_la_base_y_cambia_la_clave)
+  | test(=una_avalancha_de_ingresos_no_deja_fuera_a_quien_vende)
+)
+'''
+threads-required = "num-test-threads"

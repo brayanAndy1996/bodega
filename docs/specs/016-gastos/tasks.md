@@ -10,7 +10,7 @@ Empieza cuando la 015 esté cerrada. Cada agente **escribe solo en las carpetas 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F1 | hecha |
 | K0 | arquitecto | Opus · medium | 015 programada | — | — | ∥ P1 | hecha; `git apply` lo prueba K1 |
-| K1 | orquestador | — | K0, 015 cerrada | — | — | no | pendiente |
+| K1 | orquestador | — | K0, 015 cerrada | — | — | no | hecha |
 | T0 | tester | Sonnet · medium | K1 | rojo | — | no | pendiente |
 | B1 | backend | Sonnet · high | T0 | — | — | ∥ F1 | pendiente |
 | F1 | frontend | Sonnet · high | T0, P1 | — | — | ∥ B1, T1 | pendiente |

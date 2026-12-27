@@ -169,6 +169,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/dueno/compras": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Las compras de un mes, de la más nueva a la más antigua, y cuánto suman. Solo el dueño. */
+        get: operations["ver_compras"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dueno/gastos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Los gastos de un mes, del más nuevo al más antiguo, y cuánto suman. Solo el dueño. */
+        get: operations["ver_gastos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dueno/gastos/{gasto_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Anota un gasto. Solo el dueño. */
+        put: operations["anotar_gasto"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dueno/gastos/{gasto_id}/anulacion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Quita un gasto. Solo el dueño. */
+        put: operations["quitar_gasto"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/dueno/llegadas/{llegada_id}": {
         parameters: {
             query?: never;
@@ -599,7 +667,63 @@ export interface components {
          * @description Qué salió mal. La app decide con esto; el texto es para la persona.
          * @enum {string}
          */
-        CodigoError: "pedido_invalido" | "credenciales_invalidas" | "sesion_cerrada" | "pin_actual_errado" | "celular_registrado" | "nombre_invalido" | "celular_invalido" | "pin_invalido" | "pin_facil" | "pin_igual" | "nombre_de_producto_invalido" | "codigo_invalido" | "codigo_de_otra_tienda" | "precio_invalido" | "producto_no_existe" | "codigo_repetido" | "producto_cambiado" | "cantidad_invalida" | "costo_invalido" | "proveedor_invalido" | "solo_dueno" | "stock_cambiado" | "forma_cambiada" | "ya_guardado" | "venta_invalida" | "venta_ya_guardada" | "venta_no_existe" | "venta_ya_anulada" | "nombre_de_cliente_invalido" | "cliente_no_existe" | "cliente_ya_guardado" | "cliente_cambiado" | "pago_invalido" | "pago_no_existe" | "pago_ya_guardado" | "pago_mayor_que_la_deuda" | "tope_de_celulares" | "celular_no_existe" | "demasiados_intentos" | "demasiados_ingresos" | "conexion_frenada" | "registros_frenados" | "no_disponible";
+        CodigoError: "pedido_invalido" | "credenciales_invalidas" | "sesion_cerrada" | "pin_actual_errado" | "celular_registrado" | "nombre_invalido" | "celular_invalido" | "pin_invalido" | "pin_facil" | "pin_igual" | "nombre_de_producto_invalido" | "codigo_invalido" | "codigo_de_otra_tienda" | "precio_invalido" | "producto_no_existe" | "codigo_repetido" | "producto_cambiado" | "cantidad_invalida" | "costo_invalido" | "proveedor_invalido" | "solo_dueno" | "stock_cambiado" | "forma_cambiada" | "ya_guardado" | "venta_invalida" | "venta_ya_guardada" | "venta_no_existe" | "venta_ya_anulada" | "nombre_de_cliente_invalido" | "cliente_no_existe" | "cliente_ya_guardado" | "cliente_cambiado" | "pago_invalido" | "pago_no_existe" | "pago_ya_guardado" | "pago_mayor_que_la_deuda" | "tope_de_celulares" | "celular_no_existe" | "concepto_invalido" | "gasto_invalido" | "fecha_invalida" | "gasto_ya_guardado" | "gasto_no_existe" | "compra_no_existe" | "demasiados_intentos" | "demasiados_ingresos" | "conexion_frenada" | "registros_frenados" | "no_disponible";
+        /** @description Mercadería que anotó el dueño. */
+        Compra: {
+            /**
+             * Format: int64
+             * @description Unidades o gramos.
+             * @example 50
+             */
+            cantidad: number;
+            /**
+             * @description El día de Lima en que se anotó.
+             * @example 2026-12-22
+             */
+            dia: string;
+            /**
+             * Format: uuid
+             * @description El de su llegada.
+             */
+            id: string;
+            /**
+             * @description El de ahora.
+             * @example Pan francés
+             */
+            nombre: string;
+            pagado?: components["schemas"]["Centimos"] | null;
+            /** Format: uuid */
+            producto_id: string;
+            /** @example Distribuidora de ejemplo */
+            proveedor?: string | null;
+            /** @description Como se contaba al llegar. */
+            se_vende_por: components["schemas"]["SeVendePor"];
+        };
+        /** @description Respuesta de `GET /v1/dueno/compras`. No trae lo que anotó un vendedor. */
+        ComprasDelMes: {
+            /**
+             * @description El mes más cercano hacia atrás con algo en esta lista. Vacío si no hay.
+             * @example 2026-11
+             */
+            anterior?: string | null;
+            compras: components["schemas"]["Compra"][];
+            /** @description Falta más: hay que pedir otra vez con `despues_de` y el `id` del último. */
+            hay_mas: boolean;
+            /**
+             * @description El día de ahora según el servidor.
+             * @example 2026-12-22
+             */
+            hoy: string;
+            /** @example 2026-12 */
+            mes: string;
+            /**
+             * @description El más cercano hacia adelante. Si no hay y `mes` es de antes de este, este.
+             * @example null
+             */
+            siguiente?: string | null;
+            /** @description Del mes entero, no solo de lo que va en esta respuesta. */
+            suma: components["schemas"]["SumaDeCompras"];
+        };
         ConOtroPrecio: {
             /** @description El de la lista cuando llegó la venta. */
             catalogo: components["schemas"]["Centimos"];
@@ -700,6 +824,21 @@ export interface components {
             producto_id: string;
             /** @description Como lo veía quien contó. */
             se_vende_por: components["schemas"]["SeVendePor"];
+        };
+        /** @description Cuerpo de `PUT /v1/dueno/gastos/{gasto_id}`. */
+        DatosGasto: {
+            /**
+             * @description De 1 a 40 caracteres.
+             * @example Luz
+             */
+            concepto: string;
+            /**
+             * @description El día del gasto: del día 1 del mes pasado a hoy.
+             * @example 2026-12-15
+             */
+            fecha: string;
+            /** @description De 1 a 9 999 999. */
+            monto: components["schemas"]["Centimos"];
         };
         /** @description Cuerpo de `PUT /v1/llegadas/{llegada_id}`: lo que puede anotar un vendedor. */
         DatosLlegada: {
@@ -832,8 +971,48 @@ export interface components {
         /** @description Lo que se ganó en un periodo. */
         Ganancia: {
             ganancia?: components["schemas"]["Saldo"] | null;
+            /** @description Los gastos del periodo, por su fecha. No están restados de `ganancia`. */
+            gastos: components["schemas"]["Centimos"];
             /** @description Lo vendido que no tenía costo anotado al venderse. No está en `ganancia`. */
             sin_costo: components["schemas"]["Centimos"];
+        };
+        /** @description Dinero que salió y no es mercadería. */
+        Gasto: {
+            /** @example Luz */
+            concepto: string;
+            /**
+             * @description Un día de Lima.
+             * @example 2026-12-15
+             */
+            fecha: string;
+            /** Format: uuid */
+            id: string;
+            monto: components["schemas"]["Centimos"];
+        };
+        /** @description Respuesta de `GET /v1/dueno/gastos`. Los quitados no salen ni suman. */
+        GastosDelMes: {
+            /**
+             * @description El mes más cercano hacia atrás con algo en esta lista. Vacío si no hay.
+             * @example 2026-11
+             */
+            anterior?: string | null;
+            gastos: components["schemas"]["Gasto"][];
+            /** @description Falta más: hay que pedir otra vez con `despues_de` y el `id` del último. */
+            hay_mas: boolean;
+            /**
+             * @description El día de ahora según el servidor.
+             * @example 2026-12-22
+             */
+            hoy: string;
+            /** @example 2026-12 */
+            mes: string;
+            /**
+             * @description El más cercano hacia adelante. Si no hay y `mes` es de antes de este, este.
+             * @example null
+             */
+            siguiente?: string | null;
+            /** @description Del mes entero, no solo de lo que va en esta respuesta. */
+            suma: components["schemas"]["SumaDeGastos"];
         };
         /** @description Cuerpo de `POST /v1/sesiones`. */
         Ingreso: {
@@ -1175,6 +1354,8 @@ export interface components {
             costo?: components["schemas"]["Costo"] | null;
             producto: components["schemas"]["Producto"];
         };
+        /** @description Cuerpo de `PUT /v1/dueno/gastos/{gasto_id}/anulacion`: vacío. */
+        QuitarGasto: Record<string, never>;
         /** @description Cuerpo de `PUT /v1/bodegas/{bodega_id}`. */
         Registro: {
             /**
@@ -1250,6 +1431,31 @@ export interface components {
             bodega: components["schemas"]["BodegaPropia"];
             /** @description Va en `Authorization: Bearer …`. Solo se entrega aquí. */
             token: components["schemas"]["Token"];
+        };
+        SumaDeCompras: {
+            /**
+             * Format: int64
+             * @description Cuántas.
+             * @example 4
+             */
+            compras: number;
+            /** @description De las que dicen cuánto. */
+            pagado: components["schemas"]["Centimos"];
+            /**
+             * Format: int64
+             * @description Las que no lo dicen.
+             * @example 1
+             */
+            sin_monto: number;
+        };
+        SumaDeGastos: {
+            gastado: components["schemas"]["Centimos"];
+            /**
+             * Format: int64
+             * @description Cuántos.
+             * @example 4
+             */
+            gastos: number;
         };
         SumaDelDia: {
             /**
@@ -2051,6 +2257,308 @@ export interface operations {
             };
             /** @description nombre_de_cliente_invalido o celular_invalido */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    ver_compras: {
+        parameters: {
+            query?: {
+                /** @description Un mes de Lima, como 2026-12. Sin él, este */
+                mes?: string;
+                /** @description El `id` de la última compra ya recibida */
+                despues_de?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Las compras de ese mes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComprasDelMes"];
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description solo_dueno */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description compra_no_existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    ver_gastos: {
+        parameters: {
+            query?: {
+                /** @description Un mes de Lima, como 2026-12. Sin él, este */
+                mes?: string;
+                /** @description El `id` del último gasto ya recibido */
+                despues_de?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Los gastos de ese mes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GastosDelMes"];
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description solo_dueno */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description gasto_no_existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    anotar_gasto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Lo crea la app: repetir el pedido no anota otro */
+                gasto_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DatosGasto"];
+            };
+        };
+        responses: {
+            /** @description Ya estaba anotado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Gasto"];
+                };
+            };
+            /** @description Anotado */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Gasto"];
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description solo_dueno */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description gasto_ya_guardado */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description concepto_invalido, gasto_invalido o fecha_invalida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    quitar_gasto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description El gasto */
+                gasto_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuitarGasto"];
+            };
+        };
+        responses: {
+            /** @description Quedó quitado, ahora o antes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Gasto"];
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description solo_dueno */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description gasto_no_existe */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

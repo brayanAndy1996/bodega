@@ -92,4 +92,6 @@ pub struct Ganancia {
     pub ganancia: Option<Saldo>,
     /// Lo vendido que no tenía costo anotado al venderse. No está en `ganancia`.
     pub sin_costo: Centimos,
+    /// Los gastos del periodo, por su fecha. No están restados de `ganancia`.
+    pub gastos: Centimos,
 }

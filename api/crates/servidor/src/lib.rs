@@ -30,6 +30,7 @@ mod clientes;
 mod conexion;
 mod fallo;
 mod filas;
+mod gastos;
 mod hechas;
 mod intentos;
 mod marcadas;
@@ -165,6 +166,10 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
         hechas::anular,
         resumen::ver,
         resumen::ver_como_dueno,
+        gastos::ver,
+        gastos::anotar,
+        gastos::quitar,
+        gastos::ver_compras,
         clientes::listar,
         clientes::crear,
         clientes::corregir,
@@ -264,6 +269,10 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
         .route("/v1/ventas/{venta_id}/anulacion", put(hechas::anular))
         .route("/v1/resumen", get(resumen::ver))
         .route("/v1/dueno/resumen", get(resumen::ver_como_dueno))
+        .route("/v1/dueno/gastos", get(gastos::ver))
+        .route("/v1/dueno/gastos/{gasto_id}", put(gastos::anotar))
+        .route("/v1/dueno/gastos/{gasto_id}/anulacion", put(gastos::quitar))
+        .route("/v1/dueno/compras", get(gastos::ver_compras))
         .route("/v1/clientes", get(clientes::listar))
         .route("/v1/clientes/{cliente_id}", put(clientes::crear))
         .route("/v1/clientes/{cliente_id}/cuenta", get(clientes::cuenta))

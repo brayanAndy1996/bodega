@@ -70,6 +70,14 @@ pub struct Ganancia {
     pub sin_costo: Dinero,
 }
 
+/// Lo gastado en esos mismos periodos, sin lo quitado. No se resta de la ganancia (S7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Gastado {
+    pub de_hoy: Dinero,
+    pub de_7_dias: Dinero,
+    pub del_mes: Dinero,
+}
+
 impl Lectura {
     /// El día de ahora en Lima, según la base.
     pub async fn hoy(&mut self) -> Result<Dia, sqlx::Error> {
@@ -276,6 +284,13 @@ impl Lectura {
             de_7_dias,
             del_mes,
         })
+    }
+
+    /// Lo gastado en esos mismos periodos, por la fecha de cada gasto (spec 016, `valores.md`, «En el
+    /// resumen»). Va en su propia suma: unida a las ventas, contaría un gasto una vez por venta. Solo la
+    /// llama la ruta del dueño.
+    pub async fn gastado(&mut self, _hoy: Dia) -> Result<Gastado, sqlx::Error> {
+        todo!("spec 016")
     }
 
     async fn dias_de(&mut self, Dia { anio, mes, dia }: Dia) -> Result<Dias, sqlx::Error> {

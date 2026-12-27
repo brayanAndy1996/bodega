@@ -1,7 +1,8 @@
-//! Un día del calendario, como lo pide la lista de ventas (spec 009).
+//! Un día del calendario, como lo pide la lista de ventas (spec 009), y un mes, como lo piden los
+//! gastos y las compras (spec 016).
 
-/// Un día que existe, del año 1970 al 9999.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Un día que existe, del año 1970 al 9999. Va antes que otro si es menor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Dia {
     pub anio: i32,
     /// De 1 a 12.
@@ -32,5 +33,25 @@ impl Dia {
             _ => return None,
         };
         (anio >= 1970 && (1..=ultimo).contains(&dia)).then_some(Self { anio, mes, dia })
+    }
+}
+
+/// Un mes del año 1970 al 9999. Va antes que otro si es menor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Mes {
+    pub anio: i32,
+    /// De 1 a 12.
+    pub mes: i32,
+}
+
+impl Mes {
+    /// Lee «2026-12»: cuatro y dos cifras. `None` si no es así o ese mes no existe.
+    pub fn leer(_texto: &str) -> Option<Self> {
+        todo!("spec 016")
+    }
+
+    /// El mes de ese día.
+    pub fn de(_dia: Dia) -> Self {
+        todo!("spec 016")
     }
 }

@@ -310,6 +310,24 @@ impl IntoResponse for Fallo {
                 "Tu bodega ya usa todos los celulares que permite su plan. Para entrar en este, hay que cerrar uno.",
             ),
             C::CelularNoExiste => (StatusCode::NOT_FOUND, "Ese celular ya no está en tu lista."),
+            C::ConceptoInvalido => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "Escribe en qué gastaste, con letras o números, 40 como máximo.",
+            ),
+            C::GastoInvalido => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "El monto va de S/ 0.01 a S/ 99999.99.",
+            ),
+            C::FechaInvalida => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "Elige un día de este mes o del mes pasado, hasta hoy.",
+            ),
+            C::GastoYaGuardado => (
+                StatusCode::CONFLICT,
+                "Ese gasto ya se había anotado con otros datos. Míralo en tu lista.",
+            ),
+            C::GastoNoExiste => (StatusCode::NOT_FOUND, "Ese gasto no está en tus cuentas."),
+            C::CompraNoExiste => (StatusCode::NOT_FOUND, "Esa compra no está en tus cuentas."),
             C::NoDisponible => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 "El servidor no responde. Prueba de nuevo en un minuto.",

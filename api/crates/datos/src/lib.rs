@@ -14,6 +14,7 @@ mod bitacora;
 mod celulares;
 mod clientes;
 mod entregas;
+mod gastos;
 mod hechas;
 mod intentos;
 mod marcadas;
@@ -34,6 +35,10 @@ pub use clientes::{
     TipoDeCuenta,
 };
 pub use entregas::Entrega;
+pub use gastos::{
+    Anotado, CompraHecha, ComprasDelMes, DEL_MES_POR_PAGINA, Gasto, GastoNuevo, GastosDelMes,
+    Quitado, SumaDeCompras, SumaDeGastos,
+};
 pub use hechas::{AlAnular, Anulada, DelDia, EnLista, Hecha, LineaHecha, Suma, VENTAS_POR_PAGINA};
 pub use intentos::{Conteo, Tope};
 pub use marcadas::{
@@ -41,7 +46,7 @@ pub use marcadas::{
 };
 pub use pagos::{Pagado, PagoAnulado, PagoDeCliente};
 pub use productos::{DatosProducto, Guardado, PAGINA, Producto};
-pub use resumen::{DiaVendido, Ganancia, Ganancias, MasVendido, Periodo, Resumen};
+pub use resumen::{DiaVendido, Ganancia, Ganancias, Gastado, MasVendido, Periodo, Resumen};
 pub use sqlx::Error;
 pub use stock::{Correccion, DeCompra, Llegada, Motivo, Movido};
 pub use ventas::{DeProducto, LineaVendida, Modo, Pago, Vendido, Venta};

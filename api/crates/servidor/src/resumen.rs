@@ -6,6 +6,7 @@ use axum::extract::State;
 use contratos::{
     DiaVendido, ErrorApi, Ganancia, MasVendido, Periodo, Resumen, ResumenDueno, Saldo,
 };
+use dominio::Dinero;
 
 use crate::Estado;
 use crate::fallo::{Fallo, a_tiempo};
@@ -54,18 +55,20 @@ fn el_resumen(resumen: datos::Resumen) -> Resumen {
     }
 }
 
-fn una_ganancia(ganancia: datos::Ganancia) -> Ganancia {
+/// Los gastos van al lado de la ganancia, sin restarlos (S7).
+fn una_ganancia(ganancia: datos::Ganancia, gastos: Dinero) -> Ganancia {
     Ganancia {
         ganancia: ganancia.ganancia.map(|g| Saldo(g.en_centimos())),
         sin_costo: centimos(ganancia.sin_costo),
+        gastos: centimos(gastos),
     }
 }
 
 impl Estado {
-    /// Corre `tarea`, un resumen de esa bodega, cuando le toque: pasan de uno en uno, y así no ocupan
+    /// Corre `tarea`, un resumen o una lista de un mes de esa bodega, cuando le toque: pasan de uno en uno, y así no ocupan
     /// las conexiones que otra bodega necesita. Ya con el turno, y antes de leer, se vuelve a mirar
     /// quién pide, en el mismo plazo que la lectura.
-    async fn en_fila_de_resumen<T>(
+    pub(crate) async fn en_fila_de_resumen<T>(
         &self,
         sesion: &Sesion,
         del_dueno: bool,
@@ -132,17 +135,21 @@ pub async fn ver_como_dueno(
     _dueno: Dueno,
 ) -> Result<Json<ResumenDueno>, Fallo> {
     let bodega = sesion.quien.bodega;
-    let (resumen, ganancias) = estado
+    let (resumen, ganancias, gastado) = estado
         .en_fila_de_resumen(&sesion, true, async {
             let mut lectura = estado.base.leer(bodega).await?;
             let hoy = lectura.hoy().await?;
-            Ok((lectura.resumen(hoy).await?, lectura.ganancias(hoy).await?))
+            Ok((
+                lectura.resumen(hoy).await?,
+                lectura.ganancias(hoy).await?,
+                lectura.gastado(hoy).await?,
+            ))
         })
         .await?;
     Ok(Json(ResumenDueno {
         resumen: el_resumen(resumen),
-        de_hoy: una_ganancia(ganancias.de_hoy),
-        de_7_dias: una_ganancia(ganancias.de_7_dias),
-        del_mes: una_ganancia(ganancias.del_mes),
+        de_hoy: una_ganancia(ganancias.de_hoy, gastado.de_hoy),
+        de_7_dias: una_ganancia(ganancias.de_7_dias, gastado.de_7_dias),
+        del_mes: una_ganancia(ganancias.del_mes, gastado.del_mes),
     }))
 }

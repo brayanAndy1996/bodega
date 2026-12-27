@@ -82,6 +82,18 @@ pub enum CodigoError {
     TopeDeCelulares,
     /// 404: esa bodega nunca tuvo ese celular.
     CelularNoExiste,
+    /// 422: el concepto de un gasto queda vacío o pasa de 40 caracteres.
+    ConceptoInvalido,
+    /// 422: el monto de un gasto no va de S/ 0.01 a S/ 99 999.99.
+    GastoInvalido,
+    /// 422: la fecha de un gasto no va del día 1 del mes pasado a hoy.
+    FechaInvalida,
+    /// 409: ese identificador ya es de un gasto con otros datos. Queda el primero, sin cambios.
+    GastoYaGuardado,
+    /// 404: la bodega no tiene ese gasto.
+    GastoNoExiste,
+    /// 404: la bodega no tiene esa compra.
+    CompraNoExiste,
     /// 429: demasiados PIN errados en esta cuenta desde este celular, o en este número desde
     /// celulares que nunca entraron.
     DemasiadosIntentos,

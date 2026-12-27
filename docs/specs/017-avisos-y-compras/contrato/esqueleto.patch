@@ -1,0 +1,1398 @@
+diff --git a/api/.sqlx/query-13c0a350d47ef2a1dec7567dbac452d2e0ab420314c71e0e31b8c52335c09d39.json b/api/.sqlx/query-13c0a350d47ef2a1dec7567dbac452d2e0ab420314c71e0e31b8c52335c09d39.json
+deleted file mode 100644
+index de596a316093e236a8c15162d385321688370ccd..0000000000000000000000000000000000000000
+--- a/api/.sqlx/query-13c0a350d47ef2a1dec7567dbac452d2e0ab420314c71e0e31b8c52335c09d39.json
++++ /dev/null
+@@ -1,120 +0,0 @@
+-{
+-  "db_name": "PostgreSQL",
+-  "query": "SELECT id, codigo, nombre, se_vende_por = 'kilo' AS \"por_kilo!\", precio,\n                      stock, contado, version, edicion\n                 FROM productos WHERE bodega_id = $1 AND codigo = $2",
+-  "describe": {
+-    "columns": [
+-      {
+-        "ordinal": 0,
+-        "name": "id",
+-        "type_info": "Uuid",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "id"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 1,
+-        "name": "codigo",
+-        "type_info": "Text",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "codigo"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 2,
+-        "name": "nombre",
+-        "type_info": "Text",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "nombre"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 3,
+-        "name": "por_kilo!",
+-        "type_info": "Bool",
+-        "origin": "Expression"
+-      },
+-      {
+-        "ordinal": 4,
+-        "name": "precio",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "precio"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 5,
+-        "name": "stock",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "stock"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 6,
+-        "name": "contado",
+-        "type_info": "Bool",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "contado"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 7,
+-        "name": "version",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "version"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 8,
+-        "name": "edicion",
+-        "type_info": "Int4",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "edicion"
+-          }
+-        }
+-      }
+-    ],
+-    "parameters": {
+-      "Left": [
+-        "Uuid",
+-        "Text"
+-      ]
+-    },
+-    "nullable": [
+-      false,
+-      false,
+-      false,
+-      null,
+-      false,
+-      false,
+-      false,
+-      false,
+-      false
+-    ]
+-  },
+-  "hash": "13c0a350d47ef2a1dec7567dbac452d2e0ab420314c71e0e31b8c52335c09d39"
+-}
+diff --git a/api/.sqlx/query-2bebe77bc11e785fbfbdf200ed8b1c712e1081b9f008ec45b8e8f7f09ff27bde.json b/api/.sqlx/query-2bebe77bc11e785fbfbdf200ed8b1c712e1081b9f008ec45b8e8f7f09ff27bde.json
+deleted file mode 100644
+index d55f876da751c2039a193adfe1d3a5c2e1a09a4d..0000000000000000000000000000000000000000
+--- a/api/.sqlx/query-2bebe77bc11e785fbfbdf200ed8b1c712e1081b9f008ec45b8e8f7f09ff27bde.json
++++ /dev/null
+@@ -1,120 +0,0 @@
+-{
+-  "db_name": "PostgreSQL",
+-  "query": "SELECT id, codigo, nombre, se_vende_por = 'kilo' AS \"por_kilo!\", precio,\n                      stock, contado, version, edicion\n                 FROM productos WHERE bodega_id = $1 AND id = ANY ($2)\n                ORDER BY array_position($2, id)",
+-  "describe": {
+-    "columns": [
+-      {
+-        "ordinal": 0,
+-        "name": "id",
+-        "type_info": "Uuid",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "id"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 1,
+-        "name": "codigo",
+-        "type_info": "Text",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "codigo"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 2,
+-        "name": "nombre",
+-        "type_info": "Text",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "nombre"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 3,
+-        "name": "por_kilo!",
+-        "type_info": "Bool",
+-        "origin": "Expression"
+-      },
+-      {
+-        "ordinal": 4,
+-        "name": "precio",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "precio"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 5,
+-        "name": "stock",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "stock"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 6,
+-        "name": "contado",
+-        "type_info": "Bool",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "contado"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 7,
+-        "name": "version",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "version"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 8,
+-        "name": "edicion",
+-        "type_info": "Int4",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "edicion"
+-          }
+-        }
+-      }
+-    ],
+-    "parameters": {
+-      "Left": [
+-        "Uuid",
+-        "UuidArray"
+-      ]
+-    },
+-    "nullable": [
+-      false,
+-      false,
+-      false,
+-      null,
+-      false,
+-      false,
+-      false,
+-      false,
+-      false
+-    ]
+-  },
+-  "hash": "2bebe77bc11e785fbfbdf200ed8b1c712e1081b9f008ec45b8e8f7f09ff27bde"
+-}
+diff --git a/api/.sqlx/query-2e7fc916f0f905697d0d7e5b560d16124f7ffd59959b2e7dcb8befcdb8179206.json b/api/.sqlx/query-2e7fc916f0f905697d0d7e5b560d16124f7ffd59959b2e7dcb8befcdb8179206.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..3ab7b024b9b8d28baea9fd37ab9eb9fc5e706bb5
+--- /dev/null
++++ b/api/.sqlx/query-2e7fc916f0f905697d0d7e5b560d16124f7ffd59959b2e7dcb8befcdb8179206.json
+@@ -0,0 +1,139 @@
++{
++  "db_name": "PostgreSQL",
++  "query": "SELECT id, codigo, nombre, se_vende_por = 'kilo' AS \"por_kilo!\", precio,\n                      stock, contado, minimo, to_char(vence, 'YYYY-MM-DD') AS vence,\n                      version, edicion\n                 FROM productos WHERE bodega_id = $1 AND codigo = $2",
++  "describe": {
++    "columns": [
++      {
++        "ordinal": 0,
++        "name": "id",
++        "type_info": "Uuid",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "id"
++          }
++        }
++      },
++      {
++        "ordinal": 1,
++        "name": "codigo",
++        "type_info": "Text",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "codigo"
++          }
++        }
++      },
++      {
++        "ordinal": 2,
++        "name": "nombre",
++        "type_info": "Text",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "nombre"
++          }
++        }
++      },
++      {
++        "ordinal": 3,
++        "name": "por_kilo!",
++        "type_info": "Bool",
++        "origin": "Expression"
++      },
++      {
++        "ordinal": 4,
++        "name": "precio",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "precio"
++          }
++        }
++      },
++      {
++        "ordinal": 5,
++        "name": "stock",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "stock"
++          }
++        }
++      },
++      {
++        "ordinal": 6,
++        "name": "contado",
++        "type_info": "Bool",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "contado"
++          }
++        }
++      },
++      {
++        "ordinal": 7,
++        "name": "minimo",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "minimo"
++          }
++        }
++      },
++      {
++        "ordinal": 8,
++        "name": "vence",
++        "type_info": "Text",
++        "origin": "Expression"
++      },
++      {
++        "ordinal": 9,
++        "name": "version",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "version"
++          }
++        }
++      },
++      {
++        "ordinal": 10,
++        "name": "edicion",
++        "type_info": "Int4",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "edicion"
++          }
++        }
++      }
++    ],
++    "parameters": {
++      "Left": [
++        "Uuid",
++        "Text"
++      ]
++    },
++    "nullable": [
++      false,
++      false,
++      false,
++      null,
++      false,
++      false,
++      false,
++      true,
++      null,
++      false,
++      false
++    ]
++  },
++  "hash": "2e7fc916f0f905697d0d7e5b560d16124f7ffd59959b2e7dcb8befcdb8179206"
++}
+diff --git a/api/.sqlx/query-65b7daa4c4e35c5559ce921cbc908a3153b28babf5e50791c88a59140fe9e107.json b/api/.sqlx/query-65b7daa4c4e35c5559ce921cbc908a3153b28babf5e50791c88a59140fe9e107.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..11835aa36669b70b886cb21b87357a0aad585af0
+--- /dev/null
++++ b/api/.sqlx/query-65b7daa4c4e35c5559ce921cbc908a3153b28babf5e50791c88a59140fe9e107.json
+@@ -0,0 +1,140 @@
++{
++  "db_name": "PostgreSQL",
++  "query": "SELECT id, codigo, nombre, se_vende_por = 'kilo' AS \"por_kilo!\", precio,\n                      stock, contado, minimo, to_char(vence, 'YYYY-MM-DD') AS vence,\n                      version, edicion\n                 FROM productos WHERE bodega_id = $1 AND version > $2\n                ORDER BY version FETCH FIRST $3 ROWS WITH TIES",
++  "describe": {
++    "columns": [
++      {
++        "ordinal": 0,
++        "name": "id",
++        "type_info": "Uuid",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "id"
++          }
++        }
++      },
++      {
++        "ordinal": 1,
++        "name": "codigo",
++        "type_info": "Text",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "codigo"
++          }
++        }
++      },
++      {
++        "ordinal": 2,
++        "name": "nombre",
++        "type_info": "Text",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "nombre"
++          }
++        }
++      },
++      {
++        "ordinal": 3,
++        "name": "por_kilo!",
++        "type_info": "Bool",
++        "origin": "Expression"
++      },
++      {
++        "ordinal": 4,
++        "name": "precio",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "precio"
++          }
++        }
++      },
++      {
++        "ordinal": 5,
++        "name": "stock",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "stock"
++          }
++        }
++      },
++      {
++        "ordinal": 6,
++        "name": "contado",
++        "type_info": "Bool",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "contado"
++          }
++        }
++      },
++      {
++        "ordinal": 7,
++        "name": "minimo",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "minimo"
++          }
++        }
++      },
++      {
++        "ordinal": 8,
++        "name": "vence",
++        "type_info": "Text",
++        "origin": "Expression"
++      },
++      {
++        "ordinal": 9,
++        "name": "version",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "version"
++          }
++        }
++      },
++      {
++        "ordinal": 10,
++        "name": "edicion",
++        "type_info": "Int4",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "edicion"
++          }
++        }
++      }
++    ],
++    "parameters": {
++      "Left": [
++        "Uuid",
++        "Int8",
++        "Int8"
++      ]
++    },
++    "nullable": [
++      false,
++      false,
++      false,
++      null,
++      false,
++      false,
++      false,
++      true,
++      null,
++      false,
++      false
++    ]
++  },
++  "hash": "65b7daa4c4e35c5559ce921cbc908a3153b28babf5e50791c88a59140fe9e107"
++}
+diff --git a/api/.sqlx/query-799f4d816921f85e208b47cd70d0a30a3d3f95eb23cff7f5fe5cd26d02359253.json b/api/.sqlx/query-799f4d816921f85e208b47cd70d0a30a3d3f95eb23cff7f5fe5cd26d02359253.json
+deleted file mode 100644
+index 6f5cd320c5d24835e9fc56e4e4ff4068b061f5ca..0000000000000000000000000000000000000000
+--- a/api/.sqlx/query-799f4d816921f85e208b47cd70d0a30a3d3f95eb23cff7f5fe5cd26d02359253.json
++++ /dev/null
+@@ -1,121 +0,0 @@
+-{
+-  "db_name": "PostgreSQL",
+-  "query": "SELECT id, codigo, nombre, se_vende_por = 'kilo' AS \"por_kilo!\", precio,\n                      stock, contado, version, edicion\n                 FROM productos WHERE bodega_id = $1 AND version > $2\n                ORDER BY version FETCH FIRST $3 ROWS WITH TIES",
+-  "describe": {
+-    "columns": [
+-      {
+-        "ordinal": 0,
+-        "name": "id",
+-        "type_info": "Uuid",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "id"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 1,
+-        "name": "codigo",
+-        "type_info": "Text",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "codigo"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 2,
+-        "name": "nombre",
+-        "type_info": "Text",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "nombre"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 3,
+-        "name": "por_kilo!",
+-        "type_info": "Bool",
+-        "origin": "Expression"
+-      },
+-      {
+-        "ordinal": 4,
+-        "name": "precio",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "precio"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 5,
+-        "name": "stock",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "stock"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 6,
+-        "name": "contado",
+-        "type_info": "Bool",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "contado"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 7,
+-        "name": "version",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "version"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 8,
+-        "name": "edicion",
+-        "type_info": "Int4",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "edicion"
+-          }
+-        }
+-      }
+-    ],
+-    "parameters": {
+-      "Left": [
+-        "Uuid",
+-        "Int8",
+-        "Int8"
+-      ]
+-    },
+-    "nullable": [
+-      false,
+-      false,
+-      false,
+-      null,
+-      false,
+-      false,
+-      false,
+-      false,
+-      false
+-    ]
+-  },
+-  "hash": "799f4d816921f85e208b47cd70d0a30a3d3f95eb23cff7f5fe5cd26d02359253"
+-}
+diff --git a/api/.sqlx/query-7cc53afb0cb9ff102f361996d756b488062c0e6844fa930ea11ae99fd83bcb2d.json b/api/.sqlx/query-7cc53afb0cb9ff102f361996d756b488062c0e6844fa930ea11ae99fd83bcb2d.json
+deleted file mode 100644
+index a4c1231cf6dbbefc7d2da2b8298ff856f1b6fde6..0000000000000000000000000000000000000000
+--- a/api/.sqlx/query-7cc53afb0cb9ff102f361996d756b488062c0e6844fa930ea11ae99fd83bcb2d.json
++++ /dev/null
+@@ -1,120 +0,0 @@
+-{
+-  "db_name": "PostgreSQL",
+-  "query": "SELECT id, codigo, nombre, se_vende_por = 'kilo' AS \"por_kilo!\", precio,\n                      stock, contado, version, edicion\n                 FROM productos WHERE bodega_id = $1 AND id = $2",
+-  "describe": {
+-    "columns": [
+-      {
+-        "ordinal": 0,
+-        "name": "id",
+-        "type_info": "Uuid",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "id"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 1,
+-        "name": "codigo",
+-        "type_info": "Text",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "codigo"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 2,
+-        "name": "nombre",
+-        "type_info": "Text",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "nombre"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 3,
+-        "name": "por_kilo!",
+-        "type_info": "Bool",
+-        "origin": "Expression"
+-      },
+-      {
+-        "ordinal": 4,
+-        "name": "precio",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "precio"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 5,
+-        "name": "stock",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "stock"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 6,
+-        "name": "contado",
+-        "type_info": "Bool",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "contado"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 7,
+-        "name": "version",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "version"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 8,
+-        "name": "edicion",
+-        "type_info": "Int4",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "edicion"
+-          }
+-        }
+-      }
+-    ],
+-    "parameters": {
+-      "Left": [
+-        "Uuid",
+-        "Uuid"
+-      ]
+-    },
+-    "nullable": [
+-      false,
+-      false,
+-      false,
+-      null,
+-      false,
+-      false,
+-      false,
+-      false,
+-      false
+-    ]
+-  },
+-  "hash": "7cc53afb0cb9ff102f361996d756b488062c0e6844fa930ea11ae99fd83bcb2d"
+-}
+diff --git a/api/.sqlx/query-bb650ddb97fd9853dff572ebeb6b6aebace46b971a7cf598e782f6c99e61fe8c.json b/api/.sqlx/query-bb650ddb97fd9853dff572ebeb6b6aebace46b971a7cf598e782f6c99e61fe8c.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..32e910f7a3204a949212237495c72575d661a299
+--- /dev/null
++++ b/api/.sqlx/query-bb650ddb97fd9853dff572ebeb6b6aebace46b971a7cf598e782f6c99e61fe8c.json
+@@ -0,0 +1,139 @@
++{
++  "db_name": "PostgreSQL",
++  "query": "SELECT id, codigo, nombre, se_vende_por = 'kilo' AS \"por_kilo!\", precio,\n                      stock, contado, minimo, to_char(vence, 'YYYY-MM-DD') AS vence,\n                      version, edicion\n                 FROM productos WHERE bodega_id = $1 AND id = ANY ($2)\n                ORDER BY array_position($2, id)",
++  "describe": {
++    "columns": [
++      {
++        "ordinal": 0,
++        "name": "id",
++        "type_info": "Uuid",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "id"
++          }
++        }
++      },
++      {
++        "ordinal": 1,
++        "name": "codigo",
++        "type_info": "Text",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "codigo"
++          }
++        }
++      },
++      {
++        "ordinal": 2,
++        "name": "nombre",
++        "type_info": "Text",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "nombre"
++          }
++        }
++      },
++      {
++        "ordinal": 3,
++        "name": "por_kilo!",
++        "type_info": "Bool",
++        "origin": "Expression"
++      },
++      {
++        "ordinal": 4,
++        "name": "precio",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "precio"
++          }
++        }
++      },
++      {
++        "ordinal": 5,
++        "name": "stock",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "stock"
++          }
++        }
++      },
++      {
++        "ordinal": 6,
++        "name": "contado",
++        "type_info": "Bool",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "contado"
++          }
++        }
++      },
++      {
++        "ordinal": 7,
++        "name": "minimo",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "minimo"
++          }
++        }
++      },
++      {
++        "ordinal": 8,
++        "name": "vence",
++        "type_info": "Text",
++        "origin": "Expression"
++      },
++      {
++        "ordinal": 9,
++        "name": "version",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "version"
++          }
++        }
++      },
++      {
++        "ordinal": 10,
++        "name": "edicion",
++        "type_info": "Int4",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "edicion"
++          }
++        }
++      }
++    ],
++    "parameters": {
++      "Left": [
++        "Uuid",
++        "UuidArray"
++      ]
++    },
++    "nullable": [
++      false,
++      false,
++      false,
++      null,
++      false,
++      false,
++      false,
++      true,
++      null,
++      false,
++      false
++    ]
++  },
++  "hash": "bb650ddb97fd9853dff572ebeb6b6aebace46b971a7cf598e782f6c99e61fe8c"
++}
+diff --git a/api/.sqlx/query-bde30d17ce8a82e1a0f00c801a9cb6a6f88830a1c1f2d2b604de7dd580ec349c.json b/api/.sqlx/query-bde30d17ce8a82e1a0f00c801a9cb6a6f88830a1c1f2d2b604de7dd580ec349c.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..56f642938aa4d16fef39f6e327ba68d415f662ff
+--- /dev/null
++++ b/api/.sqlx/query-bde30d17ce8a82e1a0f00c801a9cb6a6f88830a1c1f2d2b604de7dd580ec349c.json
+@@ -0,0 +1,139 @@
++{
++  "db_name": "PostgreSQL",
++  "query": "SELECT id, codigo, nombre, se_vende_por = 'kilo' AS \"por_kilo!\", precio,\n                      stock, contado, minimo, to_char(vence, 'YYYY-MM-DD') AS vence,\n                      version, edicion\n                 FROM productos WHERE bodega_id = $1 AND id = $2",
++  "describe": {
++    "columns": [
++      {
++        "ordinal": 0,
++        "name": "id",
++        "type_info": "Uuid",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "id"
++          }
++        }
++      },
++      {
++        "ordinal": 1,
++        "name": "codigo",
++        "type_info": "Text",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "codigo"
++          }
++        }
++      },
++      {
++        "ordinal": 2,
++        "name": "nombre",
++        "type_info": "Text",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "nombre"
++          }
++        }
++      },
++      {
++        "ordinal": 3,
++        "name": "por_kilo!",
++        "type_info": "Bool",
++        "origin": "Expression"
++      },
++      {
++        "ordinal": 4,
++        "name": "precio",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "precio"
++          }
++        }
++      },
++      {
++        "ordinal": 5,
++        "name": "stock",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "stock"
++          }
++        }
++      },
++      {
++        "ordinal": 6,
++        "name": "contado",
++        "type_info": "Bool",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "contado"
++          }
++        }
++      },
++      {
++        "ordinal": 7,
++        "name": "minimo",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "minimo"
++          }
++        }
++      },
++      {
++        "ordinal": 8,
++        "name": "vence",
++        "type_info": "Text",
++        "origin": "Expression"
++      },
++      {
++        "ordinal": 9,
++        "name": "version",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "version"
++          }
++        }
++      },
++      {
++        "ordinal": 10,
++        "name": "edicion",
++        "type_info": "Int4",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "edicion"
++          }
++        }
++      }
++    ],
++    "parameters": {
++      "Left": [
++        "Uuid",
++        "Uuid"
++      ]
++    },
++    "nullable": [
++      false,
++      false,
++      false,
++      null,
++      false,
++      false,
++      false,
++      true,
++      null,
++      false,
++      false
++    ]
++  },
++  "hash": "bde30d17ce8a82e1a0f00c801a9cb6a6f88830a1c1f2d2b604de7dd580ec349c"
++}
+diff --git a/api/crates/contratos/src/errores.rs b/api/crates/contratos/src/errores.rs
+index d95f95c30e6d71f79489b7b84325ff348a3c29e9..94d38c9553a7cb381bf73c698514faf0d83cc155 100644
+--- a/api/crates/contratos/src/errores.rs
++++ b/api/crates/contratos/src/errores.rs
+@@ -41,6 +41,10 @@ pub enum CodigoError {
+     ProductoCambiado,
+     /// 422: la cantidad no es un entero dentro de los topes.
+     CantidadInvalida,
++    /// 422: con cuánto avisar no va de 1 a 99 999 unidades, o a 9 999 999 gramos.
++    MinimoInvalido,
++    /// 422: la fecha de vencimiento no va del año 2020 al 2099.
++    VencimientoInvalido,
+     /// 422: lo pagado, o lo que cuesta, no va de S/ 0.01 a S/ 99 999.99.
+     CostoInvalido,
+     /// 422: el proveedor queda vacío o pasa de 60 caracteres.
+diff --git a/api/crates/contratos/src/productos.rs b/api/crates/contratos/src/productos.rs
+index 984807500bbef784d80b04b9c3bf5270ac1554bf..b3309e99144031fd31b8812bed15c8e1394d5e6a 100644
+--- a/api/crates/contratos/src/productos.rs
++++ b/api/crates/contratos/src/productos.rs
+@@ -33,6 +33,15 @@ pub struct Producto {
+     /// Si alguien ya dijo cuánto hay, al crearlo, al recibir o al corregir. Si no, `stock` solo
+     /// suma lo vendido: ni 0 es «Agotado» ni bajo cero falta registrar.
+     pub contado: bool,
++    // Los dos de abajo, vacíos, no viajan: son miles de productos y casi ninguno los lleva.
++    /// Con cuánto avisa la app: unidades, o gramos si es por kilo. Vacío, avisa al acabarse.
++    #[serde(skip_serializing_if = "Option::is_none")]
++    #[schema(minimum = 1, example = 5)]
++    pub minimo: Option<i64>,
++    /// El último día en que sirve lo que vence primero.
++    #[serde(skip_serializing_if = "Option::is_none")]
++    #[schema(pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", example = "2026-12-24")]
++    pub vence: Option<String>,
+     /// Sube con cualquier cambio. De dos copias vale la mayor, y la más alta que se haya bajado
+     /// va en `desde`.
+     pub version: i64,
+@@ -60,6 +69,13 @@ pub struct DatosProducto {
+     /// va junto con `edicion`: después, el stock se corrige aparte.
+     #[schema(minimum = 0, example = 60)]
+     pub stock: Option<i64>,
++    /// En unidades, hasta 99 999, o en gramos, hasta 9 999 999, según `se_vende_por`. Sin él, queda
++    /// sin mínimo.
++    #[schema(minimum = 1, example = 5)]
++    pub minimo: Option<i64>,
++    /// De 2020-01-01 a 2099-12-31. Sin él, queda sin fecha.
++    #[schema(pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", example = "2026-12-24")]
++    pub vence: Option<String>,
+ }
+ 
+ /// Respuesta de `GET /v1/productos`: lo que cambió, de lo más antiguo a lo más reciente.
+diff --git a/api/crates/contratos/src/stock.rs b/api/crates/contratos/src/stock.rs
+index fe92ef7637f3cf2d14bb05beb2b0c8236798676f..be65dd2a6d3cfc7a19d4257b899c3f598ebd863f 100644
+--- a/api/crates/contratos/src/stock.rs
++++ b/api/crates/contratos/src/stock.rs
+@@ -49,6 +49,9 @@ pub struct DatosLlegada {
+     pub cantidad: i64,
+     /// El precio de venta nuevo. Sin él, sigue el de ahora.
+     pub precio: Option<Centimos>,
++    /// Cuándo vence lo que llegó. El producto se queda con la fecha que venza primero.
++    #[schema(pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", example = "2026-12-24")]
++    pub vence: Option<String>,
+ }
+ 
+ /// Cuerpo de `PUT /v1/dueno/llegadas/{llegada_id}`.
+diff --git a/api/crates/datos/migrations/0015_avisos.sql b/api/crates/datos/migrations/0015_avisos.sql
+new file mode 100644
+index 0000000000000000000000000000000000000000..660d99c2f1479b566d268564fce5d1dfb0414126
+--- /dev/null
++++ b/api/crates/datos/migrations/0015_avisos.sql
+@@ -0,0 +1,16 @@
++-- El mínimo y el vencimiento de cada producto (spec 017, RF-012). Los avisos los calcula el celular.
++
++-- `minimo`: con cuánto avisa, en unidades o gramos según `se_vende_por`; por unidad, el servidor
++-- acepta hasta 99 999. `vence`: el último día en que sirve lo que vence primero. Los dos nacen
++-- vacíos, y ninguna `version` cambia: el celular ya los trata como vacíos si le faltan.
++ALTER TABLE productos
++    ADD COLUMN minimo bigint CHECK (minimo BETWEEN 1 AND 9999999),
++    ADD COLUMN vence date CHECK (vence BETWEEN '2020-01-01' AND '2099-12-31');
++
++-- La fecha que se escribió al recibir. No mueve nada: dice si un pedido se repite.
++ALTER TABLE movimientos_stock
++    ADD COLUMN vence date,
++    ADD CONSTRAINT movimientos_stock_vence_check CHECK (vence IS NULL OR tipo = 'llegada');
++
++GRANT INSERT (minimo, vence), UPDATE (minimo, vence) ON productos TO mb_tienda;
++GRANT INSERT (vence) ON movimientos_stock TO mb_tienda;
+diff --git a/api/crates/datos/src/productos.rs b/api/crates/datos/src/productos.rs
+index a5edb54bb205e7d7f8742d9a088a3cb0d1d5f1b5..a19d2e09b0fd6024bfde448255008442467a5b27 100644
+--- a/api/crates/datos/src/productos.rs
++++ b/api/crates/datos/src/productos.rs
+@@ -1,5 +1,6 @@
+ //! Productos de una bodega: lo que cambió y guardar uno (ADR 0006 y 0007).
+ 
++use dominio::dia::Dia;
+ use dominio::productos::{Codigo, NombreProducto};
+ use dominio::stock::{Compra, costo_de, uno};
+ use dominio::{Costo, Dinero};
+@@ -23,6 +24,10 @@ pub struct Producto {
+     pub stock: i64,
+     /// Si alguien ya dijo cuánto hay. Lo mueve la base, igual que `stock`.
+     pub contado: bool,
++    /// Con cuánto avisa la app: unidades, o gramos si es por kilo.
++    pub minimo: Option<i64>,
++    /// Cuándo vence lo que vence primero, como «2026-12-24».
++    pub vence: Option<String>,
+     pub version: i64,
+     pub edicion: i32,
+ }
+@@ -40,6 +45,9 @@ pub struct DatosProducto<'a> {
+     pub edicion: Option<i32>,
+     /// Cuánto hay al crearlo; `None` lo deja sin contar. Al editar no se mira.
+     pub stock: Option<i64>,
++    /// Con cuánto avisar, en la forma de venta de este mismo pedido.
++    pub minimo: Option<i64>,
++    pub vence: Option<Dia>,
+     /// Lo que cuesta uno, o un kilo. `None` si lo guarda un vendedor o si no se escribió.
+     pub costo: Option<Costo>,
+     /// El que se veía al escribir `costo`. Solo se mira al editar sin cambiar la forma de venta.
+@@ -75,7 +83,8 @@ impl Lectura {
+         let productos = sqlx::query_as!(
+             Producto,
+             r#"SELECT id, codigo, nombre, se_vende_por = 'kilo' AS "por_kilo!", precio,
+-                      stock, contado, version, edicion
++                      stock, contado, minimo, to_char(vence, 'YYYY-MM-DD') AS vence,
++                      version, edicion
+                  FROM productos WHERE bodega_id = $1 AND version > $2
+                 ORDER BY version FETCH FIRST $3 ROWS WITH TIES"#,
+             self.bodega,
+@@ -92,7 +101,8 @@ impl Lectura {
+         sqlx::query_as!(
+             Producto,
+             r#"SELECT id, codigo, nombre, se_vende_por = 'kilo' AS "por_kilo!", precio,
+-                      stock, contado, version, edicion
++                      stock, contado, minimo, to_char(vence, 'YYYY-MM-DD') AS vence,
++                      version, edicion
+                  FROM productos WHERE bodega_id = $1 AND id = $2"#,
+             self.bodega,
+             id
+@@ -110,7 +120,8 @@ impl Lectura {
+         sqlx::query_as!(
+             Producto,
+             r#"SELECT id, codigo, nombre, se_vende_por = 'kilo' AS "por_kilo!", precio,
+-                      stock, contado, version, edicion
++                      stock, contado, minimo, to_char(vence, 'YYYY-MM-DD') AS vence,
++                      version, edicion
+                  FROM productos WHERE bodega_id = $1 AND id = ANY ($2)
+                 ORDER BY array_position($2, id)"#,
+             self.bodega,
+@@ -129,7 +140,8 @@ impl Lectura {
+         sqlx::query_as!(
+             Producto,
+             r#"SELECT id, codigo, nombre, se_vende_por = 'kilo' AS "por_kilo!", precio,
+-                      stock, contado, version, edicion
++                      stock, contado, minimo, to_char(vence, 'YYYY-MM-DD') AS vence,
++                      version, edicion
+                  FROM productos WHERE bodega_id = $1 AND codigo = $2"#,
+             self.bodega,
+             codigo
+diff --git a/api/crates/datos/src/stock.rs b/api/crates/datos/src/stock.rs
+index ccfd2e86199f6faf4959ff81ba4aec468ffe3af1..62ab434f0b7db3bc331f6d0c0402a542cee0a157 100644
+--- a/api/crates/datos/src/stock.rs
++++ b/api/crates/datos/src/stock.rs
+@@ -1,6 +1,7 @@
+ //! Llegadas, correcciones y costo (ADR 0007). `productos.stock` y `contado` los mueve la base al
+ //! agregar una fila a `movimientos_stock`: aquí nunca se escriben.
+ 
++use dominio::dia::Dia;
+ use dominio::stock::{Compra, Proveedor};
+ use dominio::{Costo, Dinero};
+ use uuid::Uuid;
+@@ -17,6 +18,8 @@ pub struct Llegada<'a> {
+     pub por_kilo: bool,
+     pub cantidad: i64,
+     pub precio: Option<Dinero>,
++    /// Cuándo vence lo que llegó.
++    pub vence: Option<Dia>,
+     /// `None` si la anota un vendedor.
+     pub compra: Option<DeCompra<'a>>,
+ }
+diff --git a/api/crates/dominio/src/lib.rs b/api/crates/dominio/src/lib.rs
+index ea5c25c694532de54b84723e980486995a2d9fb8..a3598f569b499b9099df718391ff9dde8f7af9ba 100644
+--- a/api/crates/dominio/src/lib.rs
++++ b/api/crates/dominio/src/lib.rs
+@@ -19,6 +19,7 @@ pub mod horas;
+ pub mod pagos;
+ pub mod productos;
+ pub mod stock;
++pub mod vencimiento;
+ pub mod ventas;
+ 
+ /// Dinero que se cobra o se paga, en céntimos.
+diff --git a/api/crates/dominio/src/stock.rs b/api/crates/dominio/src/stock.rs
+index b0d8062fe884bbba87f70ffb0ba071f54bbbf651..76622bc41b8127f4cd2b7ba0b109a8aadf97060a 100644
+--- a/api/crates/dominio/src/stock.rs
++++ b/api/crates/dominio/src/stock.rs
+@@ -58,6 +58,11 @@ pub fn cantidad_contada(cantidad: i64, por_kilo: bool) -> Option<i64> {
+     (0..=maximo).contains(&cantidad).then_some(cantidad)
+ }
+ 
++/// Con cuánto se avisa que se acaba: de 1 a 99 999 unidades, o a 9 999 999 gramos (RF-012).
++pub fn cantidad_de_aviso(_minimo: i64, _por_kilo: bool) -> Option<i64> {
++    todo!("spec 017")
++}
++
+ /// Lo que se pagó, de S/ 0.01 a S/ 99 999.99.
+ pub fn lo_pagado(centimos: i64) -> Option<Costo> {
+     (1..=9_999_999)
+diff --git a/api/crates/dominio/src/vencimiento.rs b/api/crates/dominio/src/vencimiento.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..c4543b9abfd2a2dec8c062b60852dd03700536a2
+--- /dev/null
++++ b/api/crates/dominio/src/vencimiento.rs
+@@ -0,0 +1,20 @@
++//! La fecha de vencimiento de un producto: una sola, la más próxima (RF-012; spec 017, `valores.md`,
++//! «Topes» y «Al recibir»).
++
++use crate::dia::Dia;
++
++/// Si esa fecha se puede anotar: del año 2020 al 2099. Una que ya pasó también.
++pub fn vencimiento_vale(_vence: Dia) -> bool {
++    todo!("spec 017")
++}
++
++/// La fecha con que se queda el producto al recibir más. `habia` es su stock antes de sumar, y
++/// `contado`, si alguien ya lo había contado.
++pub fn queda(
++    _vencia: Option<Dia>,
++    _nueva: Option<Dia>,
++    _habia: i64,
++    _contado: bool,
++) -> Option<Dia> {
++    todo!("spec 017")
++}
+diff --git a/api/crates/servidor/src/fallo.rs b/api/crates/servidor/src/fallo.rs
+index da2f106aaf37d1eef6843e9eb6fd6919a62ca585..b12d4c5d16412b4aeca345277ffc1e21e368f1e2 100644
+--- a/api/crates/servidor/src/fallo.rs
++++ b/api/crates/servidor/src/fallo.rs
+@@ -245,6 +245,14 @@ impl IntoResponse for Fallo {
+                 StatusCode::UNPROCESSABLE_ENTITY,
+                 "Esa cantidad no sirve o es muy grande. Revísala.",
+             ),
++            C::MinimoInvalido => (
++                StatusCode::UNPROCESSABLE_ENTITY,
++                "Esa cantidad para avisarte no sirve o es muy grande. Revísala, o déjala vacía.",
++            ),
++            C::VencimientoInvalido => (
++                StatusCode::UNPROCESSABLE_ENTITY,
++                "Revisa la fecha de vencimiento: el año va de 2020 a 2099.",
++            ),
+             C::CostoInvalido => (
+                 StatusCode::UNPROCESSABLE_ENTITY,
+                 "Lo que pagaste va de S/ 0.01 a S/ 99999.99. Si no lo sabes, déjalo vacío.",
+diff --git a/api/crates/servidor/src/productos.rs b/api/crates/servidor/src/productos.rs
+index 3cfbd35e143f9ab4091f81ef926a02a989589b0f..dd224ab6869424709f585828618ef41a3cb9844e 100644
+--- a/api/crates/servidor/src/productos.rs
++++ b/api/crates/servidor/src/productos.rs
+@@ -31,6 +31,8 @@ pub(crate) fn para_la_app(producto: datos::Producto) -> Producto {
+         precio: Centimos(producto.precio),
+         stock: producto.stock,
+         contado: producto.contado,
++        minimo: producto.minimo,
++        vence: producto.vence,
+         version: producto.version,
+         edicion: producto.edicion,
+     }
+@@ -91,7 +93,7 @@ pub async fn listar(
+         (status = 401, description = "sesion_cerrada", body = ErrorApi),
+         (status = 404, description = "producto_no_existe", body = ErrorApi),
+         (status = 409, description = "codigo_repetido o producto_cambiado", body = ChoqueProducto),
+-        (status = 422, description = "codigo_invalido, codigo_de_otra_tienda, nombre_de_producto_invalido, precio_invalido o cantidad_invalida", body = ErrorApi),
++        (status = 422, description = "codigo_invalido, codigo_de_otra_tienda, nombre_de_producto_invalido, precio_invalido, cantidad_invalida, minimo_invalido o vencimiento_invalido", body = ErrorApi),
+         (status = 503, description = "no_disponible", body = ErrorApi)
+     )
+ )]
+@@ -150,6 +152,8 @@ pub(crate) async fn guardar_producto(
+         precio,
+         edicion: pedido.edicion,
+         stock,
++        minimo: pedido.minimo.map(|_| todo!("spec 017")),
++        vence: pedido.vence.map(|_| todo!("spec 017")),
+         costo,
+         // Solo se compara con el de ahora: no hace falta revisarlo.
+         costo_visto: costo_visto.map(|visto| Compra {
+diff --git a/api/crates/servidor/src/stock.rs b/api/crates/servidor/src/stock.rs
+index 00e1b78f7b02df5e42a9ef9c6e27d83a4cc13af0..a1bf20ab7c297e93aa4b2719653157694e3842b2 100644
+--- a/api/crates/servidor/src/stock.rs
++++ b/api/crates/servidor/src/stock.rs
+@@ -72,6 +72,7 @@ async fn anotar_llegada(
+         por_kilo,
+         cantidad,
+         precio,
++        vence: pedido.vence.map(|_| todo!("spec 017")),
+         compra: es_del_dueno.then_some(DeCompra {
+             pagado,
+             proveedor: proveedor.as_ref(),
+@@ -176,7 +177,7 @@ pub async fn guardar_como_dueno(
+         (status = 401, description = "sesion_cerrada", body = ErrorApi),
+         (status = 404, description = "producto_no_existe", body = ErrorApi),
+         (status = 409, description = "forma_cambiada o ya_guardado", body = ChoqueProducto),
+-        (status = 422, description = "cantidad_invalida o precio_invalido", body = ErrorApi),
++        (status = 422, description = "cantidad_invalida, precio_invalido o vencimiento_invalido", body = ErrorApi),
+         (status = 503, description = "no_disponible", body = ErrorApi)
+     )
+ )]
+@@ -211,7 +212,7 @@ pub async fn recibir(
+         (status = 403, description = "solo_dueno", body = ErrorApi),
+         (status = 404, description = "producto_no_existe", body = ErrorApi),
+         (status = 409, description = "forma_cambiada o ya_guardado", body = ChoqueProducto),
+-        (status = 422, description = "cantidad_invalida, precio_invalido, costo_invalido o proveedor_invalido", body = ErrorApi),
++        (status = 422, description = "cantidad_invalida, precio_invalido, vencimiento_invalido, costo_invalido o proveedor_invalido", body = ErrorApi),
+         (status = 503, description = "no_disponible", body = ErrorApi)
+     )
+ )]

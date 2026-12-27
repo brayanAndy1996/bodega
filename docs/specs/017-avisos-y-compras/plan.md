@@ -6,38 +6,29 @@ Ninguna dependencia nueva.
 
 | Dónde | Qué |
 | --- | --- |
-| `api/crates/contratos/src/` | `productos.rs`, `stock.rs` y `errores.rs` |
-| `api/crates/dominio/src/vencimiento.rs` | Nuevo: qué fecha queda |
-| `api/crates/datos/` | `migrations/0015_avisos.sql`; `src/{productos,stock}.rs` |
-| `api/crates/servidor/src/` | `{productos,stock}.rs` |
-| `cliente/src/acceso.ts` | Los dos datos en `esProducto` |
+| `api/crates/contratos/`, `api/crates/datos/migrations/0015_avisos.sql`, `servidor/src/fallo.rs` | Vienen enteros en el esqueleto |
+| `api/crates/dominio/src/` | `vencimiento.rs`, nuevo; `stock.rs`: `cantidad_de_aviso` |
+| `api/crates/{datos,servidor}/src/` | `{productos,stock}.rs` |
+| `cliente/src/acceso.ts` | Los dos datos en `esProducto`, y los dos códigos |
 | `app/src/avisos/` | Nuevo: `avisos.ts`, `fecha.ts`, `useAvisos.ts`, `textos.ts`, `CampoFecha.tsx`, `Campana.tsx` |
-| `app/src/mensajes/textos.ts` | `listaDeCompras` |
-| `app/src/productos/` | `Formulario.tsx`, `textos.ts`, y los filtros |
+| `app/src/mensajes/` | `textos.ts`: `listaDeCompras`; `BotonWhatsapp` recibe su dibujo |
+| `app/src/acceso/` | `Iconos.tsx`: compartir; `BotonRedondo`, de 46, también de 48 |
+| `app/src/productos/` | `Formulario`, `TarjetaProducto`, `Barra`, `textos.ts` y los filtros |
 | `app/src/app/` | `avisos.tsx`, nueva; `inicio`, `productos`, `llegada/[id]`, `producto/[id]` |
 
-**Cambian estas pruebas anteriores**: las que comparan un `Producto` o una llegada enteros, en Rust y en TypeScript, por los dos campos; las que cuentan botones de «Inicio» o casillas del formulario; y las de «Productos» que leen «Quedan», solo si ese producto ahora se acaba. Ningún monto ni stock cambia.
+Las pruebas de antes que cambian: al final de `tasks.md`.
 
 ## Contratos
 
-`contrato/openapi.json` trae los tres tipos que cambian, enteros. El esqueleto se hace en K0, sobre lo ya programado, con esto:
-
-```sql
-ALTER TABLE productos
-    ADD COLUMN minimo bigint CHECK (minimo BETWEEN 1 AND 9999999),
-    ADD COLUMN vence date CHECK (vence BETWEEN '2020-01-01' AND '2099-12-31');
--- La fecha que se escribió al recibir. No mueve nada: sirve para reconocer el pedido repetido.
-ALTER TABLE movimientos_stock ADD COLUMN vence date,
-    ADD CONSTRAINT movimientos_stock_vence_check CHECK (vence IS NULL OR tipo = 'llegada');
-GRANT INSERT (minimo, vence), UPDATE (minimo, vence) ON productos TO mb_tienda;
-GRANT INSERT (vence) ON movimientos_stock TO mb_tienda;
-```
+`contrato/openapi.json` trae enteros los tres tipos que cambian. `esqueleto.patch`, sobre `ad5c763`, trae tipos, códigos, migración, la lectura de los dos datos con su `.sqlx`, y estas firmas:
 
 ```rust
-// dominio/src/vencimiento.rs · pura. `habia` es el stock antes de sumar
+// dominio/src/vencimiento.rs y stock.rs · puras. `habia` es el stock antes de sumar
+pub fn vencimiento_vale(vence: Dia) -> bool;
 pub fn queda(vencia: Option<Dia>, nueva: Option<Dia>, habia: i64, contado: bool) -> Option<Dia>;
-// datos: `Producto` y lo que se guarda de él suman `minimo: Option<i64>` y `vence: Option<Dia>`;
-// `Llegada` suma `vence: Option<Dia>`
+pub fn cantidad_de_aviso(minimo: i64, por_kilo: bool) -> Option<i64>;
+// datos: `Producto` suma `minimo: Option<i64>` y `vence: Option<String>`.
+// `DatosProducto` suma `minimo: Option<i64>` y `vence: Option<Dia>`; `Llegada`, `vence: Option<Dia>`
 ```
 
 ```ts
@@ -48,31 +39,34 @@ porVencer(p: Producto, hoy: string): boolean
 losAvisos(productos: Producto[], hoy: string): { seAcaban: Producto[]; vencen: Producto[]; cuantos: number; sinContar: number }
 // app/src/avisos/fecha.ts
 leerFecha(dia: string, mes: string, anio: string): { fecha: string | null } | { aviso: string }
-// app/src/avisos/useAvisos.ts
-useAvisos(): ReturnType<typeof losAvisos> & { hoy: string }
+// app/src/avisos/useAvisos.ts · recibe los de `useCatalogo`: no lo abre otra vez
+useAvisos(productos: Producto[]): ReturnType<typeof losAvisos> & { hoy: string }
 // app/src/mensajes/textos.ts
 listaDeCompras(bodega: string, hoy: string, nombres: string[]): string
 ```
 
+Guardar y recibir siguen en `en_su_turno`, la fila de la bodega. No miran otra vez el rol, como lo demás que escribe: lo ve la 023.
+
 **Ojo: esto compila y dice mentira.**
-- La fecha que queda depende de lo que había **antes** de sumar. Leída después de mover el libro, nunca hay 0 y la fecha vieja se queda para siempre.
-- `al_recibir` lleva a 0 uno sin contar antes de sumar: ese caso se mira con el producto de antes.
-- `new Date('2026-12-24')` es medianoche en UTC, el 23 en Lima. Los días se restan entre fechas, sin horas.
+- La fecha que queda sale del producto de **antes** de sumar. Leída después, nunca hay 0; y `al_recibir` deja en 0 uno sin contar.
+- El precio y la fecha van en un solo cambio, o `edicion` sube dos veces.
+- Sin los dos datos en `mismo_producto`, editar solo el mínimo responde «ya estaba» y no guarda.
+- `new Date('2026-12-24')` es el 23 en Lima. «Hoy» es `hoyDelCelular`, y los días se restan entre fechas.
 
 ## Pantallas
 
 P17, P9 y P2 mandan. Los textos, en `valores.md`. Por revisar por el usuario.
 
-**Avisos** (17b, `/avisos`): igual a P17, con la línea de sin contar bajo el botón. «Enviar lista de compras» es `BotonWhatsapp` (012) con el dibujo de P17. La barra queda, con «Inicio» marcado.
-- Estados: con todo; nada que avisar; sin internet; 360×640.
+**Avisos** (17b, `/avisos`): igual a P17. El botón es `BotonWhatsapp` (012) con el dibujo de compartir. Sin productos o sin poder cerrar la sesión, `SinTarjetas`: con la lista vacía, «No se está acabando nada» mentiría. La barra marca «Inicio», y tocarlo vuelve sin abrir otro.
+- Estados: con todo; hasta abajo; nada que avisar; sin internet; 360×640.
 
-**Inicio** (02j): la campana de P2, en su lugar, y «Ajustes» a su izquierda, las dos de 48. Un nombre de bodega largo va en dos renglones, de 16 y sin la tienda.
+**Inicio** (02j): la campana de P2, en su lugar, y «Ajustes» a su izquierda, las dos de 48. Las notas de antes (sin señal, por revisar) siguen igual y no cuentan en ella. Un nombre de más de 16 letras, o de 13 con menos de 390 de ancho, va en dos renglones, de 16 y sin la tienda.
 - Estados: con 4; sin avisos; 360×640 con un nombre de 40 letras.
 
-**Productos** (09f): los tres filtros de P9 bajo la búsqueda. A 360 de ancho se deslizan de lado.
+**Productos** (09f): los tres filtros de P9 bajo la búsqueda; no son `Periodos`, que reparte el ancho. A 360 se deslizan de lado.
 - Estados: Todos; Por vencer; Se acaban, vacío.
 
-**Producto nuevo y Editar** (11e): mínimo y fecha van al final, después de «¿Cuántos tienes ahora?». Estados: llenos; con aviso en la fecha y teclado, a 360×640.
+**Producto nuevo y Editar** (11e): mínimo y fecha van al final. Con la fecha mal, el cursor va a su casilla: así la pantalla llega hasta ella con el teclado abierto. Estados: llenos; con aviso en la fecha y teclado, a 360×640.
 
 **Llegó mercadería** (12d): la fecha va entre el proveedor y el precio. Estados: con fecha anterior; se acabó lo de antes, a 360×640.
 
@@ -80,20 +74,20 @@ P17, P9 y P2 mandan. Los textos, en `valores.md`. Por revisar por el usuario.
 
 ## Decisiones y alternativas descartadas
 
-- **Se calcula en el celular**: ya tiene la lista, funciona sin internet y cuenta lo que falta enviar. Una ruta diría otra cosa que la pantalla.
+- **Se calcula en el celular**: ya tiene la lista, funciona sin internet y cuenta lo que falta enviar.
 - **La fecha que queda la decide el servidor**: el celular puede tener un stock viejo.
-- **Tres casillas y no un calendario**: el envase ya dice la fecha, y un calendario pide otra dependencia.
+- **Tres casillas y no un calendario**: un calendario pide otra dependencia.
 
 ## Listo para lo que sigue
 
-- **018**: sus cambios en «Producto nuevo» van arriba, con el código y el nombre. **023**: un vendedor ve los avisos igual. **025**: dos columnas más en productos. **026**: uno oculto no avisa.
-- **Quien toque «Productos»**: aquí se cambia `gap` por un separador entre filas (009).
-- **Publicación**: el servidor se actualiza antes que la app: con uno anterior, guardar un producto daría 400. Una app anterior que edita un producto le borra los dos datos.
+- **018**: sus cambios en «Producto nuevo» van arriba. **023**: un vendedor ve los avisos igual. **025**: dos columnas más en productos. **026**: uno oculto no avisa.
+- **«Productos»**: aquí se cambia `gap` por un separador (009).
+- **Publicación**: el servidor se actualiza antes que la app: con uno anterior, guardar un mínimo o una fecha daría 400. Una app anterior que edita un producto le borra los dos datos.
 
 ## Riesgos
 
-- Con el celular en otra fecha, los vencimientos salen corridos. Aceptado: nada se guarda con eso.
-- Si casi nada está contado, casi nada avisa. La línea de sin contar lo explica.
+- Con el celular en otra fecha, los vencimientos salen corridos. Nada se guarda con eso.
+- Si casi nada está contado, casi nada avisa. La línea de sin contar lo dice.
 
 ## Checklist de la fábrica
 

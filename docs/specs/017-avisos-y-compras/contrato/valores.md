@@ -22,6 +22,8 @@ Los 422 al guardar, en orden: código, nombre, precio, cantidad, mínimo, vencim
 
 - Los dos son datos del producto, como el precio: se envían siempre, vacíos borran, cuentan en «los mismos datos» y cambiarlos sube `edicion`. Una fecha pasada vale.
 - `minimo` se lee en la forma de venta de ese mismo pedido.
+- La fecha se lee antes de mirar quién pide, como en la 016: si no son cuatro, dos y dos cifras, no existe o es de antes de 1970, 400 `pedido_invalido`. Una de 1970 a 2019, o desde 2100, da el 422.
+- **Vacío, no viaja**: ni el servidor lo pone en `Producto` ni la app en lo que envía. Un `null` vale igual.
 
 ## Al recibir
 
@@ -91,7 +93,7 @@ https://wa.me/?text=Bodega%20Rosita%0ALista%20de%20compras%20%C2%B7%2022%20de%20
 
 ## Fecha escrita (solo en la app)
 
-Tres casillas de números: «Día», «Mes» y «Año». Las tres vacías: sin fecha. Dos cifras de año son 20 y esas dos.
+Tres casillas de números: «Día», «Mes» y «Año». El aviso sale al tocar el botón, bajo las casillas, y se quita al escribir en una; lo entendido, mientras se escribe. Las tres vacías: sin fecha. Dos cifras de año son 20 y esas dos.
 
 | Día | Mes | Año | Queda |
 | --- | --- | --- | --- |
@@ -128,21 +130,23 @@ Se mira en este orden: falta el mes, año, mes, día. **Debajo**, en palabras:
 | | cada uno que vence | el nombre · Ofrécelo primero, o «Sácalo de la venta» si ya venció · y su texto; el de mañana: Vence mañana |
 | | no se acaba nada | No se está acabando nada. |
 | | nada por vencer | Nada vence en los próximos 15 días. |
+| | ningún producto en el celular, o no pudo cerrar la sesión | lo mismo que «Productos» en ese caso, y nada más |
 | | hay sin contar | 2 productos están sin contar. Cuéntalos y la app te avisará. · 1 producto está sin contar. Cuéntalo y la app te avisará. |
 | | siempre, al final | Pon la fecha de vencimiento al registrar un producto y la app te avisa 15 días antes. |
 | | botón | Enviar lista de compras. Sin nada que se acabe, no sale |
 | | sin internet, bajo el botón | Necesita internet |
 | | WhatsApp no se abrió | el de la 012 |
-| Productos | filtros | «Todos», «Se acaban · 6», «Por vencer · 5». En 0, sin número |
-| | fila, si se acaba y queda algo | Solo quedan 2 · Solo queda 1 · Solo quedan 2.5 kg, en rojo |
+| Productos | filtros | «Todos», «Se acaban · 6», «Por vencer · 5». En 0, sin número. Buscar no cambia los números. Sin ningún producto en el celular, no salen |
+| | fila, si se acaba y queda algo | Solo quedan 2 · Solo queda 1 · Solo quedan 2.5 kg, en rojo. También al buscar en «Inicio»: es la misma tarjeta |
 | | fila, en «Por vencer» | Venció ayer · Vence hoy · Vence mañana · Vence en 3 días, en lugar del stock y en orden de fecha |
-| | filtro vacío | los dos de «Avisos» |
+| | filtro vacío · con algo escrito | los dos de «Avisos» · No encontramos ese producto. (el de hoy) |
 | Producto nuevo y Editar | mínimo | Avísame cuando queden (opcional) · unidades o kilos |
 | | mínimo vacío, debajo | Si lo dejas vacío, te avisa cuando se acabe. |
 | | mínimo en 0 | Escribe 1 o más, o déjalo vacío. · por kilo: Escribe más de 0, o déjalo vacío. |
 | | mínimo mal escrito o alto | los avisos de «¿Cuánto hay?» de la 005 |
 | | cambió de unidad a kilo, o al revés | Escribe otra vez con cuántos kilos te avisa. · Escribe otra vez con cuántas unidades te avisa. |
 | | fecha | ¿Cuándo vence? (opcional) · Día · Mes · Año |
+| | cambió mientras se editaba | en «Ahora está así: …», antes del primer punto y si los tiene: `, avisa con 5` (o `2.5 kg`) y `, vence el 24 de diciembre de 2026` |
 | Llegó mercadería | fecha | ¿Cuándo vence lo que llegó? (opcional) · y, antes de las casillas, uno de los dos de abajo |
 | | ya tenía y queda algo, o sin contar | Lo que ya tienes vence el 24 de diciembre de 2026. Te avisará por lo que venza primero. |
 | | ya tenía y se acabó | Lo que vencía el 24 de diciembre de 2026 ya se acabó. Escribe la fecha de lo nuevo. |

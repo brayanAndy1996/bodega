@@ -20,18 +20,18 @@ import { color, conAlfa, degradado, espacio, letra, lineal, tamanos } from '../d
 import { verCatalogo } from '../productos/catalogo';
 import { useCatalogo } from '../productos/useCatalogo';
 import { sinCortar } from '../productos/textos';
-import { abrirEntrega, verEntrega } from '../ventas/entrega';
+import { abrirEntrega } from '../ventas/entrega';
 import { importeDe, type Linea, resumenDe } from '../ventas/lineas';
 import {
   cuantasVentas,
   cuantosProductos,
+  dondeEstan,
   escribirCuando,
   faltanDeOtra,
   faltanEnviar,
   ILEGIBLE,
   MEDIOS,
   noEntraron,
-  textoDeEntrega,
   TODAVIA_NO,
   VER_LA_QUE_VALE,
   YA_ESTABA,
@@ -39,18 +39,18 @@ import {
   YA_LA_VI,
 } from '../ventas/textos';
 import { sinAnotar, yaEstaban as lasQueYaEstaban } from '../ventas/SinSenal';
+import { useEntrega } from '../ventas/useEntrega';
 import { sumaDe, useVentas, useVentasLeidas } from '../ventas/useVentas';
 import {
   enviarPendientes,
   type NoAceptada,
   type PorEnviar,
   probarOtraVez,
+  verAvance,
   verVentas,
   yaLaAnote,
 } from '../ventas/ventas';
 
-const GUARDADAS =
-  'Están guardadas en tu celular. Se envían solas cuando hay internet y la app está abierta.';
 const NO_BORRES = 'No borres la app ni sus datos: estas ventas se perderían.';
 const NO_TODAS = 'No todas entraron. La app sigue probando sola.';
 const TRABADA = 'El servidor todavía no pudo recibirla. La app sigue probando.';
@@ -122,7 +122,7 @@ function Lista({
   const [abiertas, setAbiertas] = useState<ReadonlySet<string>>(new Set());
   const [enviando, setEnviando] = useState(false);
   const ocupado = useRef(false);
-  /** Cómo quedó el último intento; vale mientras sigan faltando las mismas. */
+  /** Cómo quedó el último intento; vale mientras puedan salir las mismas. */
   const [quedo, setQuedo] = useState<{ texto: string; cuantas: number } | null>(null);
   /** Una que se probó sin red: se dice también arriba, que es donde se tocó. */
   const [sinRed, setSinRed] = useState(false);
@@ -134,6 +134,8 @@ function Lista({
 
   const enPrueba = new Set(probando.map((venta) => venta.id));
   const porEnviar = ventas.porEnviar.filter((venta) => !enPrueba.has(venta.id));
+  // Sin sesión, las que no tienen con qué salir esperan a que alguien vuelva a entrar.
+  const salen = porEnviar.length - (useEntrega()?.alEntrar ?? 0);
   const noAceptadas = [
     ...sinAnotar(ventas.noAceptadas),
     ...probando.filter((venta) => ventas.porEnviar.some((v) => v.id === venta.id)),
@@ -166,16 +168,16 @@ function Lista({
     const antes = verVentas().porEnviar.length;
     await enviarPendientes();
     const quedan = verVentas().porEnviar;
-    // Sin sesión, las que no tienen con qué salir esperan a que alguien vuelva a entrar.
-    const entrega = sesion ? null : verEntrega();
-    if (entrega && entrega.alEntrar > 0) {
-      setQuedo({ texto: textoDeEntrega(entrega), cuantas: quedan.length });
-    } else if (quedan.length > 0) {
-      const noHayRed =
-        !quedan.some((venta) => venta.trabada) ||
+    // Solo sin sesión.
+    const avance = verAvance();
+    const noHayRed = avance
+      ? avance.sinRed
+      : !quedan.some((venta) => venta.trabada) ||
         (quedan.length === antes && verCatalogo().fallo?.estado === 'sin_conexion');
-      setQuedo({ texto: noHayRed ? TODAVIA_NO : NO_TODAS, cuantas: quedan.length });
-    }
+    setQuedo({
+      texto: noHayRed ? TODAVIA_NO : NO_TODAS,
+      cuantas: quedan.length - (avance?.alEntrar ?? 0),
+    });
     ocupado.current = false;
     setEnviando(false);
   }
@@ -285,13 +287,17 @@ function Lista({
                     <Text style={estilos.suma}>{escribirSoles(sumaDe(porEnviar))}</Text>
                   </View>
                 </View>
-                <Text style={estilos.explica}>{GUARDADAS}</Text>
-                <Boton
-                  texto={enviando ? 'Enviando…' : 'Enviar ahora'}
-                  ocupado={enviando}
-                  alTocar={() => void enviar()}
-                />
-                {quedo?.cuantas === porEnviar.length ? (
+                <Text style={estilos.explica} accessibilityLiveRegion="polite">
+                  {dondeEstan(porEnviar.length, salen)}
+                </Text>
+                {salen > 0 ? (
+                  <Boton
+                    texto={enviando ? 'Enviando…' : 'Enviar ahora'}
+                    ocupado={enviando}
+                    alTocar={() => void enviar()}
+                  />
+                ) : null}
+                {salen > 0 && quedo?.cuantas === salen ? (
                   <Text style={estilos.explica} accessibilityRole="alert">
                     {quedo.texto}
                   </Text>

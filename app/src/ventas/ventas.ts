@@ -117,6 +117,8 @@ type Entregando = {
   /** Los que el servidor ya no recibe: no se insiste. */
   noSirven: Set<string>;
   entregadas: number;
+  /** La última que no entró fue porque no había conexión. */
+  sinRed: boolean;
 };
 
 /** Las ventas de una sesión. Al salir o cambiar de cuenta se crea otro. */
@@ -264,7 +266,14 @@ export async function abrirSinSesion(
   if (tieneSesion(abierto)) return;
   abierto ??= nuevo(
     null,
-    { leerPases, pases: null, tokens: new Map(), noSirven: new Set(), entregadas: 0 },
+    {
+      leerPases,
+      pases: null,
+      tokens: new Map(),
+      noSirven: new Set(),
+      entregadas: 0,
+      sinRed: false,
+    },
     seguir(),
   );
   const mio = abierto;
@@ -287,6 +296,7 @@ export function verAvance() {
   return {
     faltan: faltan.length,
     entregadas: abierto.entrega.entregadas,
+    sinRed: abierto.entrega.sinRed,
     /** De las que faltan, las que no pueden salir hasta que alguien entre. */
     alEntrar,
     enviando: alEntrar < faltan.length && recorrido !== null,
@@ -689,10 +699,13 @@ async function recorrer(mio: Abierto): Promise<void> {
       if (!mio.entrega) return perderSesion(token, resultado);
       // Quedan en el celular. Las de otra bodega pueden salir con el suyo.
       mio.entrega.noSirven.add(token);
-      publicar(mio, {});
+      // Con ese token ya no se prueba ninguna.
+      mio.cola = mio.cola.map((v) => (tokenDe(mio, v) ? v : { ...v, trabada: false }));
+      publicar(mio, colaQueSeVe(mio));
     } else {
       mio.fallaron = [...mio.fallaron.filter((id) => id !== venta.id), venta.id];
       const trabada = resultado.estado !== 'sin_conexion';
+      if (mio.entrega) mio.entrega.sinRed = !trabada;
       if (trabada !== venta.trabada) cambiarEnCola(mio, venta.id, { trabada });
       if (!trabada) return;
       fallosSeguidos += 1;

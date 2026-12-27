@@ -148,20 +148,26 @@ function recibir(mia: Abierta, resultado: Resultado<VentasMarcadas>) {
   if (seCerro(mia, resultado)) return;
   if (resultado.estado === 'listo') {
     const { ventas, nuevas, hasta, hay_mas } = resultado.datos;
-    const { ventas: habia, hayMas } = mia.visto;
+    const { ventas: habia, hayMas, masFallo } = mia.visto;
     // Si se toca con las que ya se bajaron, esas siguen debajo: no se pierde el lugar.
     const ultima = ventas.at(-1)?.venta.id;
     const lugar = habia.findIndex((v) => v.venta.id === ultima);
     const debajo = lugar < 0 ? [] : habia.slice(lugar + 1);
-    if (debajo.length === 0) mia.pedidoDeMas = null;
+    // Con la misma última, la página siguiente sigue yendo a continuación. Si cambió, dejaría un hueco.
+    const cambioLaUltima = debajo.length === 0 && ultima !== habia.at(-1)?.venta.id;
+    const quedanMas = debajo.length > 0 ? hayMas : hay_mas;
+    const pedirOtra = cambioLaUltima && (mia.pedidoDeMas !== null || masFallo);
+    if (cambioLaUltima) mia.pedidoDeMas = null;
     anotarCambio(mia, hasta);
-    return publicar(mia, {
+    publicar(mia, {
       ventas: juntar(mia, ventas, debajo),
       nuevas,
       estado: 'lista',
-      hayMas: debajo.length > 0 ? hayMas : hay_mas,
-      ...(debajo.length > 0 ? {} : { masFallo: false }),
+      hayMas: quedanMas,
+      masFallo: masFallo && !cambioLaUltima && quedanMas,
     });
+    if (pedirOtra) traerMasMarcadas();
+    return;
   }
   if (resultado.estado === 'rechazado' && resultado.codigo === 'solo_dueno') {
     mia.cambios = [];

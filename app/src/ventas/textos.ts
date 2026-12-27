@@ -42,6 +42,21 @@ export const TODAVIA_NO = 'Todavía no hay conexión. Prende los datos o acérca
 export const cuantasVentas = (n: number) => `${n} ${n === 1 ? 'venta' : 'ventas'}`;
 export const faltanEnviar = (n: number) =>
   `${n === 1 ? 'Falta' : 'Faltan'} enviar ${cuantasVentas(n)}`;
+/** Bajo `faltanEnviar`, en «Ventas por enviar». `salen`: las que no esperan a que alguien entre. */
+export function dondeEstan(faltan: number, salen: number): string {
+  const guardadas = 'Están guardadas en tu celular.';
+  const solas = 'cuando hay internet y la app está abierta.';
+  const alEntrar = 'cuando vuelvas a entrar.';
+  if (salen === faltan) return `${guardadas} Se envían solas ${solas}`;
+  if (salen === 0) {
+    return faltan === 1
+      ? `Está guardada en tu celular. Se enviará ${alEntrar}`
+      : `${guardadas} Se enviarán ${alEntrar}`;
+  }
+  const otras = faltan - salen;
+  const lasOtras = otras === 1 ? 'La otra se enviará' : `Las otras ${otras} se enviarán`;
+  return `${guardadas} ${salen} ${salen === 1 ? 'se envía sola' : 'se envían solas'} ${solas} ${lasOtras} ${alEntrar}`;
+}
 export const noEntraron = (n: number, suma: Centimos) =>
   n === 1
     ? `1 venta de ${escribirSoles(suma)} no entró a tus cuentas`

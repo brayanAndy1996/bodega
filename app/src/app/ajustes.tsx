@@ -41,9 +41,6 @@ import {
 import { enviarConPlazo, sumaDe, useVentas } from '../ventas/useVentas';
 import { abrirVentas, olvidarVentaActual, verVentas } from '../ventas/ventas';
 
-const LO_DEMAS =
-  'Lo demás ya está guardado en internet. No borres la app ni sus datos hasta que se envíen.';
-
 const HAY_PENDIENTES =
   'Hay ventas que todavía no se enviaron. Si sales, se enviarán solas cuando haya internet. No borres la app. Toca «Salir» otra vez para salir.';
 
@@ -67,6 +64,7 @@ export default function Ajustes() {
   // Las que ya estaban en las cuentas no son de las que no entraron.
   const noEntradas = noAceptadas.filter((venta) => !venta.enCuentas);
   const yaEstaban = yaEstabanSolas({ porEnviar, noAceptadas }).length;
+  const loDemas = `Lo demás${deOtras > 0 ? ' de esta bodega' : ''} ya está guardado en internet. No borres la app ni sus datos hasta que se envíen.`;
   const tiquetera = useTiquetera();
   const [aviso, setAviso] = useState<AvisoDelPin | null>(null);
   const [saliendo, setSaliendo] = useState(false);
@@ -138,11 +136,16 @@ export default function Ajustes() {
                 onPress={() => router.push('/por-enviar')}
                 accessibilityRole="button"
                 accessibilityLabel={faltanEnviar(porEnviar.length)}
-                accessibilityHint={LO_DEMAS}
+                accessibilityHint={loDemas}
                 style={({ pressed }) => [estilos.tocable, pressed && estilos.apagado]}
               >
-                <Nube titulo={faltanEnviar(porEnviar.length)} detalle={LO_DEMAS} abre />
+                <Nube titulo={faltanEnviar(porEnviar.length)} detalle={loDemas} abre />
               </Pressable>
+            ) : deOtras > 0 ? (
+              <Nube
+                titulo="Lo de esta bodega está guardado en internet"
+                detalle="Lo de otra bodega, todavía no. No borres la app ni sus datos."
+              />
             ) : (
               <Nube
                 titulo="Tus datos están guardados en internet"

@@ -85,6 +85,7 @@ async fn servir() -> Resultado {
     let ajustes = Ajustes {
         clave_pin: clave_de_los_pin()?,
         proxy: proxy_de_confianza()?,
+        nombres: None,
     };
     let rutas = servidor::rutas(base, ajustes)?;
 

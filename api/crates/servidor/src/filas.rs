@@ -34,6 +34,8 @@ enum Nombre {
     /// Cambiar un PIN y cerrar un celular, aparte de lo que guarda: así el dueño corta un celular
     /// robado que vende sin parar.
     Accesos(Uuid),
+    /// Sus etiquetas, aparte de lo que guarda: no frenan una venta.
+    Etiquetas(Uuid),
 }
 
 /// Solo están las filas con algún pedido en curso.
@@ -84,6 +86,10 @@ impl Filas {
 
     pub(crate) async fn de_accesos(&self, bodega: Uuid, limite: Instant) -> Result<Fila, Fallo> {
         self.tomar(Nombre::Accesos(bodega), limite).await
+    }
+
+    pub(crate) async fn de_etiquetas(&self, bodega: Uuid, limite: Instant) -> Result<Fila, Fallo> {
+        self.tomar(Nombre::Etiquetas(bodega), limite).await
     }
 
     pub(crate) async fn tomar_las_dos(

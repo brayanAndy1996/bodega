@@ -11,11 +11,14 @@
 )]
 
 pub mod acceso;
+pub mod barras;
 pub mod celulares;
 pub mod clientes;
+pub mod cupo;
 pub mod dia;
 pub mod gasto;
 pub mod horas;
+pub mod nombre_de_fuera;
 pub mod pagos;
 pub mod productos;
 pub mod stock;

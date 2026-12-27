@@ -349,6 +349,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/etiquetas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Un PDF con las etiquetas pedidas, con el nombre, el precio y el código de ahora. No guarda nada. */
+        post: operations["crear_etiquetas"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/llegadas/{llegada_id}": {
         parameters: {
             query?: never;
@@ -359,6 +376,23 @@ export interface paths {
         get?: never;
         /** Suma mercadería que llegó. Repetir el mismo pedido no suma otra vez. */
         put: operations["recibir_mercaderia"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/nombres/{codigo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** El nombre de un producto de fábrica, según Open Food Facts. Nunca frena: si no se sabe, `null`. */
+        get: operations["buscar_nombre"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -667,7 +701,7 @@ export interface components {
          * @description Qué salió mal. La app decide con esto; el texto es para la persona.
          * @enum {string}
          */
-        CodigoError: "pedido_invalido" | "credenciales_invalidas" | "sesion_cerrada" | "pin_actual_errado" | "celular_registrado" | "nombre_invalido" | "celular_invalido" | "pin_invalido" | "pin_facil" | "pin_igual" | "nombre_de_producto_invalido" | "codigo_invalido" | "codigo_de_otra_tienda" | "precio_invalido" | "producto_no_existe" | "codigo_repetido" | "producto_cambiado" | "cantidad_invalida" | "minimo_invalido" | "vencimiento_invalido" | "costo_invalido" | "proveedor_invalido" | "solo_dueno" | "stock_cambiado" | "forma_cambiada" | "ya_guardado" | "venta_invalida" | "venta_ya_guardada" | "venta_no_existe" | "venta_ya_anulada" | "nombre_de_cliente_invalido" | "cliente_no_existe" | "cliente_ya_guardado" | "cliente_cambiado" | "pago_invalido" | "pago_no_existe" | "pago_ya_guardado" | "pago_mayor_que_la_deuda" | "tope_de_celulares" | "celular_no_existe" | "concepto_invalido" | "gasto_invalido" | "fecha_invalida" | "gasto_ya_guardado" | "gasto_no_existe" | "compra_no_existe" | "demasiados_intentos" | "demasiados_ingresos" | "conexion_frenada" | "registros_frenados" | "no_disponible";
+        CodigoError: "pedido_invalido" | "credenciales_invalidas" | "sesion_cerrada" | "pin_actual_errado" | "celular_registrado" | "nombre_invalido" | "celular_invalido" | "pin_invalido" | "pin_facil" | "pin_igual" | "nombre_de_producto_invalido" | "codigo_invalido" | "codigo_de_otra_tienda" | "precio_invalido" | "producto_no_existe" | "codigo_repetido" | "producto_cambiado" | "cantidad_invalida" | "minimo_invalido" | "vencimiento_invalido" | "costo_invalido" | "proveedor_invalido" | "solo_dueno" | "stock_cambiado" | "forma_cambiada" | "ya_guardado" | "venta_invalida" | "venta_ya_guardada" | "venta_no_existe" | "venta_ya_anulada" | "nombre_de_cliente_invalido" | "cliente_no_existe" | "cliente_ya_guardado" | "cliente_cambiado" | "pago_invalido" | "pago_no_existe" | "pago_ya_guardado" | "pago_mayor_que_la_deuda" | "tope_de_celulares" | "celular_no_existe" | "concepto_invalido" | "gasto_invalido" | "fecha_invalida" | "gasto_ya_guardado" | "gasto_no_existe" | "compra_no_existe" | "etiquetas_invalidas" | "demasiados_intentos" | "demasiados_ingresos" | "conexion_frenada" | "registros_frenados" | "no_disponible";
         /** @description Mercadería que anotó el dueño. */
         Compra: {
             /**
@@ -985,6 +1019,16 @@ export interface components {
          * @enum {string}
          */
         EstadoBase: "responde" | "no_responde";
+        EtiquetasDeProducto: {
+            /**
+             * Format: int32
+             * @description Sumando todas, hasta 200.
+             * @example 12
+             */
+            cuantas: number;
+            /** Format: uuid */
+            producto_id: string;
+        };
         /** @description Lo que se ganó en un periodo. */
         Ganancia: {
             ganancia?: components["schemas"]["Saldo"] | null;
@@ -1273,6 +1317,15 @@ export interface components {
              */
             venta_id?: string | null;
         };
+        /** @description Respuesta de `GET /v1/nombres/{codigo}`. */
+        NombreEncontrado: {
+            /**
+             * @description De 1 a 60 caracteres, listo para la casilla. Viene de Open Food Facts: hay que decirlo donde
+             *     se muestre.
+             * @example Leche evaporada Vaquita 400 g
+             */
+            nombre: string | null;
+        };
         /** @description Cómo pagó el cliente. */
         Pago: {
             /** @enum {string} */
@@ -1298,6 +1351,12 @@ export interface components {
         PagoGuardado: {
             cliente: components["schemas"]["Cliente"];
             pago: components["schemas"]["MovimientoDeCuenta"];
+        };
+        /** @description Cuerpo de `POST /v1/etiquetas`. */
+        PedidoEtiquetas: {
+            /** @description En el orden en que salen. Cada producto, una sola vez. */
+            etiquetas: components["schemas"]["EtiquetasDeProducto"][];
+            tamano: components["schemas"]["TamanoEtiquetas"];
         };
         /** @description Cuenta solo las ventas y los pagos que valen: lo anulado no suma. */
         Periodo: {
@@ -1501,6 +1560,11 @@ export interface components {
              */
             ventas: number;
         };
+        /**
+         * @description Hoja A4, hoja carta, o una etiqueta de 50×25 mm por página.
+         * @enum {string}
+         */
+        TamanoEtiquetas: "a4" | "carta" | "etiquetera";
         /** @enum {string} */
         TipoDeMovimiento: "fiado" | "pago";
         /** @description Token de una sesión: 64 cifras hexadecimales. Sin `Debug`. */
@@ -3124,6 +3188,75 @@ export interface operations {
             };
         };
     };
+    crear_etiquetas: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoEtiquetas"];
+            };
+        };
+        responses: {
+            /** @description El PDF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description producto_no_existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description etiquetas_invalidas */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
     recibir_mercaderia: {
         parameters: {
             query?: never;
@@ -3195,6 +3328,59 @@ export interface operations {
                 };
             };
             /** @description cantidad_invalida, precio_invalido o vencimiento_invalido */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    buscar_nombre: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description De 8, 12 o 13 cifras, con su dígito de control
+                 * @example 7750000000014
+                 */
+                codigo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El nombre, o `null`: no está, no contestó, está apagado, se pasó un tope, o el código lo creó una tienda */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NombreEncontrado"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description codigo_invalido */
             422: {
                 headers: {
                     [name: string]: unknown;

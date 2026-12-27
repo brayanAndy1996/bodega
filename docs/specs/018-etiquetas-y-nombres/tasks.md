@@ -9,12 +9,12 @@ Empieza cuando la 017 esté cerrada; P1 no espera. Cada agente **escribe solo en
 | ID | Rol | Modelo · esfuerzo | Depende de | TDD | ADV | ∥ | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F2 | hecha |
-| K0 | arquitecto | Opus · medium | 017 programada | — | — | ∥ P1 | hecha; `git apply` lo prueba K1 |
-| K1 | orquestador | — | K0, 017 cerrada | — | — | no | pendiente |
-| T0 | tester | Sonnet · high | K1 | — | — | no | pendiente |
+| K0 | arquitecto | Opus · medium | 017 programada | — | — | ∥ P1 | hecha |
+| K1 | orquestador | — | K0, 017 cerrada | — | — | no | hecha |
+| T0 | tester | Sonnet · high | K1 | — | — | no | en curso |
 | B1 | backend | Sonnet · high | T0 | — | — | ∥ F1, I1 | pendiente |
 | B2 | backend | Sonnet · high | B1 | — | — | ∥ F1, F2, I1 | pendiente |
-| I1 | devops | Haiku · medium | K1 | — | — | ∥ B1, F1 | pendiente |
+| I1 | devops | Haiku · medium | K1 | — | — | ∥ B1, F1 | en curso |
 | F1 | frontend | Sonnet · medium | T0 | — | — | ∥ B1, B2 | pendiente |
 | F2 | frontend | Sonnet · high | F1, P1 | — | — | ∥ B2, T1 | pendiente |
 | T1 | tester | Sonnet · high | B2 | después | — | ∥ F2, T2 | pendiente |

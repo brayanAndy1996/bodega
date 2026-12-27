@@ -28,12 +28,14 @@ mod acceso;
 mod celulares;
 mod clientes;
 mod conexion;
+mod etiquetas;
 mod fallo;
 mod filas;
 mod gastos;
 mod hechas;
 mod intentos;
 mod marcadas;
+mod nombres;
 mod pagos;
 mod pines;
 mod productos;
@@ -41,6 +43,8 @@ mod resumen;
 mod sesion;
 mod stock;
 mod ventas;
+
+pub use nombres::Fuente;
 
 /// Ningún pedido de esta API se acerca a este tamaño.
 const CUERPO_MAXIMO: usize = 16 * 1024;
@@ -68,6 +72,8 @@ pub struct Ajustes {
     /// Dirección del único proxy al que se le cree `X-Forwarded-For`. Sin proxy, esa cabecera
     /// no se mira.
     pub proxy: Option<IpAddr>,
+    /// A quién se le preguntan los nombres. `None` los apaga: no se pregunta nada.
+    pub nombres: Option<Fuente>,
 }
 
 /// La clave de los PIN tiene menos de 32 bytes.
@@ -153,6 +159,8 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
         celulares::cerrar,
         productos::listar,
         productos::guardar,
+        etiquetas::crear,
+        nombres::buscar,
         stock::ver_como_dueno,
         stock::guardar_como_dueno,
         stock::recibir,
@@ -249,6 +257,8 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
         )
         .route("/v1/productos", get(productos::listar))
         .route("/v1/productos/{producto_id}", put(productos::guardar))
+        .route("/v1/etiquetas", post(etiquetas::crear))
+        .route("/v1/nombres/{codigo}", get(nombres::buscar))
         .route(
             "/v1/dueno/productos/{producto_id}",
             get(stock::ver_como_dueno).put(stock::guardar_como_dueno),

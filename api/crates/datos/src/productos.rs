@@ -112,6 +112,14 @@ impl Lectura {
         .await
     }
 
+    /// Los productos de esos identificadores, en ese orden. `None` si la bodega no tiene alguno.
+    pub async fn productos_por_id(
+        &mut self,
+        _ids: &[Uuid],
+    ) -> Result<Option<Vec<Producto>>, sqlx::Error> {
+        todo!("spec 018")
+    }
+
     /// Los productos de esos identificadores, una vez cada uno y en el orden en que aparecen. Los
     /// que la bodega no tiene no van.
     pub(crate) async fn productos_de(

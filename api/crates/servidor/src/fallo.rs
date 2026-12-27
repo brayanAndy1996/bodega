@@ -336,6 +336,10 @@ impl IntoResponse for Fallo {
             ),
             C::GastoNoExiste => (StatusCode::NOT_FOUND, "Ese gasto no está en tus cuentas."),
             C::CompraNoExiste => (StatusCode::NOT_FOUND, "Esa compra no está en tus cuentas."),
+            C::EtiquetasInvalidas => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "Puedes hacer de 1 a 200 etiquetas por vez.",
+            ),
             C::NoDisponible => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 "El servidor no responde. Prueba de nuevo en un minuto.",

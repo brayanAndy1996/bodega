@@ -98,6 +98,8 @@ pub enum CodigoError {
     GastoNoExiste,
     /// 404: la bodega no tiene esa compra.
     CompraNoExiste,
+    /// 422: no son de 1 a 200 etiquetas, una cantidad es menor que 1 o un producto se repite.
+    EtiquetasInvalidas,
     /// 429: demasiados PIN errados en esta cuenta desde este celular, o en este número desde
     /// celulares que nunca entraron.
     DemasiadosIntentos,

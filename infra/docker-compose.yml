@@ -60,6 +60,9 @@ services:
       DATABASE_URL_TIENDA: postgres://mb_tienda@db/mi_bodega
       DATABASE_URL_PLATAFORMA: postgres://mb_plataforma@db/mi_bodega
       CLAVE_PIN_ARCHIVO: /run/claves/clave-pin
+      # Correo o página de contacto para Open Food Facts. Vacía: nombres automáticos apagados.
+      # Va en infra/.env, que git ignora (README.md, «Nombres automáticos»).
+      NOMBRES_CONTACTO: ${NOMBRES_CONTACTO:-}
     volumes:
       - claves:/run/claves:ro
     ports:

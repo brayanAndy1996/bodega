@@ -12,6 +12,8 @@ FROM debian:trixie-slim
 # uid fijo: docker-compose.yml (servicio clave) le da la clave con ese uid.
 RUN groupadd --system --gid 10001 servidor && useradd --system --uid 10001 --gid servidor --no-create-home servidor
 COPY --from=compilar /usr/local/bin/servidor /usr/local/bin/servidor
+# Sin certificados, toda consulta por HTTPS (los nombres de Open Food Facts) falla.
+COPY --from=compilar /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 USER servidor
 EXPOSE 8080
 ENTRYPOINT ["servidor"]

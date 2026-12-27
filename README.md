@@ -35,6 +35,8 @@ Para usar la tiquetera hace falta instalar **Mi Bodega** en el celular. Expo Go 
 
 Vuelve a instalarla solo si este archivo lo dice.
 
+**Ahora toca instalarla otra vez.** Si ya tenías **Mi Bodega** en el celular, la app necesita partes nuevas para crear las etiquetas y enviarlas. Antes, mira que no falte enviar ninguna venta. Luego sigue los pasos 2 a 6.
+
 GitHub borra ese archivo a los 90 días. Si ya no está, en **App para instalar** toca **Run workflow**, dos veces, y espera unos 15 minutos.
 
 ## Cómo registrar una bodega de prueba
@@ -66,6 +68,28 @@ La primera vez, el celular pregunta si la app puede usar la cámara. Toca **Mien
 4. Toca **Guardar producto**.
 
 Para venderlo, mira «Cómo vender» más abajo. Está en **Inicio**, en la parte **Sin código de barras**.
+
+## Nombres automáticos
+
+Cuando creas un producto con su código de barras, la app puede buscar el nombre en Open Food Facts, una lista pública y gratuita de internet. Viene apagado en tu computadora. Para encenderlo, esa lista pide saber a quién escribir: un correo o una página tuya.
+
+1. Abre una terminal en la carpeta del proyecto.
+2. En Windows, corre `notepad infra\.env` y acepta crear el archivo. En Mac o Linux, crea el archivo `infra/.env` con un editor de texto.
+3. Escribe esta línea, con tu correo en lugar del ejemplo: `NOMBRES_CONTACTO=contacto@ejemplo.com`
+4. Guarda el archivo y corre `docker compose -f infra/docker-compose.yml up -d --build`.
+
+El correo va sin espacios ni paréntesis, y tiene de 5 a 100 letras o signos. Si está mal escrito, el servidor no enciende. Para ver el motivo, corre `docker compose -f infra/docker-compose.yml logs servidor`.
+
+El archivo `infra/.env` se queda en tu computadora: git lo ignora y no se sube a internet con el proyecto. No escribas tu correo en otro archivo del proyecto.
+
+Qué cambia al encenderlo:
+
+- Al crear un producto nuevo, la app intenta escribir el nombre por ti. Revísalo y corrígelo si hace falta.
+- Necesita internet. Conoce sobre todo alimentos: muchas veces tendrás que escribir el nombre tú.
+- A Open Food Facts le llegan el código del producto y tu correo de contacto. No le llegan datos de tu bodega, de tus clientes ni de tu celular.
+- Los códigos que crea la app no se buscan.
+
+Para apagarlo en un solo celular, en **Ajustes** toca **Nombres automáticos**. Para apagarlo en todos, borra esa línea, guarda y repite el paso 4.
 
 ## Cómo vender
 

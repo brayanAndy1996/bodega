@@ -222,6 +222,19 @@ Corregir a un cliente (RF-108) ya está: a la 026 le quedan ocultar, anonimizar 
 - **026**: un fiado a un cliente oculto o anonimizado merece su marca. Se agrega al `CHECK` y a `Motivo`; una app anterior dice «Revísala: la app no sabe decir por qué. Actualiza la app.»
 - **Publicación**: un token cerrado escribe ventas hasta 90 días y cuenta para el tope de escrituras por bodega. El servidor se actualiza antes que la app.
 
+### Lo que la 015 deja listo, y para quién
+
+- **Quien cambie las consultas de `datos/src/resumen.rs`**: los mutantes no tocan SQL. Se les ponen errores a mano y se ve que alguna prueba falle.
+- **016**: los gastos se muestran en «Resumen», aparte y sin restar (S7). Al anotar o quitar uno, la app llama a `algoCambio`.
+- **Quien cambie las cuentas desde el celular** avisa al resumen: las ventas lo hacen solas, con `suscribirEntradas`; los pagos llaman a `algoCambio`.
+- **Quien toque el envío de la cola**: el resumen espera el envío en curso y no empieza otro. Por eso una venta sin respuesta puede salir sumada y por enviar hasta 30 segundos.
+- **022**: en «solo ver» el resumen se mira igual.
+- **023**: la app ya sirve sin ganancia. Con el rol en la sesión no pedirá primero la ruta del dueño.
+  - El resumen ya mira otra vez el rol al tomar su turno, con `Sesion::ya_no_puede`: sirve para las rutas del dueño que escriben. Quien ya está leyendo cuando le cambian el rol termina con lo que vio.
+- **025**: las cifras salen de la misma cuenta.
+- **026**: un producto oculto sigue en «Lo que más vendiste», y no en «Inicio».
+- **Publicación**: el servidor se actualiza antes que la app. Con uno anterior, «Inicio» queda como antes de la 015.
+
 ## Qué puede ir en paralelo
 
 Dos a la vez como máximo, con el contrato de ambas ya subido:

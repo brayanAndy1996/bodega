@@ -41,7 +41,8 @@ El administrador ve el nombre, el celular, el plan y el estado de cada bodega. N
 - **Redondeo**: lo que se perdona en efectivo para bajar a la decena de céntimos. Va de S/ 0.00 a S/ 0.09.
 - **Vuelto**: lo que entrega el cliente menos el total cobrado. Solo en efectivo.
 - **Costo**: lo que pagaste en la última compra del producto, repartido entre lo que llegó. Si aún no hay compras, el que escribiste al crearlo. Cada venta guarda su costo; una compra posterior no lo cambia.
-- **Ganancia**: total cobrado menos el costo de lo vendido. No descuenta gastos (S7). Lo que no tiene costo no suma (S8).
+- **Ganancia**: total cobrado menos el costo de lo vendido, menos el redondeo de los pagos de fiados, el día del pago (S5). No descuenta gastos (S7). Lo que no tiene costo no suma (S8). Puede ser negativa. Un fiado gana el día de la venta.
+- **Efectivo recibido**: lo que entró en billetes y monedas: ventas en efectivo no anuladas y pagos de fiados en efectivo, cada uno en su día. Puede pasar de lo vendido. No resta lo devuelto por ventas de antes: eso se dice aparte.
 - **Vendido**: suma de los totales cobrados, sin ventas anuladas. Un fiado cuenta el día de la venta, no el del pago (propuesto).
 
 **Venta**

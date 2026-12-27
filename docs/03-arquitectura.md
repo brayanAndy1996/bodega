@@ -126,6 +126,7 @@ Toda tabla de tienda lleva `bodega_id` en su clave y en sus referencias.
 | `bitacora` | quién, celular, acción, antes y después | Solo se agrega. Sin nombres ni celulares de clientes. Vender no anota nada: la venta dice quién, cuándo y desde qué celular |
 | `administradores`, `bitacora_admin`, `pagos_suscripcion` | | Solo el rol de plataforma |
 
+- **Totales**: no se guarda ninguno. El resumen (RF-043) se suma en la base en cada pedido: una venta atrasada o una anulación cambia días ya pasados.
 - **Dinero**: céntimos enteros. `Dinero` y `Costo` son tipos distintos. En JSON, un número entero.
 - **Peso y stock**: gramos o unidades enteras.
 - **Hora**: se guarda en UTC. El día de Lima lo calcula solo la base.
@@ -148,7 +149,8 @@ Toda tabla de tienda lleva `bodega_id` en su clave y en sus referencias.
 | El panel no lee ventas ni clientes | `mb_plataforma` no tiene permisos sobre esas tablas ✔ | Base de datos |
 | Dos celulares no se pisan | Toda escritura bloquea primero la fila de su bodega ✔ | Envoltorio |
 | Saldo igual a la suma de su libro | Comprobación tras cada prueba de integración | CI 2 |
-| Costos fuera del alcance del vendedor | Solo las rutas `/dueno/` pueden devolver `Costo`; lo revisa una prueba sobre `openapi.json` ✔. El celular nunca guarda costos | CI 1 |
+| Costos fuera del alcance del vendedor | Solo las rutas `/dueno/` pueden devolver `Costo`, ni nada que nombre un costo o una ganancia; lo revisa una prueba sobre `openapi.json` ✔. El celular nunca los guarda: la ganancia del resumen vive solo en memoria | CI 1 |
+| Una bodega no deja sin conexiones a otra | Filas en el servidor, con 5 s de espera como máximo: lo que una bodega guarda pasa de uno en uno, y sus resúmenes en otra fila, aparte. Al tomar el turno de un resumen se miran otra vez la sesión y el rol ✔ | CI 2 |
 | Ninguna ruta entrega datos de otra bodega | Prueba que recorre todas las rutas de `openapi.json` con identificadores ajenos | CI 2 |
 | Contrato sincronizado | El CI regenera `openapi.json` y el cliente, y falla si cambian | CI 1 |
 | Mismo cálculo en Rust y TypeScript | `vectores/calculo.json`, generado por Rust; lo ejecutan las dos suites | CI 1 |

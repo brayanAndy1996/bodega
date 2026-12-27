@@ -193,3 +193,7 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Cola sin internet | Una venta trabada por un 503 y después un 401 → ningún texto dice que la app sigue probando ni que saldrá sola | 014 |
 | Cola sin internet | Tocar «Salir» con ventas por enviar y dejar que salgan solas → ningún texto dice «0 ventas» ni sigue avisando | 014 |
 | Cola sin internet | Tocar «Enviar ahora» sin señal y que la app pruebe sola después, con un 503 → lo que se lee es lo último que pasó | 014 |
+| Vendedores y permisos | El dueño deja de serlo, o le cierran el celular, con su resumen esperando en la fila → 403 o 401 al tomar el turno, sin ganancia | 015 |
+| Vendedores y permisos | La ruta del dueño responde 403 y la de todos falla → no queda a la vista la ganancia de antes | 015 |
+| Cola sin internet | La venta entra, se pierde su respuesta y se pide el resumen → se suma una vez, y en 30 segundos ya no sale por enviar | 015 |
+| Vender y cobrar | Pedir el resumen y cortar sin parar, en una bodega donde leer demora → otra bodega vende y mira el suyo en menos de 1 segundo | 015 |

@@ -5,11 +5,11 @@
 | Dónde | Qué |
 | --- | --- |
 | `api/crates/{contratos,datos,servidor}/src/resumen.rs`, `migrations/0013_resumen.sql` | Vienen en el esqueleto |
-| `api/crates/servidor/src/filas.rs` | La fila de los resúmenes |
+| `api/crates/servidor/src/{filas,sesion}.rs` | La fila de los resúmenes; `Sesion::ya_no_puede` |
 | `cliente/src/acceso.ts` | Dos funciones |
-| `app/src/calculo/`, `app/src/resumen/` | Nuevos: `calculo/resumen.ts`; `resumen.ts`, `useResumen.ts`, `textos.ts`, `Barras.tsx`, `Cuadros.tsx`, `ParaCuadrar.tsx`, `HoyVendiste.tsx`, `LoMasVendido.tsx` |
+| `app/src/calculo/`, `app/src/resumen/` | Nuevos: `calculo/resumen.ts`; `resumen.ts`, `useResumen.ts`, `textos.ts`, `Piezas.tsx`, `TarjetaHoy.tsx`, `LoMasVendido.tsx` |
 | `app/src/app/` | `resumen.tsx`, nueva; `inicio.tsx`; `ventas/index.tsx`: prestar `PorEnviar` |
-| `app/src/ventas/` | `PorEnviar.tsx`, sacada de «Ventas»; `alEnviarseUna` sale de `useVentasDelDia.ts` |
+| `app/src/ventas/` | `PorEnviar.tsx`, sacada de «Ventas»; `ventas.ts`: `suscribirEntradas` y `envioEnCurso` |
 | `app/src/clientes/pagos.ts` | `algoCambio`, con un pago anotado o anulado |
 
 ## Contratos
@@ -34,7 +34,7 @@ verResumenDueno(url, token): Promise<Resultado<ResumenDueno>>
 alturas(vendidos: Centimos[]): number[]
 // app/src/resumen/resumen.ts · en memoria; nunca lanza
 type Cifras = { resumen: Resumen; ganancias: Omit<ResumenDueno, 'resumen'> | null }   // null: no es el dueño
-algoCambio(): void                               // lo llama quien no avisa: pagos y, en la 016, gastos
+algoCambio(): void                               // lo llama quien no avisa: pagos
 // app/src/resumen/useResumen.ts
 useResumen(): { cifras: Cifras | null; estado: 'cargando' | 'listo' | 'sin_conexion'; refrescar(): void }
 ```
@@ -73,16 +73,15 @@ useResumen(): { cifras: Cifras | null; estado: 'cargando' | 'listo' | 'sin_conex
 - **Los tres periodos juntos**: por separado, «Este mes» saldría vacío sin señal.
 - **No se guardan totales por día**: una atrasada o anulada los cambiaría.
 - **Se suma en la base**: lo guardado ya está redondeado.
-- **Una fila propia**: en la de vender, frenarían la caja.
+- **Una fila propia**: en la de vender, frenarían la caja. Al tomar el turno se miran otra vez sesión y rol.
 
 ## Lo que enseñó la sonda (PostgreSQL 16)
 
-Consultas de prueba, descartadas, sobre las 13 migraciones:
+Consultas descartadas, sobre las 13 migraciones:
 
 - Dieron todas las cifras de `valores.md`.
 - Con 200 000 ventas, 15 000 en el mes: **una pasada que agrupa por día, y sumar después los periodos, 0.2 segundos. Una consulta por periodo, 1.5.**
-- `SET LOCAL jit = off` bajó la ganancia de 119 a 82 ms. Los días van como parámetros (009).
-- **No se probó** Rust ni la app.
+- `SET LOCAL jit = off` bajó la ganancia de 119 a 82 ms; no se usa. Los días van como parámetros (009).
 
 ## Tamaño y corte
 
@@ -90,14 +89,14 @@ Corte: «Lo más vendido» en «Inicio». Mutantes: unos 25.
 
 ## Listo para lo que sigue
 
-- **016**: gastos en «Resumen», aparte y sin restar (S7). **022**: en «solo ver» se mira igual. **025**: esta misma cuenta.
-- **023**: la app ya sirve sin ganancia; con el rol en la sesión no pedirá primero la del dueño.
-- **026**: un producto oculto sigue en «Lo que más vendiste», y no en «Inicio».
+En `04-backlog.md`, «Lo que la 015 deja listo».
 
 ## Riesgos
 
 - Al principio casi nada tendrá costo. El aviso lo explica.
 - Un día ya mirado puede cambiar: anuladas (RF-026) y atrasadas (014).
+- **Aceptado**: una venta sin respuesta sale sumada y «por enviar» hasta 30 s. Enviarla desde el resumen cambiaría su orden y abriría la ventana del cierre.
+- **Aceptado**: si el rol cambia cuando el pedido ya lee, termina con lo que vio. Uno por bodega, 2.5 s como máximo.
 
 ## Checklist de la fábrica
 

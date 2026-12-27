@@ -30,7 +30,7 @@ Opción 2.
 - **Cuándo**: al confirmar, al abrir la app y con cada bajada del catálogo, cada 30 segundos con la app a la vista. Sin red se intenta una sola; dos fallos seguidos del servidor terminan el recorrido.
 - **La hora**: si el reloj del celular difiere en 5 minutos o menos, vale la suya tal cual. Si no, la calculada, con su marca. Nunca después de ahora ni antes de empezar la sesión en que se vendió.
 - **Un archivo dañado no se borra**: se usa otro y luego se juntan. Una fila que no se entiende se queda y se avisa.
-- **En el servidor**, lo que guarda una bodega hace fila antes de pedir una conexión, 5 segundos como máximo. Así una cola larga no deja sin vender a otra bodega.
+- **En el servidor**, lo que guarda una bodega hace fila antes de pedir una conexión, 5 segundos como máximo. Así una cola larga no deja sin vender a otra bodega. Los resúmenes (015) hacen su propia fila por bodega, para no frenar la caja, y al tomar el turno miran otra vez la sesión y el rol: mientras esperaban pudieron cambiar.
 
 ## Qué agrega la app sin señal (spec 007)
 

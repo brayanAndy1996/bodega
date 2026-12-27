@@ -154,3 +154,11 @@ Lo que ninguna máquina comprueba. El usuario lo prueba cuando quiere; nada espe
 | 014 | Botón atrás de Android | Desde «Venta», vuelve a «Ventas por revisar». Desde «Ventas por enviar» sin sesión, vuelve a «Ingreso» o a la bienvenida | |
 | 014 | Letra grande y lector de pantalla | Las tarjetas y el botón de «Ventas por revisar», y la tarjeta de «Ingreso», se leen completos. El lector dice solo cuándo terminó de enviar | |
 | 014 | Pantallas que nadie dibujó: ¿se ven bien? | «Ajustes» con «Ventas de otra bodega», con «1 venta ya estaba en tus cuentas» y con «Lo de esta bodega está guardado en internet». La nota gris de «Inicio». «Ventas por enviar» con «En este celular faltan enviar…», sin sesión con unas que salen y otras que esperan, y sin el botón. «Ingreso» con «Otras 2 se enviarán cuando vuelvas a entrar». Los motivos con nombres largos. Las imágenes de lo demás están en `docs/diseno/pantallas/`, 01c, 02h, 20c, 24c, 25b, 32b y 34 | |
+| 015 | Un día de verdad | Con ventas inventadas de un día entero: ¿«en efectivo» es lo que habría en la caja? ¿Se entiende «Para cuadrar tu caja»? | |
+| 015 | La ganancia | Con unos productos con costo y otros sin él: ¿el aviso dice qué hacer? | |
+| 015 | Las barras | ¿Se entiende cuál es hoy? ¿Hace falta ver el monto de cada día? | |
+| 015 | Inicio | ¿Se extraña «Última venta»? ¿Se usa «Lo más vendido»? | |
+| 015 | Montos grandes | «Este mes» con más de S/ 10000.00, y con S/ 100000.00 en efectivo en un celular angosto: los tres cuadros se leen enteros. La letra debe achicarse; en la web sale cortado | |
+| 015 | Letra grande y lector de pantalla | Los cuadros, las barras y los avisos se leen completos | |
+| 015 | Sin señal y en segundo plano | Mirar el resumen, poner modo avión, salir de la app y volver: quedan las cifras con su aviso. Al volver la señal se ponen al día | |
+| 015 | Botón atrás de Android | En «Resumen», vuelve a la pantalla de antes | |

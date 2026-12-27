@@ -422,10 +422,37 @@ describe('con la app de verdad', () => {
     expect(venta().lineas).toEqual([]);
   });
 
-  it('CA-26 · si el servidor cerró la sesión va al ingreso, y al volver a entrar llega todo', async () => {
+  /** Vuelve a entrar: la leche entró una vez, y se ve restada una vez. */
+  async function volverAEntrar(id: string) {
+    await llenarIngreso();
+    await tocar('Ingresar');
+    await avanzar(1000);
+    expect(almacen.has('sesion')).toBe(true);
+    expect(guardadas()).toEqual([id]);
+    expect(servidor.producto(LECHE.id).stock).toBe(23);
+    expect(verCatalogo().productos.find((p) => p.id === LECHE.id)?.stock).toBe(23);
+    expect(venta().porEnviar).toEqual([]);
+  }
+
+  it('CA-26 · si el servidor cerró la sesión va al ingreso; lo pendiente sale solo (014), y la venta a medias sigue', async () => {
     const id = await dejarVentas();
-    servidor.responder('vender', SESION_CERRADA);
-    servidor.responder('listar_productos', SESION_CERRADA);
+    servidor.cerrarEste(MENSAJE.sesionCerrada);
+    await abrirApp();
+    expect(await screen.findByText(MENSAJE.sesionCerrada)).toBeOnTheScreen();
+    await avanzar(65_000);
+    expect(almacen.has('sesion')).toBe(false);
+    expect(guardadas()).toEqual([id]);
+    expect(servidor.entregadas()).toEqual([[id, TOKEN]]);
+
+    await volverAEntrar(id);
+    expect(servidor.de('vender')).toHaveLength(1);
+    expect(venta().lineas).toEqual([linea(GASEOSA, 2)]);
+  });
+
+  it('CA-26 · si el servidor ya no recibe nada con ella, lo pendiente espera, y al volver a entrar llega todo', async () => {
+    const id = await dejarVentas();
+    servidor.cerrarEste(MENSAJE.sesionCerrada);
+    servidor.olvidarToken(TOKEN);
     await abrirApp();
     expect(await screen.findByText(MENSAJE.sesionCerrada)).toBeOnTheScreen();
     await avanzar(65_000);
@@ -433,12 +460,9 @@ describe('con la app de verdad', () => {
     expect(almacen.has('sesion')).toBe(false);
     servidor.pedidos.length = 0;
 
-    await llenarIngreso();
-    await tocar('Ingresar');
-    await avanzar(1000);
-    expect(guardadas()).toEqual([id]);
-    expect(servidor.de('vender').map((p) => p.autorizacion)).toEqual([`Bearer ${OTRO_TOKEN}`]);
-    expect(venta()).toMatchObject({ lineas: [linea(GASEOSA, 2)], porEnviar: [] });
+    await volverAEntrar(id);
+    expect(servidor.entregadas()).toEqual([[id, OTRO_TOKEN]]);
+    expect(venta().lineas).toEqual([linea(GASEOSA, 2)]);
   });
 
   it('CA-26 · también si quien se entera es la venta, y no la bajada', async () => {
@@ -452,11 +476,16 @@ describe('con la app de verdad', () => {
     await avanzar(1000);
     expect(await screen.findByText(MENSAJE.sesionCerrada)).toBeOnTheScreen();
     expect(almacen.has('sesion')).toBe(false);
-    expect(guardadas()).toEqual([]);
-    await llenarIngreso();
-    await tocar('Ingresar');
-    await avanzar(1000);
+    // 014: desde «Ingreso» prueba otra vez con su pase, y entra sin que nadie vuelva a entrar.
+    expect(servidor.entregadas()).toEqual([
+      [id, TOKEN],
+      [id, TOKEN],
+    ]);
     expect(guardadas()).toEqual([id]);
+    // La lista ya no se pidió: que su 401 no le toque a la sesión nueva.
+    servidor.sinRespuestasPuestas();
+    await volverAEntrar(id);
+    expect(servidor.de('vender')).toHaveLength(2);
   });
 
   it('CA-26 · nada de lo pendiente sale con la sesión de otra bodega', async () => {

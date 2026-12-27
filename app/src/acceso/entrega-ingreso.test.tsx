@@ -7,7 +7,7 @@ import { act, renderRouter } from 'expo-router/testing-library';
 import { useEffect } from 'react';
 
 import { CARMEN, CLIENTES, rastrosDe } from '../clientes/tests/clientes';
-import { cerrarApp, correr } from '../productos/tests/catalogo';
+import { AJENA, cerrarApp, correr } from '../productos/tests/catalogo';
 import { dibujosALaVista } from '../productos/tests/pantallas';
 import { colorDe, enRojo } from '../productos/tests/stock';
 import { color } from '../diseno';
@@ -29,6 +29,7 @@ import {
   rechazada,
   SEIS,
   TEXTO_014 as T,
+  unaDe,
   usarEntrega,
   yaGuardada,
   yaVista,
@@ -806,27 +807,44 @@ describe('`useEntrega`', () => {
     const primera = servidor.retener('vender');
     const segunda = servidor.retener('vender');
     await pintar();
-    expect(vistas.at(-1)).toEqual({ estado: 'enviando', faltan: 6, entregadas: 0 });
+    expect(vistas.at(-1)).toEqual({ estado: 'enviando', faltan: 6, alEntrar: 0, entregadas: 0 });
     primera('normal');
     await correr();
-    expect(vistas.at(-1)).toEqual({ estado: 'enviando', faltan: 5, entregadas: 1 });
+    expect(vistas.at(-1)).toEqual({ estado: 'enviando', faltan: 5, alEntrar: 0, entregadas: 1 });
     segunda('sin_conexion');
     await correr();
-    expect(vistas.at(-1)).toEqual({ estado: 'esperando', faltan: 5, entregadas: 1 });
+    expect(vistas.at(-1)).toEqual({ estado: 'esperando', faltan: 5, alEntrar: 0, entregadas: 1 });
   });
 
   it('todas: `listo`', async () => {
     celularCerrado(servidor);
     await pintar();
     await correr();
-    expect(vistas.at(-1)).toEqual({ estado: 'listo', faltan: 0, entregadas: 6 });
+    expect(vistas.at(-1)).toEqual({ estado: 'listo', faltan: 0, alEntrar: 0, entregadas: 6 });
   });
 
   it('con 401: `al_entrar`', async () => {
     celularCerrado(servidor);
     servidor.olvidarToken(TOKEN);
     await pintar();
-    expect(vistas.at(-1)).toEqual({ estado: 'al_entrar', faltan: 6, entregadas: 0 });
+    expect(vistas.at(-1)).toEqual({ estado: 'al_entrar', faltan: 6, alEntrar: 6, entregadas: 0 });
+  });
+
+  it('con otras dos sin pase: cuenta aparte las que esperan, y es `al_entrar` solo si son todas', async () => {
+    celularCerrado(servidor);
+    unaDe(AJENA.bodega.id, 50);
+    unaDe(AJENA.bodega.id, 51);
+    const primera = servidor.retener('vender');
+    const segunda = servidor.retener('vender');
+    await pintar();
+    expect(vistas.at(-1)).toEqual({ estado: 'enviando', faltan: 8, alEntrar: 2, entregadas: 0 });
+    primera('normal');
+    await correr();
+    segunda('sin_conexion');
+    await correr();
+    expect(vistas.at(-1)).toEqual({ estado: 'esperando', faltan: 7, alEntrar: 2, entregadas: 1 });
+    await avanzar(31_000);
+    expect(vistas.at(-1)).toEqual({ estado: 'al_entrar', faltan: 2, alEntrar: 2, entregadas: 6 });
   });
 });
 

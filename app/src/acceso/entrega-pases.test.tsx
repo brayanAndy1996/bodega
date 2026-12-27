@@ -36,7 +36,7 @@ import {
   TOKEN,
   token,
 } from './tests/apoyo';
-import { guardarSesion as guardarLaSesion, leerPase } from './sesion';
+import { guardarSesion as guardarLaSesion, leerPase, olvidarSesion } from './sesion';
 import { EL_23, SOLO_DEL_SERVIDOR } from './tests/celulares';
 import { PIN } from './tests/pantallas-celulares';
 
@@ -151,6 +151,84 @@ describe('si la cola no se puede leer, no se suelta ninguno', () => {
     dejar(...diez);
     await entra(AJENA, OTRO_NUMERO);
     expect(pasesGuardados()).toStrictEqual([NUEVO, ...diez.slice(0, 9)]);
+  });
+});
+
+describe('al cerrarse una sesión cuyo pase no se pudo guardar, se agrega con el número vacío', () => {
+  const LA_SUYA: SesionAbierta = { ...SESION, token: OTRO_TOKEN };
+  const VACIO = ['', OTRO_TOKEN, BODEGA.id];
+  const diez = Array.from({ length: 10 }, (_, i) => unPase(i + 1, otraBodega(i + 1)));
+  async function seCierra(sesion: SesionAbierta, quien: 'persona' | 'servidor' = 'servidor') {
+    almacen.set('sesion', JSON.stringify(sesion));
+    await expect(terminar(olvidarSesion(sesion.token, quien))).resolves.toBe('borrada');
+  }
+
+  it.each(['persona', 'servidor'] as const)('la cierra (%s): va primero, y no reemplaza a nadie', async (quien) => {
+    dejar(PASE, unPase(1, otraBodega(1)));
+    await seCierra(LA_SUYA, quien);
+    expect(pasesGuardados()).toStrictEqual([VACIO, PASE, unPase(1, otraBodega(1))]);
+  });
+
+  it('también si no había ninguno', async () => {
+    await seCierra(LA_SUYA);
+    expect(pasesGuardados()).toStrictEqual([VACIO]);
+  });
+
+  it('si alguno ya lleva su token, no se agrega', async () => {
+    dejar(unPase(1, otraBodega(1)), [NUMERO, OTRO_TOKEN, BODEGA.id]);
+    await seCierra(LA_SUYA);
+    expect(pasesGuardados()).toStrictEqual([
+      unPase(1, otraBodega(1)),
+      [NUMERO, OTRO_TOKEN, BODEGA.id],
+    ]);
+  });
+
+  it('dos sesiones así: quedan los dos, también cuando entra alguien', async () => {
+    const DE_OTRA = ['', token(30), otraBodega(30)];
+    dejar(PASE);
+    await seCierra({ token: token(30), bodega: { id: otraBodega(30), nombre: 'Inventada' } });
+    await seCierra(LA_SUYA);
+    expect(pasesGuardados()).toStrictEqual([VACIO, DE_OTRA, PASE]);
+    escribirVentasDeLa006({ cola: SEIS });
+    unaDe(otraBodega(30), 50);
+    await entra(AJENA, OTRO_NUMERO);
+    expect(pasesGuardados()).toStrictEqual([NUEVO, VACIO, DE_OTRA, PASE]);
+  });
+
+  it('no cuenta entre los 5: con ventas por enviar queda además de ellos', async () => {
+    const cinco = diez.slice(0, 5);
+    dejar(VACIO, ...cinco);
+    escribirVentasDeLa006({ cola: SEIS });
+    await entra(AJENA, OTRO_NUMERO);
+    expect(pasesGuardados()).toStrictEqual([NUEVO, VACIO, ...cinco.slice(0, 4)]);
+  });
+
+  it('sí cuenta en el tope de 10: al cerrarse y al entrar se va el más antiguo', async () => {
+    dejar(...diez);
+    diez.forEach(([, , bodega], i) => unaDe(bodega, 100 + i));
+    escribirVentasDeLa006({ cola: SEIS });
+    await seCierra(LA_SUYA);
+    expect(pasesGuardados()).toStrictEqual([VACIO, ...diez.slice(0, 9)]);
+    await entra(AJENA, OTRO_NUMERO);
+    expect(pasesGuardados()).toStrictEqual([NUEVO, VACIO, ...diez.slice(0, 8)]);
+  });
+
+  it.each(['', ' ', '+', 'abc', NUMERO])('no es el pase de ningún número: «%s»', async (escrito) => {
+    dejar(VACIO);
+    await expect(terminar(leerPase(escrito))).resolves.toBeUndefined();
+  });
+
+  it.each<[string, unknown[], string | undefined]>([
+    ['sin otro, va sin pase', [VACIO], undefined],
+    ['con el suyo de antes, va ese', [VACIO, PASE], TOKEN],
+  ])('al volver a entrar no se envía: %s', async (_, pases, enviado) => {
+    celularCerrado(servidor, [], pases);
+    await enIngreso();
+    servidor.responder('ingresar', { status: 201, cuerpo: { token: token(40), bodega: BODEGA } });
+    await llenarIngreso(NUMERO, PIN);
+    await pulsar('Ingresar');
+    await tocable('Ajustes');
+    expect(servidor.de('ingresar').map((p) => p.cuerpo?.pase)).toEqual([enviado]);
   });
 });
 

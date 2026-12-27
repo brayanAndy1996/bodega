@@ -143,6 +143,20 @@ INGRESO.push([
   },
 ]);
 
+/** El texto más largo de la tarjeta: seis pueden salir y dos no. */
+const MAS_LARGO = T.esperandoYOtras(8, 6, 2);
+const dosSinPase = () => [50, 51].forEach((n) => unaDe(AJENA.bodega.id, n));
+INGRESO.push([
+  'sin conexión, y otras que esperan que alguien entre, con el aviso',
+  async () => {
+    await conElAviso(() => {
+      dosSinPase();
+      IDS.forEach((id) => servidor.trabadas.add(id));
+    });
+    await seLee(MAS_LARGO);
+  },
+]);
+
 /** 01c. En la bienvenida, `enIngreso` la deja a la vista. */
 const BIENVENIDA: Estado[] = [
   [
@@ -181,6 +195,16 @@ const BIENVENIDA: Estado[] = [
     },
   ],
 ];
+BIENVENIDA.push([
+  'sin conexión, otras que esperan que alguien entre, y una no aceptada',
+  async () => {
+    celularCerrado(servidor, [rechazada(8), ...SEIS]);
+    dosSinPase();
+    servidor.cortado = true;
+    await enIngreso(EL_23, '/');
+    await seLee(MAS_LARGO, T.noEntro);
+  },
+]);
 /** La tarjeta de la nube. */
 const laTarjeta = () => {
   const esa = aLaVista().filter((e) =>

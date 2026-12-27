@@ -62,6 +62,8 @@ export const losPases = () => jest.requireActual<LosPases>('../../acceso/sesion'
 export type Entrega = {
   estado: 'enviando' | 'esperando' | 'al_entrar' | 'listo';
   faltan: number;
+  /** Cuántas de `faltan` no salen hasta volver a entrar. */
+  alEntrar: number;
   entregadas: number;
 };
 /** `ventas/entrega.ts`. */
@@ -128,6 +130,11 @@ export const TEXTO_014 = {
     `Faltan enviar ${n} ventas. Se enviarán cuando vuelvas a entrar. No borres la app.`,
   alEntrarUna:
     'Falta enviar 1 venta. Se enviará cuando vuelvas a entrar. No borres la app.',
+  // Unas pueden salir (`solas`) y otras no (`luego`). En singular, letra por letra en la prueba.
+  enviandoYOtras: (solas: number, luego: number) =>
+    `Enviando ${solas} ventas… Deja la app abierta. Otras ${luego} se enviarán cuando vuelvas a entrar.`,
+  esperandoYOtras: (todas: number, solas: number, luego: number) =>
+    `Faltan enviar ${todas} ventas: ${solas} se enviarán solas cuando haya internet y ${luego}, cuando vuelvas a entrar. No borres la app.`,
   listo: (n: number) => `Listo. Se enviaron las ${n} ventas que faltaban.`,
   listaUna: 'Listo. Se envió la venta que faltaba.',
   noEntro: '1 venta de S/ 12.00 no entró a tus cuentas. Toca para verla.',

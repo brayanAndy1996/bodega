@@ -27,6 +27,7 @@ import {
   almacen,
   avanzar,
   cambiarEstado,
+  error,
   expuestoEnAlgunLado,
   guardarSesion,
   llenarIngreso,
@@ -260,12 +261,12 @@ describe('CA-18 · las ventas de una bodega sin pase', () => {
       await seLee(T.alEntrarUna);
     });
 
-    it('con seis que sí tienen: se cuentan juntas, salen solo esas seis, y quedan dos', async () => {
+    it('con seis que sí tienen: se dice cada parte, salen solo esas seis, y quedan dos', async () => {
       celularCerrado(servidor);
       const DOS = [unaDe(VISPERA, 50), unaDe(VISPERA, 51)];
       servidor.cortado = true;
       await enIngreso(EL_23, ruta);
-      await seLee(T.esperando(8));
+      await seLee(T.esperandoYOtras(8, 6, 2));
       servidor.cortado = false;
       await avanzar(61_000);
       await seLee(T.alEntrar(2));
@@ -274,6 +275,59 @@ describe('CA-18 · las ventas de una bodega sin pase', () => {
       expect(entraron()).toEqual(IDS);
       expect(servidor.enviadas().filter((id) => DOS.includes(id))).toEqual([]);
       expect(enLaCola()).toEqual(DOS);
+    });
+
+    it('mientras se envían las que pueden, dice cuántas esperan', async () => {
+      celularCerrado(servidor);
+      unaDe(VISPERA, 50);
+      unaDe(VISPERA, 51);
+      const soltar = servidor.retener('vender');
+      await enIngreso(EL_23, ruta);
+      await seLee(T.enviandoYOtras(6, 2));
+      soltar('normal');
+      await avanzar(1000);
+      await seLee(T.alEntrar(2));
+      noDice('Enviando', 'Listo.');
+    });
+
+    it('una y una, en singular', async () => {
+      celularCerrado(servidor, SEIS.slice(0, 1));
+      unaDe(VISPERA, 50);
+      const soltar = servidor.retener('vender');
+      await enIngreso(EL_23, ruta);
+      await seLee(
+        'Enviando 1 venta… Deja la app abierta. Otra se enviará cuando vuelvas a entrar.',
+      );
+      soltar('sin_conexion');
+      await avanzar(1000);
+      await seLee(
+        'Faltan enviar 2 ventas: 1 se enviará sola cuando haya internet y 1, cuando vuelvas a entrar. No borres la app.',
+      );
+      await avanzar(31_000);
+      await seLee(T.alEntrarUna);
+    });
+
+    it('una de dos bodegas recibe un 401: la otra sigue, y al terminar quedan las del 401', async () => {
+      celularCerrado(servidor, SEIS, [PASE, ['911222333', AJENA.token, VISPERA]]);
+      const DOS = [unaDe(VISPERA, 50), unaDe(VISPERA, 51)];
+      servidor.cerrarEste(SOLO_DEL_SERVIDOR, AJENA.token);
+      servidor.olvidarToken(TOKEN);
+      const [primera, segunda] = [servidor.retener('vender'), servidor.retener('vender')];
+      await enIngreso(EL_23, ruta);
+      // Todavía nadie sabe que ese token ya no sirve.
+      await seLee(T.enviando(8));
+      primera(error(401, 'sesion_cerrada', SOLO_DEL_SERVIDOR));
+      await avanzar(100);
+      await seLee(T.enviandoYOtras(2, 6));
+      segunda('sin_conexion');
+      await avanzar(1000);
+      await seLee(T.esperandoYOtras(8, 2, 6));
+      await avanzar(31_000);
+      await seLee(T.alEntrar(6));
+      noDice('Listo.', 'cuando haya internet');
+      expect(enLaCola()).toEqual(IDS);
+      expect(entraron()).toEqual(DOS);
+      expect(servidor.enviadas().filter((id) => IDS.includes(id))).toEqual([IDS[0]]);
     });
   });
 

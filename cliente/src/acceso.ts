@@ -919,3 +919,59 @@ export function revisarMarcadas(
     leerRevisadas,
   );
 }
+
+const esMasVendido = (v: unknown): v is MasVendido =>
+  esObjeto(v) &&
+  typeof v.producto_id === 'string' &&
+  typeof v.nombre === 'string' &&
+  [v.unidades, v.gramos, v.importe].every(esEntero);
+
+const esPeriodo = (v: unknown): v is Periodo =>
+  esObjeto(v) &&
+  typeof v.desde === 'string' &&
+  [v.ventas, v.vendido, v.fiado, v.efectivo, v.de_pagos, v.devuelto].every(esEntero) &&
+  Array.isArray(v.mas_vendidos) &&
+  v.mas_vendidos.every(esMasVendido);
+
+function leerResumen(cuerpo: unknown): Resumen | undefined {
+  if (!esObjeto(cuerpo)) return undefined;
+  const { hoy, de_hoy, de_7_dias, del_mes, dias } = cuerpo;
+  const bien =
+    typeof hoy === 'string' &&
+    [de_hoy, de_7_dias, del_mes].every(esPeriodo) &&
+    Array.isArray(dias) &&
+    dias.length === 7 &&
+    dias.every((d) => esObjeto(d) && typeof d.dia === 'string' && esEntero(d.vendido));
+  return bien ? (cuerpo as Resumen) : undefined;
+}
+
+/** La ganancia puede no venir, o venir en `null`: no se sabe. */
+const esGanancia = (v: unknown): v is Ganancia =>
+  esObjeto(v) && esEntero(v.sin_costo) && (v.ganancia == null || esEntero(v.ganancia));
+
+function leerResumenDueno(cuerpo: unknown): ResumenDueno | undefined {
+  if (!esObjeto(cuerpo)) return undefined;
+  const { resumen, de_hoy, de_7_dias, del_mes } = cuerpo;
+  const bien = leerResumen(resumen) && [de_hoy, de_7_dias, del_mes].every(esGanancia);
+  return bien ? (cuerpo as ResumenDueno) : undefined;
+}
+
+/** Lo vendido hoy, en 7 días y en el mes, sin ganancia. */
+export function verResumen(url: string, token: string): Promise<Resultado<Resumen>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).GET('/v1/resumen', { headers: conSesion(token), signal }),
+    [200],
+    leerResumen,
+  );
+}
+
+/** El mismo, con la ganancia de cada periodo. Solo el dueño. */
+export function verResumenDueno(url: string, token: string): Promise<Resultado<ResumenDueno>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).GET('/v1/dueno/resumen', { headers: conSesion(token), signal }),
+    [200],
+    leerResumenDueno,
+  );
+}

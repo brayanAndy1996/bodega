@@ -35,5 +35,6 @@ export {
   type Saldo,
   vueltoDePago,
 } from './deuda';
+export { alturas, sinSigno } from './resumen';
 export { escribirSoles, leerSoles } from './soles';
 export { centimos, gramos, type Centimos, type Gramos } from './tipos';

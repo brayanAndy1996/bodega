@@ -15,6 +15,7 @@ import type { Centimos } from '../calculo';
 import { direccionDelServidor } from '../conexion/direccion';
 import { guardarClientes, perderSesion } from '../productos/catalogo';
 import { pendientes } from '../productos/recados';
+import { algoCambio } from '../resumen/resumen';
 import { abrirVentas, enviarEsta, sesionDeVentas, verVentas } from '../ventas/ventas';
 import { AVISO_AL_ANULAR_PAGO } from './textos';
 
@@ -133,6 +134,13 @@ async function pedir(
   const resultado = await enviar(direccionDelServidor(), token);
   if (sesionDeVentas() !== sesion) return { estado: 'cerrada' };
   if (resultado.estado === 'listo') void guardarClientes(token, resultado.datos.cliente);
+  // También si ya estaba: entró un pago que este celular no sabía.
+  if (
+    resultado.estado === 'listo' ||
+    (resultado.estado === 'rechazado' && resultado.codigo === 'pago_ya_guardado')
+  ) {
+    algoCambio();
+  }
   if (resultado.estado !== 'rechazado') return resultado;
   if (resultado.codigo === 'sesion_cerrada') {
     await perderSesion(token, resultado);

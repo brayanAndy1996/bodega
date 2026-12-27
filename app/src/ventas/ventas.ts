@@ -189,6 +189,16 @@ export function suscribirVentas(avisar: () => void): () => void {
   };
 }
 
+const alEntrar = new Set<() => void>();
+
+/** Avisa de cada venta de este celular que entró a las cuentas. */
+export function suscribirEntradas(avisar: () => void): () => void {
+  alEntrar.add(avisar);
+  return () => {
+    alEntrar.delete(avisar);
+  };
+}
+
 function publicar(mio: Abierto, cambios: Partial<Ventas>) {
   if (mio !== abierto) return;
   visto = { ...visto, ...cambios };
@@ -683,6 +693,7 @@ async function recorrer(mio: Abierto): Promise<boolean> {
       mio.cola = mio.cola.filter((v) => v.id !== venta.id);
       if (mio.entrega) mio.entrega.entregadas += 1;
       publicar(mio, colaQueSeVe(mio));
+      alEntrar.forEach((avisar) => avisar());
       const { productos, cliente } = resultado.datos;
       void guardarEnCatalogo(token, ...productos);
       if (cliente) void guardarClientes(token, cliente);

@@ -11,11 +11,11 @@ Empieza cuando la 017 esté cerrada; P1 no espera. Cada agente **escribe solo en
 | P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F2 | hecha |
 | K0 | arquitecto | Opus · medium | 017 programada | — | — | ∥ P1 | hecha |
 | K1 | orquestador | — | K0, 017 cerrada | — | — | no | hecha |
-| T0 | tester | Sonnet · high | K1 | — | — | no | en curso |
-| B1 | backend | Sonnet · high | T0 | — | — | ∥ F1, I1 | pendiente |
+| T0 | tester | Sonnet · high | K1 | — | — | no | hecha |
+| B1 | backend | Sonnet · high | T0 | — | — | ∥ F1, I1 | en curso |
 | B2 | backend | Sonnet · high | B1 | — | — | ∥ F1, F2, I1 | pendiente |
 | I1 | devops | Haiku · medium | K1 | — | — | ∥ B1, F1 | hecha; la imagen la confirma GitHub |
-| F1 | frontend | Sonnet · medium | T0 | — | — | ∥ B1, B2 | pendiente |
+| F1 | frontend | Sonnet · medium | T0 | — | — | ∥ B1, B2 | en curso |
 | F2 | frontend | Sonnet · high | F1, P1 | — | — | ∥ B2, T1 | pendiente |
 | T1 | tester | Sonnet · high | B2 | después | — | ∥ F2, T2 | pendiente |
 | T2 | tester | Sonnet · high | F2 | después | — | ∥ T1 | pendiente |
@@ -113,6 +113,7 @@ Lo de Rust sale de aplicar el esqueleto en `d565858`, agregar `nombres: None` y 
 | `servidor/tests/comun/mod.rs`: `enviar` | Lee toda respuesta como texto, y un PDF no lo es: con B1 fallarían las dos que esperan. `from_utf8_lossy` basta |
 | `app/src/acceso/ajustes.test.tsx` y las que cuentan lo que se toca en «Ajustes», «Productos» y «Detalle» | Dos filas y tres enlaces; un botón en cada una de las otras |
 | `app/src/productos/`: las que crean un producto con código | «Producto nuevo» hace un pedido más: el servidor simulado contesta `null` |
+| `app/src/productos/stock-detalle.test.tsx`: CA-19 «no tiene «Imprimir etiqueta»» | CA-15: ahora la tiene. La prueba pasa a pedirla |
 
 ## Para `POR-PROBAR.md`
 

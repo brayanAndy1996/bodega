@@ -89,7 +89,7 @@ export default function Resumen() {
             alVerPorEnviar={() => router.navigate('/por-enviar')}
             alVerGastos={() => router.navigate('/gastos')}
           />
-        ) : estado === 'sin_conexion' ? (
+        ) : noPudoCerrar ? null : estado === 'sin_conexion' ? (
           <View style={estilos.sinCifras}>
             <View style={estilos.sombra}>
               <Image source={celular} resizeMode="contain" style={estilos.dibujo} />

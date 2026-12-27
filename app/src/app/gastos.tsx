@@ -161,7 +161,7 @@ function DeUnaSesion() {
     </View>
   ) : undefined;
 
-  const encima = anotando || quitando !== null;
+  const encima = !ajeno && (anotando || quitando !== null);
 
   return (
     <View style={estilos.todo}>

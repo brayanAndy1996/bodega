@@ -277,14 +277,16 @@ Sirve para ver que una venta hecha desde un celular que después se cierra llega
 
 ## Cómo probar el resumen y la ganancia
 
-Sirve para ver que lo que vendes, fías, cobras y anulas se suma bien en **Inicio** y en **Resumen**. Usa datos inventados. Para ver el resumen necesitas internet.
+Sirve para ver que lo que vendes, fías, cobras y anulas se suma bien en **Inicio** y en **Resumen**. Usa datos inventados.
+
+Las cifras de ejemplo de esta sección, como «S/ 14.25», son solo ejemplos. No son lo que saldrá si sigues los pasos.
 
 1. Levanta el servidor con `docker compose -f infra/docker-compose.yml up -d --build` y corre `npm run app`, como en **Cómo empezar**.
 2. Entra con tu cuenta de prueba.
-3. Anota una mercadería con su costo: toca **Productos**, toca el producto, toca **Llegó más** y escribe cuánto pagaste. Un producto sin costo sale aparte en el resumen.
-4. Vende en efectivo: arma una venta, toca **Cobrar**, toca **Efectivo** y toca **Confirmar venta**.
-5. Fía una venta: arma otra, toca **Cobrar**, toca **Fiado** y elige un cliente inventado, como «Cliente de prueba».
-6. Cobra un fiado: abre **Fiados**, toca al cliente, toca **Registrar pago**, escribe un monto en efectivo que termine en 0 y toca **Anotar pago de S/**.
+3. Anota una mercadería con su costo: toca **Productos**, toca el producto y toca **Llegó más**. Escribe en **¿Cuánto llegó?** la cantidad y en **¿Cuánto pagaste por todo? (opcional)** lo que pagaste. Toca **Sumar N al stock** (N es la cantidad que escribiste; antes de escribirla dice **Sumar al stock**). Un producto sin costo sale aparte en el resumen.
+4. Vende en efectivo: arma una venta, toca **Cobrar**, toca **Efectivo**, toca **Justo** (o el billete con que paga) y toca **Confirmar venta**.
+5. Fía una venta: arma otra, toca **Cobrar** y toca **Fiado**. Aparece **¿A quién le fías?**. Si no hay clientes, o no está el tuyo, toca **+ Cliente nuevo**, escribe en **¿Cómo se llama?** un nombre inventado, como «Cliente de prueba», y toca **Guardar cliente**. Vuelves a **Cobrar** con ese cliente elegido. Toca **Fiar S/ … a Cliente de prueba**.
+6. Cobra un fiado: toca **Fiados** en la barra de abajo, toca al cliente y toca **Registrar pago**. En **¿Cómo te paga?** toca **Efectivo**. En **¿Cuánto te paga?** escribe un monto que termine en 0 céntimos, o toca **Todo: S/ …**. Toca **Anotar pago de S/ …**.
 7. Anula una venta: en **Inicio**, toca **Ver ventas**, toca una venta, toca **Anular venta** y luego **Sí, anular**.
 
 Ahora mira **Inicio**:
@@ -295,17 +297,22 @@ Ahora mira **Inicio**:
 Ahora mira **Resumen**:
 
 - Arriba están los periodos: **Hoy · 7 días · Este mes**.
-- Los tres cuadros dicen, por ejemplo, «S/ 14.25 ganancia», «5 ventas» y «S/ 24.70 en efectivo». Lo que dice **Hoy** debe ser lo mismo que el total de **Ver ventas**.
+- Salen los cuadros de ganancia, ventas y efectivo. Por ejemplo: «S/ 14.25 ganancia», «5 ventas» y «S/ 24.70 en efectivo». Lo que dice **Hoy** debe ser lo mismo que el total de **Ver ventas**.
 - Si hay productos sin costo, sale: «S/ 4.90 de lo que vendiste no tiene costo anotado. No está en tu ganancia.»
 - Si ninguno tenía costo, la ganancia sale como «—» con este texto: «No se sabe cuánto ganaste: lo que vendiste no tiene costo anotado. Escribe cuánto te cuesta cada producto y lo sabrás en tus próximas ventas.»
 - Si vendiste bajo el costo, la ganancia sale en rojo, como «S/ 0.50 pérdida».
 - En **Para cuadrar tu caja** sale lo que fue fiado, como «S/ 15.00 de lo que vendiste fue fiado», y lo que del efectivo son pagos de fiados, como «S/ 8.50 del efectivo son pagos de fiados».
 - Abajo están las barras de los últimos 7 días, y la última dice «hoy».
-- **Lo que más vendiste** muestra hasta tres productos, con sus unidades y sus soles.
+- **Lo que más vendiste** muestra los productos que más se vendieron, con sus unidades y sus soles.
 
 En **Inicio**, debajo, sale **Lo más vendido**, con **Ver todos**.
 
-Si no ves un cambio, espera un minuto y vuelve a abrir **Resumen**. Si no hay internet, sale: «Para ver tu resumen necesitas internet.»
+Si no ves un cambio, espera un minuto y vuelve a abrir **Resumen**.
+
+Si no hay internet:
+
+- Si ya veías cifras, sale: «Sin internet. Puede faltar lo último que se vendió.»
+- Si no había cifras, sale: «Para ver tu resumen necesitas internet.» y el botón **Probar de nuevo**.
 
 ## Cómo pasar una bodega de prueba a Básico
 

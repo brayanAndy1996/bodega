@@ -15,7 +15,7 @@ import { suscribirAnuladas } from '../ventas/hechas';
 import { diaDeLima } from '../ventas/textos';
 import {
   abrirVentas,
-  enviarPendientes,
+  envioEnCurso,
   sesionDeVentas,
   suscribirEntradas,
   suscribirVentas,
@@ -173,10 +173,10 @@ function pedir(mio: Abierto): void {
 
 async function traer(mio: Abierto): Promise<void> {
   anotarPedido(mio);
-  // Primero lo que falta enviar: cincuenta ventas, un pedido.
+  // Si se está enviando, se espera a que termine: cincuenta ventas, un pedido.
   await abrirVentas(mio.sesion);
   if (mio !== abierto) return;
-  if (verVentas().porEnviar.some((venta) => !venta.trabada)) await enviarPendientes();
+  if (verVentas().porEnviar.some((venta) => !venta.trabada)) await envioEnCurso();
 
   while (mio === abierto) {
     anotarPedido(mio);

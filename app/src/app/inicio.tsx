@@ -35,6 +35,9 @@ import { Ilustracion } from '../productos/Ilustracion';
 import { SinTarjetas } from '../productos/SinTarjetas';
 import { precioDe, TarjetaProducto } from '../productos/TarjetaProducto';
 import { useCatalogo } from '../productos/useCatalogo';
+import { LoMasVendido } from '../resumen/LoMasVendido';
+import { TarjetaHoy } from '../resumen/TarjetaHoy';
+import { useResumen } from '../resumen/useResumen';
 import { NotaNoSalio } from '../tiquetera/AvisoImpresion';
 import {
   type Abierta,
@@ -67,6 +70,8 @@ export default function Inicio() {
   const deCatalogo = useCatalogo();
   const { sesion, catalogo, sinInternet } = deCatalogo;
   const ventas = useVentas();
+  const { cifras, estado } = useResumen();
+  const tarde = useTardo(cifras === null);
   const { nuevas } = useMarcadas();
   const { width, height } = useWindowDimensions();
   const conTeclado = useTeclado();
@@ -123,6 +128,15 @@ export default function Inicio() {
     setAviso(null);
     if (sePuedeAgregar()) setAbierta(paraAgregar(null));
   }, []);
+
+  // Los de los últimos 7 días que el celular tiene: con su precio y su dibujo.
+  const masVendidos = useMemo(
+    () =>
+      (cifras?.resumen.de_7_dias.mas_vendidos ?? []).flatMap(
+        ({ producto_id }) => catalogo.productos.find((p) => p.id === producto_id) ?? [],
+      ),
+    [cifras, catalogo.productos],
+  );
 
   const { olvidada, lineas, ultima } = ventas;
   const ancho = (width - 2 * espacio.margen - (COLUMNAS - 1) * ENTRE_COLUMNAS) / COLUMNAS;
@@ -263,9 +277,19 @@ export default function Inicio() {
           ListHeaderComponent={
             <View style={estilos.sobreLaLista}>
               {notasArriba ? null : notas}
-              <UltimaVenta ultima={ultima} alVer={() => router.navigate('/ventas')} />
+              {/* Sin internet o si tarda, queda lo de antes. */}
+              {cifras || (estado === 'cargando' && !tarde) ? (
+                <TarjetaHoy
+                  vendido={cifras ? cifras.resumen.de_hoy.vendido : null}
+                  porEnviar={porEnviar.length}
+                  alVerResumen={() => router.navigate('/resumen')}
+                  alVerVentas={() => router.navigate('/ventas')}
+                />
+              ) : (
+                <UltimaVenta ultima={ultima} alVer={() => router.navigate('/ventas')} />
+              )}
               {celdas.length > 0 ? (
-                <View style={estilos.seccion}>
+                <View style={[estilos.seccion, width < 390 && estilos.seccionJunta]}>
                   <Text style={estilos.tituloSeccion} accessibilityRole="header">
                     Sin código de barras
                   </Text>
@@ -275,7 +299,15 @@ export default function Inicio() {
             </View>
           }
           ListFooterComponent={
-            !sinTarjetas && sueltos.length === 0 && lineas.length === 0 ? <Nada /> : undefined
+            masVendidos.length > 0 ? (
+              <LoMasVendido
+                productos={masVendidos}
+                alTocar={tocar}
+                alVerTodos={() => router.navigate('/productos')}
+              />
+            ) : !sinTarjetas && sueltos.length === 0 && lineas.length === 0 ? (
+              <Nada />
+            ) : undefined
           }
           ListEmptyComponent={
             <SinTarjetas
@@ -300,6 +332,20 @@ function useTeclado(): boolean {
     return () => oyentes.forEach((oyente) => oyente.remove());
   }, []);
   return abierto;
+}
+
+/** Si las cifras llevan 3 segundos sin llegar. */
+function useTardo(faltan: boolean): boolean {
+  const [tardo, setTardo] = useState(false);
+  useEffect(() => {
+    if (!faltan) return;
+    const reloj = setTimeout(() => setTardo(true), 3000);
+    return () => {
+      clearTimeout(reloj);
+      setTardo(false);
+    };
+  }, [faltan]);
+  return tardo;
 }
 
 /** La de hoy en Lima; si no hay, una fila. Las dos abren «Ventas». */
@@ -429,7 +475,7 @@ function Nada() {
 }
 
 const estilos = StyleSheet.create({
-  cabeza: { paddingTop: 26, paddingHorizontal: espacio.margen, gap: 16 },
+  cabeza: { paddingTop: 26, paddingHorizontal: espacio.margen, gap: espacio.entre },
   encabezado: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   tienda: { width: 44, height: 44 },
   titulos: { flex: 1, minWidth: 0 },
@@ -460,9 +506,14 @@ const estilos = StyleSheet.create({
     color: color.tinta,
   },
   // Abajo sobra lo que tapa la barra.
-  lista: { paddingTop: 16, paddingHorizontal: espacio.margen, paddingBottom: 40, gap: 16 },
+  lista: {
+    paddingTop: espacio.entre,
+    paddingHorizontal: espacio.margen,
+    paddingBottom: 40,
+    gap: espacio.entre,
+  },
   pregunta: { paddingTop: 70 },
-  sobreLaLista: { gap: 16 },
+  sobreLaLista: { gap: espacio.entre },
   hallado: { gap: 12 },
   nota: { paddingVertical: 12, paddingHorizontal: 16 },
   textoNota: { fontFamily: letra.normal, fontSize: 15, lineHeight: 21, color: color.tinta },
@@ -518,6 +569,8 @@ const estilos = StyleSheet.create({
     justifyContent: 'space-between',
     columnGap: 10,
   },
+  // A 360, el título y «Toca para agregar» van en un renglón.
+  seccionJunta: { columnGap: 4 },
   tituloSeccion: { fontFamily: letra.semi, fontSize: tamanos.subtitulo, color: color.tinta },
   pista: { fontFamily: letra.normal, fontSize: tamanos.detalle, color: color.tintaSuave },
   fila: { gap: ENTRE_COLUMNAS },

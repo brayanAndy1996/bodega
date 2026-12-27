@@ -659,6 +659,9 @@ export function enviarPendientes(): Promise<void> {
   return mio.recorrido;
 }
 
+/** El recorrido que ya está en camino, si hay uno. No empieza otro: no cambia el orden de envío. */
+export const envioEnCurso = (): Promise<void> => abierto?.recorrido ?? Promise.resolve();
+
 /** Con qué token sale esa venta. `undefined`: ya no hay con cuál, hasta que alguien entre. */
 function tokenDe({ sesion, entrega }: Abierto, { id }: EnCola): string | undefined {
   if (sesion) return sesion.token;

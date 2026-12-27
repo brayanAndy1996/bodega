@@ -6,16 +6,25 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icono, type NombreDeIcono } from '../acceso/Iconos';
 import { color, conAlfa, degradado, letra, lineal, tamanos } from '../diseno';
 
-type Seccion = { ruta: '/inicio' | '/productos' | '/fiados'; icono: NombreDeIcono; texto: string };
+type Seccion = {
+  ruta: '/inicio' | '/productos' | '/fiados' | '/resumen';
+  icono: NombreDeIcono;
+  texto: string;
+};
 
 const ANTES: Seccion[] = [
   { ruta: '/inicio', icono: 'inicio', texto: 'Inicio' },
   { ruta: '/productos', icono: 'productos', texto: 'Productos' },
 ];
 const FIADOS: Seccion = { ruta: '/fiados', icono: 'cuaderno', texto: 'Fiados' };
+const RESUMEN: Seccion = { ruta: '/resumen', icono: 'grafico', texto: 'Resumen' };
 
 /** La barra de abajo de «Inicio», las listas y los detalles. «Escanear» va al medio. */
-export function Barra({ en = 'productos' }: { en?: 'inicio' | 'productos' | 'fiados' }) {
+export function Barra({
+  en = 'productos',
+}: {
+  en?: 'inicio' | 'productos' | 'fiados' | 'resumen';
+}) {
   const router = useRouter();
   const { bottom } = useSafeAreaInsets();
   const activa = `/${en}`;
@@ -44,8 +53,7 @@ export function Barra({ en = 'productos' }: { en?: 'inicio' | 'productos' | 'fia
         </LinearGradient>
       </Pressable>
       {punto(FIADOS)}
-      {/* El lugar de «Resumen»: así «Escanear» no se corre. */}
-      <View style={estilos.hueco} />
+      {punto(RESUMEN)}
     </View>
   );
 }
@@ -56,7 +64,7 @@ function Punto({
   activo = false,
   alTocar,
 }: {
-  icono: NombreDeIcono;
+  icono: Seccion['icono'];
   texto: string;
   activo?: boolean;
   alTocar: () => void;
@@ -83,7 +91,7 @@ const estilos = StyleSheet.create({
     paddingHorizontal: 6,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
-    backgroundColor: conAlfa(color.blanco, 0.93),
+    backgroundColor: color.blanco,
     boxShadow: `0px -8px 24px ${conAlfa(color.tinta, 0.09)}`,
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -107,7 +115,6 @@ const estilos = StyleSheet.create({
   },
   relleno: { flex: 1, borderRadius: 29, alignItems: 'center', justifyContent: 'center' },
   apagado: { opacity: 0.7 },
-  hueco: { flex: 1 },
   texto: { fontFamily: letra.media, fontSize: tamanos.detalle, color: color.tintaSuave },
   textoActivo: { fontFamily: letra.semi, color: color.verde },
 });

@@ -35,6 +35,7 @@ import { actualizarCatalogo } from '../../productos/catalogo';
 import { NotaSinInternet } from '../../productos/Destacado';
 import { useCatalogo } from '../../productos/useCatalogo';
 import { useReintento } from '../../productos/useEnvio';
+import { PorEnviar } from '../../ventas/PorEnviar';
 import { FilaPorRevisar } from '../../ventas/PorRevisar';
 import { escribirHora, MEDIOS, nombreDelDia } from '../../ventas/textos';
 import { useMarcadas } from '../../ventas/useMarcadas';
@@ -46,12 +47,6 @@ const PUEDE_HABER_MAS = 'Sin internet. Puede haber ventas más nuevas.';
 const NO_HAY_HOY = 'Hoy todavía no hay ventas.';
 const NO_HUBO = 'Ese día no hubo ventas.';
 const NO_MAS = 'No se pudieron traer más. Toca para probar otra vez.';
-
-const NOTA = {
-  angulo: degradado.destacado.angulo,
-  colores: [degradado.destacado.colores[0]!, degradado.destacado.colores[2]!],
-  posiciones: [0, 1],
-};
 
 const soles = (monto: number) => escribirSoles(centimos(monto));
 
@@ -248,30 +243,6 @@ function Suma({ suma }: { suma: VentasDelDia['suma'] }) {
   );
 }
 
-/** Lo de este celular que todavía no está en la suma. */
-function PorEnviar({ cuantas, alTocar }: { cuantas: number; alTocar: () => void }) {
-  const [falta, noEsta] =
-    cuantas === 1
-      ? ['Falta enviar 1 venta.', 'No está en esta suma.']
-      : [`Faltan enviar ${cuantas} ventas.`, 'No están en esta suma.'];
-  return (
-    <Pressable
-      onPress={alTocar}
-      accessibilityRole="button"
-      accessibilityLabel={`${falta} ${noEsta}`}
-      style={({ pressed }) => [estilos.porEnviar, pressed && estilos.tocado]}
-    >
-      <LinearGradient {...lineal(NOTA, 350, 68)} style={estilos.nota}>
-        <Icono nombre="nube" tamano={24} color={color.verde} grosor={1.9} />
-        <Text style={estilos.textoNota}>
-          <Text style={estilos.fuerte}>{falta}</Text> {noEsta}
-        </Text>
-        <Icono nombre="adelante" tamano={20} color={color.tinta} grosor={1.9} />
-      </LinearGradient>
-    </Pressable>
-  );
-}
-
 function Fila({ venta, alTocar }: { venta: VentaDeLista; alTocar: () => void }) {
   const { primero, lineas, hora, medio, total, anulada } = venta;
   const nombre = lineas > 1 ? `${primero} y ${lineas - 1} más` : primero;
@@ -372,26 +343,6 @@ const estilos = StyleSheet.create({
     color: color.tinta,
   },
   cuantas: { fontFamily: letra.media, fontSize: tamanos.cuerpo, color: color.tinta },
-  porEnviar: { minHeight: tactil.minimo },
-  nota: {
-    paddingVertical: 12,
-    paddingLeft: 16,
-    paddingRight: 14,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: color.blanco,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  textoNota: {
-    flex: 1,
-    fontFamily: letra.normal,
-    fontSize: 15,
-    lineHeight: 22,
-    color: color.tinta,
-  },
-  fuerte: { fontFamily: letra.semi },
   fila: {
     ...estiloTarjeta,
     minHeight: 66,

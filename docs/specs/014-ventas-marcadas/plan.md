@@ -119,6 +119,7 @@ Descartado: cambiar el motivo de las ya cerradas (borra por qué se cerraron, y 
 | `ventas/ventas.ts` | `bodegasPorEnviar(): Promise<string[] \| null>`, las que tienen ventas sin rechazo (`null`: no se pudo leer). `leerParaEntregar` lee toda la cola, primero las que tienen pase. `Ventas.deOtras: number`, contado al leer la de la sesión |
 | `acceso/sesion.ts` | `guardarSesion` conserva los pases que diga `bodegasPorEnviar`. `pasesConBodega` no cambia; la entrega necesita además saber si no se pudieron leer |
 | `ventas/entrega.ts` | `pasesSinSesion` distingue tres: hay sesión, no se pudo leer, y los pases, aunque sean ninguno. Solo el primero no abre el archivo; el segundo pone `ilegible` y se vuelve a probar |
+| `ventas/entrega.ts`, `ventas/textos.ts` | `Entrega` suma `alEntrar: number`, cuántas de `faltan` no salen hasta volver a entrar. `estado` es `al_entrar` solo si son todas |
 | `app/index.tsx`, `app/ingreso.tsx` | La bienvenida abre la entrega. Las dos muestran las mismas piezas: van en un solo componente de `ventas/`, no copiadas |
 | `app/por-enviar.tsx`, `app/ajustes.tsx` | Decide `sesionGuardada` y no `leerSesion`. Lo de otra bodega |
 | `ventas/marcadas.ts`, `useMarcadas.ts`, `app/marcadas.tsx` | El `hasta` de un segundo antes. `sin_respuesta` sin texto: lo arma la pantalla con las `nuevas` de ahora. Pedir al volver la señal pasa al hook, y la pantalla deja de tener el suyo |

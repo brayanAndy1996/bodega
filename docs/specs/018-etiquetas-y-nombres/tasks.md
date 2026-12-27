@@ -2,13 +2,15 @@
 
 Empieza cuando la 017 esté cerrada; P1 no espera. Cada agente **escribe solo en las carpetas de su tarea**. Contexto de todos: `spec.md` y `contrato/valores.md`. Los commits los hace el orquestador; si tocan pruebas, van aparte como `test(018): …`. Pruebas de la app con `--maxWorkers=2`, y un proceso pesado a la vez.
 
+**El esqueleto está hecho sobre `d565858`** y no trae pruebas, `cliente/` ni la letra. `/v1/nombres` ya responde como con los nombres apagados: 401, 422 o `null`. `/v1/etiquetas` da 400 y 401, y con una sesión llega a un `todo!()`. Tras K1 no compilan las pruebas de `servidor`, hasta T0.
+
 **Ninguna prueba sale a internet.** Open Food Facts es siempre un simulador en `127.0.0.1`. Nadie escribe un contacto de verdad en el repositorio.
 
 | ID | Rol | Modelo · esfuerzo | Depende de | TDD | ADV | ∥ | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F2 | hecha |
-| K0 | arquitecto | Opus · medium | 017 cerrada | — | — | ∥ P1 | pendiente |
-| K1 | orquestador | — | K0 | — | — | no | pendiente |
+| K0 | arquitecto | Opus · medium | 017 programada | — | — | ∥ P1 | hecha; `git apply` lo prueba K1 |
+| K1 | orquestador | — | K0, 017 cerrada | — | — | no | pendiente |
 | T0 | tester | Sonnet · high | K1 | — | — | no | pendiente |
 | B1 | backend | Sonnet · high | T0 | — | — | ∥ F1, I1 | pendiente |
 | B2 | backend | Sonnet · high | B1 | — | — | ∥ F1, F2, I1 | pendiente |
@@ -100,12 +102,15 @@ Hecho cuando: los dos niveles del CI en verde.
 
 ## Pruebas de specs anteriores que cambian
 
-Sale de leer el código de `5201125`; T0 la completa corriendo las suites.
+Lo de Rust sale de aplicar el esqueleto en `d565858`, agregar `nombres: None` y correr toda la suite: 1 222 pasan y 6 fallan, las de las filas 2 a 4. Lo de la app, de leerla; T0 lo completa. `cuerpos.rs` y `costos.rs` siguen en verde sin tocarlas.
 
 | Qué | Por qué |
 | --- | --- |
-| `servidor/tests/`: donde se arma `Ajustes` | Un campo más: `nombres`, vacío |
-| `servidor/tests/base_aislamiento.rs` y `cuerpos.rs` | Recorren `openapi.json`: dos rutas nuevas, y la de etiquetas lleva identificadores en una lista |
+| `servidor/tests/`: `comun/mod.rs` y `base_escenarios_{003,005,006,008,009,010}.rs`, 7 lugares que arman `Ajustes` | Un campo más: `nombres: None`. Sin eso, de `servidor` solo compila `capas.rs` |
+| `servidor/tests/base_aislamiento.rs`, 4: `ca_08_toda_ruta_…`, `ca_08_una_ruta_…`, `ca_08_sin_token_…` y `ca_08_con_la_sesion_de_a_…` | Dos rutas sin caso. Etiquetas: propio 200, y ajeno con el `producto_id` de B. Nombres: propio 200, sin ajenos. La última espera a B1 |
+| `servidor/tests/base_token_cerrado.rs`: `ca_05_las_demas_rutas_dan_401` | Hay que decirle un `{codigo}` que exista |
+| `servidor/tests/base_costos.rs`: `ca_15_ninguna_ruta_de_todos_…` | Llega al `todo!()` de etiquetas: espera a B1, sin cambiarla |
+| `servidor/tests/comun/mod.rs`: `enviar` | Lee toda respuesta como texto, y un PDF no lo es: con B1 fallarían las dos que esperan. `from_utf8_lossy` basta |
 | `app/src/acceso/ajustes.test.tsx` y las que cuentan lo que se toca en «Ajustes», «Productos» y «Detalle» | Dos filas y tres enlaces; un botón en cada una de las otras |
 | `app/src/productos/`: las que crean un producto con código | «Producto nuevo» hace un pedido más: el servidor simulado contesta `null` |
 

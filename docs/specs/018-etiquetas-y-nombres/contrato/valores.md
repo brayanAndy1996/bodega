@@ -8,6 +8,8 @@ Lo que aquí no aparece sigue como en `valores.md` de la 004, la 005 y la 017. L
 | --- | --- | --- |
 | 422 | `etiquetas_invalidas` | Puedes hacer de 1 a 200 etiquetas por vez. |
 
+`GET /v1/nombres/{codigo}` da 401 o 422 `codigo_invalido`, en ese orden. Nunca 400: una dirección que no se entiende es un código mal escrito.
+
 ## Topes de etiquetas
 
 - De 1 a 200 sumando todas. Cada cantidad, 1 o más. Un producto va una sola vez en la lista. Con eso, el pedido más grande pesa 13 437 bytes y entra en los 16 KB de siempre.

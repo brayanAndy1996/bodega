@@ -6,9 +6,9 @@ La base no cambia.
 
 | Dónde | Qué |
 | --- | --- |
-| `api/crates/contratos/`, `api/Cargo.toml` y los de cada crate, `api/deny.toml`, `servidor/src/{fallo,filas,lib}.rs` | Vienen en el esqueleto |
+| `api/crates/contratos/`, `api/Cargo.toml` y el de `servidor`, `api/deny.toml`, `servidor/src/{fallo,filas,lib}.rs` | Vienen en el esqueleto |
 | `api/crates/dominio/src/` | `barras.rs`, `nombre_de_fuera.rs` y `cupo.rs`, nuevos |
-| `api/crates/datos/src/productos.rs` | `productos_por_id` |
+| `api/crates/datos/src/productos.rs` | `productos_por_id`, con `productos_de` |
 | `api/crates/servidor/` | `src/etiquetas.rs`, `src/nombres.rs`; `src/main.rs`: la variable; `fuentes/`: las dos Poppins y su licencia |
 | `infra/` | `servidor.Dockerfile`: certificados; `docker-compose.yml`: `NOMBRES_CONTACTO: ${NOMBRES_CONTACTO:-}` |
 | `cliente/src/acceso.ts` | `crearEtiquetas`, `buscarNombre` y el código nuevo |
@@ -19,7 +19,7 @@ La base no cambia.
 
 ## Contratos
 
-Las dos rutas, en `contrato/openapi.json`. Firmas del esqueleto:
+Las dos rutas, en `contrato/openapi.json`. Firmas:
 
 ```rust
 // dominio · puras
@@ -39,7 +39,7 @@ compartirPdf(pdf: Uint8Array): Promise<'cerrado' | 'sin_espacio' | 'sin_modulo'>
 useNombre(codigo: string, puede: boolean): { estado: 'nada' | 'buscando' | 'no_esta' } | { estado: 'llego'; nombre: string }
 ```
 
-**Etiquetas**: sesión, fila propia `Etiquetas(bodega)` (de uno en uno, 5 s), leer, y dibujar con `spawn_blocking` y dos turnos para todo el servidor, como los PIN. No frena ventas ni retiene una conexión al dibujar: 200 tardaron 0.08 s.
+**Etiquetas**: sesión, fila propia `Etiquetas(bodega)` (de uno en uno, 5 s), mirar otra vez la sesión (`ya_no_puede`, como el resumen), leer, y dibujar con `spawn_blocking` y dos turnos para todo el servidor, como los PIN. No frena ventas ni retiene una conexión al dibujar: 200 tardaron 0.08 s.
 
 **Nombres**: sesión, código, memoria, cupo, y afuera. Nunca con una transacción abierta.
 
@@ -57,13 +57,11 @@ useNombre(codigo: string, puede: boolean): { estado: 'nada' | 'buscando' | 'no_e
 | `expo-sharing` · `expo-file-system` | 58.0.25 · 58.0.18 | MIT | Compartir y guardar (ya en la arquitectura) |
 | Pruebas: `hayro` · `zxing-cpp` (`bundled`) | 0.10.0 · 0.5.6 | Apache-2.0 o MIT · Apache-2.0 | Dibujar el PDF y leerlo |
 
-Vistas el 2026-12-27 en crates.io, npm y OSV. Las de Rust compilan juntas, y `cargo deny` pasa si acepta `ISC` y `CDLA-Permissive-2.0`, permisivas. `serde_json` pasa de pruebas a uso. Letra: Poppins 4.004, OFL.
+Vistas el 2026-12-27 en crates.io, npm y OSV. `cargo deny` pasa si acepta `ISC` y `CDLA-Permissive-2.0`, permisivas. `serde_json` pasa de pruebas a uso. Letra: Poppins 4.004, OFL.
 
 La imagen del servidor no trae certificados: sin ellos todo nombre falla.
 
 ## Pantallas
-
-Trece estados.
 
 - **Etiquetas** (13b), 6: con 24; en 0; con el que vino de «Detalle»; sin códigos propios; sin internet; 360×640 con teclado y más de 200.
 - **Productos** (09g), 1: la etiqueta de P9 junto al «+», de 48.

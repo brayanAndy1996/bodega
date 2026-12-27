@@ -1,8 +1,10 @@
 // CA-12 y CA-13 (spec 016): «Anotar gasto». Textos de contrato/valores.md y cifras escritas a mano.
-import { TextInput } from 'react-native';
+import { screen } from 'expo-router/testing-library';
+import { DeviceEventEmitter, Keyboard, TextInput } from 'react-native';
 
 import {
   avanzar,
+  avisos,
   campo,
   escrito,
   prepararCelular,
@@ -12,7 +14,7 @@ import { elMartes } from '../acceso/tests/resumen';
 import { medidasDeSiempre, medirDe, saleElTeclado } from '../clientes/tests/pantallas';
 import { noSeVenJuntos } from '../clientes/tests/pantallas-pagos';
 import { cerrarApp } from '../productos/tests/catalogo';
-import { teclaAtras } from '../productos/tests/stock';
+import { sinCortar, teclaAtras } from '../productos/tests/stock';
 import { dice, noDice, toqueSeco } from '../ventas/tests/anular';
 import { boton, botones, HOY } from '../ventas/tests/pantallas';
 import { irA, TIENDA_POR_KILO } from '../ventas/tests/ventas';
@@ -99,6 +101,38 @@ describe('CA-12 · tres toques y el monto', () => {
     await llenar('Luz', '86.40');
     expect(noSeVenJuntos(() => false, await campo(T.cuanto), await boton(ANOTAR))).toEqual([]);
   });
+
+  // Con el teclado abierto, el aviso quitaba sitio y tapaba la casilla del monto (V1).
+  it.each([
+    ['sin concepto', '', '5', T.sinConcepto],
+    ['sin monto', 'Luz', '', T.sinMonto],
+    ['con 0', 'Luz', '0', T.montoCero],
+    ['con un monto muy alto', 'Luz', '100000', T.montoAlto],
+  ])(
+    'a 360 × 640, %s: se cierra el teclado, queda lo escrito y se ven la casilla y el aviso',
+    async (_, concepto, monto, aviso) => {
+      medirDe(360, 640);
+      await abrirGastos(servidor);
+      await abrirHoja();
+      await saleElTeclado(280);
+      // Como en el celular: al cerrarse el teclado la pantalla recupera su alto.
+      const cerrarTeclado = jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => {
+        medirDe(360, 640);
+        DeviceEventEmitter.emit('keyboardDidHide', {});
+      });
+      // El simulado de React Native trae las llamadas de antes.
+      cerrarTeclado.mockClear();
+      await llenar(concepto, monto);
+      await enviar();
+      expect(cerrarTeclado).toHaveBeenCalled();
+      expect(avisos()).toEqual([aviso]);
+      expect([await escrito(T.enQue), await escrito(T.cuanto)]).toEqual([concepto, monto]);
+      const casilla = await campo(T.cuanto);
+      const dicho = screen.getByText(sinCortar(aviso));
+      expect(noSeVenJuntos(() => false, casilla, dicho)).toEqual([]);
+      expect(servidor.de('anotar_gasto')).toEqual([]);
+    },
+  );
 
   it.each([
     ['', '5', T.sinConcepto],

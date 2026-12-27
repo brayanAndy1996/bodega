@@ -243,6 +243,15 @@ Corregir a un cliente (RF-108) ya está: a la 026 le quedan ocultar, anonimizar 
 - **025**: una hoja de gastos sin los quitados, y el proveedor de cada compra. Un concepto que empieza en `=` es un ataque del catálogo.
 - **Publicación**: el servidor se actualiza antes que la app. Con uno anterior, «Resumen» diría que falta internet.
 
+### Lo que la 017 deja listo, y para quién
+
+- **018**: sus cambios en «Producto nuevo» van arriba; el mínimo y la fecha, al final.
+- **023**: un vendedor ve los avisos igual que el dueño: no llevan costos.
+- **025**: dos columnas más en productos.
+- **026**: un producto oculto no avisa ni entra en la lista de compras.
+- **Quien ponga algo al lado de un nombre**: que baje de renglón si no entra, como la etiqueta de «Avisos».
+- **Publicación**: el servidor se actualiza antes que la app. Con uno anterior, guardar un mínimo o una fecha da error. Una app anterior que edita un producto le borra los dos datos: todos los celulares se actualizan a la vez.
+
 ## Qué puede ir en paralelo
 
 Dos a la vez como máximo, con el contrato de ambas ya subido:

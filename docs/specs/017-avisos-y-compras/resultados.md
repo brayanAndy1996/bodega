@@ -8,7 +8,7 @@ Ninguno: nivel C, sin ataque.
 
 2026-12-27, sobre `5201125`. Verificó un tester que no escribió el código. No agregó pruebas ni cambió código.
 
-Los criterios se cumplen. Queda **un problema medio** en la pantalla «Avisos» (nombres partidos a media palabra) y los mutantes todavía corren en GitHub.
+Los criterios se cumplen. El problema medio de «Avisos» (nombres partidos a media palabra) se corrigió y se volvió a medir; quedan dos problemas bajos, que vienen de antes, y los mutantes todavía corren en GitHub.
 
 | Corrida | Comando | Salida |
 | --- | --- | --- |
@@ -20,7 +20,10 @@ Los criterios se cumplen. Queda **un problema medio** en la pantalla «Avisos» 
 | Base de la 016 actualizada | `scripts/con-postgres.sh bash subir-dentro.sh` | 22 comprobaciones bien (10 al sembrar, 12 al mirar), 0 fallan |
 | Capturas y teclado | `WEB=… node estados.cjs`, a 390×844, 360×800 y 360×640 | 56 comprobaciones bien, 0 fallan; ver «Problemas» y «Diferencias» |
 | 120 productos, medianoche | `WEB=… node extra.cjs` | 8 comprobaciones bien, 0 fallan |
-| «Mantequilla» por ancho | `WEB=… node manteq.cjs` | Se parte en 3 de 9 casos; ver «Problemas» |
+| «Mantequilla» por ancho, antes del arreglo | `WEB=… node manteq.cjs` | Se partía en 3 de 9 casos |
+| Filas de «Avisos», con el arreglo | `WEB=… node filas.cjs` | 48 comprobaciones bien, 0 fallan |
+| Palabras largas, con el arreglo | `WEB=… node filas-mayus.cjs` | 84 comprobaciones bien, 0 fallan (con 108 fallaban 5) |
+| Capturas y teclado, con el primer arreglo (108) | `WEB=… node estados.cjs` | 56 comprobaciones bien, 0 fallan |
 | Android | en `app/`: `npx expo export --platform android --max-workers 1 --output-dir <carpeta temporal>` | Sale 0: `entry-….hbc`, 3.7 MB, 1516 módulos |
 | Mutantes de Rust | `infra/ci/mutantes.sh`, en GitHub | En curso: falta el resultado |
 
@@ -39,7 +42,7 @@ Las pruebas nombradas son de las corridas de arriba y todas pasan. «Servidor» 
 | CA-5 El vendedor y los costos | Servidor: `ca_05_el_vendedor_ve_los_dos_datos_y_ningun_costo` | Cumplido |
 | CA-6 Migrar | `datos/tests/base_avisos.rs`: `ca_06_migrar_una_base_de_la_016_deja_los_dos_vacios`. Además, con los programas reales: ver abajo | Cumplido |
 | CA-7 Qué se avisa | `avisos.test.ts`, «CA-7»; `pantallas.test.tsx`, «CA-7». Web, con la tabla de `valores.md` entera: 6 se acaban y 5 vencen en su orden, 2 sin contar, campana 10. Con 16 días no avisa y con 15 sí | Cumplido |
-| CA-8 «Avisos» | `pantallas.test.tsx` y `filtros.test.tsx`, «CA-8»; `llegada.test.tsx`, «la fecha en Detalle». Web: textos y orden; tocar la gaseosa abre su producto; sin nada y sin productos dice lo suyo | Cumplido; ver «Problemas» |
+| CA-8 «Avisos» | `pantallas.test.tsx` y `filtros.test.tsx`, «CA-8»; `llegada.test.tsx`, «la fecha en Detalle». Web: textos y orden; tocar la gaseosa abre su producto; sin nada y sin productos dice lo suyo | Cumplido |
 | CA-9 Filtros | `filtros.test.tsx`, «CA-9». Web: «Se acaban · 6», «Por vencer · 5»; buscar no cambia los números; vacíos | Cumplido |
 | CA-10 Al instante | `pantallas.test.tsx`, «CA-10»; `avisos.test.ts`, «hoy es el día de Lima». Web: con las ventas cortadas se vendieron 3 de 8 gaseosas (mínimo 5); el servidor seguía en 8 y «Avisos» ya decía «Quedan 5». Con reloj simulado, a las 23:59 la campana no avisa y 61 s después dice 1 | Cumplido |
 | CA-11 La lista de compras | `lista.test.ts` (3); `pantallas.test.tsx`, «CA-11 y CA-12». Web: el enlace abierto es, letra por letra, el escrito a mano (abajo). Con 120 van 100 y «y 20 más», sin precios ni cantidades | Cumplido |
@@ -74,15 +77,15 @@ Sembrada con el programa de `c54a77f` (3 productos, 1 llegada, 4 ventas, 1 gasto
 
 ## Problemas
 
-Ninguno alto. Uno medio y dos bajos.
+Ninguno alto ni medio abierto. Dos bajos, de antes (2 y 3).
 
-1. **Medio. En «Avisos», la etiqueta de la derecha aprieta el nombre y lo parte a media palabra.**
-   - Se repite: crear «Mantequilla» con fecha de hace 2 días y stock 9, y abrir «Avisos» a 360 de ancho. Se lee «Manteq / uilla» y «Sácalo / de la / venta».
-   - Medido: a 360, con «Venció hace 2 días» y con «hace 12 días»; a 390, con «hace 12 días»; a 411 y con «Venció ayer», no pasa.
-   - Con nombres largos la fila queda muy alta, con una columna muy angosta; con un stock enorme se parte hasta la cifra («Stock: 9999.9 / 99 kg»).
-   - Es de la 017 (`app/src/app/avisos.tsx`: la etiqueta no cede ancho). Las imágenes del dibujo usan nombres que sí caben.
+1. **Corregido (era medio). En «Avisos», la etiqueta apretaba el nombre y lo partía a media palabra** («Manteq / uilla» a 360 con «Venció hace 2 días»; con stock enorme, hasta la cifra).
+   - Arreglo, en `app/src/app/avisos.tsx` (sobre `5201125`): el nombre y lo de debajo tienen un ancho de partida de 123 por la escala de letra, y si la etiqueta no entra a su lado baja de renglón.
+   - Medido a 360×640, 360×800, 390×844 y 411×891, con «Mantequilla», «Desinfectante», «MANTEQUILLA CON SAL», un nombre de 60 letras y 9999.999 kg, y con vencidos hace 1, 2, 12 y 2186 días: en 160 filas (10 por tamaño y fecha) ninguna palabra ni cifra se parte, todas miden 76 o más, se tocan enteras y nada se sale de la fila ni de la pantalla. Tocar la etiqueta abre el producto.
+   - Las capturas y el teclado se repitieron: 56 bien, 0 fallan. Se repitieron antes de subir el ancho de 108 a 123; con 123 se repitieron las filas. La letra grande no se pudo probar en la web.
 2. **Bajo, viene de antes. En «Inicio», los productos sin código parten «Mantequilla»** («Mantequill / a», a 390 y a 360). La 017 no tocó esa cuadrícula.
 3. **Bajo, viene de antes. En «Detalle», un nombre de 60 letras junto a un precio de S/ 99999.99** queda en una columna angosta y muy larga. Caso extremo.
+4. **Corregido (era bajo). Una sola palabra de unas 14 letras todavía se partía** con 108 de ancho de partida («Acondicionador», «DESINFECTANTE»). Con 123, medido a 360×640, 360×800, 390×844 y 411×891, con «Acondicionador», «DESINFECTANTE», «MANTEQUILLA» y «CHOCOLATE SUBLIME»: en 280 filas ninguna palabra se parte.
 
 ## Diferencias con el diseño
 
@@ -90,6 +93,7 @@ Comparados los 16 estados (17b, 02j, 09f, 11e, 12d y 10e) a tres tamaños, con l
 
 Para que el usuario mire:
 
+- **17b, etiqueta larga (aceptada)**: cuando no entra al lado del nombre («Faltan registrar 2», «Venció hace 2 días»), baja a un renglón propio bajo lo de debajo; en el dibujo va a la derecha.
 - **Mantequilla** sale con la canasta; en el dibujo, con una caja.
 - **02j**: la cuadrícula de «Inicio» tiene otros productos que el dibujo (los de la tabla de avisos); la campana dice 10.
 - **12d a 360×640**: al abrir se ve lo de arriba; al desplazar queda como el dibujo.

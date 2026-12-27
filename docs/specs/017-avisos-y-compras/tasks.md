@@ -17,8 +17,8 @@ Empieza cuando la 016 esté cerrada. Cada agente **escribe solo en las carpetas 
 | F2 | frontend | Sonnet · high | F1, P1 | — | — | ∥ B1, T1 | hecha |
 | T1 | tester | Sonnet · high | B1 | después | — | ∥ F2, T2 | hecha |
 | T2 | tester | Sonnet · high | F2 | después | — | ∥ T1 | hecha |
-| V1 | tester | Sonnet · high | T1, T2 | — | — | no | hecha; un hallazgo medio, corrigiéndose |
-| D1 | devops | Haiku · medium | V1 | — | — | no | pendiente |
+| V1 | tester | Sonnet · high | T1, T2 | — | — | no | hecha |
+| D1 | devops | Haiku · medium | V1 | — | — | no | en curso |
 
 ### P1 · Dibujar las pantallas
 Contexto: `plan.md` («Pantallas»), `valores.md` («Qué se avisa» y «Textos»), `docs/diseno/README.md`, `docs/diseno/generar/`, pantallas 02, 02i, 09, 09d, 10d, 11c, 12c y 17

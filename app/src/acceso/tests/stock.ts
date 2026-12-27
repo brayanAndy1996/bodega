@@ -40,7 +40,14 @@ export type CostoGuardado = { pagado: number; cantidad: number };
 
 /** Una fila del libro. `motivo: null` en una corrección es el primer conteo. */
 export type Movimiento = { id: string; productoId: string; forma: Forma; cantidad: number } & (
-  | { tipo: 'llegada'; delDueno: boolean; pagado: number | null; proveedor: string | null }
+  | {
+      tipo: 'llegada';
+      delDueno: boolean;
+      pagado: number | null;
+      proveedor: string | null;
+      /** 017: la fecha que se escribió. */
+      vence: string | null;
+    }
   | { tipo: 'correccion'; motivo: string | null }
   | { tipo: 'venta'; venta: string }
   /** `anula`: la fila de la venta que devuelve. */
@@ -222,6 +229,7 @@ export function libroDeStock({ buscar, poner }: Productos) {
           anterior.delDueno === delDueno &&
           anterior.pagado === pagado &&
           anterior.proveedor === proveedor &&
+          anterior.vence === (llegada.vence ?? null) &&
           (llegada.precio == null || llegada.precio === ahora.precio);
         return igual ? { status: 200, cuerpo: ahora } : choqueDeStock('ya_guardado', ahora);
       }
@@ -242,15 +250,23 @@ export function libroDeStock({ buscar, poner }: Productos) {
         });
       }
       const precio = llegada.precio ?? actual.precio;
+      // 017, «Al recibir»: mirando lo que había antes de sumar.
+      const nueva = llegada.vence ?? null;
+      const seAcabo = actual.contado && actual.stock <= 0;
+      const queda = seAcabo ? nueva : ([actual.vence, nueva].filter(Boolean).sort()[0] ?? null);
+      const cambia = precio !== actual.precio || queda !== (actual.vence ?? null);
+      const sinFecha: Producto = { ...actual };
+      delete sinFecha.vence;
       const quedo = poner({
-        ...actual,
+        ...sinFecha,
+        ...(queda ? { vence: queda } : {}),
         precio,
         stock: (partirDeCero ? 0 : actual.stock) + llegada.cantidad,
         contado: true,
-        edicion: actual.edicion + (precio === actual.precio ? 0 : 1),
+        edicion: actual.edicion + (cambia ? 1 : 0),
       });
       const comun = { id, productoId: actual.id, cantidad: llegada.cantidad };
-      anotar({ ...comun, forma: actual.se_vende_por, tipo: 'llegada', delDueno, pagado, proveedor });
+      anotar({ ...comun, forma: actual.se_vende_por, tipo: 'llegada', delDueno, pagado, proveedor, vence: nueva });
       if (delDueno) compras.push({ ...comun, pagado, proveedor });
       if (pagado !== null) {
         anotarCosto(actual.id, { pagado, cantidad: llegada.cantidad }, actual.se_vende_por);

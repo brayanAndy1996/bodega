@@ -380,6 +380,17 @@ function revisarCampos(
     : [];
 }
 
+/** 017, «Topes»: de 2020-01-01 a 2099-12-31, y un día que exista. */
+function revisarVence(nombre: string, d: Record<string, unknown>): string[] {
+  if (!('vence' in d)) return [];
+  const v = String(d.vence);
+  const bien =
+    /^20[2-9][0-9]-[0-9]{2}-[0-9]{2}$/.test(v) &&
+    !Number.isNaN(Date.parse(v)) &&
+    new Date(Date.parse(v)).toISOString().startsWith(v);
+  return bien ? [] : [`${nombre}: vence`];
+}
+
 /** Los tipos y límites de `DatosProducto`. */
 function revisarProducto(nombre: string, objeto: unknown): string[] {
   const fallas: string[] = [];
@@ -397,6 +408,10 @@ function revisarProducto(nombre: string, objeto: unknown): string[] {
     fallas.push(`${nombre}: stock fuera de su tope`);
   }
   if (d.stock != null && d.edicion != null) fallas.push(`${nombre}: stock con edicion`);
+  // 017: vacíos no viajan; con algo, dentro de sus topes.
+  const maximo = d.se_vende_por === 'kilo' ? 9_999_999 : 99_999;
+  if ('minimo' in d && !entre(d.minimo, 1, maximo)) fallas.push(`${nombre}: minimo`);
+  fallas.push(...revisarVence(nombre, d));
   return fallas;
 }
 
@@ -408,6 +423,7 @@ function revisarLlegada(nombre: string, objeto: unknown): string[] {
   if (d.se_vende_por !== 'unidad' && d.se_vende_por !== 'kilo') {
     fallas.push(`${nombre}: se_vende_por`);
   }
+  fallas.push(...revisarVence(nombre, d));
   if (!entre(d.cantidad, 1, tope(d.se_vende_por, true))) {
     fallas.push(`${nombre}: cantidad fuera de su tope`);
   }
@@ -1017,6 +1033,9 @@ export function instalarServidor() {
       actual.nombre === datos.nombre &&
       actual.se_vende_por === datos.se_vende_por &&
       actual.precio === datos.precio &&
+      // 017: los dos cuentan en «los mismos datos».
+      (actual.minimo ?? null) === (datos.minimo ?? null) &&
+      (actual.vence ?? null) === (datos.vence ?? null) &&
       (codigo ? codigo === actual.codigo : actual.codigo.startsWith('2'));
     const otroCosto = actual && costo !== null && costo !== mostrado(actual.se_vende_por);
     const igual =
@@ -1053,6 +1072,8 @@ export function instalarServidor() {
       nombre: datos.nombre,
       se_vende_por: datos.se_vende_por,
       precio: datos.precio,
+      ...(datos.minimo == null ? {} : { minimo: datos.minimo }),
+      ...(datos.vence == null ? {} : { vence: datos.vence }),
       stock: 0,
       contado: false,
       version: versionSiguiente(),

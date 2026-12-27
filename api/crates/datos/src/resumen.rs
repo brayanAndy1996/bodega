@@ -289,8 +289,33 @@ impl Lectura {
     /// Lo gastado en esos mismos periodos, por la fecha de cada gasto (spec 016, `valores.md`, «En el
     /// resumen»). Va en su propia suma: unida a las ventas, contaría un gasto una vez por venta. Solo la
     /// llama la ruta del dueño.
-    pub async fn gastado(&mut self, _hoy: Dia) -> Result<Gastado, sqlx::Error> {
-        todo!("spec 016")
+    pub async fn gastado(&mut self, hoy: Dia) -> Result<Gastado, sqlx::Error> {
+        let dias = self.dias_de(hoy).await?;
+        let desdes = dias.desdes();
+        let suma = sqlx::query!(
+            r#"SELECT coalesce(sum(monto) FILTER (WHERE fecha >= $4::text::date), 0)::bigint
+                          AS "de_hoy!",
+                      coalesce(sum(monto) FILTER (WHERE fecha >= $5::text::date), 0)::bigint
+                          AS "de_7_dias!",
+                      coalesce(sum(monto) FILTER (WHERE fecha >= $6::text::date), 0)::bigint
+                          AS "del_mes!"
+                 FROM gastos
+                WHERE bodega_id = $1 AND quitado_en IS NULL
+                  AND fecha BETWEEN $2::text::date AND $3::text::date"#,
+            self.bodega,
+            dias.primero(),
+            dias.hoy,
+            desdes[0],
+            desdes[1],
+            desdes[2]
+        )
+        .fetch_one(&mut *self.tx)
+        .await?;
+        Ok(Gastado {
+            de_hoy: Dinero::centimos(suma.de_hoy),
+            de_7_dias: Dinero::centimos(suma.de_7_dias),
+            del_mes: Dinero::centimos(suma.del_mes),
+        })
     }
 
     async fn dias_de(&mut self, Dia { anio, mes, dia }: Dia) -> Result<Dias, sqlx::Error> {

@@ -5,7 +5,7 @@ use std::fmt;
 
 use dominio::Dinero;
 use dominio::dia::{Dia, Mes};
-use dominio::gasto::Concepto;
+use dominio::gasto::{Concepto, fecha_de_gasto_vale};
 use uuid::Uuid;
 
 use crate::{Escritura, Lectura, Quien};
@@ -127,6 +127,30 @@ pub struct SumaDeCompras {
     pub sin_monto: i64,
 }
 
+/// Como «2026-12».
+fn escrito(Mes { anio, mes }: Mes) -> String {
+    format!("{anio:04}-{mes:02}")
+}
+
+/// Como «2026-12-22».
+fn escrito_el_dia(Dia { anio, mes, dia }: Dia) -> String {
+    format!("{anio:04}-{mes:02}-{dia:02}")
+}
+
+/// Quita de `filas` la que se pidió de más, y dice si estaba: entonces falta otra página.
+fn sobra_una<T>(filas: &mut Vec<T>) -> bool {
+    let hay_mas = i64::try_from(filas.len()).is_ok_and(|van| van > DEL_MES_POR_PAGINA);
+    if hay_mas {
+        filas.pop();
+    }
+    hay_mas
+}
+
+/// El mes con algo más cercano hacia adelante; si no hay y `mes` es de antes del de `hoy`, ese.
+fn el_siguiente(con_algo: Option<String>, mes: Mes, hoy: Dia) -> Option<String> {
+    con_algo.or_else(|| (mes < Mes::de(hoy)).then(|| escrito(Mes::de(hoy))))
+}
+
 impl Lectura {
     /// Los gastos de `mes`, cuando hoy es `hoy`. Con `despues_de`, los que siguen a ese, aunque ya lo
     /// hayan quitado.
@@ -134,42 +158,272 @@ impl Lectura {
     /// `None` si la bodega no tiene el gasto `despues_de`.
     pub async fn gastos_del_mes(
         &mut self,
-        _hoy: Dia,
-        _mes: Mes,
-        _despues_de: Option<Uuid>,
+        hoy: Dia,
+        mes: Mes,
+        despues_de: Option<Uuid>,
     ) -> Result<Option<GastosDelMes>, sqlx::Error> {
-        todo!("spec 016")
+        let sigue = sqlx::query_scalar!(
+            r#"SELECT $2::uuid IS NULL
+                      OR EXISTS (SELECT FROM gastos WHERE bodega_id = $1 AND id = $2) AS "sigue!""#,
+            self.bodega,
+            despues_de
+        )
+        .fetch_one(&mut *self.tx)
+        .await?;
+        if !sigue {
+            return Ok(None);
+        }
+        let desde = format!("{}-01", escrito(mes));
+        let vecinos = sqlx::query!(
+            "SELECT (SELECT to_char(max(fecha), 'YYYY-MM') FROM gastos
+                      WHERE bodega_id = $1 AND quitado_en IS NULL
+                        AND fecha < $2::text::date) AS anterior,
+                    (SELECT to_char(min(fecha), 'YYYY-MM') FROM gastos
+                      WHERE bodega_id = $1 AND quitado_en IS NULL
+                        AND fecha >= ($2::text::date + interval '1 month')::date) AS siguiente",
+            self.bodega,
+            desde
+        )
+        .fetch_one(&mut *self.tx)
+        .await?;
+        let suma = sqlx::query!(
+            r#"SELECT count(*) AS "gastos!", coalesce(sum(monto), 0)::bigint AS "gastado!"
+                 FROM gastos
+                WHERE bodega_id = $1 AND quitado_en IS NULL AND fecha >= $2::text::date
+                  AND fecha < ($2::text::date + interval '1 month')::date"#,
+            self.bodega,
+            desde
+        )
+        .fetch_one(&mut *self.tx)
+        .await?;
+        // Una de más, para saber si falta otra página.
+        let mut filas = sqlx::query!(
+            r#"SELECT id, concepto, monto, to_char(fecha, 'YYYY-MM-DD') AS "fecha!"
+                 FROM gastos g
+                WHERE g.bodega_id = $1 AND g.quitado_en IS NULL AND g.fecha >= $2::text::date
+                  AND g.fecha < ($2::text::date + interval '1 month')::date
+                  AND ($3::uuid IS NULL
+                       OR (g.fecha, g.en, g.id) < (SELECT fecha, en, id FROM gastos
+                                                    WHERE bodega_id = $1 AND id = $3))
+                ORDER BY g.fecha DESC, g.en DESC, g.id DESC LIMIT $4"#,
+            self.bodega,
+            desde,
+            despues_de,
+            DEL_MES_POR_PAGINA + 1
+        )
+        .fetch_all(&mut *self.tx)
+        .await?;
+        let hay_mas = sobra_una(&mut filas);
+        Ok(Some(GastosDelMes {
+            mes: escrito(mes),
+            hoy: escrito_el_dia(hoy),
+            anterior: vecinos.anterior,
+            siguiente: el_siguiente(vecinos.siguiente, mes, hoy),
+            suma: SumaDeGastos {
+                gastos: suma.gastos,
+                gastado: Dinero::centimos(suma.gastado),
+            },
+            gastos: filas
+                .into_iter()
+                .map(|fila| Gasto {
+                    id: fila.id,
+                    concepto: fila.concepto,
+                    monto: Dinero::centimos(fila.monto),
+                    fecha: fila.fecha,
+                })
+                .collect(),
+            hay_mas,
+        }))
     }
 
     /// Lo mismo con las compras. `None` si la bodega no tiene la compra `despues_de`.
     pub async fn compras_del_mes(
         &mut self,
-        _hoy: Dia,
-        _mes: Mes,
-        _despues_de: Option<Uuid>,
+        hoy: Dia,
+        mes: Mes,
+        despues_de: Option<Uuid>,
     ) -> Result<Option<ComprasDelMes>, sqlx::Error> {
-        todo!("spec 016")
+        let sigue = sqlx::query_scalar!(
+            r#"SELECT $2::uuid IS NULL
+                      OR EXISTS (SELECT FROM compras WHERE bodega_id = $1 AND id = $2) AS "sigue!""#,
+            self.bodega,
+            despues_de
+        )
+        .fetch_one(&mut *self.tx)
+        .await?;
+        if !sigue {
+            return Ok(None);
+        }
+        let desde = format!("{}-01", escrito(mes));
+        // El mes es el de Lima: sus dos medianoches se comparan con la hora guardada.
+        let vecinos = sqlx::query!(
+            "SELECT (SELECT to_char(m.en AT TIME ZONE 'America/Lima', 'YYYY-MM')
+                       FROM movimientos_stock m
+                      WHERE m.bodega_id = $1 AND m.tipo = 'llegada'
+                        AND m.en < $2::text::date::timestamp AT TIME ZONE 'America/Lima'
+                        AND EXISTS (SELECT FROM compras c
+                                     WHERE c.bodega_id = $1 AND c.id = m.id)
+                      ORDER BY m.en DESC LIMIT 1) AS anterior,
+                    (SELECT to_char(m.en AT TIME ZONE 'America/Lima', 'YYYY-MM')
+                       FROM movimientos_stock m
+                      WHERE m.bodega_id = $1 AND m.tipo = 'llegada'
+                        AND m.en >= ($2::text::date + interval '1 month')
+                                    AT TIME ZONE 'America/Lima'
+                        AND EXISTS (SELECT FROM compras c
+                                     WHERE c.bodega_id = $1 AND c.id = m.id)
+                      ORDER BY m.en LIMIT 1) AS siguiente",
+            self.bodega,
+            desde
+        )
+        .fetch_one(&mut *self.tx)
+        .await?;
+        let suma = sqlx::query!(
+            r#"SELECT count(*) AS "compras!", coalesce(sum(c.pagado), 0)::bigint AS "pagado!",
+                      count(*) FILTER (WHERE c.pagado IS NULL) AS "sin_monto!"
+                 FROM movimientos_stock m
+                 JOIN compras c ON c.bodega_id = m.bodega_id AND c.id = m.id
+                WHERE m.bodega_id = $1 AND c.bodega_id = $1 AND m.tipo = 'llegada'
+                  AND m.en >= $2::text::date::timestamp AT TIME ZONE 'America/Lima'
+                  AND m.en < ($2::text::date + interval '1 month') AT TIME ZONE 'America/Lima'"#,
+            self.bodega,
+            desde
+        )
+        .fetch_one(&mut *self.tx)
+        .await?;
+        // Una de más, para saber si falta otra página.
+        let mut filas = sqlx::query!(
+            r#"SELECT m.id, m.producto_id, p.nombre, m.por_kilo, m.cambio, c.pagado, c.proveedor,
+                      to_char(m.en AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS "dia!"
+                 FROM movimientos_stock m
+                 JOIN compras c ON c.bodega_id = m.bodega_id AND c.id = m.id
+                 JOIN productos p ON p.bodega_id = m.bodega_id AND p.id = m.producto_id
+                WHERE m.bodega_id = $1 AND c.bodega_id = $1 AND p.bodega_id = $1
+                  AND m.tipo = 'llegada'
+                  AND m.en >= $2::text::date::timestamp AT TIME ZONE 'America/Lima'
+                  AND m.en < ($2::text::date + interval '1 month') AT TIME ZONE 'America/Lima'
+                  AND ($3::uuid IS NULL
+                       OR (m.en, m.id) < (SELECT en, id FROM movimientos_stock
+                                           WHERE bodega_id = $1 AND id = $3))
+                ORDER BY m.en DESC, m.id DESC LIMIT $4"#,
+            self.bodega,
+            desde,
+            despues_de,
+            DEL_MES_POR_PAGINA + 1
+        )
+        .fetch_all(&mut *self.tx)
+        .await?;
+        let hay_mas = sobra_una(&mut filas);
+        Ok(Some(ComprasDelMes {
+            mes: escrito(mes),
+            hoy: escrito_el_dia(hoy),
+            anterior: vecinos.anterior,
+            siguiente: el_siguiente(vecinos.siguiente, mes, hoy),
+            suma: SumaDeCompras {
+                compras: suma.compras,
+                pagado: Dinero::centimos(suma.pagado),
+                sin_monto: suma.sin_monto,
+            },
+            compras: filas
+                .into_iter()
+                .map(|fila| CompraHecha {
+                    id: fila.id,
+                    producto: fila.producto_id,
+                    nombre: fila.nombre,
+                    por_kilo: fila.por_kilo,
+                    cantidad: fila.cambio,
+                    pagado: fila.pagado.map(Dinero::centimos),
+                    proveedor: fila.proveedor,
+                    dia: fila.dia,
+                })
+                .collect(),
+            hay_mas,
+        }))
+    }
+
+    /// El gasto `id` como está guardado, y si lo quitaron.
+    async fn gasto(&mut self, id: Uuid) -> Result<Option<(Gasto, bool)>, sqlx::Error> {
+        let fila = sqlx::query!(
+            r#"SELECT concepto, monto, to_char(fecha, 'YYYY-MM-DD') AS "fecha!",
+                      quitado_en IS NOT NULL AS "quitado!"
+                 FROM gastos WHERE bodega_id = $1 AND id = $2"#,
+            self.bodega,
+            id
+        )
+        .fetch_optional(&mut *self.tx)
+        .await?;
+        Ok(fila.map(|fila| {
+            let gasto = Gasto {
+                id,
+                concepto: fila.concepto,
+                monto: Dinero::centimos(fila.monto),
+                fecha: fila.fecha,
+            };
+            (gasto, fila.quitado)
+        }))
     }
 }
 
 impl Escritura {
     /// El día de ahora en Lima, según la base.
     pub async fn hoy(&mut self) -> Result<Dia, sqlx::Error> {
-        todo!("spec 016")
+        self.0.hoy().await
     }
 
     /// Anota el gasto. Lo primero que se cumpla de `valores.md`, «Anotar»: la fecha se mira al final.
     pub async fn anotar_gasto(
         &mut self,
-        _quien: Quien,
-        _hoy: Dia,
-        _gasto: GastoNuevo<'_>,
+        quien: Quien,
+        hoy: Dia,
+        gasto: GastoNuevo<'_>,
     ) -> Result<Anotado, sqlx::Error> {
-        todo!("spec 016")
+        let pedido = Gasto {
+            id: gasto.id,
+            concepto: gasto.concepto.texto().to_owned(),
+            monto: gasto.monto,
+            fecha: escrito_el_dia(gasto.fecha),
+        };
+        if let Some((guardado, _)) = self.0.gasto(gasto.id).await? {
+            return Ok(if guardado == pedido {
+                Anotado::Repetido(guardado)
+            } else {
+                Anotado::YaGuardado
+            });
+        }
+        if !fecha_de_gasto_vale(gasto.fecha, hoy) {
+            return Ok(Anotado::FechaInvalida);
+        }
+        sqlx::query!(
+            "INSERT INTO gastos (bodega_id, id, concepto, monto, fecha, usuario_id)
+             VALUES ($1, $2, $3, $4, $5::text::date, $6)",
+            self.0.bodega,
+            pedido.id,
+            pedido.concepto,
+            pedido.monto.en_centimos(),
+            pedido.fecha,
+            quien.usuario
+        )
+        .execute(&mut *self.0.tx)
+        .await?;
+        Ok(Anotado::Nuevo(pedido))
     }
 
     /// Deja el gasto sin efecto. La fila queda, con quién y cuándo.
-    pub async fn quitar_gasto(&mut self, _quien: Quien, _id: Uuid) -> Result<Quitado, sqlx::Error> {
-        todo!("spec 016")
+    pub async fn quitar_gasto(&mut self, quien: Quien, id: Uuid) -> Result<Quitado, sqlx::Error> {
+        let Some((gasto, quitado)) = self.0.gasto(id).await? else {
+            return Ok(Quitado::NoExiste);
+        };
+        if quitado {
+            return Ok(Quitado::Antes(gasto));
+        }
+        sqlx::query!(
+            "UPDATE gastos SET quitado_en = now(), quitado_por = $3
+              WHERE bodega_id = $1 AND id = $2",
+            self.0.bodega,
+            id,
+            quien.usuario
+        )
+        .execute(&mut *self.0.tx)
+        .await?;
+        Ok(Quitado::Ahora(gasto))
     }
 }

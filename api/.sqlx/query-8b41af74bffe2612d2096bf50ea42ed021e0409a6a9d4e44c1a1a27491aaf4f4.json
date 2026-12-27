@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT $2::uuid IS NULL\n                      OR EXISTS (SELECT FROM compras WHERE bodega_id = $1 AND id = $2) AS \"sigue!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sigue!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "8b41af74bffe2612d2096bf50ea42ed021e0409a6a9d4e44c1a1a27491aaf4f4"
+}

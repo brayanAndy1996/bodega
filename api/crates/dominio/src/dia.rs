@@ -1,6 +1,15 @@
 //! Un día del calendario, como lo pide la lista de ventas (spec 009), y un mes, como lo piden los
 //! gastos y las compras (spec 016).
 
+/// El número que dicen esas cifras ASCII; `None` si alguna no lo es.
+fn numero(cifras: &[u8]) -> Option<i32> {
+    cifras.iter().try_fold(0, |van, cifra| {
+        cifra
+            .is_ascii_digit()
+            .then(|| van * 10 + i32::from(cifra - b'0'))
+    })
+}
+
 /// Un día que existe, del año 1970 al 9999. Va antes que otro si es menor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Dia {
@@ -15,13 +24,6 @@ impl Dia {
     pub fn leer(texto: &str) -> Option<Self> {
         let &[a, b, c, d, b'-', e, f, b'-', g, h] = texto.as_bytes() else {
             return None;
-        };
-        let numero = |cifras: &[u8]| {
-            cifras.iter().try_fold(0, |van, cifra| {
-                cifra
-                    .is_ascii_digit()
-                    .then(|| van * 10 + i32::from(cifra - b'0'))
-            })
         };
         let (anio, mes, dia) = (numero(&[a, b, c, d])?, numero(&[e, f])?, numero(&[g, h])?);
         let bisiesto = anio % 4 == 0 && (anio % 100 != 0 || anio % 400 == 0);
@@ -46,12 +48,16 @@ pub struct Mes {
 
 impl Mes {
     /// Lee «2026-12»: cuatro y dos cifras. `None` si no es así o ese mes no existe.
-    pub fn leer(_texto: &str) -> Option<Self> {
-        todo!("spec 016")
+    pub fn leer(texto: &str) -> Option<Self> {
+        let &[a, b, c, d, b'-', e, f] = texto.as_bytes() else {
+            return None;
+        };
+        let (anio, mes) = (numero(&[a, b, c, d])?, numero(&[e, f])?);
+        (anio >= 1970 && (1..=12).contains(&mes)).then_some(Self { anio, mes })
     }
 
     /// El mes de ese día.
-    pub fn de(_dia: Dia) -> Self {
-        todo!("spec 016")
+    pub fn de(Dia { anio, mes, .. }: Dia) -> Self {
+        Self { anio, mes }
     }
 }

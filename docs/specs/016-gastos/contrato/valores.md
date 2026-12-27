@@ -47,13 +47,14 @@ Todos llevan `ErrorApi`. Orden en las cuatro rutas: 400, 401, 403, 422 y luego 4
 - **50 por página**. Gastos: por `fecha`, luego por cuándo se anotó, luego por `id`; compras: por su hora y luego por `id`. De mayor a menor.
 - `despues_de` es la última recibida; si no es de la bodega, 404. Vale una que se quitó en medio.
 - `suma` es del mes entero en todas las páginas.
+- Las dos hacen la fila de los resúmenes (015): de a uno por bodega, 503 a los 5 segundos. Al tomar su turno, y antes de leer, se miran otra vez la sesión y el rol: 401 o 403 si cambiaron.
 - `anterior` y `siguiente`: los meses más cercanos que tienen algo en esa lista. Si no hay ninguno adelante y `mes` es de antes de este, `siguiente` es este.
 
 **Una compra** es una llegada con fila en `compras`: la que anotó el dueño. Su día es el de Lima en que se anotó. El nombre del producto es el de ahora; la forma, la de cuando llegó. Sin lo pagado, `pagado` va vacío y cuenta en `sin_monto`. No sale lo que anotó un vendedor (S8) ni el costo escrito a mano.
 
 ## En el resumen
 
-`Ganancia`, de `GET /v1/dueno/resumen`, suma el campo `gastos`: los del periodo, por su `fecha`, sin los quitados. **No se resta de `ganancia`** (S7), y `GET /v1/resumen` no cambia.
+`Ganancia`, de `GET /v1/dueno/resumen`, suma el campo `gastos`: los del periodo, por su `fecha`, sin los quitados, leídos en el mismo instante que lo demás. Con la ganancia vacía o sin ventas, `gastos` va igual. **No se resta de `ganancia`** (S7), y `GET /v1/resumen` no cambia.
 
 ## Los gastos de la bodega
 
@@ -90,11 +91,11 @@ Diciembre: `compras` 4, `pagado` 97.00, `sin_monto` 1. Además, el 20/12 un vend
 
 ## Siempre cuadra
 
-Después de cada prueba con base: `gastos` de los tres periodos es lo que suman las filas sin quitar, contadas una por una en otra consulta.
+Después de cada prueba con base: `gastos` de los tres periodos es lo que suman las filas sin quitar, contadas una por una en otra consulta, también en una bodega con gastos y sin ventas; y el de este mes es `suma.gastado` de `GET /v1/dueno/gastos`.
 
 ## Permisos
 
-`mb_tienda` lee `gastos`, agrega filas sin `en`, y solo cambia `quitado_en` y `quitado_por`. No borra. `mb_plataforma`, nada. Borrar la bodega se los lleva.
+`mb_tienda` lee `gastos`, agrega filas sin `en`, `quitado_en` ni `quitado_por`, y solo cambia `quitado_en` y `quitado_por`. No borra. `mb_plataforma`, nada. Borrar la bodega se los lleva.
 
 ## Textos en la app
 
@@ -134,5 +135,7 @@ El monto se lee como el precio de la 004. Los días se nombran como en «Ventas�
 - Nada se guarda en archivos. Vive en memoria y se olvida al salir, con `sesion_cerrada` o al entrar otra cuenta.
 - La hoja usa un solo `id` hasta que el servidor contesta 200, 201 o 409; después, uno nuevo. Cerrarla olvida lo escrito: si quedó alguna duda, la lista se pide otra vez y lo dice.
 - «¿Cuándo fue?» empieza en hoy, según el celular, y se mueve de a un día con flechas, sin pasar de «Qué fechas valen».
-- Anotar o quitar llama a `algoCambio` (015): la siguiente cifra de «Resumen» no espera el minuto.
+- Anotar o quitar llama a `algoCambio` (015), también con 409 o 404, que dicen que la lista era otra: la siguiente cifra de «Resumen» no espera el minuto. Como siempre, sí espera el envío en curso, y no empieza ninguno. La lista de gastos no espera envíos: no depende de las ventas.
+- La tarjeta «Gastos» sale de `ganancias`: si es `null`, no hay tarjeta. Se quita con ella, en el 403.
+- Con 403 `solo_dueno`, «Gastos y compras» muestra el mensaje del servidor y nada más, como «Ventas por revisar» (014).
 - La app no suma dinero: muestra `suma` y `gastos`.

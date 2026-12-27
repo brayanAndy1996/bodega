@@ -1,0 +1,835 @@
+diff --git a/api/crates/contratos/src/errores.rs b/api/crates/contratos/src/errores.rs
+index ff804436a5bc8952ba1ea6160ad23e58f1925eb9..d95f95c30e6d71f79489b7b84325ff348a3c29e9 100644
+--- a/api/crates/contratos/src/errores.rs
++++ b/api/crates/contratos/src/errores.rs
+@@ -82,6 +82,18 @@ pub enum CodigoError {
+     TopeDeCelulares,
+     /// 404: esa bodega nunca tuvo ese celular.
+     CelularNoExiste,
++    /// 422: el concepto de un gasto queda vacío o pasa de 40 caracteres.
++    ConceptoInvalido,
++    /// 422: el monto de un gasto no va de S/ 0.01 a S/ 99 999.99.
++    GastoInvalido,
++    /// 422: la fecha de un gasto no va del día 1 del mes pasado a hoy.
++    FechaInvalida,
++    /// 409: ese identificador ya es de un gasto con otros datos. Queda el primero, sin cambios.
++    GastoYaGuardado,
++    /// 404: la bodega no tiene ese gasto.
++    GastoNoExiste,
++    /// 404: la bodega no tiene esa compra.
++    CompraNoExiste,
+     /// 429: demasiados PIN errados en esta cuenta desde este celular, o en este número desde
+     /// celulares que nunca entraron.
+     DemasiadosIntentos,
+diff --git a/api/crates/contratos/src/gastos.rs b/api/crates/contratos/src/gastos.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..5be5617a5d22b21c8af7f4147109b6a760d1a823
+--- /dev/null
++++ b/api/crates/contratos/src/gastos.rs
+@@ -0,0 +1,125 @@
++//! Gastos y compras de un mes (RF-044; S7 y S8). Solo salen por las rutas `/v1/dueno/`.
++
++use serde::{Deserialize, Serialize};
++use utoipa::ToSchema;
++use uuid::Uuid;
++
++use crate::{Centimos, SeVendePor};
++
++// Sin `Debug` en lo que lleva el concepto: puede nombrar a alguien y no debe llegar a un registro.
++
++/// Dinero que salió y no es mercadería.
++#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct Gasto {
++    pub id: Uuid,
++    #[schema(example = "Luz")]
++    pub concepto: String,
++    pub monto: Centimos,
++    /// Un día de Lima.
++    #[schema(pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", example = "2026-12-15")]
++    pub fecha: String,
++}
++
++/// Cuerpo de `PUT /v1/dueno/gastos/{gasto_id}`.
++#[derive(Clone, Serialize, Deserialize, ToSchema)]
++#[serde(deny_unknown_fields)]
++pub struct DatosGasto {
++    /// De 1 a 40 caracteres.
++    #[schema(example = "Luz")]
++    pub concepto: String,
++    /// De 1 a 9 999 999.
++    pub monto: Centimos,
++    /// El día del gasto: del día 1 del mes pasado a hoy.
++    #[schema(pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", example = "2026-12-15")]
++    pub fecha: String,
++}
++
++/// Cuerpo de `PUT /v1/dueno/gastos/{gasto_id}/anulacion`: vacío.
++#[derive(Clone, Copy, Debug, Serialize, Deserialize, ToSchema)]
++#[serde(deny_unknown_fields)]
++pub struct QuitarGasto {}
++
++/// Respuesta de `GET /v1/dueno/gastos`. Los quitados no salen ni suman.
++#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct GastosDelMes {
++    #[schema(pattern = "^[0-9]{4}-[0-9]{2}$", example = "2026-12")]
++    pub mes: String,
++    /// El día de ahora según el servidor.
++    #[schema(pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", example = "2026-12-22")]
++    pub hoy: String,
++    /// El mes más cercano hacia atrás con algo en esta lista. Vacío si no hay.
++    #[schema(example = "2026-11")]
++    pub anterior: Option<String>,
++    /// El más cercano hacia adelante. Si no hay y `mes` es de antes de este, este.
++    #[schema(example = json!(null))]
++    pub siguiente: Option<String>,
++    /// Del mes entero, no solo de lo que va en esta respuesta.
++    pub suma: SumaDeGastos,
++    pub gastos: Vec<Gasto>,
++    /// Falta más: hay que pedir otra vez con `despues_de` y el `id` del último.
++    pub hay_mas: bool,
++}
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct SumaDeGastos {
++    /// Cuántos.
++    #[schema(minimum = 0, example = 4)]
++    pub gastos: i64,
++    pub gastado: Centimos,
++}
++
++/// Mercadería que anotó el dueño.
++#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct Compra {
++    /// El de su llegada.
++    pub id: Uuid,
++    pub producto_id: Uuid,
++    /// El de ahora.
++    #[schema(example = "Pan francés")]
++    pub nombre: String,
++    /// Como se contaba al llegar.
++    pub se_vende_por: SeVendePor,
++    /// Unidades o gramos.
++    #[schema(minimum = 1, example = 50)]
++    pub cantidad: i64,
++    /// Lo pagado por todo. Vacío si no se escribió.
++    pub pagado: Option<Centimos>,
++    #[schema(example = "Distribuidora de ejemplo")]
++    pub proveedor: Option<String>,
++    /// El día de Lima en que se anotó.
++    #[schema(pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", example = "2026-12-22")]
++    pub dia: String,
++}
++
++/// Respuesta de `GET /v1/dueno/compras`. No trae lo que anotó un vendedor.
++#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct ComprasDelMes {
++    #[schema(pattern = "^[0-9]{4}-[0-9]{2}$", example = "2026-12")]
++    pub mes: String,
++    /// El día de ahora según el servidor.
++    #[schema(pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", example = "2026-12-22")]
++    pub hoy: String,
++    /// El mes más cercano hacia atrás con algo en esta lista. Vacío si no hay.
++    #[schema(example = "2026-11")]
++    pub anterior: Option<String>,
++    /// El más cercano hacia adelante. Si no hay y `mes` es de antes de este, este.
++    #[schema(example = json!(null))]
++    pub siguiente: Option<String>,
++    /// Del mes entero, no solo de lo que va en esta respuesta.
++    pub suma: SumaDeCompras,
++    pub compras: Vec<Compra>,
++    /// Falta más: hay que pedir otra vez con `despues_de` y el `id` del último.
++    pub hay_mas: bool,
++}
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct SumaDeCompras {
++    /// Cuántas.
++    #[schema(minimum = 0, example = 4)]
++    pub compras: i64,
++    /// De las que dicen cuánto.
++    pub pagado: Centimos,
++    /// Las que no lo dicen.
++    #[schema(minimum = 0, example = 1)]
++    pub sin_monto: i64,
++}
+diff --git a/api/crates/contratos/src/lib.rs b/api/crates/contratos/src/lib.rs
+index f01e5a1fafd65deb2d232126e2461e72ac9dbd35..e65e390c882ea88d1975c6d9dac410fafc92ffbe 100644
+--- a/api/crates/contratos/src/lib.rs
++++ b/api/crates/contratos/src/lib.rs
+@@ -23,6 +23,7 @@ mod acceso;
+ mod celulares;
+ mod clientes;
+ mod errores;
++mod gastos;
+ mod marcadas;
+ mod pagos;
+ mod productos;
+@@ -37,6 +38,10 @@ pub use clientes::{
+     MovimientoDeCuenta, Saldo, TipoDeMovimiento,
+ };
+ pub use errores::{CodigoError, ErrorApi};
++pub use gastos::{
++    Compra, ComprasDelMes, DatosGasto, Gasto, GastosDelMes, QuitarGasto, SumaDeCompras,
++    SumaDeGastos,
++};
+ pub use marcadas::{
+     ConOtroPrecio, Contado, DatosRevision, DeOtraForma, Motivo, Revisadas, VentaMarcada,
+     VentasMarcadas,
+diff --git a/api/crates/contratos/src/resumen.rs b/api/crates/contratos/src/resumen.rs
+index f0f901b9099db5aa416097ec751431098c9bf8d4..aeaa224b6cee67edb69503e182987b9d8ba4cf14 100644
+--- a/api/crates/contratos/src/resumen.rs
++++ b/api/crates/contratos/src/resumen.rs
+@@ -92,4 +92,6 @@ pub struct Ganancia {
+     pub ganancia: Option<Saldo>,
+     /// Lo vendido que no tenía costo anotado al venderse. No está en `ganancia`.
+     pub sin_costo: Centimos,
++    /// Los gastos del periodo, por su fecha. No están restados de `ganancia`.
++    pub gastos: Centimos,
+ }
+diff --git a/api/crates/datos/migrations/0014_gastos.sql b/api/crates/datos/migrations/0014_gastos.sql
+new file mode 100644
+index 0000000000000000000000000000000000000000..0e5e2b40e2d0d42c8a991cdc9fcf46aba4ef7062
+--- /dev/null
++++ b/api/crates/datos/migrations/0014_gastos.sql
+@@ -0,0 +1,44 @@
++-- Los gastos del dueño y la lista de sus compras (spec 016, RF-044).
++
++-- Dinero que sale y no es mercadería. No se resta de la ganancia (S7) y no mueve ningún saldo. El
++-- concepto puede nombrar a alguien: no va a registros, errores ni bitácora.
++CREATE TABLE gastos (
++    -- La referencia directa hace que, al borrar la bodega, esto se vaya antes que las personas.
++    bodega_id uuid NOT NULL REFERENCES bodegas ON DELETE CASCADE,
++    -- Nace en el celular: repetir el pedido no anota otro.
++    id uuid NOT NULL,
++    concepto text NOT NULL CHECK (char_length(concepto) BETWEEN 1 AND 40),
++    -- En céntimos.
++    monto bigint NOT NULL CHECK (monto BETWEEN 1 AND 9999999),
++    -- El día del gasto, no el de cuando se anotó.
++    fecha date NOT NULL,
++    -- Quién y cuándo lo anotó.
++    usuario_id uuid NOT NULL,
++    en timestamptz NOT NULL DEFAULT now(),
++    -- Quitarlo no lo borra: deja de salir y de sumar.
++    quitado_en timestamptz,
++    quitado_por uuid,
++    PRIMARY KEY (bodega_id, id),
++    FOREIGN KEY (bodega_id, usuario_id) REFERENCES usuarios,
++    FOREIGN KEY (bodega_id, quitado_por) REFERENCES usuarios,
++    CHECK ((quitado_en IS NULL) = (quitado_por IS NULL))
++);
++
++ALTER TABLE gastos ENABLE ROW LEVEL SECURITY;
++ALTER TABLE gastos FORCE ROW LEVEL SECURITY;
++CREATE POLICY bodega_fijada ON gastos TO mb_tienda
++    USING (bodega_id = nullif(current_setting('app.bodega_id', true), '')::uuid)
++    WITH CHECK (bodega_id = nullif(current_setting('app.bodega_id', true), '')::uuid);
++
++-- Lo anotado no se cambia ni se borra: solo se quita. Nace sin quitar, y cuándo se anotó lo dice la
++-- base. `mb_plataforma` no la lee.
++GRANT SELECT, INSERT (bodega_id, id, concepto, monto, fecha, usuario_id),
++      UPDATE (quitado_en, quitado_por)
++    ON gastos TO mb_tienda;
++
++-- La lista de un mes, los meses vecinos y la suma de un periodo.
++CREATE INDEX gastos_fecha ON gastos (bodega_id, fecha, en, id);
++
++-- Lo mismo con las llegadas, por la hora en que se anotaron.
++CREATE INDEX movimientos_stock_llegadas ON movimientos_stock (bodega_id, en, id)
++    WHERE tipo = 'llegada';
+diff --git a/api/crates/datos/src/gastos.rs b/api/crates/datos/src/gastos.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..52b3957b14de489fa530e64a0fb5cfe42dee5736
+--- /dev/null
++++ b/api/crates/datos/src/gastos.rs
+@@ -0,0 +1,175 @@
++//! Los gastos de la bodega, y lo que compró, mes por mes (spec 016, RF-044). Un gasto no toca ventas,
++//! stock, deudas ni ganancia (S7).
++
++use std::fmt;
++
++use dominio::Dinero;
++use dominio::dia::{Dia, Mes};
++use dominio::gasto::Concepto;
++use uuid::Uuid;
++
++use crate::{Escritura, Lectura, Quien};
++
++/// Cuántas filas lleva cada respuesta de [`Lectura::gastos_del_mes`] y [`Lectura::compras_del_mes`].
++pub const DEL_MES_POR_PAGINA: i64 = 50;
++
++/// Lo que el dueño escribió.
++#[derive(Clone, Copy)]
++pub struct GastoNuevo<'a> {
++    /// Lo crea el celular: repetirlo no anota otro.
++    pub id: Uuid,
++    pub concepto: &'a Concepto,
++    pub monto: Dinero,
++    pub fecha: Dia,
++}
++
++/// Un gasto como está guardado.
++#[derive(Clone, PartialEq, Eq)]
++pub struct Gasto {
++    pub id: Uuid,
++    pub concepto: String,
++    pub monto: Dinero,
++    /// Como «2026-12-15», igual que todos los días de aquí.
++    pub fecha: String,
++}
++
++// A mano: el concepto puede nombrar a alguien, y no debe llegar a un registro ni al mensaje de una
++// prueba.
++impl fmt::Debug for Gasto {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        f.debug_struct("Gasto")
++            .field("id", &self.id)
++            .field("monto", &self.monto)
++            .field("fecha", &self.fecha)
++            .finish_non_exhaustive()
++    }
++}
++
++/// Qué pasó al anotar. Solo con `Nuevo` hay cambios que confirmar.
++#[derive(Debug, PartialEq, Eq)]
++pub enum Anotado {
++    Nuevo(Gasto),
++    /// El mismo pedido otra vez. Si lo quitaron en medio, sigue quitado.
++    Repetido(Gasto),
++    /// Ese identificador ya es de un gasto con otros datos.
++    YaGuardado,
++    /// No va del día 1 del mes pasado a hoy.
++    FechaInvalida,
++}
++
++/// Qué pasó al quitar. Solo con `Ahora` hay cambios que confirmar.
++#[derive(Debug, PartialEq, Eq)]
++pub enum Quitado {
++    Ahora(Gasto),
++    /// Ya estaba quitado: queda quién y cuándo lo hizo primero.
++    Antes(Gasto),
++    /// La bodega no lo tiene.
++    NoExiste,
++}
++
++/// Los gastos de un mes, sin los quitados.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct GastosDelMes {
++    /// Como «2026-12», igual que los dos vecinos.
++    pub mes: String,
++    pub hoy: String,
++    /// El mes con gastos más cercano hacia atrás y hacia adelante. Adelante, si no hay, es el de hoy.
++    pub anterior: Option<String>,
++    pub siguiente: Option<String>,
++    /// Del mes entero.
++    pub suma: SumaDeGastos,
++    /// Por `fecha`, luego por cuándo se anotó y luego por `id`, de mayor a menor.
++    pub gastos: Vec<Gasto>,
++    pub hay_mas: bool,
++}
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct SumaDeGastos {
++    pub gastos: i64,
++    pub gastado: Dinero,
++}
++
++/// Una llegada que anotó el dueño.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct CompraHecha {
++    pub id: Uuid,
++    pub producto: Uuid,
++    /// El de ahora.
++    pub nombre: String,
++    /// Como se contaba al llegar.
++    pub por_kilo: bool,
++    pub cantidad: i64,
++    pub pagado: Option<Dinero>,
++    pub proveedor: Option<String>,
++    /// El de Lima en que se anotó.
++    pub dia: String,
++}
++
++/// Las compras de un mes. No trae lo que anotó un vendedor.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct ComprasDelMes {
++    pub mes: String,
++    pub hoy: String,
++    pub anterior: Option<String>,
++    pub siguiente: Option<String>,
++    /// Del mes entero.
++    pub suma: SumaDeCompras,
++    /// Por su hora y luego por `id`, de mayor a menor.
++    pub compras: Vec<CompraHecha>,
++    pub hay_mas: bool,
++}
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct SumaDeCompras {
++    pub compras: i64,
++    /// De las que dicen cuánto.
++    pub pagado: Dinero,
++    pub sin_monto: i64,
++}
++
++impl Lectura {
++    /// Los gastos de `mes`, cuando hoy es `hoy`. Con `despues_de`, los que siguen a ese, aunque ya lo
++    /// hayan quitado.
++    ///
++    /// `None` si la bodega no tiene el gasto `despues_de`.
++    pub async fn gastos_del_mes(
++        &mut self,
++        _hoy: Dia,
++        _mes: Mes,
++        _despues_de: Option<Uuid>,
++    ) -> Result<Option<GastosDelMes>, sqlx::Error> {
++        todo!("spec 016")
++    }
++
++    /// Lo mismo con las compras. `None` si la bodega no tiene la compra `despues_de`.
++    pub async fn compras_del_mes(
++        &mut self,
++        _hoy: Dia,
++        _mes: Mes,
++        _despues_de: Option<Uuid>,
++    ) -> Result<Option<ComprasDelMes>, sqlx::Error> {
++        todo!("spec 016")
++    }
++}
++
++impl Escritura {
++    /// El día de ahora en Lima, según la base.
++    pub async fn hoy(&mut self) -> Result<Dia, sqlx::Error> {
++        todo!("spec 016")
++    }
++
++    /// Anota el gasto. Lo primero que se cumpla de `valores.md`, «Anotar»: la fecha se mira al final.
++    pub async fn anotar_gasto(
++        &mut self,
++        _quien: Quien,
++        _hoy: Dia,
++        _gasto: GastoNuevo<'_>,
++    ) -> Result<Anotado, sqlx::Error> {
++        todo!("spec 016")
++    }
++
++    /// Deja el gasto sin efecto. La fila queda, con quién y cuándo.
++    pub async fn quitar_gasto(&mut self, _quien: Quien, _id: Uuid) -> Result<Quitado, sqlx::Error> {
++        todo!("spec 016")
++    }
++}
+diff --git a/api/crates/datos/src/lib.rs b/api/crates/datos/src/lib.rs
+index f23482ca7f2391455d5ed1782c9d3e8591cf2196..990b1db167408fe5b061b04ae77459849de300df 100644
+--- a/api/crates/datos/src/lib.rs
++++ b/api/crates/datos/src/lib.rs
+@@ -14,6 +14,7 @@ mod bitacora;
+ mod celulares;
+ mod clientes;
+ mod entregas;
++mod gastos;
+ mod hechas;
+ mod intentos;
+ mod marcadas;
+@@ -34,6 +35,10 @@ pub use clientes::{
+     TipoDeCuenta,
+ };
+ pub use entregas::Entrega;
++pub use gastos::{
++    Anotado, CompraHecha, ComprasDelMes, DEL_MES_POR_PAGINA, Gasto, GastoNuevo, GastosDelMes,
++    Quitado, SumaDeCompras, SumaDeGastos,
++};
+ pub use hechas::{AlAnular, Anulada, DelDia, EnLista, Hecha, LineaHecha, Suma, VENTAS_POR_PAGINA};
+ pub use intentos::{Conteo, Tope};
+ pub use marcadas::{
+@@ -41,7 +46,7 @@ pub use marcadas::{
+ };
+ pub use pagos::{Pagado, PagoAnulado, PagoDeCliente};
+ pub use productos::{DatosProducto, Guardado, PAGINA, Producto};
+-pub use resumen::{DiaVendido, Ganancia, Ganancias, MasVendido, Periodo, Resumen};
++pub use resumen::{DiaVendido, Ganancia, Ganancias, Gastado, MasVendido, Periodo, Resumen};
+ pub use sqlx::Error;
+ pub use stock::{Correccion, DeCompra, Llegada, Motivo, Movido};
+ pub use ventas::{DeProducto, LineaVendida, Modo, Pago, Vendido, Venta};
+diff --git a/api/crates/datos/src/resumen.rs b/api/crates/datos/src/resumen.rs
+index 6403c0e8e181c1f94802e52585445e9556d92fd3..db66b4dc510756c7061f170f194f69930f3e6041 100644
+--- a/api/crates/datos/src/resumen.rs
++++ b/api/crates/datos/src/resumen.rs
+@@ -70,6 +70,14 @@ pub struct Ganancia {
+     pub sin_costo: Dinero,
+ }
+ 
++/// Lo gastado en esos mismos periodos, sin lo quitado. No se resta de la ganancia (S7).
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct Gastado {
++    pub de_hoy: Dinero,
++    pub de_7_dias: Dinero,
++    pub del_mes: Dinero,
++}
++
+ impl Lectura {
+     /// El día de ahora en Lima, según la base.
+     pub async fn hoy(&mut self) -> Result<Dia, sqlx::Error> {
+@@ -278,6 +286,13 @@ impl Lectura {
+         })
+     }
+ 
++    /// Lo gastado en esos mismos periodos, por la fecha de cada gasto (spec 016, `valores.md`, «En el
++    /// resumen»). Va en su propia suma: unida a las ventas, contaría un gasto una vez por venta. Solo la
++    /// llama la ruta del dueño.
++    pub async fn gastado(&mut self, _hoy: Dia) -> Result<Gastado, sqlx::Error> {
++        todo!("spec 016")
++    }
++
+     async fn dias_de(&mut self, Dia { anio, mes, dia }: Dia) -> Result<Dias, sqlx::Error> {
+         let hoy = format!("{anio:04}-{mes:02}-{dia:02}");
+         let filas = sqlx::query!(
+diff --git a/api/crates/dominio/src/dia.rs b/api/crates/dominio/src/dia.rs
+index 25eadbc86510b762be4f58628478c218c5f41a29..91018b7a4dfb4972256e53ebdb5233c177344007 100644
+--- a/api/crates/dominio/src/dia.rs
++++ b/api/crates/dominio/src/dia.rs
+@@ -1,7 +1,8 @@
+-//! Un día del calendario, como lo pide la lista de ventas (spec 009).
++//! Un día del calendario, como lo pide la lista de ventas (spec 009), y un mes, como lo piden los
++//! gastos y las compras (spec 016).
+ 
+-/// Un día que existe, del año 1970 al 9999.
+-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++/// Un día que existe, del año 1970 al 9999. Va antes que otro si es menor.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+ pub struct Dia {
+     pub anio: i32,
+     /// De 1 a 12.
+@@ -34,3 +35,23 @@ impl Dia {
+         (anio >= 1970 && (1..=ultimo).contains(&dia)).then_some(Self { anio, mes, dia })
+     }
+ }
++
++/// Un mes del año 1970 al 9999. Va antes que otro si es menor.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
++pub struct Mes {
++    pub anio: i32,
++    /// De 1 a 12.
++    pub mes: i32,
++}
++
++impl Mes {
++    /// Lee «2026-12»: cuatro y dos cifras. `None` si no es así o ese mes no existe.
++    pub fn leer(_texto: &str) -> Option<Self> {
++        todo!("spec 016")
++    }
++
++    /// El mes de ese día.
++    pub fn de(_dia: Dia) -> Self {
++        todo!("spec 016")
++    }
++}
+diff --git a/api/crates/dominio/src/gasto.rs b/api/crates/dominio/src/gasto.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..695e52d504af4f6cfcfe4da04f0896f173f8e12a
+--- /dev/null
++++ b/api/crates/dominio/src/gasto.rs
+@@ -0,0 +1,30 @@
++//! Lo que se anota de un gasto: qué se acepta (RF-044; spec 016, `valores.md`, «Anotar»).
++
++use crate::Dinero;
++use crate::dia::Dia;
++
++/// En qué se gastó: de 1 a 40 caracteres, limpio como el nombre de un producto. Sin `Debug`: puede
++/// nombrar a alguien y no debe llegar a un registro.
++#[derive(Clone, PartialEq, Eq)]
++pub struct Concepto(String);
++
++impl Concepto {
++    pub fn leer(_texto: &str) -> Option<Self> {
++        todo!("spec 016")
++    }
++
++    pub fn texto(&self) -> &str {
++        &self.0
++    }
++}
++
++/// Lo gastado, de S/ 0.01 a S/ 99 999.99.
++pub fn monto_de_gasto(_centimos: i64) -> Option<Dinero> {
++    todo!("spec 016")
++}
++
++/// Si un gasto de `fecha` se puede anotar cuando es `hoy`: del día 1 del mes pasado a hoy («Qué
++/// fechas valen»).
++pub fn fecha_de_gasto_vale(_fecha: Dia, _hoy: Dia) -> bool {
++    todo!("spec 016")
++}
+diff --git a/api/crates/dominio/src/lib.rs b/api/crates/dominio/src/lib.rs
+index d7f65a366932ed6592add31c976fd33815eedc97..ea5c25c694532de54b84723e980486995a2d9fb8 100644
+--- a/api/crates/dominio/src/lib.rs
++++ b/api/crates/dominio/src/lib.rs
+@@ -14,6 +14,7 @@ pub mod acceso;
+ pub mod celulares;
+ pub mod clientes;
+ pub mod dia;
++pub mod gasto;
+ pub mod horas;
+ pub mod pagos;
+ pub mod productos;
+diff --git a/api/crates/servidor/src/fallo.rs b/api/crates/servidor/src/fallo.rs
+index 7cdd5faa66261eb0b28e935ffd49cfc4bb13c755..da2f106aaf37d1eef6843e9eb6fd6919a62ca585 100644
+--- a/api/crates/servidor/src/fallo.rs
++++ b/api/crates/servidor/src/fallo.rs
+@@ -310,6 +310,24 @@ impl IntoResponse for Fallo {
+                 "Tu bodega ya usa todos los celulares que permite su plan. Para entrar en este, hay que cerrar uno.",
+             ),
+             C::CelularNoExiste => (StatusCode::NOT_FOUND, "Ese celular ya no está en tu lista."),
++            C::ConceptoInvalido => (
++                StatusCode::UNPROCESSABLE_ENTITY,
++                "Escribe en qué gastaste, con letras o números, 40 como máximo.",
++            ),
++            C::GastoInvalido => (
++                StatusCode::UNPROCESSABLE_ENTITY,
++                "El monto va de S/ 0.01 a S/ 99999.99.",
++            ),
++            C::FechaInvalida => (
++                StatusCode::UNPROCESSABLE_ENTITY,
++                "Elige un día de este mes o del mes pasado, hasta hoy.",
++            ),
++            C::GastoYaGuardado => (
++                StatusCode::CONFLICT,
++                "Ese gasto ya se había anotado con otros datos. Míralo en tu lista.",
++            ),
++            C::GastoNoExiste => (StatusCode::NOT_FOUND, "Ese gasto no está en tus cuentas."),
++            C::CompraNoExiste => (StatusCode::NOT_FOUND, "Esa compra no está en tus cuentas."),
+             C::NoDisponible => (
+                 StatusCode::SERVICE_UNAVAILABLE,
+                 "El servidor no responde. Prueba de nuevo en un minuto.",
+diff --git a/api/crates/servidor/src/gastos.rs b/api/crates/servidor/src/gastos.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..e20414fb382ec562a8d2ef114042a6f5db675147
+--- /dev/null
++++ b/api/crates/servidor/src/gastos.rs
+@@ -0,0 +1,131 @@
++//! Los gastos y las compras del dueño, mes por mes. El concepto de un gasto no va al registro, a un
++//! error ni a una dirección: puede nombrar a alguien.
++
++use std::collections::HashMap;
++
++use axum::Json;
++use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
++use axum::extract::{Path, Query, State};
++use axum::http::StatusCode;
++use contratos::{ComprasDelMes, DatosGasto, ErrorApi, Gasto, GastosDelMes, QuitarGasto};
++use uuid::Uuid;
++
++use crate::Estado;
++use crate::fallo::Fallo;
++use crate::sesion::{Dueno, Sesion};
++
++/// Los gastos de un mes, del más nuevo al más antiguo, y cuánto suman. Solo el dueño.
++#[utoipa::path(
++    get,
++    path = "/v1/dueno/gastos",
++    operation_id = "ver_gastos",
++    tag = "dueno",
++    security(("sesion" = [])),
++    params(
++        ("mes" = Option<String>, Query, description = "Un mes de Lima, como 2026-12. Sin él, este"),
++        ("despues_de" = Option<Uuid>, Query, description = "El `id` del último gasto ya recibido")
++    ),
++    responses(
++        (status = 200, description = "Los gastos de ese mes", body = GastosDelMes),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 403, description = "solo_dueno", body = ErrorApi),
++        (status = 404, description = "gasto_no_existe", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn ver(
++    State(_estado): State<Estado>,
++    _sesion: Result<Sesion, Fallo>,
++    _dueno: Result<Dueno, Fallo>,
++    _consulta: Result<Query<HashMap<String, String>>, QueryRejection>,
++) -> Result<Json<GastosDelMes>, Fallo> {
++    todo!("spec 016")
++}
++
++/// Anota un gasto. Solo el dueño.
++#[utoipa::path(
++    put,
++    path = "/v1/dueno/gastos/{gasto_id}",
++    operation_id = "anotar_gasto",
++    tag = "dueno",
++    security(("sesion" = [])),
++    params(
++        ("gasto_id" = Uuid, Path, description = "Lo crea la app: repetir el pedido no anota otro")
++    ),
++    request_body = DatosGasto,
++    responses(
++        (status = 200, description = "Ya estaba anotado", body = Gasto),
++        (status = 201, description = "Anotado", body = Gasto),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 403, description = "solo_dueno", body = ErrorApi),
++        (status = 409, description = "gasto_ya_guardado", body = ErrorApi),
++        (status = 422, description = "concepto_invalido, gasto_invalido o fecha_invalida", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn anotar(
++    State(_estado): State<Estado>,
++    _dueno: Result<Dueno, Fallo>,
++    _gasto: Result<Path<Uuid>, PathRejection>,
++    _cuerpo: Result<Json<DatosGasto>, JsonRejection>,
++) -> Result<(StatusCode, Json<Gasto>), Fallo> {
++    todo!("spec 016")
++}
++
++/// Quita un gasto. Solo el dueño.
++#[utoipa::path(
++    put,
++    path = "/v1/dueno/gastos/{gasto_id}/anulacion",
++    operation_id = "quitar_gasto",
++    tag = "dueno",
++    security(("sesion" = [])),
++    params(("gasto_id" = Uuid, Path, description = "El gasto")),
++    request_body = QuitarGasto,
++    responses(
++        (status = 200, description = "Quedó quitado, ahora o antes", body = Gasto),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 403, description = "solo_dueno", body = ErrorApi),
++        (status = 404, description = "gasto_no_existe", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn quitar(
++    State(_estado): State<Estado>,
++    _dueno: Result<Dueno, Fallo>,
++    _gasto: Result<Path<Uuid>, PathRejection>,
++    _cuerpo: Result<Json<QuitarGasto>, JsonRejection>,
++) -> Result<Json<Gasto>, Fallo> {
++    todo!("spec 016")
++}
++
++/// Las compras de un mes, de la más nueva a la más antigua, y cuánto suman. Solo el dueño.
++#[utoipa::path(
++    get,
++    path = "/v1/dueno/compras",
++    operation_id = "ver_compras",
++    tag = "dueno",
++    security(("sesion" = [])),
++    params(
++        ("mes" = Option<String>, Query, description = "Un mes de Lima, como 2026-12. Sin él, este"),
++        ("despues_de" = Option<Uuid>, Query, description = "El `id` de la última compra ya recibida")
++    ),
++    responses(
++        (status = 200, description = "Las compras de ese mes", body = ComprasDelMes),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 403, description = "solo_dueno", body = ErrorApi),
++        (status = 404, description = "compra_no_existe", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn ver_compras(
++    State(_estado): State<Estado>,
++    _sesion: Result<Sesion, Fallo>,
++    _dueno: Result<Dueno, Fallo>,
++    _consulta: Result<Query<HashMap<String, String>>, QueryRejection>,
++) -> Result<Json<ComprasDelMes>, Fallo> {
++    todo!("spec 016")
++}
+diff --git a/api/crates/servidor/src/lib.rs b/api/crates/servidor/src/lib.rs
+index 3707f3445b6690824393bcf64bc06607ec6abbea..78e9c8830d4208e07d65878ffdfdcac2176d44ef 100644
+--- a/api/crates/servidor/src/lib.rs
++++ b/api/crates/servidor/src/lib.rs
+@@ -30,6 +30,7 @@ mod clientes;
+ mod conexion;
+ mod fallo;
+ mod filas;
++mod gastos;
+ mod hechas;
+ mod intentos;
+ mod marcadas;
+@@ -165,6 +166,10 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
+         hechas::anular,
+         resumen::ver,
+         resumen::ver_como_dueno,
++        gastos::ver,
++        gastos::anotar,
++        gastos::quitar,
++        gastos::ver_compras,
+         clientes::listar,
+         clientes::crear,
+         clientes::corregir,
+@@ -264,6 +269,10 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
+         .route("/v1/ventas/{venta_id}/anulacion", put(hechas::anular))
+         .route("/v1/resumen", get(resumen::ver))
+         .route("/v1/dueno/resumen", get(resumen::ver_como_dueno))
++        .route("/v1/dueno/gastos", get(gastos::ver))
++        .route("/v1/dueno/gastos/{gasto_id}", put(gastos::anotar))
++        .route("/v1/dueno/gastos/{gasto_id}/anulacion", put(gastos::quitar))
++        .route("/v1/dueno/compras", get(gastos::ver_compras))
+         .route("/v1/clientes", get(clientes::listar))
+         .route("/v1/clientes/{cliente_id}", put(clientes::crear))
+         .route("/v1/clientes/{cliente_id}/cuenta", get(clientes::cuenta))
+diff --git a/api/crates/servidor/src/resumen.rs b/api/crates/servidor/src/resumen.rs
+index cf1373aeca1a72de6e016237d2a874f9a3767555..aa39a709a8cd4d0a8568bd67897bae0aaeb55bd4 100644
+--- a/api/crates/servidor/src/resumen.rs
++++ b/api/crates/servidor/src/resumen.rs
+@@ -6,6 +6,7 @@ use axum::extract::State;
+ use contratos::{
+     DiaVendido, ErrorApi, Ganancia, MasVendido, Periodo, Resumen, ResumenDueno, Saldo,
+ };
++use dominio::Dinero;
+ 
+ use crate::Estado;
+ use crate::fallo::{Fallo, a_tiempo};
+@@ -54,18 +55,20 @@ fn el_resumen(resumen: datos::Resumen) -> Resumen {
+     }
+ }
+ 
+-fn una_ganancia(ganancia: datos::Ganancia) -> Ganancia {
++/// Los gastos van al lado de la ganancia, sin restarlos (S7).
++fn una_ganancia(ganancia: datos::Ganancia, gastos: Dinero) -> Ganancia {
+     Ganancia {
+         ganancia: ganancia.ganancia.map(|g| Saldo(g.en_centimos())),
+         sin_costo: centimos(ganancia.sin_costo),
++        gastos: centimos(gastos),
+     }
+ }
+ 
+ impl Estado {
+-    /// Corre `tarea`, un resumen de esa bodega, cuando le toque: pasan de uno en uno, y así no ocupan
++    /// Corre `tarea`, un resumen o una lista de un mes de esa bodega, cuando le toque: pasan de uno en uno, y así no ocupan
+     /// las conexiones que otra bodega necesita. Ya con el turno, y antes de leer, se vuelve a mirar
+     /// quién pide, en el mismo plazo que la lectura.
+-    async fn en_fila_de_resumen<T>(
++    pub(crate) async fn en_fila_de_resumen<T>(
+         &self,
+         sesion: &Sesion,
+         del_dueno: bool,
+@@ -132,17 +135,21 @@ pub async fn ver_como_dueno(
+     _dueno: Dueno,
+ ) -> Result<Json<ResumenDueno>, Fallo> {
+     let bodega = sesion.quien.bodega;
+-    let (resumen, ganancias) = estado
++    let (resumen, ganancias, gastado) = estado
+         .en_fila_de_resumen(&sesion, true, async {
+             let mut lectura = estado.base.leer(bodega).await?;
+             let hoy = lectura.hoy().await?;
+-            Ok((lectura.resumen(hoy).await?, lectura.ganancias(hoy).await?))
++            Ok((
++                lectura.resumen(hoy).await?,
++                lectura.ganancias(hoy).await?,
++                lectura.gastado(hoy).await?,
++            ))
+         })
+         .await?;
+     Ok(Json(ResumenDueno {
+         resumen: el_resumen(resumen),
+-        de_hoy: una_ganancia(ganancias.de_hoy),
+-        de_7_dias: una_ganancia(ganancias.de_7_dias),
+-        del_mes: una_ganancia(ganancias.del_mes),
++        de_hoy: una_ganancia(ganancias.de_hoy, gastado.de_hoy),
++        de_7_dias: una_ganancia(ganancias.de_7_dias, gastado.de_7_dias),
++        del_mes: una_ganancia(ganancias.del_mes, gastado.del_mes),
+     }))
+ }

@@ -29,7 +29,7 @@
           {
             "name": "despues_de",
             "in": "query",
-            "description": "El `id` de la última compra ya recibido",
+            "description": "El `id` de la última compra ya recibida",
             "required": false,
             "schema": {
               "type": "string",
@@ -624,7 +624,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/Saldo",
-                "description": "Lo cobrado menos el costo de lo que tiene costo, menos los redondeos. Bajo cero, se perdió. Vacía si hubo ventas y nada de lo vendido tenía costo."
+                "description": "Lo cobrado menos el costo de lo que tiene costo, menos los redondeos. Bajo cero, se perdió.\nVacía si hubo ventas y nada de lo vendido tenía costo."
               },
               {
                 "type": "null"

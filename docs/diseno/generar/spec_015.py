@@ -45,7 +45,7 @@ def cuadrar(*l): return f'<div style="{CARD}; padding: 14px 16px 6px"><h2 style=
 sin_costo=nota(entero("S/ 4.90 de lo que vendiste no tiene costo anotado. No está en tu ganancia."))
 de_hoy=mas_vendiste(("leche","Leche Gloria 400 g","5","S/ 22.50"),("lata","Salsa de tomate","3","S/ 8.40"),("gaseosa","Gaseosa 500 ml","2","S/ 6.00"))
 FIADO="{} de lo que vendiste fue fiado."; PAGOS="S/ 8.50 del efectivo son pagos de fiados."
-caja=cuadrar(FIADO.format("S/ 15.00"),PAGOS,"Además devolviste S/ 2.30 en efectivo por ventas de antes. Réstalo de tu caja.")
+caja=cuadrar(FIADO.format("S/ 15.00"),PAGOS,"Anulaste S/ 2.30 en efectivo de ventas de antes. Si lo devolviste, réstalo de tu caja.")
 def resumen(clave,cuerpo,periodo=0,tam=(W,H),sube=0):
     chico=tam==CHICO
     dentro=cabeza+(seg(["Hoy","7 días","Este mes"],periodo) if periodo is not None else '')+cuerpo

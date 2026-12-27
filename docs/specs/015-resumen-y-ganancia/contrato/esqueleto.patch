@@ -1,0 +1,335 @@
+diff --git a/api/crates/contratos/src/lib.rs b/api/crates/contratos/src/lib.rs
+index 7b3f7fb6c2344453bb19870258030584615fd64d..f01e5a1fafd65deb2d232126e2461e72ac9dbd35 100644
+--- a/api/crates/contratos/src/lib.rs
++++ b/api/crates/contratos/src/lib.rs
+@@ -26,6 +26,7 @@ mod errores;
+ mod marcadas;
+ mod pagos;
+ mod productos;
++mod resumen;
+ mod stock;
+ mod ventas;
+ 
+@@ -44,6 +45,7 @@ pub use pagos::{AnularPago, DatosPago, MedioDeCobro, PagoGuardado};
+ pub use productos::{
+     Centimos, ChoqueProducto, DatosProducto, ListaProductos, Producto, SeVendePor,
+ };
++pub use resumen::{DiaVendido, Ganancia, MasVendido, Periodo, Resumen, ResumenDueno};
+ pub use stock::{
+     Costo, DatosCorreccion, DatosLlegada, DatosLlegadaDueno, DatosProductoDueno, MotivoCorreccion,
+     ProductoDueno,
+diff --git a/api/crates/contratos/src/resumen.rs b/api/crates/contratos/src/resumen.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..f0f901b9099db5aa416097ec751431098c9bf8d4
+--- /dev/null
++++ b/api/crates/contratos/src/resumen.rs
+@@ -0,0 +1,95 @@
++//! Cuánto se vendió hoy, en 7 días y en el mes (RF-043 y RF-099). Las ganancias van aparte, en
++//! [`ResumenDueno`]: [`Resumen`] no lleva nada que diga cuánto costó algo, ni si falta saberlo.
++
++use serde::{Deserialize, Serialize};
++use utoipa::ToSchema;
++use uuid::Uuid;
++
++use crate::{Centimos, Saldo};
++
++/// Lo vendido en tres periodos que terminan hoy. No lleva ganancias ni costos.
++#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct Resumen {
++    /// El día de Lima de ahora, según el servidor.
++    #[schema(pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", example = "2026-12-22")]
++    pub hoy: String,
++    pub de_hoy: Periodo,
++    /// Hoy y los seis días anteriores.
++    pub de_7_dias: Periodo,
++    /// Desde el día 1 de este mes hasta hoy.
++    pub del_mes: Periodo,
++    /// Los mismos siete días, del más antiguo a hoy. Uno sin ventas va en 0.
++    #[schema(min_items = 7, max_items = 7)]
++    pub dias: Vec<DiaVendido>,
++}
++
++/// Cuenta solo las ventas y los pagos que valen: lo anulado no suma.
++#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct Periodo {
++    /// Su primer día. El último es siempre hoy.
++    #[schema(pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", example = "2026-12-22")]
++    pub desde: String,
++    /// Cuántas ventas.
++    #[schema(minimum = 0, example = 5)]
++    pub ventas: i64,
++    /// Lo cobrado por ellas y lo fiado, por el día de la venta.
++    pub vendido: Centimos,
++    /// La parte de `vendido` que se fió, aunque ya la hayan pagado.
++    pub fiado: Centimos,
++    /// Las ventas en efectivo y los pagos de fiados en efectivo. Puede pasar de `vendido`.
++    pub efectivo: Centimos,
++    /// La parte de `efectivo` que son pagos de fiados.
++    pub de_pagos: Centimos,
++    /// Efectivo de ventas anteriores al periodo que se anularon dentro de él. No está restado de
++    /// `efectivo`.
++    pub devuelto: Centimos,
++    /// Los tres productos que más soles sumaron, de mayor a menor.
++    #[schema(max_items = 3)]
++    pub mas_vendidos: Vec<MasVendido>,
++}
++
++/// Un producto y todo lo que se vendió de él en el periodo.
++#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct MasVendido {
++    pub producto_id: Uuid,
++    /// El de ahora.
++    #[schema(example = "Leche de ejemplo 400 g")]
++    pub nombre: String,
++    /// Lo que se vendió por unidad.
++    #[schema(minimum = 0, example = 5)]
++    pub unidades: i64,
++    /// Lo que se vendió por kilo. Los dos llevan algo solo si el producto cambió de forma en el
++    /// periodo.
++    #[schema(minimum = 0, example = 0)]
++    pub gramos: i64,
++    /// La suma de sus líneas, antes del redondeo de cada venta.
++    pub importe: Centimos,
++}
++
++/// Lo que se vendió un día.
++#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct DiaVendido {
++    /// Un día de Lima.
++    #[schema(pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", example = "2026-12-22")]
++    pub dia: String,
++    pub vendido: Centimos,
++}
++
++/// El resumen con lo que solo ve el dueño.
++#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct ResumenDueno {
++    pub resumen: Resumen,
++    pub de_hoy: Ganancia,
++    pub de_7_dias: Ganancia,
++    pub del_mes: Ganancia,
++}
++
++/// Lo que se ganó en un periodo.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct Ganancia {
++    /// Lo cobrado menos el costo de lo que tiene costo, menos los redondeos. Bajo cero, se perdió.
++    /// Vacía si hubo ventas y nada de lo vendido tenía costo.
++    pub ganancia: Option<Saldo>,
++    /// Lo vendido que no tenía costo anotado al venderse. No está en `ganancia`.
++    pub sin_costo: Centimos,
++}
+diff --git a/api/crates/datos/migrations/0013_resumen.sql b/api/crates/datos/migrations/0013_resumen.sql
+new file mode 100644
+index 0000000000000000000000000000000000000000..3bc558f4bff9134632808fb38183bf84467df692
+--- /dev/null
++++ b/api/crates/datos/migrations/0013_resumen.sql
+@@ -0,0 +1,8 @@
++-- El resumen de hoy, 7 días y el mes (spec 015, RF-043). No guarda totales: se suman al pedirlo.
++
++-- Lo que entró por pagos de fiados, por su hora. Lo fiado ya se cuenta desde su venta.
++CREATE INDEX movimientos_cuenta_cobros ON movimientos_cuenta (bodega_id, hora)
++    WHERE tipo IN ('pago', 'redondeo');
++
++-- Lo que se anuló en estos días de ventas de antes.
++CREATE INDEX anulaciones_en ON anulaciones (bodega_id, en);
+diff --git a/api/crates/datos/src/lib.rs b/api/crates/datos/src/lib.rs
+index d51a8c76e59e78305d6dcecd0d75bde67e7aee77..f23482ca7f2391455d5ed1782c9d3e8591cf2196 100644
+--- a/api/crates/datos/src/lib.rs
++++ b/api/crates/datos/src/lib.rs
+@@ -20,6 +20,7 @@ mod marcadas;
+ mod pagos;
+ mod permisos;
+ mod productos;
++mod resumen;
+ mod stock;
+ mod ventas;
+ 
+@@ -40,6 +41,7 @@ pub use marcadas::{
+ };
+ pub use pagos::{Pagado, PagoAnulado, PagoDeCliente};
+ pub use productos::{DatosProducto, Guardado, PAGINA, Producto};
++pub use resumen::{DiaVendido, Ganancia, Ganancias, MasVendido, Periodo, Resumen};
+ pub use sqlx::Error;
+ pub use stock::{Correccion, DeCompra, Llegada, Motivo, Movido};
+ pub use ventas::{DeProducto, LineaVendida, Modo, Pago, Vendido, Venta};
+diff --git a/api/crates/datos/src/resumen.rs b/api/crates/datos/src/resumen.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..a2ce197b337517774836456e0116e5185481aea8
+--- /dev/null
++++ b/api/crates/datos/src/resumen.rs
+@@ -0,0 +1,90 @@
++//! Lo vendido, lo recibido y lo ganado en tres periodos que terminan hoy (spec 015, RF-043). Se suma
++//! cada vez: una venta que llega días después, o que se anula, cambia días ya pasados.
++
++use dominio::Dinero;
++use dominio::dia::Dia;
++use uuid::Uuid;
++
++use crate::Lectura;
++
++/// Aquí no van ganancias ni nada que diga si falta un costo.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct Resumen {
++    /// Como «2026-12-22», igual que todos los días de aquí.
++    pub hoy: String,
++    pub de_hoy: Periodo,
++    pub de_7_dias: Periodo,
++    pub del_mes: Periodo,
++    /// Siete, del más antiguo a hoy.
++    pub dias: Vec<DiaVendido>,
++}
++
++/// Lo que vale entre `desde` y hoy.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct Periodo {
++    pub desde: String,
++    pub ventas: i64,
++    pub vendido: Dinero,
++    /// La parte de `vendido` que se fió.
++    pub fiado: Dinero,
++    /// De ventas y de pagos de fiados.
++    pub efectivo: Dinero,
++    /// La parte de `efectivo` que son pagos.
++    pub de_pagos: Dinero,
++    /// Lo cobrado en efectivo antes de `desde` y anulado desde entonces. No se resta de `efectivo`.
++    pub devuelto: Dinero,
++    /// Tres como máximo, de mayor a menor importe.
++    pub mas_vendidos: Vec<MasVendido>,
++}
++
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct MasVendido {
++    pub producto: Uuid,
++    /// El de ahora.
++    pub nombre: String,
++    pub unidades: i64,
++    pub gramos: i64,
++    /// Antes del redondeo de cada venta.
++    pub importe: Dinero,
++}
++
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct DiaVendido {
++    pub dia: String,
++    pub vendido: Dinero,
++}
++
++/// Las de los mismos periodos. Solo las ve el dueño.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct Ganancias {
++    pub de_hoy: Ganancia,
++    pub de_7_dias: Ganancia,
++    pub del_mes: Ganancia,
++}
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct Ganancia {
++    /// Bajo cero, se perdió. `None`: hubo ventas y ninguna línea tenía costo.
++    pub ganancia: Option<Dinero>,
++    /// Lo que suman las líneas sin costo.
++    pub sin_costo: Dinero,
++}
++
++impl Lectura {
++    /// El día de ahora en Lima, según la base.
++    pub async fn hoy(&mut self) -> Result<Dia, sqlx::Error> {
++        todo!("spec 015")
++    }
++
++    /// Lo vendido y lo recibido en los periodos que terminan en `hoy` (`valores.md`, «Qué cuenta,
++    /// dónde y en qué día»). Lo de después de `hoy` no cuenta.
++    pub async fn resumen(&mut self, _hoy: Dia) -> Result<Resumen, sqlx::Error> {
++        todo!("spec 015")
++    }
++
++    /// Lo ganado en esos mismos periodos (`valores.md`, «La ganancia»). Solo la llama la ruta del
++    /// dueño.
++    pub async fn ganancias(&mut self, _hoy: Dia) -> Result<Ganancias, sqlx::Error> {
++        todo!("spec 015")
++    }
++}
+diff --git a/api/crates/servidor/src/lib.rs b/api/crates/servidor/src/lib.rs
+index c2eebda2c0389397edc4be0afd34ddd5f0f27f61..cefe72fdbeed5b16a3a4cec552a75408c3b9d006 100644
+--- a/api/crates/servidor/src/lib.rs
++++ b/api/crates/servidor/src/lib.rs
+@@ -36,6 +36,7 @@ mod marcadas;
+ mod pagos;
+ mod pines;
+ mod productos;
++mod resumen;
+ mod sesion;
+ mod stock;
+ mod ventas;
+@@ -151,6 +152,8 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
+         hechas::listar,
+         hechas::ver,
+         hechas::anular,
++        resumen::ver,
++        resumen::ver_como_dueno,
+         clientes::listar,
+         clientes::crear,
+         clientes::corregir,
+@@ -248,6 +251,8 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
+             get(hechas::ver).put(ventas::vender),
+         )
+         .route("/v1/ventas/{venta_id}/anulacion", put(hechas::anular))
++        .route("/v1/resumen", get(resumen::ver))
++        .route("/v1/dueno/resumen", get(resumen::ver_como_dueno))
+         .route("/v1/clientes", get(clientes::listar))
+         .route("/v1/clientes/{cliente_id}", put(clientes::crear))
+         .route("/v1/clientes/{cliente_id}/cuenta", get(clientes::cuenta))
+diff --git a/api/crates/servidor/src/resumen.rs b/api/crates/servidor/src/resumen.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..f84e8f90bbd3339c048d4d743851b4cabe246f02
+--- /dev/null
++++ b/api/crates/servidor/src/resumen.rs
+@@ -0,0 +1,48 @@
++//! El resumen de hoy, 7 días y el mes. El de todos no lleva ganancias ni dice si falta un costo
++//! (RF-061 y RF-099): eso solo sale por la ruta del dueño.
++
++use axum::Json;
++use axum::extract::State;
++use contratos::{ErrorApi, Resumen, ResumenDueno};
++
++use crate::Estado;
++use crate::fallo::Fallo;
++use crate::sesion::{Dueno, Sesion};
++
++/// Lo vendido hoy, en 7 días y en el mes. No lleva ganancias ni costos.
++#[utoipa::path(
++    get,
++    path = "/v1/resumen",
++    operation_id = "ver_resumen",
++    tag = "resumen",
++    security(("sesion" = [])),
++    responses(
++        (status = 200, description = "El resumen", body = Resumen),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn ver(State(_estado): State<Estado>, _sesion: Sesion) -> Result<Json<Resumen>, Fallo> {
++    todo!("spec 015")
++}
++
++/// El resumen con la ganancia. Solo el dueño.
++#[utoipa::path(
++    get,
++    path = "/v1/dueno/resumen",
++    operation_id = "ver_resumen_dueno",
++    tag = "dueno",
++    security(("sesion" = [])),
++    responses(
++        (status = 200, description = "El resumen y las ganancias, del mismo instante", body = ResumenDueno),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 403, description = "solo_dueno", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn ver_como_dueno(
++    State(_estado): State<Estado>,
++    _dueno: Dueno,
++) -> Result<Json<ResumenDueno>, Fallo> {
++    todo!("spec 015")
++}

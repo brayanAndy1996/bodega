@@ -153,6 +153,16 @@
           "venta_ya_guardada",
           "venta_no_existe",
           "venta_ya_anulada",
+          "nombre_de_cliente_invalido",
+          "cliente_no_existe",
+          "cliente_ya_guardado",
+          "cliente_cambiado",
+          "pago_invalido",
+          "pago_no_existe",
+          "pago_ya_guardado",
+          "pago_mayor_que_la_deuda",
+          "tope_de_celulares",
+          "celular_no_existe",
           "demasiados_intentos",
           "demasiados_ingresos",
           "conexion_frenada",
@@ -171,8 +181,8 @@
           "dia": {
             "type": "string",
             "description": "Un día de Lima.",
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
-            "example": "2026-12-22"
+            "example": "2026-12-22",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
           },
           "vendido": {
             "$ref": "#/components/schemas/Centimos"
@@ -213,7 +223,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/Saldo",
-                "description": "Lo cobrado menos el costo de lo que tiene costo, menos los redondeos. Bajo cero, se perdió. Vacía si hubo ventas y nada de lo vendido tenía costo."
+                "description": "Lo cobrado menos el costo de lo que tiene costo, menos los redondeos. Bajo cero, se perdió.\nVacía si hubo ventas y nada de lo vendido tenía costo."
               },
               {
                 "type": "null"
@@ -237,14 +247,25 @@
           "importe"
         ],
         "properties": {
-          "producto_id": {
-            "type": "string",
-            "format": "uuid"
+          "gramos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Lo que se vendió por kilo. Los dos llevan algo solo si el producto cambió de forma en el\nperiodo.",
+            "example": 0,
+            "minimum": 0
+          },
+          "importe": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "La suma de sus líneas, antes del redondeo de cada venta."
           },
           "nombre": {
             "type": "string",
             "description": "El de ahora.",
             "example": "Leche de ejemplo 400 g"
+          },
+          "producto_id": {
+            "type": "string",
+            "format": "uuid"
           },
           "unidades": {
             "type": "integer",
@@ -252,17 +273,6 @@
             "description": "Lo que se vendió por unidad.",
             "example": 5,
             "minimum": 0
-          },
-          "gramos": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Lo que se vendió por kilo. Los dos llevan algo solo si el producto cambió de forma en el periodo.",
-            "example": 0,
-            "minimum": 0
-          },
-          "importe": {
-            "$ref": "#/components/schemas/Centimos",
-            "description": "La suma de sus líneas, antes del redondeo de cada venta."
           }
         }
       },
@@ -280,11 +290,39 @@
           "mas_vendidos"
         ],
         "properties": {
+          "de_pagos": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "La parte de `efectivo` que son pagos de fiados."
+          },
           "desde": {
             "type": "string",
             "description": "Su primer día. El último es siempre hoy.",
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
-            "example": "2026-12-22"
+            "example": "2026-12-22",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "devuelto": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "Efectivo de ventas anteriores al periodo que se anularon dentro de él. No está restado de\n`efectivo`."
+          },
+          "efectivo": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "Las ventas en efectivo y los pagos de fiados en efectivo. Puede pasar de `vendido`."
+          },
+          "fiado": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "La parte de `vendido` que se fió, aunque ya la hayan pagado."
+          },
+          "mas_vendidos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MasVendido"
+            },
+            "description": "Los tres productos que más soles sumaron, de mayor a menor.",
+            "maxItems": 3
+          },
+          "vendido": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "Lo cobrado por ellas y lo fiado, por el día de la venta."
           },
           "ventas": {
             "type": "integer",
@@ -292,34 +330,6 @@
             "description": "Cuántas ventas.",
             "example": 5,
             "minimum": 0
-          },
-          "vendido": {
-            "$ref": "#/components/schemas/Centimos",
-            "description": "Lo cobrado por ellas y lo fiado, por el día de la venta."
-          },
-          "fiado": {
-            "$ref": "#/components/schemas/Centimos",
-            "description": "La parte de `vendido` que se fió, aunque ya la hayan pagado."
-          },
-          "efectivo": {
-            "$ref": "#/components/schemas/Centimos",
-            "description": "Las ventas en efectivo y los pagos de fiados en efectivo. Puede pasar de `vendido`."
-          },
-          "de_pagos": {
-            "$ref": "#/components/schemas/Centimos",
-            "description": "La parte de `efectivo` que son pagos de fiados."
-          },
-          "devuelto": {
-            "$ref": "#/components/schemas/Centimos",
-            "description": "Efectivo de ventas anteriores al periodo que se anularon dentro de él. No está restado de `efectivo`."
-          },
-          "mas_vendidos": {
-            "type": "array",
-            "description": "Los tres productos que más soles sumaron, de mayor a menor.",
-            "maxItems": 3,
-            "items": {
-              "$ref": "#/components/schemas/MasVendido"
-            }
           }
         }
       },
@@ -334,18 +344,12 @@
           "dias"
         ],
         "properties": {
-          "hoy": {
-            "type": "string",
-            "description": "El día de Lima de ahora, según el servidor.",
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
-            "example": "2026-12-22"
-          },
-          "de_hoy": {
-            "$ref": "#/components/schemas/Periodo"
-          },
           "de_7_dias": {
             "$ref": "#/components/schemas/Periodo",
             "description": "Hoy y los seis días anteriores."
+          },
+          "de_hoy": {
+            "$ref": "#/components/schemas/Periodo"
           },
           "del_mes": {
             "$ref": "#/components/schemas/Periodo",
@@ -353,12 +357,18 @@
           },
           "dias": {
             "type": "array",
-            "description": "Los mismos siete días, del más antiguo a hoy. Uno sin ventas va en 0.",
-            "minItems": 7,
-            "maxItems": 7,
             "items": {
               "$ref": "#/components/schemas/DiaVendido"
-            }
+            },
+            "description": "Los mismos siete días, del más antiguo a hoy. Uno sin ventas va en 0.",
+            "maxItems": 7,
+            "minItems": 7
+          },
+          "hoy": {
+            "type": "string",
+            "description": "El día de Lima de ahora, según el servidor.",
+            "example": "2026-12-22",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
           }
         }
       },
@@ -372,17 +382,17 @@
           "del_mes"
         ],
         "properties": {
-          "resumen": {
-            "$ref": "#/components/schemas/Resumen"
+          "de_7_dias": {
+            "$ref": "#/components/schemas/Ganancia"
           },
           "de_hoy": {
             "$ref": "#/components/schemas/Ganancia"
           },
-          "de_7_dias": {
-            "$ref": "#/components/schemas/Ganancia"
-          },
           "del_mes": {
             "$ref": "#/components/schemas/Ganancia"
+          },
+          "resumen": {
+            "$ref": "#/components/schemas/Resumen"
           }
         }
       },

@@ -15,13 +15,14 @@ Todo por el **día de Lima**. Una venta va en el suyo (`ventas.dia`), aunque hay
 | Pago de un fiado, con Yape / Plin o tarjeta | — | — | — | — |
 | Venta anulada | nada, tampoco en su día | nada | nada | nada |
 | Pago anulado, o redondeo que se quitó (011) | — | — | nada | nada |
-| Venta marcada (014) | como las demás | | | |
-| Venta en la cola o no aceptada | nada: no está en el servidor | | | |
+| Venta marcada (014), por el motivo que sea | como las demás | | | |
+| Venta que llega días después, también de un celular con la sesión cerrada (014) | como las demás, en el día en que se hizo | | | |
+| Venta en la cola, no aceptada, o fuera de plazo (014) | nada: no está en el servidor | | | |
 
 - **Vendido** y **ventas** de hoy son siempre los de `GET /v1/ventas`.
 - **Un pago no es una venta.** Fiar S/ 17.00 y cobrarlo mañana es S/ 17.00 vendido hoy y, si pagó en efectivo, S/ 17.00 de efectivo mañana. El efectivo puede pasar de lo vendido.
 - **«Cobrado» no es una cifra del resumen.** «Total cobrado» es de una sola venta (`01`). El dinero que entró por Yape, Plin o tarjeta no se suma en ningún lado: RF-043 pide solo el efectivo.
-- **Devuelto**: el efectivo de una venta de **antes del periodo** que se anuló dentro de él. Va aparte y no se resta. Una venta del mismo periodo ya salió de `efectivo`. No cuentan las de Yape, tarjeta o fiadas, ni un pago anulado: ese se anula porque se anotó mal.
+- **Devuelto**: el efectivo de una venta de **antes del periodo** que se anuló dentro de él. Va aparte y no se resta. Una venta del mismo periodo ya salió de `efectivo`. No cuentan las de Yape, tarjeta o fiadas, ni un pago anulado: ese se anula porque se anotó mal. Dice cuánto se cobró, no que se haya devuelto: el dueño también anula una venta que no conoce («Si no la conoces, anúlala», 014), y de esa no devolvió nada.
 
 ## La ganancia
 
@@ -43,7 +44,7 @@ Es la de la 006 y la 008, venta por venta, menos los redondeos de los pagos que 
 | `de_7_dias` | hoy menos 6 días | del 16 al 22 | del 28 de diciembre al 3 |
 | `del_mes` | el día 1 de este mes | del 1 al 22 | del 1 al 3: menos que «7 días» |
 
-«Hoy» es el del servidor. `dias` trae siempre 7, del más antiguo a hoy, con 0 en los que no hubo.
+«Hoy» es el del servidor, uno solo para toda la respuesta. Los tres periodos terminan en él: la venta de la medianoche que entra mientras se arma la respuesta de ayer no cuenta. Tampoco un pago ni una anulación de después. `dias` trae siempre 7, del más antiguo a hoy, con 0 en los que no hubo.
 
 ## Lo que más se vendió
 
@@ -56,7 +57,7 @@ Tres productos por periodo, por soles: los kilos y las unidades no se comparan. 
 | `GET /v1/resumen` | el dueño y el vendedor (RF-099) | todo menos ganancia, `sin_costo` y cualquier otra señal de que hay o faltan costos |
 | `GET /v1/dueno/resumen` | solo el dueño; un vendedor, 403 `solo_dueno` | lo mismo y las tres ganancias, leído todo en el mismo instante |
 
-Orden: 401, 403, 200. Un parámetro en la dirección no hace nada. Los pedidos de resumen de una bodega pasan de uno en uno, en una fila aparte de la de vender: no frenan sus ventas ni ocupan las conexiones de otra bodega. Quien espera más de 5 segundos recibe 503, como en las demás filas.
+Orden: 401, 403, 200. Un token cerrado recibe 401 en las dos, con el mensaje de la 013, aunque todavía sirva para entregar ventas (014). Un parámetro en la dirección no hace nada. Los pedidos de resumen de una bodega pasan de uno en uno, en una fila aparte de la de vender: no frenan sus ventas ni ocupan las conexiones de otra bodega. Quien espera más de 5 segundos recibe 503, como en las demás filas.
 
 ## El martes de la bodega
 
@@ -123,6 +124,12 @@ Cada uno en una bodega vacía. «—» es `null`.
 | | 23 | hoy | 9.00 | 0.00 | 1.40 | 0.00 | 0.00 |
 | 1 leche el 28 de diciembre y 2 el 2 de enero, con Yape | 3 ene. | 7 días | 13.50 | 0.00 | 2.10 | 0.00 | 0.00 |
 | | 3 ene. | mes | 9.00 | 0.00 | 1.40 | 0.00 | 0.00 |
+| 1 leche con Yape el 30 de noviembre, que llega el 2 de diciembre, marcada | 2 | hoy y mes | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| | 2 | 7 días | 4.50 | 0.00 | 0.70 | 0.00 | 0.00 |
+| 17.00 de «Otro monto» en efectivo el 21, que llega el 22, marcada | 22 | hoy | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| | 22 | 7 días | 17.00 | 17.00 | — | 17.00 | 0.00 |
+| … y el 22 el dueño la anula | 22 | hoy | 0.00 | 0.00 | 0.00 | 0.00 | 17.00 |
+| | 22 | 7 días | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
 
 **Más vendidos**: con Yape, 571 g de papa por peso y S/ 2.00 por monto, 20 panes, 1 leche, 1 gaseosa y «Otro monto» de 90.00. Salen Pan francés · 20 · 6.00, Leche · 1 · 4.50 y Papa amarilla · 1.142 kg · 4.00.
 
@@ -148,7 +155,7 @@ Después de cada prueba con base, en cada bodega: los tres periodos, sus gananci
 | | sin ventas | Hoy todavía no hay ventas. · En estos 7 días no hubo ventas. · Este mes todavía no hay ventas. |
 | Para cuadrar tu caja | hay `fiado` | S/ 15.00 de lo que vendiste fue fiado. |
 | | hay `de_pagos` | S/ 8.50 del efectivo son pagos de fiados. |
-| | hay `devuelto` | Además devolviste S/ 2.30 en efectivo por ventas de antes. Réstalo de tu caja. |
+| | hay `devuelto` | Anulaste S/ 2.30 en efectivo de ventas de antes. Si lo devolviste, réstalo de tu caja. |
 | Resumen | por enviar | Falta enviar 1 venta. No está en esta suma. · Faltan enviar 2 ventas. No están en esta suma. |
 | | sin internet, con cifras | Sin internet. Puede faltar lo último que se vendió. |
 | | sin internet, sin cifras | Para ver tu resumen necesitas internet. · «Probar de nuevo» |
@@ -161,10 +168,11 @@ Después de cada prueba con base, en cada bodega: los tres periodos, sus gananci
 ## En el celular
 
 - **Nada del resumen se guarda**: vive en memoria y se olvida al salir, con `sesion_cerrada` o al entrar otra cuenta. Una respuesta de otra sesión se descarta.
+- «Por enviar» son las de la bodega abierta. Las de otra (014) ya se dicen en «Ajustes» y «Ventas por enviar»: aquí no.
 - Se pide `/v1/dueno/resumen`. Con 403 `solo_dueno` se pide `/v1/resumen`, y en esa sesión no se vuelve a pedir el otro.
-- «Inicio» y «Resumen» usan la misma respuesta. **Se pide** al mostrar cualquiera de las dos, al volver a la app y al volver la señal, una vez por minuto como máximo; y sin esperar el minuto con «Probar de nuevo», o si desde la última entró una venta de este celular, un pago o una anulación. Con ventas en la cola se espera a que termine el envío: 50 ventas, un pedido.
+- «Inicio» y «Resumen» usan la misma respuesta. **Se pide** al mostrar cualquiera de las dos, al volver a la app y al volver la señal, una vez por minuto como máximo; y sin esperar el minuto con «Probar de nuevo», o si desde la última entró una venta de este celular, un pago o una anulación. Con ventas en la cola se espera a que termine el envío: 50 ventas, un pedido. Lo que entra o se anula en otro celular se ve en el pedido siguiente. Abrir una venta que ya estaba anulada pide una vez, no cada vez que se abre.
 - **Cambió el día**: si el día de Lima según el celular ya no es el de cuando se pidió, esas cifras no se muestran como «hoy»: se olvidan y se pide otra vez.
-- **«Hoy vendiste»** reemplaza a «Última venta». Mientras llegan las cifras sale sin monto. Si no hay internet, o pasan 3 segundos, queda la tarjeta de siempre: «Última venta» y «Ver ventas». Las dos miden lo mismo: nada salta.
+- **«Hoy vendiste»** reemplaza a «Última venta». Mientras llegan las cifras sale sin monto. Si no hay internet, o pasan 3 segundos, queda lo de siempre: «Última venta» y «Ver ventas», que mide lo mismo, o la fila «Ver ventas» si hoy no se vendió en este celular.
 - **«Lo más vendido»** de «Inicio» son los de `de_7_dias`, con el precio y el dibujo del catálogo del celular. Uno que no está en el catálogo no sale; sin ninguno, no hay sección. Tocarlo hace lo mismo que tocar uno de arriba.
 - **Alto de una barra**: vendido × 88 ÷ el mayor de los siete, redondeado. Con ventas, 4 como mínimo; en 0, una raya de 2 en gris. Los de P16: 62, 51, 80, 88, 54, 77 y 58.
 - La app no suma ni resta dinero del resumen: lo muestra.

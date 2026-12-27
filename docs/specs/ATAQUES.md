@@ -197,3 +197,6 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Vendedores y permisos | La ruta del dueño responde 403 y la de todos falla → no queda a la vista la ganancia de antes | 015 |
 | Cola sin internet | La venta entra, se pierde su respuesta y se pide el resumen → se suma una vez, y en 30 segundos ya no sale por enviar | 015 |
 | Vender y cobrar | Pedir el resumen y cortar sin parar, en una bodega donde leer demora → otra bodega vende y mira el suyo en menos de 1 segundo | 015 |
+| Acceso y sesiones | Un celular robado, con su token abierto o cerrado, manda cientos de ventas a la vez y las repone sin parar → el dueño cierra un celular y cambia su PIN a la primera, sin esperar detrás de ellas | 015 |
+| Acceso y sesiones | Un celular robado repite «cerrar celular» y «cambiar PIN» con un PIN que no es, cientos a la vez → se frena al quinto error, el dueño cambia su PIN a la primera y otra bodega vende | 015 |
+| Acceso y sesiones | Un celular robado, abierto con la cuenta del dueño, cierra sin parar todo lo que no es él → el dueño igual lo saca y cambia su PIN. Hoy no puede | 013, para la 021 |

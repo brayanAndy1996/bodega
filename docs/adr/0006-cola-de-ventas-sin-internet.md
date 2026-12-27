@@ -30,7 +30,7 @@ Opción 2.
 - **Cuándo**: al confirmar, al abrir la app y con cada bajada del catálogo, cada 30 segundos con la app a la vista. Sin red se intenta una sola; dos fallos seguidos del servidor terminan el recorrido.
 - **La hora**: si el reloj del celular difiere en 5 minutos o menos, vale la suya tal cual. Si no, la calculada, con su marca. Nunca después de ahora ni antes de empezar la sesión en que se vendió.
 - **Un archivo dañado no se borra**: se usa otro y luego se juntan. Una fila que no se entiende se queda y se avisa.
-- **En el servidor**, lo que guarda una bodega hace fila antes de pedir una conexión, 5 segundos como máximo. Así una cola larga no deja sin vender a otra bodega. Los resúmenes (015) hacen su propia fila por bodega, para no frenar la caja, y al tomar el turno miran otra vez la sesión y el rol: mientras esperaban pudieron cambiar.
+- **En el servidor**, lo que guarda una bodega hace fila antes de pedir una conexión, 5 segundos como máximo. Así una cola larga no deja sin vender a otra bodega. Los resúmenes (015) hacen su propia fila por bodega, para no frenar la caja, y al tomar el turno miran otra vez la sesión y el rol: mientras esperaban pudieron cambiar. Cambiar un PIN y cerrar un celular hacen otra, de accesos (015): detrás de las ventas, un celular robado que vende sin parar dejaba al dueño con 503. Entrar hace las suyas, por conexión y por número (ADR 0008).
 
 ## Qué agrega la app sin señal (spec 007)
 

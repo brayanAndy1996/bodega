@@ -150,13 +150,15 @@ Toda tabla de tienda lleva `bodega_id` en su clave y en sus referencias.
 | Dos celulares no se pisan | Toda escritura bloquea primero la fila de su bodega ✔ | Envoltorio |
 | Saldo igual a la suma de su libro | Comprobación tras cada prueba de integración | CI 2 |
 | Costos fuera del alcance del vendedor | Solo las rutas `/dueno/` pueden devolver `Costo`, ni nada que nombre un costo o una ganancia; lo revisa una prueba sobre `openapi.json` ✔. El celular nunca los guarda: la ganancia del resumen vive solo en memoria | CI 1 |
-| Una bodega no deja sin conexiones a otra | Filas en el servidor, con 5 s de espera como máximo: lo que una bodega guarda pasa de uno en uno, y sus resúmenes en otra fila, aparte. Al tomar el turno de un resumen se miran otra vez la sesión y el rol ✔ | CI 2 |
+| Una bodega no deja sin conexiones a otra | Filas en el servidor, de uno en uno y con 5 s de espera como máximo, para cuatro usos: lo que una bodega guarda; sus resúmenes; cambiar un PIN y cerrar un celular (accesos), para que no esperen detrás de las ventas; y entrar, por conexión y por número. Al tomar el turno de un resumen se miran otra vez la sesión y el rol ✔ | CI 2 |
 | Ninguna ruta entrega datos de otra bodega | Prueba que recorre todas las rutas de `openapi.json` con identificadores ajenos | CI 2 |
 | Contrato sincronizado | El CI regenera `openapi.json` y el cliente, y falla si cambian | CI 1 |
 | Mismo cálculo en Rust y TypeScript | `vectores/calculo.json`, generado por Rust; lo ejecutan las dos suites | CI 1 |
 | En la app, el dinero se opera solo en `calculo/` | Tipo marcado `Centimos` y regla de ESLint | Tipos, CI 1 |
 | Secretos | Variables de entorno en un tipo que no se puede imprimir; `Pin` y `Token` sin `Debug`; gitleaks | Compilación, CI 1 |
 | Nada externo dentro de una transacción | Los puertos externos no reciben la transacción | Compilación |
+
+En CI 2, las pruebas con base que miden tiempos corren solas (`api/.config/nextest.toml`): una nueva entra ahí por su nombre o en la lista. El trabajo `base` no para en la primera falla.
 
 ## Riesgo del dominio
 
@@ -195,6 +197,8 @@ Siguen partidos: costo (M2, M4) y producto (M13); código (M10) y su PDF (M13); 
 3. **El vendedor roba usando la app.** La app deja rastro y avisa al dueño; no lo impide.
 4. **Un extraño entra, o deja fuera al dueño.** Con el bloqueo nuevo, un ataque repartido contra 1 000 números logra unos 10 000 intentos al día, no 480 000: una cuenta cada 100 días, y a la vista. Si se filtra la base, la clave externa impide adivinar los PIN.
 5. **Alguien toma el panel.** Segundo paso, registro de acciones y un rol de base sin acceso a ventas. Aun así puede restablecer un PIN: por eso avisa y cierra sesiones.
+
+**Celular robado**: el remedio es cambiar el PIN. **Hueco hasta la 021**: si quedó abierto con la cuenta del dueño y lleva una app alterada que cierra todo sin parar, el dueño no llega a cambiarlo. En Básico no pasa.
 
 ## Ver la app en tu celular
 

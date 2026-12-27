@@ -546,6 +546,11 @@ async fn ca_06_dos_bodegas_con_los_mismos_identificadores(
     recibir(base, QUIEN_B, llego(1, 700)).await;
     recibir(base, QUIEN_B, llego(2, 900)).await;
     prueba
+        .sql(&format!(
+            "UPDATE productos SET nombre = 'Pan ajeno' WHERE bodega_id = '{B}'"
+        ))
+        .await;
+    prueba
         .sql("UPDATE movimientos_stock SET en = '2026-12-20 15:00:00+00' WHERE tipo = 'llegada'")
         .await;
 
@@ -557,6 +562,11 @@ async fn ca_06_dos_bodegas_con_los_mismos_identificadores(
     let suyas = compras(base, A, "2026-12", None).await.unwrap();
     assert_eq!(suyas.compras.len(), 1);
     assert_eq!(suyas.suma.pagado, dinero(500));
+    assert_eq!(suyas.compras[0].nombre, "Pan francés");
+    assert!(!suyas.hay_mas);
+    let ajenas = compras(base, B, "2026-12", None).await.unwrap();
+    let nombres: Vec<&str> = ajenas.compras.iter().map(|c| c.nombre.as_str()).collect();
+    assert_eq!(nombres, ["Pan ajeno", "Pan ajeno"]);
 
     // Lo que solo tiene B no sirve para seguir la lista de A, ni se quita desde A.
     assert_eq!(gastos(base, A, HOY, "2026-12", Some(uid(2))).await, None);
@@ -890,12 +900,17 @@ async fn ca_09_ciento_veinte_gastos(_: PgPoolOptions, conexion: PgConnectOptions
 async fn ca_09_ciento_veinte_compras(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = preparar(conexion);
     prueba.abrir().await;
-    creado(&prueba.base, QUIEN_A, PAN).await;
+    // Tres productos, para que cada fila de cada página tenga que traer el nombre del suyo.
+    let productos = [PAN, JABON, GASEOSA];
+    for pedido in productos {
+        creado(&prueba.base, QUIEN_A, pedido).await;
+    }
+    let de = |n: u128| productos[usize::try_from(n % 7 % 3).unwrap()];
     for n in 1..=120_u32 {
         let pagado = (n % 10 != 0).then_some(i64::from(n));
         let llegada = Llego {
             id: u128::from(n),
-            producto: PAN.id,
+            producto: de(u128::from(n)).id,
             por_kilo: false,
             cantidad: 1,
             precio: None,
@@ -929,6 +944,15 @@ async fn ca_09_ciento_veinte_compras(_: PgPoolOptions, conexion: PgConnectOption
                 sin_monto: 12
             }
         );
+        for c in &lista.compras {
+            let suyo = de(c.id.as_u128());
+            assert_eq!(
+                (c.producto, c.nombre.as_str()),
+                (uid(suyo.id), suyo.nombre),
+                "compra {}",
+                c.id
+            );
+        }
         despues = lista.compras.last().map(|c| c.id);
         vistos.extend(lista.compras.iter().map(|c| c.id.as_u128()));
     }

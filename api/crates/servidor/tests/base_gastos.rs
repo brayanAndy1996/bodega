@@ -679,6 +679,9 @@ async fn ca_08_las_compras_por_la_ruta(_: PgPoolOptions, conexion: PgConnectOpti
         .await
         .json(201);
     recibir(&app, &vendedor, 3, llegada(1, 6)).await.json(201);
+    // La llegada del vendedor no es una compra: no sirve para seguir la lista.
+    let ruta = format!("/v1/dueno/compras?despues_de={}", llegada_id(3));
+    assert_eq!(ver(&app, &dueno, &ruta).await.par(), COMPRA_NO_EXISTE);
 
     let lista = ver(&app, &dueno, "/v1/dueno/compras").await.json(200);
     assert_eq!(
@@ -774,9 +777,9 @@ async fn pesada_ca_10_con_la_bodega_llena(_: PgPoolOptions, conexion: PgConnectO
              UPDATE bodegas SET version = 300000 WHERE id = '{BODEGA}'"
         ))
         .await;
-    // En producción la base limpia y saca sus cuentas sola: sin limpiar, la siembra de una sola vez deja
-    // cientos de versiones muertas de cada producto.
-    prueba.sql("VACUUM ANALYZE").await;
+    // Sin `VACUUM` a propósito: la siembra deja cientos de versiones muertas de cada producto, y la
+    // lista de compras tiene que responder a tiempo también así.
+    prueba.sql("ANALYZE").await;
     let app = prueba.servidor(CLAVE);
     let d = Dias::leer(&prueba).await;
     let medio = Duration::from_millis(500);

@@ -13,6 +13,7 @@ use axum::http::{Request, header};
 use comun::*;
 use serde_json::{Value, json};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use tokio::task::JoinHandle;
 use tower::ServiceExt;
 
 const VENDEDOR: &str = "900480319";
@@ -232,6 +233,170 @@ async fn quien_deja_de_ser_dueno_en_la_fila_no_ve_la_ganancia(
         "la vieron sin ser dueño: {}",
         vieron.join("\n")
     );
+}
+
+/// Pide el resumen, el del dueño si es `suyo`, y espera a que la sesión se mire por primera vez: antes se
+/// deja como sin usar hace rato, y mirarla anota el uso. Desde ahí, ese pedido ya entró.
+async fn pide_y_entra(
+    prueba: &Prueba,
+    app: &Router,
+    token: &str,
+    suyo: bool,
+) -> JoinHandle<Respuesta> {
+    let sin_usar = format!(
+        "UPDATE sesiones SET usada_en = now() - interval '1 hour' WHERE huella = sha256('{token}')"
+    );
+    prueba.sql(&sin_usar).await;
+    let (app, de_quien) = (app.clone(), token.to_owned());
+    let pedido = tokio::spawn(async move {
+        if suyo {
+            ver_resumen_dueno(&app, &de_quien).await
+        } else {
+            ver_resumen(&app, &de_quien).await
+        }
+    });
+    let usada = format!(
+        "SELECT (usada_en > now() - interval '10 minutes')::text FROM sesiones
+          WHERE huella = sha256('{token}')"
+    );
+    while prueba.filas(&usada).await != ["true"] && !pedido.is_finished() {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    pedido
+}
+
+/// Lo que se cruza con la fila, y lo que reciben el dueño en su ruta, el dueño en la de todos y el
+/// vendedor que iba detrás. `None` es un 200.
+struct Cruce<'a> {
+    caso: &'a str,
+    /// Vacío: en su lugar, la tabla de sesiones queda tomada y la base no contesta.
+    cambio: String,
+    deshacer: &'a str,
+    esperado: [Option<Fallo>; 3],
+}
+
+/// Al tomar el turno se mira otra vez quién pide: cada cierre dice su motivo, el que solo perdió el rol
+/// sigue viendo el resumen de todos, y si la base no contesta son 503 y no se deja pasar. Con cualquiera
+/// de esas respuestas el turno se suelta: el que sigue recibe la suya y los de después también.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn al_tomar_el_turno_cada_uno_recibe_lo_que_le_toca_y_lo_suelta(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = Prueba::nueva(conexion);
+    let app = prueba.servidor(CLAVE);
+    let (dueno, vendedor) = bodega(&prueba, BODEGA, CELULAR, VENDEDOR, 1).await;
+    prueba.costo(BODEGA, &id(LECHE), 380, 1).await;
+    vender(&app, &dueno, 1, una_leche()).await.json(201);
+
+    let cerrar = |motivo: &str| {
+        format!(
+            "UPDATE sesiones SET motivo_cierre = '{motivo}', cerrada_en = now()
+              WHERE huella = sha256('{dueno}')"
+        )
+    };
+    let abrir = "UPDATE sesiones SET motivo_cierre = NULL, cerrada_en = NULL";
+    let persona =
+        |cambio: &str| format!("UPDATE usuarios SET {cambio} WHERE celular = '{CELULAR}'");
+    let (de_nuevo_dueno, de_nuevo_activo) = (persona("rol = 'dueno'"), persona("activo = true"));
+    let cierre = |fallo| [Some(fallo), Some(fallo), None];
+    for Cruce {
+        caso,
+        cambio,
+        deshacer,
+        esperado,
+    } in [
+        Cruce {
+            caso: "ya no es dueño",
+            cambio: persona("rol = 'vendedor'"),
+            deshacer: &de_nuevo_dueno,
+            esperado: [Some(SOLO_DUENO), None, None],
+        },
+        Cruce {
+            caso: "lo cerró el dueño",
+            cambio: cerrar("cerrado_por_el_dueno"),
+            deshacer: abrir,
+            esperado: cierre(CERRADA_POR_EL_DUENO),
+        },
+        Cruce {
+            caso: "entró otro celular",
+            cambio: cerrar("otro_celular"),
+            deshacer: abrir,
+            esperado: cierre(CERRADA_POR_OTRO_CELULAR),
+        },
+        Cruce {
+            caso: "tocó «Salir»",
+            cambio: cerrar("salir"),
+            deshacer: abrir,
+            esperado: cierre(SESION_CERRADA),
+        },
+        Cruce {
+            caso: "lo retiraron",
+            cambio: persona("activo = false"),
+            deshacer: &de_nuevo_activo,
+            esperado: cierre(SESION_CERRADA),
+        },
+        Cruce {
+            caso: "la base no contesta",
+            cambio: String::new(),
+            deshacer: "",
+            esperado: [Some(NO_DISPONIBLE); 3],
+        },
+    ] {
+        // El primero ocupa el turno detenido en `ventas`, y la base lo suelta sola a los 2 segundos. Si
+        // la máquina va tan lenta que eso pasa antes del cambio, no hubo cruce: se arma otra vez.
+        let mut se_cruzaron = false;
+        for _ in 0..5 {
+            let mut ventas = desde_fuera(&prueba).await;
+            sqlx::raw_sql("LOCK TABLE ventas IN ACCESS EXCLUSIVE MODE")
+                .execute(&mut *ventas)
+                .await
+                .unwrap();
+            let primero = vec![pide_y_entra(&prueba, &app, &vendedor, false).await];
+            let detenido = detenidos(&prueba, 1, &primero).await;
+            let detras = [
+                pide_y_entra(&prueba, &app, &dueno, true).await,
+                pide_y_entra(&prueba, &app, &dueno, false).await,
+                pide_y_entra(&prueba, &app, &vendedor, false).await,
+            ];
+            let mut sesiones = desde_fuera(&prueba).await;
+            if cambio.is_empty() {
+                sqlx::raw_sql("LOCK TABLE sesiones IN ACCESS EXCLUSIVE MODE")
+                    .execute(&mut *sesiones)
+                    .await
+                    .unwrap();
+            } else {
+                prueba.sql(&cambio).await;
+            }
+            ventas.rollback().await.unwrap();
+
+            let mut recibidas = Vec::new();
+            for pedido in primero.into_iter().chain(detras) {
+                recibidas.push(pedido.await.unwrap());
+            }
+            sesiones.rollback().await.unwrap();
+            prueba.sql(deshacer).await;
+            // El turno quedó libre: si no, estos esperarían hasta recibir 503.
+            ver_resumen_dueno(&app, &dueno).await.json(200);
+            ver_resumen(&app, &vendedor).await.json(200);
+
+            se_cruzaron = detenido && recibidas[0].estado == 200;
+            if !se_cruzaron {
+                continue;
+            }
+            for (k, (recibida, esperada)) in recibidas[1..].iter().zip(esperado).enumerate() {
+                match esperada {
+                    Some(fallo) => assert_eq!(recibida.par(), fallo, "{caso}, el {k}"),
+                    None => {
+                        let todos = recibida.json(200);
+                        assert_eq!(todos["de_hoy"]["vendido"], 450, "{caso}, el {k}");
+                    }
+                }
+            }
+            break;
+        }
+        assert!(se_cruzaron, "{caso}: no se cruzaron en 5 intentos");
+    }
 }
 
 // --- Que una bodega frene a otra ---

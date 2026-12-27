@@ -236,6 +236,13 @@ Corregir a un cliente (RF-108) ya está: a la 026 le quedan ocultar, anonimizar 
 - **026**: un producto oculto sigue en «Lo que más vendiste», y no en «Inicio».
 - **Publicación**: el servidor se actualiza antes que la app. Con uno anterior, «Inicio» queda como antes de la 015.
 
+### Lo que la 016 deja listo, y para quién
+
+- **022**: en «solo ver» los gastos y las compras se miran y no se anotan.
+- **023**: anular una compra y completar lo pagado. Una compra mal escrita se ve en la lista y no se puede quitar hasta entonces.
+- **025**: una hoja de gastos sin los quitados, y el proveedor de cada compra. Un concepto que empieza en `=` es un ataque del catálogo.
+- **Publicación**: el servidor se actualiza antes que la app. Con uno anterior, «Resumen» diría que falta internet.
+
 ## Qué puede ir en paralelo
 
 Dos a la vez como máximo, con el contrato de ambas ya subido:

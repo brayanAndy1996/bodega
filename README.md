@@ -314,6 +314,22 @@ Si no hay internet:
 - Si ya veías cifras, sale: «Sin internet. Puede faltar lo último que se vendió.»
 - Si no había cifras, sale: «Para ver tu resumen necesitas internet.» y el botón **Probar de nuevo**.
 
+## Cómo probar los gastos
+
+Sirve para anotar y quitar gastos, ver tus compras y ver que **Resumen** los cuenta. Usa datos inventados. Las cifras salen así si la bodega no tiene otros gastos.
+
+1. Levanta el servidor con `docker compose -f infra/docker-compose.yml up -d --build` y corre `npm run app`, como en **Cómo empezar**. Entra con tu cuenta de prueba.
+2. Toca **Resumen** y baja hasta **Gastos**. Dice «No anotaste gastos.». Toca **Anotar un gasto**: se abre **Gastos y compras**.
+3. Toca **Anotar gasto** y toca **Luz** (o escribe en **¿En qué gastaste?**). En **¿Cuánto?** escribe 86.40. En **¿Cuándo fue?** deja «Hoy». Toca **Anotar gasto de S/ 86.40**. Sale «Listo. Anotaste S/ 86.40 de Luz.».
+4. Anota uno de ayer: toca **Anotar gasto**, toca **Pasajes** y escribe 14.50. Toca una vez la flecha izquierda junto a «Hoy»: pasa a decir «Ayer». Toca **Anotar gasto de S/ 14.50**.
+5. Vuelve a **Resumen** con la flecha de arriba a la izquierda. En **Hoy**, **Gastos** dice S/ 86.40. En **7 días** y **Este mes** dice S/ 100.90 (si hoy es día 1, ayer cuenta en el mes pasado).
+6. Debajo dice «No están restados de tu ganancia ni de tu efectivo.». Tu ganancia no cambió.
+7. Toca **Ver gastos** y toca el de **Pasajes**. Sale **¿Quitar este gasto?**. Toca **No**: sigue ahí. Tócalo otra vez y toca **Sí, quitar**. Sale «Quitaste el gasto.» y la suma baja.
+8. Anota una compra: vuelve a **Resumen**, toca **Productos**, toca un producto y toca **Llegó más**. Llena **¿Cuánto llegó?**, **¿Cuánto pagaste por todo? (opcional)** y **¿A quién le compraste? (opcional)**. Toca **Sumar N al stock** (N es lo que llegó).
+9. En **Resumen**, en **Gastos**, toca **Ver gastos** (o **Anotar un gasto**) y luego **Compras**. Arriba, **Compraste** dice lo que pagaste. Una compra sin monto sale con «—» y se cuenta como «sin lo que pagaste». Las compras no suman en **Gastos**.
+10. Las flechas junto a **Este mes** llevan a otros meses que tengan algo.
+11. Con la lista a la vista, pon el modo avión, sal de la app y vuelve. Sale «Sin internet. Puede faltar lo último que anotaste.» y bajo **Anotar gasto** dice «Necesita internet». Si entras sin haber visto la lista, dice «Para ver tus gastos necesitas internet.».
+
 ## Cómo pasar una bodega de prueba a Básico
 
 En Básico se usa un celular a la vez: si entras en otro, el primero se cierra. Sirve para probarlo.

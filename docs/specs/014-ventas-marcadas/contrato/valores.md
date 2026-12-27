@@ -237,7 +237,7 @@ Para que se vea, «Inicio», «Ajustes» e «Ingreso» llevan a ella en el mismo
 | 6 de 8 | Están guardadas en tu celular. 6 se envían solas cuando hay internet y la app está abierta. Las otras 2 se enviarán cuando vuelvas a entrar. (1 y 1: «1 se envía sola cuando hay internet y la app está abierta. La otra se enviará cuando vuelvas a entrar.») | sí |
 | ninguna: sin pase, o tras un 401 | Están guardadas en tu celular. Se enviarán cuando vuelvas a entrar. (1: «Está guardada en tu celular. Se enviará cuando vuelvas a entrar.») | no sale: no enviaría nada |
 
-Debajo del botón, después de tocarlo, solo cómo les fue a **las que pueden salir**, con los textos de la 007:
+Debajo del botón, después de tocarlo, solo cómo les fue a **las que pueden salir** en el último intento, también si después del toque la app probó sola o cambió cuántas faltan. Con los textos de la 007:
 
 | Pasa | Debajo del botón |
 | --- | --- |

@@ -290,21 +290,23 @@ impl Lectura {
         )
         .fetch_one(&mut *self.tx)
         .await?;
-        // Una de más, para saber si falta otra página.
+        // Una de más, para saber si falta otra página. El nombre se busca después, solo para las de la
+        // página: con filas viejas sin limpiar, buscarlo para todo el mes pasa del medio segundo.
         let mut filas = sqlx::query!(
-            r#"SELECT m.id, m.producto_id, p.nombre, m.por_kilo, m.cambio, c.pagado, c.proveedor,
-                      to_char(m.en AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS "dia!"
-                 FROM movimientos_stock m
-                 JOIN compras c ON c.bodega_id = m.bodega_id AND c.id = m.id
-                 JOIN productos p ON p.bodega_id = m.bodega_id AND p.id = m.producto_id
-                WHERE m.bodega_id = $1 AND c.bodega_id = $1 AND p.bodega_id = $1
-                  AND m.tipo = 'llegada'
-                  AND m.en >= $2::text::date::timestamp AT TIME ZONE 'America/Lima'
-                  AND m.en < ($2::text::date + interval '1 month') AT TIME ZONE 'America/Lima'
-                  AND ($3::uuid IS NULL
-                       OR (m.en, m.id) < (SELECT en, id FROM movimientos_stock
-                                           WHERE bodega_id = $1 AND id = $3))
-                ORDER BY m.en DESC, m.id DESC LIMIT $4"#,
+            r#"SELECT v.id, v.producto_id, p.nombre, v.por_kilo, v.cambio, v.pagado, v.proveedor,
+                      to_char(v.en AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS "dia!"
+                 FROM (SELECT m.id, m.producto_id, m.por_kilo, m.cambio, m.en, c.pagado, c.proveedor
+                         FROM movimientos_stock m
+                         JOIN compras c ON c.bodega_id = m.bodega_id AND c.id = m.id
+                        WHERE m.bodega_id = $1 AND c.bodega_id = $1 AND m.tipo = 'llegada'
+                          AND m.en >= $2::text::date::timestamp AT TIME ZONE 'America/Lima'
+                          AND m.en < ($2::text::date + interval '1 month') AT TIME ZONE 'America/Lima'
+                          AND ($3::uuid IS NULL
+                               OR (m.en, m.id) < (SELECT en, id FROM movimientos_stock
+                                                   WHERE bodega_id = $1 AND id = $3))
+                        ORDER BY m.en DESC, m.id DESC LIMIT $4) AS v
+                 JOIN productos p ON p.bodega_id = $1 AND p.id = v.producto_id
+                ORDER BY v.en DESC, v.id DESC"#,
             self.bodega,
             desde,
             despues_de,

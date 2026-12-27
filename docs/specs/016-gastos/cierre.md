@@ -16,13 +16,15 @@ Escenarios reservados: no aplica, es nivel C.
 
 | Campo | Valor |
 | --- | --- |
-| Horas | Falta: se anota al terminar GitHub |
+| Horas | 6.1, con 2 de espera a GitHub al final |
 | Costo o tokens | Unos 2.3 millones de tokens de subagentes, con K0 y sin los dibujos |
 | Escalamientos | 0 |
 | Hallazgos (baja / media / alta) | 5 / 0 / 0 |
 | Rendimiento a la primera | 7 de 10 tareas |
-| Mutantes muertos | En curso en GitHub, sobre `2f545b8` |
+| Mutantes muertos | 96 % (56 de 58), en GitHub sobre `2f545b8` |
 | Defectos escapados | 0 (se actualiza si aparecen) |
+
+Los dos mutantes que quedaron son huecos de prueba y no errores: el `Debug` de `Gasto` que calla el concepto, y la página de gastos o de compras llena justo hasta el límite. Sus pruebas las escribe T1 de la 017.
 
 Pruebas totales: Rust 1208 pasan, 0 fallan; app 8541 pasan, 0 fallan.
 Una prueba de la 013 falló una vez aquí con la máquina cargada: medía mal cuándo cortar. Se corrigió sin quitarle exigencia.

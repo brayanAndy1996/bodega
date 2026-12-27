@@ -21,7 +21,7 @@ Ninguno: nivel C, sin ataque.
 | Capturas | `node estados.cjs`, a 390×844, 360×800 y 360×640 | Sin errores en la página; ver «Diferencias» |
 | Avisos con el teclado y 120 gastos | `node extra.cjs` | 9 comprobaciones bien, 0 fallan; ver «Problemas» |
 | Android | en `app/`: `npx expo export --platform android --max-workers 1 --output-dir <carpeta temporal>` | Sale 0: `entry-….hbc`, 3.7 MB, 1506 módulos |
-| Mutantes de Rust | `infra/ci/mutantes.sh`, en GitHub | En curso en GitHub |
+| Mutantes de Rust | `infra/ci/mutantes.sh`, en GitHub | 96 % (56 de 58), sobre `2f545b8` |
 
 Los guiones `*.cjs` y `subir.sh` viven en la carpeta temporal del verificador y usan el programa real y PostgreSQL 16 temporal (`con-postgres.sh`, sin Docker), con Playwright. No quedan en el repositorio.
 
@@ -49,7 +49,7 @@ Los nombres de prueba son de las corridas de arriba; todas pasan. «Datos» y «
 | CA-16 Nada se guarda | App: `gastos/celular.test.tsx` (7). Web: en `localStorage`, `sessionStorage`, IndexedDB y OPFS no está el concepto anotado ni el proveedor (el catálogo sí está) | Cumplido |
 | Botones de 48 y letra de 14 | Medidos en la web en los tres tamaños: ninguna letra de menos de 14. «Cerrar» y «Volver» miden 46 más 1 de borde tocable, como en las demás pantallas | Cumplido |
 | Cobertura de 90 % | Ver abajo | Cumplido |
-| Mutantes en 80 % | GitHub | En curso en GitHub |
+| Mutantes en 80 % | GitHub | Cumplido: 96 % |
 
 ## La versión web contra la suma a mano
 

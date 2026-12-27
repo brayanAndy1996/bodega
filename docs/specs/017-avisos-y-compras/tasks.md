@@ -65,7 +65,7 @@ Hecho cuando: `npm run lint && npm run tipos && npm test` en verde. Si falla una
 ### T1 · Pruebas del servidor
 Contexto: `valores.md` («Topes», «Al guardar» y «Al recibir»), `plan.md` («Ojo»), `api/crates/{dominio,datos,servidor}/tests/`
 Escribe en: `api/crates/{dominio,datos,servidor}/tests/`
-Hacer: CA-1 a CA-6 con los valores escritos en la prueba; CA-3, en `dominio` y por las dos rutas, con el caso de `al_recibir`. En CA-5, un vendedor en las dos bodegas iguales, también al editar y recibir.
+Hacer: CA-1 a CA-6 con los valores escritos en la prueba; CA-3, en `dominio` y por las dos rutas, con el caso de `al_recibir`. En CA-5, un vendedor en las dos bodegas iguales, también al editar y recibir. Además, dos que faltaron en la 016, en `datos`: el `Debug` de `Gasto` no trae el concepto; y con 50 gastos o 50 compras exactos en el mes (`DEL_MES_POR_PAGINA`) salen todos y no dice que haya más.
 Hecho cuando: `scripts/con-postgres.sh cargo test --workspace` en verde. Si una descubre un defecto, lo corrige backend y lo revisa otro agente.
 
 ### T2 · Pruebas de la app

@@ -17,7 +17,7 @@ Empieza cuando la 015 esté cerrada. Cada agente **escribe solo en las carpetas 
 | T1 | tester | Sonnet · high | B1 | después | — | ∥ F1, T2 | hecha |
 | T2 | tester | Sonnet · high | F1 | después | — | ∥ T1 | hecha |
 | V1 | tester | Sonnet · high | T1, T2 | — | — | no | hecha |
-| D1 | devops | Haiku · medium | V1 | — | — | no | en curso |
+| D1 | devops | Haiku · medium | V1 | — | — | no | hecha |
 
 ### P1 · Dibujar las pantallas
 Contexto: `plan.md` («Pantallas»), `valores.md` (cifras y textos), `docs/diseno/README.md`, `docs/diseno/generar/`, pantallas 12c, 16b-abajo, 25 y 26-venta-pregunta

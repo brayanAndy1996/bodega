@@ -2,8 +2,9 @@
 //! sobre una con las cuatro primeras (spec 005, CA-17), la sexta con las cinco primeras (spec 006,
 //! CA-13), la séptima con las seis primeras y ventas guardadas (spec 008, CA-12), la octava con las
 //! siete primeras (spec 009, CA-14), la novena con las ocho primeras (spec 010, CA-15), la décima con las
-//! nueve primeras y lo fiado (spec 011, CA-18), la undécima con las diez primeras (spec 013, CA-15), y la
-//! duodécima con las once primeras y ventas marcadas (spec 014, CA-15).
+//! nueve primeras y lo fiado (spec 011, CA-18), la undécima con las diez primeras (spec 013, CA-15), la
+//! duodécima con las once primeras y ventas marcadas (spec 014, CA-15), y la decimotercera con las doce
+//! primeras (spec 015, CA-12).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod comun;
@@ -12,6 +13,7 @@ use comun::clientes::{CARMEN, LUCIA, crear, cuenta_de, fiada, fiado, sin_deuda};
 use comun::hechas::{HORA, anulada, ver};
 use comun::pagos::{pagado, pago};
 use comun::productos::{LECHE, PAN, Pedido, bajar, creado, guardar};
+use comun::resumen::ver_resumen;
 use comun::stock::{Cuenta, Llego, contado, corregir, costo_de_ahora, recibir};
 use comun::ventas::{
     DeVenta, Linea, PAPA, YAPE, efectivo, monto, movido, otro, peso, vender, vendida, venta,
@@ -875,5 +877,68 @@ async fn ca_15_migrar_una_base_de_la_013_no_cambia_ninguna_fila_y_las_marcadas_s
         let mut escritura = prueba.base.escribir(bodega).await.unwrap();
         assert_eq!(escritura.revisar_marcadas(vistas.hasta).await.unwrap(), 0);
         escritura.confirmar().await.unwrap();
+    }
+}
+
+/// Las dos bodegas venían trabajando con la 014: la decimotercera solo agrega dos índices. No cambia
+/// ninguna fila, ningún permiso ni ninguna regla, y lo de antes ya se ve en el resumen (spec 015, CA-12).
+#[sqlx::test(migrations = false)]
+async fn ca_12_migrar_una_base_de_la_014_no_cambia_filas_ni_permisos(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = preparar(conexion);
+    MIGRADOR.run_to(12, &prueba.admin).await.unwrap();
+    prueba.abrir().await;
+    for quien in [QUIEN_A, QUIEN_B] {
+        prueba.sembrar_el_martes(quien).await;
+    }
+    prueba
+        .sql("UPDATE bodegas SET revisadas_hasta = 3; UPDATE sesiones SET apartada_en = now()")
+        .await;
+    let indices =
+        "SELECT coalesce(string_agg(indexname, ' ' ORDER BY indexname), '') FROM pg_indexes
+                    WHERE indexname IN ('movimientos_cuenta_cobros', 'anulaciones_en')";
+    assert_eq!(
+        prueba.texto(indices).await,
+        "",
+        "ya estaba la decimotercera"
+    );
+    // De cada tabla: permisos, también por columna, dueño y seguridad por fila; sus reglas; y las
+    // funciones con quién las usa.
+    let permisos = "SELECT concat_ws(' ', 'tabla', c.relname, c.relkind, c.relowner::regrole, c.relacl,
+                                     c.relrowsecurity, c.relforcerowsecurity)
+                      FROM pg_class c
+                     WHERE c.relnamespace = 'public'::regnamespace AND c.relkind <> 'i'
+                    UNION ALL
+                    SELECT concat_ws(' ', 'columna', a.attrelid::regclass, a.attname, a.attacl)
+                      FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid
+                     WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND a.attnum > 0
+                    UNION ALL SELECT 'regla ' || p::text FROM pg_policies p
+                    UNION ALL
+                    SELECT concat_ws(' ', 'funcion', proname, proowner::regrole, proacl, prosecdef, prosrc)
+                      FROM pg_proc WHERE pronamespace = 'public'::regnamespace
+                     ORDER BY 1";
+    let antes = (prueba.foto().await, prueba.textos(permisos).await);
+
+    MIGRADOR.run(&prueba.admin).await.unwrap();
+
+    assert_eq!(
+        prueba.texto(indices).await,
+        "anulaciones_en movimientos_cuenta_cobros"
+    );
+    let despues = (prueba.foto().await, prueba.textos(permisos).await);
+    assert_eq!(despues, antes);
+    let sin_validar = "SELECT count(*)::text FROM pg_index WHERE NOT indisvalid";
+    assert_eq!(prueba.texto(sin_validar).await, "0");
+
+    for bodega in [A, B] {
+        let vista = ver_resumen(&prueba.base, bodega, "2026-12-22").await;
+        let hoy = vista.resumen.de_hoy;
+        assert_eq!((hoy.ventas, hoy.vendido), (5, Dinero::centimos(5750)));
+        assert_eq!(
+            vista.ganancias.del_mes.ganancia,
+            Some(Dinero::centimos(27_432))
+        );
     }
 }

@@ -1,7 +1,7 @@
 //! Lo que comparten las pruebas de `datos` que necesitan PostgreSQL: dos bodegas inventadas,
 //! los dos roles del servidor y `mb_migra`, que ve todo. Al terminar cada una, [`Saldos`]
-//! comprueba que el stock es la suma de su libro y que las ventas, las anulaciones y las deudas
-//! cuadran.
+//! comprueba que el stock es la suma de su libro y que las ventas, las anulaciones, las deudas y
+//! los resúmenes cuadran.
 #![allow(dead_code)]
 
 pub mod celulares;
@@ -9,6 +9,7 @@ pub mod clientes;
 pub mod hechas;
 pub mod pagos;
 pub mod productos;
+pub mod resumen;
 pub mod stock;
 pub mod ventas;
 
@@ -21,6 +22,8 @@ use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
 use sqlx::{AssertSqlSafe, Connection, PgConnection, Row};
 use tokio::task::JoinHandle;
 use uuid::Uuid;
+
+use resumen::{Libros, dia_numero, escrito, intentar_ver, numero_de};
 
 pub const A: Uuid = Uuid::from_u128(0xA);
 pub const B: Uuid = Uuid::from_u128(0xB);
@@ -58,8 +61,9 @@ pub const QUIEN_B: Quien = Quien {
 /// libro y que `contado` es lo que ese libro dice (ADR 0007), lo de «Siempre cuadra» de las ventas
 /// de las anulaciones y de las deudas (`valores.md` de la 006, la 009, la 010 y la 011, en
 /// [`ventas::DESCUADRES`], [`hechas::DESCUADRES`] y [`clientes::DESCUADRES`]), que lo vendido de cada
-/// día es lo que responde `ventas_del_dia`, y que lo que responde `cuenta_de` suma la deuda de cada
-/// cliente. Va dentro de [`Prueba`]; una prueba que no la usa la crea al empezar.
+/// día es lo que responde `ventas_del_dia`, que lo que responde `cuenta_de` suma la deuda de cada
+/// cliente, y que el resumen y las ganancias son los de la segunda cuenta de [`resumen::Libros`]
+/// (`valores.md` de la 015). Va dentro de [`Prueba`]; una prueba que no la usa la crea al empezar.
 pub struct Saldos(PgConnectOptions);
 
 /// Los productos que no cuadran. Del libro solo valen las filas en la forma en que se vende hoy.
@@ -105,6 +109,7 @@ impl Saldos {
         let deudas = sqlx::query(pagos::POR_BODEGA)
             .fetch_all(&mut directa)
             .await?;
+        let libros = Libros::leer(&mut directa).await?;
         directa.close().await?;
         if !deudas.is_empty() {
             let deudas = deudas.iter().map(|f| (f.get(0), f.get(1), f.get(2)));
@@ -125,6 +130,7 @@ impl Saldos {
                 .collect();
             dicen.extend(Self::dias_que_no_cuadran(conexion, dias).await?);
         }
+        dicen.extend(Self::resumenes_que_no_cuadran(conexion, libros).await?);
         Ok(dicen)
     }
 
@@ -202,6 +208,64 @@ impl Saldos {
     }
 }
 
+impl Saldos {
+    /// Lo que el resumen de cada bodega, con el rol de la tienda, dice distinto que la segunda cuenta:
+    /// hoy, y el último día en que pasó algo. Un resumen que falla es un descuadre más: no tapa los
+    /// otros.
+    async fn resumenes_que_no_cuadran(
+        conexion: &PgConnectOptions,
+        libros: Libros,
+    ) -> Result<Vec<String>, sqlx::Error> {
+        let grupo = PgPoolOptions::new()
+            .max_connections(1)
+            .connect_lazy_with(conexion.clone().username("mb_tienda"));
+        let base = Base::desde_grupos(grupo.clone(), grupo.clone());
+        let preguntar = tokio::spawn(async move {
+            let mut dicen = Vec::new();
+            for bodega in libros.bodegas() {
+                let corta = bodega.to_string().split_off(35);
+                let mut lectura = base.leer(bodega).await?;
+                let lista = lectura.ventas_del_dia(None, None).await?;
+                let hoy = lista.map(|lista| lista.hoy).unwrap_or_default();
+                match lectura.hoy().await {
+                    Ok(dia) if escrito(dia_numero(dia)) == hoy => {}
+                    otro => dicen.push(format!(
+                        "el resumen no cuadra: {corta}: para él hoy es {otro:?}, y es {hoy}"
+                    )),
+                }
+                drop(lectura);
+                let hoy = numero_de(&hoy);
+                let ultimo = libros.ultimo_dia(bodega).filter(|dia| *dia < hoy);
+                for dia in [Some(hoy), ultimo].into_iter().flatten() {
+                    let texto = escrito(dia);
+                    let mut lectura = base.leer(bodega).await?;
+                    let lista = lectura
+                        .ventas_del_dia(Some(hechas::dia(&texto)), None)
+                        .await?
+                        .ok_or(sqlx::Error::RowNotFound)?;
+                    drop(lectura);
+                    let de_la_lista = (lista.suma.ventas, lista.suma.vendido);
+                    let descuadres = match intentar_ver(&base, bodega, &texto).await {
+                        Ok(vista) => vista.descuadres(&libros.contar(bodega, dia), de_la_lista),
+                        Err(fallo) => vec![datos::motivo(&fallo)],
+                    };
+                    let descuadres = descuadres.into_iter();
+                    dicen.extend(
+                        descuadres.map(|d| format!("el resumen no cuadra: {corta}|{texto}: {d}")),
+                    );
+                }
+            }
+            Ok(dicen)
+        });
+        let resultado = preguntar.await;
+        grupo.close().await;
+        match resultado {
+            Ok(dicen) => dicen,
+            Err(fallo) => panic!("{:?}", texto_de(&*fallo.into_panic())),
+        }
+    }
+}
+
 /// Lo que dice un `panic!`.
 fn texto_de(fallo: &(dyn std::any::Any + Send)) -> Option<&str> {
     let texto = fallo.downcast_ref::<String>().map(String::as_str);
@@ -223,7 +287,7 @@ impl Drop for Saldos {
                 .unwrap()
                 .block_on(async {
                     let consulta = Self::descuadres(&conexion);
-                    tokio::time::timeout(Duration::from_secs(5), consulta).await
+                    tokio::time::timeout(Duration::from_secs(10), consulta).await
                 })
         })
         .join();

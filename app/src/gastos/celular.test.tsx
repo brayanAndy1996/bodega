@@ -7,6 +7,8 @@ import path from 'node:path';
 import {
   almacen,
   avanzar,
+  demora,
+  escrito,
   expuestoEnAlgunLado,
   llenarIngreso,
   prepararCelular,
@@ -271,4 +273,86 @@ it('pedida antes de anotar, la lista vieja llega después: no borra el gasto nue
   await avanzar(500);
   dice('Cuyes del tío', 'S/ 467.90', '5 gastos');
   noDice('Este mes no anotaste gastos.');
+});
+
+// Del cierre al ingreso, con un celular lento en guardar y borrar. Se mira cada 10 ms: la app nunca pasa
+// por la bienvenida y, en cuanto la sesión deja de estar abierta, ya no se ve nada de ella.
+const AVISOS = [T.sinRespuesta, T.sinRespuestaAlQuitar, 'Listo. Anotaste'];
+const nadaDeLaSesion = () => {
+  nadaDeAntes();
+  noDice('Gastaste', T.enQue, T.pregunta, ...AVISOS);
+  for (const escrito_ of ['Cuyes del tío', '5']) {
+    expect(screen.queryAllByDisplayValue(escrito_)).toEqual([]);
+  }
+};
+
+it.each(['con la hoja y su aviso', 'con la pregunta y su aviso', 'con «Listo» a la vista'])(
+  'del cierre al ingreso, %s: nada queda a la vista, y al entrar otra vez todo empieza vacío',
+  async (caso) => {
+    const app = await abrirCon(servidor);
+    await pulsar(T.ver);
+    if (caso === 'con la pregunta y su aviso') {
+      await preguntar('Zanahorias del primo');
+      servidor.responder('quitar_gasto', 'sin_conexion');
+      await tocarY(T.si);
+      dice(T.sinRespuestaAlQuitar);
+    } else {
+      await abrirHoja();
+      await llenar('Cuyes del tío', '5');
+      if (caso === 'con la hoja y su aviso') servidor.responder('anotar_gasto', 'sin_conexion');
+      await enviar();
+      dice(caso === 'con la hoja y su aviso' ? T.sinRespuesta : 'Listo. Anotaste');
+    }
+    const { token } = JSON.parse(almacen.get('sesion')!) as { token: string };
+    servidor.cerrarEste('Cerraron la sesión desde otro celular.', token);
+    demora.ms = 200;
+    // La app se entera al volver a la vista.
+    await volverDelFondo(61);
+    const { sesionDeVentas } =
+      jest.requireActual<typeof import('../ventas/ventas')>('../ventas/ventas');
+    for (let i = 0; i < 400; i += 1) {
+      expect(app.getPathname()).not.toBe('/');
+      if (sesionDeVentas() === null) nadaDeLaSesion();
+      await avanzar(10);
+    }
+    demora.ms = 0;
+    expect(app.getPathname()).toBe('/ingreso');
+    dice('Cerraron la sesión desde otro celular.');
+    nadaDeLaSesion();
+
+    // La misma persona, o cualquier otra que entre después: la pantalla de gastos no trae nada.
+    await llenarIngreso();
+    await tocar('Ingresar');
+    await tocable('Ajustes');
+    await avanzar(2000);
+    servidor.responder('ver_gastos', 'sin_conexion');
+    await act(() => router.push('/gastos'));
+    await avanzar(500);
+    dice(T.paraVerGastos);
+    nadaDeLaSesion();
+    await volverDelFondo(61);
+    await avanzar(1000);
+    await abrirHoja();
+    expect([await escrito(T.enQue), await escrito(T.cuanto)]).toEqual(['', '']);
+    noDice(...AVISOS, T.pregunta);
+  },
+);
+
+it('«Salir», con la hoja escrita debajo, lleva a la bienvenida; la misma persona vuelve a todo vacío', async () => {
+  const app = await abrirCon(servidor);
+  await pulsar(T.ver);
+  await abrirHoja();
+  await llenar('Cuyes del tío', '5');
+  servidor.responder('anotar_gasto', 'sin_conexion');
+  await enviar();
+  await salirYEntrar();
+  expect(app.getPathname()).toBe('/');
+  nadaDeLaSesion();
+  await entrar();
+  await act(() => router.push('/gastos'));
+  await avanzar(500);
+  noDice(T.enQue, ...AVISOS);
+  await abrirHoja();
+  expect([await escrito(T.enQue), await escrito(T.cuanto)]).toEqual(['', '']);
+  noDice(...AVISOS);
 });

@@ -14,12 +14,12 @@ Escenarios reservados: no aplica, es nivel C.
 
 | Campo | Valor |
 | --- | --- |
-| Horas | Falta: se anota al terminar GitHub |
+| Horas | 4.6, con 1.2 de espera a GitHub al final |
 | Costo o tokens | Unos 1.6 millones de tokens de subagentes, sin K0 ni los dibujos |
 | Escalamientos | 0 |
 | Hallazgos (baja / media / alta) | 2 / 1 / 0 |
 | Rendimiento a la primera | 9 de 10 tareas |
-| Mutantes muertos | En curso en GitHub |
+| Mutantes muertos | 100 % (34 de 34), en GitHub sobre `c5dd11e` |
 | Defectos escapados | 0 (se actualiza si aparecen) |
 
 Pruebas totales: Rust 1228 pasan, 0 fallan; app 8717 pasan, 0 fallan.

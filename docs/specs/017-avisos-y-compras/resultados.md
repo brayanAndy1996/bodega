@@ -8,7 +8,7 @@ Ninguno: nivel C, sin ataque.
 
 2026-12-27, sobre `5201125`. Verificó un tester que no escribió el código. No agregó pruebas ni cambió código.
 
-Los criterios se cumplen. El problema medio de «Avisos» (nombres partidos a media palabra) se corrigió y se volvió a medir; quedan dos problemas bajos, que vienen de antes, y los mutantes todavía corren en GitHub.
+Los criterios se cumplen. El problema medio de «Avisos» (nombres partidos a media palabra) se corrigió y se volvió a medir; quedan dos problemas bajos, que vienen de antes. Mutantes: 100 %.
 
 | Corrida | Comando | Salida |
 | --- | --- | --- |
@@ -25,7 +25,7 @@ Los criterios se cumplen. El problema medio de «Avisos» (nombres partidos a me
 | Palabras largas, con el arreglo | `WEB=… node filas-mayus.cjs` | 84 comprobaciones bien, 0 fallan (con 108 fallaban 5) |
 | Capturas y teclado, con el primer arreglo (108) | `WEB=… node estados.cjs` | 56 comprobaciones bien, 0 fallan |
 | Android | en `app/`: `npx expo export --platform android --max-workers 1 --output-dir <carpeta temporal>` | Sale 0: `entry-….hbc`, 3.7 MB, 1516 módulos |
-| Mutantes de Rust | `infra/ci/mutantes.sh`, en GitHub | En curso: falta el resultado |
+| Mutantes de Rust | `infra/ci/mutantes.sh`, en GitHub | 100 % (34 de 34), sobre `c5dd11e` |
 
 El servidor se compiló de nuevo desde cero para esta verificación (`cargo build -p servidor` con una carpeta de compilación aparte). Los guiones `*.cjs` y `subir-dentro.sh` viven en la carpeta temporal del verificador y usan PostgreSQL 16 temporal (sin Docker) y Playwright. No quedan en el repositorio. La versión web se armó en una copia de la app con `react-native-web` y un almacén seguro de prueba.
 
@@ -54,7 +54,7 @@ Las pruebas nombradas son de las corridas de arriba y todas pasan. «Servidor» 
 | CA-17 3 000 productos | `avisos.test.ts`, «CA-17»: exige 50 ms o menos (no imprime el tiempo) | Cumplido |
 | Botones de 48 y letra de 14 | Medidos en los tres tamaños: ninguna letra de menos de 14 y ningún botón nuevo de menos de 48. «Volver», «Cerrar» y «Editar» miden 46 más borde, y «Por unidad / Por kilo» 44 más 2 de toque, como antes | Cumplido |
 | Cobertura de 90 % | Orquestador: 100 % de líneas de lo nuevo | Cumplido |
-| Mutantes en 80 % | GitHub | Pendiente |
+| Mutantes en 80 % | GitHub | Cumplido: 100 % |
 
 ## El enlace, escrito a mano
 

@@ -6,6 +6,7 @@ mod comun;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::task::Poll;
 use std::time::{Duration, Instant};
 
 use axum::Router;
@@ -810,14 +811,40 @@ async fn cerrar_celulares_sin_parar_no_deja_a_otra_bodega_sin_vender(
     assert!(tardo < Duration::from_secs(1), "{tardo:?}");
 }
 
-/// La bodega está llena y el dueño toca «Cerrar ese y entrar»; se corta la señal en cualquier momento y
-/// la app lo repite. Entra, se cerró una vez el que eligió y ninguno más, y lo contado para el tope de
-/// ingresos son las sesiones que de verdad se abrieron.
+/// Corre un pedido hasta la vez número `paso` que se queda esperando algo, y lo corta ahí, tras esa
+/// `pausa`: la base sigue con lo suyo y el pedido ya no se entera. `false` si terminó antes. Se cuentan las
+/// esperas y no el tiempo: así el corte cae en el mismo punto en una máquina rápida o en una cargada.
+async fn cortar_en(pedido: impl Future<Output = Respuesta>, paso: usize, pausa: Duration) -> bool {
+    let mut pedido = Box::pin(pedido);
+    let mut esperas = 0;
+    let cortado = std::future::poll_fn(|contexto| {
+        if pedido.as_mut().poll(contexto).is_ready() {
+            return Poll::Ready(false);
+        }
+        esperas += 1;
+        if esperas == paso {
+            Poll::Ready(true)
+        } else {
+            Poll::Pending
+        }
+    })
+    .await;
+    if cortado {
+        tokio::time::sleep(pausa).await;
+    }
+    cortado
+}
+
+/// La bodega está llena y el dueño toca «Cerrar ese y entrar»; se corta la señal en cada punto en que el
+/// pedido espera algo, y la app lo repite. Entra, se cerró una vez el que eligió y ninguno más, y lo
+/// contado para el tope de ingresos son las sesiones que de verdad se abrieron.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn cortar_y_repetir_un_ingreso_que_cierra_no_cierra_otro_ni_gasta_de_mas(
     _: PgPoolOptions,
     conexion: PgConnectOptions,
 ) {
+    /// Milisegundos.
+    const PAUSAS: [u64; 8] = [0, 1, 2, 4, 8, 16, 32, 64];
     let _turno = sin_vecinos();
     let prueba = Prueba::nueva(conexion);
     let (app, _, ahora) = con_abiertos(&prueba, 5).await;
@@ -828,9 +855,10 @@ async fn cortar_y_repetir_un_ingreso_que_cierra_no_cierra_otro_ni_gasta_de_mas(
             .map(|cual| acciones.iter().filter(|a| a.starts_with(cual)).count())
     };
     let pedido = || entrando(6, json!({ "pase": pase, "cerrar": sesion_id(3) }));
-    let mut plazo = Duration::ZERO;
-    let mut cortados = 0;
-    for ronda in 0..40_u32 {
+    let (mut cortados, mut en_este_punto) = (0, 0);
+    // Lo que se cuenta y lo que se abre sigue aparte aunque se corte: en cada punto, la app lo repite
+    // cuando eso va por otro lado. Se sigue hasta un punto al que el pedido ya no llega nunca.
+    for ronda in 0..PAUSAS.len() * 50 {
         prueba.olvidar_intentos().await;
         prueba
             .sql(&format!(
@@ -842,22 +870,25 @@ async fn cortar_y_repetir_un_ingreso_que_cierra_no_cierra_otro_ni_gasta_de_mas(
             ))
             .await;
         let antes = anotadas().await;
-        if ronda > 0 {
-            let cortado = mandar(&app, pedido());
-            tokio::time::sleep(plazo * ronda / 40).await;
-            cortados += u32::from(!cortado.is_finished());
-            cortado.abort();
-        }
-        let inicio = Instant::now();
+        let paso = ronda / PAUSAS.len() + 1;
+        let pausa = Duration::from_millis(PAUSAS[ronda % PAUSAS.len()]);
+        let (metodo, ruta, _, cuerpo) = pedido();
+        let cortado = pedir(&app, metodo, &ruta, None, cuerpo);
+        let se_corto = cortar_en(cortado, paso, pausa).await;
         let r = mandar(&app, pedido()).await.unwrap();
         r.token(201);
-        if ronda == 0 {
-            plazo = inicio.elapsed();
-        }
         assert_eq!(prueba.sin_cerrar().await, [1, 2, 4, 5, 6], "ronda {ronda}");
         let [ingresos, cierres] = anotadas().await;
         assert_eq!(cierres - antes[1], 1, "ronda {ronda}");
         prueba.quedan_contados(ingresos - antes[0]).await;
+        cortados += usize::from(se_corto);
+        en_este_punto += usize::from(se_corto);
+        if (ronda + 1).is_multiple_of(PAUSAS.len()) {
+            if en_este_punto == 0 {
+                break;
+            }
+            en_este_punto = 0;
+        }
     }
     assert!(cortados >= 10, "solo se cortaron {cortados}");
 }

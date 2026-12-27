@@ -1,0 +1,274 @@
+// CA-16 (spec 016): nada de gastos ni compras queda en el celular, ni pasa a otra sesión o a otro mes.
+import { router } from 'expo-router';
+import { act, screen } from 'expo-router/testing-library';
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+
+import {
+  almacen,
+  avanzar,
+  expuestoEnAlgunLado,
+  llenarIngreso,
+  prepararCelular,
+  tocable,
+  tocar,
+  volverDelFondo,
+} from '../acceso/tests/apoyo';
+import { elMartes } from '../acceso/tests/resumen';
+import { cerrarApp, delDuenoEnElCelular } from '../productos/tests/catalogo';
+import { abrirCon } from '../resumen/tests/apoyo';
+import { carpeta } from '../tests/expo-sqlite';
+import { alFondo, dice, noDice } from '../ventas/tests/anular';
+import { HOY, pulsar } from '../ventas/tests/pantallas';
+import { irA, TIENDA_POR_KILO } from '../ventas/tests/ventas';
+import {
+  abrirGastos,
+  abrirHoja,
+  enviar,
+  filasDeGasto,
+  gasto,
+  lado,
+  lasCompras,
+  llenar,
+  losGastos,
+  paginas,
+  preguntar,
+  T,
+  tocarY,
+} from './tests/apoyo';
+
+jest.mock('expo-secure-store', () =>
+  jest.requireActual<typeof import('../acceso/tests/apoyo')>('../acceso/tests/apoyo')
+    .almacenSeguro,
+);
+jest.mock('expo-crypto', () =>
+  jest.requireActual<typeof import('../acceso/tests/apoyo')>('../acceso/tests/apoyo').cripto,
+);
+
+let servidor: ReturnType<typeof prepararCelular>;
+beforeEach(() => {
+  jest.useFakeTimers();
+  irA(HOY);
+  servidor = prepararCelular();
+  servidor.productos = TIENDA_POR_KILO;
+  servidor.resumen = elMartes();
+  servidor.gastos = losGastos();
+  servidor.comprasDelDueno = lasCompras();
+});
+afterEach(async () => {
+  await cerrarApp();
+  expect(servidor.violaciones).toEqual([]);
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
+
+/** Cosas que no pueden salir de otro lado. */
+const SECRETOS = [
+  'Zanahorias del primo',
+  '918273',
+  '9182.73',
+  'Cuyes del tío',
+  'Distribuidora Yacumama',
+  'Arroz Yacumama',
+  '737373',
+  '7373.73',
+];
+beforeEach(() => {
+  servidor.gastos = [gasto(1, '2026-12-10', 'Zanahorias del primo', 918273)];
+  servidor.comprasDelDueno = [
+    { ...lasCompras()[0]!, nombre: 'Arroz Yacumama', pagado: 737373, proveedor: 'Distribuidora Yacumama' },
+  ];
+});
+
+const enLosArchivos = () =>
+  readdirSync(carpeta, { recursive: true, withFileTypes: true })
+    .filter((f) => f.isFile())
+    .map((f) => readFileSync(path.join(f.parentPath, f.name), 'latin1'))
+    .join('\n');
+
+async function mirarYAnotar() {
+  await abrirGastos(servidor);
+  dice('9182.73');
+  await lado('Compras');
+  dice('7373.73');
+  await lado('Gastos');
+  await abrirHoja();
+  await llenar('Cuyes del tío', '5');
+  await enviar();
+  await preguntar('Cuyes del tío');
+  await tocarY(T.si);
+}
+
+it('ningún archivo, almacén ni registro lleva un gasto ni una compra', async () => {
+  await mirarYAnotar();
+  await avanzar(61_000);
+  expect(delDuenoEnElCelular(SECRETOS)).toEqual([]);
+  expect(SECRETOS.filter((v) => enLosArchivos().includes(v))).toEqual([]);
+  await screen.unmount();
+  for (const s of SECRETOS) expect(expuestoEnAlgunLado(s.replace(/\s/g, ''))).toEqual([]);
+});
+
+/** «Salir» desde «Ajustes», con «Gastos y compras» debajo, y entra otra cuenta. */
+async function salirYEntrar() {
+  await act(() => router.push('/ajustes'));
+  await avanzar(300);
+  await tocar('Salir');
+  await avanzar(1000);
+  expect(almacen.has('sesion')).toBe(false);
+}
+async function entrar() {
+  await tocar('Ya tengo cuenta');
+  await llenarIngreso();
+  await tocar('Ingresar');
+  await tocable('Ajustes');
+  await avanzar(2000);
+}
+const nadaDeAntes = () =>
+  noDice('Zanahorias', '9182.73', 'Yacumama', '7373.73', 'Cuyes', 'Listo. Anotaste', T.quitaste);
+
+it('al salir y entrar otra cuenta no queda nada, aunque la nueva no llegue a traer lo suyo', async () => {
+  await mirarYAnotar();
+  await salirYEntrar();
+  await entrar();
+  servidor.responder('ver_gastos', 'sin_conexion');
+  await act(() => router.push('/gastos'));
+  await avanzar(500);
+  nadaDeAntes();
+  dice(T.paraVerGastos);
+});
+
+// Lo de siempre con `sesion_cerrada` (003 y 013): la app va al ingreso y dice lo que dijo el servidor.
+it.each(['al volver a la app', 'al anotar', 'al quitar'])(
+  'sesión cerrada desde otro celular, %s: al ingreso con el mensaje, y nada de antes',
+  async (cuando) => {
+    const app = await abrirCon(servidor);
+    await pulsar(T.ver);
+    dice('9182.73');
+    if (cuando === 'al anotar') {
+      await abrirHoja();
+      await llenar('Cuyes del tío', '5');
+    }
+    if (cuando === 'al quitar') await preguntar('Zanahorias del primo');
+    const { token } = JSON.parse(almacen.get('sesion')!) as { token: string };
+    servidor.cerrarEste('Cerraron la sesión desde otro celular.', token);
+    if (cuando === 'al volver a la app') await volverDelFondo(61);
+    if (cuando === 'al anotar') await enviar();
+    if (cuando === 'al quitar') await tocarY(T.si);
+    await avanzar(1000);
+    expect(almacen.has('sesion')).toBe(false);
+    nadaDeAntes();
+    expect(app.getPathname()).toBe('/ingreso');
+    dice('Cerraron la sesión desde otro celular.');
+  },
+);
+
+it('la lista pedida por la sesión de antes llega tarde: no aparece en la nueva', async () => {
+  await abrirGastos(servidor);
+  const soltar = servidor.retener('ver_gastos');
+  const deAntes = {
+    status: 200,
+    cuerpo: {
+      mes: '2026-12',
+      hoy: '2026-12-22',
+      anterior: null,
+      siguiente: null,
+      suma: { gastos: 1, gastado: 918273 },
+      gastos: [{ id: gasto(1, '', '', 0).id, concepto: 'Zanahorias del primo', monto: 918273, fecha: '2026-12-10' }],
+      hay_mas: false,
+    },
+  };
+  await volverDelFondo(61);
+  await salirYEntrar();
+  await entrar();
+  servidor.gastos = [gasto(2, '2026-12-11', 'Escoba nueva', 900)];
+  await act(() => router.push('/gastos'));
+  await avanzar(500);
+  soltar(deAntes);
+  await avanzar(500);
+  dice('Escoba nueva', 'S/ 9.00');
+  nadaDeAntes();
+});
+
+it.each(['anotar_gasto', 'quitar_gasto'] as const)(
+  'la respuesta de %s de la sesión de antes no dice nada en la nueva ni pide el resumen',
+  async (operacion) => {
+    await abrirGastos(servidor);
+    const soltar = servidor.retener(operacion);
+    if (operacion === 'anotar_gasto') {
+      await abrirHoja();
+      await llenar('Cuyes del tío', '5');
+      await enviar();
+    } else {
+      await preguntar('Zanahorias del primo');
+      await tocarY(T.si);
+    }
+    await salirYEntrar();
+    await entrar();
+    servidor.gastos = [];
+    await act(() => router.push('/gastos'));
+    await avanzar(500);
+    const antes = [servidor.de('ver_gastos').length, servidor.de('ver_resumen_dueno').length];
+    soltar('normal');
+    await avanzar(1000);
+    nadaDeAntes();
+    noDice(T.pregunta, T.cuanto);
+    dice('Este mes no anotaste gastos.');
+    expect([servidor.de('ver_gastos').length, servidor.de('ver_resumen_dueno').length]).toEqual(antes);
+  },
+);
+
+it('la segunda página de diciembre llega cuando ya se ve noviembre: no se cuela', async () => {
+  servidor.gastos = [
+    gasto(500, '2026-11-05', 'Agua', 4130),
+    ...Array.from({ length: 60 }, (_, i) => gasto(i, '2026-12-10', `Diciembre ${i}`, 100)),
+  ];
+  await abrirGastos(servidor);
+  const soltar = servidor.retener('ver_gastos');
+  await alFondo();
+  await tocarY('Mes anterior');
+  dice('Noviembre', 'Agua', 'S/ 41.30', '1 gasto');
+  soltar('normal');
+  await avanzar(500);
+  expect(filasDeGasto()).toEqual(['Quitar Agua, S/ 41.30, 5 de noviembre']);
+  noDice('Diciembre 9', 'S/ 60.00');
+  expect(paginas(servidor, 'ver_gastos')).toHaveLength(3);
+});
+
+it('el otro mes llega cuando ya se miran las compras: no se cuela', async () => {
+  servidor.gastos = [gasto(1, '2026-11-05', 'Agua', 4130), gasto(2, '2026-12-10', 'Escoba', 900)];
+  await abrirGastos(servidor);
+  const soltar = servidor.retener('ver_gastos');
+  await tocarY('Mes anterior');
+  await lado('Compras');
+  soltar('normal');
+  await avanzar(500);
+  // Se sigue en el mes que se veía: las compras de noviembre, que no hay.
+  dice('Noviembre', 'En noviembre no anotaste compras.');
+  noDice('Agua', 'Gastaste', 'S/ 41.30', 'Escoba');
+});
+
+it('pedida antes de anotar, la lista vieja llega después: no borra el gasto nuevo', async () => {
+  servidor.gastos = losGastos();
+  await abrirGastos(servidor);
+  const vieja = {
+    status: 200,
+    cuerpo: {
+      mes: '2026-12',
+      hoy: '2026-12-22',
+      anterior: null,
+      siguiente: null,
+      suma: { gastos: 0, gastado: 0 },
+      gastos: [],
+      hay_mas: false,
+    },
+  };
+  const soltar = servidor.retener('ver_gastos');
+  await volverDelFondo(61);
+  await abrirHoja();
+  await llenar('Cuyes del tío', '5');
+  await enviar();
+  soltar(vieja);
+  await avanzar(500);
+  dice('Cuyes del tío', 'S/ 467.90', '5 gastos');
+  noDice('Este mes no anotaste gastos.');
+});

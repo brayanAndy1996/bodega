@@ -88,7 +88,9 @@ function alto(e: TestInstance, ancho: number, encogible = false): number {
     dentro = (n(s.lineHeight) || n(s.fontSize) || 14) * crece(e);
   } else {
     const altos = hijosDe(e).filter(ocupa).map((h) => alto(h, suyo, encogible));
-    dentro = enFila(s)
+    // Lo de dentro de una fila que se desliza de lado va en fila, aunque aquí su caja no lo diga.
+    const deLado = e.parent !== null && seDesplaza(e.parent) && e.parent.props.horizontal === true;
+    dentro = enFila(s) || deLado
       ? Math.max(0, ...altos)
       : altos.reduce((a, b) => a + b, 0) + n(s.rowGap ?? s.gap) * Math.max(0, altos.length - 1);
   }

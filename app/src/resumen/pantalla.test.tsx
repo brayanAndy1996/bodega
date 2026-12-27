@@ -15,7 +15,7 @@ import {
 import { cerrarApp } from '../productos/tests/catalogo';
 import { dibujosALaVista } from '../productos/tests/pantallas';
 import { enRojo, seLeen } from '../productos/tests/stock';
-import { dice, diceEnOrden, noDice } from '../ventas/tests/anular';
+import { dice, diceEnOrden, junto, noDice } from '../ventas/tests/anular';
 import { colaDe, escribirVentasDeLa006 } from '../ventas/tests/archivos';
 import { otraBodega, unaDe } from '../ventas/tests/marcadas';
 import {
@@ -175,7 +175,13 @@ describe('CA-14 · el martes', () => {
     for (const rojo of rojos) expect(enRojo().map((t) => t.replace(/\u00a0/g, ' '))).toContain(rojo);
     if (!rojos.length) expect(enRojo()).toEqual([]);
     noDice('−', '-0.50', 'costo anotado');
-    if (rojos.length) noDice('ganancia');
+    if (rojos.length) {
+      // 016: la tarjeta «Gastos» tiene que decir su texto, que nombra la ganancia. Quitado ese texto,
+      // una sola vez, la pantalla no puede decir «ganancia» en ningún otro lado.
+      const NO_RESTADOS = 'No están restados de tu ganancia ni de tu efectivo.';
+      dice(NO_RESTADOS);
+      expect(junto().replace(junto(NO_RESTADOS), '')).not.toContain('ganancia');
+    }
   });
 
   it('CA-3 · ganancia vacía: «—» y su aviso, no el de lo que falta', async () => {

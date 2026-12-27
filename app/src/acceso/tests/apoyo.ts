@@ -1,16 +1,18 @@
 // Apoyo común de las pruebas de la app (specs 002 a 014). No es una prueba: Jest no la ejecuta.
 // Simula lo que solo existe en un celular (almacén seguro, identificadores) y el servidor; lo
 // que este sabe de stock y costo está en `stock.ts`; lo de ventas, en `ventas.ts`; lo de clientes,
-// fiados y pagos, en `clientes.ts`; lo de celulares, en `celulares.ts`; y lo de las ventas marcadas, en
-// `marcadas.ts`.
+// fiados y pagos, en `clientes.ts`; lo de celulares, en `celulares.ts`; lo de las ventas marcadas, en
+// `marcadas.ts`; y lo de gastos y compras, en `gastos.ts`.
 // El catálogo guardado y el archivo `catalogo.db` se manejan desde `productos/tests/`; la venta
 // a medias, la cola y `ventas.db`, desde `ventas/tests/`.
 import type {
   CelularAbierto,
   Cliente,
+  Compra,
   DatosCliente,
   DatosClienteDueno,
   DatosCorreccion,
+  DatosGasto,
   DatosLlegadaDueno,
   DatosPago,
   DatosProducto,
@@ -32,6 +34,7 @@ import { camara, permiso } from '../../tests/expo-camera';
 import { vaciarSqlite } from '../../tests/expo-sqlite';
 import { ESTE, libroDeCelulares, MENSAJE_CELULAR } from './celulares';
 import { libroDeClientes, MENSAJE_CLIENTE } from './clientes';
+import { type GastoDelServidor, libroDeGastos, MENSAJE_GASTO } from './gastos';
 import { libroDeMarcadas, type MarcadaDelServidor } from './marcadas';
 import { costoMostrado, libroDeStock, MENSAJE_STOCK, unoDe } from './stock';
 import {
@@ -155,6 +158,8 @@ export const MENSAJE = {
   ...MENSAJE_CLIENTE,
   // 013 · valores.md, «Errores nuevos» y «Por qué se cerró».
   ...MENSAJE_CELULAR,
+  // 016 · valores.md, «Errores nuevos».
+  ...MENSAJE_GASTO,
   // 014 · valores.md, «Errores».
   fueraDePlazo:
     'Esta venta se hizo más de 3 días después de cerrarse la sesión de este celular.',
@@ -222,6 +227,9 @@ export type OperacionDeMarcadas = 'ver_ventas_marcadas' | 'revisar_ventas_marcad
 /** Las dos de la 015. */
 export type OperacionDeResumen = 'ver_resumen' | 'ver_resumen_dueno';
 
+/** Las cuatro de la 016. */
+export type OperacionDeGastos = 'anotar_gasto' | 'quitar_gasto' | 'ver_gastos' | 'ver_compras';
+
 export type CualOperacion =
   | Operacion
   | OperacionDeStock
@@ -230,7 +238,8 @@ export type CualOperacion =
   | OperacionDePagos
   | OperacionDeCelulares
   | OperacionDeMarcadas
-  | OperacionDeResumen;
+  | OperacionDeResumen
+  | OperacionDeGastos;
 
 export type Pedido = {
   operacion: CualOperacion;
@@ -486,6 +495,12 @@ const REVISORES: Record<string, (nombre: string, d: Record<string, unknown>) => 
       : [`${nombre}: medio`]),
   ],
   DatosAnulacion: (nombre, d) => (entre(d.hora, 0, HORA_MAXIMA) ? [] : [`${nombre}: hora`]),
+  // Los tipos y topes de la 016: lo que no los cumpla la app no debe enviarlo.
+  DatosGasto: (nombre, d) => [
+    ...(typeof d.concepto === 'string' && d.concepto.trim() ? [] : [`${nombre}: concepto`]),
+    ...(entre(d.monto, 1, MONTO_MAXIMO) ? [] : [`${nombre}: monto`]),
+    ...(/^\d{4}-\d{2}-\d{2}$/.test(String(d.fecha)) ? [] : [`${nombre}: fecha`]),
+  ],
   DatosRevision: (nombre, d) =>
     entre(d.hasta, 0, Number.MAX_SAFE_INTEGER) ? [] : [`${nombre}: hasta`],
 };
@@ -496,6 +511,8 @@ const CONSULTAS: Partial<Record<CualOperacion, Record<string, (valor: string) =>
   listar_clientes: { desde: (valor) => /^\d+$/.test(valor) },
   ver_cuenta: { despues_de: esUuid },
   ver_ventas_marcadas: { despues_de: esUuid },
+  ver_gastos: { mes: (valor) => /^\d{4}-\d{2}$/.test(valor), despues_de: esUuid },
+  ver_compras: { mes: (valor) => /^\d{4}-\d{2}$/.test(valor), despues_de: esUuid },
   listar_ventas: { dia: (valor) => /^\d{4}-\d{2}-\d{2}$/.test(valor), despues_de: esUuid },
 };
 
@@ -515,7 +532,7 @@ function revisar(pedido: Pedido, ruta: Ruta): string[] {
   const nombre = `${pedido.metodo} ${pedido.ruta}`;
   const conSesion = Boolean(ruta.security?.length);
   // En estas rutas el tramo que sigue es un identificador.
-  const conId = /\/(?:productos|llegadas|correcciones|ventas|clientes|pagos|celulares)\/([^/]*)/g;
+  const conId = /\/(?:productos|llegadas|correcciones|ventas|clientes|pagos|celulares|gastos)\/([^/]*)/g;
   if ([...pedido.ruta.matchAll(conId)].some(([, id]) => !esUuid(id))) {
     fallas.push(`${nombre}: el identificador no es un UUID`);
   }
@@ -590,6 +607,16 @@ export function instalarServidor() {
     esVendedor: false,
     /** Lo que contestan las dos rutas del resumen (015); `null`: se quedan sin conexión. */
     resumen: null as ResumenDueno | null,
+    /** Los gastos de la bodega (016), en el orden en que se anotaron. Se pone la lista y ya. */
+    gastos: [] as GastoDelServidor[],
+    /** Las compras que anotó el dueño, como las muestra el servidor. */
+    comprasDelDueno: [] as Compra[],
+    /** Cuántos da cada página de gastos y de compras, como el servidor de verdad. */
+    gastosPorPagina: 50,
+    /** Los que se anotaron y no se quitaron: `[concepto, monto, fecha]`. */
+    gastosVivos() {
+      return servidor.gastos.filter((g) => !g.quitado).map((g) => [g.concepto, g.monto, g.fecha]);
+    },
     /** Qué rutas del resumen se pidieron, en orden. */
     resumenes() {
       return servidor.pedidos
@@ -921,6 +948,14 @@ export function instalarServidor() {
     fiar: (...que) => void deClientes.fiar(...que),
     devolverFiado: (venta) => deClientes.devolverFiado(venta),
   });
+  const deGastos = libroDeGastos({
+    gastos: () => servidor.gastos,
+    poner(gastos) {
+      servidor.gastos = gastos;
+    },
+    compras: () => servidor.comprasDelDueno,
+    porPagina: () => servidor.gastosPorPagina,
+  });
   let movimientos = 0;
   const deClientes = libroDeClientes({
     lista: () => servidor.clientes,
@@ -1060,7 +1095,22 @@ export function instalarServidor() {
         recibirVenta(pedido.ruta.split('/').pop()!, pedido.cuerpo as unknown as DatosVenta),
       );
     }
+    const esDeGastos = ['anotar_gasto', 'quitar_gasto', 'ver_gastos', 'ver_compras'];
+    if (servidor.esVendedor && esDeGastos.includes(pedido.operacion)) {
+      return error(403, 'solo_dueno', MENSAJE.soloDueno);
+    }
     switch (pedido.operacion) {
+      case 'anotar_gasto':
+        return deGastos.anotar(
+          pedido.ruta.split('/').pop()!,
+          pedido.cuerpo as unknown as DatosGasto,
+        );
+      case 'quitar_gasto':
+        return deGastos.quitar(pedido.ruta.split('/').at(-2)!);
+      case 'ver_gastos':
+        return deGastos.verGastos(new URL(pedido.url).searchParams);
+      case 'ver_compras':
+        return deGastos.verCompras(new URL(pedido.url).searchParams);
       case 'registrar_bodega':
         return {
           status: 201,

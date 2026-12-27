@@ -31,6 +31,9 @@ enum Nombre {
     Bodega(Uuid),
     /// Sus resúmenes, aparte de lo que guarda: no frenan una venta.
     Resumen(Uuid),
+    /// Cambiar un PIN y cerrar un celular, aparte de lo que guarda: así el dueño corta un celular
+    /// robado que vende sin parar.
+    Accesos(Uuid),
 }
 
 /// Solo están las filas con algún pedido en curso.
@@ -77,6 +80,10 @@ impl Filas {
 
     pub(crate) async fn de_resumen(&self, bodega: Uuid, limite: Instant) -> Result<Fila, Fallo> {
         self.tomar(Nombre::Resumen(bodega), limite).await
+    }
+
+    pub(crate) async fn de_accesos(&self, bodega: Uuid, limite: Instant) -> Result<Fila, Fallo> {
+        self.tomar(Nombre::Accesos(bodega), limite).await
     }
 
     pub(crate) async fn tomar_las_dos(

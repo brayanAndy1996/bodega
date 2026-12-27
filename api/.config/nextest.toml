@@ -14,6 +14,8 @@ binary(/^(base|adversarial)_/) & (
   | test(=ca_05_pin_errado_y_celular_sin_cuenta_no_se_distinguen)
   | test(=ca_10_un_bloqueado_no_gasta_un_calculo)
   | test(=ca_503_la_base_se_traba_al_guardar_o_al_bajar)
+  | test(=cambiar_el_pin_corta_un_token_abierto_que_vende_sin_parar)
+  | test(=cambiar_el_pin_corta_un_token_cerrado_que_vende_sin_parar)
   | test(=cerrar_celulares_sin_parar_no_deja_a_otra_bodega_sin_vender)
   | test(=cortar_en_cualquier_paso_no_deja_nada_tomado)
   | test(=cortar_ventas_enormes_no_se_salta_la_fila)

@@ -80,7 +80,7 @@ pub async fn cerrar(
     let Dueno(quien) = dueno?;
     let Sesion { huella, .. } = sesion?;
     let base = &estado.base;
-    // En su turno, como lo que se guarda, y con un solo plazo para las dos consultas.
+    // En su turno, aparte del de las ventas, y con un solo plazo para las dos consultas.
     let cierre = async {
         Ok(match base.cerrar_celular(quien, &huella, celular).await? {
             Cerrado::Listo(abiertos) => Ok(en_lista(abiertos)),
@@ -90,5 +90,5 @@ pub async fn cerrar(
             }
         })
     };
-    estado.en_su_turno(quien.bodega, cierre).await?
+    estado.en_turno_de_accesos(quien.bodega, cierre).await?
 }

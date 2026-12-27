@@ -101,6 +101,17 @@ impl Estado {
         let fila = self.filas.de_bodega(bodega, limite_de_espera()).await?;
         con_filas(std::slice::from_ref(&fila), a_tiempo(tarea)).await
     }
+
+    /// Como [`Estado::en_su_turno`], para cambiar un PIN o cerrar un celular: no esperan detrás de
+    /// las ventas. La base los ordena con su candado, y ahí solo esperan a la que está entrando.
+    async fn en_turno_de_accesos<T>(
+        &self,
+        bodega: Uuid,
+        tarea: impl Future<Output = Result<T, datos::Error>>,
+    ) -> Result<T, Fallo> {
+        let fila = self.filas.de_accesos(bodega, limite_de_espera()).await?;
+        con_filas(std::slice::from_ref(&fila), a_tiempo(tarea)).await
+    }
 }
 
 /// Dice si el servidor está vivo y si la base de datos responde.

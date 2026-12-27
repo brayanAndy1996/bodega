@@ -515,9 +515,11 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
             "mb_tienda gastos.quitado_por",
             "mb_tienda productos.codigo",
             "mb_tienda productos.edicion",
+            "mb_tienda productos.minimo",
             "mb_tienda productos.nombre",
             "mb_tienda productos.precio",
             "mb_tienda productos.se_vende_por",
+            "mb_tienda productos.vence",
             "mb_tienda productos.version",
         ]
     );
@@ -551,8 +553,8 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
             "mb_tienda movimientos_cuenta: anula,bodega_id,cambio,cliente_id,de_pago,dispositivo,hora,id,\
              medio,tipo,usuario_id,venta_id,version",
             "mb_tienda movimientos_stock: anula,bodega_id,cambio,id,motivo,por_kilo,producto_id,tipo,\
-             usuario_id,version",
-            "mb_tienda productos: bodega_id,codigo,id,nombre,precio,se_vende_por,version",
+             usuario_id,vence,version",
+            "mb_tienda productos: bodega_id,codigo,id,minimo,nombre,precio,se_vende_por,vence,version",
             "mb_tienda venta_lineas: bodega_id,cantidad,costo,importe,modo,movimiento_id,nombre,\
              numero,precio,precio_catalogo,producto_id,venta_id",
             "mb_tienda ventas: bodega_id,cierre,cliente_id,dispositivo,hora,hora_celular,id,marcas,medio,\

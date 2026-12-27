@@ -1470,7 +1470,8 @@ async fn ca_12_migrar_una_base_de_la_006(_: PgPoolOptions, conexion: PgConnectOp
     datos::MIGRADOR.run(&prueba.admin).await.unwrap();
 
     let antes = con_la_columna_de_la_010(con_la_columna_de_la_009(antes));
-    let antes = con_las_columnas_de_la_014(con_la_columna_de_la_013(antes));
+    let antes =
+        con_las_columnas_de_la_017(con_las_columnas_de_la_014(con_la_columna_de_la_013(antes)));
     assert_eq!(prueba.foto(None).await, antes);
     let app = prueba.servidor(CLAVE);
     let vieja = |lineas: &[Value], pago: Value, total: i64, hora: i64| {

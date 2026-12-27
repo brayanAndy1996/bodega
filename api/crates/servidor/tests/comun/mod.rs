@@ -1428,6 +1428,37 @@ pub fn con_las_columnas_de_la_014(mut foto: Vec<String>) -> Vec<String> {
     foto
 }
 
+/// La foto de una base de la 016, como debe verse al migrarla: los productos ganan el mínimo y el
+/// vencimiento, y el libro, el vencimiento, todo vacío. No cambia nada más.
+pub fn con_las_columnas_de_la_017(mut foto: Vec<String>) -> Vec<String> {
+    for fila in &mut foto {
+        for (tabla, nuevas) in [("productos (", ",,)"), ("movimientos_stock (", ",)")] {
+            if fila.starts_with(tabla) {
+                assert_eq!(fila.pop(), Some(')'));
+                fila.push_str(nuevas);
+            }
+        }
+    }
+    foto
+}
+
+/// El servidor de hoy lee y escribe las columnas de la 0015. Para sembrar con él una base de antes, se
+/// le prestan, con sus permisos. Hay que quitarlas antes de migrar. Van al final de su fila: una foto
+/// sacada con ellas puestas, vacías, sirve para comparar después de migrar.
+pub async fn prestar_las_columnas_de_la_017(admin: &PgPool) {
+    let orden = "ALTER TABLE productos ADD COLUMN minimo bigint, ADD COLUMN vence date;
+                 ALTER TABLE movimientos_stock ADD COLUMN vence date;
+                 GRANT INSERT (minimo, vence), UPDATE (minimo, vence) ON productos TO mb_tienda;
+                 GRANT INSERT (vence) ON movimientos_stock TO mb_tienda";
+    sqlx::raw_sql(orden).execute(admin).await.unwrap();
+}
+
+pub async fn quitar_las_columnas_de_la_017(admin: &PgPool) {
+    let orden = "ALTER TABLE productos DROP COLUMN minimo, DROP COLUMN vence;
+                 ALTER TABLE movimientos_stock DROP COLUMN vence";
+    sqlx::raw_sql(orden).execute(admin).await.unwrap();
+}
+
 /// Una venta como quedó en la base. Las horas van en milisegundos desde 1970, y las marcas, en orden
 /// alfabético.
 #[derive(Clone, Debug, PartialEq, Eq)]

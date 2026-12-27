@@ -65,7 +65,7 @@ afterEach(() => {
 /** Lo que se toca en Inicio, sin la barra ni lo de arriba. */
 const demas = () =>
   nombresTocables()
-    .filter((n) => ![...BARRA, 'Ajustes', 'Buscar por nombre o código'].includes(n))
+    .filter((n) => ![...BARRA, 'Ajustes', 'Avisos', 'Buscar por nombre o código'].includes(n))
     .map(conEspacioComun);
 
 describe('CA-17 · «Sin código de barras»', () => {

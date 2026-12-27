@@ -63,12 +63,15 @@ afterEach(() => {
 const BARRA = ['Productos', 'Escanear', 'Inicio', 'Fiados', 'Resumen'];
 const DETALLE = ['Volver', 'Editar producto', 'Llegó más', ...BARRA];
 const PAGO = '¿Cuánto pagaste por todo? (opcional)';
+// 017: las tres casillas de la fecha.
+const FECHA = ['Día', 'Mes', 'Año'];
 const LLEGADA = [
   'Cerrar',
   '¿Cuánto llegó?',
   PAGO,
   '¿A quién le compraste? (opcional)',
   'Precio de venta',
+  ...FECHA,
 ];
 const CORREGIR = ['Cerrar', '¿Cuánto hay de verdad?', ...MOTIVOS.map(([, texto]) => texto)];
 const FORMULARIO = [
@@ -79,6 +82,8 @@ const FORMULARIO = [
   'Por unidad',
   'Por kilo',
   'Guardar producto',
+  'Avísame cuando queden (opcional)',
+  ...FECHA,
 ];
 
 type Nombre = string | RegExp;
@@ -92,6 +97,10 @@ const PANTALLAS: Pantalla[] = [
     tocables: [
       'Producto nuevo',
       'Buscar por nombre o código',
+      // 017: la gaseosa en −2 y la papa en 0 se acaban.
+      'Todos',
+      'Se acaban · 2',
+      'Por vencer',
       /Pan francés/,
       /Gaseosa/,
       /Vela misionera/,

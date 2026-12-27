@@ -970,6 +970,7 @@ async fn ca_10_migrar_una_base_de_la_015_no_cambia_filas_ni_permisos(
 ) {
     let prueba = preparar(conexion);
     MIGRADOR.run_to(13, &prueba.admin).await.unwrap();
+    prueba.prestar_las_columnas_de_la_017().await;
     prueba.abrir().await;
     for quien in [QUIEN_A, QUIEN_B] {
         prueba.sembrar_el_martes(quien).await;
@@ -985,6 +986,7 @@ async fn ca_10_migrar_una_base_de_la_015_no_cambia_filas_ni_permisos(
         "2026-12-22 11:00:00",
     )
     .await;
+    prueba.quitar_las_columnas_de_la_017().await;
     let ya_esta = "SELECT coalesce(to_regclass('public.gastos')::text, '')";
     assert_eq!(prueba.texto(ya_esta).await, "", "ya estaba la 016");
     let permisos = "SELECT concat_ws(' ', 'tabla', c.relname, c.relkind, c.relowner::regrole, c.relacl,
@@ -1004,7 +1006,7 @@ async fn ca_10_migrar_una_base_de_la_015_no_cambia_filas_ni_permisos(
                      ORDER BY 1";
     let antes = (prueba.foto().await, prueba.textos(permisos).await);
 
-    MIGRADOR.run(&prueba.admin).await.unwrap();
+    MIGRADOR.run_to(14, &prueba.admin).await.unwrap();
 
     let despues = (prueba.foto().await, prueba.textos(permisos).await);
     assert_eq!(despues, antes);

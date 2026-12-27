@@ -81,16 +81,17 @@ const PAPA_PROPIA = propio(63, 'Camote', { se_vende_por: 'kilo', precio: 250 });
 /** Con código de la app y por unidad: Bolsa chica, Huevo y Pan francés. */
 const CON_PROPIOS = [...TIENDA, HUEVO, BOLSA, PAPA_PROPIA];
 
-/** Lo que se toca en Inicio, sin la barra ni lo de arriba. */
-const demas = () => nombresTocables().filter((n) => ![...BARRA, 'Ajustes', BUSCAR].includes(n));
+/** Lo que se toca en Inicio, sin la barra ni lo de arriba. 017: arriba va la campana, sin avisos. */
+const demas = () =>
+  nombresTocables().filter((n) => ![...BARRA, 'Ajustes', 'Avisos', BUSCAR].includes(n));
 
 describe('CA-29 · lo que tiene Inicio', () => {
-  it('es la primera pantalla al entrar: saludo, bodega, Ajustes, buscar y la barra', async () => {
+  it('es la primera pantalla al entrar: saludo, bodega, Ajustes, Avisos, buscar y la barra', async () => {
     const app = await abrirInicio(servidor);
     expect(app.getPathname()).toBe('/inicio');
     await seLee('Buenos días', 'Bodega inventada');
     expect(screen.getByPlaceholderText(BUSCAR)).toBeOnTheScreen();
-    for (const nombre of [...BARRA, 'Ajustes']) await tocable(nombre);
+    for (const nombre of [...BARRA, 'Ajustes', 'Avisos']) await tocable(nombre);
   });
 
   // 008: «Sin código de barras» sale siempre que haya productos, con «Otro monto».
@@ -103,11 +104,13 @@ describe('CA-29 · lo que tiene Inicio', () => {
   });
 
   // 015: «Resumen» ya está en la barra. Sin cifras, «Inicio» sigue sin nada más del resumen.
-  it('sin cifras, no tiene campana, «Ver resumen», «Lo más vendido» ni «Ver todos»', async () => {
+  it('sin cifras, no tiene «Ver resumen», «Lo más vendido» ni «Ver todos»', async () => {
     await abrirInicio(servidor, CON_PROPIOS);
     await vender(...CO_01);
     await seLee('Sin código de barras');
-    const todo = [leido(), ...nombresTocables()].join(' ').replace(/\bResumen\b/g, '');
+    // 017: la campana, «Avisos», es lo único que puede nombrarlos.
+    const nombres = nombresTocables().filter((n) => n !== 'Avisos');
+    const todo = [leido(), ...nombres].join(' ').replace(/\bResumen\b/g, '');
     expect(todo).not.toMatch(/resumen|hoy vendiste|más vendido|ver todos|campana|avisos/i);
     // 010, CA-32: lo único de fiados es su lugar en la barra.
     expect(leido().match(/fiad/gi)).toHaveLength(1);

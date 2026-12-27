@@ -65,6 +65,8 @@ async fn poner_producto(escritura: &mut Escritura) {
         precio: precio_de_venta(450).unwrap(),
         edicion: None,
         stock: None,
+        minimo: None,
+        vence: None,
         costo: None,
         costo_visto: None,
     };

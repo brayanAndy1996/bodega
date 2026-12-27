@@ -89,6 +89,8 @@ async fn ca_09_migrar_conserva_todo_menos_la_leche_y_la_sesion_sigue_sirviendo(
         precio: precio_de_venta(450).unwrap(),
         edicion: None,
         stock: None,
+        minimo: None,
+        vence: None,
         costo: None,
         costo_visto: None,
     };
@@ -111,7 +113,8 @@ async fn ca_09_migrar_conserva_todo_menos_la_leche_y_la_sesion_sigue_sirviendo(
 /// Todo lo que había con la 004. Las dos columnas nuevas de `productos` se dejan fuera.
 async fn lo_de_la_004(prueba: &Prueba) -> Vec<String> {
     let mut todo = lo_que_se_conserva(prueba).await;
-    let productos = "SELECT 'productos' || (to_jsonb(t) - 'stock' - 'contado')::text
+    let productos =
+        "SELECT 'productos' || (to_jsonb(t) - 'stock' - 'contado' - 'minimo' - 'vence')::text
                        FROM productos t ORDER BY 1";
     todo.extend(prueba.textos(productos).await);
     todo.extend(
@@ -178,6 +181,8 @@ async fn ca_17_migrar_deja_los_productos_igual_sin_contar_y_sin_costo(
         precio: 350,
         stock: 0,
         contado: false,
+        minimo: None,
+        vence: None,
         version: 9,
         edicion: 3,
     };
@@ -240,6 +245,7 @@ async fn ca_13_migrar_una_base_de_la_005_no_cambia_nada_y_ya_se_vende(
 ) {
     let prueba = preparar(conexion);
     MIGRADOR.run_to(5, &prueba.admin).await.unwrap();
+    prueba.prestar_las_columnas_de_la_017().await;
     prueba.sembrar().await;
     let base = &prueba.base;
     // Las dos bodegas venían trabajando: con stock y costo, sin contar y por kilo.
@@ -295,6 +301,7 @@ async fn ca_13_migrar_una_base_de_la_005_no_cambia_nada_y_ya_se_vende(
                                        (SELECT count(*) FROM bitacora))";
     assert_eq!(prueba.texto(filas).await, "6 8 4 2 14");
 
+    prueba.quitar_las_columnas_de_la_017().await;
     MIGRADOR.run(&prueba.admin).await.unwrap();
 
     assert_eq!(prueba.texto(nuevas).await, "2");
@@ -322,9 +329,11 @@ async fn ca_13_migrar_una_base_de_la_005_no_cambia_nada_y_ya_se_vende(
 }
 
 /// Las dos bodegas venían vendiendo con la 006: por unidad, en efectivo y con lo que pasó a kilo.
-/// Devuelve en qué quedaron la leche, el pan y la papa de A.
+/// Devuelve en qué quedaron la leche, el pan y la papa de A. Deja prestadas las columnas de la 017:
+/// quien la llama las quita antes de migrar.
 async fn con_ventas_de_la_006(prueba: &Prueba) -> [Producto; 3] {
     MIGRADOR.run_to(6, &prueba.admin).await.unwrap();
+    prueba.prestar_las_columnas_de_la_017().await;
     prueba.abrir().await;
     for quien in [QUIEN_A, QUIEN_B] {
         prueba.con_stock(quien, LECHE, 24).await;
@@ -395,6 +404,7 @@ async fn ca_12_migrar_una_base_de_la_006_no_cambia_ninguna_venta(
                                        (SELECT count(*) FROM venta_lineas))";
     assert_eq!(prueba.texto(filas).await, "6 12");
 
+    prueba.quitar_las_columnas_de_la_017().await;
     MIGRADOR.run(&prueba.admin).await.unwrap();
 
     assert_eq!(
@@ -441,6 +451,7 @@ async fn ca_12_migrar_una_base_de_la_006_no_cambia_ninguna_venta(
 async fn ca_12_una_base_de_la_006_ya_vende_por_kilo(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = preparar(conexion);
     let [_, _, papa] = con_ventas_de_la_006(&prueba).await;
+    prueba.quitar_las_columnas_de_la_017().await;
     MIGRADOR.run(&prueba.admin).await.unwrap();
     let lineas = [
         peso(PAPA.id, 677, 350, 237),
@@ -463,6 +474,7 @@ async fn ca_14_migrar_una_base_de_la_008_no_cambia_nada_y_ya_se_anula(
 ) {
     let prueba = preparar(conexion);
     MIGRADOR.run_to(7, &prueba.admin).await.unwrap();
+    prueba.prestar_las_columnas_de_la_017().await;
     prueba.abrir().await;
     let base = &prueba.base;
     let lineas = [
@@ -511,6 +523,7 @@ async fn ca_14_migrar_una_base_de_la_008_no_cambia_nada_y_ya_se_anula(
     let antes = prueba.foto_sin_anular().await;
     let (productos, _) = bajar(base, A, 0).await;
 
+    prueba.quitar_las_columnas_de_la_017().await;
     MIGRADOR.run(&prueba.admin).await.unwrap();
 
     assert_eq!(prueba.texto(nueva).await, "1 1");
@@ -556,6 +569,7 @@ async fn ca_15_migrar_una_base_de_la_009_no_cambia_ninguna_fila_y_ya_se_fia(
 ) {
     let prueba = preparar(conexion);
     MIGRADOR.run_to(8, &prueba.admin).await.unwrap();
+    prueba.prestar_las_columnas_de_la_017().await;
     prueba.abrir().await;
     let base = &prueba.base;
     for quien in [QUIEN_A, QUIEN_B] {
@@ -584,6 +598,7 @@ async fn ca_15_migrar_una_base_de_la_009_no_cambia_ninguna_fila_y_ya_se_fia(
     let antes = (prueba.foto_sin_anular().await, prueba.textos(anulado).await);
     let (productos, _) = bajar(base, A, 0).await;
 
+    prueba.quitar_las_columnas_de_la_017().await;
     MIGRADOR.run(&prueba.admin).await.unwrap();
 
     assert_eq!(prueba.texto(nueva).await, "2 1");
@@ -652,6 +667,7 @@ async fn ca_18_migrar_una_base_de_la_010_no_cambia_ninguna_fila_y_ya_se_paga(
 ) {
     let prueba = preparar(conexion);
     MIGRADOR.run_to(9, &prueba.admin).await.unwrap();
+    prueba.prestar_las_columnas_de_la_017().await;
     prueba.abrir().await;
     let base = &prueba.base;
     for quien in [QUIEN_A, QUIEN_B] {
@@ -688,6 +704,7 @@ async fn ca_18_migrar_una_base_de_la_010_no_cambia_ninguna_fila_y_ya_se_paga(
                    FROM movimientos_cuenta t ORDER BY 1";
     let antes = (prueba.foto_sin_anular().await, prueba.textos(resto).await);
 
+    prueba.quitar_las_columnas_de_la_017().await;
     MIGRADOR.run(&prueba.admin).await.unwrap();
 
     assert_eq!(
@@ -732,6 +749,7 @@ async fn ca_15_migrar_una_base_de_la_011_no_cambia_ninguna_fila_y_las_sesiones_s
 ) {
     let prueba = preparar(conexion);
     MIGRADOR.run_to(10, &prueba.admin).await.unwrap();
+    prueba.prestar_las_columnas_de_la_017().await;
     prueba.abrir().await;
     for quien in [QUIEN_A, QUIEN_B] {
         prueba.con_stock(quien, PAN, 46).await;
@@ -776,6 +794,7 @@ async fn ca_15_migrar_una_base_de_la_011_no_cambia_ninguna_fila_y_las_sesiones_s
                  UNION ALL SELECT 'stock' || t::text FROM movimientos_stock t ORDER BY 1";
     let antes = (prueba.foto_sin_anular().await, prueba.textos(resto).await);
 
+    prueba.quitar_las_columnas_de_la_017().await;
     MIGRADOR.run(&prueba.admin).await.unwrap();
 
     assert_eq!(prueba.texto(nueva).await, "1 1");
@@ -810,6 +829,7 @@ async fn ca_15_migrar_una_base_de_la_013_no_cambia_ninguna_fila_y_las_marcadas_s
 ) {
     let prueba = preparar(conexion);
     MIGRADOR.run_to(11, &prueba.admin).await.unwrap();
+    prueba.prestar_las_columnas_de_la_017().await;
     prueba.abrir().await;
     for quien in [QUIEN_A, QUIEN_B] {
         prueba.con_stock(quien, PAN, 46).await;
@@ -851,6 +871,7 @@ async fn ca_15_migrar_una_base_de_la_013_no_cambia_ninguna_fila_y_las_marcadas_s
                  UNION ALL SELECT 'fiadas' || concat_ws(' ', id, cliente_id) FROM ventas ORDER BY 1";
     let antes = (prueba.foto_sin_anular().await, prueba.textos(resto).await);
 
+    prueba.quitar_las_columnas_de_la_017().await;
     MIGRADOR.run(&prueba.admin).await.unwrap();
 
     assert_eq!(
@@ -889,6 +910,7 @@ async fn ca_12_migrar_una_base_de_la_014_no_cambia_filas_ni_permisos(
 ) {
     let prueba = preparar(conexion);
     MIGRADOR.run_to(12, &prueba.admin).await.unwrap();
+    prueba.prestar_las_columnas_de_la_017().await;
     prueba.abrir().await;
     for quien in [QUIEN_A, QUIEN_B] {
         prueba.sembrar_el_martes(quien).await;
@@ -896,6 +918,8 @@ async fn ca_12_migrar_una_base_de_la_014_no_cambia_filas_ni_permisos(
     prueba
         .sql("UPDATE bodegas SET revisadas_hasta = 3; UPDATE sesiones SET apartada_en = now()")
         .await;
+    // Aquí no se llega a la 0015: la foto se saca ya sin ellas.
+    prueba.quitar_las_columnas_de_la_017().await;
     let indices =
         "SELECT coalesce(string_agg(indexname, ' ' ORDER BY indexname), '') FROM pg_indexes
                     WHERE indexname IN ('movimientos_cuenta_cobros', 'anulaciones_en')";

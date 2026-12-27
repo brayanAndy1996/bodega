@@ -69,6 +69,8 @@ pub fn queda(pedido: Pedido, codigo: &str, version: i64, edicion: i32) -> Produc
         precio: pedido.precio,
         stock: 0,
         contado: false,
+        minimo: None,
+        vence: None,
         version,
         edicion,
     }
@@ -86,6 +88,8 @@ pub async fn intentar(base: &Base, quien: Quien, pedido: Pedido) -> Result<Guard
         precio: precio_de_venta(pedido.precio).unwrap(),
         edicion: pedido.edicion,
         stock: pedido.stock,
+        minimo: None,
+        vence: None,
         costo: pedido.costo.map(Costo::centimos),
         costo_visto: pedido.costo_visto.map(|(pagado, cantidad)| Compra {
             pagado: Costo::centimos(pagado),

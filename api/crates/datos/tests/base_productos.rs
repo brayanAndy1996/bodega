@@ -760,6 +760,8 @@ async fn ca_07_con_3000_y_otro_celular_creando_no_falta_ninguno(
                 precio: precio_de_venta(1).unwrap(),
                 edicion: None,
                 stock: None,
+                minimo: None,
+                vence: None,
                 costo: None,
                 costo_visto: None,
             };
@@ -993,6 +995,8 @@ async fn ca_04_ca_08_sin_confirmar_no_queda_nada_ni_se_gasta_un_codigo(
         precio: precio_de_venta(PAN.precio).unwrap(),
         edicion: None,
         stock: None,
+        minimo: None,
+        vence: None,
         costo: None,
         costo_visto: None,
     };

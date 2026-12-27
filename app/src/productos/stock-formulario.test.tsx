@@ -87,7 +87,8 @@ describe('CA-20 · el producto nuevo', () => {
     for (const casilla of ['Precio de venta', 'Te costó', '¿Cuántos tienes ahora?']) {
       expect(await escrito(casilla)).toBe('');
     }
-    expect(screen.getByText('unidades')).toBeOnTheScreen();
+    // 017: el mínimo también lo dice.
+    expect(screen.getAllByText('unidades')).toHaveLength(2);
     expect(screen.getByText(TXT.ayudaStock)).toBeOnTheScreen();
     expect(screen.queryByText(/Ganas|Pierdes|No ganas/)).toBeNull();
     expect(screen.queryByText('Buscando…')).toBeNull();
@@ -106,7 +107,7 @@ describe('CA-20 · el producto nuevo', () => {
       const { props } = await campo(casilla);
       expect(['decimal-pad', 'numeric', 'decimal']).toContain(props.keyboardType ?? props.inputMode);
     }
-    expect(screen.getByText('kilos')).toBeOnTheScreen();
+    expect(screen.getAllByText('kilos')).toHaveLength(2);
     expect(screen.queryByText('unidades')).toBeNull();
     expect(screen.queryByLabelText('Precio de venta')).toBeNull();
     expect(screen.queryByLabelText('Te costó')).toBeNull();

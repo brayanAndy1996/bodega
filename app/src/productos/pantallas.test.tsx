@@ -66,6 +66,8 @@ const BARRA = ['Productos', 'Escanear', 'Inicio', 'Fiados', 'Resumen'];
 const tarjetaDe = (nombre: string) => new RegExp(escapar(nombre));
 const TARJETAS = [GLORIA, FRANCES].map((p) => tarjetaDe(p.nombre));
 const DOS = [GLORIA, FRANCES];
+// 017: los filtros de la lista. Ninguno de estos dos está contado ni tiene fecha: van sin número.
+const FILTROS = ['Todos', 'Se acaban', 'Por vencer'];
 const ESCANER = ['Volver', 'Escribir el número'];
 const CON_LUZ = [...ESCANER, 'Prender la luz'];
 const FORMULARIO = [
@@ -78,6 +80,11 @@ const FORMULARIO = [
   'Precio de venta',
   'Te costó',
   'Guardar producto',
+  // 017: con cuánto avisa y las tres casillas de la fecha.
+  'Avísame cuando queden (opcional)',
+  'Día',
+  'Mes',
+  'Año',
 ];
 /** Solo al crear. */
 const NUEVO = [...FORMULARIO, '¿Cuántos tienes ahora?'];
@@ -119,7 +126,7 @@ const PANTALLAS: Pantalla[] = [
     nombre: '09b con productos',
     abrir: () => abrirLista(servidor, DOS),
     textos: ['Productos', 'Bodega inventada', 'Sin contar', 'S/ 4.50', 'Inicio'],
-    tocables: ['Producto nuevo', BUSCAR, ...TARJETAS, ...BARRA],
+    tocables: ['Producto nuevo', BUSCAR, ...FILTROS, ...TARJETAS, ...BARRA],
   },
   {
     nombre: '09b vacía',
@@ -135,7 +142,7 @@ const PANTALLAS: Pantalla[] = [
       await screen.findByText(TEXTO.sinResultados);
     },
     textos: ['Productos', TEXTO.sinResultados, TEXTO.sinResultadosDetalle],
-    tocables: ['Producto nuevo', BUSCAR, ...BARRA],
+    tocables: ['Producto nuevo', BUSCAR, ...FILTROS, ...BARRA],
   },
   {
     nombre: '09b sin internet',
@@ -145,7 +152,7 @@ const PANTALLAS: Pantalla[] = [
       await screen.findByText(TEXTO.notaSinInternet);
     },
     textos: ['Productos', 'Bodega inventada', TEXTO.notaSinInternet],
-    tocables: ['Producto nuevo', BUSCAR, ...TARJETAS, ...BARRA],
+    tocables: ['Producto nuevo', BUSCAR, ...FILTROS, ...TARJETAS, ...BARRA],
   },
   {
     nombre: '09b sin catálogo ni internet',

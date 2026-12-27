@@ -93,7 +93,7 @@ describe('CA-33 · en Inicio', () => {
     await preguntando();
     await seLee(PREGUNTA);
     expect(nombresTocables().sort()).toEqual(
-      ['Ajustes', ...BARRA, SEGUIR, EMPEZAR].sort(),
+      ['Ajustes', 'Avisos', ...BARRA, SEGUIR, EMPEZAR].sort(),
     );
     expect(leido()).not.toMatch(/Sin código de barras|Última venta|Escanea o busca/);
   });

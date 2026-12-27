@@ -95,14 +95,14 @@ function sinNadaQueVender() {
 }
 
 describe('CA-10 · a las 72 horas no se empieza otra venta', () => {
-  it('«Inicio»: la tarjeta en lugar de lo demás, con «Ajustes» y la barra', async () => {
+  it('«Inicio»: la tarjeta en lugar de lo demás, con «Ajustes», «Avisos» y la barra', async () => {
     const app = await sinSenal(servidor, A_LAS_72);
     await veTarjetaDeDias();
     sinNadaQueVender();
     expect(notasDeConexion()).toBe(0);
-    for (const nombre of ['Ajustes', ...BARRA]) await tocable(nombre);
+    for (const nombre of ['Ajustes', 'Avisos', ...BARRA]) await tocable(nombre);
     expect(nombresTocables().sort()).toEqual(
-      ['Ajustes', 'Probar de nuevo', ...BARRA].sort(),
+      ['Ajustes', 'Avisos', 'Probar de nuevo', ...BARRA].sort(),
     );
     expect(app.getPathname()).toBe('/inicio');
     expect(lineas()).toEqual([]);

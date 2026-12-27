@@ -351,6 +351,8 @@ async fn ca_09_los_productos_de_una_bodega_van_por_version(
         precio: 380,
         stock: 0,
         contado: false,
+        minimo: None,
+        vence: None,
         version: i64::from(id),
         edicion: 1,
     };

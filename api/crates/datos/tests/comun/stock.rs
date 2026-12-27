@@ -46,6 +46,7 @@ pub async fn recibir_en(
         por_kilo: llego.por_kilo,
         cantidad: llego.cantidad,
         precio: llego.precio.map(|p| precio_de_venta(p).unwrap()),
+        vence: None,
         compra: llego.compra.map(|(pagado, _)| DeCompra {
             pagado: pagado.map(Costo::centimos),
             proveedor: proveedor.as_ref(),

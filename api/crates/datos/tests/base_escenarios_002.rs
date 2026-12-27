@@ -38,6 +38,8 @@ async fn guardar(
         precio: precio_de_venta(precio).unwrap(),
         edicion: None,
         stock: None,
+        minimo: None,
+        vence: None,
         costo: None,
         costo_visto: None,
     };
@@ -103,6 +105,8 @@ async fn fallas_a_medias(_: PgPoolOptions, conexion: PgConnectOptions) -> R {
         precio: precio_de_venta(leche.3).ok_or("precio")?,
         edicion: None,
         stock: None,
+        minimo: None,
+        vence: None,
         costo: None,
         costo_visto: None,
     };

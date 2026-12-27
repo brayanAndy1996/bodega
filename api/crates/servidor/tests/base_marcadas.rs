@@ -1011,7 +1011,10 @@ async fn ca_15_migrar_una_base_de_la_013(_: PgPoolOptions, conexion: PgConnectOp
 
     datos::MIGRADOR.run(&prueba.admin).await.unwrap();
 
-    assert_eq!(prueba.foto(None).await, con_las_columnas_de_la_014(antes));
+    assert_eq!(
+        prueba.foto(None).await,
+        con_las_columnas_de_la_017(con_las_columnas_de_la_014(antes))
+    );
     let app = prueba.servidor(CLAVE);
     let vistas = marcadas(&app, &dueno).await;
     let motivos: Vec<_> = vistas["ventas"]

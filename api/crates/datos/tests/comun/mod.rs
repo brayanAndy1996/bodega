@@ -354,6 +354,27 @@ impl Prueba {
             .collect()
     }
 
+    /// El código de hoy lee y escribe las columnas de la 0015. Para sembrar con él una base de antes,
+    /// se le prestan, con sus permisos. Hay que quitarlas antes de migrar. Van al final de su fila:
+    /// una foto sacada con ellas puestas, vacías, sirve para comparar después de migrar.
+    pub async fn prestar_las_columnas_de_la_017(&self) {
+        self.sql(
+            "ALTER TABLE productos ADD COLUMN minimo bigint, ADD COLUMN vence date;
+             ALTER TABLE movimientos_stock ADD COLUMN vence date;
+             GRANT INSERT (minimo, vence), UPDATE (minimo, vence) ON productos TO mb_tienda;
+             GRANT INSERT (vence) ON movimientos_stock TO mb_tienda",
+        )
+        .await;
+    }
+
+    pub async fn quitar_las_columnas_de_la_017(&self) {
+        self.sql(
+            "ALTER TABLE productos DROP COLUMN minimo, DROP COLUMN vence;
+             ALTER TABLE movimientos_stock DROP COLUMN vence",
+        )
+        .await;
+    }
+
     /// Las bodegas A y B, cada una con su dueño y una sesión.
     pub async fn sembrar(&self) {
         for (bodega, nombre, dueno, celular, huella) in [

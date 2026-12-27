@@ -13,7 +13,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, header};
-use comun::{Prueba, VentaVieja, vender_a_mano};
+use comun::{
+    Prueba, VentaVieja, prestar_las_columnas_de_la_017, quitar_las_columnas_de_la_017,
+    vender_a_mano,
+};
 use datos::{Base, MIGRADOR};
 use secrecy::SecretString;
 use serde_json::{Value, json};
@@ -1582,6 +1585,7 @@ async fn lo_vendido_antes_de_actualizar(_: PgPoolOptions, conexion: PgConnectOpt
     let _al_final = Prueba::nueva(conexion.clone());
     let mundo = mundo(&conexion);
     MIGRADOR.run_to(7, &mundo.1).await.unwrap();
+    prestar_las_columnas_de_la_017(&mundo.1).await;
     let t = tienda(&mundo, MIA, 1).await;
     let (dueno, vendedor) = (t.dueno.clone(), t.vendedor.clone());
     let harina = (1, "Harina inventada");
@@ -1653,6 +1657,7 @@ async fn lo_vendido_antes_de_actualizar(_: PgPoolOptions, conexion: PgConnectOpt
     .await;
 
     let antes = t.foto().await;
+    quitar_las_columnas_de_la_017(&t.admin).await;
     MIGRADOR.run(&t.admin).await.unwrap();
     let antes = con_lo_de_la_014(antes);
     assert_eq!(ordenada(t.foto().await), antes, "migrar cambió una fila");

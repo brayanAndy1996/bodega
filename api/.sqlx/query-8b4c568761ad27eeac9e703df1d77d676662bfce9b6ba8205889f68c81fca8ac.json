@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT to_char(now() AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS \"hoy!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "hoy!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "8b4c568761ad27eeac9e703df1d77d676662bfce9b6ba8205889f68c81fca8ac"
+}

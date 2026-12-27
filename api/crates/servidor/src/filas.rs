@@ -29,6 +29,8 @@ enum Nombre {
     },
     /// Lo que guarda, que si no ocuparía todas las conexiones esperando el mismo candado.
     Bodega(Uuid),
+    /// Sus resúmenes, aparte de lo que guarda: no frenan una venta.
+    Resumen(Uuid),
 }
 
 /// Solo están las filas con algún pedido en curso.
@@ -71,6 +73,10 @@ impl Filas {
 
     pub(crate) async fn de_bodega(&self, bodega: Uuid, limite: Instant) -> Result<Fila, Fallo> {
         self.tomar(Nombre::Bodega(bodega), limite).await
+    }
+
+    pub(crate) async fn de_resumen(&self, bodega: Uuid, limite: Instant) -> Result<Fila, Fallo> {
+        self.tomar(Nombre::Resumen(bodega), limite).await
     }
 
     pub(crate) async fn tomar_las_dos(

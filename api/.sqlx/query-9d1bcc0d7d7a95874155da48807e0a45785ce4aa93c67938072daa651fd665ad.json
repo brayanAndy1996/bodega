@@ -1,0 +1,39 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT to_char(m.hora AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS \"dia!\",\n                      coalesce(-sum(m.cambio) FILTER (WHERE m.medio = 'efectivo'), 0)::bigint\n                          AS \"en_efectivo!\",\n                      coalesce(-sum(m.cambio) FILTER (WHERE m.tipo = 'redondeo'), 0)::bigint\n                          AS \"redondeo!\"\n                 FROM movimientos_cuenta m\n                WHERE m.bodega_id = $1 AND m.tipo IN ('pago', 'redondeo')\n                  AND m.hora >= $2::text::date::timestamp AT TIME ZONE 'America/Lima'\n                  AND m.hora < ($3::text::date + 1)::timestamp AT TIME ZONE 'America/Lima'\n                  AND NOT EXISTS (SELECT FROM movimientos_cuenta a\n                                   WHERE a.bodega_id = $1 AND a.anula = m.id)\n                GROUP BY 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "dia!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "en_efectivo!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "redondeo!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "9d1bcc0d7d7a95874155da48807e0a45785ce4aa93c67938072daa651fd665ad"
+}

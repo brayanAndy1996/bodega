@@ -3,11 +3,77 @@
 
 use axum::Json;
 use axum::extract::State;
-use contratos::{ErrorApi, Resumen, ResumenDueno};
+use contratos::{
+    DiaVendido, ErrorApi, Ganancia, MasVendido, Periodo, Resumen, ResumenDueno, Saldo,
+};
+use uuid::Uuid;
 
 use crate::Estado;
-use crate::fallo::Fallo;
+use crate::fallo::{Fallo, a_tiempo};
+use crate::filas::con_filas;
+use crate::hechas::centimos;
+use crate::pines::limite_de_espera;
 use crate::sesion::{Dueno, Sesion};
+
+fn un_periodo(periodo: datos::Periodo) -> Periodo {
+    Periodo {
+        desde: periodo.desde,
+        ventas: periodo.ventas,
+        vendido: centimos(periodo.vendido),
+        fiado: centimos(periodo.fiado),
+        efectivo: centimos(periodo.efectivo),
+        de_pagos: centimos(periodo.de_pagos),
+        devuelto: centimos(periodo.devuelto),
+        mas_vendidos: periodo
+            .mas_vendidos
+            .into_iter()
+            .map(|mas| MasVendido {
+                producto_id: mas.producto,
+                nombre: mas.nombre,
+                unidades: mas.unidades,
+                gramos: mas.gramos,
+                importe: centimos(mas.importe),
+            })
+            .collect(),
+    }
+}
+
+fn el_resumen(resumen: datos::Resumen) -> Resumen {
+    Resumen {
+        hoy: resumen.hoy,
+        de_hoy: un_periodo(resumen.de_hoy),
+        de_7_dias: un_periodo(resumen.de_7_dias),
+        del_mes: un_periodo(resumen.del_mes),
+        dias: resumen
+            .dias
+            .into_iter()
+            .map(|dia| DiaVendido {
+                dia: dia.dia,
+                vendido: centimos(dia.vendido),
+            })
+            .collect(),
+    }
+}
+
+fn una_ganancia(ganancia: datos::Ganancia) -> Ganancia {
+    Ganancia {
+        ganancia: ganancia.ganancia.map(|g| Saldo(g.en_centimos())),
+        sin_costo: centimos(ganancia.sin_costo),
+    }
+}
+
+impl Estado {
+    /// Corre `tarea`, un resumen de esa bodega, cuando le toque: pasan de uno en uno, y así no ocupan
+    /// las conexiones que otra bodega necesita.
+    async fn en_fila_de_resumen<T>(
+        &self,
+        bodega: Uuid,
+        tarea: impl Future<Output = Result<T, datos::Error>>,
+    ) -> Result<T, Fallo> {
+        let fila = self.filas.de_resumen(bodega, limite_de_espera()).await?;
+        con_filas(std::slice::from_ref(&fila), a_tiempo(tarea)).await
+    }
+}
 
 /// Lo vendido hoy, en 7 días y en el mes. No lleva ganancias ni costos.
 #[utoipa::path(
@@ -22,8 +88,16 @@ use crate::sesion::{Dueno, Sesion};
         (status = 503, description = "no_disponible", body = ErrorApi)
     )
 )]
-pub async fn ver(State(_estado): State<Estado>, _sesion: Sesion) -> Result<Json<Resumen>, Fallo> {
-    todo!("spec 015")
+pub async fn ver(State(estado): State<Estado>, sesion: Sesion) -> Result<Json<Resumen>, Fallo> {
+    let bodega = sesion.quien.bodega;
+    let resumen = estado
+        .en_fila_de_resumen(bodega, async {
+            let mut lectura = estado.base.leer(bodega).await?;
+            let hoy = lectura.hoy().await?;
+            lectura.resumen(hoy).await
+        })
+        .await?;
+    Ok(Json(el_resumen(resumen)))
 }
 
 /// El resumen con la ganancia. Solo el dueño.
@@ -41,8 +115,21 @@ pub async fn ver(State(_estado): State<Estado>, _sesion: Sesion) -> Result<Json<
     )
 )]
 pub async fn ver_como_dueno(
-    State(_estado): State<Estado>,
-    _dueno: Dueno,
+    State(estado): State<Estado>,
+    dueno: Dueno,
 ) -> Result<Json<ResumenDueno>, Fallo> {
-    todo!("spec 015")
+    let bodega = dueno.0.bodega;
+    let (resumen, ganancias) = estado
+        .en_fila_de_resumen(bodega, async {
+            let mut lectura = estado.base.leer(bodega).await?;
+            let hoy = lectura.hoy().await?;
+            Ok((lectura.resumen(hoy).await?, lectura.ganancias(hoy).await?))
+        })
+        .await?;
+    Ok(Json(ResumenDueno {
+        resumen: el_resumen(resumen),
+        de_hoy: una_ganancia(ganancias.de_hoy),
+        de_7_dias: una_ganancia(ganancias.de_7_dias),
+        del_mes: una_ganancia(ganancias.del_mes),
+    }))
 }

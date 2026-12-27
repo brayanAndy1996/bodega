@@ -1,0 +1,73 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH por_dia AS (\n                   SELECT v.dia, l.producto_id,\n                          sum(l.cantidad) FILTER (WHERE l.modo = 'unidad') AS unidades,\n                          sum(l.cantidad) FILTER (WHERE l.modo <> 'unidad') AS gramos,\n                          sum(l.importe) AS importe\n                     FROM ventas v\n                     JOIN venta_lineas l ON l.bodega_id = v.bodega_id AND l.venta_id = v.id\n                    WHERE v.bodega_id = $1 AND l.bodega_id = $1\n                      AND v.dia BETWEEN $2::text::date AND $3::text::date\n                      AND l.producto_id IS NOT NULL\n                      AND NOT EXISTS (SELECT FROM anulaciones a\n                                       WHERE a.bodega_id = $1 AND a.venta_id = v.id)\n                    GROUP BY v.dia, l.producto_id\n               ), por_periodo AS (\n                   SELECT q.periodo, d.producto_id, sum(d.unidades) AS unidades,\n                          sum(d.gramos) AS gramos, sum(d.importe) AS importe\n                     FROM (VALUES (0, $4::text::date), (1, $5::text::date), (2, $6::text::date))\n                              AS q (periodo, desde)\n                     JOIN por_dia d ON d.dia >= q.desde\n                    GROUP BY q.periodo, d.producto_id\n               ), en_orden AS (\n                   SELECT s.*, p.nombre,\n                          row_number() OVER (PARTITION BY s.periodo\n                              ORDER BY s.importe DESC, p.nombre COLLATE \"C\", s.producto_id) AS lugar\n                     FROM por_periodo s\n                     JOIN productos p ON p.bodega_id = $1 AND p.id = s.producto_id\n               )\n               SELECT periodo AS \"periodo!\", producto_id AS \"producto!\", nombre AS \"nombre!\",\n                      coalesce(unidades, 0)::bigint AS \"unidades!\",\n                      coalesce(gramos, 0)::bigint AS \"gramos!\", importe::bigint AS \"importe!\"\n                 FROM en_orden WHERE lugar <= 3 ORDER BY periodo, lugar",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "periodo!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "producto!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "venta_lineas",
+            "name": "producto_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "nombre!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "productos",
+            "name": "nombre"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "unidades!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "gramos!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "importe!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      true,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "64e648525e854af23b542acab13542f73bee38c24de5a11e0876f7e446858dfc"
+}

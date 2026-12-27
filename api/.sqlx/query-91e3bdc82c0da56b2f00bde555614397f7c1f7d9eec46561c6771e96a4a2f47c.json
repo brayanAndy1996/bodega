@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT to_char($1::text::date - atras, 'YYYY-MM-DD') AS \"dia!\",\n                      to_char(date_trunc('month', $1::text::date::timestamp), 'YYYY-MM-DD')\n                          AS \"mes!\"\n                 FROM generate_series(0, 6) AS atras\n                ORDER BY atras DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "dia!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "mes!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "91e3bdc82c0da56b2f00bde555614397f7c1f7d9eec46561c6771e96a4a2f47c"
+}

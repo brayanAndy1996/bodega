@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT to_char(dia, 'YYYY-MM-DD') AS \"dia!\",\n                      coalesce(sum(ganado - redondeo) FILTER (WHERE con_costo), 0)::bigint\n                          AS \"ganado!\",\n                      bool_or(con_costo) AS \"se_sabe!\",\n                      coalesce(sum(sin_costo), 0)::bigint AS \"sin_costo!\"\n                 FROM (SELECT v.dia, v.redondeo, count(l.costo) > 0 AS con_costo,\n                              sum(l.importe - l.costo) AS ganado,\n                              sum(l.importe) FILTER (WHERE l.costo IS NULL) AS sin_costo\n                         FROM ventas v\n                         JOIN venta_lineas l ON l.bodega_id = v.bodega_id AND l.venta_id = v.id\n                        WHERE v.bodega_id = $1 AND l.bodega_id = $1\n                          AND v.dia BETWEEN $2::text::date AND $3::text::date\n                          AND NOT EXISTS (SELECT FROM anulaciones a\n                                           WHERE a.bodega_id = $1 AND a.venta_id = v.id)\n                        GROUP BY v.bodega_id, v.id) AS por_venta\n                GROUP BY dia",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "dia!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "ganado!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "se_sabe!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "sin_costo!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "3e477d0978a8b8e573dcfdca6e07e17863e0c1dc87742afd7369bd5e71a56df7"
+}

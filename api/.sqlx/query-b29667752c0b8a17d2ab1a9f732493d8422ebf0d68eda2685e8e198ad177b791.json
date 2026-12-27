@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT to_char(v.dia, 'YYYY-MM-DD') AS \"dia!\", count(*) AS \"ventas!\",\n                      sum(v.total)::bigint AS \"vendido!\",\n                      coalesce(sum(v.total) FILTER (WHERE v.medio = 'fiado'), 0)::bigint AS \"fiado!\",\n                      coalesce(sum(v.total) FILTER (WHERE v.medio = 'efectivo'), 0)::bigint\n                          AS \"efectivo!\"\n                 FROM ventas v\n                WHERE v.bodega_id = $1 AND v.dia BETWEEN $2::text::date AND $3::text::date\n                  AND NOT EXISTS (SELECT FROM anulaciones a\n                                   WHERE a.bodega_id = $1 AND a.venta_id = v.id)\n                GROUP BY v.dia",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "dia!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "ventas!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "vendido!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "fiado!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "efectivo!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "b29667752c0b8a17d2ab1a9f732493d8422ebf0d68eda2685e8e198ad177b791"
+}

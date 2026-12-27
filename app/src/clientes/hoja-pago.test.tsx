@@ -159,7 +159,8 @@ describe('la pregunta', () => {
 });
 
 /** Lo que sigue pintado detrás de la hoja (la barra de abajo) no recibe ese toque. */
-const esDeLaBarra = (nombre: string) => ['Inicio', 'Productos', 'Escanear', 'Fiados'].includes(nombre);
+const esDeLaBarra = (nombre: string) =>
+  ['Inicio', 'Productos', 'Escanear', 'Fiados', 'Resumen'].includes(nombre);
 
 describe('CA-26 · dos toques rápidos en el mismo punto', () => {
   it.each([

@@ -102,12 +102,13 @@ describe('CA-29 · lo que tiene Inicio', () => {
     expect(demas()).toEqual(['Ver ventas', 'Agregar otro monto']);
   });
 
-  it('no tiene campana, resumen, «Lo más vendido» ni «Ver todos»', async () => {
+  // 015: «Resumen» ya está en la barra. Sin cifras, «Inicio» sigue sin nada más del resumen.
+  it('sin cifras, no tiene campana, «Ver resumen», «Lo más vendido» ni «Ver todos»', async () => {
     await abrirInicio(servidor, CON_PROPIOS);
     await vender(...CO_01);
     await seLee('Sin código de barras');
-    const todo = [leido(), ...nombresTocables()].join(' ');
-    expect(todo).not.toMatch(/resumen|más vendido|ver todos|campana|avisos/i);
+    const todo = [leido(), ...nombresTocables()].join(' ').replace(/\bResumen\b/g, '');
+    expect(todo).not.toMatch(/resumen|hoy vendiste|más vendido|ver todos|campana|avisos/i);
     // 010, CA-32: lo único de fiados es su lugar en la barra.
     expect(leido().match(/fiad/gi)).toHaveLength(1);
   });

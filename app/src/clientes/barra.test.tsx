@@ -1,4 +1,5 @@
-// La barra con «Fiados» (spec 010, CA-32; plan.md, «Pantallas», «Barra»; docs/diseno 14b).
+// La barra con «Fiados» (spec 010, CA-32) y «Resumen» (015, CA-13; plan.md, «Pantallas», «Barra»;
+// docs/diseno 14b y 16b).
 import { StyleSheet } from 'react-native';
 import type { TestInstance } from 'test-renderer';
 
@@ -68,25 +69,25 @@ it('va también en «Productos», y entre las dos se pasa con un toque', async (
   expect(app.getPathname()).toBe('/escanear');
 });
 
-it.each(['/inicio', '/productos', '/fiados', `/cuenta/${CARMEN.id}`])(
-  'en %s: «Inicio», «Productos», escanear y «Fiados», con escanear al centro',
+it.each(['/inicio', '/productos', '/fiados', `/cuenta/${CARMEN.id}`, '/resumen'])(
+  'en %s: «Inicio», «Productos», escanear, «Fiados» y «Resumen», con escanear al centro',
   async (ruta) => {
     await abrirEn(servidor, ruta);
-    expect(enLaBarra()).toEqual([1, 1, 1, 1]);
+    expect(enLaBarra()).toEqual([1, 1, 1, 1, 1]);
     const escanear = await tocable('Escanear');
     const hermanos = escanear.parent!.children.filter((h): h is TestInstance => typeof h !== 'string');
     const medio = hermanos.indexOf(escanear);
     const [antes, despues] = [hermanos.slice(0, medio), hermanos.slice(medio + 1)];
     const suma = (lado: TestInstance[]) => lado.map(reparte).reduce((a, b) => a + b, 0);
-    // A cada lado de escanear sobra lo mismo: no se corre aunque falte «Resumen».
+    // A cada lado de escanear sobra lo mismo: no se corre.
     expect(suma(antes)).toBeGreaterThan(0);
     expect(suma(despues)).toBe(suma(antes));
     const orden = hermanos.map(nombreLeido).filter((nombre) => BARRA.includes(nombre));
-    expect(orden).toEqual(['Inicio', 'Productos', 'Escanear', 'Fiados']);
+    expect(orden).toEqual(['Inicio', 'Productos', 'Escanear', 'Fiados', 'Resumen']);
   },
 );
 
 it.each(['/cliente/nuevo', `/cliente/${CARMEN.id}`])('en %s no va: se está escribiendo', async (ruta) => {
   await abrirEn(servidor, ruta);
-  expect(enLaBarra()).toEqual([0, 0, 0, 0]);
+  expect(enLaBarra()).toEqual([0, 0, 0, 0, 0]);
 });

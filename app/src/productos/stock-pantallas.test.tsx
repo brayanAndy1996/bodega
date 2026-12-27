@@ -59,8 +59,8 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-// 006: «Inicio» reemplaza a «Ajustes» en la barra. 010, CA-32: y «Fiados».
-const BARRA = ['Productos', 'Escanear', 'Inicio', 'Fiados'];
+// 006: «Inicio» reemplaza a «Ajustes» en la barra. 010, CA-32: y «Fiados». 015, CA-13: y «Resumen».
+const BARRA = ['Productos', 'Escanear', 'Inicio', 'Fiados', 'Resumen'];
 const DETALLE = ['Volver', 'Editar producto', 'Llegó más', ...BARRA];
 const PAGO = '¿Cuánto pagaste por todo? (opcional)';
 const LLEGADA = [

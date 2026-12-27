@@ -101,6 +101,8 @@ describe('CA-20 · el detalle', () => {
         'Fiados',
         'Llegó más',
         'Productos',
+        // 015, CA-13.
+        'Resumen',
         'Volver',
       ].sort(),
     );

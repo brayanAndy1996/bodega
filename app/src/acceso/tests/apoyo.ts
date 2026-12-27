@@ -19,6 +19,7 @@ import type {
   MedioDeCobro,
   Producto,
   ProductoDueno,
+  ResumenDueno,
   VentasDelDia,
 } from '@mi-bodega/cliente';
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
@@ -218,6 +219,9 @@ export type OperacionDeCelulares = 'ver_celulares' | 'cerrar_celular';
 /** Las dos de la 014. */
 export type OperacionDeMarcadas = 'ver_ventas_marcadas' | 'revisar_ventas_marcadas';
 
+/** Las dos de la 015. */
+export type OperacionDeResumen = 'ver_resumen' | 'ver_resumen_dueno';
+
 export type CualOperacion =
   | Operacion
   | OperacionDeStock
@@ -225,7 +229,8 @@ export type CualOperacion =
   | OperacionDeClientes
   | OperacionDePagos
   | OperacionDeCelulares
-  | OperacionDeMarcadas;
+  | OperacionDeMarcadas
+  | OperacionDeResumen;
 
 export type Pedido = {
   operacion: CualOperacion;
@@ -581,8 +586,16 @@ export function instalarServidor() {
     revisadasHasta: 0,
     /** Cuántas da cada página de marcadas, como el servidor de verdad. */
     marcadasPorPagina: 20,
-    /** Quien usa esta app no es el dueño: las dos rutas de marcadas dan 403. */
+    /** Quien usa esta app no es el dueño: las dos rutas de marcadas y la del resumen del dueño dan 403. */
     esVendedor: false,
+    /** Lo que contestan las dos rutas del resumen (015); `null`: se quedan sin conexión. */
+    resumen: null as ResumenDueno | null,
+    /** Qué rutas del resumen se pidieron, en orden. */
+    resumenes() {
+      return servidor.pedidos
+        .map((p) => p.operacion)
+        .filter((o) => o === 'ver_resumen' || o === 'ver_resumen_dueno');
+    },
     /** Los `despues_de` de cada pedido de marcadas, en orden; `null`, la primera página. */
     paginasDeMarcadas() {
       return servidor
@@ -1113,6 +1126,13 @@ export function instalarServidor() {
           pedido.ruta.split('/').pop()!,
           pedido.cuerpo as unknown as DatosVenta,
         );
+      case 'ver_resumen':
+        return servidor.resumen
+          ? { status: 200, cuerpo: servidor.resumen.resumen }
+          : 'sin_conexion';
+      case 'ver_resumen_dueno':
+        if (servidor.esVendedor) return error(403, 'solo_dueno', MENSAJE.soloDueno);
+        return servidor.resumen ? { status: 200, cuerpo: servidor.resumen } : 'sin_conexion';
       case 'ver_ventas_marcadas':
         return deMarcadas.ver(new URL(pedido.url).searchParams.get('despues_de'));
       case 'revisar_ventas_marcadas':

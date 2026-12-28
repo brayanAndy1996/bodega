@@ -30,8 +30,8 @@ CREATE TABLE pagos_suscripcion (
     plan_antes text NOT NULL, hasta_antes timestamptz,   -- los pone el disparador
     PRIMARY KEY (bodega_id, id), UNIQUE (bodega_id, deshace),
     FOREIGN KEY (bodega_id, deshace) REFERENCES pagos_suscripcion ON DELETE CASCADE);
--- `mover_suscripcion`, BEFORE INSERT, SECURITY DEFINER, como `mover_stock`: copia lo de antes y escribe
--- `bodegas.plan` y `pago_hasta`
+-- `pagos_suscripcion_antes`, BEFORE INSERT: toma el candado y copia lo de antes
+-- `mover_suscripcion`, AFTER INSERT, SECURITY DEFINER, como `mover_stock`: escribe `bodegas.plan` y `pago_hasta`
 ```
 
 Las firmas públicas van completas en `esqueleto.patch`. Lo que decide:
@@ -48,7 +48,7 @@ semilla, paso_del_codigo, crear_administrador   // la hora se les pasa
 ```
 
 **Ojo: esto compila y dice mentira.**
-- Un disparador `BEFORE` corre aunque la fila choque: con `ON CONFLICT DO NOTHING` movería el plan sin dejar fila. Aquí no se usa.
+- Un disparador `BEFORE` corre aunque la fila choque: con `ON CONFLICT DO NOTHING` movía el plan sin dejar fila. Por eso el que escribe es `AFTER` (hallazgo de A1; el esqueleto lo trae como era).
 - El candado va primero (`con_candado`), y **después** se busca si el pago ya está.
 - La hora de los códigos es la del servidor; el día, el de la base.
 - `check` de `totp-rs` no evita repetir un código: eso lo hace `UPDATE … WHERE ultimo_paso < $1`.

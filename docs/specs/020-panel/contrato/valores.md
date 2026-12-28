@@ -213,7 +213,9 @@ Una columna de 560 de ancho como máximo, igual en computadora y en celular.
 | | debajo del código | Está en la app de códigos de tu celular. |
 | | botón | Entrar · Entrando… |
 | | ayuda | ¿Perdiste la contraseña o tu app de códigos? Se crean otras desde la computadora del servidor. El README dice cómo. |
-| | 429 | el mensaje, y «Prueba otra vez en 15 minutos.», que baja solo |
+| | 429 | el mensaje, y «Prueba otra vez en 15 minutos.», que baja solo. Desde 2 horas: «en 24 horas», hacia arriba |
+| | sin conexión | el aviso de siempre, y la casilla del código queda vacía: el anterior quizá ya se usó. «Probar de nuevo» la enfoca |
+| | 401 al usar el panel | vuelve aquí, con el mensaje del servidor |
 | Bodegas | arriba | Bodegas · Salir |
 | | debajo | Tu ingreso anterior: 26/12/2026, 21:40. Si no fuiste tú, crea otra contraseña desde el servidor. |
 | | buscar | Busca por nombre o celular |
@@ -236,16 +238,21 @@ Una columna de 560 de ancho como máximo, igual en computadora y en celular.
 | | resumen | Quedará en plan Básico hasta el 06/02/2027. |
 | | pasa de Negocio a Básico | Se cerrará en sus celulares, menos en el último que usó el dueño. |
 | | botones | Sí, activar · Cancelar · Guardando… |
+| | ya no cabe ni 1 mes (`si_activas` vacío) | en la bodega, en lugar del botón: Ya está pagada hasta el 06/01/2029. Por ahora no se puede ampliar más. |
 | | listo | Listo. Pagado hasta el 06/02/2027. |
+| | listo, pero ese pago ya se deshizo en otra pestaña | Ese pago ya se deshizo. Mira cómo quedó la bodega. |
 | | sin respuesta | No sabemos si se guardó. Toca «Probar de nuevo»: no se anotará dos veces. |
 | Deshacer | pregunta | ¿Deshacer este pago? Volverá al plan Negocio, hasta el 06/01/2027. Los celulares que se cerraron tienen que entrar otra vez. |
+| | si vuelve de Negocio a Básico | además: Se cerrará en sus celulares, menos en el último que usó el dueño. |
+| | sin respuesta | el aviso de «sin conexión» |
 | | botones | Sí, deshacer · No |
 | Todas | sin conexión | No hay conexión con el servidor. Revisa tu internet y prueba de nuevo. · Probar de nuevo |
 
-- El monto acepta punto o coma, y dos decimales como máximo. Se convierte a céntimos sin decimales de por medio.
+- El monto acepta punto o coma, y dos decimales como máximo. `30.` y `.5` no valen. El aviso sale al salir de la casilla; «Sí, activar» sigue apagado hasta que todo esté bien. Se convierte a céntimos sin decimales de por medio.
 - Un 409 cierra el formulario, muestra el mensaje y trae la bodega de ahora. No reenvía solo.
-- «Probar de nuevo» usa el mismo `activacion_id`. «Cancelar» tras no saber si se guardó trae la bodega otra vez.
+- «Probar de nuevo» usa el mismo `activacion_id`, también tras un 503. Mientras no se sabe, el formulario no se puede cambiar. «Cancelar» tras no saber si se guardó trae la bodega otra vez.
 - «Atrás» del navegador va a la lista, no fuera del panel. La dirección nunca lleva un nombre, un celular ni un token.
+- «Salir» lleva a «Ingreso» aunque no haya internet: la sesión vence sola en el servidor. Un pedido sin respuesta se corta a los 10 segundos. El tiempo con la computadora suspendida también cuenta.
 - Tras «Salir», «Atrás» no muestra nada de antes. Una respuesta tardía de otra sesión se bota.
 - Los nombres se muestran como texto. Uno de 40 letras baja de renglón sin partir palabras.
 

@@ -14,7 +14,7 @@ Empieza cuando la 019 esté cerrada: las dos agregan migración y dependencias. 
 | K2 | frontend | Sonnet · low | K1 | — | — | ∥ T1, T2, T5 | hecha |
 | T1 | tester | Opus · high | K1 | rojo | — | ∥ T2, T3, T5 | pendiente |
 | T2 | tester | Opus · high | K1 | rojo | — | ∥ T1, T3, T5 | pendiente |
-| T3 | tester | Opus · high | K2, P1 | rojo | — | ∥ T1, T2, T5, B1 | pendiente |
+| T3 | tester | Opus · high | K2, P1 | rojo | — | ∥ T1, T2, T5, B1 | en curso |
 | T5 | tester | Opus · high | K1 | ocultos | — | ∥ T1, T2, T3 | pendiente |
 | B1 | backend | Opus · medium | T1, T2 | verde | — | ∥ T3, F1, F2 | pendiente |
 | I1 | devops | Sonnet · medium | B1 | — | — | ∥ F1, F2 | pendiente |
@@ -94,7 +94,7 @@ Hecho cuando: los pasos nuevos pasan con `docker compose` desde cero y sobre los
 
 ### F1 · Lo que no es pantalla
 Contexto: `plan.md`, `valores.md` («La sesión» y «Cabeceras del panel»), `cliente/src/{acceso,panel}.ts`, `panel/`
-Escribe en: `cliente/src/panel.ts`, `panel/src/*.ts`, `panel/{cabeceras.ts,vite.config.ts,eslint.config.js,package.json}`
+Escribe en: `cliente/src/panel.ts`, `cliente/src/acceso.ts` (solo exportar lo que comparten), `panel/src/*.ts`, `panel/{cabeceras.ts,vite.config.ts,eslint.config.js,package.json}`
 Hacer: las seis llamadas, que revisan cada respuesta como las de `acceso.ts`; la sesión en memoria con su reloj; leer y mostrar montos y fechas; el historial; `preview.headers`. En ESLint, prohibir `dangerouslySetInnerHTML`, `innerHTML`, `localStorage`, `sessionStorage` y `document.cookie`.
 Hecho cuando: pasan sus pruebas de T3, y lint.
 

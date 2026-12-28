@@ -90,6 +90,9 @@ services:
       - claves:/run/claves:ro
     stdin_open: true
     tty: true
+    # Si no, la contraseña queda en el registro de Docker mientras exista el contenedor.
+    logging:
+      driver: "none"
     depends_on:
       migrar:
         condition: service_completed_successfully

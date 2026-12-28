@@ -71,6 +71,7 @@ pub fn queda(pedido: Pedido, codigo: &str, version: i64, edicion: i32) -> Produc
         contado: false,
         minimo: None,
         vence: None,
+        foto: None,
         version,
         edicion,
     }

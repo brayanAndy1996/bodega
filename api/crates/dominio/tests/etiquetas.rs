@@ -188,3 +188,42 @@ fn ca_08_los_bordes_de_las_reglas() {
         Some("Leche")
     );
 }
+
+/// La segunda vez son 24 horas justas con preguntas de hace menos de un minuto: las del último minuto
+/// todavía cuentan. Si se olvidaran, esa bodega haría 10 en 11 segundos.
+#[test]
+fn ca_12_al_cumplirse_las_24_horas_siguen_contando_las_del_ultimo_minuto() {
+    let primera = 1_000;
+    let cumple = primera + 86_400;
+    let mut cupo = Cupo::default();
+    assert!(tomar(&mut cupo, 1, primera));
+    assert_eq!(pasan(&mut cupo, 1, cumple - 10, 20), 5);
+    assert_eq!(pasan(&mut cupo, 1, cumple, 20), 0);
+    assert_eq!(pasan(&mut cupo, 1, cumple + 49, 20), 0);
+    assert_eq!(pasan(&mut cupo, 1, cumple + 50, 20), 5);
+}
+
+/// 55 letras, el espacio y la marca: con 4 son 60 justos, y con 5 son 61.
+#[test]
+fn ca_08_la_marca_entra_con_60_justos_y_con_61_no() {
+    let largo = "a".repeat(55);
+    let justo = format!("{largo} Luna");
+    assert_eq!(justo.len(), 60);
+    assert_eq!(llega(&largo, "", "Luna", ""), Some(justo));
+    assert_eq!(llega(&largo, "", "Aurea", ""), Some(largo.clone()));
+    // Lo mismo con la cantidad.
+    assert_eq!(llega(&largo, "", "", "10kg"), Some(format!("{largo} 10kg")));
+    assert_eq!(llega(&largo, "", "", "10 kg"), Some(largo));
+}
+
+/// Entre el «&» y el «;» no hay nada: no es marcado, y el nombre sirve.
+#[test]
+fn ca_08_un_nombre_con_y_punto_y_coma_no_es_marcado() {
+    for nombre in ["Sal &; pimienta", "Sal &#; pimienta"] {
+        assert_eq!(
+            llega(nombre, "Otro nombre", "", "").as_deref(),
+            Some("Sal & pimienta"),
+            "{nombre}"
+        );
+    }
+}

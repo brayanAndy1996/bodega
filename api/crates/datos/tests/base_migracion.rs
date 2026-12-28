@@ -110,11 +110,11 @@ async fn ca_09_migrar_conserva_todo_menos_la_leche_y_la_sesion_sigue_sirviendo(
     );
 }
 
-/// Todo lo que había con la 004. Las dos columnas nuevas de `productos` se dejan fuera.
+/// Todo lo que había con la 004. Las columnas nuevas de `productos` se dejan fuera.
 async fn lo_de_la_004(prueba: &Prueba) -> Vec<String> {
     let mut todo = lo_que_se_conserva(prueba).await;
     let productos =
-        "SELECT 'productos' || (to_jsonb(t) - 'stock' - 'contado' - 'minimo' - 'vence')::text
+        "SELECT 'productos' || (to_jsonb(t) - 'stock' - 'contado' - 'minimo' - 'vence' - 'foto')::text
                        FROM productos t ORDER BY 1";
     todo.extend(prueba.textos(productos).await);
     todo.extend(
@@ -183,6 +183,7 @@ async fn ca_17_migrar_deja_los_productos_igual_sin_contar_y_sin_costo(
         contado: false,
         minimo: None,
         vence: None,
+        foto: None,
         version: 9,
         edicion: 3,
     };

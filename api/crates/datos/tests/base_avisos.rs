@@ -18,7 +18,8 @@ const NUEVAS: [(&str, &str); 3] = [
 ];
 
 /// De cada tabla: permisos, también por columna, dueño y seguridad por fila; sus reglas; y las
-/// funciones con quién las usa. Sin las columnas de la 0015, que se miran aparte.
+/// funciones con quién las usa. Sin las columnas de la 0015, que se miran aparte, ni la de
+/// la 0016, que mira `base_fotos.rs`.
 const PERMISOS: &str = "SELECT concat_ws(' ', 'tabla', c.relname, c.relkind, c.relowner::regrole,
                                           c.relacl, c.relrowsecurity, c.relforcerowsecurity)
       FROM pg_class c
@@ -29,6 +30,7 @@ const PERMISOS: &str = "SELECT concat_ws(' ', 'tabla', c.relname, c.relkind, c.r
      WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND a.attnum > 0
        AND NOT a.attisdropped
        AND NOT (c.relname IN ('productos', 'movimientos_stock') AND a.attname IN ('minimo', 'vence'))
+       AND NOT (c.relname = 'productos' AND a.attname = 'foto')
     UNION ALL SELECT 'regla ' || p::text FROM pg_policies p
     UNION ALL
     SELECT concat_ws(' ', 'funcion', proname, proowner::regrole, proacl, prosecdef, prosrc)

@@ -515,6 +515,7 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
             "mb_tienda gastos.quitado_por",
             "mb_tienda productos.codigo",
             "mb_tienda productos.edicion",
+            "mb_tienda productos.foto",
             "mb_tienda productos.minimo",
             "mb_tienda productos.nombre",
             "mb_tienda productos.precio",

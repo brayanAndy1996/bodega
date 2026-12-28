@@ -38,6 +38,8 @@ struct Jpeg(Vec<u8>);
 
 /// Lo que pesa una foto como máximo al llegar.
 const PESO_MAXIMO: usize = 153_600;
+/// Lo que pesa ya escrita de nuevo: el celular no guarda una más grande.
+const PESO_MAXIMO_AL_SALIR: usize = 300_000;
 /// De un envío que se rechaza, lo que se sigue recibiendo como máximo.
 const SE_BOTA_HASTA: usize = 1024 * 1024;
 const LADO: u16 = 600;
@@ -79,7 +81,7 @@ pub fn rehacer(jpeg: &[u8]) -> Option<Vec<u8>> {
     JpegEncoder::new_with_quality(&mut sale, CALIDAD)
         .encode_image(&imagen)
         .ok()?;
-    Some(sale)
+    (sale.len() <= PESO_MAXIMO_AL_SALIR).then_some(sale)
 }
 
 /// Si la cabecera dice 600 × 600, en gris o en color. Se busca aquí porque la biblioteca no dice

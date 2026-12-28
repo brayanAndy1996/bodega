@@ -1,6 +1,7 @@
 # NNN · Tareas
 
-<!-- Las tareas marcadas ∥ no comparten archivos. Máximo 6 líneas por tarea. -->
+<!-- Las tareas marcadas ∥ no comparten archivos. Máximo 6 líneas por tarea.
+     Una copia con errores puestos a mano lleva su propio CARGO_TARGET_DIR: si lo comparte, Cargo mezcla los dos programas. -->
 
 | ID | Rol | Modelo · esfuerzo | Depende de | TDD | ADV | ∥ | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- |

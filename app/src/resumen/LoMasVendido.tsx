@@ -24,7 +24,10 @@ export function LoMasVendido({
   alVerTodos: () => void;
 }) {
   // El mismo ancho aunque sean menos de tres.
-  const ancho = (useWindowDimensions().width - 2 * espacio.margen - 2 * ENTRE) / 3;
+  const { width } = useWindowDimensions();
+  const ancho = (width - 2 * espacio.margen - 2 * ENTRE) / 3;
+  // Por debajo de 390, con el relleno de siempre «Mantequilla», que mide 84, se parte.
+  const angosto = width < 390;
   return (
     <View style={estilos.seccion}>
       <View style={estilos.cabeza}>
@@ -51,7 +54,12 @@ export function LoMasVendido({
               producto.precio,
               producto.se_vende_por,
             )}
-            style={({ pressed }) => [estilos.tarjeta, { width: ancho }, pressed && estilos.apagado]}
+            style={({ pressed }) => [
+              estilos.tarjeta,
+              { width: ancho },
+              angosto && estilos.angosta,
+              pressed && estilos.apagado,
+            ]}
           >
             <View style={estilos.arriba}>
               {/* De 44: a 360 de ancho, una foto de 50 toca el «+». */}
@@ -100,6 +108,7 @@ const estilos = StyleSheet.create({
     paddingHorizontal: 10,
     gap: 3,
   },
+  angosta: { paddingHorizontal: 6 },
   arriba: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
   mas: {
     width: 30,

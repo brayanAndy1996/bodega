@@ -41,6 +41,9 @@ import { Pie } from '../ventas/Pie';
 
 const LISO = { angulo: 145, colores: [color.tinta, color.tinta], posiciones: [0, 1] };
 
+/** El alto de la frase sobre la cámara, en un renglón y con la letra de siempre. */
+const RENGLON = 22;
+
 export default function Foto() {
   const router = useRouter();
   const alElegir = useRecado('alElegirFoto');
@@ -59,6 +62,7 @@ export default function Foto() {
   const [falla, setFalla] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [medida, setMedida] = useState<{ ancho: number; alto: number } | null>(null);
+  const [altoDeAyuda, setAltoDeAyuda] = useState(RENGLON);
 
   const conPermiso = Boolean(permiso?.granted);
   const hayCamara = conPermiso && !falla && !preparando;
@@ -138,10 +142,12 @@ export default function Foto() {
   // Un celular bajo, como en el dibujo de 360 × 640: todo más junto.
   const bajo = height < 750;
   const ancho = medida?.ancho ?? width - 2 * espacio.margen;
-  const alto = medida?.alto ?? Math.max(160, height - 314);
-  const lado = Math.max(0, Math.min(ancho - (bajo ? 56 : 60), alto - 88));
+  const alto = medida?.alto ?? Math.max(188, height - 314);
+  // Con la letra grande la frase ocupa más: el cuadro se acomoda en lo que ella deja.
+  const demas = Math.max(0, altoDeAyuda - RENGLON);
+  const lado = Math.max(0, Math.min(ancho - (bajo ? 56 : 60), alto - demas - 88));
   const x = (ancho - lado) / 2;
-  const y = Math.floor((alto - lado - 44) / 2) + 6;
+  const y = Math.floor((alto - demas - lado - 44) / 2) + 6;
 
   function enElRecuadro() {
     if (preparando) {
@@ -183,7 +189,7 @@ export default function Foto() {
           <CameraView
             ref={camara}
             // Sube lo que sube el cuadro: su centro es el de la foto, que se corta cuadrada.
-            style={estilos.camara}
+            style={[estilos.camara, { top: 2 * y + lado - alto }]}
             facing="back"
             enableTorch={luz}
             onCameraReady={() => {
@@ -200,7 +206,12 @@ export default function Foto() {
         <View pointerEvents="none" style={[estilos.cuadro, { left: x, top: y, width: lado, height: lado }]}>
           <Esquinas />
         </View>
-        <Text style={estilos.ayuda}>{DENTRO_DEL_CUADRO}</Text>
+        <Text
+          style={estilos.ayuda}
+          onLayout={({ nativeEvent }) => setAltoDeAyuda(nativeEvent.layout.height)}
+        >
+          {DENTRO_DEL_CUADRO}
+        </Text>
       </>
     );
   }
@@ -238,7 +249,8 @@ export default function Foto() {
         <LinearGradient
           // Preparando va liso y más oscuro.
           {...lineal(preparando ? LISO : FONDO_CAMARA, ancho, alto)}
-          style={estilos.recuadro}
+          // El cuadro no baja de 100: si no queda lugar, se desplaza.
+          style={[estilos.recuadro, { minHeight: 188 + demas }]}
           onLayout={({ nativeEvent }) =>
             setMedida({ ancho: nativeEvent.layout.width, alto: nativeEvent.layout.height })
           }
@@ -258,14 +270,13 @@ const estilos = StyleSheet.create({
   junto: { gap: 12, paddingBottom: 24 },
   recuadro: {
     flex: 1,
-    minHeight: 160,
     borderRadius: 28,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
     boxShadow: `0px 12px 28px ${conAlfa(color.tinta, 0.25)}`,
   },
-  camara: { position: 'absolute', left: 0, right: 0, top: -32, bottom: 0 },
+  camara: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   sombra: {
     position: 'absolute',
     borderWidth: 600,
@@ -281,6 +292,7 @@ const estilos = StyleSheet.create({
     textAlign: 'center',
     fontFamily: letra.media,
     fontSize: 15,
+    lineHeight: RENGLON,
     color: color.blanco,
   },
   preparando: { alignItems: 'center', gap: 24 },

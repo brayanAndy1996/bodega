@@ -30,6 +30,7 @@ import { direccionDelServidor } from '../conexion/direccion';
 import { color, conAlfa, degradado, letra, lineal, tamanos } from '../diseno';
 import { Buscando, DeDonde, NoEncontrado } from '../etiquetas/NombreDeFuera';
 import { CajaDeFoto, useFotoDelFormulario } from '../fotos/CajaDeFoto';
+import { SU_FOTO_ES_ESTA } from '../fotos/textos';
 import { CampoCantidad } from './CampoCantidad';
 import { guardarEnCatalogo, verCatalogo } from './catalogo';
 import { leerCodigo, sinSeparadores } from './codigo';
@@ -107,6 +108,8 @@ export function Formulario({
   const [cambiado, setCambiado] = useState<Producto | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [guardado, setGuardado] = useState(false);
+  // Cada vez que cambia, se vuelve arriba, donde está la foto.
+  const [verLaFoto, setVerLaFoto] = useState(0);
   const ocupado = useRef(false);
   // El código que se terminó de poner: leído con la cámara, o escrito al salir de su casilla.
   const [confirmado, setConfirmado] = useState(delEscaner?.codigo ?? '');
@@ -289,6 +292,8 @@ export function Formulario({
         setCostoEscrito(null);
         volverAPedir();
       }
+      // El aviso habla de la foto que se ve arriba.
+      if (envio.aviso === SU_FOTO_ES_ESTA) setVerLaFoto((veces) => veces + 1);
       return fallar(envio.aviso);
     }
     if (resultado.estado === 'sin_conexion') return fallar(SIN_RESPUESTA);
@@ -379,6 +384,7 @@ export function Formulario({
       // Con la fecha mal se muestra el final, donde están sus casillas y su aviso.
       bajarSi={fechaMal.texto ? fechaMal.intento + 1 : nota !== null}
       alFinal={fechaMal.texto !== null}
+      subirSi={verLaFoto}
     >
       <Stack.Screen options={{ gestureEnabled: !enviando }} />
       <View style={estilos.formulario}>

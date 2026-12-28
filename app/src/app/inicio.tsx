@@ -30,6 +30,7 @@ import { Campana } from '../avisos/Campana';
 import { useAvisos } from '../avisos/useAvisos';
 import { escribirSoles } from '../calculo';
 import { color, conAlfa, degradado, espacio, letra, lineal, tamanos } from '../diseno';
+import { anchoDePalabra } from '../etiquetas/ancho';
 import { FotoDeProducto } from '../fotos/FotoDeProducto';
 import { Barra } from '../productos/Barra';
 import { buscar } from '../productos/buscar';
@@ -148,6 +149,10 @@ export default function Inicio() {
   // «Mantequilla», que mide 84, no se parta ni toque el nombre de al lado.
   const alBorde = width < 390 ? espacio.margen - 6 : ENTRE_COLUMNAS / 2;
   const ancho = (width - 2 * (espacio.margen - alBorde)) / COLUMNAS;
+  // Un nombre de varias palabras ocupa menos, para que dos vecinos no se lean como uno: desde 390, la
+  // columna del dibujo; más angosto, 72.
+  const anchoDeVarias =
+    width < 390 ? 72 : (width - 2 * espacio.margen - (COLUMNAS - 1) * ENTRE_COLUMNAS) / COLUMNAS;
 
   const { permiso, porEnviar } = ventas;
   /** No se puede empezar otra venta: la tarjeta va en lugar de todo lo demás. */
@@ -288,9 +293,15 @@ export default function Inicio() {
           extraData={van}
           renderItem={({ item }) =>
             item ? (
-              <Suelto producto={item} van={van.get(item.id) ?? 0} ancho={ancho} alTocar={tocar} />
+              <Suelto
+                producto={item}
+                van={van.get(item.id) ?? 0}
+                ancho={ancho}
+                anchoDeVarias={anchoDeVarias}
+                alTocar={tocar}
+              />
             ) : (
-              <OtroMonto ancho={ancho} alTocar={otroMonto} />
+              <OtroMonto ancho={ancho} anchoDeVarias={anchoDeVarias} alTocar={otroMonto} />
             )
           }
           columnWrapperStyle={{ marginHorizontal: -alBorde }}
@@ -432,13 +443,16 @@ function Suelto({
   producto,
   van,
   ancho,
+  anchoDeVarias,
   alTocar,
 }: {
   producto: Producto;
   van: number;
   ancho: number;
+  anchoDeVarias: number;
   alTocar: (id: string) => void;
 }) {
+  const tope = useTopeDelNombre(producto.nombre, anchoDeVarias);
   return (
     <Pressable
       onPress={() => alTocar(producto.id)}
@@ -460,15 +474,33 @@ function Suelto({
           </LinearGradient>
         ) : null}
       </View>
-      <Text style={estilos.nombre} numberOfLines={3}>
+      <Text style={[estilos.nombre, tope]} numberOfLines={3}>
         {producto.nombre}
       </Text>
     </Pressable>
   );
 }
 
+/** El de una sola palabra usa toda la columna; el de varias, menos, sin partir ninguna. */
+function useTopeDelNombre(nombre: string, anchoDeVarias: number) {
+  const { fontScale } = useWindowDimensions();
+  if (!/\s/.test(nombre.trim())) return undefined;
+  return {
+    maxWidth: Math.max(anchoDeVarias, anchoDePalabra(nombre, tamanos.detalle) * fontScale),
+  };
+}
+
 /** Para cobrar algo que no está en la lista. */
-function OtroMonto({ ancho, alTocar }: { ancho: number; alTocar: () => void }) {
+function OtroMonto({
+  ancho,
+  anchoDeVarias,
+  alTocar,
+}: {
+  ancho: number;
+  anchoDeVarias: number;
+  alTocar: () => void;
+}) {
+  const tope = useTopeDelNombre('Otro monto', anchoDeVarias);
   return (
     <Pressable
       onPress={alTocar}
@@ -479,7 +511,7 @@ function OtroMonto({ ancho, alTocar }: { ancho: number; alTocar: () => void }) {
       <View style={estilos.punteado}>
         <Icono nombre="mas" tamano={24} color={color.verde} grosor={2.2} />
       </View>
-      <Text style={estilos.nombre}>Otro monto</Text>
+      <Text style={[estilos.nombre, tope]}>Otro monto</Text>
     </Pressable>
   );
 }

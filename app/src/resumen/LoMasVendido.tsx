@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-na
 import { Icono } from '../acceso/Iconos';
 import { estiloTarjeta } from '../acceso/Tarjeta';
 import { color, degradado, espacio, letra, lineal, tactil, tamanos } from '../diseno';
+import { FotoDeProducto } from '../fotos/FotoDeProducto';
 import { Ilustracion } from '../productos/Ilustracion';
 import { precioDe } from '../productos/TarjetaProducto';
 import { agregarDicho, MAS_VENDIDO, VER_TODOS } from './textos';
@@ -53,7 +54,10 @@ export function LoMasVendido({
             style={({ pressed }) => [estilos.tarjeta, { width: ancho }, pressed && estilos.apagado]}
           >
             <View style={estilos.arriba}>
-              <Ilustracion nombre={producto.nombre} lado={50} />
+              {/* De 44: a 360 de ancho, una foto de 50 toca el «+». */}
+              <FotoDeProducto id={producto.foto} lado={44} esquina={12}>
+                <Ilustracion nombre={producto.nombre} lado={44} />
+              </FotoDeProducto>
               <LinearGradient {...lineal(degradado.boton, 30, 30)} style={estilos.mas}>
                 <Icono nombre="mas" tamano={17} color={color.blanco} grosor={2.6} />
               </LinearGradient>

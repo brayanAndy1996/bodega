@@ -1,8 +1,7 @@
 // 03b y 03d Escanear: cada lectura vende; abierta desde el formulario, le entrega el código. La
 // cámara está encendida solo con la pantalla a la vista y la app abierta.
 import type { Producto } from '@mi-bodega/cliente';
-import { CameraView, useCameraPermissions } from 'expo-camera';
-import { PermissionStatus } from 'expo';
+import { CameraView } from 'expo-camera';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useIsFocused, useRouter } from 'expo-router';
 import {
@@ -16,7 +15,6 @@ import {
 } from 'react';
 import {
   ActivityIndicator,
-  AppState,
   Linking,
   Pressable,
   StyleSheet,
@@ -44,12 +42,14 @@ import {
   tactil,
   tamanos,
 } from '../diseno';
+import { EnLaCamara, Esquinas, FONDO_CAMARA, useCamara } from '../fotos/Camara';
+import { FotoDeProducto } from '../fotos/FotoDeProducto';
 import { actualizarCatalogo, verCatalogo } from '../productos/catalogo';
 import { leerCodigo } from '../productos/codigo';
 import { Destacado } from '../productos/Destacado';
 import { Ilustracion } from '../productos/Ilustracion';
 import { dejar, useRecado } from '../productos/recados';
-import { precioDe } from '../productos/TarjetaProducto';
+import { NombreYPrecio, precioDe } from '../productos/TarjetaProducto';
 import { sinCortar } from '../productos/textos';
 import { useCatalogo } from '../productos/useCatalogo';
 import { type Abierta, ConHoja, paraAgregar } from '../ventas/ConHoja';
@@ -81,8 +81,6 @@ const ESPERA_A_LEER_MS = 8000;
 
 /** En qué quedó la pregunta al servidor por un código que no está guardado. */
 type Consulta = 'buscando' | 'contestado' | 'sin_respuesta';
-
-const FONDO_CAMARA = { angulo: 145, colores: [color.verdeOscuro, color.tinta], posiciones: [0, 1] };
 
 const detalleDe = (p: Producto) => `${precioDe(p)} · ${textoDeStock(p).texto.toLowerCase()}`;
 
@@ -124,8 +122,7 @@ export default function Escanear() {
   const { height } = useWindowDimensions();
   // Si la abrió el formulario, el primer código vuelve a él.
   const alFormulario = useRecado('alLeer');
-  const [permiso, pedirPermiso, releerPermiso] = useCameraPermissions();
-  const [appAbierta, setAppAbierta] = useState(AppState.currentState !== 'background');
+  const { permiso, pedirPermiso, appAbierta } = useCamara();
   const [luz, setLuz] = useState(false);
   const [falla, setFalla] = useState(false);
   const [noLee, setNoLee] = useState(false);
@@ -141,7 +138,6 @@ export default function Escanear() {
   const enPantalla = useRef<string | null>(null);
   const preguntados = useRef(new Set<string>());
   const volvio = useRef(false);
-  const preguntoPermiso = useRef(false);
   const reloj = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [abierta, setAbierta] = useState<Abierta | null>(null);
   // La cámara puede leer antes de que se vuelva a pintar.
@@ -155,21 +151,6 @@ export default function Escanear() {
     clearTimeout(reloj.current);
     reloj.current = setTimeout(() => setNoLee(true), ESPERA_A_LEER_MS);
   }, []);
-
-  useEffect(() => {
-    const oyente = AppState.addEventListener('change', (estado) => {
-      setAppAbierta(estado === 'active');
-      // Al volver de los ajustes del celular el permiso pudo cambiar.
-      if (estado === 'active') void releerPermiso();
-    });
-    return () => oyente.remove();
-  }, [releerPermiso]);
-
-  useEffect(() => {
-    if (preguntoPermiso.current || permiso?.status !== PermissionStatus.UNDETERMINED) return;
-    preguntoPermiso.current = true;
-    void pedirPermiso();
-  }, [permiso, pedirPermiso]);
 
   const olvidada = alFormulario ? null : ventas.olvidada;
   // Sin venta a medias y sin poder empezar otra: la tarjeta va donde la cámara, que no se enciende.
@@ -351,9 +332,11 @@ export default function Escanear() {
               accessibilityLiveRegion="polite"
               style={({ pressed }) => [estilos.verde, pressed && estilos.apagado]}
             >
-              <Marco lado={56}>
-                <Ilustracion nombre={p.nombre} lado={43} />
-              </Marco>
+              <FotoDeProducto id={p.foto} lado={56}>
+                <Marco lado={56}>
+                  <Ilustracion nombre={p.nombre} lado={43} />
+                </Marco>
+              </FotoDeProducto>
               <View style={estilos.datos}>
                 <Text style={estilos.nombre}>{p.nombre}</Text>
                 <Text style={estilos.detalle}>{sinCortar(dice)}</Text>
@@ -586,11 +569,10 @@ function EnEstaVenta({ lineas, alTocar }: { lineas: Linea[]; alTocar: () => void
             <Marco lado={48}>
               <Ilustracion nombre={linea.modo === 'otro' ? null : nombre} lado={36} />
             </Marco>
-            <View style={estilos.datos}>
+            <NombreYPrecio nombre={nombre} precio={importe}>
               <Text style={estilos.nombreVendida}>{nombre}</Text>
               <Text style={estilos.cuenta}>{sinCortar(cuenta)}</Text>
-            </View>
-            <Text style={estilos.importe}>{importe}</Text>
+            </NombreYPrecio>
           </Pressable>
         );
       })}
@@ -602,39 +584,8 @@ function EnEstaVenta({ lineas, alTocar }: { lineas: Linea[]; alTocar: () => void
 function Marca({ baja }: { baja: boolean }) {
   return (
     <View style={[estilos.marca, baja && estilos.marcaBaja]} pointerEvents="none">
-      <View style={[estilos.esquina, estilos.arribaIzquierda]} />
-      <View style={[estilos.esquina, estilos.arribaDerecha]} />
-      <View style={[estilos.esquina, estilos.abajoIzquierda]} />
-      <View style={[estilos.esquina, estilos.abajoDerecha]} />
+      <Esquinas />
       <View style={estilos.linea} />
-    </View>
-  );
-}
-
-/** Lo que se dice en el lugar de la cámara cuando no se puede usar. */
-function EnLaCamara({
-  texto,
-  boton,
-  alTocar,
-}: {
-  texto: string;
-  boton: string;
-  alTocar: () => void;
-}) {
-  return (
-    <View style={estilos.sinCamara}>
-      <View style={estilos.circulo}>
-        <Icono nombre="camara" tamano={36} color={color.blanco} grosor={1.9} />
-      </View>
-      <Text style={estilos.explica}>{texto}</Text>
-      <Pressable
-        onPress={alTocar}
-        accessibilityRole="button"
-        accessibilityLabel={boton}
-        style={({ pressed }) => [estilos.blanco, pressed && estilos.apagado]}
-      >
-        <Text style={estilos.textoBlanco}>{boton}</Text>
-      </Pressable>
     </View>
   );
 }
@@ -667,8 +618,6 @@ function Recuadro({
   );
 }
 
-const esquina = { position: 'absolute', width: 34, height: 34, borderColor: color.blanco } as const;
-
 const estilos = StyleSheet.create({
   contenido: { gap: 12, paddingBottom: 12 },
   camara: {
@@ -690,35 +639,6 @@ const estilos = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-  },
-  esquina,
-  arribaIzquierda: {
-    left: 0,
-    top: 0,
-    borderTopWidth: 4,
-    borderLeftWidth: 4,
-    borderTopLeftRadius: 14,
-  },
-  arribaDerecha: {
-    right: 0,
-    top: 0,
-    borderTopWidth: 4,
-    borderRightWidth: 4,
-    borderTopRightRadius: 14,
-  },
-  abajoIzquierda: {
-    left: 0,
-    bottom: 0,
-    borderBottomWidth: 4,
-    borderLeftWidth: 4,
-    borderBottomLeftRadius: 14,
-  },
-  abajoDerecha: {
-    right: 0,
-    bottom: 0,
-    borderBottomWidth: 4,
-    borderRightWidth: 4,
-    borderBottomRightRadius: 14,
   },
   linea: {
     position: 'absolute',
@@ -742,29 +662,6 @@ const estilos = StyleSheet.create({
     // Sobre la imagen de la cámara puede haber cualquier cosa.
     textShadowColor: color.tinta,
     textShadowRadius: 6,
-  },
-  sinCamara: { paddingHorizontal: 34, alignItems: 'center', gap: 18 },
-  circulo: {
-    width: 74,
-    height: 74,
-    borderRadius: 37,
-    backgroundColor: conAlfa(color.blanco, 0.16),
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  explica: {
-    textAlign: 'center',
-    fontFamily: letra.media,
-    fontSize: 18,
-    lineHeight: 26,
-    color: color.blanco,
-  },
-  blanco: {
-    minHeight: 52,
-    paddingHorizontal: 26,
-    borderRadius: radio.boton,
-    backgroundColor: color.blanco,
-    justifyContent: 'center',
   },
   textoBlanco: { fontFamily: letra.semi, fontSize: tamanos.cuerpo, color: color.verde },
   apagado: { opacity: 0.7 },
@@ -846,7 +743,6 @@ const estilos = StyleSheet.create({
   },
   nombreVendida: { fontFamily: letra.semi, fontSize: 15, lineHeight: 19.5, color: color.tinta },
   cuenta: { fontFamily: letra.normal, fontSize: tamanos.detalle, color: color.tintaSuave },
-  importe: { fontFamily: letra.semi, fontSize: tamanos.cuerpo, color: color.tinta },
   recuadro: {
     ...estiloTarjeta,
     paddingTop: 16,

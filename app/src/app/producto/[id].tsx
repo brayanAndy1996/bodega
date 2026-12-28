@@ -17,6 +17,8 @@ import { useHoy } from '../../avisos/useAvisos';
 import { centimos, costoDe, escribirCantidad, escribirSoles, ganancia, uno } from '../../calculo';
 import { color, conAlfa, espacio, letra, lineal, tactil, tamanos } from '../../diseno';
 import { anchoDe, anchoDePalabra } from '../../etiquetas/ancho';
+import { FotoDeProducto } from '../../fotos/FotoDeProducto';
+import { FOTO } from '../../fotos/textos';
 import { Barra } from '../../productos/Barra';
 import { Barras } from '../../productos/Barras';
 import { Ilustracion } from '../../productos/Ilustracion';
@@ -84,19 +86,28 @@ export default function Detalle() {
         {...lineal(VELO, width, 250 * escala)}
         style={[estilos.arriba, { height: 250 * escala }]}
       >
-        <View
-          style={StyleSheet.absoluteFill}
-          pointerEvents="none"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
+        {/* La foto va donde el dibujo, sin hojas. */}
+        <FotoDeProducto
+          id={producto.foto}
+          lado={196 * escala}
+          esquina={24 * escala}
+          estilo={lugar(196, -98, 34, 0)}
+          etiqueta={FOTO}
         >
-          {[lugar(56, -121, 66, -30), lugar(56, 71, 148, 50)].map((donde, i) => (
-            <Image key={i} source={hoja} resizeMode="contain" style={[donde, estilos.hoja]} />
-          ))}
-          <View style={[lugar(180, -90, 50, 0), estilos.sombra]}>
-            <Ilustracion nombre={producto.nombre} lado={180 * escala} />
+          <View
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            {[lugar(56, -121, 66, -30), lugar(56, 71, 148, 50)].map((donde, i) => (
+              <Image key={i} source={hoja} resizeMode="contain" style={[donde, estilos.hoja]} />
+            ))}
+            <View style={[lugar(180, -90, 50, 0), estilos.sombra]}>
+              <Ilustracion nombre={producto.nombre} lado={180 * escala} />
+            </View>
           </View>
-        </View>
+        </FotoDeProducto>
         <View style={estilos.botones}>
           <Volver />
           <BotonRedondo icono="lapiz" etiqueta="Editar producto" alTocar={editar} />

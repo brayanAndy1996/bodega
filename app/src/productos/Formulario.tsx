@@ -29,6 +29,7 @@ import {
 import { direccionDelServidor } from '../conexion/direccion';
 import { color, conAlfa, degradado, letra, lineal, tamanos } from '../diseno';
 import { Buscando, DeDonde, NoEncontrado } from '../etiquetas/NombreDeFuera';
+import { CajaDeFoto, useFotoDelFormulario } from '../fotos/CajaDeFoto';
 import { CampoCantidad } from './CampoCantidad';
 import { guardarEnCatalogo, verCatalogo } from './catalogo';
 import { leerCodigo, sinSeparadores } from './codigo';
@@ -117,6 +118,8 @@ export function Formulario({
   } | null>(null);
   const [preferencias] = usePreferencias();
 
+  const foto = useFotoDelFormulario(original);
+
   useSinVolver(enviando);
   useReintento(sinInternet);
 
@@ -198,6 +201,14 @@ export function Formulario({
     router.navigate('/escanear');
   }
 
+  function tomarFoto() {
+    dejar('alElegirFoto', (elegida) => {
+      foto.elegir(elegida);
+      corregir();
+    });
+    router.navigate('/foto');
+  }
+
   async function guardar() {
     if (ocupado.current || !sesion) return;
     setRepetido(null);
@@ -259,16 +270,29 @@ export function Formulario({
       ...(costo === undefined ? {} : { costo, ...(par ? { costo_visto: par } : {}) }),
     });
 
+    /** El servidor ya no admite la sesión: se vuelve a «Ingreso». */
+    const cerrar = async (mensaje: string) => {
+      const cierre = await cerradaPorElServidor(router, sesion.token, mensaje);
+      if (cierre !== 'borrada') fallar(cierre === 'fallo' ? NO_PUDO_CERRAR : null);
+    };
+
     if (resultado.estado === 'listo') {
-      await guardarEnCatalogo(sesion.token, resultado.datos.producto);
-      return setGuardado(true);
+      const { producto } = resultado.datos;
+      await guardarEnCatalogo(sesion.token, producto);
+      const envio = await foto.enviar(sesion.token, id);
+      if (envio.estado === 'listo') return setGuardado(true);
+      if (envio.estado === 'cerrada') return cerrar(envio.mensaje);
+      // El producto ya entró: el próximo toque lo edita, con su código, y manda lo que falta.
+      setEdicion(producto.edicion);
+      if (!escrito) setCodigo(producto.codigo);
+      if (costo !== undefined) {
+        setCostoEscrito(null);
+        volverAPedir();
+      }
+      return fallar(envio.aviso);
     }
     if (resultado.estado === 'sin_conexion') return fallar(SIN_RESPUESTA);
-    if (resultado.codigo === 'sesion_cerrada') {
-      const cierre = await cerradaPorElServidor(router, sesion.token, resultado.mensaje);
-      if (cierre !== 'borrada') fallar(cierre === 'fallo' ? NO_PUDO_CERRAR : null);
-      return;
-    }
+    if (resultado.codigo === 'sesion_cerrada') return cerrar(resultado.mensaje);
     const { producto } = resultado;
     if (!producto) return fallar(resultado.mensaje);
     void guardarEnCatalogo(sesion.token, producto);
@@ -360,6 +384,7 @@ export function Formulario({
       <View style={estilos.formulario}>
         <Encabezado titulo={original ? 'Editar producto' : 'Producto nuevo'} sinVolver={enviando} />
         {sinInternet ? <NotaSinInternet texto="Necesitas internet para guardar." /> : null}
+        <CajaDeFoto nombre={nombre} foto={foto} alTomar={tomarFoto} apagado={enviando} />
         <View style={estilos.conAyuda}>
           <Campo
             rotulo="Código de barras"

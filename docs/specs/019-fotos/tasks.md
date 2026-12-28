@@ -19,7 +19,7 @@ Empieza cuando la 018 esté cerrada: las dos cambian «Producto nuevo» y las de
 | B1 | backend | Opus · medium | T1, T2 | verde | — | ∥ T3, F1, F2, I1 | hecha |
 | I1 | devops | Sonnet · medium | K1 | — | — | ∥ B1, F1, F2 | hecha |
 | F1 | frontend | Opus · medium | T3 | verde | — | ∥ B1, I1 | hecha |
-| F2 | frontend | Sonnet · high | F1, P1 | verde | — | ∥ B1, I1, A1 | en curso |
+| F2 | frontend | Sonnet · high | F1, P1 | verde | — | ∥ B1, I1, A1 | hecha |
 | A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ F2 | en curso |
 | C1 | backend o frontend | Sonnet · high | A1, F2 | verde | — | no | pendiente |
 | V1 | tester | Opus · high | C1, I1 | — | — | no | pendiente |

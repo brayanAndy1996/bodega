@@ -30,6 +30,7 @@ import { Campana } from '../avisos/Campana';
 import { useAvisos } from '../avisos/useAvisos';
 import { escribirSoles } from '../calculo';
 import { color, conAlfa, degradado, espacio, letra, lineal, tamanos } from '../diseno';
+import { FotoDeProducto } from '../fotos/FotoDeProducto';
 import { Barra } from '../productos/Barra';
 import { buscar } from '../productos/buscar';
 import { Destacado } from '../productos/Destacado';
@@ -142,7 +143,11 @@ export default function Inicio() {
   );
 
   const { olvidada, lineas, ultima } = ventas;
-  const ancho = (width - 2 * espacio.margen - (COLUMNAS - 1) * ENTRE_COLUMNAS) / COLUMNAS;
+  // La cuadrícula no deja hueco entre columnas y se sale medio hueco a cada lado: así quedan donde
+  // las pone el dibujo y con más ancho. Por debajo de 390 llega hasta 6 del borde, para que
+  // «Mantequilla», que mide 84, no se parta ni toque el nombre de al lado.
+  const alBorde = width < 390 ? espacio.margen - 6 : ENTRE_COLUMNAS / 2;
+  const ancho = (width - 2 * (espacio.margen - alBorde)) / COLUMNAS;
 
   const { permiso, porEnviar } = ventas;
   /** No se puede empezar otra venta: la tarjeta va en lugar de todo lo demás. */
@@ -288,7 +293,7 @@ export default function Inicio() {
               <OtroMonto ancho={ancho} alTocar={otroMonto} />
             )
           }
-          columnWrapperStyle={estilos.fila}
+          columnWrapperStyle={{ marginHorizontal: -alBorde }}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={estilos.lista}
           ListHeaderComponent={
@@ -444,9 +449,11 @@ function Suelto({
       style={({ pressed }) => [estilos.suelto, { width: ancho }, pressed && estilos.apagado]}
     >
       <View style={[estilos.marco, van > 0 && estilos.elegido]}>
-        <Marco lado={64}>
-          <Ilustracion nombre={producto.nombre} lado={46} />
-        </Marco>
+        <FotoDeProducto id={producto.foto} lado={64}>
+          <Marco lado={64}>
+            <Ilustracion nombre={producto.nombre} lado={46} />
+          </Marco>
+        </FotoDeProducto>
         {van ? (
           <LinearGradient {...lineal(degradado.boton, 26, 26)} style={estilos.cuantos}>
             <Text style={estilos.numero}>{van}</Text>
@@ -592,7 +599,6 @@ const estilos = StyleSheet.create({
   seccionJunta: { columnGap: 4 },
   tituloSeccion: { fontFamily: letra.semi, fontSize: tamanos.subtitulo, color: color.tinta },
   pista: { fontFamily: letra.normal, fontSize: tamanos.detalle, color: color.tintaSuave },
-  fila: { gap: ENTRE_COLUMNAS },
   suelto: { minHeight: 88, alignItems: 'center', gap: 5 },
   apagado: { opacity: 0.7 },
   marco: { borderRadius: 16 },

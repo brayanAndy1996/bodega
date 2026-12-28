@@ -1,0 +1,571 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Mi Bodega",
+    "description": "Solo lo que agrega la spec 021: cuatro operaciones, un campo al ingresar y cuatro códigos. `panel` y los tipos de la bodega son los de la 020.",
+    "license": {
+      "name": ""
+    },
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/v1/ayuda": {
+      "get": {
+        "tags": [
+          "acceso"
+        ],
+        "summary": "A quién escribirle si no se puede entrar.",
+        "description": "Sin sesión, y no toca la base.",
+        "operationId": "ayuda",
+        "responses": {
+          "200": {
+            "description": "El contacto, si hay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ayuda"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/pin/olvidado": {
+      "post": {
+        "tags": [
+          "acceso"
+        ],
+        "summary": "Crea un PIN nuevo con el código que dio el administrador, y abre una sesión.",
+        "description": "Cierra las demás sesiones de esa persona. El código sirve una vez.",
+        "operationId": "crear_pin_con_codigo",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PinConCodigo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "PIN cambiado y sesión abierta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PinCreado"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "codigo_de_pin_errado: no dice si hay cuenta, si hay código ni si venció",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "celular_invalido, pin_invalido o pin_facil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "conexion_frenada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/panel/bodegas/{bodega_id}/codigos-de-pin": {
+      "post": {
+        "tags": [
+          "panel"
+        ],
+        "summary": "Crea un código para que el dueño haga un PIN nuevo. El anterior deja de servir.",
+        "description": "No cambia el PIN ni cierra ningún celular. No se puede volver a pedir el mismo.",
+        "operationId": "panel_crear_codigo_de_pin",
+        "parameters": [
+          {
+            "name": "bodega_id",
+            "in": "path",
+            "description": "La bodega",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "El código, esta única vez",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodigoDePin"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "bodega_no_existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "bodega_sin_dueno",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "demasiados_codigos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "panel": []
+          }
+        ]
+      }
+    },
+    "/v1/panel/bodegas/{bodega_id}/liberacion": {
+      "put": {
+        "tags": [
+          "panel"
+        ],
+        "summary": "Libera el número de una bodega que nunca tuvo un pago. Repetirlo no cambia nada.",
+        "description": "Nadie vuelve a entrar con ella. Sus datos no se borran.",
+        "operationId": "panel_liberar_numero",
+        "parameters": [
+          {
+            "name": "bodega_id",
+            "in": "path",
+            "description": "La bodega",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "La bodega como quedó, sin `celular`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../020-panel/contrato/openapi.json#/components/schemas/BodegaConPagos"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "bodega_no_existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "bodega_activada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "panel": []
+          }
+        ]
+      }
+    },
+    "/v1/panel/bodegas/{bodega_id}/activaciones/{activacion_id}": {
+      "put": {
+        "$comment": "Es la de la 020. Solo se le agrega un motivo al 409.",
+        "operationId": "panel_activar",
+        "responses": {
+          "409": {
+            "description": "bodega_cambiada, activacion_ya_guardada o, desde la 021, bodega_sin_dueno",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Ayuda": {
+        "type": "object",
+        "description": "Respuesta de `GET /v1/ayuda`.",
+        "properties": {
+          "whatsapp": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "El celular de quien alquila la app. Vacío si no se configuró.",
+            "example": "900000009",
+            "pattern": "^9[0-9]{8}$"
+          }
+        }
+      },
+      "PinConCodigo": {
+        "type": "object",
+        "description": "Cuerpo de `POST /v1/pin/olvidado`.",
+        "required": [
+          "celular",
+          "codigo",
+          "nuevo",
+          "dispositivo"
+        ],
+        "properties": {
+          "celular": {
+            "type": "string",
+            "example": "900 000 001"
+          },
+          "codigo": {
+            "type": "string",
+            "description": "Las 12 cifras, sin espacios. Con otra forma es un código errado.",
+            "pattern": "^[0-9]{12}$",
+            "example": "123456789012"
+          },
+          "nuevo": {
+            "$ref": "#/components/schemas/Pin"
+          },
+          "dispositivo": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identificador del celular físico; lo crea la app una sola vez."
+          },
+          "modelo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Marca y modelo, para que el dueño lo reconozca. Se limpia y se corta en 40 letras; si no\nsirve se pasa por alto.",
+            "example": "Samsung SM-A145M"
+          }
+        }
+      },
+      "PinCreado": {
+        "type": "object",
+        "description": "Respuesta de `POST /v1/pin/olvidado`.",
+        "required": [
+          "token",
+          "bodega",
+          "restablecido"
+        ],
+        "properties": {
+          "token": {
+            "$ref": "#/components/schemas/Token",
+            "description": "Va en `Authorization: Bearer …`. Solo se entrega aquí."
+          },
+          "bodega": {
+            "$ref": "#/components/schemas/BodegaPropia"
+          },
+          "restablecido": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cuándo creó el código el administrador: milisegundos desde 1970.",
+            "example": 1798472400000
+          }
+        }
+      },
+      "CodigoDePin": {
+        "type": "object",
+        "description": "Respuesta de `POST /v1/panel/bodegas/{bodega_id}/codigos-de-pin`. No se guarda ni se repite.",
+        "required": [
+          "codigo",
+          "vence"
+        ],
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "pattern": "^[0-9]{12}$",
+            "example": "123456789012"
+          },
+          "vence": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cuándo deja de servir: milisegundos desde 1970.",
+            "example": 1798558800000
+          }
+        }
+      },
+      "Ingreso": {
+        "type": "object",
+        "description": "Cuerpo de `POST /v1/sesiones`.",
+        "required": [
+          "celular",
+          "pin",
+          "dispositivo"
+        ],
+        "properties": {
+          "celular": {
+            "type": "string",
+            "example": "900 000 001"
+          },
+          "cerrar": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "El celular que el dueño eligió cerrar para entrar en este, del 409 `tope_de_celulares`. Uno\nque ya estaba cerrado, o que no es suyo, se pasa por alto."
+          },
+          "dispositivo": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identificador del celular físico; lo crea la app una sola vez."
+          },
+          "modelo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Marca y modelo, para que el dueño lo reconozca. Se limpia y se corta en 40 letras; si no\nsirve se pasa por alto.",
+            "example": "Samsung SM-A145M"
+          },
+          "pase": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Token",
+                "description": "Token de la última sesión de este celular, aunque ya esté cerrada. Prueba que el celular\nya entró a esa cuenta. Si no sirve se pasa por alto."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pin": {
+            "$ref": "#/components/schemas/Pin"
+          },
+          "cerrar_los_demas": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Con el PIN correcto, y si entra el dueño, cierra antes todos los demás celulares de la bodega. Manda\nsobre `cerrar`. Con el PIN de un vendedor se pasa por alto. Nuevo en la 021."
+          }
+        }
+      },
+      "SesionAbierta": {
+        "type": "object",
+        "description": "Respuesta del registro y del ingreso.",
+        "required": [
+          "token",
+          "bodega"
+        ],
+        "properties": {
+          "bodega": {
+            "$ref": "#/components/schemas/BodegaPropia"
+          },
+          "token": {
+            "$ref": "#/components/schemas/Token",
+            "description": "Va en `Authorization: Bearer …`. Solo se entrega aquí."
+          },
+          "celulares_cerrados": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "Cuántos estaban abiertos y se cerraron al entrar. Solo si el pedido traía `cerrar_los_demas`. Nuevo\nen la 021."
+          }
+        }
+      },
+      "BodegaPropia": {
+        "type": "object",
+        "description": "Lo que ve cada persona de su bodega.",
+        "required": [
+          "id",
+          "nombre"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Bodega de ejemplo"
+          }
+        }
+      },
+      "Token": {
+        "type": "string",
+        "description": "Token de una sesión: 64 cifras hexadecimales. Sin `Debug`.",
+        "pattern": "^[0-9a-f]{64}$"
+      },
+      "Pin": {
+        "type": "string",
+        "description": "PIN que escribe la persona. Sin `Debug` ni `Serialize`: no se muestra ni se devuelve.",
+        "pattern": "^[0-9]{6}$"
+      },
+      "CodigoError": {
+        "type": "string",
+        "description": "Solo los que agrega la spec 021: la lista entera la genera el servidor.",
+        "enum": [
+          "codigo_de_pin_errado",
+          "bodega_sin_dueno",
+          "bodega_activada",
+          "demasiados_codigos"
+        ]
+      },
+      "ErrorApi": {
+        "type": "object",
+        "description": "Cuerpo de toda respuesta de error.",
+        "required": [
+          "codigo",
+          "mensaje"
+        ],
+        "properties": {
+          "codigo": {
+            "$ref": "#/components/schemas/CodigoError"
+          },
+          "espera_segundos": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Cuánto falta para poder probar otra vez. Solo en los 429.",
+            "minimum": 1
+          },
+          "mensaje": {
+            "type": "string",
+            "description": "Texto listo para mostrar."
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "panel": {
+        "$ref": "../../020-panel/contrato/openapi.json#/components/securitySchemes/panel"
+      }
+    }
+  }
+}

@@ -1,0 +1,33 @@
+# ADR 0015 · Código para crear un PIN, y entrar cerrando los demás
+
+Estado: propuesto · 2026-12-28, con la spec 021. Precisa los ADR 0008 y 0009, y RF-003 y RF-106.
+
+## Contexto
+
+El ADR 0009 decía: el administrador pone un PIN temporal y eso cierra las sesiones. Con 6 cifras hay que bloquear el número tras pocos errores, y entonces un extraño que insiste impide usarlo a quien lo pidió. Además, si engañan al administrador, una bodega se queda sin entrar en plena venta.
+
+Queda también el hueco del ADR 0008: un celular robado saca al dueño cada vez que entra.
+
+## Opciones
+
+- **Qué se entrega**: un PIN temporal de 6 cifras, un enlace, o un código largo aparte del PIN.
+- **Cuándo cambia todo**: al crearlo, o al usarlo.
+- **Cómo llega**: SMS o WhatsApp automático, que se pagan, o a mano por WhatsApp.
+- **El celular robado**: que el dueño elija cuál cerrar, o entrar cerrando todos.
+
+## Decisión
+
+- **Un código de 12 cifras**, que solo sirve para crear un PIN nuevo. Vale 24 horas y una vez; la base guarda su huella, hecha con la clave del servidor. Los errores cuentan por conexión y nunca por número: nadie puede bloquear a otro.
+- **Nada cambia hasta usarlo.** Ahí se cierran las sesiones, los tokens viejos dejan de entregar ventas y los topes de la persona vuelven a cero, en la misma transacción.
+- **Lo envía el administrador a mano**, al WhatsApp registrado. El panel no arma ningún enlace con el código.
+- **Entrar cerrando los demás** (`cerrar_los_demas`): el PIN se comprueba una vez, y cerrar y entrar pasan juntos, con el candado. Solo el dueño.
+- **Liberar un número** desactiva a las personas de esa bodega y no borra nada. Solo si nunca tuvo un pago.
+
+## Consecuencias
+
+- No hay una sesión a medias que no pueda vender: sin PIN nuevo no hay sesión.
+- Restablecer no saca a un ladrón hasta que el dueño usa el código.
+- Quien tenga el celular desbloqueado, con su WhatsApp, puede pedir un código y quedarse con la cuenta. Es el límite de S9: el número es la prueba. El remedio es recuperar el chip y pedir otro.
+- Quien tome el panel puede abrir hasta 20 bodegas al día, y queda anotado. Pedir otra vez el código de la app del administrador lo haría más difícil; se puede agregar.
+- El enlace se descartó: queda en historiales, y otra app puede abrirlo.
+- Perder la clave del servidor obliga a crear los códigos de nuevo, como todos los PIN.

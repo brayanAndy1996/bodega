@@ -199,8 +199,8 @@ Corregir a un cliente (RF-108) ya está: a la 026 le quedan ocultar, anonimizar 
 - **Quien escriba con `mb_plataforma` en datos de una bodega** empieza con `con_candado` y va en `en_su_turno`, o en `en_turno_de_accesos` si corta un acceso. «Qué es un celular abierto» vive en un solo lugar: `abiertos`.
 - **014**: `cerrada_en` y `motivo_cierre` dicen desde cuándo contar los 3 días, y el token cerrado prueba quién era. Con eso cambia la frase «Si le faltan ventas por enviar…».
 - **020**: activar Básico cierra todos menos el último celular del dueño, en la misma transacción que cambia el plan. `mb_plataforma` necesita permiso para `plan` y `pago_hasta`. Un plan nuevo se agrega en `Plan`: uno que no se conoce da 503.
-- **021**: restablecer un PIN toma el candado, cierra todo y quita `conocido`. Va en la fila de accesos, no en la de las ventas.
-- **021 · Requisito antes de publicar**: poder entrar cerrando los demás celulares en el mismo paso, y que la app lo ofrezca a quien acaban de sacar. Hoy un celular robado con la sesión del dueño y una app alterada le cierra cada sesión apenas la abre (`HALLAZGOS.md`, 013, media). `cerrar` ya cierra uno al entrar, pero la app solo lo ofrece con el tope lleno.
+- **021**: escrito en su spec. Usar el código toma el candado, cierra todo y quita `conocido`, en la fila de accesos; crearlo no cambia nada (ADR 0015).
+- **021 · Requisito antes de publicar**: poder entrar cerrando los demás celulares en el mismo paso, y que la app lo ofrezca a quien acaban de sacar. Hoy un celular robado con la sesión del dueño y una app alterada le cierra cada sesión apenas la abre (`HALLAZGOS.md`, 013, media). `cerrar` ya cierra uno al entrar, pero la app solo lo ofrece con el tope lleno. Especificado en la 021 (`cerrar_los_demas`, CA-8); sigue pendiente hasta que se programe.
 - **022**: el tope sale de `Plan`.
 - **023 · La fila de Ajustes**: un vendedor no la ve. Hoy la vería, y adentro leería «Eso solo lo puede ver el dueño.» con un «Probar de nuevo» que no sirve.
 - **023 · Quitar a alguien** cierra sus sesiones en la misma transacción, o al reactivarlo reviven. Quitarlo o cambiarle el rol toma el candado, y `cerrar_celular` vuelve a mirar el rol con él.
@@ -277,6 +277,18 @@ Corregir a un cliente (RF-108) ya está: a la 026 le quedan ocultar, anonimizar 
 - **Publicación · El disco**: vigilarlo. Con menos de 5 GB libres nadie pone fotos, y los respaldos y registros ocupan el mismo. Más espacio cuesta dinero: se pregunta.
 - **Publicación**: el servidor se actualiza antes que la app. Con uno anterior, el producto se guarda y la foto no, y la app dice «Actualiza la app», cuando lo atrasado es el servidor.
 - **iPhone**: falta escribir en español el permiso de la galería, `photosPermission` en `app.json`.
+
+### Lo que la 021 deja listo, y para quién
+
+Escrita el 2026-12-28, sin programar. Va después de la 020.
+
+- **022**: restablecer y liberar no miran la suscripción: en «solo ver» también se puede.
+- **023 · PIN de un vendedor** (RF-100): el dueño crea el código con la misma tabla, `codigos_de_pin`. «Olvidé mi PIN» debe decirle al vendedor que se lo pida a su dueño.
+- **023 · Reactivar**: nadie reactiva a una persona de una bodega liberada (`motivo_cierre` `numero_liberado`): su número ya puede ser de otra.
+- **024**: `pin_restablecido` y `celular_cerrado` salen en el historial.
+- **027**: una bodega liberada queda sin dueño y con sus datos: es de las primeras por borrar.
+- **Quien active una bodega** mira con el candado que tenga dueño: 409 `bodega_sin_dueno`.
+- **Publicación**: poner `CONTACTO_WHATSAPP`, que verá cualquiera. El servidor se actualiza antes que la app.
 
 ## Qué puede ir en paralelo
 

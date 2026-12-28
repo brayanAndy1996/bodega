@@ -180,5 +180,5 @@ Mientras no está en el celular, o si no se puede abrir, va el dibujo de siempre
 - Con el permiso negado, «Elegir de tu galería» sigue sirviendo.
 - Al volver de «Foto» sin elegir, el formulario queda igual. Abierta por un enlace, sin formulario detrás, va sola a «Inicio».
 - Un 409 al quitar muestra solo el mensaje del servidor, y la caja pasa a la foto nueva.
-- Tras un 409 la caja muestra la elegida, y el toque siguiente va con la de ahora en `antes`.
+- Tras un 409 la caja muestra la elegida, y el toque siguiente va con la de ahora en `antes`. Si en vez de guardar se toca «Quitar foto», se descarta la elegida y la caja muestra la de ahora; para quitar esa hay que tocarlo otra vez.
 - En iPhone, la frase del permiso es «Mi Bodega usa la cámara para leer códigos de barras y tomar fotos de tus productos.»

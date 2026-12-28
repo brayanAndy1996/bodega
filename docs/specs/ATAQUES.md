@@ -205,3 +205,5 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Acceso y sesiones | Un pedido de poner o quitar que se corta en cualquier momento, 60 veces → ningún producto sin su archivo, y el siguiente «poner» deja la carpeta limpia | 019 |
 | Acceso y sesiones | «Salir», otra bodega o la misma con otra sesión, justo cuando el celular escribe o borra una foto → no queda ninguna de antes | 019 |
 | Acceso y sesiones | Una foto que el celular nunca puede guardar → no se baja sin parar | 019 |
+| Acceso y sesiones | Volver mientras se prepara una foto y elegir otra, en la misma sesión o en la siguiente → la primera no borra la segunda | 019 |
+| Acceso y sesiones | La foto entra, la respuesta se pierde y la persona la quita → queda sin foto, o la app dice que no pudo | 019 |

@@ -60,7 +60,7 @@ El servidor es el programa compilado, con una base temporal y una carpeta tempor
 | Botones de 48 y letra de 14 | Ninguna letra de menos de 14 y ningún botón nuevo de menos de 48. «Volver», la luz y el lápiz miden 46, y «Por unidad / Por kilo», 44, como antes | Cumplido |
 | «Mantequilla» y «Acondicionador» enteros | «Acondicionador» a S/ 99999.99, entero en «Productos», «Inicio», «Escanear» y «Detalle». «Mantequilla», entera en la cuadrícula y en «Productos» | **No cumplido en «Lo más vendido»**: «Problemas», 1 |
 | Cobertura de 90 % | Abajo | Cumplido |
-| Mutantes en 80 % | Los corre GitHub | Pendiente |
+| Mutantes en 80 % | GitHub sobre `3d95101`: 91 %, 109 de 119. También recrear el contenedor (CA-11) y «App para instalar» (CA-18) | Cumplido |
 
 ## Leer lo guardado
 

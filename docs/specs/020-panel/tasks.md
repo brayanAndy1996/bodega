@@ -63,7 +63,7 @@ Hecho cuando: todo compila y cada prueba nueva falla por su `todo!()` o por lo q
 ### T2 · Servidor
 Contexto: `contrato/openapi.json`, `plan.md` («Ojo»), `api/crates/servidor/tests/`, ataques de `spec.md`
 Escribe en: `api/crates/servidor/tests/`
-Hacer: CA-1 a CA-7, CA-9 a CA-16. La orden, con un terminal simulado y cortada en cada paso. La hora de los códigos se le pasa, no se espera. Dos pruebas que recorren `openapi.json`: todo `/v1/panel/` pide `panel`, y sus campos son los de la lista cerrada. CA-15 se llama `pesada_…`. Lo suyo de la tabla.
+Hacer: CA-1 a CA-7, CA-9 a CA-16. La orden, con un terminal simulado y cortada en cada paso. La hora de los códigos se le pasa, no se espera. Dos pruebas que recorren `openapi.json`: todo `/v1/panel/` pide `panel`, y sus campos son los de la lista cerrada. CA-15 se llama `pesada_…`. Lo suyo de la tabla. Además, los 2 casos sin prueba de la 019 (`HALLAZGOS.md`): `Llegada::botar` en `fotos.rs` y `dejar_solo` en `archivos.rs`.
 Hecho cuando: todo compila, cada prueba nueva falla por lo que falta e informas cuáles viejas cambiaron y por qué.
 
 ### T3 · Panel

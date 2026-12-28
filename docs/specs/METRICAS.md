@@ -23,3 +23,4 @@ Una fila por spec cerrada. Lo que no se midió se escribe «sin dato».
 | 016 | C | 6.1 | 2.3 M tokens | 0 | 5/0/0 | 7/10 | 96 % | 0 |
 | 017 | C | 4.6 | 1.6 M tokens | 0 | 2/1/0 | 9/10 | 100 % | 0 |
 | 018 | C | 9.0 | 1.9 M tokens | 0 | 4/0/0 | 11/13 | 94 % | 0 |
+| 019 | A | 9.6 | 4.0 M tokens | 0 | 14/0/1 | 12/17 | 91 % | 0 |

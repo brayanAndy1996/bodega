@@ -23,3 +23,12 @@ it.each([
 ])('CA-20 · las barras de %s, con su primera cifra', (codigo, esperadas) => {
   expect(barras(codigo)).toBe(esperadas);
 });
+
+// Spec 018, CA-3: los tres de la tabla de valores.md, «Medidas», letra por letra.
+it.each([
+  ['2123450000012', '10100110010010011010000100111010110001010011101010111001011100101110010111001011001101101100101'],
+  ['7751271021975', '10101110110111001001100100110110111011011001101010111001011011001100110111010010001001001110101'],
+  ['96385074', '1010001011010111101111010110111010101001110111001010001001011100101'],
+])('018, CA-3 · las barras de %s', (codigo, esperadas) => {
+  expect(barras(codigo)).toBe(esperadas);
+});

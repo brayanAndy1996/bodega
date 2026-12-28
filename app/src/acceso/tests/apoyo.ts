@@ -233,6 +233,12 @@ export type OperacionDeGastos = 'anotar_gasto' | 'quitar_gasto' | 'ver_gastos' |
 /** La de la 018 que la app pide sola. */
 export type OperacionDeNombres = 'buscar_nombre';
 
+/** La de las etiquetas (018). */
+export type OperacionDeEtiquetas = 'crear_etiquetas';
+
+/** Lo que contesta el servidor simulado en vez de un PDF de verdad: solo importa cómo empieza. */
+export const PDF = '%PDF-1.7 inventado';
+
 export type CualOperacion =
   | Operacion
   | OperacionDeStock
@@ -243,7 +249,8 @@ export type CualOperacion =
   | OperacionDeMarcadas
   | OperacionDeResumen
   | OperacionDeGastos
-  | OperacionDeNombres;
+  | OperacionDeNombres
+  | OperacionDeEtiquetas;
 
 export type Pedido = {
   operacion: CualOperacion;
@@ -514,6 +521,25 @@ const REVISORES: Record<string, (nombre: string, d: Record<string, unknown>) => 
       ? []
       : [`${nombre}: medio`]),
   ],
+  // 018, «Topes de etiquetas»: de 1 a 200 sumando, cada una 1 o más y cada producto una vez.
+  PedidoEtiquetas: (nombre, d) => {
+    const pedidas = Array.isArray(d.etiquetas) ? (d.etiquetas as Record<string, unknown>[]) : [];
+    const total = pedidas.reduce((suma, e) => suma + Number(e.cuantas), 0);
+    return [
+      ...(['a4', 'carta', 'etiquetera'].includes(d.tamano as string) ? [] : [`${nombre}: tamano`]),
+      ...(entre(total, 1, 200) ? [] : [`${nombre}: ${total} etiquetas`]),
+      ...(new Set(pedidas.map((e) => e.producto_id)).size === pedidas.length
+        ? []
+        : [`${nombre}: un producto va dos veces`]),
+      ...pedidas.flatMap((e) =>
+        Object.keys(e).sort().join() === 'cuantas,producto_id' &&
+        esUuid(e.producto_id) &&
+        entre(e.cuantas, 1, 200)
+          ? []
+          : [`${nombre}: ${JSON.stringify(e)}`],
+      ),
+    ];
+  },
   DatosAnulacion: (nombre, d) => (entre(d.hora, 0, HORA_MAXIMA) ? [] : [`${nombre}: hora`]),
   // Los tipos y topes de la 016: lo que no los cumpla la app no debe enviarlo.
   DatosGasto: (nombre, d) => [
@@ -1248,6 +1274,8 @@ export function instalarServidor() {
       // 018: como con los nombres apagados. La prueba que quiera un nombre lo pone con `responder`.
       case 'buscar_nombre':
         return { status: 200, cuerpo: { nombre: null } };
+      case 'crear_etiquetas':
+        return { status: 200, texto: PDF };
       case 'anular_pago':
         return deClientes.anularPago(pedido.ruta.split('/').at(-2)!, pedido.cuerpo ?? {});
     }

@@ -194,3 +194,12 @@ Lo que ninguna máquina comprueba. El usuario lo prueba cuando quiere; nada espe
 | 019 | La app instalada de antes | Sin instalar la nueva, tocar «Elegir de tu galería»: ¿pide instalarla otra vez, y vender y guardar siguen igual? | |
 | 019 | Nombres en «Inicio» | En un celular angosto, con «Mantequilla» y «Pan francés» juntos: ¿se leen como dos? | |
 | 019 | Letra grande y lector de pantalla | Con la letra del celular en grande: en «Foto», ¿la frase tapa el cuadro? En «Inicio», ¿se parte algún nombre? Con el lector, ¿«Foto» y la caja del formulario se leen completas? | |
+| 020 | Crear la cuenta del panel | En la computadora, seguir «Cómo crear la cuenta del administrador» del README, desde cero y sobre los datos que ya tenías: ¿se entiende sin ayuda? ¿Tu app de códigos aceptó la clave? | |
+| 020 | Entrar | Abrir el panel y entrar. Recargar la página: ¿molesta mucho tener que entrar otra vez? | |
+| 020 | Activar | Registrar una bodega en el celular y activarla por 1 mes. ¿La fecha es la que esperabas? | |
+| 020 | Equivocarse | Activarla en Básico y deshacerlo: ¿el celular volvió a entrar sin problema? | |
+| 020 | Pasar a Básico con la app | Dos celulares abiertos y uno con ventas sin enviar; activar Básico: ¿el que se cierra dice por qué, y al entrar otra vez envía sus ventas? | |
+| 020 | Perder la app de códigos | Correr la orden otra vez con el mismo usuario: ¿la contraseña vieja ya no sirve? | |
+| 020 | El panel en un celular | En Chrome del celular con la letra en grande: ¿se lee la fecha completa y se alcanza «Salir»? | |
+| 020 | Gestor de contraseñas y lector de pantalla | ¿El navegador ofrece guardar bien la contraseña? ¿El lector dice los avisos? | |
+| 020 | Computadora suspendida | Dejar una bodega a la vista, suspender más de 30 minutos y volver: ¿sale «Ingreso»? ¿Los códigos siguen entrando? | |

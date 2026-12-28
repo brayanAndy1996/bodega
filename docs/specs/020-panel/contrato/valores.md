@@ -153,11 +153,12 @@ Registrada el 2026-12-22: su prueba cubre hasta el 2027-01-06. ✔ con dos cálc
 | Deshacer F4 y luego F1 | queda como recién registrada: `negocio`, sin pago |
 | Deshacer la de otra bodega | 404 `activacion_no_existe` |
 
-- **Corregir** es deshacer y activar otra vez, bien. No hay otra forma de cambiar un plan o una fecha.
+- **Corregir** es deshacer y activar otra vez, bien. No hay otra forma de cambiar un plan o una fecha. Si se corrige cuando lo de antes ya venció, los meses cuentan desde hoy; el resumen muestra la fecha antes de guardar.
+- Si otra pestaña deshizo un pago y la fecha que se ofrece es la misma, no hay aviso: queda igual que lo que se ve, y el libro dice las dos cosas.
 - Nada se borra: la fila deshecha sigue a la vista, tachada.
 - **Monto**: céntimos, de 0 a 9 999 999. Con 0 se lee «Sin cobro». El panel no sabe cuánto cuesta cada plan.
 
-**Al pasar de Negocio a Básico**, activando o deshaciendo (renovar Básico no cierra nada), y en la misma transacción: se cierran con motivo `cambio_de_plan` todas las sesiones abiertas, menos las del celular abierto que el dueño usó último. Si el dueño no tiene ninguno abierto, queda el último que usó alguien. Lo que esos celulares ya vendieron entra igual, sin marca. Volver a Negocio no las reabre.
+**Al pasar de Negocio a Básico**, activando o deshaciendo (renovar Básico no cierra nada), y en la misma transacción: se cierran con motivo `cambio_de_plan` todas las sesiones abiertas, menos las del celular abierto que el dueño usó último. Si el dueño no tiene ninguno abierto, queda el último que usó alguien. Lo que esos celulares ya vendieron entra igual, sin marca. Después del cierre vale lo mismo que con `otro_celular` (014). Volver a Negocio no las reabre.
 
 ## Buscar
 

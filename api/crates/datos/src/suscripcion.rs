@@ -317,8 +317,9 @@ impl Base {
                               AS nombre,
                           CASE WHEN $3 !~ '[[:alpha:]]'
                                 AND length(regexp_replace($3, '[^0-9]', '', 'g')) >= 3
-                               THEN regexp_replace(regexp_replace($3, '[[:space:]-]', '', 'g'),
-                                                   '^\+51', '') END AS celular),
+                               -- Como al registrarse: solo las cifras, y sin el 51 si son 11.
+                               THEN regexp_replace(regexp_replace($3, '[^0-9]', '', 'g'),
+                                                   '^51([0-9]{9})$', '\1') END AS celular),
                vistas AS (
                    SELECT b.*, d.celular,
                           (greatest(b.prueba_hasta, b.pago_hasta) AT TIME ZONE 'America/Lima')::date
@@ -447,7 +448,7 @@ impl Base {
         if (Plazo { pago, ..plazo }).ultimo_dia() != activacion.ultimo_dia {
             return Ok(Activada::Cambiada);
         }
-        // Sin `ON CONFLICT`: el disparador movería el plan aunque la fila no entrara.
+        // Sin `ON CONFLICT`: con el candado no puede chocar, y si chocara tiene que fallar.
         sqlx::query!(
             "INSERT INTO pagos_suscripcion
                  (bodega_id, id, administrador_id, meses, monto, plan, hasta)

@@ -80,28 +80,44 @@ ALTER TABLE pagos_suscripcion ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pagos_suscripcion FORCE ROW LEVEL SECURITY;
 CREATE POLICY todas_las_bodegas ON pagos_suscripcion TO mb_plataforma USING (true) WITH CHECK (true);
 
--- `bodegas.plan` y `bodegas.pago_hasta` son los de la última fila porque solo se mueven aquí. Corre
--- antes de agregar la fila, para copiar cómo estaba. Una fila que choca con otra también lo mueve:
--- quien agrega no usa `ON CONFLICT`, y así el error deshace las dos cosas.
-CREATE FUNCTION mover_suscripcion() RETURNS trigger LANGUAGE plpgsql
-    SECURITY DEFINER SET search_path = '' AS $$
+-- `bodegas.plan` y `bodegas.pago_hasta` son los de la última fila porque solo se mueven aquí, en dos
+-- pasos. Antes de agregar la fila se toma el candado de la bodega y se copia cómo estaba. No cambia
+-- nada: esto corre también con una fila que choca con otra y no entra.
+CREATE FUNCTION pagos_suscripcion_antes() RETURNS trigger LANGUAGE plpgsql
+    SET search_path = '' AS $$
 BEGIN
     SELECT plan, pago_hasta INTO NEW.plan_antes, NEW.hasta_antes
       FROM public.bodegas WHERE id = NEW.bodega_id FOR NO KEY UPDATE;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'la bodega del pago no existe';
     END IF;
-    UPDATE public.bodegas SET plan = NEW.plan, pago_hasta = NEW.hasta WHERE id = NEW.bodega_id;
     RETURN NEW;
 END
 $$;
-CREATE TRIGGER mover_suscripcion BEFORE INSERT ON pagos_suscripcion
+CREATE TRIGGER pagos_suscripcion_antes BEFORE INSERT ON pagos_suscripcion
+    FOR EACH ROW EXECUTE FUNCTION pagos_suscripcion_antes();
+
+-- Con la fila ya en el libro se mueve la bodega, como hace `mover_stock`. Dos filas de una misma bodega
+-- en una sola orden copiaron las dos lo mismo: la segunda ya no parte de donde dice, y se rechaza.
+CREATE FUNCTION mover_suscripcion() RETURNS trigger LANGUAGE plpgsql
+    SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+    UPDATE public.bodegas SET plan = NEW.plan, pago_hasta = NEW.hasta
+     WHERE id = NEW.bodega_id
+       AND (plan, pago_hasta) IS NOT DISTINCT FROM (NEW.plan_antes, NEW.hasta_antes);
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'el pago no parte de cómo está la bodega';
+    END IF;
+    RETURN NULL;
+END
+$$;
+CREATE TRIGGER mover_suscripcion AFTER INSERT ON pagos_suscripcion
     FOR EACH ROW EXECUTE FUNCTION mover_suscripcion();
 
--- Nadie más la usa, como `mover_stock`. El disparador no necesita este permiso.
-REVOKE EXECUTE ON FUNCTION mover_suscripcion() FROM PUBLIC;
+-- Nadie más las usa, como `mover_stock`. Los disparadores no necesitan este permiso.
+REVOKE EXECUTE ON FUNCTION pagos_suscripcion_antes(), mover_suscripcion() FROM PUBLIC;
 
--- La función corre como el dueño de las tablas, que tampoco se salta la seguridad por fila si no
+-- `mover_suscripcion` corre como el dueño de las tablas, que tampoco se salta la seguridad por fila si no
 -- es superusuario. El panel no fija ninguna bodega.
 CREATE POLICY libro_de_suscripcion ON bodegas TO CURRENT_USER USING (true);
 

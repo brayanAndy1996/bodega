@@ -110,6 +110,18 @@ pub enum CodigoError {
     TopeDeFotos,
     /// 503: al disco del servidor le queda poco espacio. Repetir no ayuda.
     SinLugarParaFotos,
+    /// 404: el panel pidió una bodega que ya no está.
+    BodegaNoExiste,
+    /// 409: la bodega ya no está como la veía el administrador. No se cambió nada.
+    BodegaCambiada,
+    /// 404: esa bodega no tiene esa activación.
+    ActivacionNoExiste,
+    /// 409: ese identificador ya es de una activación con otros datos. Queda la primera, sin cambios.
+    ActivacionYaGuardada,
+    /// 422: no son de 1 a 12 meses, o la bodega quedaría pagada a más de 24 meses de hoy.
+    MesesInvalidos,
+    /// 422: lo que pagó una bodega no va de S/ 0.00 a S/ 99 999.99.
+    MontoInvalido,
     /// 429: demasiados PIN errados en esta cuenta desde este celular, o en este número desde
     /// celulares que nunca entraron.
     DemasiadosIntentos,

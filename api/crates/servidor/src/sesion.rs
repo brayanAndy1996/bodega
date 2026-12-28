@@ -36,7 +36,7 @@ fn hexadecimal(bytes: &[u8]) -> String {
 }
 
 /// La huella del token que trae el pedido, si tiene la forma de uno.
-fn huella_del_pedido(pedido: &Parts) -> Option<Huella> {
+pub(crate) fn huella_del_pedido(pedido: &Parts) -> Option<Huella> {
     let valor = pedido.headers.get(header::AUTHORIZATION)?.to_str().ok()?;
     let token = valor.strip_prefix("Bearer ")?;
     (token.len() == 64).then(|| huella_de(token))

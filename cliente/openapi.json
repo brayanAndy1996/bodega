@@ -2314,6 +2314,475 @@
         ]
       }
     },
+    "/v1/panel/bodegas/buscar": {
+      "post": {
+        "tags": [
+          "panel"
+        ],
+        "summary": "Una página de bodegas. No cambia nada.",
+        "description": "Es POST para que un celular buscado no quede en la dirección, que los servidores de delante anotan.",
+        "operationId": "panel_buscar_bodegas",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BuscarBodegas"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Hasta 50",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaDeBodegas"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "panel": []
+          }
+        ]
+      }
+    },
+    "/v1/panel/bodegas/{bodega_id}": {
+      "get": {
+        "tags": [
+          "panel"
+        ],
+        "summary": "Una bodega, sus pagos y qué pasa si se activa.",
+        "operationId": "panel_ver_bodega",
+        "parameters": [
+          {
+            "name": "bodega_id",
+            "in": "path",
+            "description": "La bodega",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "La bodega",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodegaConPagos"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "bodega_no_existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "panel": []
+          }
+        ]
+      }
+    },
+    "/v1/panel/bodegas/{bodega_id}/activaciones/{activacion_id}": {
+      "put": {
+        "tags": [
+          "panel"
+        ],
+        "summary": "Anota un pago, cambia el plan y alarga la suscripción. Repetir el mismo pedido no cambia nada.",
+        "operationId": "panel_activar",
+        "parameters": [
+          {
+            "name": "bodega_id",
+            "in": "path",
+            "description": "La bodega",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "activacion_id",
+            "in": "path",
+            "description": "Lo crea el panel, uno por cada activación, y es el mismo al repetir",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosActivacion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "La bodega como quedó, o como está si ya se había guardado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodegaConPagos"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "bodega_no_existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "bodega_cambiada o activacion_ya_guardada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "meses_invalidos o monto_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "panel": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "panel"
+        ],
+        "summary": "Deshace la última activación: vuelven el plan y la fecha de antes. Repetirlo no cambia nada.",
+        "operationId": "panel_deshacer",
+        "parameters": [
+          {
+            "name": "bodega_id",
+            "in": "path",
+            "description": "La bodega",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "activacion_id",
+            "in": "path",
+            "description": "La última sin deshacer",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "La bodega como quedó",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodegaConPagos"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "bodega_no_existe o activacion_no_existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "bodega_cambiada: hay otra más nueva",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "panel": []
+          }
+        ]
+      }
+    },
+    "/v1/panel/sesiones": {
+      "post": {
+        "tags": [
+          "panel"
+        ],
+        "summary": "Entra con usuario, contraseña y el código de la app de códigos.",
+        "operationId": "panel_ingresar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IngresoDelPanel"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Sesión abierta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SesionDelPanel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "credenciales_invalidas: no dice cuál de los tres está mal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "conexion_frenada o demasiados_intentos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/panel/sesiones/actual": {
+      "delete": {
+        "tags": [
+          "panel"
+        ],
+        "summary": "Cierra esta sesión del panel.",
+        "operationId": "panel_salir",
+        "responses": {
+          "204": {
+            "description": "Sesión cerrada"
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "panel": []
+          }
+        ]
+      }
+    },
     "/v1/pin": {
       "put": {
         "tags": [
@@ -3415,6 +3884,59 @@
   },
   "components": {
     "schemas": {
+      "Activacion": {
+        "type": "object",
+        "description": "Un pago que anotó el administrador.",
+        "required": [
+          "id",
+          "dia",
+          "administrador",
+          "plan",
+          "meses",
+          "monto",
+          "ultimo_dia",
+          "deshecha"
+        ],
+        "properties": {
+          "administrador": {
+            "type": "string",
+            "description": "Su usuario.",
+            "example": "ejemplo"
+          },
+          "deshecha": {
+            "type": "boolean"
+          },
+          "dia": {
+            "type": "string",
+            "description": "El día de Lima en que se anotó.",
+            "example": "2027-02-01",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "meses": {
+            "type": "integer",
+            "format": "int32",
+            "example": 1,
+            "maximum": 12,
+            "minimum": 1
+          },
+          "monto": {
+            "$ref": "#/components/schemas/Centimos"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/Plan"
+          },
+          "ultimo_dia": {
+            "type": "string",
+            "description": "Hasta qué día la dejó cubierta.",
+            "example": "2027-03-06",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          }
+        }
+      },
       "AlAnular": {
         "type": "string",
         "description": "Qué pasa con el stock de una línea si se anula la venta; o qué pasó, si ya se anuló.",
@@ -3424,10 +3946,130 @@
           "no_vuelve"
         ]
       },
+      "AlDeshacer": {
+        "type": "object",
+        "description": "Cómo quedaría si se deshace la última activación.",
+        "required": [
+          "activacion_id",
+          "plan",
+          "estado",
+          "ultimo_dia"
+        ],
+        "properties": {
+          "activacion_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoDeBodega"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/Plan"
+          },
+          "ultimo_dia": {
+            "type": "string",
+            "example": "2027-01-06",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          }
+        }
+      },
       "AnularPago": {
         "type": "object",
         "description": "Cuerpo de `PUT /v1/dueno/pagos/{pago_id}/anulacion`: va vacío, `{}`.",
         "additionalProperties": false
+      },
+      "BodegaConPagos": {
+        "type": "object",
+        "description": "Una bodega, sus pagos y qué pasa si se activa o se deshace el último.",
+        "required": [
+          "bodega",
+          "si_activas",
+          "activaciones"
+        ],
+        "properties": {
+          "activaciones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Activacion"
+            },
+            "description": "De la más nueva a la más vieja.",
+            "maxItems": 24
+          },
+          "bodega": {
+            "$ref": "#/components/schemas/BodegaDelPanel"
+          },
+          "deshacer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AlDeshacer",
+                "description": "Vacío si no hay nada que deshacer."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "si_activas": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "El último día si se activa por 1 mes, por 2… Se corta donde pasaría del tope. Como\n`ultimo_dia`.",
+            "example": [
+              "2027-03-06",
+              "2027-04-06"
+            ],
+            "maxItems": 12
+          }
+        }
+      },
+      "BodegaDelPanel": {
+        "type": "object",
+        "description": "Todo lo que el administrador ve de una bodega. Un campo más es un cambio de la spec.",
+        "required": [
+          "id",
+          "nombre",
+          "plan",
+          "estado",
+          "ultimo_dia",
+          "registrada"
+        ],
+        "properties": {
+          "celular": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "El del dueño. Vacío si nadie entra con esa bodega.",
+            "example": "900000001"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoDeBodega"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Bodega inventada"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/Plan"
+          },
+          "registrada": {
+            "type": "string",
+            "description": "El día de Lima en que se registró.",
+            "example": "2026-12-22",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "ultimo_dia": {
+            "type": "string",
+            "description": "El último día de Lima cubierto por la prueba o por lo pagado.",
+            "example": "2027-02-06",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          }
+        }
       },
       "BodegaPropia": {
         "type": "object",
@@ -3446,6 +4088,35 @@
             "example": "Bodega de ejemplo"
           }
         }
+      },
+      "BuscarBodegas": {
+        "type": "object",
+        "description": "Cuerpo de `POST /v1/panel/bodegas/buscar`.",
+        "required": [
+          "filtro"
+        ],
+        "properties": {
+          "filtro": {
+            "$ref": "#/components/schemas/Filtro"
+          },
+          "siguiente": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "El de la página anterior, tal como llegó.",
+            "pattern": "^[0-9]{1,16}\\.[0-9a-f-]{36}$"
+          },
+          "texto": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Parte del nombre o del celular.",
+            "maxLength": 40
+          }
+        },
+        "additionalProperties": false
       },
       "CambioPin": {
         "type": "object",
@@ -3688,6 +4359,12 @@
           "foto_cambiada",
           "tope_de_fotos",
           "sin_lugar_para_fotos",
+          "bodega_no_existe",
+          "bodega_cambiada",
+          "activacion_no_existe",
+          "activacion_ya_guardada",
+          "meses_invalidos",
+          "monto_invalido",
           "demasiados_intentos",
           "demasiados_ingresos",
           "conexion_frenada",
@@ -3902,6 +4579,39 @@
             }
           }
         }
+      },
+      "DatosActivacion": {
+        "type": "object",
+        "description": "Cuerpo de `PUT /v1/panel/bodegas/{bodega_id}/activaciones/{activacion_id}`.",
+        "required": [
+          "plan",
+          "meses",
+          "monto",
+          "ultimo_dia"
+        ],
+        "properties": {
+          "meses": {
+            "type": "integer",
+            "format": "int32",
+            "example": 1,
+            "maximum": 12,
+            "minimum": 1
+          },
+          "monto": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "Lo recibido: de 0 a 9 999 999. 0 es sin cobro."
+          },
+          "plan": {
+            "$ref": "#/components/schemas/Plan"
+          },
+          "ultimo_dia": {
+            "type": "string",
+            "description": "El que se vio en `si_activas`. Si ya no es ese, 409 `bodega_cambiada`.",
+            "example": "2027-03-06",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          }
+        },
+        "additionalProperties": false
       },
       "DatosAnulacion": {
         "type": "object",
@@ -4374,6 +5084,16 @@
           "no_responde"
         ]
       },
+      "EstadoDeBodega": {
+        "type": "string",
+        "description": "Cómo está hoy la suscripción de una bodega.",
+        "enum": [
+          "prueba",
+          "activa",
+          "gracia",
+          "solo_ver"
+        ]
+      },
       "EtiquetasDeProducto": {
         "type": "object",
         "required": [
@@ -4394,6 +5114,15 @@
           }
         },
         "additionalProperties": false
+      },
+      "Filtro": {
+        "type": "string",
+        "description": "Qué bodegas se piden.",
+        "enum": [
+          "por_vencer",
+          "solo_ver",
+          "todas"
+        ]
       },
       "Ganancia": {
         "type": "object",
@@ -4556,6 +5285,30 @@
             "$ref": "#/components/schemas/Pin"
           }
         }
+      },
+      "IngresoDelPanel": {
+        "type": "object",
+        "description": "Cuerpo de `POST /v1/panel/sesiones`.",
+        "required": [
+          "usuario",
+          "clave",
+          "codigo"
+        ],
+        "properties": {
+          "clave": {
+            "type": "string",
+            "description": "La contraseña. Los guiones, los espacios y las mayúsculas no cuentan."
+          },
+          "codigo": {
+            "type": "string",
+            "description": "6 cifras. Los espacios no cuentan."
+          },
+          "usuario": {
+            "type": "string",
+            "example": "ejemplo"
+          }
+        },
+        "additionalProperties": false
       },
       "LineaDeVenta": {
         "oneOf": [
@@ -4824,6 +5577,36 @@
           "hay_mas": {
             "type": "boolean",
             "description": "Falta más: hay que pedir otra vez desde la `version` del último."
+          }
+        }
+      },
+      "ListaDeBodegas": {
+        "type": "object",
+        "description": "Respuesta de `POST /v1/panel/bodegas/buscar`.",
+        "required": [
+          "hoy",
+          "bodegas"
+        ],
+        "properties": {
+          "bodegas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BodegaDelPanel"
+            },
+            "maxItems": 50
+          },
+          "hoy": {
+            "type": "string",
+            "description": "El día de ahora según el servidor.",
+            "example": "2027-02-01",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "siguiente": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Para pedir la página que sigue. Vacío si no hay más."
           }
         }
       },
@@ -5328,6 +6111,14 @@
         "description": "PIN que escribe la persona. Sin `Debug` ni `Serialize`: no se muestra ni se devuelve.",
         "pattern": "^[0-9]{6}$"
       },
+      "Plan": {
+        "type": "string",
+        "description": "Lo que alquila una bodega.",
+        "enum": [
+          "basico",
+          "negocio"
+        ]
+      },
       "Producto": {
         "type": "object",
         "required": [
@@ -5600,6 +6391,33 @@
           "token": {
             "$ref": "#/components/schemas/Token",
             "description": "Va en `Authorization: Bearer …`. Solo se entrega aquí."
+          }
+        }
+      },
+      "SesionDelPanel": {
+        "type": "object",
+        "description": "Respuesta del ingreso al panel.",
+        "required": [
+          "token",
+          "usuario"
+        ],
+        "properties": {
+          "anterior": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Cuándo empezó la sesión anterior de este administrador: milisegundos desde 1970. Vacío si es\nla primera.",
+            "example": 1797957720000
+          },
+          "token": {
+            "$ref": "#/components/schemas/Token",
+            "description": "Va en `Authorization: Bearer …`. Solo se entrega aquí y solo sirve en `/v1/panel/`."
+          },
+          "usuario": {
+            "type": "string",
+            "example": "ejemplo"
           }
         }
       },
@@ -6000,6 +6818,11 @@
       }
     },
     "securitySchemes": {
+      "panel": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "El token de `POST /v1/panel/sesiones`. El de una bodega no sirve aquí, ni este allá."
+      },
       "sesion": {
         "type": "http",
         "scheme": "bearer"

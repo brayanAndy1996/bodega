@@ -36,6 +36,19 @@ impl Dia {
         };
         (anio >= 1970 && (1..=ultimo).contains(&dia)).then_some(Self { anio, mes, dia })
     }
+
+    /// El día que cae `dias` después, o antes si es negativo. `None` si no va de 1970 a 9999.
+    pub fn mas_dias(self, dias: i32) -> Option<Self> {
+        let _ = dias;
+        todo!("spec 020, B1")
+    }
+
+    /// El mismo día, `meses` después; si ese mes no lo tiene, el último que tenga. `None` si pasa del
+    /// año 9999.
+    pub fn mas_meses(self, meses: u32) -> Option<Self> {
+        let _ = meses;
+        todo!("spec 020, B1")
+    }
 }
 
 /// Un mes del año 1970 al 9999. Va antes que otro si es menor.

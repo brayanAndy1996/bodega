@@ -48,6 +48,8 @@ pub enum Cierre {
     OtroCelular,
     /// El dueño lo cerró desde otro.
     Dueno,
+    /// La bodega quedó en plan Básico desde el panel.
+    CambioDePlan,
 }
 
 /// Un celular abierto y su `dispositivo`, que no sale de este crate.
@@ -236,6 +238,7 @@ impl Base {
         Ok(match motivo.flatten().as_deref() {
             Some("otro_celular") => Some(Cierre::OtroCelular),
             Some("cerrado_por_el_dueno") => Some(Cierre::Dueno),
+            Some("cambio_de_plan") => Some(Cierre::CambioDePlan),
             _ => None,
         })
     }

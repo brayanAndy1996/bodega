@@ -22,6 +22,7 @@ pub mod nombre_de_fuera;
 pub mod pagos;
 pub mod productos;
 pub mod stock;
+pub mod suscripcion;
 pub mod vencimiento;
 pub mod ventas;
 

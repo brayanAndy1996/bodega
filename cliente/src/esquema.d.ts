@@ -417,6 +417,95 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/panel/bodegas/buscar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Una página de bodegas. No cambia nada.
+         * @description Es POST para que un celular buscado no quede en la dirección, que los servidores de delante anotan.
+         */
+        post: operations["panel_buscar_bodegas"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/panel/bodegas/{bodega_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Una bodega, sus pagos y qué pasa si se activa. */
+        get: operations["panel_ver_bodega"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/panel/bodegas/{bodega_id}/activaciones/{activacion_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Anota un pago, cambia el plan y alarga la suscripción. Repetir el mismo pedido no cambia nada. */
+        put: operations["panel_activar"];
+        post?: never;
+        /** Deshace la última activación: vuelven el plan y la fecha de antes. Repetirlo no cambia nada. */
+        delete: operations["panel_deshacer"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/panel/sesiones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Entra con usuario, contraseña y el código de la app de códigos. */
+        post: operations["panel_ingresar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/panel/sesiones/actual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Cierra esta sesión del panel. */
+        delete: operations["panel_salir"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/pin": {
         parameters: {
             query?: never;
@@ -626,19 +715,104 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description Un pago que anotó el administrador. */
+        Activacion: {
+            /**
+             * @description Su usuario.
+             * @example ejemplo
+             */
+            administrador: string;
+            deshecha: boolean;
+            /**
+             * @description El día de Lima en que se anotó.
+             * @example 2027-02-01
+             */
+            dia: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int32
+             * @example 1
+             */
+            meses: number;
+            monto: components["schemas"]["Centimos"];
+            plan: components["schemas"]["Plan"];
+            /**
+             * @description Hasta qué día la dejó cubierta.
+             * @example 2027-03-06
+             */
+            ultimo_dia: string;
+        };
         /**
          * @description Qué pasa con el stock de una línea si se anula la venta; o qué pasó, si ya se anuló.
          * @enum {string}
          */
         AlAnular: "vuelve" | "vuelve_y_se_conto" | "no_vuelve";
+        /** @description Cómo quedaría si se deshace la última activación. */
+        AlDeshacer: {
+            /** Format: uuid */
+            activacion_id: string;
+            estado: components["schemas"]["EstadoDeBodega"];
+            plan: components["schemas"]["Plan"];
+            /** @example 2027-01-06 */
+            ultimo_dia: string;
+        };
         /** @description Cuerpo de `PUT /v1/dueno/pagos/{pago_id}/anulacion`: va vacío, `{}`. */
         AnularPago: Record<string, never>;
+        /** @description Una bodega, sus pagos y qué pasa si se activa o se deshace el último. */
+        BodegaConPagos: {
+            /** @description De la más nueva a la más vieja. */
+            activaciones: components["schemas"]["Activacion"][];
+            bodega: components["schemas"]["BodegaDelPanel"];
+            deshacer?: components["schemas"]["AlDeshacer"] | null;
+            /**
+             * @description El último día si se activa por 1 mes, por 2… Se corta donde pasaría del tope. Como
+             *     `ultimo_dia`.
+             * @example [
+             *       "2027-03-06",
+             *       "2027-04-06"
+             *     ]
+             */
+            si_activas: string[];
+        };
+        /** @description Todo lo que el administrador ve de una bodega. Un campo más es un cambio de la spec. */
+        BodegaDelPanel: {
+            /**
+             * @description El del dueño. Vacío si nadie entra con esa bodega.
+             * @example 900000001
+             */
+            celular?: string | null;
+            estado: components["schemas"]["EstadoDeBodega"];
+            /** Format: uuid */
+            id: string;
+            /** @example Bodega inventada */
+            nombre: string;
+            plan: components["schemas"]["Plan"];
+            /**
+             * @description El día de Lima en que se registró.
+             * @example 2026-12-22
+             */
+            registrada: string;
+            /**
+             * @description El último día de Lima cubierto por la prueba o por lo pagado.
+             * @example 2027-02-06
+             */
+            ultimo_dia: string;
+        };
         /** @description Lo que ve cada persona de su bodega. */
         BodegaPropia: {
             /** Format: uuid */
             id: string;
             /** @example Bodega de ejemplo */
             nombre: string;
+        };
+        /** @description Cuerpo de `POST /v1/panel/bodegas/buscar`. */
+        BuscarBodegas: {
+            filtro: components["schemas"]["Filtro"];
+            /** @description El de la página anterior, tal como llegó. */
+            siguiente?: string | null;
+            /** @description Parte del nombre o del celular. */
+            texto?: string | null;
         };
         /** @description Cuerpo de `PUT /v1/pin`. */
         CambioPin: {
@@ -743,7 +917,7 @@ export interface components {
          * @description Qué salió mal. La app decide con esto; el texto es para la persona.
          * @enum {string}
          */
-        CodigoError: "pedido_invalido" | "credenciales_invalidas" | "sesion_cerrada" | "pin_actual_errado" | "celular_registrado" | "nombre_invalido" | "celular_invalido" | "pin_invalido" | "pin_facil" | "pin_igual" | "nombre_de_producto_invalido" | "codigo_invalido" | "codigo_de_otra_tienda" | "precio_invalido" | "producto_no_existe" | "codigo_repetido" | "producto_cambiado" | "cantidad_invalida" | "minimo_invalido" | "vencimiento_invalido" | "costo_invalido" | "proveedor_invalido" | "solo_dueno" | "stock_cambiado" | "forma_cambiada" | "ya_guardado" | "venta_invalida" | "venta_ya_guardada" | "venta_no_existe" | "venta_ya_anulada" | "nombre_de_cliente_invalido" | "cliente_no_existe" | "cliente_ya_guardado" | "cliente_cambiado" | "pago_invalido" | "pago_no_existe" | "pago_ya_guardado" | "pago_mayor_que_la_deuda" | "tope_de_celulares" | "celular_no_existe" | "concepto_invalido" | "gasto_invalido" | "fecha_invalida" | "gasto_ya_guardado" | "gasto_no_existe" | "compra_no_existe" | "etiquetas_invalidas" | "foto_invalida" | "foto_no_existe" | "foto_cambiada" | "tope_de_fotos" | "sin_lugar_para_fotos" | "demasiados_intentos" | "demasiados_ingresos" | "conexion_frenada" | "registros_frenados" | "no_disponible";
+        CodigoError: "pedido_invalido" | "credenciales_invalidas" | "sesion_cerrada" | "pin_actual_errado" | "celular_registrado" | "nombre_invalido" | "celular_invalido" | "pin_invalido" | "pin_facil" | "pin_igual" | "nombre_de_producto_invalido" | "codigo_invalido" | "codigo_de_otra_tienda" | "precio_invalido" | "producto_no_existe" | "codigo_repetido" | "producto_cambiado" | "cantidad_invalida" | "minimo_invalido" | "vencimiento_invalido" | "costo_invalido" | "proveedor_invalido" | "solo_dueno" | "stock_cambiado" | "forma_cambiada" | "ya_guardado" | "venta_invalida" | "venta_ya_guardada" | "venta_no_existe" | "venta_ya_anulada" | "nombre_de_cliente_invalido" | "cliente_no_existe" | "cliente_ya_guardado" | "cliente_cambiado" | "pago_invalido" | "pago_no_existe" | "pago_ya_guardado" | "pago_mayor_que_la_deuda" | "tope_de_celulares" | "celular_no_existe" | "concepto_invalido" | "gasto_invalido" | "fecha_invalida" | "gasto_ya_guardado" | "gasto_no_existe" | "compra_no_existe" | "etiquetas_invalidas" | "foto_invalida" | "foto_no_existe" | "foto_cambiada" | "tope_de_fotos" | "sin_lugar_para_fotos" | "bodega_no_existe" | "bodega_cambiada" | "activacion_no_existe" | "activacion_ya_guardada" | "meses_invalidos" | "monto_invalido" | "demasiados_intentos" | "demasiados_ingresos" | "conexion_frenada" | "registros_frenados" | "no_disponible";
         /** @description Mercadería que anotó el dueño. */
         Compra: {
             /**
@@ -839,6 +1013,22 @@ export interface components {
             /** @description Falta más: hay que pedir otra vez con `despues_de` y el `id` del último. */
             hay_mas: boolean;
             movimientos: components["schemas"]["MovimientoDeCuenta"][];
+        };
+        /** @description Cuerpo de `PUT /v1/panel/bodegas/{bodega_id}/activaciones/{activacion_id}`. */
+        DatosActivacion: {
+            /**
+             * Format: int32
+             * @example 1
+             */
+            meses: number;
+            /** @description Lo recibido: de 0 a 9 999 999. 0 es sin cobro. */
+            monto: components["schemas"]["Centimos"];
+            plan: components["schemas"]["Plan"];
+            /**
+             * @description El que se vio en `si_activas`. Si ya no es ese, 409 `bodega_cambiada`.
+             * @example 2027-03-06
+             */
+            ultimo_dia: string;
         };
         /** @description Cuerpo de `PUT /v1/ventas/{venta_id}/anulacion`. */
         DatosAnulacion: {
@@ -1061,6 +1251,11 @@ export interface components {
          * @enum {string}
          */
         EstadoBase: "responde" | "no_responde";
+        /**
+         * @description Cómo está hoy la suscripción de una bodega.
+         * @enum {string}
+         */
+        EstadoDeBodega: "prueba" | "activa" | "gracia" | "solo_ver";
         EtiquetasDeProducto: {
             /**
              * Format: int32
@@ -1071,6 +1266,11 @@ export interface components {
             /** Format: uuid */
             producto_id: string;
         };
+        /**
+         * @description Qué bodegas se piden.
+         * @enum {string}
+         */
+        Filtro: "por_vencer" | "solo_ver" | "todas";
         /** @description Lo que se ganó en un periodo. */
         Ganancia: {
             ganancia?: components["schemas"]["Saldo"] | null;
@@ -1140,6 +1340,15 @@ export interface components {
             modelo?: string | null;
             pase?: components["schemas"]["Token"] | null;
             pin: components["schemas"]["Pin"];
+        };
+        /** @description Cuerpo de `POST /v1/panel/sesiones`. */
+        IngresoDelPanel: {
+            /** @description La contraseña. Los guiones, los espacios y las mayúsculas no cuentan. */
+            clave: string;
+            /** @description 6 cifras. Los espacios no cuentan. */
+            codigo: string;
+            /** @example ejemplo */
+            usuario: string;
         };
         /**
          * @description Una línea de la venta. `modo` dice cómo se vendió. Dos pesadas del mismo producto son dos líneas.
@@ -1224,6 +1433,17 @@ export interface components {
             clientes: components["schemas"]["Cliente"][];
             /** @description Falta más: hay que pedir otra vez desde la `version` del último. */
             hay_mas: boolean;
+        };
+        /** @description Respuesta de `POST /v1/panel/bodegas/buscar`. */
+        ListaDeBodegas: {
+            bodegas: components["schemas"]["BodegaDelPanel"][];
+            /**
+             * @description El día de ahora según el servidor.
+             * @example 2027-02-01
+             */
+            hoy: string;
+            /** @description Para pedir la página que sigue. Vacío si no hay más. */
+            siguiente?: string | null;
         };
         /** @description Respuesta de `GET /v1/productos`: lo que cambió, de lo más antiguo a lo más reciente. */
         ListaProductos: {
@@ -1431,6 +1651,11 @@ export interface components {
         };
         /** @description PIN que escribe la persona. Sin `Debug` ni `Serialize`: no se muestra ni se devuelve. */
         Pin: string;
+        /**
+         * @description Lo que alquila una bodega.
+         * @enum {string}
+         */
+        Plan: "basico" | "negocio";
         Producto: {
             /**
              * @description 13 u 8 cifras con su dígito de control. Si empieza en 2, lo creó la app.
@@ -1566,6 +1791,20 @@ export interface components {
             bodega: components["schemas"]["BodegaPropia"];
             /** @description Va en `Authorization: Bearer …`. Solo se entrega aquí. */
             token: components["schemas"]["Token"];
+        };
+        /** @description Respuesta del ingreso al panel. */
+        SesionDelPanel: {
+            /**
+             * Format: int64
+             * @description Cuándo empezó la sesión anterior de este administrador: milisegundos desde 1970. Vacío si es
+             *     la primera.
+             * @example 1797957720000
+             */
+            anterior?: number | null;
+            /** @description Va en `Authorization: Bearer …`. Solo se entrega aquí y solo sirve en `/v1/panel/`. */
+            token: components["schemas"]["Token"];
+            /** @example ejemplo */
+            usuario: string;
         };
         SumaDeCompras: {
             /**
@@ -3489,6 +3728,365 @@ export interface operations {
             };
             /** @description codigo_invalido */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    panel_buscar_bodegas: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BuscarBodegas"];
+            };
+        };
+        responses: {
+            /** @description Hasta 50 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListaDeBodegas"];
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    panel_ver_bodega: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description La bodega */
+                bodega_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description La bodega */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BodegaConPagos"];
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description bodega_no_existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    panel_activar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description La bodega */
+                bodega_id: string;
+                /** @description Lo crea el panel, uno por cada activación, y es el mismo al repetir */
+                activacion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DatosActivacion"];
+            };
+        };
+        responses: {
+            /** @description La bodega como quedó, o como está si ya se había guardado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BodegaConPagos"];
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description bodega_no_existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description bodega_cambiada o activacion_ya_guardada */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description meses_invalidos o monto_invalido */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    panel_deshacer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description La bodega */
+                bodega_id: string;
+                /** @description La última sin deshacer */
+                activacion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description La bodega como quedó */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BodegaConPagos"];
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description bodega_no_existe o activacion_no_existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description bodega_cambiada: hay otra más nueva */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    panel_ingresar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IngresoDelPanel"];
+            };
+        };
+        responses: {
+            /** @description Sesión abierta */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SesionDelPanel"];
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description credenciales_invalidas: no dice cuál de los tres está mal */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description conexion_frenada o demasiados_intentos */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    panel_salir: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sesión cerrada */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description sesion_cerrada */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

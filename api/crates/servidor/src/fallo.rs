@@ -101,6 +101,26 @@ impl Fallo {
         }
     }
 
+    /// El mismo fallo con el texto del panel, donde se entra con usuario, contraseña y código.
+    pub(crate) fn en_el_panel(self) -> Self {
+        let mensaje = match self.codigo {
+            CodigoError::CredencialesInvalidas => Some(
+                "El usuario, la contraseña o el código no son correctos. Cada código sirve una sola vez: espera el siguiente.",
+            ),
+            CodigoError::SesionCerrada => {
+                Some("Vuelve a entrar con tu usuario, tu contraseña y tu código.")
+            }
+            CodigoError::ConexionFrenada => {
+                Some("Hay muchos errores desde tu internet. Por seguridad, hay que esperar.")
+            }
+            CodigoError::DemasiadosIntentos => Some(
+                "El código se escribió mal varias veces. Si no fuiste tú, alguien sabe tu contraseña: crea otra desde el servidor.",
+            ),
+            _ => self.mensaje,
+        };
+        Self { mensaje, ..self }
+    }
+
     /// Algo falló por dentro. `que` va al registro y no lleva datos de nadie.
     pub(crate) fn interno(que: &str) -> Self {
         eprintln!("Fallo: {que}");
@@ -180,6 +200,9 @@ impl IntoResponse for Fallo {
                         "Entraron con tu cuenta desde otro celular. Tu plan permite usar uno a la vez."
                     }
                     Some(Cierre::Dueno) => "El dueño cerró la sesión de este celular.",
+                    Some(Cierre::CambioDePlan) => {
+                        "Tu plan ahora permite usar un solo celular. Para usar este, entra otra vez."
+                    }
                     None => "Vuelve a entrar con tu celular y tu PIN.",
                 },
             ),
@@ -364,6 +387,24 @@ impl IntoResponse for Fallo {
             C::SinLugarParaFotos => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 "Por ahora no se pueden guardar más fotos.",
+            ),
+            C::BodegaNoExiste => (StatusCode::NOT_FOUND, "Esa bodega ya no está."),
+            C::BodegaCambiada => (
+                StatusCode::CONFLICT,
+                "Esta bodega cambió mientras la mirabas. Revisa cómo está y hazlo otra vez si hace falta.",
+            ),
+            C::ActivacionNoExiste => (StatusCode::NOT_FOUND, "Ese pago no está en esta bodega."),
+            C::ActivacionYaGuardada => (
+                StatusCode::CONFLICT,
+                "Este pago ya se había guardado con otros datos. Vale el primero.",
+            ),
+            C::MesesInvalidos => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "Elige de 1 a 12 meses. Una bodega no puede quedar pagada a más de 24 meses de hoy.",
+            ),
+            C::MontoInvalido => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "El monto va de S/ 0.00 a S/ 99999.99.",
             ),
             C::NoDisponible => (
                 StatusCode::SERVICE_UNAVAILABLE,

@@ -1,5 +1,5 @@
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 
 // El panel pide /v1 a su propia dirección y Vite lo reenvía: el servidor no necesita CORS.
 export default defineConfig({
@@ -8,5 +8,10 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: { '/v1': 'http://localhost:8080' },
+  },
+  test: {
+    // Una página simulada. Con `globals`, lo que dibuja una prueba se quita antes de la siguiente.
+    environment: 'jsdom',
+    globals: true,
   },
 });

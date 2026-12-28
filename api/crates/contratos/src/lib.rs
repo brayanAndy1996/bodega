@@ -28,6 +28,7 @@ mod gastos;
 mod marcadas;
 mod nombres;
 mod pagos;
+mod panel;
 mod productos;
 mod resumen;
 mod stock;
@@ -51,6 +52,10 @@ pub use marcadas::{
 };
 pub use nombres::NombreEncontrado;
 pub use pagos::{AnularPago, DatosPago, MedioDeCobro, PagoGuardado};
+pub use panel::{
+    Activacion, AlDeshacer, BodegaConPagos, BodegaDelPanel, BuscarBodegas, DatosActivacion,
+    EstadoDeBodega, Filtro, IngresoDelPanel, ListaDeBodegas, Plan, Secreto, SesionDelPanel,
+};
 pub use productos::{
     Centimos, ChoqueProducto, DatosProducto, ListaProductos, Producto, SeVendePor,
 };

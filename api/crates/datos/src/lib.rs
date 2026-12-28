@@ -10,6 +10,7 @@ use sqlx::{Connection, Postgres, Transaction};
 use uuid::Uuid;
 
 mod acceso;
+mod administradores;
 mod bitacora;
 mod celulares;
 mod clientes;
@@ -24,10 +25,15 @@ mod permisos;
 mod productos;
 mod resumen;
 mod stock;
+mod suscripcion;
 mod ventas;
 
 pub use acceso::{
     Alta, Apertura, Cuenta, Entrada, Huella, NuevoPin, Persona, Quien, ResultadoAlta,
+};
+pub use administradores::{
+    Administrador, Entrado, NuevoAdministrador, QuienAdministra, guardar_administrador,
+    hay_administrador,
 };
 pub use bitacora::{Accion, Detalle};
 pub use celulares::{Abiertos, CelularAbierto, Cerrado, Cierre};
@@ -51,6 +57,10 @@ pub use productos::{DatosProducto, Guardado, PAGINA, Producto};
 pub use resumen::{DiaVendido, Ganancia, Ganancias, Gastado, MasVendido, Periodo, Resumen};
 pub use sqlx::Error;
 pub use stock::{Correccion, DeCompra, Llegada, Motivo, Movido};
+pub use suscripcion::{
+    ACTIVACIONES_A_LA_VISTA, Activacion, Activada, BODEGAS_POR_PAGINA, Busqueda, ConPagos,
+    Deshecha, Filtro, Lugar, Pagina, PagoAnotado, SiSeDeshace, Suscrita,
+};
 pub use ventas::{DeProducto, LineaVendida, Modo, Pago, Vendido, Venta};
 
 /// Espera máxima para conseguir una conexión o saber si la base responde.

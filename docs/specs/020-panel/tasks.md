@@ -10,7 +10,7 @@ Empieza cuando la 019 esté cerrada: las dos agregan migración y dependencias. 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F2 | hecha |
 | K0 | arquitecto | Opus · medium | 019 programada | — | — | ∥ P1 | hecha |
-| K1 | orquestador | — | K0, 019 cerrada | — | — | no | pendiente |
+| K1 | orquestador | — | K0, 019 cerrada | — | — | no | hecha |
 | K2 | frontend | Sonnet · low | K1 | — | — | ∥ T1, T2, T5 | pendiente |
 | T1 | tester | Opus · high | K1 | rojo | — | ∥ T2, T3, T5 | pendiente |
 | T2 | tester | Opus · high | K1 | rojo | — | ∥ T1, T3, T5 | pendiente |

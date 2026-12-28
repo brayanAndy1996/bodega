@@ -27,9 +27,11 @@ use crate::nombres::Nombres;
 use crate::pines::{Pines, limite_de_espera};
 
 mod acceso;
+mod administrador;
 mod archivos;
 mod celulares;
 mod clientes;
+mod codigos;
 mod conexion;
 mod etiquetas;
 mod fallo;
@@ -42,6 +44,7 @@ mod intentos;
 mod marcadas;
 mod nombres;
 mod pagos;
+mod panel;
 mod pines;
 mod productos;
 mod resumen;
@@ -49,7 +52,9 @@ mod sesion;
 mod stock;
 mod ventas;
 
+pub use administrador::{NoSeGuardo, crear_administrador};
 pub use archivos::{Archivos, Carpeta};
+pub use codigos::{paso_del_codigo, semilla};
 pub use fotos::rehacer;
 pub use nombres::Fuente;
 
@@ -214,7 +219,13 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
         clientes::corregir,
         clientes::cuenta,
         pagos::pagar,
-        pagos::anular
+        pagos::anular,
+        panel::ingresar,
+        panel::salir,
+        panel::buscar,
+        panel::ver,
+        panel::activar,
+        panel::deshacer
     ),
     modifiers(&Seguridad)
 )]
@@ -225,9 +236,15 @@ struct Seguridad;
 impl Modify for Seguridad {
     fn modify(&self, api: &mut utoipa::openapi::OpenApi) {
         let esquema = HttpBuilder::new().scheme(HttpAuthScheme::Bearer).build();
-        api.components
-            .get_or_insert_default()
-            .add_security_scheme("sesion", SecurityScheme::Http(esquema));
+        let del_panel = HttpBuilder::new()
+            .scheme(HttpAuthScheme::Bearer)
+            .description(Some(
+                "El token de `POST /v1/panel/sesiones`. El de una bodega no sirve aquí, ni este allá.",
+            ))
+            .build();
+        let componentes = api.components.get_or_insert_default();
+        componentes.add_security_scheme("sesion", SecurityScheme::Http(esquema));
+        componentes.add_security_scheme("panel", SecurityScheme::Http(del_panel));
     }
 }
 
@@ -333,6 +350,14 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
             put(pagos::pagar),
         )
         .route("/v1/dueno/pagos/{pago_id}/anulacion", put(pagos::anular))
+        .route("/v1/panel/sesiones", post(panel::ingresar))
+        .route("/v1/panel/sesiones/actual", delete(panel::salir))
+        .route("/v1/panel/bodegas/buscar", post(panel::buscar))
+        .route("/v1/panel/bodegas/{bodega_id}", get(panel::ver))
+        .route(
+            "/v1/panel/bodegas/{bodega_id}/activaciones/{activacion_id}",
+            put(panel::activar).delete(panel::deshacer),
+        )
         .layer(middleware::from_fn(recibir_cuerpo))
         // Después de la capa: su cuerpo no es JSON, y lo recibe la ruta cuando le toca su turno.
         .route(

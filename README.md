@@ -1,6 +1,6 @@
 # Mi Bodega
 
-Aplicación para bodegas del Perú: ventas, stock y fiados desde el celular. Esta versión deja registrar una bodega, escanear y crear sus productos, llevar su stock y su costo, y vender y cobrar.
+Aplicación para bodegas del Perú: ventas, stock y fiados desde el celular. Esta versión deja registrar una bodega, escanear y crear sus productos, llevar su stock y su costo, y vender y cobrar. También trae el panel web del administrador, para anotar los pagos de cada bodega.
 
 ## Lo que necesitas
 
@@ -394,24 +394,96 @@ Sirve para ponerle foto a un producto y ver que aparece. Para guardar una foto n
 7. Con dos celulares en la misma bodega de prueba, pon una foto en uno: en menos de un minuto sale en el otro.
 8. Pon el modo avión: las fotos que ya viste siguen ahí y puedes vender igual.
 
-## Cómo pasar una bodega de prueba a Básico
+## El panel del administrador
 
-En Básico se usa un celular a la vez: si entras en otro, el primero se cierra. Sirve para probarlo.
+El panel es una página web para quien alquila la aplicación. Desde ahí buscas una bodega, ves cómo está su suscripción y anotas lo que te pagó. No muestra sus ventas, sus clientes ni sus productos.
 
-1. Con el servidor encendido, abre una terminal en la carpeta del proyecto y corre:
+Para entrar necesitas tres cosas: un usuario, una contraseña y una app de códigos en tu celular. Sirve cualquiera que haga códigos «basados en la hora» (TOTP), por ejemplo Google Authenticator, que es gratis. Cada 30 segundos muestra un código nuevo de 6 números.
+
+## Cómo crear la cuenta del administrador
+
+Se hace una vez, en la computadora donde corre el servidor. Nadie más debe estar mirando la pantalla.
+
+1. Instala la app de códigos en tu celular.
+2. Enciende el servidor: `docker compose -f infra/docker-compose.yml up -d --build`
+3. Corre esta orden. Cambia `ejemplo` por tu usuario: de 3 a 20 letras minúsculas o números, sin espacios ni tildes.
 
 ```bash
-docker compose -f infra/docker-compose.yml exec db psql -U mb_migra -d mi_bodega \
-  -c "UPDATE bodegas SET plan = 'basico' WHERE nombre = 'Bodega inventada'"
+docker compose -f infra/docker-compose.yml run --rm administrador ejemplo
 ```
 
-2. Si pusiste otro nombre a tu bodega de prueba, cámbialo en el comando.
-3. Entra en el segundo celular. El primero dirá que entraron desde otro celular y que tu plan permite usar uno a la vez.
-4. Para volver a Negocio, corre el mismo comando con `'negocio'` en lugar de `'basico'`.
+4. Sale tu contraseña. Guárdala donde solo tú la veas: no se vuelve a mostrar.
+5. Sale también una clave larga. En tu app de códigos, agrega una cuenta escribiendo la clave a mano y elige el tipo «basada en la hora».
+6. Escribe en la terminal el código de 6 números que te muestra la app y presiona Enter.
+7. Sale «Listo. Ya puedes entrar al panel.»
+
+Tienes 3 intentos. Si sale «No se guardó nada. Corre la orden otra vez.», repite el paso 3. Saldrán una contraseña y una clave nuevas: borra de tu app la anterior.
+
+No escribas tu usuario, tu contraseña ni la clave en ningún archivo del proyecto, ni compartas una foto de esa pantalla. Cuando termines, cierra la terminal.
+
+## Cómo abrir el panel
+
+1. Con el servidor encendido, abre una terminal en la carpeta del proyecto.
+2. La primera vez, y al bajar una versión nueva, corre `npm install`.
+3. Corre `npm run panel`.
+4. En el navegador de esa computadora, abre `http://localhost:5173`.
+5. Escribe tu usuario, tu contraseña y el código de 6 números, y toca **Entrar**. Los guiones de la contraseña no hacen falta.
+
+Cada código sirve una sola vez. Si sales y quieres entrar otra vez, espera el siguiente.
+
+Al recargar la página, o tras 30 minutos sin tocar nada, hay que entrar otra vez.
+
+## Si perdiste la contraseña o tu app de códigos
+
+En la computadora del servidor, corre la misma orden de **Cómo crear la cuenta del administrador**, con el mismo usuario:
+
+```bash
+docker compose -f infra/docker-compose.yml run --rm administrador ejemplo
+```
+
+La orden avisa que ese usuario ya existe. Al terminar, la contraseña y la app de códigos de antes dejan de servir, y se cierran las sesiones abiertas. Sirve también si alguien más vio tu contraseña, si perdiste el celular o si el panel te pide esperar por muchos errores con el código.
+
+Si no recuerdas tu usuario, míralo con:
+
+```bash
+docker compose -f infra/docker-compose.yml exec db psql -U mb_migra -d mi_bodega -c "SELECT usuario FROM administradores"
+```
+
+## Si el código no funciona: revisa la hora
+
+El código depende de la hora. Si el reloj de la computadora, de Docker o del celular está mal por más de medio minuto, la orden no acepta el código o el panel dice que no es correcto.
+
+1. En el celular y en la computadora, activa la hora automática.
+2. Mira la hora que tiene Docker: `docker compose -f infra/docker-compose.yml exec db date -u`. Sale en hora UTC, que va 5 horas adelante de la hora del Perú.
+3. Si está atrasada o adelantada, cierra Docker y ábrelo otra vez. Suele pasar después de que la computadora estuvo suspendida.
+4. Enciende el servidor y prueba con el código siguiente.
+
+## Cómo probar el panel
+
+Usa datos inventados.
+
+1. Enciende el servidor, crea un administrador de prueba y abre el panel, como arriba.
+2. En el celular, registra una bodega de prueba. Mira **Cómo registrar una bodega de prueba**.
+3. En el panel, toca el filtro **Todas** y busca la bodega por su nombre o su celular.
+4. Tócala. Se ve su plan, su estado y hasta cuándo está cubierta. Una bodega nueva está **En prueba** y en plan Negocio.
+5. Toca **Activar o ampliar**. Elige el plan y los meses, y escribe 0 en **¿Cuánto te pagó?**, porque nadie pagó de verdad.
+6. Mira el resumen, con la fecha hasta la que quedará, y toca **Sí, activar**. Sale **Listo** y el pago aparece en **Pagos anotados**.
+7. Toca **Deshacer** y luego **Sí, deshacer**. La bodega vuelve a su plan y fecha de antes, y el pago queda tachado.
+8. Toca **Volver** y luego **Salir**.
+
+## Cómo pasar una bodega de prueba a Básico
+
+En Básico se usa un celular a la vez: si entras en otro, el primero se cierra. Se cambia desde el panel, así queda anotado.
+
+1. Entra con tu bodega de prueba en los dos celulares.
+2. En el panel, toca la bodega, toca **Activar o ampliar**, elige **Básico**, 1 mes, escribe 0 y toca **Sí, activar**.
+3. Se cierra la sesión en los celulares, menos en el último que usó el dueño. El otro, al usar la app con internet, vuelve a **Ingreso** y dice que tu plan permite usar un solo celular.
+4. Entra otra vez en ese celular: ahora se cierra el primero.
+5. Para volver a Negocio, toca **Deshacer** en ese pago. Los celulares que se cerraron tienen que entrar otra vez.
 
 ## Para empezar de cero
 
-Corre `docker compose -f infra/docker-compose.yml down -v`. Borra todo: la base, las bodegas de prueba, sus fotos y la clave de los PIN. Después vuelve a correr el paso 1 de arriba.
+Corre `docker compose -f infra/docker-compose.yml down -v`. Borra todo: la base, las bodegas de prueba, sus fotos, la cuenta del administrador y la clave de los PIN. Después vuelve a correr el paso 1 de arriba.
 
 Para no esperar en las pruebas, empieza de cero: así se quitan los bloqueos.
 
@@ -423,7 +495,7 @@ Para no esperar en las pruebas, empieza de cero: así se quitan los bloqueos.
 
 ## Cómo apagar todo
 
-- En la terminal donde corre `npm run app`, presiona `Ctrl + C`.
+- En la terminal donde corre `npm run app`, presiona `Ctrl + C`. Lo mismo donde corre `npm run panel`.
 - Para apagar el servidor y la base, corre: `docker compose -f infra/docker-compose.yml down`
 
 Los comandos son iguales en PowerShell.

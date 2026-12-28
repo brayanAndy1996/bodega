@@ -76,6 +76,26 @@ services:
       clave:
         condition: service_completed_successfully
 
+  # Crea la cuenta del administrador del panel, o le cambia la contraseña y la app de códigos
+  # (README.md). Con su perfil, «up» no lo levanta: se usa con «run», que además pregunta en la terminal.
+  #   docker compose -f infra/docker-compose.yml run --rm administrador ejemplo
+  administrador:
+    <<: *servidor
+    profiles: ["administrador"]
+    entrypoint: ["servidor", "administrador"]
+    environment:
+      DATABASE_URL_MIGRA: postgres://mb_migra@db/mi_bodega
+      CLAVE_PIN_ARCHIVO: /run/claves/clave-pin
+    volumes:
+      - claves:/run/claves:ro
+    stdin_open: true
+    tty: true
+    depends_on:
+      migrar:
+        condition: service_completed_successfully
+      clave:
+        condition: service_completed_successfully
+
 volumes:
   datos-db:
   claves:

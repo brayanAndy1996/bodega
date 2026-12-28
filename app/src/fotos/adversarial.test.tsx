@@ -182,6 +182,95 @@ it('una que pesa de más, y nunca se va a guardar, no se baja sin parar', async 
   expect(servidor.fotosPedidas().length).toBeLessThanOrEqual(2);
 });
 
+it('CA-21 · si la sesión se cierra mientras se prepara una, no sale ninguna ni queda su archivo', async () => {
+  for (const origen of [
+    () => copiaDelSelector(5, 4000, 3000),
+    () => ({ n: 101, width: 3000, height: 4000 }),
+  ]) {
+    await empezar();
+    let seguir = () => {};
+    celular.achicador.espera = new Promise((listo) => {
+      seguir = listo;
+    });
+    const preparada = loDeReducir().reducir(origen());
+    await asentar();
+    await act(() => borrarCatalogo());
+    seguir();
+    await asentar();
+    expect((await preparada).estado).not.toBe('lista');
+    expect(enDisco()).toEqual([]);
+    await terminar();
+  }
+});
+
+describe('con el celular lleno', () => {
+  /** La 1 llega dos veces y no entra. */
+  async function sinLugar() {
+    await empezar();
+    celular.lleno = true;
+    await verLa(1);
+    await act(() => jest.advanceTimersByTimeAsync(60 * 60_000));
+    expect(enLaFila(1)).toBe('dibujo');
+    expect(servidor.fotosPedidas()).toEqual([idDeFoto(1), idDeFoto(1)]);
+    celular.lleno = false;
+  }
+
+  it.each([
+    [
+      'al abrir otra vez la app',
+      async () => {
+        await terminar();
+        await abrirComo();
+        await verLa(1);
+      },
+    ],
+    [
+      'al entrar con otra cuenta de la bodega',
+      async () => {
+        await act(() => borrarCatalogo());
+        void abrirCatalogo({ ...SESION, token: OTRO_TOKEN });
+      },
+    ],
+  ])('tras dos intentos no se pide más; %s, sí', async (_, volverAEmpezar) => {
+    await sinLugar();
+    await volverAEmpezar();
+    await asentar();
+    expect(enLaFila(1)).toBe(rutaDeFoto(1));
+    expect(servidor.fotosPedidas()).toHaveLength(3);
+  });
+
+  it('la foto que la reemplaza sí se baja', async () => {
+    await sinLugar();
+    await screen.rerender(<Fila n={2} />);
+    await asentar();
+    expect(enLaFila(2)).toBe(rutaDeFoto(2));
+  });
+
+  it('si fue un momento, entra a los 30 segundos', async () => {
+    await empezar();
+    celular.lleno = true;
+    await verLa(1);
+    await asentar();
+    celular.lleno = false;
+    await act(() => jest.advanceTimersByTimeAsync(31_000));
+    expect(enLaFila(1)).toContain(rutaDeFoto(1));
+    expect(enDisco()).toEqual([rutaDeFoto(1)]);
+  });
+});
+
+it('los fallos del servidor no cuentan: después de muchos, una dañada se baja otra vez', async () => {
+  await empezar();
+  const falla = error(503, 'no_disponible', MENSAJE.noDisponible);
+  servidor.responder('ver_foto', falla, falla, falla);
+  await verLa(1);
+  await act(() => jest.advanceTimersByTimeAsync(100_000));
+  expect(enLaFila(1)).toBe(rutaDeFoto(1));
+  await act(() => lasGuardadas().fotoDanada(idDeFoto(1)));
+  await asentar();
+  expect(enLaFila(1)).toContain(rutaDeFoto(1));
+  expect(servidor.fotosPedidas()).toHaveLength(5);
+});
+
 it('con una que siempre falla, las demás se bajan igual', async () => {
   await empezar();
   const falla = error(503, 'no_disponible', MENSAJE.noDisponible);

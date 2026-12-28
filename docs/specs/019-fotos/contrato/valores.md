@@ -51,7 +51,7 @@ En este orden. Lo que no cumple es 422 y no toca la base ni el disco.
 
 1. De 1 a 153 600 bytes.
 2. Empieza en `FF D8 FF` y termina en `FF D9`.
-3. Su cabecera dice 600 × 600. Se mira **antes** de abrirla.
+3. Su cabecera dice 600 × 600. Se mira **antes** de abrirla y antes de pedir memoria, también en lo que la biblioteca entendió: si las dos lecturas no dicen lo mismo, no sirve.
 4. Se puede leer como JPEG, con 100 pasadas como máximo.
 
 | Archivo | Resultado |
@@ -140,8 +140,8 @@ Nunca queda un producto con una foto que no se escribió. Si el archivo falta po
 - La que se acaba de poner queda ahí con su identificador: no se baja.
 - Se baja solo la que está a la vista y falta, de a 2, primero la última que apareció. La que sale de la pantalla antes de empezar se olvida. Sin internet no se pide nada.
 - Solo se guarda lo que empieza en `FF D8 FF` y pesa 300 000 bytes o menos.
-- Una foto que llega dos veces y no se puede abrir no se pide más hasta abrir otra vez la app. Al abrirla, no se pide ninguna hasta que el servidor contesta la lista.
-- Un 404 no se repite mientras el producto no cambie. Otro fallo se repite a los 30 segundos, si sigue a la vista.
+- Una foto que llega dos veces y no se puede abrir o guardar, porque está dañada, pesa de más o el celular está lleno, no se pide más hasta abrir otra vez la app. Al abrirla, no se pide ninguna hasta que el servidor contesta la lista.
+- Un 404 no se repite mientras el producto no cambie. Un fallo de la conexión o del servidor se repite a los 30 segundos, si sigue a la vista.
 - Quedan solo las del catálogo: 3 000 como máximo. Las que sobran se borran al terminar la primera bajada de cada vez que se abre la app.
 - **Se borran enteras** `fotos/` y las dos donde quedan restos al preparar una, `ImagePicker/` e `ImageManipulator/`, en `borrarCatalogo`: con «Salir», con la sesión cerrada y al abrir la app sin sesión, si murió a la mitad. Al abrir una bodega se borran las carpetas de las demás.
 - Una respuesta que llega cuando ya es otra sesión no se escribe.

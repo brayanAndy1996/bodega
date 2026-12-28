@@ -34,9 +34,10 @@ type Abiertas = {
   bajando: number;
   /** Las que están llegando y las que fallaron hace poco: no se piden. */
   apartadas: Set<string>;
-  /** Las que el servidor no tiene, o que llegaron dos veces sin poder abrirse. */
+  /** Las que el servidor no tiene, o que llegaron dos veces sin servir: no se piden más. */
   sinRemedio: Set<string>;
-  danadas: Set<string>;
+  /** Las que ya llegaron una vez y no se pudieron guardar o abrir. */
+  noSirvieron: Set<string>;
   relojes: Set<ReturnType<typeof setTimeout>>;
 };
 
@@ -58,7 +59,7 @@ export function fotoDanada(id: string): void {
   const mio = abiertas;
   // Dos filas con la misma avisan las dos.
   if (!mio?.hay.delete(id)) return;
-  (mio.danadas.has(id) ? mio.sinRemedio : mio.danadas).add(id);
+  noSirvio(mio, id);
   void enFila(async () => {
     const archivos = await cargarArchivos();
     if (archivos && mio === abiertas && !mio.hay.has(id)) quitar(archivoDe(archivos, mio, id));
@@ -106,7 +107,7 @@ export function abrirFotos({ token, bodega }: SesionAbierta): void {
     bajando: 0,
     apartadas: new Set(),
     sinRemedio: new Set(),
-    danadas: new Set(),
+    noSirvieron: new Set(),
     relojes: new Set(),
   };
   abiertas = mio;
@@ -194,8 +195,9 @@ async function bajar(mio: Abiertas, id: string): Promise<void> {
   mio.apartadas.add(id);
   const resultado = await bajarFoto(direccionDelServidor(), mio.token, id);
   if (mio !== abiertas) return;
-  if (resultado.estado === 'listo' && sirve(resultado.datos)) {
-    await enFila(() => guardar(mio, id, resultado.datos));
+  if (resultado.estado === 'listo') {
+    if (sirve(resultado.datos)) await enFila(() => guardar(mio, id, resultado.datos));
+    if (!mio.hay.has(id)) noSirvio(mio, id);
   } else if (resultado.estado === 'rechazado' && resultado.codigo === 'foto_no_existe') {
     mio.sinRemedio.add(id);
   }
@@ -205,6 +207,10 @@ async function bajar(mio: Abiertas, id: string): Promise<void> {
   else repetirLuego(mio, id);
   pedirLasQueFaltan();
 }
+
+/** Llegó y no se pudo guardar o abrir. A la segunda no se pide más: cada vez gasta datos. */
+const noSirvio = (mio: Abiertas, id: string) =>
+  (mio.noSirvieron.has(id) ? mio.sinRemedio : mio.noSirvieron).add(id);
 
 function repetirLuego(mio: Abiertas, id: string) {
   const reloj = setTimeout(() => {
@@ -264,6 +270,6 @@ async function guardar(mio: Abiertas, id: string, jpeg: Uint8Array): Promise<voi
 function yaEsta(mio: Abiertas, id: string, uri: string) {
   if (mio !== abiertas) return;
   // Con otra dirección, el celular no usa la copia dañada que tiene en memoria.
-  mio.hay.set(id, mio.danadas.has(id) ? `${uri}?otra` : uri);
+  mio.hay.set(id, mio.noSirvieron.has(id) ? `${uri}?otra` : uri);
   avisar(id);
 }

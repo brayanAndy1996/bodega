@@ -3,7 +3,15 @@
 import type { PictureRef } from 'expo-camera';
 import { randomUUID } from 'expo-crypto';
 
-import { type Archivos, cargarArchivos, DEL_ACHICADOR, loQueHay, quitar, quitarArchivo } from './disco';
+import {
+  type Archivos,
+  cargarArchivos,
+  DEL_ACHICADOR,
+  loQueHay,
+  quitar,
+  quitarArchivo,
+  vecesBorradas,
+} from './disco';
 
 /** Lista para enviar: `id` es el que tendrá en el servidor, y no cambia al repetir el envío. */
 export type FotoElegida = { id: string; uri: string };
@@ -23,15 +31,20 @@ const CALIDADES = [0.7, 0.5, 0.3];
 
 /**
  * El cuadrado del centro, de 600 × 600. La copia que dejó el selector se borra siempre, y si algo
- * falla no queda nada. Nunca lanza.
+ * falla, o si la sesión se cierra mientras tanto, no queda nada. Nunca lanza.
  */
 export async function reducir(origen: string | PictureRef): Promise<Reducida> {
   const archivos = await cargarArchivos();
   if (!archivos) return { estado: 'sin_modulo' };
+  const alEmpezar = vecesBorradas();
   let limpiar: (queda?: string) => void = () => {};
   try {
     limpiar = anotarLoQueHay(archivos);
     const hecha = await prepararla(archivos, origen);
+    if (vecesBorradas() !== alEmpezar) {
+      limpiar();
+      return { estado: 'no_se_abre' };
+    }
     limpiar(hecha.estado === 'lista' ? hecha.uri : undefined);
     return hecha;
   } catch {

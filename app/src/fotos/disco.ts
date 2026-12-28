@@ -33,6 +33,10 @@ export function quitarArchivo({ File }: Archivos, uri: string) {
 export const loQueHay = (carpeta: InstanceType<Archivos['Directory']>) =>
   carpeta.exists ? carpeta.list() : [];
 
+let borradas = 0;
+/** Cambia cada vez que se borra todo: lo que se estaba haciendo ya no es de nadie. */
+export const vecesBorradas = () => borradas;
+
 /** Las guardadas y los restos de preparar otra. Nunca lanza. */
 export async function borrarTodas(): Promise<void> {
   const archivos = await cargarArchivos();
@@ -45,4 +49,5 @@ export async function borrarTodas(): Promise<void> {
       // Que una falle no deja a las otras.
     }
   }
+  borradas += 1;
 }

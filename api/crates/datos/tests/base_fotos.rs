@@ -660,7 +660,8 @@ async fn ca_12_migrar_una_base_de_la_018_no_cambia_ninguna_fila(
     prueba.sql("ALTER TABLE productos DROP COLUMN foto").await;
     let permisos = prueba.textos(PERMISOS).await;
 
-    MIGRADOR.run(&prueba.admin).await.unwrap();
+    // Hasta la 0016: la 0017 sí cambia permisos, y los mira `base_panel_migracion.rs`.
+    MIGRADOR.run_to(16, &prueba.admin).await.unwrap();
 
     assert_eq!(prueba.texto(columna).await, "1");
     assert_eq!(prueba.foto().await, filas);

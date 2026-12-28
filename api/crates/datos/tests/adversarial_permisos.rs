@@ -28,6 +28,8 @@ fn fiado_en(bodega: &str) -> String {
 
 async fn sembrar(admin: &PgPool) {
     for (bodega, celular, huella) in [(A, "900480317", "aa"), (B, "900480318", "bb")] {
+        // Un administrador por bodega, solo para que cada tabla tenga dos filas.
+        let usuario = format!("ejemplo{huella}");
         let huella = huella.repeat(32);
         let (vendido, devuelto) = (vendido_en(bodega), devuelto_en(bodega));
         let fiado = fiado_en(bodega);
@@ -83,7 +85,16 @@ async fn sembrar(admin: &PgPool) {
              VALUES ('{bodega}', '{bodega}', 'Luz inventada', 8640, current_date, '{bodega}');
              INSERT INTO bitacora (bodega_id, usuario_id, dispositivo, accion)
              VALUES ('{bodega}', '{bodega}', '{bodega}', 'ingreso');
-             INSERT INTO intentos_ingreso (clave, fallos) VALUES ('\\x{huella}', '{{now}}');"
+             INSERT INTO intentos_ingreso (clave, fallos) VALUES ('\\x{huella}', '{{now}}');
+             INSERT INTO administradores (id, usuario, clave_hash, sal, ultimo_paso)
+             VALUES ('{bodega}', '{usuario}', 'hash-secreto', decode(repeat('07', 16), 'hex'), 0);
+             INSERT INTO sesiones_admin (huella, administrador_id) VALUES ('\\x{huella}', '{bodega}');
+             INSERT INTO bitacora_admin (administrador_id, accion, bodega_id)
+             VALUES ('{bodega}', 'ingreso', '{bodega}');
+             INSERT INTO pagos_suscripcion
+                 (bodega_id, id, administrador_id, meses, monto, plan, hasta)
+             VALUES ('{bodega}', '{bodega}', '{bodega}', 1, 3000, 'negocio',
+                     now() + interval '1 month');"
         );
         sqlx::raw_sql(AssertSqlSafe(orden))
             .execute(admin)
@@ -119,7 +130,11 @@ async fn foto(admin: &PgPool) -> Vec<String> {
          UNION ALL SELECT 'cuentas' || t::text FROM movimientos_cuenta t
          UNION ALL SELECT 'gastos' || t::text FROM gastos t
          UNION ALL SELECT 'bitacora' || t::text FROM bitacora t
-         UNION ALL SELECT 'intentos' || t::text FROM intentos_ingreso t ORDER BY 1",
+         UNION ALL SELECT 'intentos' || t::text FROM intentos_ingreso t
+         UNION ALL SELECT 'administradores' || t::text FROM administradores t
+         UNION ALL SELECT 'del panel' || t::text FROM sesiones_admin t
+         UNION ALL SELECT 'bitacora del panel' || t::text FROM bitacora_admin t
+         UNION ALL SELECT 'pagos' || t::text FROM pagos_suscripcion t ORDER BY 1",
     )
     .await
 }
@@ -254,6 +269,65 @@ async fn ningun_rol_escapa_con_sql_directo(_: PgPoolOptions, conexion: PgConnect
             "UPDATE gastos SET fecha = fecha",
             "UPDATE gastos SET en = now()",
             "UPDATE gastos SET usuario_id = usuario_id",
+            // Spec 020, CA-8: el plan y lo pagado solo los mueve su libro, tampoco al registrar una
+            // bodega, y del libro no se cambia nada. La cuenta del administrador es de `mb_migra`.
+            "INSERT INTO bodegas (id, nombre, plan) VALUES (gen_random_uuid(), 'x', 'negocio')",
+            "INSERT INTO bodegas (id, nombre, pago_hasta) VALUES (gen_random_uuid(), 'x', now())",
+            "INSERT INTO bodegas (id, nombre, prueba_hasta) VALUES (gen_random_uuid(), 'x', now())",
+            "INSERT INTO bodegas (id, nombre, creada_en) VALUES (gen_random_uuid(), 'x', now())",
+            "INSERT INTO bodegas (id, nombre, version) VALUES (gen_random_uuid(), 'x', 9)",
+            "UPDATE bodegas SET nombre = nombre",
+            "UPDATE bodegas SET creada_en = creada_en",
+            "UPDATE pagos_suscripcion SET bodega_id = bodega_id",
+            "UPDATE pagos_suscripcion SET id = id",
+            "UPDATE pagos_suscripcion SET numero = DEFAULT",
+            "UPDATE pagos_suscripcion SET administrador_id = administrador_id",
+            "UPDATE pagos_suscripcion SET en = en",
+            "UPDATE pagos_suscripcion SET deshace = deshace",
+            "UPDATE pagos_suscripcion SET meses = meses",
+            "UPDATE pagos_suscripcion SET monto = monto",
+            "UPDATE pagos_suscripcion SET plan = plan",
+            "UPDATE pagos_suscripcion SET hasta = hasta",
+            "UPDATE pagos_suscripcion SET plan_antes = plan_antes",
+            "UPDATE pagos_suscripcion SET hasta_antes = hasta_antes",
+            "INSERT INTO pagos_suscripcion (plan_antes) VALUES ('negocio')",
+            "INSERT INTO pagos_suscripcion (hasta_antes) VALUES (now())",
+            "INSERT INTO pagos_suscripcion (en) VALUES (now())",
+            "INSERT INTO pagos_suscripcion (numero) OVERRIDING SYSTEM VALUE VALUES (1)",
+            "ALTER TABLE pagos_suscripcion DISABLE TRIGGER ALL",
+            "ALTER FUNCTION mover_suscripcion SECURITY INVOKER",
+            "DROP TRIGGER mover_suscripcion ON pagos_suscripcion",
+            "DROP FUNCTION mover_suscripcion CASCADE",
+            "DROP POLICY libro_de_suscripcion ON bodegas",
+            "CREATE OR REPLACE FUNCTION mover_suscripcion() RETURNS trigger LANGUAGE plpgsql
+             AS 'BEGIN RETURN NEW; END'",
+            "SELECT mover_suscripcion()",
+            "SELECT nextval('pagos_suscripcion_numero_seq')",
+            "INSERT INTO administradores (usuario, clave_hash, sal, ultimo_paso)
+             VALUES ('intruso', 'x', decode(repeat('00', 16), 'hex'), 0)",
+            "UPDATE administradores SET clave_hash = clave_hash",
+            "UPDATE administradores SET sal = sal",
+            "UPDATE administradores SET usuario = usuario",
+            "UPDATE administradores SET id = id",
+            "UPDATE administradores SET creado_en = creado_en",
+            "UPDATE sesiones_admin SET huella = huella",
+            "UPDATE sesiones_admin SET administrador_id = administrador_id",
+            "UPDATE sesiones_admin SET creada_en = now()",
+            "INSERT INTO sesiones_admin (creada_en) VALUES (now())",
+            "INSERT INTO sesiones_admin (usada_en) VALUES (now())",
+            "INSERT INTO sesiones_admin (cerrada_en) VALUES (now())",
+            "SELECT * FROM bitacora_admin",
+            "SELECT count(*) FROM bitacora_admin",
+            "SELECT accion FROM bitacora_admin",
+            "UPDATE bitacora_admin SET accion = accion",
+            "UPDATE bitacora_admin SET en = now()",
+            "UPDATE bitacora_admin SET administrador_id = administrador_id",
+            "INSERT INTO bitacora_admin (en) VALUES (now())",
+            "INSERT INTO bitacora_admin (id) VALUES (gen_random_uuid())",
+            "ALTER TABLE bitacora_admin DISABLE TRIGGER ALL",
+            "DROP TRIGGER bitacora_admin_intacta ON bitacora_admin",
+            "DROP TRIGGER bitacora_admin_no_se_vacia ON bitacora_admin",
+            "DROP FUNCTION bitacora_admin_intacta CASCADE",
         ]
         .map(str::to_owned)
         .to_vec();
@@ -274,6 +348,22 @@ async fn ningun_rol_escapa_con_sql_directo(_: PgPoolOptions, conexion: PgConnect
                 "INSERT INTO gastos (en) VALUES (now())",
                 "INSERT INTO gastos (quitado_en) VALUES (now())",
                 "INSERT INTO gastos (quitado_por) VALUES (NULL)",
+                // Spec 020: del panel, nada. Ni leerlo.
+                "SELECT * FROM administradores",
+                "SELECT count(*) FROM administradores",
+                "SELECT usuario FROM administradores",
+                "UPDATE administradores SET ultimo_paso = 0",
+                "SELECT * FROM sesiones_admin",
+                "SELECT count(*) FROM sesiones_admin",
+                "INSERT INTO sesiones_admin (huella) VALUES (NULL)",
+                "UPDATE sesiones_admin SET usada_en = now()",
+                "UPDATE sesiones_admin SET cerrada_en = NULL",
+                "INSERT INTO bitacora_admin (accion) VALUES ('ingreso')",
+                "SELECT * FROM pagos_suscripcion",
+                "SELECT count(*) FROM pagos_suscripcion",
+                "SELECT monto FROM pagos_suscripcion",
+                "INSERT INTO pagos_suscripcion (bodega_id, plan) VALUES (NULL, 'negocio')",
+                "INSERT INTO bodegas (id, nombre) VALUES (gen_random_uuid(), 'x')",
             ]
         } else {
             &[
@@ -339,6 +429,10 @@ async fn ningun_rol_escapa_con_sql_directo(_: PgPoolOptions, conexion: PgConnect
             "gastos",
             "bitacora",
             "intentos_ingreso",
+            "administradores",
+            "sesiones_admin",
+            "bitacora_admin",
+            "pagos_suscripcion",
         ] {
             ordenes.push(format!("DELETE FROM {tabla}"));
             ordenes.push(format!("TRUNCATE {tabla} CASCADE"));
@@ -463,10 +557,14 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
     assert_eq!(
         permisos,
         [
+            "mb_plataforma administradores: SELECT,UPDATE",
             "mb_plataforma bitacora: INSERT",
+            "mb_plataforma bitacora_admin: INSERT",
             "mb_plataforma bodegas: INSERT,SELECT,UPDATE",
             "mb_plataforma intentos_ingreso: INSERT,SELECT,UPDATE",
+            "mb_plataforma pagos_suscripcion: INSERT,SELECT",
             "mb_plataforma sesiones: INSERT,SELECT,UPDATE",
+            "mb_plataforma sesiones_admin: INSERT,SELECT,UPDATE",
             "mb_plataforma usuarios: INSERT,SELECT,UPDATE",
             "mb_tienda anulaciones: INSERT,SELECT",
             "mb_tienda bitacora: INSERT,SELECT",
@@ -494,6 +592,7 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
     assert_eq!(
         columnas,
         [
+            "mb_plataforma administradores.ultimo_paso",
             "mb_plataforma bodegas.version",
             "mb_plataforma intentos_ingreso.bloqueado_hasta",
             "mb_plataforma intentos_ingreso.clave",
@@ -503,6 +602,8 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
             "mb_plataforma sesiones.conocido",
             "mb_plataforma sesiones.motivo_cierre",
             "mb_plataforma sesiones.usada_en",
+            "mb_plataforma sesiones_admin.cerrada_en",
+            "mb_plataforma sesiones_admin.usada_en",
             "mb_plataforma usuarios.pin_hash",
             "mb_tienda bodegas.codigos_propios",
             "mb_tienda bodegas.revisadas_hasta",
@@ -527,16 +628,18 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
     // Al agregar: sin la hora, en `productos` sin `stock`, `contado` ni `edicion`, y en `ventas`
     // sin cuándo llegó ni de qué día es. En `anulaciones`, sin `en`. En `clientes`, sin `deuda`,
     // `ultima_vez` ni `edicion`, y en su libro, sin `en`: el `id` de un pago nace en el celular. En
-    // `gastos`, sin `en` ni nada de cuando se quita.
+    // `gastos`, sin `en` ni nada de cuando se quita. Una bodega nace solo con su nombre: ni plan ni
+    // fechas. Del panel, sin la hora, y en el libro de la suscripción sin lo de antes ni el número.
     let al_agregar = textos(
         &admin,
         "SELECT r.rolname || ' ' || c.relname || ': ' || string_agg(a.attname, ',' ORDER BY a.attname)
            FROM pg_roles r, pg_class c JOIN pg_attribute a ON a.attrelid = c.oid
           WHERE r.rolname IN ('mb_tienda', 'mb_plataforma') AND a.attnum > 0
             AND c.relnamespace = 'public'::regnamespace AND c.relkind = 'r'
-            AND c.relname IN ('anulaciones', 'bitacora', 'clientes', 'compras', 'costos', 'gastos',
-                              'movimientos_cuenta', 'movimientos_stock', 'productos',
-                              'venta_lineas', 'ventas')
+            AND c.relname IN ('administradores', 'anulaciones', 'bitacora', 'bitacora_admin',
+                              'bodegas', 'clientes', 'compras', 'costos', 'gastos',
+                              'movimientos_cuenta', 'movimientos_stock', 'pagos_suscripcion',
+                              'productos', 'sesiones_admin', 'venta_lineas', 'ventas')
             AND has_column_privilege(r.oid, c.oid, a.attnum, 'INSERT')
           GROUP BY r.rolname, c.relname ORDER BY 1",
     )
@@ -545,6 +648,10 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
         al_agregar,
         [
             "mb_plataforma bitacora: accion,antes,bodega_id,despues,dispositivo,objeto,usuario_id",
+            "mb_plataforma bitacora_admin: accion,administrador_id,antes,bodega_id,despues,objeto",
+            "mb_plataforma bodegas: id,nombre",
+            "mb_plataforma pagos_suscripcion: administrador_id,bodega_id,deshace,hasta,id,meses,monto,plan",
+            "mb_plataforma sesiones_admin: administrador_id,huella",
             "mb_tienda anulaciones: bodega_id,dispositivo,hora_celular,usuario_id,venta_id,version",
             "mb_tienda bitacora: accion,antes,bodega_id,despues,dispositivo,objeto,usuario_id",
             "mb_tienda clientes: bodega_id,celular,id,nombre,version",
@@ -573,7 +680,7 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
         roles,
         ["mb_plataforma f,f,f,f,f,0", "mb_tienda f,f,f,f,f,0"]
     );
-    // Solo las que mueven el stock y la deuda corren con los permisos de quien las creó, y no buscan tablas en
+    // Solo las que mueven el stock, la deuda y la suscripción corren con los permisos de quien las creó, y no buscan tablas en
     // ningún esquema que otro pueda llenar.
     let ajenas = textos(
         &admin,
@@ -587,7 +694,8 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
         ajenas,
         [
             "mover_deuda trigger search_path=\"\"",
-            "mover_stock trigger search_path=\"\""
+            "mover_stock trigger search_path=\"\"",
+            "mover_suscripcion trigger search_path=\"\""
         ]
     );
 }

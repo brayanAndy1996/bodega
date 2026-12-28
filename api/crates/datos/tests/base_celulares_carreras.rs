@@ -6,6 +6,7 @@
 mod comun;
 
 use comun::celulares::{DIA, HORA};
+use comun::panel::poner_plan;
 use comun::{A, HUELLA_A, PIN_HASH, PIN_NUEVO, Prueba, QUIEN_A, a_la_vez, en_ese_orden, preparar};
 use datos::{Apertura, Base, Cerrado, Cierre, Entrada, NuevoPin, Quien, motivo};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
@@ -157,7 +158,7 @@ async fn sueltos(prueba: &Prueba, pedidos: Vec<Pedido>) -> Vec<Result<Sale, Stri
 async fn ca_03_en_basico_dos_a_la_vez_dejan_uno(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = preparar(conexion);
     prueba.sembrar().await;
-    prueba.sql("UPDATE bodegas SET plan = 'basico'").await;
+    prueba.sql(&poner_plan("basico", None)).await;
     for ronda in 0..100_u8 {
         prueba.de_nuevo().await;
         prueba.abrir_a_mano(QUIEN_A, 0xA, None, HORA, HORA).await;
@@ -416,13 +417,11 @@ async fn ca_04_un_ingreso_que_espera_ve_el_plan_nuevo(
     prueba.sembrar().await;
     for (de, a, quedan) in [("negocio", "basico", 1), ("basico", "negocio", 4)] {
         prueba.de_nuevo().await;
-        prueba
-            .sql(&format!("UPDATE bodegas SET plan = '{de}'"))
-            .await;
+        prueba.sql(&poner_plan(de, None)).await;
         for n in 1..=3 {
             prueba.abrir_a_mano(dueno(n), n, None, DIA, HORA).await;
         }
-        let cambio = format!("UPDATE bodegas SET plan = '{a}' WHERE id = '{A}'");
+        let cambio = poner_plan(a, Some(A));
         let cambio = prueba.a_medias(&cambio).await;
         let tarea = tokio::spawn(hacer(prueba.base.clone(), Pedido::Entra(4, None)));
         prueba.hasta_que_espere(&tarea, 1).await;
@@ -443,9 +442,7 @@ async fn ca_04_un_cambio_de_plan_espera_al_ingreso(_: PgPoolOptions, conexion: P
     prueba.sembrar().await;
     for (de, a, quedan) in [("negocio", "basico", 4), ("basico", "negocio", 1)] {
         prueba.de_nuevo().await;
-        prueba
-            .sql(&format!("UPDATE bodegas SET plan = '{de}'"))
-            .await;
+        prueba.sql(&poner_plan(de, None)).await;
         for n in 1..=3 {
             prueba.abrir_a_mano(dueno(n), n, None, DIA, HORA).await;
         }
@@ -454,7 +451,7 @@ async fn ca_04_un_cambio_de_plan_espera_al_ingreso(_: PgPoolOptions, conexion: P
         let ingreso = tokio::spawn(hacer(prueba.base.clone(), Pedido::Entra(4, None)));
         prueba.hasta_que_espere(&ingreso, 1).await;
         let mut directa = prueba.directa("mb_migra").await;
-        let orden = format!("UPDATE bodegas SET plan = '{a}' WHERE id = '{A}'");
+        let orden = poner_plan(a, Some(A));
         let cambio = tokio::spawn(async move {
             let orden = AssertSqlSafe(orden);
             sqlx::raw_sql(orden).execute(&mut directa).await.unwrap();

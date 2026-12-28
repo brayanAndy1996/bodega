@@ -61,6 +61,8 @@ async fn ca_09_migrar_conserva_todo_menos_la_leche_y_la_sesion_sigue_sirviendo(
              INSERT INTO intentos_ingreso (clave, fallos) VALUES (sha256('x'), ARRAY[now()])",
         )
         .await;
+    // El plan se cambiaba así, sin dejar fila en ningún libro.
+    prueba.vienen_de_antes_de_la_020();
     let columnas = "SELECT count(*)::text FROM information_schema.columns
                      WHERE table_name = 'productos' AND column_name = 'codigo'";
     assert_eq!(prueba.texto(columnas).await, "0", "ya estaba la cuarta");
@@ -406,7 +408,8 @@ async fn ca_12_migrar_una_base_de_la_006_no_cambia_ninguna_venta(
     assert_eq!(prueba.texto(filas).await, "6 12");
 
     prueba.quitar_las_columnas_de_la_017().await;
-    MIGRADOR.run(&prueba.admin).await.unwrap();
+    // Hasta la 0016: la 0017 sí cambia permisos, y los mira `base_panel_migracion.rs`.
+    MIGRADOR.run_to(16, &prueba.admin).await.unwrap();
 
     assert_eq!(
         prueba.texto(vacios).await,
@@ -783,6 +786,8 @@ async fn ca_15_migrar_una_base_de_la_011_no_cambia_ninguna_fila_y_las_sesiones_s
             QUIEN_A.usuario
         ))
         .await;
+    // El plan se cambiaba así, sin dejar fila en ningún libro.
+    prueba.vienen_de_antes_de_la_020();
     let nueva = "SELECT concat_ws(' ',
                         (SELECT count(*) FROM information_schema.columns
                           WHERE table_name = 'sesiones' AND column_name = 'modelo'),

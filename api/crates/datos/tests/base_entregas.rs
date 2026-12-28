@@ -6,6 +6,7 @@ mod comun;
 
 use comun::celulares::{DIA, HORA, MINUTO, entrar};
 use comun::clientes::{CARMEN, fiado};
+use comun::panel::poner_plan;
 use comun::productos::{LECHE, creado};
 use comun::ventas::{Cuando, DeVenta, Linea, YAPE, ahora, intentar_vender, otro, vender, venta};
 use comun::{A, HUELLA_A, PIN_HASH, PIN_NUEVO, Prueba, QUIEN_A, QUIEN_B, preparar};
@@ -874,7 +875,7 @@ async fn ca_04_que_paso_antes_con_la_que_envia(_: PgPoolOptions, conexion: PgCon
 async fn ca_03_alternar_dos_en_basico_no_marca_nada(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = preparar(conexion);
     prueba.abrir().await;
-    prueba.sql("UPDATE bodegas SET plan = 'basico'").await;
+    prueba.sql(&poner_plan("basico", None)).await;
     for n in 1..=5 {
         let quien = en(DUENO, 0xC0 + u128::from(n % 2));
         let entro = entrar(&prueba.base, quien, PIN_HASH, &[n; 32]).await;
@@ -948,7 +949,7 @@ async fn ca_03_en_basico_el_celular_que_se_cerro_al_entrar_en_otro_entrega(
 ) {
     let prueba = preparar(conexion);
     abrir_con_vendedor(&prueba).await;
-    prueba.sql("UPDATE bodegas SET plan = 'basico'").await;
+    prueba.sql(&poner_plan("basico", None)).await;
     let inicio = ahora() - DIA;
     prueba.abrir_en(DUENO, 1, None, inicio, inicio).await;
     let en_otro = Quien {

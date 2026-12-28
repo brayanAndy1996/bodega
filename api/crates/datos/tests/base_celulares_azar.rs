@@ -6,6 +6,7 @@
 mod comun;
 
 use comun::celulares::{DIA, MINUTO};
+use comun::panel::poner_plan;
 use comun::{Prueba, celular, preparar};
 use datos::{Apertura, CelularAbierto, Cerrado, Cierre, Entrada, Huella, NuevoPin, Quien};
 use dominio::celulares::Modelo;
@@ -484,11 +485,7 @@ impl Bodega<'_> {
             "negocio"
         };
         let id = self.id();
-        self.prueba
-            .sql(&format!(
-                "UPDATE bodegas SET plan = '{plan}' WHERE id = '{id}'"
-            ))
-            .await;
+        self.prueba.sql(&poner_plan(plan, Some(id))).await;
     }
 
     /// Un vendedor deja de estar activo, o vuelve.

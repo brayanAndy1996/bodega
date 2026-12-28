@@ -1,18 +1,20 @@
 //! Lo que comparten las pruebas de `datos` que necesitan PostgreSQL: dos bodegas inventadas,
 //! los dos roles del servidor y `mb_migra`, que ve todo. Al terminar cada una, [`Saldos`]
-//! comprueba que el stock es la suma de su libro y que las ventas, las anulaciones, las deudas y
-//! los resúmenes cuadran.
+//! comprueba que el stock es la suma de su libro, que la suscripción es la del suyo, y que las ventas,
+//! las anulaciones, las deudas y los resúmenes cuadran.
 #![allow(dead_code)]
 
 pub mod celulares;
 pub mod clientes;
 pub mod hechas;
 pub mod pagos;
+pub mod panel;
 pub mod productos;
 pub mod resumen;
 pub mod stock;
 pub mod ventas;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use datos::{Alta, Base, Huella, Quien, ResultadoAlta, Suma};
@@ -63,8 +65,13 @@ pub const QUIEN_B: Quien = Quien {
 /// [`ventas::DESCUADRES`], [`hechas::DESCUADRES`] y [`clientes::DESCUADRES`]), que lo vendido de cada
 /// día es lo que responde `ventas_del_dia`, que lo que responde `cuenta_de` suma la deuda de cada
 /// cliente, y que el resumen y las ganancias son los de la segunda cuenta de [`resumen::Libros`]
-/// (`valores.md` de la 015). Va dentro de [`Prueba`]; una prueba que no la usa la crea al empezar.
-pub struct Saldos(PgConnectOptions);
+/// (`valores.md` de la 015). También que el plan y lo pagado de cada bodega son los de su libro
+/// ([`panel::DESCUADRES`], ADR 0014). Va dentro de [`Prueba`]; una prueba que no la usa la crea al empezar.
+pub struct Saldos {
+    conexion: PgConnectOptions,
+    /// Las bodegas vienen de antes de la 020: su plan pudo cambiar sin dejar fila.
+    vienen_de_antes: AtomicBool,
+}
 
 /// Los productos que no cuadran. Del libro solo valen las filas en la forma en que se vende hoy.
 const DESCUADRES: &str = "
@@ -86,10 +93,16 @@ const DESCUADRES: &str = "
 
 impl Saldos {
     pub fn de(conexion: &PgConnectOptions) -> Self {
-        Self(conexion.clone())
+        Self {
+            conexion: conexion.clone(),
+            vienen_de_antes: AtomicBool::new(false),
+        }
     }
 
-    async fn descuadres(conexion: &PgConnectOptions) -> Result<Vec<String>, sqlx::Error> {
+    async fn descuadres(
+        conexion: &PgConnectOptions,
+        vienen_de_antes: bool,
+    ) -> Result<Vec<String>, sqlx::Error> {
         let mut directa = PgConnection::connect_with(conexion).await?;
         let mut dicen = Vec::new();
         for (que, consulta) in [
@@ -104,6 +117,18 @@ impl Saldos {
                     .iter()
                     .map(|f| format!("{que}: {}", f.get::<&str, _>(0))),
             );
+        }
+        // Una base que no llegó a la 0017 no tiene ese libro.
+        let hay_libro = "SELECT to_regclass('pagos_suscripcion') IS NOT NULL";
+        if sqlx::query(hay_libro).fetch_one(&mut directa).await?.get(0) {
+            let filas = sqlx::query(panel::DESCUADRES)
+                .bind(vienen_de_antes)
+                .fetch_all(&mut directa)
+                .await?;
+            dicen.extend(filas.iter().map(|f| {
+                let fila: &str = f.get(0);
+                format!("la suscripción no cuadra con su libro: {fila}")
+            }));
         }
         let dias = sqlx::query(hechas::POR_DIA).fetch_all(&mut directa).await?;
         let deudas = sqlx::query(pagos::POR_BODEGA)
@@ -278,7 +303,8 @@ impl Drop for Saldos {
         if std::thread::panicking() {
             return;
         }
-        let conexion = self.0.clone();
+        let conexion = self.conexion.clone();
+        let vienen_de_antes = self.vienen_de_antes.load(Ordering::Relaxed);
         // En un hilo aparte: aquí se está dentro de un runtime, y no se puede esperar a otro.
         let resultado = std::thread::spawn(move || {
             tokio::runtime::Builder::new_current_thread()
@@ -286,7 +312,7 @@ impl Drop for Saldos {
                 .build()
                 .unwrap()
                 .block_on(async {
-                    let consulta = Self::descuadres(&conexion);
+                    let consulta = Self::descuadres(&conexion, vienen_de_antes);
                     tokio::time::timeout(Duration::from_secs(10), consulta).await
                 })
         })
@@ -307,7 +333,7 @@ pub struct Prueba {
     pub plataforma: PgPool,
     pub admin: PgPool,
     conexion: PgConnectOptions,
-    _saldos: Saldos,
+    saldos: Saldos,
 }
 
 pub fn preparar(conexion: PgConnectOptions) -> Prueba {
@@ -323,12 +349,18 @@ pub fn preparar(conexion: PgConnectOptions) -> Prueba {
         tienda,
         plataforma,
         admin: grupo(1, conexion.clone()),
-        _saldos: Saldos::de(&conexion),
+        saldos: Saldos::de(&conexion),
         conexion,
     }
 }
 
 impl Prueba {
+    /// Las bodegas se sembraron en una base de antes de la 020, donde el plan se cambiaba sin dejar
+    /// fila. Solo para las pruebas que migran una.
+    pub fn vienen_de_antes_de_la_020(&self) {
+        self.saldos.vienen_de_antes.store(true, Ordering::Relaxed);
+    }
+
     pub async fn sql(&self, orden: &str) {
         sqlx::raw_sql(AssertSqlSafe(orden.to_owned()))
             .execute(&self.admin)

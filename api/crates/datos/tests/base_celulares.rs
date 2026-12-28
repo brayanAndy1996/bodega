@@ -6,6 +6,7 @@
 mod comun;
 
 use comun::celulares::{DIA, HORA, MINUTO, modelo};
+use comun::panel::poner_plan;
 use comun::{
     A, B, CELULAR_A, DISPOSITIVO, DUENO_A, DUENO_B, HUELLA_A, HUELLA_B, PIN_HASH, PIN_NUEVO,
     Prueba, QUIEN_A, QUIEN_B, celular, preparar,
@@ -89,8 +90,7 @@ impl Prueba {
     }
 
     async fn plan(&self, plan: &str) {
-        self.sql(&format!("UPDATE bodegas SET plan = '{plan}'"))
-            .await;
+        self.sql(&poner_plan(plan, None)).await;
     }
 
     /// La bitácora en el orden en que se escribió: `usuario|dispositivo|acción|objeto`.
@@ -453,7 +453,10 @@ async fn ca_04_un_plan_que_no_se_conoce_es_una_falla(_: PgPoolOptions, conexion:
     let prueba = preparar(conexion);
     let [_, uno, ..] = prueba.con_cinco().await;
     prueba
-        .sql("ALTER TABLE bodegas DROP CONSTRAINT bodegas_plan_check")
+        .sql(
+            "ALTER TABLE bodegas DROP CONSTRAINT bodegas_plan_check;
+             ALTER TABLE pagos_suscripcion DROP CONSTRAINT pagos_suscripcion_plan_check",
+        )
         .await;
     prueba.plan("oro").await;
     let antes = prueba.foto().await;

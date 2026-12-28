@@ -88,7 +88,8 @@ async fn ca_06_migrar_una_base_de_la_016_deja_los_dos_vacios(
     assert_ne!(productos, "0");
     assert_ne!(movimientos, "0");
 
-    MIGRADOR.run(&prueba.admin).await.unwrap();
+    // Hasta la 0016: la 0017 sí cambia permisos, y los mira `base_panel_migracion.rs`.
+    MIGRADOR.run_to(16, &prueba.admin).await.unwrap();
 
     assert_eq!(columnas_de_la_017(&prueba).await, "3");
     assert_eq!(prueba.textos(VERSIONES).await, versiones);

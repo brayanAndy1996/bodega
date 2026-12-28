@@ -26,7 +26,16 @@ const TIENDA: &[&str] = &[
     "ventas",
 ];
 /// Tablas sin dueño de bodega, solo para `mb_plataforma`.
-const PLATAFORMA: &[&str] = &["intentos_ingreso"];
+///
+/// `pagos_suscripcion` sí es de una bodega, pero apunta a `administradores`, que no: su seguridad por
+/// fila se mira aparte, en `ca_08_el_libro_de_la_suscripcion_tiene_su_seguridad_por_fila`.
+const PLATAFORMA: &[&str] = &[
+    "administradores",
+    "bitacora_admin",
+    "intentos_ingreso",
+    "pagos_suscripcion",
+    "sesiones_admin",
+];
 
 const ROLES: &[&str] = &["mb_tienda", "mb_plataforma"];
 
@@ -176,4 +185,20 @@ async fn ca_09_una_clave_o_referencia_sin_bodega_se_denuncia(base: PgPool) {
             "peor: peor_ref no incluye bodega_id",
         ]
     );
+}
+
+/// Spec 020, CA-8: lo único que le falta para ser como una tabla de tienda es quien anotó el pago, que
+/// no es de ninguna bodega. Su seguridad por fila está puesta y no deja ver nada a `mb_tienda`.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_08_el_libro_de_la_suscripcion_tiene_su_seguridad_por_fila(base: PgPool) {
+    let _saldos = Saldos::de(&base.connect_options());
+    let tienda = [TIENDA, &["pagos_suscripcion"]].concat();
+    assert_eq!(
+        denuncias(&base, &tienda).await,
+        ["pagos_suscripcion: pagos_suscripcion_administrador_id_fkey no incluye bodega_id"]
+    );
+    let reglas = "SELECT string_agg(concat_ws(' ', policyname, roles, cmd, qual, with_check), '; ')
+                    FROM pg_policies WHERE tablename = 'pagos_suscripcion'";
+    let reglas: String = sqlx::query(reglas).fetch_one(&base).await.unwrap().get(0);
+    assert_eq!(reglas, "todas_las_bodegas {mb_plataforma} ALL true true");
 }

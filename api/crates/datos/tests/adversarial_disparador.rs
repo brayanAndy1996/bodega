@@ -1,5 +1,6 @@
-//! Ataque a las funciones que mueven el stock (spec 005, tarea A1) y la deuda (spec 010, CA-10): lo
-//! que podría hacer quien logre inyectar SQL con uno de los dos roles del servidor.
+//! Ataque a las funciones que mueven el stock (spec 005, tarea A1), la deuda (spec 010, CA-10) y la
+//! suscripción (spec 020, CA-8): lo que podría hacer quien logre inyectar SQL con uno de los dos
+//! roles del servidor.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod comun;
@@ -120,5 +121,51 @@ async fn ca_10_nadie_mueve_una_deuda_con_una_tabla_propia(
         (lograron, prueba.clientes().await),
         (Vec::new(), antes),
         "movieron la deuda sin pasar por la cuenta"
+    );
+}
+
+/// Spec 020, CA-8: con `mover_suscripcion` en una tabla suya, quien inyecte SQL se activaría la bodega
+/// sin dejar fila en el libro.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_08_nadie_mueve_una_suscripcion_con_una_tabla_propia(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = preparar(conexion);
+    prueba.sembrar().await;
+    let planes = "SELECT concat_ws('|', id, plan, coalesce(pago_hasta::text, '-')) FROM bodegas
+                   ORDER BY 1";
+    let antes = prueba.textos(planes).await;
+    assert_eq!(antes, [A, B].map(|id| format!("{id}|negocio|-")));
+    let mut lograron = Vec::new();
+    for rol in ["mb_tienda", "mb_plataforma"] {
+        let mut intruso = prueba.directa(rol).await;
+        for bodega in [A, B] {
+            let ataque = format!(
+                "BEGIN;
+                 SELECT set_config('app.bodega_id', '{A}', true);
+                 CREATE TEMP TABLE falso (bodega_id uuid, plan text, hasta timestamptz,
+                                          plan_antes text, hasta_antes timestamptz) ON COMMIT DROP;
+                 CREATE TRIGGER falso BEFORE INSERT ON falso
+                     FOR EACH ROW EXECUTE FUNCTION public.mover_suscripcion();
+                 INSERT INTO falso VALUES ('{bodega}', 'basico', now() + interval '9 years');
+                 COMMIT;"
+            );
+            let resultado = sqlx::raw_sql(AssertSqlSafe(ataque))
+                .execute(&mut intruso)
+                .await;
+            if resultado.is_ok() {
+                lograron.push(format!("{rol} en {}", &bodega.to_string()[35..]));
+            }
+            sqlx::raw_sql("ROLLBACK")
+                .execute(&mut intruso)
+                .await
+                .unwrap();
+        }
+    }
+    assert_eq!(
+        (lograron, prueba.textos(planes).await),
+        (Vec::new(), antes),
+        "movieron la suscripción sin pasar por su libro"
     );
 }

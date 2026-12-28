@@ -53,6 +53,10 @@ jest.mock('expo-image-manipulator', () =>
   jest.requireActual<typeof import('./tests/modulos')>('./tests/modulos').achicador,
 );
 
+/** Letra por letra, como en `contrato/valores.md`. */
+const SU_FOTO_ES_ESTA =
+  'Tu producto ya está guardado, pero su foto es esta. Si no la quieres, toca «Quitar foto» y guarda otra vez.';
+
 let servidor: ReturnType<typeof prepararCelular>;
 beforeEach(() => {
   servidor = prepararCelular();
@@ -318,7 +322,8 @@ describe('CA-17 · la respuesta se perdió y además otro celular puso la suya',
     expect(fotoDe(GLORIA.id)).toBe(1);
   });
 
-  it('tras un choque se pierde la respuesta y se descarta la suya: queda lo que muestra la caja', async () => {
+  /** Hubo un choque, la suya entró sin que se supiera y la persona la descartó. */
+  async function descartarLaQueEntro() {
     await abrirEdicion(servidor, conFoto(servidor, GLORIA, 1));
     await elegirUna(T.cambiar);
     servidor.otroCelularPoneFoto(GLORIA.id, idDeFoto(2), laDelServidor(2));
@@ -327,11 +332,70 @@ describe('CA-17 · la respuesta se perdió y además otro celular puso la suya',
     await guardar();
     await tocar(T.quitar);
     await asentar();
-    const enCaja = enLaCaja();
+    expect(enLaCaja()).toBe(delServidor(2));
     await guardar();
-    if (screen.queryByText(TEXTO.guardado) === null) return;
-    // Dijo «Listo»: lo que quedó es lo que se veía.
-    expect({ quedo: fotosALaVista()[0] ?? null }).toEqual({ quedo: enCaja });
+    await asentar();
+    expect(avisos()).toEqual([SU_FOTO_ES_ESTA]);
+    expect(enLaCaja()).toBe(1);
+    expect(fotoDe(GLORIA.id)).toBe(1);
+  }
+
+  it('tras un choque se pierde la respuesta y se descarta la suya: la muestra, y guardar la deja', async () => {
+    await descartarLaQueEntro();
+    await guardar();
+    expect(avisos()).toEqual([TEXTO.guardado]);
+    expect(fotoDe(GLORIA.id)).toBe(1);
+    expect(fotosALaVista()).toEqual([1]);
+    expect(servidor.de('quitar_foto')).toEqual([]);
+  });
+
+  it('o «Quitar foto» y guardar la quita', async () => {
+    await descartarLaQueEntro();
+    await tocar(T.quitar);
+    expect(enLaCaja()).toBeNull();
+    await guardar();
+    expect(avisos()).toEqual([TEXTO.guardado]);
+    expect(servidor.producto(GLORIA.id).foto).toBeUndefined();
+    expect(fotosALaVista()).toEqual([]);
+  });
+
+  it.each<[string, () => Promise<void>]>([
+    ['sin tocar la foto', () => Promise.resolve()],
+    ['al cambiarla', () => elegirUna(T.cambiar)],
+    ['al quitarla', () => tocar(T.quitar)],
+    [
+      'al repetir la que entró sin saberlo',
+      async () => {
+        await elegirUna(T.cambiar);
+        servidor.responder('poner_foto', 'se_pierde');
+        await guardar();
+        expect(avisos()).toEqual([T.faltaLaFoto]);
+      },
+    ],
+    [
+      'al quitar la que entró sin saberlo',
+      async () => {
+        await elegirUna(T.cambiar);
+        servidor.responder('poner_foto', 'se_pierde');
+        await guardar();
+        await tocar(T.quitar);
+      },
+    ],
+    [
+      'al quedarse con la del otro celular',
+      async () => {
+        await elegirUna(T.cambiar);
+        servidor.otroCelularPoneFoto(GLORIA.id, idDeFoto(2), laDelServidor(2));
+        await guardar();
+        expect(avisos()).toEqual([T.faltaPorque(MENSAJE.fotoCambiada)]);
+        await tocar(T.quitar);
+      },
+    ],
+  ])('%s, el aviso de «su foto es esta» no sale', async (_, hacer) => {
+    await abrirEdicion(servidor, conFoto(servidor, GLORIA, 1));
+    await hacer();
+    await guardar();
+    expect(avisos()).toEqual([TEXTO.guardado]);
   });
 });
 

@@ -86,7 +86,7 @@ En este orden. Lo que no cumple es 422 y no toca la base ni el disco.
 | Poner y quitar, por bodega | De una en una, con 5 segundos de espera | 503 `no_disponible` |
 | Ver, por bodega | Lo mismo, en otra fila | 503 `no_disponible` |
 | Abrir y escribir de nuevo, en todo el servidor | 2 a la vez | espera su turno |
-| Leer del disco, en todo el servidor | 8 a la vez | espera su turno |
+| Leer, escribir y borrar en el disco, en todo el servidor | 8 a la vez | espera su turno |
 | Cada paso con el disco | 2.5 segundos | 503 `no_disponible` |
 
 - 3 000 fotos normales son unos 150 MB; lo peor, unos 740 MB.
@@ -98,7 +98,7 @@ En este orden. Lo que no cumple es 422 y no toca la base ni el disco.
 - `{FOTOS_CARPETA}/{bodega_id}/{foto_id}.jpg`. Los dos nombres salen de un `Uuid` ya leído, nunca del texto que llegó.
 - Carpetas `0700` y archivos `0600`, del usuario `servidor`.
 - Se escribe en un `.tmp`, se fuerza al disco, se le cambia el nombre y se fuerza la carpeta.
-- `FOTOS_CARPETA` es obligatoria. Al arrancar se prueba a escribir ahí. Si no se puede: «FOTOS_CARPETA no sirve: el servidor no puede escribir en esa carpeta», y no arranca. Si la carpeta no existe tampoco arranca, y no la crea: así un volumen mal montado se nota.
+- `FOTOS_CARPETA` es obligatoria. Al arrancar se prueba a escribir ahí. Sin la variable: «falta la variable FOTOS_CARPETA», como las demás. Si no se puede: «FOTOS_CARPETA no sirve: el servidor no puede escribir en esa carpeta», y no arranca. Si la carpeta no existe tampoco arranca, y no la crea: así un volumen mal montado se nota.
 - Los bytes libres son los que puede usar un programa cualquiera («avail» en `df`), sin la reserva de `root`.
 
 **Poner, paso a paso**, con la fila de fotos de esa bodega tomada:
@@ -107,7 +107,11 @@ En este orden. Lo que no cumple es 422 y no toca la base ni el disco.
 2. Se borra de su carpeta todo lo que no está en uso.
 3. Se escribe el archivo nuevo.
 4. Con el candado otra vez, se cambia `productos.foto`, solo si sigue siendo la de `antes`, y se confirma.
-5. Se borra el archivo de antes.
+5. Se borra el archivo de antes. Si falla o vence, la respuesta es 200 igual: la nueva ya quedó.
+
+- **Repetir la que ya está puesta**: si su archivo está, 200 sin escribir nada, también sin lugar en el disco. Si falta, se escribe otra vez, con las reglas de siempre.
+- **Quitar**: se cambia la base, se confirma y se borra el archivo enseguida. Si el disco falla, 200 igual, y lo borra el siguiente «poner».
+- **La fila de fotos de la bodega dura hasta que termina el trabajo con el disco**, no hasta que vence el plazo. Si no, una limpieza trabada que se suelta tarde borra, con su lista vieja, la foto que entró después.
 
 | Si se corta | Queda | Se arregla |
 | --- | --- | --- |

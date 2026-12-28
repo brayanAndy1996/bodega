@@ -54,7 +54,7 @@ useFoto(id?: string): string | null     // la dirección del archivo; si falta, 
 - `recibir_cuerpo` lee el cuerpo **antes** de mirar la sesión y exige `{`. En esta ruta no lo toca: lo lee la ruta, con sesión, fila, tope y plazo.
 - Si se rechaza antes de leerlo, se sigue leyendo y botando. Si no, a quien sube despacio se le corta (20 de 20 en la sonda) y la app diría «sin conexión».
 - Un JPEG cortado a la mitad se abre sin error. Lo frena la regla de los dos últimos bytes.
-- Los turnos de disco se sueltan al terminar el trabajo, no al vencer el plazo, como en `pines.rs`. Si no, un disco congelado ocupa los hilos de los PIN.
+- Los turnos de disco se sueltan al terminar el trabajo, no al vencer el plazo, como en `pines.rs`. Si no, un disco congelado ocupa los hilos de los PIN. La fila de fotos de la bodega, igual: ver «En el disco».
 - `expo-image-picker` solo, sin `app.json`, pide el micrófono (comprobado). Va con `microphonePermission: false`, en el esqueleto. Con `cameraPermission: false` **quitaría la cámara al escáner**.
 - Los módulos nuevos se cargan con `import()`: arriba del archivo, la app ya instalada puede no abrir.
 

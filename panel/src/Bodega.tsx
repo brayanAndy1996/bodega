@@ -26,8 +26,6 @@ type Aviso = { tono: 'bien' | 'ojo' | 'mal'; texto: string };
 
 export function Bodega({ id }: { id: string }) {
   const [vuelta, setVuelta] = useState(0);
-  /** La última pedida: una respuesta que llega tarde no puede quedarse con la de antes. */
-  const pedida = useRef(0);
   const [carga, setCarga] = useState<Carga | null>(null);
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const [activando, setActivando] = useState(false);
@@ -52,8 +50,8 @@ export function Bodega({ id }: { id: string }) {
 
   const actual = carga?.vuelta === vuelta ? carga : null;
   const datos = actual && 'datos' in actual ? actual.datos : null;
-  const poner = (nuevos: BodegaConPagos) => setCarga({ vuelta: pedida.current, datos: nuevos });
-  const recargar = () => setVuelta((pedida.current += 1));
+  const poner = (nuevos: BodegaConPagos) => setCarga({ vuelta, datos: nuevos });
+  const recargar = () => setVuelta((antes) => antes + 1);
   /** La bodega cambió mientras se miraba: se dice, y se trae la de ahora. */
   const cambio = (mensaje: string) => {
     setAviso({ tono: 'mal', texto: mensaje });

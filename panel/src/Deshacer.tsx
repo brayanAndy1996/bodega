@@ -47,7 +47,8 @@ export function Deshacer({
       deshacerActivacion(url, token, bodegaId, activacion_id),
     );
     enCurso.current = false;
-    if (!r) return;
+    // Con la hoja ya cerrada, la bodega se pidió otra vez: lo que llega tarde no la tapa.
+    if (!r || !hoja.current?.open) return;
     setEnviando(false);
     if (r.estado === 'listo') return alDeshecho(r.datos);
     // Un 503 puede llegar cuando la base se cayó al guardar.

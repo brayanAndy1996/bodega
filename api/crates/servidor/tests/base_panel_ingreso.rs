@@ -544,7 +544,7 @@ async fn ca_04_la_orden_empieza_los_topes_de_cero(_: PgPoolOptions, conexion: Pg
     nueva.entra(&afuera, &nueva.codigo()).await.token(201);
 }
 
-/// Veinte códigos a la vez con la contraseña correcta, desde veinte conexiones y en dos servidores: se
+/// Veinte códigos a la vez con la contraseña correcta, desde veinte conexiones y en siete servidores: se
 /// miran 5.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_04_veinte_codigos_a_la_vez_se_miran_cinco(
@@ -553,12 +553,14 @@ async fn ca_04_veinte_codigos_a_la_vez_se_miran_cinco(
 ) {
     let _turno = sin_vecinos();
     let prueba = Prueba::nueva(conexion);
-    let servidores = [prueba.servidor(CLAVE), prueba.servidor(CLAVE)];
+    // Siete: ninguno recibe más ingresos que los tres que puede calcular a la vez, y nadie agota sus
+    // 5 segundos de espera en una máquina lenta.
+    let servidores: Vec<Router> = (0..7).map(|_| prueba.servidor(CLAVE)).collect();
     let cuenta = prueba.crea_al_administrador(EJEMPLO).await;
     let pedidos = otros_malos(&cuenta.semilla, ahora(), 20)
         .into_iter()
         .enumerate()
-        .map(|(n, codigo)| (desde_otra(&servidores[n % 2], n), cuenta.ingreso(&codigo)))
+        .map(|(n, codigo)| (desde_otra(&servidores[n % 7], n), cuenta.ingreso(&codigo)))
         .collect();
     let respuestas = a_la_vez(pedidos).await;
     let mut mirados = 0;
@@ -579,6 +581,22 @@ async fn ca_04_veinte_codigos_a_la_vez_se_miran_cinco(
     );
 }
 
+/// Espera a que el pedido se detenga en la base. Antes calcula la contraseña, y eso tarda lo que tarde la
+/// máquina: [`esperan`] da un segundo, y aquí no alcanza. `false` si terminó sin detenerse.
+async fn se_detiene<T>(prueba: &Prueba, pedido: &tokio::task::JoinHandle<T>) -> bool {
+    let detenidos = "SELECT count(*)::text FROM pg_stat_activity
+                      WHERE datname = current_database() AND usename = 'mb_plataforma'
+                        AND wait_event_type = 'Lock'";
+    let inicio = Instant::now();
+    while !pedido.is_finished() && inicio.elapsed() < Duration::from_secs(30) {
+        if prueba.filas(detenidos).await != ["0"] {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(3)).await;
+    }
+    false
+}
+
 /// Cortar la conexión no ahorra un intento: el que ya estaba en la base queda contado, en la conexión y en
 /// los códigos.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
@@ -595,7 +613,7 @@ async fn ca_04_cortar_no_ahorra_un_intento(_: PgPoolOptions, conexion: PgConnect
         let pedido = [tokio::spawn(
             async move { entrar_al_panel(&app, cuerpo).await },
         )];
-        let llego = esperan(&prueba, "mb_plataforma", 1, &pedido).await;
+        let llego = se_detiene(&prueba, &pedido[0]).await;
         pedido[0].abort();
         fuera.rollback().await.unwrap();
         assert!(llego, "no llegó a contar el intento");

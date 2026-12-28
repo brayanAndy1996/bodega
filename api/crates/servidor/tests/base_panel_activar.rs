@@ -9,6 +9,7 @@ use axum::Router;
 use comun::panel::*;
 use comun::*;
 use serde_json::{Value, json};
+use sqlx::AssertSqlSafe;
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
 use tokio::task::JoinSet;
 
@@ -486,6 +487,77 @@ async fn ca_12_cien_rondas_a_la_vez(_: PgPoolOptions, conexion: PgConnectOptions
     let filas = prueba.libro_de_pagos().await;
     let puestas = filas.iter().filter(|fila| fila.ends_with("|-")).count();
     assert_eq!(puestas, activadas, "un 200 que no quedó, o un 409 que sí");
+}
+
+/// Activar y deshacer hacen la fila de accesos de su bodega: aunque diez administradores insistan en una
+/// que está trabada, en la base espera uno solo. Si no, ocuparían las ocho conexiones con que el servidor
+/// mira las sesiones, y las demás bodegas no podrían ni ver su lista.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_12_una_bodega_trabada_no_ocupa_las_conexiones(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let _turno = sin_vecinos();
+    let prueba = Prueba::nueva(conexion);
+    let app = prueba.servidor(CLAVE);
+    for n in [1, 2] {
+        prueba.sembrar(&inventada(n)).await;
+    }
+    let vecina = prueba.sesion(&celular_de(2), DISPOSITIVO, 1).await;
+    let mut admins = Vec::new();
+    for n in 1..=10 {
+        let usuario = format!("ejemplo{n}");
+        prueba.administrador(&usuario).await;
+        admins.push(prueba.sesion_del_panel(&usuario, n).await);
+    }
+    let puesta = activar_un_mes(&app, &admins[0], (1, 100), "negocio").await;
+    let siguiente = puesta.json(200)["si_activas"][0].clone();
+    let datos = datos_de_activacion("negocio", 1, 3_000, siguiente.as_str().unwrap());
+    for metodo in ["PUT", "DELETE"] {
+        for token in &admins {
+            prueba.sin_mirar(token).await;
+        }
+        let mut candado = desde_fuera(&prueba).await;
+        let sola = format!(
+            "SELECT id FROM bodegas WHERE id = '{}' FOR UPDATE",
+            bodega_id(1)
+        );
+        sqlx::raw_sql(AssertSqlSafe(sola))
+            .execute(&mut *candado)
+            .await
+            .unwrap();
+        let mut insisten = JoinSet::new();
+        for (a, token) in (1..).zip(&admins) {
+            let (app, token, datos) = (app.clone(), token.clone(), datos.clone());
+            insisten.spawn(async move {
+                if metodo == "PUT" {
+                    activar(&app, &token, (1, a), datos).await
+                } else {
+                    deshacer(&app, &token, (1, 404)).await
+                }
+            });
+        }
+        // Cada uno ya pasó su sesión: lo que falta es su turno.
+        for token in &admins {
+            prueba.la_miraron(token).await;
+        }
+        let detenidos = "SELECT count(*)::text FROM pg_stat_activity
+                          WHERE datname = current_database() AND usename = 'mb_plataforma'
+                            AND wait_event_type = 'Lock'";
+        let detenidos = prueba.filas(detenidos).await;
+        let lista = listar(&app, &vecina).await;
+        candado.rollback().await.unwrap();
+        assert_eq!(detenidos, ["1"], "{metodo}: esperan en la base");
+        assert_eq!(lista.par(), SIN_PRODUCTOS, "{metodo}: la vecina");
+        // Al soltarse pasan todos, uno detrás del otro.
+        let respuestas = insisten.join_all().await;
+        let previstos = if metodo == "PUT" {
+            [&[200][..], &[409; 9]].concat()
+        } else {
+            vec![404; 10]
+        };
+        assert_eq!(estados(&respuestas), previstos, "{metodo}");
+    }
 }
 
 // --- CA-13 ---

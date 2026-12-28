@@ -397,6 +397,55 @@ async fn ca_12_deshacer_devuelve_el_plan_y_la_fecha_de_antes(
     prueba.bitacora_y_libro_cuadran().await;
 }
 
+/// Cuál es la última lo dice el orden del libro, no la hora ni el identificador: tres con la misma hora,
+/// y tres con la hora al revés porque el reloj del servidor se atrasó. Se ven y se deshacen en su orden.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_12_la_ultima_no_se_elige_por_la_hora(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let prueba = preparar(conexion);
+    sembrar(&prueba).await;
+    let base = &prueba.base;
+    for (caso, hora, ids) in [
+        ("a la misma hora", "now()", [0xD3, 0xD2, 0xD1]),
+        (
+            "con la hora al revés",
+            "now() - numero * interval '1 minute'",
+            [0xE3, 0xE2, 0xE1],
+        ),
+    ] {
+        for id in ids {
+            let queda = prueba.mas_meses(fin(&ver(base, A).await), 1).await;
+            activada(base, A, activacion(id, Negocio, 1, 3000, queda)).await;
+        }
+        prueba
+            .sql(&format!("UPDATE pagos_suscripcion SET en = {hora}"))
+            .await;
+        let en_orden = ids.map(Uuid::from_u128);
+        for quedan in (1..=3).rev() {
+            let vista = ver(base, A).await;
+            let ultima = vista.al_deshacer.map(|si| si.activacion);
+            assert_eq!(
+                ultima,
+                Some(en_orden[quedan - 1]),
+                "{caso}, quedan {quedan}"
+            );
+            // De la más nueva a la más vieja, también las deshechas.
+            let vistas: Vec<Uuid> = vista.pagos.iter().map(|p| p.id).take(3).collect();
+            let al_reves: Vec<Uuid> = en_orden.into_iter().rev().collect();
+            assert_eq!(vistas, al_reves, "{caso}, quedan {quedan}");
+            for id in &ids[..quedan - 1] {
+                let respuesta = deshacer(base, A, *id).await;
+                assert_eq!(
+                    que_paso_al_deshacer(&respuesta),
+                    "cambiada",
+                    "{caso}, {id:x}"
+                );
+            }
+            deshecha(base, A, ids[quedan - 1]).await;
+        }
+        assert_eq!(ver(base, A).await.al_deshacer, None, "{caso}");
+    }
+}
+
 /// Corregir es deshacer y activar otra vez. Lo que se deshace después es siempre la última que vale,
 /// aunque en medio haya deshechas, y una ya deshecha se puede volver a pedir sin que cambie nada.
 #[sqlx::test(migrator = "datos::MIGRADOR")]

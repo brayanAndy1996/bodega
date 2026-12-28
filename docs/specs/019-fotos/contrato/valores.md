@@ -53,6 +53,7 @@ En este orden. Lo que no cumple es 422 y no toca la base ni el disco.
 2. Empieza en `FF D8 FF` y termina en `FF D9`.
 3. Su cabecera dice 600 × 600. Se mira **antes** de abrirla y antes de pedir memoria, también en lo que la biblioteca entendió: si las dos lecturas no dicen lo mismo, no sirve.
 4. Se puede leer como JPEG, con 100 pasadas como máximo.
+5. Escrita de nuevo pesa 300 000 bytes o menos, que es lo que guarda el celular. Solo pasa de ahí una trucada.
 
 | Archivo | Resultado |
 | --- | --- |
@@ -73,7 +74,7 @@ En este orden. Lo que no cumple es 422 y no toca la base ni el disco.
 
 - La imagen se abre y se escribe de nuevo, con calidad 75. Del archivo que llegó no queda ningún byte: solo salen los puntos de la imagen. ✔
 - Mide siempre 600 × 600. La orientación que diga el archivo no se usa: la app ya la envía derecha.
-- Pesos con la sonda: una foto normal llega con 41 KB y queda en 49; una con mucho grano, 60 y 68; ruido puro, lo peor, 139 y 247. ✔
+- Pesos con la sonda: una foto normal llega con 41 KB y queda en 49; una con mucho grano, 60 y 68; ruido puro, 139 y 247. ✔
 - Tarda de 10 a 25 milisegundos ✔, con la imagen dos veces en memoria: unos 2 MB.
 
 ## Topes
@@ -89,7 +90,7 @@ En este orden. Lo que no cumple es 422 y no toca la base ni el disco.
 | Leer, escribir y borrar en el disco, en todo el servidor | 8 a la vez | espera su turno |
 | Cada paso con el disco | 2.5 segundos | 503 `no_disponible` |
 
-- 3 000 fotos normales son unos 150 MB; lo peor, unos 740 MB.
+- 3 000 fotos normales son unos 150 MB; lo peor, unos 900 MB.
 - Los 5 GB son para la base: comparte el disco, y si se llena nadie vende. Si el disco se llena igual al escribir, la respuesta es la misma.
 - Las filas de fotos son aparte de la de ventas. Solo el paso con la base, de milisegundos, va en la de siempre.
 

@@ -207,3 +207,4 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Acceso y sesiones | Una foto que el celular nunca puede guardar → no se baja sin parar | 019 |
 | Acceso y sesiones | Volver mientras se prepara una foto y elegir otra, en la misma sesión o en la siguiente → la primera no borra la segunda | 019 |
 | Acceso y sesiones | La foto entra, la respuesta se pierde y la persona la quita → queda sin foto, o la app dice que no pudo | 019 |
+| Acceso y sesiones | Una foto de puntos al azar, muy comprimida, que al escribirse de nuevo pesa más de lo que guarda el celular → no se acepta, o queda en 300 000 bytes o menos | 019 |

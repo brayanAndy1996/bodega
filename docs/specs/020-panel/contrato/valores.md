@@ -140,7 +140,9 @@ Registrada el 2026-12-22: su prueba cubre hasta el 2027-01-06. ✔ con dos cálc
 | --- | --- |
 | El mismo pedido dos veces, o veinte a la vez | 200 todas, un solo pago |
 | Se repite después de deshacerlo | 200 con la bodega de ahora. No revive |
-| Mismo `activacion_id`, otro plan, meses, monto o día | 409 `activacion_ya_guardada` |
+| Mismo `activacion_id`, otro plan, meses, monto o día | 409 `activacion_ya_guardada`, también si ya se deshizo |
+| Repetir uno que ya se guardó, aunque hoy pase del tope o cambie el día | se reconoce primero: 200 |
+| Pasa del tope y además la bodega cambió | 422 primero |
 | Dos pestañas activan 1 mes viendo lo mismo | un 200 y un 409 `bodega_cambiada` |
 | Se confirma pasada la medianoche y la fecha ya es otra | 409 `bodega_cambiada` |
 | Deshacer la última | 200: vuelven el plan y el `pago_hasta` de antes |
@@ -153,7 +155,7 @@ Registrada el 2026-12-22: su prueba cubre hasta el 2027-01-06. ✔ con dos cálc
 - Nada se borra: la fila deshecha sigue a la vista, tachada.
 - **Monto**: céntimos, de 0 a 9 999 999. Con 0 se lee «Sin cobro». El panel no sabe cuánto cuesta cada plan.
 
-**Al quedar en Básico**, activando o deshaciendo, y en la misma transacción: se cierran con motivo `cambio_de_plan` todas las sesiones abiertas, menos las del último celular que usó el dueño. Lo que esos celulares ya vendieron entra igual, sin marca. Volver a Negocio no las reabre.
+**Al pasar de Negocio a Básico**, activando o deshaciendo (renovar Básico no cierra nada), y en la misma transacción: se cierran con motivo `cambio_de_plan` todas las sesiones abiertas, menos las del celular abierto que el dueño usó último. Si el dueño no tiene ninguno abierto, queda el último que usó alguien. Lo que esos celulares ya vendieron entra igual, sin marca. Volver a Negocio no las reabre.
 
 ## Buscar
 

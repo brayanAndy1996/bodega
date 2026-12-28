@@ -3,6 +3,7 @@ import type { Pago } from '@mi-bodega/cliente';
 import { useEffect, useState } from 'react';
 
 import type { Centimos } from '../calculo';
+import type { FotoElegida } from '../fotos/reducir';
 import type { Linea } from '../ventas/lineas';
 
 /** Lo que «Cobrar» le cuenta a «Venta lista». */
@@ -26,6 +27,8 @@ type Recados = {
   nuevo?: { codigo?: string; aviso?: string };
   /** El formulario pidió un código: el escáner se lo entrega y vuelve. */
   alLeer?: (codigo: string) => void;
+  /** El formulario pidió una foto: «Foto» se la entrega y vuelve. */
+  alElegirFoto?: (foto: FotoElegida) => void;
   /** El producto que se acaba de guardar y lo que su detalle tiene que decir. */
   guardado?: { id: string; aviso: string };
   /** La venta recién confirmada. */

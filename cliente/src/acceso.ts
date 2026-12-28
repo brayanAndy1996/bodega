@@ -279,6 +279,11 @@ function leerLista(cuerpo: unknown): ListaProductos | undefined {
   return { productos, hay_mas };
 }
 
+const leerBytes = (cuerpo: unknown) =>
+  esObjeto(cuerpo) && typeof cuerpo.byteLength === 'number'
+    ? new Uint8Array(cuerpo as unknown as ArrayBuffer)
+    : undefined;
+
 const leerProducto = (cuerpo: unknown) => (esProducto(cuerpo) ? cuerpo : undefined);
 
 function leerProductoDueno(cuerpo: unknown): ProductoDueno | undefined {
@@ -637,6 +642,74 @@ export function guardarProductoDueno(
       }),
     [200, 201],
     leerProductoDueno,
+  );
+}
+
+/**
+ * `foto` nace en el celular: repetirla con el mismo identificador no cambia nada. `antes` es la que se
+ * veía al elegirla; `null`, ninguna.
+ */
+export function ponerFoto(
+  url: string,
+  token: string,
+  producto: string,
+  foto: string,
+  antes: string | null,
+  jpeg: Uint8Array,
+): Promise<Resultado<Producto>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).PUT('/v1/productos/{producto_id}/foto/{foto_id}', {
+        headers: { ...conSesion(token), 'content-type': 'image/jpeg' },
+        params: {
+          path: { producto_id: producto, foto_id: foto },
+          query: { antes: antes ?? undefined },
+        },
+        // El contrato dice que los bytes de una imagen son un texto.
+        body: jpeg as unknown as string,
+        bodySerializer: (bytes) => bytes,
+        signal,
+      }),
+    [200],
+    leerProducto,
+  );
+}
+
+/** `foto` es la que se ve: si el producto ya tiene otra, no se quita. */
+export function quitarFoto(
+  url: string,
+  token: string,
+  producto: string,
+  foto: string,
+): Promise<Resultado<Producto>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).DELETE('/v1/productos/{producto_id}/foto/{foto_id}', {
+        headers: conSesion(token),
+        params: { path: { producto_id: producto, foto_id: foto } },
+        signal,
+      }),
+    [200],
+    leerProducto,
+  );
+}
+
+/** Los bytes como llegaron: quien los guarda mira si son una foto. */
+export function bajarFoto(
+  url: string,
+  token: string,
+  foto: string,
+): Promise<Resultado<Uint8Array>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).GET('/v1/fotos/{foto_id}', {
+        headers: conSesion(token),
+        params: { path: { foto_id: foto } },
+        parseAs: 'arrayBuffer',
+        signal,
+      }),
+    [200],
+    leerBytes,
   );
 }
 

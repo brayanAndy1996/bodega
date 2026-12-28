@@ -14,6 +14,13 @@ import { deleteDatabaseAsync, openDatabaseAsync, type SQLiteDatabase } from 'exp
 import { AppState } from 'react-native';
 
 import { direccionDelServidor } from '../conexion/direccion';
+import {
+  abrirFotos,
+  borrarFotos,
+  cerrarFotos,
+  dejarSoloLasDe,
+  haySenal,
+} from '../fotos/guardadas';
 import { crearFila } from './fila';
 
 /** Horas del celular, en milisegundos. */
@@ -118,6 +125,7 @@ export function abrirCatalogo(
       dejarDeSeguir: () => {},
     };
     abierto = mio;
+    abrirFotos(sesion);
     mio.lectura = leerLoGuardado(mio, antes);
     mio.dejarDeSeguir = seguir(mio);
   }
@@ -172,10 +180,10 @@ export function mostrarCorregido(token: string, cliente: Cliente): void {
 export async function perderSesion(token: string, fallo: Catalogo['fallo']): Promise<void> {
   if (abierto?.sesion.token !== token) return;
   cerrar(fallo);
-  await enFila(borrarArchivo);
+  await borrarDelCelular();
 }
 
-/** Deja de bajar y olvida la lista; el archivo queda. */
+/** Deja de bajar y olvida la lista y las fotos; los archivos quedan. */
 export function cerrarCatalogo(): void {
   cerrar(null);
   void enFila(cerrarArchivo);
@@ -184,12 +192,15 @@ export function cerrarCatalogo(): void {
 /** Al salir y con `sesion_cerrada`. Nunca lanza: si el archivo no se puede borrar, se sale igual. */
 export async function borrarCatalogo(): Promise<void> {
   cerrar(null);
-  await enFila(borrarArchivo);
+  await borrarDelCelular();
 }
+
+const borrarDelCelular = () => Promise.all([enFila(borrarArchivo), borrarFotos()]);
 
 function cerrar(fallo: Catalogo['fallo']) {
   abierto?.dejarDeSeguir();
   abierto = null;
+  cerrarFotos();
   publicar({ ...VACIO, fallo });
 }
 
@@ -228,6 +239,7 @@ async function bajar(mio: Abierto): Promise<void> {
         contesto = true;
         const conexion = trasIntentar(true);
         publicar({ fallo: null, conexion });
+        haySenal(true);
         void guardarConexion(mio, conexion);
       }
       return resultado.datos;
@@ -237,6 +249,7 @@ async function bajar(mio: Abierto): Promise<void> {
     } else {
       const conexion = trasIntentar(resultado.estado === 'rechazado');
       publicar({ bajando: false, fallo: resultado, conexion });
+      haySenal(resultado.estado === 'rechazado');
       void guardarConexion(mio, conexion);
     }
     return null;
@@ -244,6 +257,7 @@ async function bajar(mio: Abierto): Promise<void> {
 
   const productos = await bajarTodosLosProductos(mio, (desde) => pedir(bajarProductos, desde));
   if (productos === 'corte') return;
+  if (productos === 'entera') dejarSoloLasDe(() => visto.productos);
   const clientes = await bajarTodosLosClientes(mio, (desde) => pedir(bajarClientes, desde));
   if (clientes === 'corte') return;
   if (productos === 'a_medias' || clientes === 'a_medias') return publicar({ bajando: false });

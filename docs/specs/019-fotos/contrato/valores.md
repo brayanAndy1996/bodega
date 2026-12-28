@@ -135,6 +135,7 @@ Nunca queda un producto con una foto que no se escribió. Si el archivo falta po
 - La que se acaba de poner queda ahí con su identificador: no se baja.
 - Se baja solo la que está a la vista y falta, de a 2, primero la última que apareció. La que sale de la pantalla antes de empezar se olvida. Sin internet no se pide nada.
 - Solo se guarda lo que empieza en `FF D8 FF` y pesa 300 000 bytes o menos.
+- Una foto que llega dos veces y no se puede abrir no se pide más hasta abrir otra vez la app. Al abrirla, no se pide ninguna hasta que el servidor contesta la lista.
 - Un 404 no se repite mientras el producto no cambie. Otro fallo se repite a los 30 segundos, si sigue a la vista.
 - Quedan solo las del catálogo: 3 000 como máximo. Las que sobran se borran al terminar la primera bajada de cada vez que se abre la app.
 - **Se borran enteras** `fotos/` y las dos donde quedan restos al preparar una, `ImagePicker/` e `ImageManipulator/`, en `borrarCatalogo`: con «Salir», con la sesión cerrada y al abrir la app sin sesión, si murió a la mitad. Al abrir una bodega se borran las carpetas de las demás.

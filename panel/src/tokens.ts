@@ -1,6 +1,6 @@
 import tokens from '../../docs/diseno/tokens.json';
 
-const { color, degradado, letra, radio, espacio, tactil } = tokens;
+const { color, circulos, degradado, letra, radio, espacio, tactil } = tokens;
 
 function lineal({ angulo, colores, posiciones }: (typeof degradado)['fondo']): string {
   const paradas = colores.map((c, i) => `${c} ${(posiciones[i] ?? 0) * 100}%`);
@@ -18,6 +18,10 @@ export function aplicarTokens(elemento: HTMLElement): void {
     '--rojo-suave': color.rojoSuave,
     '--ambar': color.ambar,
     '--ambar-suave': color.ambarSuave,
+    // Las etiquetas «En prueba» y «Activa», con los colores de los círculos.
+    '--prueba-suave': circulos[1]?.[0] ?? color.verdeSuave,
+    '--prueba': circulos[1]?.[1] ?? color.tinta,
+    '--activa': circulos[3]?.[1] ?? color.verde,
     '--blanco': color.blanco,
     '--tarjeta': color.tarjeta,
     '--tarjeta-borde': color.tarjetaBorde,
@@ -27,8 +31,10 @@ export function aplicarTokens(elemento: HTMLElement): void {
     '--letra': `${letra.familia}, system-ui, sans-serif`,
     '--subtitulo': `${letra.tamanos.subtitulo}px`,
     '--detalle': `${letra.tamanos.detalle}px`,
+    '--encabezado': `${letra.tamanos.encabezado}px`,
     '--radio-tarjeta': `${radio.tarjeta}px`,
     '--radio-boton': `${radio.boton}px`,
+    '--radio-ventana': `${radio.ventana}px`,
     '--margen': `${espacio.margen}px`,
     '--entre': `${espacio.entre}px`,
     '--interno': `${espacio.interno}px`,

@@ -1,47 +1,25 @@
-import { consultarSalud, mensajes, type Conexion } from '@mi-bodega/cliente';
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 
-const signos = { conectado: '✓', sin_base: '!', sin_conexion: '✕' } as const;
+import { Bodega } from './Bodega';
+import { Bodegas, type Busqueda } from './Bodegas';
+import { useBodegaAbierta } from './historial';
+import { Ingreso } from './Ingreso';
+import { useSesion } from './sesion';
 
 export function App() {
-  // `null` mientras se consulta.
-  const [conexion, setConexion] = useState<Conexion | null>(null);
+  const sesion = useSesion();
+  if (sesion.estado === 'fuera') return <Ingreso aviso={sesion.aviso} />;
+  return <Dentro anterior={sesion.anterior} />;
+}
 
-  const consultar = useCallback(() => {
-    void consultarSalud(window.location.origin).then(setConexion);
-  }, []);
+/** Vive lo que dura la sesión: al salir se olvida también lo buscado. */
+function Dentro({ anterior }: { anterior?: number | null }) {
+  const abierta = useBodegaAbierta();
+  const [busqueda, setBusqueda] = useState<Busqueda>({
+    filtro: 'por_vencer',
+    escrito: '',
+  });
 
-  useEffect(consultar, [consultar]);
-
-  const probar = () => {
-    setConexion(null);
-    consultar();
-  };
-
-  return (
-    <main>
-      <h1>
-        <span>Tu bodega,</span> panel
-      </h1>
-      <div className="tarjeta" role="status">
-        <span className={`marca ${conexion?.estado ?? 'cargando'}`} aria-hidden="true">
-          {conexion && signos[conexion.estado]}
-        </span>
-        <p>{conexion ? mensajes[conexion.estado] : 'Conectando con el servidor…'}</p>
-      </div>
-      <p className="detalle">
-        Versión {conexion && 'version' in conexion ? conexion.version : '—'}
-        <br />
-        {window.location.origin}
-      </p>
-      <button type="button" onClick={probar} disabled={!conexion}>
-        Probar de nuevo
-        <span aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="20" height="20">
-            <path d="M5 12h14M13 6l6 6-6 6" />
-          </svg>
-        </span>
-      </button>
-    </main>
-  );
+  if (abierta !== null) return <Bodega key={abierta} id={abierta} />;
+  return <Bodegas anterior={anterior} busqueda={busqueda} alCambiar={setBusqueda} />;
 }

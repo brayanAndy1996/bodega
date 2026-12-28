@@ -1,4 +1,7 @@
-/* Las variables salen de docs/diseno/tokens.json (ver tokens.ts). */
+/*
+ * Las variables salen de docs/diseno/tokens.json (ver tokens.ts); las medidas, de los dibujos 39 a 42.
+ * Con la política de cabeceras.ts no se puede escribir `style=` en el HTML: todo va en clases.
+ */
 * {
   box-sizing: border-box;
 }
@@ -7,77 +10,297 @@ body {
   margin: 0;
   min-height: 100vh;
   font-family: var(--letra);
+  font-size: 16px;
+  line-height: normal;
   color: var(--tinta);
   background: var(--fondo) fixed;
+  --blanco-casi: color-mix(in srgb, var(--blanco) 82%, transparent);
+  --rojo-texto: color-mix(in srgb, var(--rojo) 85%, black);
+  --linea: color-mix(in srgb, var(--tinta-suave) 60%, var(--blanco));
 }
 
-main {
-  max-width: 440px;
+/* Una columna de 560 como máximo; la página se desliza entera. */
+.pagina {
+  max-width: calc(560px + 2 * var(--margen));
   margin: 0 auto;
-  padding: 48px var(--margen);
+  padding: 26px var(--margen) var(--margen);
+}
+
+.pagina,
+.ingreso form,
+.activar {
   display: flex;
   flex-direction: column;
+  gap: 14px;
+}
+
+.ingreso,
+.ingreso form {
+  gap: 16px;
+}
+
+.bodegas {
   gap: var(--entre);
 }
 
-h1 {
-  margin: 0 0 var(--entre);
-  font-size: 39px;
-  line-height: 1.14;
-  letter-spacing: -0.5px;
+/* Lo que avisa está siempre en la página, y vacío no ocupa lugar. */
+.anuncio:empty,
+.resumen:empty,
+.vacio:empty {
+  position: absolute;
 }
 
-h1 span {
-  display: block;
-  color: var(--verde);
+h1,
+h2,
+p,
+ul,
+fieldset,
+legend {
+  margin: 0;
+  padding: 0;
 }
 
 p {
-  margin: 0;
+  line-height: 1.45;
 }
 
-.tarjeta {
-  min-height: 80px;
-  padding: var(--interno);
-  display: flex;
-  align-items: center;
-  gap: var(--entre);
-  border: 1px solid var(--tarjeta-borde);
-  border-radius: var(--radio-tarjeta);
-  background: var(--tarjeta);
-  box-shadow: 0 8px 22px color-mix(in srgb, var(--tinta) 8%, transparent);
+h1 {
+  font-size: 26px;
+  line-height: 1.25;
+  font-weight: 700;
+}
+
+h1:focus {
+  outline: none;
+}
+
+h2 {
   font-size: var(--subtitulo);
   font-weight: 600;
 }
 
-.marca {
-  flex: none;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  font-size: 22px;
+fieldset {
+  min-width: 0;
+  border: 0;
 }
 
-.marca.conectado {
+ul {
+  list-style: none;
+}
+
+strong {
+  font-weight: 600;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 3px solid var(--verde);
+  outline-offset: 2px;
+}
+
+.nota {
+  line-height: 1.45;
+  font-size: var(--detalle);
+  color: var(--tinta-suave);
+}
+
+.suave {
+  color: var(--tinta-suave);
+}
+
+/* Un nombre largo baja de renglón sin partir palabras; solo se parte la que no cabe sola. */
+.nombre,
+.vacio p,
+.pago .nota {
+  overflow-wrap: break-word;
+}
+
+.tarjeta {
+  border: 1px solid var(--tarjeta-borde);
+  border-radius: var(--radio-tarjeta);
+  background: var(--tarjeta);
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--tinta) 8%, transparent);
+}
+
+.icono {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Botones */
+
+.boton {
+  min-height: 48px;
+  padding: 4px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border: 1px solid var(--blanco);
+  border-radius: 24px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.boton.claro {
+  background: var(--blanco-casi);
   color: var(--verde);
+}
+
+.boton.ancho {
+  width: 100%;
+}
+
+.boton.principal {
+  width: 100%;
+  min-height: var(--boton);
+  padding: 8px 8px 8px 24px;
+  justify-content: space-between;
+  border: 0;
+  border-radius: var(--radio-boton);
+  background: var(--fondo-boton);
+  box-shadow: 0 10px 22px color-mix(in srgb, var(--sombra-boton) 28%, transparent);
+  color: var(--blanco);
+  font-size: var(--subtitulo);
+  text-align: left;
+}
+
+.boton.principal.centrado {
+  justify-content: center;
+  padding: 8px 20px;
+}
+
+.flecha {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--blanco);
+  color: var(--verde);
+}
+
+.flecha .icono {
+  stroke-width: 2.2;
+}
+
+.boton.peligro {
+  align-self: flex-start;
+  margin-top: 6px;
+  padding: 4px 22px;
+  border: 1.5px solid var(--rojo);
+  background: var(--blanco);
+  color: var(--rojo);
+}
+
+.boton.peligro.grande {
+  align-self: stretch;
+  flex: none;
+  min-height: var(--boton);
+  margin: 0;
+  border-radius: var(--radio-boton);
+  font-size: var(--subtitulo);
+}
+
+/* Avisos */
+
+.aviso {
+  line-height: 1.45;
+  padding: var(--entre) var(--interno);
+  border-radius: 16px;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.aviso.mal {
+  background: var(--rojo-suave);
+  color: var(--rojo-texto);
+}
+
+.aviso.bien {
   background: var(--verde-suave);
 }
 
-.marca.sin_base {
-  color: var(--ambar);
+.aviso.ojo {
+  padding-block: 10px;
   background: var(--ambar-suave);
+  color: var(--ambar);
 }
 
-.marca.sin_conexion {
-  color: var(--rojo);
+.aviso.fuerte {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.espera {
+  margin-top: 6px;
+  font-weight: 600;
+}
+
+.sin-conexion {
+  margin-top: 4px;
+  padding: 26px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--interno);
+  text-align: center;
+  font-size: var(--subtitulo);
+  font-weight: 500;
+}
+
+.redondel {
+  width: 74px;
+  height: 74px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
   background: var(--rojo-suave);
+  color: var(--rojo);
 }
 
-.marca.cargando {
+.redondel .icono {
+  width: 36px;
+  height: 36px;
+}
+
+.cargando {
+  padding: 40px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--entre);
+  color: var(--tinta-suave);
+}
+
+.rueda {
+  width: 44px;
+  height: 44px;
   border: 4px solid var(--verde-suave);
   border-top-color: var(--verde);
+  border-radius: 50%;
   animation: girar 0.8s linear infinite;
 }
 
@@ -87,49 +310,462 @@ p {
   }
 }
 
-.detalle {
-  font-size: var(--detalle);
-  color: var(--tinta-suave);
-  overflow-wrap: anywhere;
+/* Ingreso */
+
+.marca {
+  padding: 10px 0 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
 }
 
-button {
-  align-self: flex-start;
-  min-width: 220px;
-  min-height: var(--boton);
-  margin-top: 4px;
-  padding: 8px 8px 8px 24px;
+.marca img,
+.vacio img {
+  filter: drop-shadow(0 12px 12px rgba(60, 50, 30, 0.18));
+}
+
+.campo,
+.grupo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.campo span {
+  font-size: var(--detalle);
+  font-weight: 500;
+}
+
+.campo input,
+.casilla {
+  width: 100%;
+  height: 52px;
+  padding: 0 var(--interno);
+  border: 1px solid var(--blanco);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--blanco) 90%, transparent);
+  font-weight: 600;
+}
+
+.ayuda {
+  padding: 14px var(--interno);
+}
+
+/* Bodegas */
+
+.cabeza {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--entre);
+}
+
+.buscador {
+  height: 52px;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--tarjeta-borde);
+  border-radius: 26px;
+  background: var(--tarjeta);
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--tinta) 8%, transparent);
+  color: var(--tinta-suave);
+}
+
+.buscador:focus-within {
+  outline: 3px solid var(--verde);
+  outline-offset: 2px;
+}
+
+.buscador .icono {
+  width: 21px;
+  height: 21px;
+}
+
+.buscador input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
   border: 0;
-  border-radius: var(--radio-boton);
+  outline: 0;
+  appearance: none;
+  background: transparent;
+  color: var(--tinta);
+}
+
+/* Sin la equis del navegador: no está en el dibujo y es muy chica para tocarla. */
+.buscador input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.buscador input:focus-visible {
+  outline: 0;
+}
+
+input::placeholder {
+  color: var(--tinta-suave);
+}
+
+.filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.filtro {
+  min-height: 48px;
+  padding: 0 var(--interno);
+  border: 1px solid var(--blanco);
+  border-radius: 24px;
+  background: var(--blanco-casi);
+  font-size: var(--detalle);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.filtro[aria-pressed='true'] {
   background: var(--fondo-boton);
-  box-shadow: 0 10px 22px color-mix(in srgb, var(--sombra-boton) 28%, transparent);
   color: var(--blanco);
-  font: 600 var(--subtitulo) var(--letra);
+}
+
+.lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--entre);
+}
+
+.fila {
+  width: 100%;
+  padding: var(--entre) 10px var(--entre) var(--interno);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+}
+
+.fila > .icono {
+  color: var(--tinta-suave);
+}
+
+.datos {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.datos .nombre {
+  line-height: 1.35;
+}
+
+.datos .suave {
+  font-size: var(--detalle);
+}
+
+.estado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: var(--detalle);
+}
+
+.etiqueta {
+  flex: none;
+  padding: 3px 10px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--tinta) 10%, transparent);
+  font-size: var(--detalle);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.etiqueta.prueba {
+  background: var(--prueba-suave);
+  color: var(--prueba);
+}
+
+.etiqueta.activa {
+  background: var(--verde-suave);
+  color: var(--activa);
+}
+
+.etiqueta.gracia {
+  background: var(--ambar-suave);
+  color: var(--ambar);
+}
+
+.etiqueta.solo_ver {
+  background: var(--rojo-suave);
+  color: var(--rojo-texto);
+}
+
+.frase {
+  white-space: nowrap;
+}
+
+.vacio {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  text-align: center;
+  font-size: var(--encabezado);
+  font-weight: 600;
+}
+
+.vacio:not(:empty) {
+  padding: 40px 10px;
+}
+
+/* Bodega */
+
+.ficha {
+  padding: var(--interno) 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ficha .nombre,
+.quien .nombre {
+  font-size: 22px;
+  line-height: 1.3;
+}
+
+.ficha .suave {
+  font-size: 15px;
+}
+
+.pagos {
+  gap: 10px;
+}
+
+.pago {
+  padding: var(--entre) var(--interno);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.que {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 6px;
+}
+
+.pago.deshecho strong {
+  text-decoration: line-through;
+  color: var(--tinta-suave);
+}
+
+/* La pregunta de deshacer */
+
+.hoja {
+  width: 100%;
+  max-width: 560px;
+  max-height: 90vh;
+  overflow-y: auto;
+  margin: auto auto 0;
+  padding: 24px var(--margen) var(--margen);
+  border: 0;
+  border-radius: var(--radio-ventana) var(--radio-ventana) 0 0;
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--verde-suave) 65%, var(--blanco)),
+    color-mix(in srgb, var(--ambar-suave) 45%, var(--blanco))
+  );
+  color: var(--tinta);
+}
+
+.hoja[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.hoja::backdrop {
+  background: rgba(14, 42, 34, 0.35);
+}
+
+.hoja h2 {
+  font-size: 22px;
+  line-height: 1.3;
+  font-weight: 700;
+  text-align: center;
+}
+
+#que-pasa {
+  padding: 0 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  line-height: 1.5;
+}
+
+/* Activar */
+
+.quien {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.preguntas {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.preguntas:disabled {
+  opacity: 0.5;
+}
+
+legend,
+.monto > label {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+/* `legend` no entra en el reparto de un `fieldset`: su espacio es este. */
+legend {
+  margin-bottom: 8px;
+}
+
+.plan {
+  min-height: 52px;
+  padding: 8px var(--interno);
+  display: flex;
+  align-items: center;
+  gap: var(--entre);
+  border: 1px solid var(--blanco);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--blanco) 70%, transparent);
   cursor: pointer;
 }
 
-button:disabled {
-  opacity: 0.7;
-  cursor: default;
+.plan + .plan {
+  margin-top: 8px;
 }
 
-button span {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
+.plan:has(:checked) {
+  padding-inline: 15px;
+  border: 2px solid var(--verde);
   background: var(--blanco);
 }
 
-button path {
-  fill: none;
-  stroke: var(--verde);
-  stroke-width: 2.2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.plan input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  appearance: none;
+  border: 2px solid var(--linea);
+  border-radius: 50%;
+  background: var(--blanco);
+}
+
+.plan input:checked {
+  border: 7px solid var(--verde);
+}
+
+.meses {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+
+/* La casilla redonda cubre todo el número, sin verse. */
+.mes {
+  position: relative;
+  height: 48px;
+}
+
+.mes input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.mes span {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--blanco);
+  border-radius: 16px;
+  background: var(--blanco-casi);
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.mes input:checked + span {
+  background: var(--fondo-boton);
+  color: var(--blanco);
+}
+
+.mes input:focus-visible + span {
+  outline: 3px solid var(--verde);
+  outline-offset: 2px;
+}
+
+/* Solo los que pasan del tope: con el formulario quieto ya se apaga todo junto. */
+.mes input[disabled] + span {
+  opacity: 0.4;
+}
+
+.monto {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.casilla {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.casilla:focus-within {
+  outline: 3px solid var(--verde);
+  outline-offset: 2px;
+}
+
+.casilla span {
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--tinta-suave);
+}
+
+.casilla input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: var(--encabezado);
+  font-weight: 600;
+}
+
+.casilla input:focus-visible {
+  outline: 0;
+}
+
+.resumen:not(:empty),
+.botones {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }

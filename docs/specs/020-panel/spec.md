@@ -41,7 +41,7 @@ Reglas, topes y textos exactos: `contrato/valores.md`.
 **Ver**
 
 - CA-7 (RF-070): La lista trae plan, estado y último día. Las respuestas llevan solo los campos del contrato: una lista cerrada.
-- CA-8: Con el rol del panel, la base niega leer ventas, clientes, cuentas, productos, costos, compras, gastos y bitácoras, y cambiar `plan` o `pago_hasta` sin pasar por el libro.
+- CA-8: Con el rol del panel, la base niega leer ventas, clientes, cuentas, productos, costos, compras, gastos y bitácoras, y escribir `plan` o `pago_hasta` sin pasar por el libro.
 - CA-9: «Buscar», fila por fila. Con 120 bodegas, tres páginas traen cada una una vez, aunque en medio se registre otra.
 - CA-10: «Estado», fila por fila, a las 23:59:59 y a las 00:00:00 de Lima.
 

@@ -87,11 +87,6 @@
         ],
         "summary": "Cierra esta sesión del panel.",
         "operationId": "panel_salir",
-        "security": [
-          {
-            "panel": []
-          }
-        ],
         "responses": {
           "204": {
             "description": "Sesión cerrada"
@@ -116,7 +111,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "panel": []
+          }
+        ]
       }
     },
     "/v1/panel/bodegas/buscar": {
@@ -125,8 +125,8 @@
           "panel"
         ],
         "summary": "Una página de bodegas. No cambia nada.",
-        "operationId": "panel_buscar_bodegas",
         "description": "Es POST para que un celular buscado no quede en la dirección, que los servidores de delante anotan.",
+        "operationId": "panel_buscar_bodegas",
         "requestBody": {
           "content": {
             "application/json": {
@@ -137,11 +137,6 @@
           },
           "required": true
         },
-        "security": [
-          {
-            "panel": []
-          }
-        ],
         "responses": {
           "200": {
             "description": "Hasta 50",
@@ -183,7 +178,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "panel": []
+          }
+        ]
       }
     },
     "/v1/panel/bodegas/{bodega_id}": {
@@ -203,11 +203,6 @@
               "type": "string",
               "format": "uuid"
             }
-          }
-        ],
-        "security": [
-          {
-            "panel": []
           }
         ],
         "responses": {
@@ -261,7 +256,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "panel": []
+          }
+        ]
       }
     },
     "/v1/panel/bodegas/{bodega_id}/activaciones/{activacion_id}": {
@@ -303,11 +303,6 @@
           },
           "required": true
         },
-        "security": [
-          {
-            "panel": []
-          }
-        ],
         "responses": {
           "200": {
             "description": "La bodega como quedó, o como está si ya se había guardado",
@@ -379,13 +374,18 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "panel": []
+          }
+        ]
       },
       "delete": {
         "tags": [
           "panel"
         ],
-        "summary": "Deshace la última activación: vuelven el plan y la fecha de antes. Deshacerla otra vez no cambia nada.",
+        "summary": "Deshace la última activación: vuelven el plan y la fecha de antes. Repetirlo no cambia nada.",
         "operationId": "panel_deshacer",
         "parameters": [
           {
@@ -401,17 +401,12 @@
           {
             "name": "activacion_id",
             "in": "path",
-            "description": "Lo crea el panel, uno por cada activación, y es el mismo al repetir",
+            "description": "La última sin deshacer",
             "required": true,
             "schema": {
               "type": "string",
               "format": "uuid"
             }
-          }
-        ],
-        "security": [
-          {
-            "panel": []
           }
         ],
         "responses": {
@@ -475,7 +470,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "panel": []
+          }
+        ]
       }
     }
   },
@@ -483,17 +483,13 @@
     "schemas": {
       "IngresoDelPanel": {
         "type": "object",
-        "description": "Cuerpo de `POST /v1/panel/sesiones`. Sin `Debug`.",
+        "description": "Cuerpo de `POST /v1/panel/sesiones`.",
         "required": [
           "usuario",
           "clave",
           "codigo"
         ],
         "properties": {
-          "usuario": {
-            "type": "string",
-            "example": "ejemplo"
-          },
           "clave": {
             "type": "string",
             "description": "La contraseña. Los guiones, los espacios y las mayúsculas no cuentan."
@@ -501,38 +497,44 @@
           "codigo": {
             "type": "string",
             "description": "6 cifras. Los espacios no cuentan."
+          },
+          "usuario": {
+            "type": "string",
+            "example": "ejemplo"
           }
         },
         "additionalProperties": false
       },
       "SesionDelPanel": {
         "type": "object",
+        "description": "Respuesta del ingreso al panel.",
         "required": [
           "token",
           "usuario"
         ],
         "properties": {
-          "token": {
-            "type": "string",
-            "pattern": "^[0-9a-f]{64}$",
-            "description": "Va en `Authorization: Bearer …`. Solo se entrega aquí y solo sirve en `/v1/panel/`."
-          },
-          "usuario": {
-            "type": "string",
-            "example": "ejemplo"
-          },
           "anterior": {
             "type": [
               "integer",
               "null"
             ],
             "format": "int64",
-            "description": "Cuándo empezó la sesión anterior de este administrador: milisegundos desde 1970."
+            "description": "Cuándo empezó la sesión anterior de este administrador: milisegundos desde 1970. Vacío si es\nla primera.",
+            "example": 1797957720000
+          },
+          "token": {
+            "$ref": "#/components/schemas/Token",
+            "description": "Va en `Authorization: Bearer …`. Solo se entrega aquí y solo sirve en `/v1/panel/`."
+          },
+          "usuario": {
+            "type": "string",
+            "example": "ejemplo"
           }
         }
       },
       "Filtro": {
         "type": "string",
+        "description": "Qué bodegas se piden.",
         "enum": [
           "por_vencer",
           "solo_ver",
@@ -549,14 +551,6 @@
           "filtro": {
             "$ref": "#/components/schemas/Filtro"
           },
-          "texto": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "maxLength": 40,
-            "description": "Parte del nombre o del celular."
-          },
           "siguiente": {
             "type": [
               "string",
@@ -564,28 +558,38 @@
             ],
             "description": "El de la página anterior, tal como llegó.",
             "pattern": "^[0-9]{1,16}\\.[0-9a-f-]{36}$"
+          },
+          "texto": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Parte del nombre o del celular.",
+            "maxLength": 40
           }
         },
         "additionalProperties": false
       },
       "ListaDeBodegas": {
         "type": "object",
+        "description": "Respuesta de `POST /v1/panel/bodegas/buscar`.",
         "required": [
           "hoy",
           "bodegas"
         ],
         "properties": {
-          "hoy": {
-            "type": "string",
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
-            "example": "2027-02-01"
-          },
           "bodegas": {
             "type": "array",
-            "maxItems": 50,
             "items": {
               "$ref": "#/components/schemas/BodegaDelPanel"
-            }
+            },
+            "maxItems": 50
+          },
+          "hoy": {
+            "type": "string",
+            "description": "El día de ahora según el servidor.",
+            "example": "2027-02-01",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
           },
           "siguiente": {
             "type": [
@@ -598,6 +602,7 @@
       },
       "Plan": {
         "type": "string",
+        "description": "Lo que alquila una bodega.",
         "enum": [
           "basico",
           "negocio"
@@ -605,6 +610,7 @@
       },
       "EstadoDeBodega": {
         "type": "string",
+        "description": "Cómo está hoy la suscripción de una bodega.",
         "enum": [
           "prueba",
           "activa",
@@ -624,14 +630,6 @@
           "registrada"
         ],
         "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "nombre": {
-            "type": "string",
-            "example": "Bodega inventada"
-          },
           "celular": {
             "type": [
               "string",
@@ -640,63 +638,76 @@
             "description": "El del dueño. Vacío si nadie entra con esa bodega.",
             "example": "900000001"
           },
-          "plan": {
-            "$ref": "#/components/schemas/Plan"
-          },
           "estado": {
             "$ref": "#/components/schemas/EstadoDeBodega"
           },
-          "ultimo_dia": {
+          "id": {
             "type": "string",
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
-            "description": "El último día de Lima cubierto por la prueba o por lo pagado.",
-            "example": "2027-02-06"
+            "format": "uuid"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Bodega inventada"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/Plan"
           },
           "registrada": {
             "type": "string",
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
             "description": "El día de Lima en que se registró.",
-            "example": "2026-12-22"
+            "example": "2026-12-22",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "ultimo_dia": {
+            "type": "string",
+            "description": "El último día de Lima cubierto por la prueba o por lo pagado.",
+            "example": "2027-02-06",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
           }
         }
       },
       "BodegaConPagos": {
         "type": "object",
+        "description": "Una bodega, sus pagos y qué pasa si se activa o se deshace el último.",
         "required": [
           "bodega",
           "si_activas",
           "activaciones"
         ],
         "properties": {
+          "activaciones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Activacion"
+            },
+            "description": "De la más nueva a la más vieja.",
+            "maxItems": 24
+          },
           "bodega": {
             "$ref": "#/components/schemas/BodegaDelPanel"
-          },
-          "si_activas": {
-            "type": "array",
-            "maxItems": 12,
-            "items": {
-              "type": "string",
-              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
-            },
-            "description": "El último día si se activa por 1 mes, por 2… Se corta donde pasaría del tope."
           },
           "deshacer": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/AlDeshacer",
+                "description": "Vacío si no hay nada que deshacer."
               },
               {
-                "$ref": "#/components/schemas/AlDeshacer"
+                "type": "null"
               }
             ]
           },
-          "activaciones": {
+          "si_activas": {
             "type": "array",
-            "maxItems": 24,
             "items": {
-              "$ref": "#/components/schemas/Activacion"
+              "type": "string"
             },
-            "description": "De la más nueva a la más vieja."
+            "description": "El último día si se activa por 1 mes, por 2… Se corta donde pasaría del tope. Como\n`ultimo_dia`.",
+            "example": [
+              "2027-03-06",
+              "2027-04-06"
+            ],
+            "maxItems": 12
           }
         }
       },
@@ -714,20 +725,22 @@
             "type": "string",
             "format": "uuid"
           },
-          "plan": {
-            "$ref": "#/components/schemas/Plan"
-          },
           "estado": {
             "$ref": "#/components/schemas/EstadoDeBodega"
           },
+          "plan": {
+            "$ref": "#/components/schemas/Plan"
+          },
           "ultimo_dia": {
             "type": "string",
+            "example": "2027-01-06",
             "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
           }
         }
       },
       "Activacion": {
         "type": "object",
+        "description": "Un pago que anotó el administrador.",
         "required": [
           "id",
           "dia",
@@ -739,44 +752,48 @@
           "deshecha"
         ],
         "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "dia": {
-            "type": "string",
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
-            "description": "El día de Lima en que se anotó."
-          },
           "administrador": {
             "type": "string",
             "description": "Su usuario.",
             "example": "ejemplo"
           },
-          "plan": {
-            "$ref": "#/components/schemas/Plan"
+          "deshecha": {
+            "type": "boolean"
+          },
+          "dia": {
+            "type": "string",
+            "description": "El día de Lima en que se anotó.",
+            "example": "2027-02-01",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
           },
           "meses": {
             "type": "integer",
             "format": "int32",
-            "minimum": 1,
-            "maximum": 12
+            "example": 1,
+            "maximum": 12,
+            "minimum": 1
           },
           "monto": {
             "$ref": "#/components/schemas/Centimos"
           },
+          "plan": {
+            "$ref": "#/components/schemas/Plan"
+          },
           "ultimo_dia": {
             "type": "string",
+            "description": "Hasta qué día la dejó cubierta.",
+            "example": "2027-03-06",
             "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
-          },
-          "deshecha": {
-            "type": "boolean"
           }
         }
       },
       "DatosActivacion": {
         "type": "object",
-        "description": "Cuerpo de `PUT …/activaciones/{activacion_id}`.",
+        "description": "Cuerpo de `PUT /v1/panel/bodegas/{bodega_id}/activaciones/{activacion_id}`.",
         "required": [
           "plan",
           "meses",
@@ -784,23 +801,25 @@
           "ultimo_dia"
         ],
         "properties": {
-          "plan": {
-            "$ref": "#/components/schemas/Plan"
-          },
           "meses": {
             "type": "integer",
             "format": "int32",
-            "minimum": 1,
-            "maximum": 12
+            "example": 1,
+            "maximum": 12,
+            "minimum": 1
           },
           "monto": {
             "$ref": "#/components/schemas/Centimos",
             "description": "Lo recibido: de 0 a 9 999 999. 0 es sin cobro."
           },
+          "plan": {
+            "$ref": "#/components/schemas/Plan"
+          },
           "ultimo_dia": {
             "type": "string",
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
-            "description": "El que se vio en `si_activas`. Si ya no es ese, 409 `bodega_cambiada`."
+            "description": "El que se vio en `si_activas`. Si ya no es ese, 409 `bodega_cambiada`.",
+            "example": "2027-03-06",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
           }
         },
         "additionalProperties": false
@@ -808,9 +827,9 @@
       "Centimos": {
         "type": "integer",
         "format": "int64",
-        "description": "Sin cambios.",
-        "minimum": 0,
-        "example": 3000
+        "description": "Dinero en céntimos enteros.",
+        "example": 450,
+        "minimum": 0
       },
       "CodigoError": {
         "type": "string",
@@ -826,7 +845,7 @@
       },
       "ErrorApi": {
         "type": "object",
-        "description": "Sin cambios.",
+        "description": "Cuerpo de toda respuesta de error.",
         "required": [
           "codigo",
           "mensaje"
@@ -835,15 +854,22 @@
           "codigo": {
             "$ref": "#/components/schemas/CodigoError"
           },
-          "mensaje": {
-            "type": "string"
-          },
           "espera_segundos": {
             "type": "integer",
             "format": "int32",
+            "description": "Cuánto falta para poder probar otra vez. Solo en los 429.",
             "minimum": 1
+          },
+          "mensaje": {
+            "type": "string",
+            "description": "Texto listo para mostrar."
           }
         }
+      },
+      "Token": {
+        "type": "string",
+        "description": "Token de una sesión: 64 cifras hexadecimales. Sin `Debug`.",
+        "pattern": "^[0-9a-f]{64}$"
       }
     },
     "securitySchemes": {

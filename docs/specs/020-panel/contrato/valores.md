@@ -164,7 +164,7 @@ Registrada el 2026-12-22: su prueba cubre hasta el 2027-01-06. ✔ con dos cálc
 | `todas` | Todas | La registrada hace menos, primero |
 
 - 50 por página. A igual fecha, por identificador. `siguiente` lleva el lugar exacto: una bodega nueva no repite ni salta filas.
-- **Texto**, 40 letras como máximo. Si tiene 3 cifras o más y ninguna letra, busca en el celular, sin espacios, guiones ni `+51`. Si no, en el nombre, sin mirar mayúsculas ni tildes: `nandu` halla «Bodega Ñandú». `%` y `_` son letras comunes.
+- **Texto**, 40 letras como máximo, contadas en el servidor; con más, 400. Vacío o solo espacios es como no enviarlo. Si tiene 3 cifras o más y ninguna letra, busca en el celular, sin espacios, guiones ni `+51`. Si no, en el nombre, sin mirar mayúsculas ni tildes: `nandu` halla «Bodega Ñandú». `%` y `_` son letras comunes.
 - Con 10 000 bodegas, 16 milisegundos ✔.
 
 ## Qué queda anotado
@@ -183,9 +183,18 @@ Una contraseña errada no se anota: cualquiera llenaría la tabla. Repetir un pe
 | `sesiones_admin` | leer, agregar; cambiar `usada_en` y `cerrada_en` | nada |
 | `bitacora_admin` | solo agregar, sin leer | nada |
 | `pagos_suscripcion` | leer y agregar | nada |
-| `bodegas.plan`, `.pago_hasta` | **no puede cambiarlos**: solo los mueve el libro | nada nuevo |
+| `bodegas.plan`, `.pago_hasta` | **no puede escribirlos**, tampoco al registrar una bodega: solo los mueve el libro | nada nuevo |
 
 Crear o renovar un administrador lo hace solo `mb_migra`, con la orden.
+
+## Un dato, dos programas
+
+| Dato | Quiénes lo leen | Para que no difieran |
+| --- | --- | --- |
+| Fechas | `dominio` y PostgreSQL | Solo `dominio` suma. PostgreSQL recibe el día y lo guarda como las 00:00 de Lima. El filtro se compara con `situacion` |
+| Texto buscado | El panel, Rust y PostgreSQL | El tope lo pone el servidor. Mayúsculas, tildes y `%` se tratan en SQL, igual que el nombre |
+| Monto | El panel, de lo escrito a céntimos; el servidor, un entero | El servidor mira sus topes en el entero que recibió, y la pantalla muestra lo que él devolvió |
+| Usuario, contraseña y código | El panel los manda como se escribieron | Solo el servidor los limpia |
 
 ## Que no frene las ventas
 

@@ -42,7 +42,7 @@ El 2026-12-23 el usuario autorizó seguir con las que faltan, en este orden: 009
 | 017 Avisos y compras | C | hecha | — | Lo del celular, en `POR-PROBAR.md` |
 | 018 Etiquetas y nombres | C | hecha | — | Lo del celular, en `POR-PROBAR.md` |
 | 019 Fotos | A | en curso | D1 | Etapa 4. Pantallas dibujadas |
-| 020 Panel: activar bodegas | A | aprobada | K0 | Etapa 5. Pantallas dibujadas. Va después de la 019 |
+| 020 Panel: activar bodegas | A | aprobada | K1 | Etapa 5. Pantallas dibujadas. Va después de la 019 |
 | 021 PIN olvidado | A | pendiente | — | Etapa 5 |
 | 022 Suscripción | B | pendiente | — | Etapa 5 |
 | 023 Vendedores | A | pendiente | — | Etapa 5 |

@@ -2,12 +2,14 @@
 
 Empieza cuando la 019 esté cerrada: las dos agregan migración y dependencias. P1 no espera. Cada agente **escribe solo en las carpetas de su tarea**. Contexto de todos: `spec.md` y `contrato/valores.md`. Los commits los hace el orquestador; si tocan pruebas, van aparte como `test(020): …`. Un proceso pesado a la vez.
 
+**El esqueleto está hecho sobre `3d95101`** y no trae pruebas ni `cliente/`. Las cinco rutas que reciben algo dan 400, y las cinco que piden sesión, 401 con el texto del panel; con un token o un ingreso bien escrito llegan a un `todo!()`. Trae ya hechos `Administra`, los mensajes y `Cierre::CambioDePlan`. No trae `Filas::de_panel`, los topes nuevos, `no-store` ni la orden en `main.rs`: son de B1. Tras K1 todas las pruebas compilan.
+
 **Ninguna contraseña, clave ni usuario de verdad entra al repositorio ni a una captura**: es público. El usuario de ejemplo es `ejemplo`; los celulares, `900 000 00x`.
 
 | ID | Rol | Modelo · esfuerzo | Depende de | TDD | ADV | ∥ | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F2 | hecha |
-| K0 | arquitecto | Opus · medium | 019 programada | — | — | ∥ P1 | pendiente |
+| K0 | arquitecto | Opus · medium | 019 programada | — | — | ∥ P1 | hecha |
 | K1 | orquestador | — | K0, 019 cerrada | — | — | no | pendiente |
 | K2 | frontend | Sonnet · low | K1 | — | — | ∥ T1, T2, T5 | pendiente |
 | T1 | tester | Opus · high | K1 | rojo | — | ∥ T2, T3, T5 | pendiente |
@@ -42,7 +44,7 @@ Hecho cuando: calza con `git apply --3way`, y clippy de `servidor` y `cargo deny
 Contexto: `contrato/`
 Escribe en: lo que hacen estos comandos; `infra/ci/base-mutantes`
 Hacer: anotar en `base-mutantes` el commit anterior; `git apply --3way docs/specs/020-panel/contrato/esqueleto.patch`; en `api/`, `cargo run -p servidor -- openapi`; luego `npm install` y `npm run generar`. Si la 0017 ya está usada, la migración toma el siguiente.
-Hecho cuando: `cliente/openapi.json` tiene las seis operaciones y no falta nada de antes.
+Hecho cuando: `cliente/openapi.json` tiene las seis operaciones y no falta nada de antes. Quedan en rojo `npm run tipos`, hasta K2 (seis códigos en `acceso.ts`), y `npm test` en `panel/`, hasta T3: `vitest` falla si no encuentra ninguna prueba.
 
 ### K2 · El cliente
 Contexto: `cliente/src/acceso.ts`, `cliente/openapi.json`
@@ -136,16 +138,18 @@ Hecho cuando: los dos niveles del CI en verde.
 
 ## Pruebas de specs anteriores que cambian
 
-Sale de **leer** las pruebas en `1f3f7f7`, sin correr nada. K0 la completa con el esqueleto aplicado.
+Sale de aplicar el esqueleto en `3d95101`, hacer los pasos de K1 y correr toda la suite. Rust: 1 385 pasan y 16 fallan, las de las filas 1 a 7. Las filas 5 y 7 se corrieron también con el 401 de B1 simulado; el 503 de la 6 sale de leerla. App: 9 162 pasan y ninguna falla. Panel: no tenía pruebas; su lint y su `build` pasan.
 
 | Qué | Por qué | Tarea |
 | --- | --- | --- |
-| `datos/tests/adversarial_permisos.rs`: la lista de tablas, `foto` y los permisos exactos | Cuatro tablas más. Las tres órdenes que cambian `plan`, `prueba_hasta` y `pago_hasta` **siguen negadas** | T1 |
-| Las que ponen `plan` con `UPDATE bodegas` (`base_celulares*`, `base_entregas`, `base_migracion`) | Siguen: usan `mb_migra`. Solo chocan con la comprobación nueva del libro si la corren | T1 |
-| `servidor/tests/base_aislamiento.rs`: `ABIERTAS` y sus cuatro `ca_08_…` | Seis operaciones más, una sin sesión, y otro tipo de token | T2 |
-| `servidor/tests/base_token_cerrado.rs`: `ca_05_las_demas_rutas_dan_401` | Las del panel no piden `sesion`, y su mensaje es otro; un `{activacion_id}`; el motivo `cambio_de_plan` | T2 |
-| `servidor/tests/base_costos.rs`: `ca_15_ninguna_ruta_de_todos_…` | Recorre también el panel, con el token del dueño: 401 | T2 |
-| `servidor/tests/cuerpos.rs` | Tres cuerpos más, con otro token | T2 |
+| `datos/tests/adversarial_permisos.rs`: `los_permisos_son_exactamente_estos` | Cuatro tablas más, y `mover_suscripcion`. Se suman a `foto` y a las órdenes negadas; las tres que cambian `plan`, `prueba_hasta` y `pago_hasta` **siguen negadas**, y ahora también registrar una bodega que ya las traiga | T1 |
+| `datos/tests/base_catalogo.rs`: `ca_09_…`, `el_catalogo_cumple_las_reglas` y `una_tabla_suelta_se_denuncia` | Las cuatro van en `PLATAFORMA`. `pagos_suscripcion` tiene bodega, pero apunta a `administradores`, que no: su seguridad por fila se mira aparte | T1 |
+| `datos/tests/base_fotos.rs`: `ca_12_migrar_una_base_de_la_018_…`; `base_avisos.rs`: `ca_06_migrar_…`; `base_migracion.rs`: `ca_12_migrar_una_base_de_la_006_…` | Comparan los permisos de toda la base antes y después: que migren solo hasta la 0016. Probado: así pasan | T1 |
+| `servidor/tests/base_aislamiento.rs`, sus cuatro `ca_08_…` | Seis operaciones sin caso: una abierta más, y otro tipo de token | T2 |
+| `servidor/tests/base_token_cerrado.rs`: `ca_05_las_demas_rutas_dan_401`; `base_cerrar_celular.rs`: `ca_12_el_motivo_solo_lo_sabe_…` | Esperan los mensajes de la app. En `/v1/panel/` es siempre el del panel, sin motivo. La primera pide además un `{activacion_id}` y el caso `cambio_de_plan`. También esperan a B1 | T2 |
+| `servidor/tests/cuerpos.rs`: `ca_13_…` y `topes_solo_vender_llega_a_32_kb` | Corren sin base y piden 401 o 422 para un cuerpo que se entiende. Entrar al panel necesita la base: ahí es 503. También esperan a B1 | T2 |
+| `servidor/tests/base_costos.rs`: `ca_15_ninguna_ruta_de_todos_…` | Espera a B1, sin cambiarla: con el token del dueño, 401 | — |
+| Las que ponen `plan` con `UPDATE bodegas`, en `datos/` y `servidor/` | Siguen en verde: usan `mb_migra`. Solo chocan con la comprobación nueva del libro si la corren | T1, T2 |
 
 ## Para `POR-PROBAR.md`
 

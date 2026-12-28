@@ -1,0 +1,1897 @@
+diff --git a/api/Cargo.lock b/api/Cargo.lock
+index c1b9f82738ab6e7251741d077a45b5f0477c2708..6f015e311c9006516b3c63b3c282710f7d9561e5 100644
+--- a/api/Cargo.lock
++++ b/api/Cargo.lock
+@@ -203,6 +203,12 @@ dependencies = [
+  "tracing",
+ ]
+ 
++[[package]]
++name = "base32"
++version = "0.5.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "022dfe9eb35f19ebbcb51e0b40a5ab759f46ad60cadf7297e0bd085afb50e076"
++
+ [[package]]
+ name = "base64"
+ version = "0.22.1"
+@@ -406,6 +412,12 @@ version = "0.10.3"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
+ 
++[[package]]
++name = "constant_time_eq"
++version = "0.4.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3d52eff69cd5e647efe296129160853a42795992097e8af39800e1060caeea9b"
++
+ [[package]]
+ name = "contratos"
+ version = "0.1.0"
+@@ -2353,6 +2365,7 @@ dependencies = [
+  "sha2",
+  "sqlx",
+  "tokio",
++ "totp-rs",
+  "tower",
+  "utoipa",
+  "uuid",
+@@ -2843,6 +2856,21 @@ dependencies = [
+  "tokio",
+ ]
+ 
++[[package]]
++name = "totp-rs"
++version = "6.0.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "49d0f9b7aa5def86d3a8d8ba926fe8c1990924dd715d2b5fc54a4aa3788c11c1"
++dependencies = [
++ "base32",
++ "constant_time_eq",
++ "hmac",
++ "serde",
++ "sha1",
++ "sha2",
++ "zeroize",
++]
++
+ [[package]]
+ name = "tower"
+ version = "0.5.3"
+@@ -3380,6 +3408,20 @@ name = "zeroize"
+ version = "1.9.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
++dependencies = [
++ "zeroize_derive",
++]
++
++[[package]]
++name = "zeroize_derive"
++version = "1.5.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3c50655cbb0fe3fc43170059e702f1ce5e19b84cec58dc87b037a09935c2f328"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 2.0.119",
++]
+ 
+ [[package]]
+ name = "zerotrie"
+diff --git a/api/crates/contratos/src/errores.rs b/api/crates/contratos/src/errores.rs
+index 46179eb870670fb90bccbe29cba972db09772528..f111345621bb46872e0da443af641c1738168737 100644
+--- a/api/crates/contratos/src/errores.rs
++++ b/api/crates/contratos/src/errores.rs
+@@ -110,6 +110,18 @@ pub enum CodigoError {
+     TopeDeFotos,
+     /// 503: al disco del servidor le queda poco espacio. Repetir no ayuda.
+     SinLugarParaFotos,
++    /// 404: el panel pidió una bodega que ya no está.
++    BodegaNoExiste,
++    /// 409: la bodega ya no está como la veía el administrador. No se cambió nada.
++    BodegaCambiada,
++    /// 404: esa bodega no tiene esa activación.
++    ActivacionNoExiste,
++    /// 409: ese identificador ya es de una activación con otros datos. Queda la primera, sin cambios.
++    ActivacionYaGuardada,
++    /// 422: no son de 1 a 12 meses, o la bodega quedaría pagada a más de 24 meses de hoy.
++    MesesInvalidos,
++    /// 422: lo que pagó una bodega no va de S/ 0.00 a S/ 99 999.99.
++    MontoInvalido,
+     /// 429: demasiados PIN errados en esta cuenta desde este celular, o en este número desde
+     /// celulares que nunca entraron.
+     DemasiadosIntentos,
+diff --git a/api/crates/contratos/src/lib.rs b/api/crates/contratos/src/lib.rs
+index daa2d1baaf22cb86b3594fa1859b8470494972bb..ac9b9ee5e607181efa57fe11ec58ecdc2a208404 100644
+--- a/api/crates/contratos/src/lib.rs
++++ b/api/crates/contratos/src/lib.rs
+@@ -28,6 +28,7 @@ mod gastos;
+ mod marcadas;
+ mod nombres;
+ mod pagos;
++mod panel;
+ mod productos;
+ mod resumen;
+ mod stock;
+@@ -51,6 +52,10 @@ pub use marcadas::{
+ };
+ pub use nombres::NombreEncontrado;
+ pub use pagos::{AnularPago, DatosPago, MedioDeCobro, PagoGuardado};
++pub use panel::{
++    Activacion, AlDeshacer, BodegaConPagos, BodegaDelPanel, BuscarBodegas, DatosActivacion,
++    EstadoDeBodega, Filtro, IngresoDelPanel, ListaDeBodegas, Plan, Secreto, SesionDelPanel,
++};
+ pub use productos::{
+     Centimos, ChoqueProducto, DatosProducto, ListaProductos, Producto, SeVendePor,
+ };
+diff --git a/api/crates/contratos/src/panel.rs b/api/crates/contratos/src/panel.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..b0061c229516f81d0d1d134d7fdfea6c75bc259e
+--- /dev/null
++++ b/api/crates/contratos/src/panel.rs
+@@ -0,0 +1,180 @@
++//! El panel del administrador (RF-070, RF-071 y RF-104). Lo que ve de una bodega es una lista
++//! cerrada: ningún tipo de aquí lleva ventas, clientes, productos ni costos.
++
++use serde::{Deserialize, Serialize};
++use utoipa::ToSchema;
++use uuid::Uuid;
++
++use crate::{Centimos, Token};
++
++// Sin `Debug` en lo que lleva un secreto, el nombre o el celular de una bodega, o lo buscado: no debe
++// llegar a un registro.
++
++/// Contraseña o código que escribe el administrador. Sin `Debug` ni `Serialize`: no se muestra ni se
++/// devuelve.
++#[derive(Deserialize)]
++pub struct Secreto(String);
++
++impl Secreto {
++    pub fn texto(&self) -> &str {
++        &self.0
++    }
++}
++
++/// Cuerpo de `POST /v1/panel/sesiones`.
++#[derive(Deserialize, ToSchema)]
++#[serde(deny_unknown_fields)]
++pub struct IngresoDelPanel {
++    #[schema(example = "ejemplo")]
++    pub usuario: String,
++    /// La contraseña. Los guiones, los espacios y las mayúsculas no cuentan.
++    #[schema(value_type = String)]
++    pub clave: Secreto,
++    /// 6 cifras. Los espacios no cuentan.
++    #[schema(value_type = String)]
++    pub codigo: Secreto,
++}
++
++/// Respuesta del ingreso al panel.
++#[derive(Serialize, Deserialize, ToSchema)]
++pub struct SesionDelPanel {
++    /// Va en `Authorization: Bearer …`. Solo se entrega aquí y solo sirve en `/v1/panel/`.
++    pub token: Token,
++    #[schema(example = "ejemplo")]
++    pub usuario: String,
++    /// Cuándo empezó la sesión anterior de este administrador: milisegundos desde 1970. Vacío si es
++    /// la primera.
++    #[schema(example = 1797957720000_i64)]
++    pub anterior: Option<i64>,
++}
++
++/// Qué bodegas se piden.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++#[serde(rename_all = "snake_case")]
++pub enum Filtro {
++    /// Las que vencen de hoy a 7 días más, y las que están en gracia.
++    PorVencer,
++    SoloVer,
++    Todas,
++}
++
++/// Cuerpo de `POST /v1/panel/bodegas/buscar`.
++#[derive(Clone, Serialize, Deserialize, ToSchema)]
++#[serde(deny_unknown_fields)]
++pub struct BuscarBodegas {
++    pub filtro: Filtro,
++    /// Parte del nombre o del celular.
++    #[schema(max_length = 40)]
++    pub texto: Option<String>,
++    /// El de la página anterior, tal como llegó.
++    #[schema(pattern = "^[0-9]{1,16}\\.[0-9a-f-]{36}$")]
++    pub siguiente: Option<String>,
++}
++
++/// Lo que alquila una bodega.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++#[serde(rename_all = "snake_case")]
++pub enum Plan {
++    Basico,
++    Negocio,
++}
++
++/// Cómo está hoy la suscripción de una bodega.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++#[serde(rename_all = "snake_case")]
++pub enum EstadoDeBodega {
++    Prueba,
++    Activa,
++    Gracia,
++    SoloVer,
++}
++
++/// Todo lo que el administrador ve de una bodega. Un campo más es un cambio de la spec.
++#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct BodegaDelPanel {
++    pub id: Uuid,
++    #[schema(example = "Bodega inventada")]
++    pub nombre: String,
++    /// El del dueño. Vacío si nadie entra con esa bodega.
++    #[schema(example = "900000001")]
++    pub celular: Option<String>,
++    pub plan: Plan,
++    pub estado: EstadoDeBodega,
++    /// El último día de Lima cubierto por la prueba o por lo pagado.
++    #[schema(pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", example = "2027-02-06")]
++    pub ultimo_dia: String,
++    /// El día de Lima en que se registró.
++    #[schema(pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", example = "2026-12-22")]
++    pub registrada: String,
++}
++
++/// Respuesta de `POST /v1/panel/bodegas/buscar`.
++#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct ListaDeBodegas {
++    /// El día de ahora según el servidor.
++    #[schema(pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", example = "2027-02-01")]
++    pub hoy: String,
++    #[schema(max_items = 50)]
++    pub bodegas: Vec<BodegaDelPanel>,
++    /// Para pedir la página que sigue. Vacío si no hay más.
++    pub siguiente: Option<String>,
++}
++
++/// Una bodega, sus pagos y qué pasa si se activa o se deshace el último.
++#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct BodegaConPagos {
++    pub bodega: BodegaDelPanel,
++    /// El último día si se activa por 1 mes, por 2… Se corta donde pasaría del tope. Como
++    /// `ultimo_dia`.
++    #[schema(max_items = 12, example = json!(["2027-03-06", "2027-04-06"]))]
++    pub si_activas: Vec<String>,
++    /// Vacío si no hay nada que deshacer.
++    pub deshacer: Option<AlDeshacer>,
++    /// De la más nueva a la más vieja.
++    #[schema(max_items = 24)]
++    pub activaciones: Vec<Activacion>,
++}
++
++/// Cómo quedaría si se deshace la última activación.
++#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct AlDeshacer {
++    pub activacion_id: Uuid,
++    pub plan: Plan,
++    pub estado: EstadoDeBodega,
++    #[schema(pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", example = "2027-01-06")]
++    pub ultimo_dia: String,
++}
++
++/// Un pago que anotó el administrador.
++#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct Activacion {
++    pub id: Uuid,
++    /// El día de Lima en que se anotó.
++    #[schema(pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", example = "2027-02-01")]
++    pub dia: String,
++    /// Su usuario.
++    #[schema(example = "ejemplo")]
++    pub administrador: String,
++    pub plan: Plan,
++    #[schema(minimum = 1, maximum = 12, example = 1)]
++    pub meses: i32,
++    pub monto: Centimos,
++    /// Hasta qué día la dejó cubierta.
++    #[schema(pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", example = "2027-03-06")]
++    pub ultimo_dia: String,
++    pub deshecha: bool,
++}
++
++/// Cuerpo de `PUT /v1/panel/bodegas/{bodega_id}/activaciones/{activacion_id}`.
++#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
++#[serde(deny_unknown_fields)]
++pub struct DatosActivacion {
++    pub plan: Plan,
++    #[schema(minimum = 1, maximum = 12, example = 1)]
++    pub meses: i32,
++    /// Lo recibido: de 0 a 9 999 999. 0 es sin cobro.
++    pub monto: Centimos,
++    /// El que se vio en `si_activas`. Si ya no es ese, 409 `bodega_cambiada`.
++    #[schema(pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", example = "2027-03-06")]
++    pub ultimo_dia: String,
++}
+diff --git a/api/crates/datos/migrations/0017_panel.sql b/api/crates/datos/migrations/0017_panel.sql
+new file mode 100644
+index 0000000000000000000000000000000000000000..bf6dd7fc3ed676cbedab90e4de57035e168823f6
+--- /dev/null
++++ b/api/crates/datos/migrations/0017_panel.sql
+@@ -0,0 +1,119 @@
++-- El panel del administrador: quién entra, qué hizo, y el libro que mueve el plan de una bodega
++-- (spec 020; RF-071, RF-104 y RF-105; ADR 0014).
++
++-- Las crea y las renueva solo `mb_migra`, con una orden en el servidor. `sal` da la clave de los
++-- códigos junto con la clave del servidor, que no está aquí. `ultimo_paso`: el del último código
++-- usado; solo entra uno mayor.
++CREATE TABLE administradores (
++    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
++    usuario text NOT NULL UNIQUE CHECK (usuario ~ '^[a-z0-9]{3,20}$'),
++    clave_hash text NOT NULL,
++    sal bytea NOT NULL CHECK (octet_length(sal) = 16),
++    ultimo_paso bigint NOT NULL,
++    creado_en timestamptz NOT NULL DEFAULT now()
++);
++
++-- Aparte de `sesiones`: el token de una bodega nunca sirve en el panel, ni al revés.
++CREATE TABLE sesiones_admin (
++    huella bytea PRIMARY KEY CHECK (octet_length(huella) = 32),
++    administrador_id uuid NOT NULL REFERENCES administradores,
++    creada_en timestamptz NOT NULL DEFAULT now(),
++    usada_en timestamptz NOT NULL DEFAULT now(),
++    cerrada_en timestamptz
++);
++CREATE INDEX sesiones_admin_de ON sesiones_admin (administrador_id, creada_en);
++
++-- Quién hizo qué desde el panel. Como en `bitacora`, no hay dónde escribir un nombre. `bodega_id` no
++-- es una referencia: lo hecho queda aunque la bodega se borre.
++CREATE TABLE bitacora_admin (
++    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
++    en timestamptz NOT NULL DEFAULT now(),
++    administrador_id uuid NOT NULL REFERENCES administradores,
++    accion text NOT NULL CHECK (accion ~ '^[a-z_]{3,40}$'),
++    bodega_id uuid,
++    objeto uuid,
++    antes bigint,
++    despues bigint
++);
++
++-- Tampoco la edita el dueño de las tablas. Solo se borra lo de más de 2 años (RNF-11).
++CREATE FUNCTION bitacora_admin_intacta() RETURNS trigger LANGUAGE plpgsql AS $$
++BEGIN
++    IF TG_OP = 'DELETE' THEN
++        IF OLD.en < now() - interval '2 years' THEN
++            RETURN OLD;
++        END IF;
++    END IF;
++    RAISE EXCEPTION 'la bitácora no se cambia ni se borra';
++END
++$$;
++CREATE TRIGGER bitacora_admin_intacta BEFORE UPDATE OR DELETE ON bitacora_admin
++    FOR EACH ROW EXECUTE FUNCTION bitacora_admin_intacta();
++CREATE TRIGGER bitacora_admin_no_se_vacia BEFORE TRUNCATE ON bitacora_admin
++    FOR EACH STATEMENT EXECUTE FUNCTION bitacora_admin_intacta();
++
++-- El libro de la suscripción. Una fila activa, con sus meses y su monto en céntimos, o deshace otra.
++-- `plan` y `hasta` dicen cómo queda la bodega; los de `antes` los pone el disparador.
++CREATE TABLE pagos_suscripcion (
++    bodega_id uuid NOT NULL REFERENCES bodegas ON DELETE CASCADE,
++    id uuid NOT NULL DEFAULT gen_random_uuid(),
++    -- Cuál es la última: dos filas pueden tener la misma hora.
++    numero bigint GENERATED ALWAYS AS IDENTITY,
++    administrador_id uuid NOT NULL REFERENCES administradores,
++    en timestamptz NOT NULL DEFAULT now(),
++    deshace uuid,
++    meses smallint CHECK (meses BETWEEN 1 AND 12),
++    monto bigint CHECK (monto BETWEEN 0 AND 9999999),
++    plan text NOT NULL CHECK (plan IN ('basico', 'negocio')),
++    hasta timestamptz,
++    plan_antes text NOT NULL,
++    hasta_antes timestamptz,
++    PRIMARY KEY (bodega_id, id),
++    -- Una activación se deshace una sola vez.
++    UNIQUE (bodega_id, deshace),
++    FOREIGN KEY (bodega_id, deshace) REFERENCES pagos_suscripcion ON DELETE CASCADE,
++    CHECK (deshace <> id),
++    CHECK (CASE WHEN deshace IS NULL THEN num_nonnulls(meses, monto, hasta) = 3
++                ELSE num_nonnulls(meses, monto) = 0 END)
++);
++ALTER TABLE pagos_suscripcion ENABLE ROW LEVEL SECURITY;
++ALTER TABLE pagos_suscripcion FORCE ROW LEVEL SECURITY;
++CREATE POLICY todas_las_bodegas ON pagos_suscripcion TO mb_plataforma USING (true) WITH CHECK (true);
++
++-- `bodegas.plan` y `bodegas.pago_hasta` son los de la última fila porque solo se mueven aquí. Corre
++-- antes de agregar la fila, para copiar cómo estaba. Una fila que choca con otra también lo mueve:
++-- quien agrega no usa `ON CONFLICT`, y así el error deshace las dos cosas.
++CREATE FUNCTION mover_suscripcion() RETURNS trigger LANGUAGE plpgsql
++    SECURITY DEFINER SET search_path = '' AS $$
++BEGIN
++    SELECT plan, pago_hasta INTO NEW.plan_antes, NEW.hasta_antes
++      FROM public.bodegas WHERE id = NEW.bodega_id FOR NO KEY UPDATE;
++    IF NOT FOUND THEN
++        RAISE EXCEPTION 'la bodega del pago no existe';
++    END IF;
++    UPDATE public.bodegas SET plan = NEW.plan, pago_hasta = NEW.hasta WHERE id = NEW.bodega_id;
++    RETURN NEW;
++END
++$$;
++CREATE TRIGGER mover_suscripcion BEFORE INSERT ON pagos_suscripcion
++    FOR EACH ROW EXECUTE FUNCTION mover_suscripcion();
++
++-- Nadie más la usa, como `mover_stock`. El disparador no necesita este permiso.
++REVOKE EXECUTE ON FUNCTION mover_suscripcion() FROM PUBLIC;
++
++-- La función corre como el dueño de las tablas, que tampoco se salta la seguridad por fila si no
++-- es superusuario. El panel no fija ninguna bodega.
++CREATE POLICY libro_de_suscripcion ON bodegas TO CURRENT_USER USING (true);
++
++-- Sin nada para `mb_tienda`. La hora y lo de antes los pone la base: tampoco se pueden escribir.
++GRANT SELECT, UPDATE (ultimo_paso) ON administradores TO mb_plataforma;
++GRANT SELECT, INSERT (huella, administrador_id), UPDATE (usada_en, cerrada_en)
++    ON sesiones_admin TO mb_plataforma;
++GRANT INSERT (administrador_id, accion, bodega_id, objeto, antes, despues)
++    ON bitacora_admin TO mb_plataforma;
++GRANT SELECT, INSERT (bodega_id, id, administrador_id, deshace, meses, monto, plan, hasta)
++    ON pagos_suscripcion TO mb_plataforma;
++
++-- Podía registrar una bodega ya pagada, sin pasar por el libro.
++REVOKE INSERT ON bodegas FROM mb_plataforma;
++GRANT INSERT (id, nombre) ON bodegas TO mb_plataforma;
+diff --git a/api/crates/datos/src/administradores.rs b/api/crates/datos/src/administradores.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..0ee33554e75d4cfea965802e6df57808e8bd9984
+--- /dev/null
++++ b/api/crates/datos/src/administradores.rs
+@@ -0,0 +1,101 @@
++//! La cuenta del administrador, sus sesiones y su bitácora (spec 020, RF-104 y RF-105; ADR 0014).
++//! El servidor las usa con el rol `mb_plataforma`; crear o renovar una cuenta, solo con `mb_migra`.
++
++use secrecy::SecretString;
++use uuid::Uuid;
++
++use crate::{Base, Huella};
++
++/// La cuenta de un administrador. Sin `Debug`: lleva la contraseña cifrada y la sal.
++pub struct Administrador {
++    pub id: Uuid,
++    pub usuario: String,
++    pub clave_hash: String,
++    /// Con la clave del servidor da la clave de los códigos.
++    pub sal: [u8; 16],
++}
++
++/// Lo que guarda la orden, cuando la persona ya probó un código. Sin `Debug`, por lo mismo.
++#[derive(Clone, Copy)]
++pub struct NuevoAdministrador<'a> {
++    pub usuario: &'a str,
++    pub clave_hash: &'a str,
++    pub sal: [u8; 16],
++    /// El paso del código que probó: ya no sirve para entrar.
++    pub paso: i64,
++}
++
++/// Quién hace un pedido del panel.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct QuienAdministra {
++    pub administrador: Uuid,
++}
++
++/// Una sesión del panel recién abierta.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct Entrado {
++    /// Cuándo empezó la anterior de este administrador: milisegundos desde 1970.
++    pub anterior: Option<i64>,
++}
++
++/// Si ya hay un administrador con ese usuario. Con el rol `mb_migra`.
++pub async fn hay_administrador(url: &SecretString, usuario: &str) -> Result<bool, sqlx::Error> {
++    let _ = (url, usuario);
++    todo!("spec 020, B1")
++}
++
++/// Crea al administrador o, si ese usuario ya existe, le cambia la contraseña y la sal y cierra sus
++/// sesiones. Todo o nada, y queda anotado. Con el rol `mb_migra`.
++///
++/// `true` si lo creó; `false` si lo renovó.
++pub async fn guardar_administrador(
++    url: &SecretString,
++    nuevo: NuevoAdministrador<'_>,
++) -> Result<bool, sqlx::Error> {
++    let _ = (url, nuevo);
++    todo!("spec 020, B1")
++}
++
++impl Base {
++    /// La cuenta de ese usuario, si existe.
++    pub async fn administrador(&self, usuario: &str) -> Result<Option<Administrador>, sqlx::Error> {
++        let _ = usuario;
++        todo!("spec 020, B1")
++    }
++
++    /// Gasta el código de ese `paso`, abre la sesión y lo anota; todo o nada.
++    ///
++    /// `None`, sin guardar nada, si ese paso o uno mayor ya se usó, o si mientras tanto la cuenta se
++    /// renovó y ya no es la de `administrador`.
++    pub async fn entrar_al_panel(
++        &self,
++        administrador: &Administrador,
++        paso: i64,
++        huella: &Huella,
++    ) -> Result<Option<Entrado>, sqlx::Error> {
++        let _ = (administrador, paso, huella);
++        todo!("spec 020, B1")
++    }
++
++    /// De quién es una sesión del panel que sigue abierta, y anota su uso. `None` si se cerró, si lleva
++    /// 30 minutos sin pedir nada o si empezó hace 8 horas.
++    pub async fn sesion_del_panel(
++        &self,
++        huella: &Huella,
++    ) -> Result<Option<QuienAdministra>, sqlx::Error> {
++        let _ = huella;
++        todo!("spec 020, B1")
++    }
++
++    /// Cierra esa sesión del panel y lo anota. Cerrarla otra vez no cambia nada.
++    pub async fn salir_del_panel(&self, huella: &Huella) -> Result<(), sqlx::Error> {
++        let _ = huella;
++        todo!("spec 020, B1")
++    }
++
++    /// Anota que los códigos de ese administrador quedaron bloqueados: alguien sabe su contraseña.
++    pub async fn anotar_codigo_bloqueado(&self, administrador: Uuid) -> Result<(), sqlx::Error> {
++        let _ = administrador;
++        todo!("spec 020, B1")
++    }
++}
+diff --git a/api/crates/datos/src/celulares.rs b/api/crates/datos/src/celulares.rs
+index 6599d9f5a48755cf12107bf78a1202bddb209cce..8d8dcbf21a8a6ba0ceb4ae572f377237fbc79711 100644
+--- a/api/crates/datos/src/celulares.rs
++++ b/api/crates/datos/src/celulares.rs
+@@ -48,6 +48,8 @@ pub enum Cierre {
+     OtroCelular,
+     /// El dueño lo cerró desde otro.
+     Dueno,
++    /// La bodega quedó en plan Básico desde el panel.
++    CambioDePlan,
+ }
+ 
+ /// Un celular abierto y su `dispositivo`, que no sale de este crate.
+@@ -236,6 +238,7 @@ impl Base {
+         Ok(match motivo.flatten().as_deref() {
+             Some("otro_celular") => Some(Cierre::OtroCelular),
+             Some("cerrado_por_el_dueno") => Some(Cierre::Dueno),
++            Some("cambio_de_plan") => Some(Cierre::CambioDePlan),
+             _ => None,
+         })
+     }
+diff --git a/api/crates/datos/src/lib.rs b/api/crates/datos/src/lib.rs
+index 91a2b5aab02469ba5fe012fd5d9c18462cb6d919..78762e66ccefb0de2f3947286f32cbe5eeca1472 100644
+--- a/api/crates/datos/src/lib.rs
++++ b/api/crates/datos/src/lib.rs
+@@ -10,6 +10,7 @@ use sqlx::{Connection, Postgres, Transaction};
+ use uuid::Uuid;
+ 
+ mod acceso;
++mod administradores;
+ mod bitacora;
+ mod celulares;
+ mod clientes;
+@@ -24,11 +25,16 @@ mod permisos;
+ mod productos;
+ mod resumen;
+ mod stock;
++mod suscripcion;
+ mod ventas;
+ 
+ pub use acceso::{
+     Alta, Apertura, Cuenta, Entrada, Huella, NuevoPin, Persona, Quien, ResultadoAlta,
+ };
++pub use administradores::{
++    Administrador, Entrado, NuevoAdministrador, QuienAdministra, guardar_administrador,
++    hay_administrador,
++};
+ pub use bitacora::{Accion, Detalle};
+ pub use celulares::{Abiertos, CelularAbierto, Cerrado, Cierre};
+ pub use clientes::{
+@@ -51,6 +57,10 @@ pub use productos::{DatosProducto, Guardado, PAGINA, Producto};
+ pub use resumen::{DiaVendido, Ganancia, Ganancias, Gastado, MasVendido, Periodo, Resumen};
+ pub use sqlx::Error;
+ pub use stock::{Correccion, DeCompra, Llegada, Motivo, Movido};
++pub use suscripcion::{
++    ACTIVACIONES_A_LA_VISTA, Activacion, Activada, BODEGAS_POR_PAGINA, Busqueda, ConPagos,
++    Deshecha, Filtro, Lugar, Pagina, PagoAnotado, SiSeDeshace, Suscrita,
++};
+ pub use ventas::{DeProducto, LineaVendida, Modo, Pago, Vendido, Venta};
+ 
+ /// Espera máxima para conseguir una conexión o saber si la base responde.
+diff --git a/api/crates/datos/src/suscripcion.rs b/api/crates/datos/src/suscripcion.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..bdb994e2a8b81c7f3c2e612dd50337f30300f2b2
+--- /dev/null
++++ b/api/crates/datos/src/suscripcion.rs
+@@ -0,0 +1,175 @@
++//! Lo que el administrador ve de las bodegas, y el libro que mueve su plan (spec 020, RF-070 y RF-071;
++//! ADR 0014), con el rol `mb_plataforma`. Aquí no se lee nada del negocio de nadie.
++
++use dominio::Dinero;
++use dominio::celulares::Plan;
++use dominio::dia::Dia;
++use dominio::suscripcion::Plazo;
++use uuid::Uuid;
++
++use crate::{Base, QuienAdministra};
++
++/// Cuántas bodegas lleva cada página.
++pub const BODEGAS_POR_PAGINA: i64 = 50;
++
++/// Cuántos pagos se ven de una bodega: los más nuevos.
++pub const ACTIVACIONES_A_LA_VISTA: i64 = 24;
++
++/// Qué bodegas se piden. Las reglas están en `valores.md`, «Buscar»; cada una dice lo mismo que
++/// [`Plazo::situacion`].
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum Filtro {
++    PorVencer,
++    SoloVer,
++    Todas,
++}
++
++/// Dónde quedó una página: lo que ordena, según el filtro, y la bodega.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct Lugar {
++    pub orden: i64,
++    pub bodega: Uuid,
++}
++
++/// Lo que se busca. Sin `Debug`: puede ser un nombre o un celular.
++#[derive(Clone, Copy)]
++pub struct Busqueda<'a> {
++    pub filtro: Filtro,
++    /// Como se escribió, de 1 a 40 letras. La base decide si es un celular o parte de un nombre.
++    pub texto: Option<&'a str>,
++    pub despues_de: Option<Lugar>,
++}
++
++/// Una bodega como la ve el administrador. Sin `Debug`: lleva su nombre y el celular del dueño.
++#[derive(Clone, PartialEq, Eq)]
++pub struct Suscrita {
++    pub id: Uuid,
++    pub nombre: String,
++    /// El del dueño activo, si hay.
++    pub celular: Option<String>,
++    pub plan: Plan,
++    pub plazo: Plazo,
++    /// El día de Lima en que se registró.
++    pub registrada: Dia,
++}
++
++/// Hasta [`BODEGAS_POR_PAGINA`] bodegas.
++#[derive(Clone, PartialEq, Eq)]
++pub struct Pagina {
++    /// El de Lima, según la base: con él se eligieron.
++    pub hoy: Dia,
++    pub bodegas: Vec<Suscrita>,
++    /// Vacío si no hay más.
++    pub siguiente: Option<Lugar>,
++}
++
++/// Un pago anotado.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct PagoAnotado {
++    pub id: Uuid,
++    /// El día de Lima en que se anotó.
++    pub dia: Dia,
++    /// El usuario de quien lo anotó.
++    pub administrador: String,
++    pub plan: Plan,
++    pub meses: u32,
++    pub monto: Dinero,
++    /// El primer día que ya no cubre, como en [`Plazo`].
++    pub hasta: Dia,
++    pub deshecho: bool,
++}
++
++/// Cómo quedaría una bodega si se deshace la última activación sin deshacer.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct SiSeDeshace {
++    pub activacion: Uuid,
++    pub plan: Plan,
++    pub plazo: Plazo,
++}
++
++/// Una bodega con sus pagos.
++#[derive(Clone, PartialEq, Eq)]
++pub struct ConPagos {
++    pub hoy: Dia,
++    pub bodega: Suscrita,
++    pub al_deshacer: Option<SiSeDeshace>,
++    /// Del más nuevo al más viejo, hasta [`ACTIVACIONES_A_LA_VISTA`].
++    pub pagos: Vec<PagoAnotado>,
++}
++
++/// Lo que se activa.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct Activacion {
++    /// Lo crea el panel: repetirlo no anota otro pago.
++    pub id: Uuid,
++    pub plan: Plan,
++    pub meses: u32,
++    pub monto: Dinero,
++    /// El último día que se vio que iba a quedar cubierto.
++    pub ultimo_dia: Dia,
++}
++
++/// Qué pasó al activar. Solo si es un pago nuevo se cambió algo.
++#[derive(Clone, PartialEq, Eq)]
++pub enum Activada {
++    /// Como está ahora. También si ese mismo pago ya estaba, aunque después se haya deshecho.
++    Lista(ConPagos),
++    /// Ese identificador ya es de un pago con otros datos.
++    YaGuardada,
++    /// Quedaría pagada a más de 24 meses de hoy.
++    PasaDelTope,
++    /// Ya no quedaría hasta el día que se vio.
++    Cambiada,
++    /// No hay esa bodega.
++    NoExiste,
++}
++
++/// Qué pasó al deshacer.
++#[derive(Clone, PartialEq, Eq)]
++pub enum Deshecha {
++    /// Como está ahora. También si ya estaba deshecha.
++    Lista(ConPagos),
++    /// No es la última sin deshacer.
++    Cambiada,
++    /// La bodega no tiene esa activación.
++    NoEsSuya,
++    /// No hay esa bodega.
++    NoExiste,
++}
++
++impl Base {
++    /// Una página de bodegas (`valores.md`, «Buscar»).
++    pub async fn buscar_bodegas(&self, busqueda: Busqueda<'_>) -> Result<Pagina, sqlx::Error> {
++        let _ = busqueda;
++        todo!("spec 020, B1")
++    }
++
++    /// Una bodega con sus pagos. `None` si no existe.
++    pub async fn bodega_del_panel(&self, bodega: Uuid) -> Result<Option<ConPagos>, sqlx::Error> {
++        let _ = bodega;
++        todo!("spec 020, B1")
++    }
++
++    /// Anota el pago, que mueve el plan y la fecha; al quedar en Básico cierra los demás celulares, y
++    /// lo anota en la bitácora. Todo o nada (`valores.md`, «Activar y deshacer»).
++    pub async fn activar(
++        &self,
++        quien: QuienAdministra,
++        bodega: Uuid,
++        activacion: Activacion,
++    ) -> Result<Activada, sqlx::Error> {
++        let _ = (quien, bodega, activacion);
++        todo!("spec 020, B1")
++    }
++
++    /// Deshace la última activación: vuelven el plan y la fecha de antes. Todo o nada.
++    pub async fn deshacer(
++        &self,
++        quien: QuienAdministra,
++        bodega: Uuid,
++        activacion: Uuid,
++    ) -> Result<Deshecha, sqlx::Error> {
++        let _ = (quien, bodega, activacion);
++        todo!("spec 020, B1")
++    }
++}
+diff --git a/api/crates/dominio/src/dia.rs b/api/crates/dominio/src/dia.rs
+index bf330173811ee456177799637df991cba5d509de..1d201321d63c1f1274c08d2a355fdae7ea84b759 100644
+--- a/api/crates/dominio/src/dia.rs
++++ b/api/crates/dominio/src/dia.rs
+@@ -36,6 +36,19 @@ impl Dia {
+         };
+         (anio >= 1970 && (1..=ultimo).contains(&dia)).then_some(Self { anio, mes, dia })
+     }
++
++    /// El día que cae `dias` después, o antes si es negativo. `None` si no va de 1970 a 9999.
++    pub fn mas_dias(self, dias: i32) -> Option<Self> {
++        let _ = dias;
++        todo!("spec 020, B1")
++    }
++
++    /// El mismo día, `meses` después; si ese mes no lo tiene, el último que tenga. `None` si pasa del
++    /// año 9999.
++    pub fn mas_meses(self, meses: u32) -> Option<Self> {
++        let _ = meses;
++        todo!("spec 020, B1")
++    }
+ }
+ 
+ /// Un mes del año 1970 al 9999. Va antes que otro si es menor.
+diff --git a/api/crates/dominio/src/lib.rs b/api/crates/dominio/src/lib.rs
+index ac32eeb022854cee44d26f2eebd8d12819bdfc69..6a565bdf9e74ab276ddf5d1547015942d10aede9 100644
+--- a/api/crates/dominio/src/lib.rs
++++ b/api/crates/dominio/src/lib.rs
+@@ -22,6 +22,7 @@ pub mod nombre_de_fuera;
+ pub mod pagos;
+ pub mod productos;
+ pub mod stock;
++pub mod suscripcion;
+ pub mod vencimiento;
+ pub mod ventas;
+ 
+diff --git a/api/crates/dominio/src/suscripcion.rs b/api/crates/dominio/src/suscripcion.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..ec86e57ae67800b73c58ac54204fd490e4d9b590
+--- /dev/null
++++ b/api/crates/dominio/src/suscripcion.rs
+@@ -0,0 +1,53 @@
++//! Hasta cuándo está cubierta una bodega y qué pasa al activarla (spec 020, RF-070, RF-071 y S1).
++//! Las reglas y sus ejemplos, F1 a F12, están en `contrato/valores.md` de la spec 020.
++
++use crate::dia::Dia;
++
++/// Los días que siguen al último cubierto, en los que todavía se vende.
++pub const DIAS_DE_GRACIA: i32 = 5;
++
++/// Lo más que se puede activar de una vez.
++pub const MESES_POR_PAGO: u32 = 12;
++
++/// Hasta cuántos meses desde hoy puede quedar pagada una bodega.
++pub const TOPE_DE_MESES: u32 = 24;
++
++/// Lo que cubre a una bodega. Cada día es el primero que **ya no** está cubierto: su 00:00 de Lima es
++/// lo que guarda la base.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct Plazo {
++    pub prueba: Dia,
++    /// Vacío: nunca pagó.
++    pub pago: Option<Dia>,
++}
++
++/// Cómo está una bodega un día.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum Situacion {
++    Prueba,
++    Activa,
++    Gracia,
++    SoloVer,
++}
++
++impl Plazo {
++    /// Cómo está `hoy` (`valores.md`, «Estado»).
++    pub fn situacion(self, hoy: Dia) -> Situacion {
++        let _ = hoy;
++        todo!("spec 020, B1")
++    }
++
++    /// El último día cubierto, entero. Si hay prueba y pago, manda el más lejano.
++    pub fn ultimo_dia(self) -> Dia {
++        todo!("spec 020, B1")
++    }
++
++    /// Cómo queda `pago` si se activa `hoy` por esos meses (`valores.md`, «Fechas al activar»): el
++    /// primer día que ya no cubre.
++    ///
++    /// `None` si no son de 1 a [`MESES_POR_PAGO`] o si pasa de [`TOPE_DE_MESES`].
++    pub fn al_activar(self, hoy: Dia, meses: u32) -> Option<Dia> {
++        let _ = (hoy, meses);
++        todo!("spec 020, B1")
++    }
++}
+diff --git a/api/crates/servidor/Cargo.toml b/api/crates/servidor/Cargo.toml
+index 3ec80104e1d0b59c551a7a3f0eeb67828af89767..96b18a6f3a0f236c673ca876995c4b4b5aa59093 100644
+--- a/api/crates/servidor/Cargo.toml
++++ b/api/crates/servidor/Cargo.toml
+@@ -31,6 +31,8 @@ serde = "1"
+ serde_json = "1"
+ sha2 = "0.11"
+ tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
++# Los códigos de la app del administrador.
++totp-rs = { version = "6.0.0", default-features = false, features = ["alloc"] }
+ utoipa = { version = "6.0.0", features = ["uuid"] }
+ uuid = "1"
+ 
+diff --git a/api/crates/servidor/src/administrador.rs b/api/crates/servidor/src/administrador.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..6d1ae98ca054d446c39bf9415f17be151eef323b
+--- /dev/null
++++ b/api/crates/servidor/src/administrador.rs
+@@ -0,0 +1,32 @@
++//! La orden que crea o renueva al administrador (`valores.md` de la 020, «La cuenta del
++//! administrador»). Hasta que la persona escribe un código correcto, la base no cambia.
++
++use std::io::{BufRead, Write};
++
++use secrecy::SecretString;
++
++/// Por qué no se guardó nada. Lo que hay que decirle a la persona ya se escribió en `salida`.
++#[derive(Debug, PartialEq, Eq)]
++pub enum NoSeGuardo {
++    UsuarioInvalido,
++    /// Tres códigos malos, o nadie que escriba.
++    SinCodigo,
++    /// La base, la clave del servidor o la terminal fallaron.
++    Fallo,
++}
++
++/// Crea al administrador `usuario`, o le cambia la contraseña y la app de códigos si ya existe.
++///
++/// `base` es la dirección con el rol `mb_migra`. `ahora` da los segundos desde 1970 cada vez que se
++/// mira un código.
++pub async fn crear_administrador(
++    usuario: &str,
++    clave: SecretString,
++    base: &SecretString,
++    entrada: impl BufRead,
++    salida: impl Write,
++    ahora: impl Fn() -> u64,
++) -> Result<(), NoSeGuardo> {
++    let _ = (usuario, clave, base, entrada, salida, ahora());
++    todo!("spec 020, B1")
++}
+diff --git a/api/crates/servidor/src/codigos.rs b/api/crates/servidor/src/codigos.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..dc713fbc523f1b4a11ea99e3d59fd102769a0970
+--- /dev/null
++++ b/api/crates/servidor/src/codigos.rs
+@@ -0,0 +1,17 @@
++//! Los códigos de 6 cifras de la app del administrador (TOTP, RFC 6238; ADR 0014). La clave no se
++//! guarda: sale de la clave del servidor y de la sal de su cuenta.
++
++use secrecy::SecretString;
++
++/// La clave de los códigos: los primeros 20 bytes de `SHA-256(clave | "|totp|" | sal)`.
++pub fn semilla(clave: &SecretString, sal: &[u8; 16]) -> [u8; 20] {
++    let _ = (clave, sal);
++    todo!("spec 020, B1")
++}
++
++/// De qué paso de 30 segundos es `codigo`, si vale a esa hora: el de ahora, el anterior o el que
++/// sigue. `ahora` son segundos desde 1970. No sabe si ya se usó: eso lo dice la base.
++pub fn paso_del_codigo(semilla: &[u8; 20], codigo: &str, ahora: u64) -> Option<i64> {
++    let _ = (semilla, codigo, ahora);
++    todo!("spec 020, B1")
++}
+diff --git a/api/crates/servidor/src/fallo.rs b/api/crates/servidor/src/fallo.rs
+index 45e341b1463b98c351c247bd10b82a2d45584eb8..f64eea0066f3e7840d7e54d7a4eca797e89b8104 100644
+--- a/api/crates/servidor/src/fallo.rs
++++ b/api/crates/servidor/src/fallo.rs
+@@ -101,6 +101,26 @@ impl Fallo {
+         }
+     }
+ 
++    /// El mismo fallo con el texto del panel, donde se entra con usuario, contraseña y código.
++    pub(crate) fn en_el_panel(self) -> Self {
++        let mensaje = match self.codigo {
++            CodigoError::CredencialesInvalidas => Some(
++                "El usuario, la contraseña o el código no son correctos. Cada código sirve una sola vez: espera el siguiente.",
++            ),
++            CodigoError::SesionCerrada => {
++                Some("Vuelve a entrar con tu usuario, tu contraseña y tu código.")
++            }
++            CodigoError::ConexionFrenada => {
++                Some("Hay muchos errores desde tu internet. Por seguridad, hay que esperar.")
++            }
++            CodigoError::DemasiadosIntentos => Some(
++                "El código se escribió mal varias veces. Si no fuiste tú, alguien sabe tu contraseña: crea otra desde el servidor.",
++            ),
++            _ => self.mensaje,
++        };
++        Self { mensaje, ..self }
++    }
++
+     /// Algo falló por dentro. `que` va al registro y no lleva datos de nadie.
+     pub(crate) fn interno(que: &str) -> Self {
+         eprintln!("Fallo: {que}");
+@@ -180,6 +200,9 @@ impl IntoResponse for Fallo {
+                         "Entraron con tu cuenta desde otro celular. Tu plan permite usar uno a la vez."
+                     }
+                     Some(Cierre::Dueno) => "El dueño cerró la sesión de este celular.",
++                    Some(Cierre::CambioDePlan) => {
++                        "Tu plan ahora permite usar un solo celular. Para usar este, entra otra vez."
++                    }
+                     None => "Vuelve a entrar con tu celular y tu PIN.",
+                 },
+             ),
+@@ -365,6 +388,24 @@ impl IntoResponse for Fallo {
+                 StatusCode::SERVICE_UNAVAILABLE,
+                 "Por ahora no se pueden guardar más fotos.",
+             ),
++            C::BodegaNoExiste => (StatusCode::NOT_FOUND, "Esa bodega ya no está."),
++            C::BodegaCambiada => (
++                StatusCode::CONFLICT,
++                "Esta bodega cambió mientras la mirabas. Revisa cómo está y hazlo otra vez si hace falta.",
++            ),
++            C::ActivacionNoExiste => (StatusCode::NOT_FOUND, "Ese pago no está en esta bodega."),
++            C::ActivacionYaGuardada => (
++                StatusCode::CONFLICT,
++                "Este pago ya se había guardado con otros datos. Vale el primero.",
++            ),
++            C::MesesInvalidos => (
++                StatusCode::UNPROCESSABLE_ENTITY,
++                "Elige de 1 a 12 meses. Una bodega no puede quedar pagada a más de 24 meses de hoy.",
++            ),
++            C::MontoInvalido => (
++                StatusCode::UNPROCESSABLE_ENTITY,
++                "El monto va de S/ 0.00 a S/ 99999.99.",
++            ),
+             C::NoDisponible => (
+                 StatusCode::SERVICE_UNAVAILABLE,
+                 "El servidor no responde. Prueba de nuevo en un minuto.",
+diff --git a/api/crates/servidor/src/lib.rs b/api/crates/servidor/src/lib.rs
+index fa98694caa2963781750214fb8643173c861e28a..f4efffdc94583b3e65aa46c16864407ce5bfcaea 100644
+--- a/api/crates/servidor/src/lib.rs
++++ b/api/crates/servidor/src/lib.rs
+@@ -27,9 +27,11 @@ use crate::nombres::Nombres;
+ use crate::pines::{Pines, limite_de_espera};
+ 
+ mod acceso;
++mod administrador;
+ mod archivos;
+ mod celulares;
+ mod clientes;
++mod codigos;
+ mod conexion;
+ mod etiquetas;
+ mod fallo;
+@@ -42,6 +44,7 @@ mod intentos;
+ mod marcadas;
+ mod nombres;
+ mod pagos;
++mod panel;
+ mod pines;
+ mod productos;
+ mod resumen;
+@@ -49,7 +52,9 @@ mod sesion;
+ mod stock;
+ mod ventas;
+ 
++pub use administrador::{NoSeGuardo, crear_administrador};
+ pub use archivos::{Archivos, Carpeta};
++pub use codigos::{paso_del_codigo, semilla};
+ pub use fotos::rehacer;
+ pub use nombres::Fuente;
+ 
+@@ -214,7 +219,13 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
+         clientes::corregir,
+         clientes::cuenta,
+         pagos::pagar,
+-        pagos::anular
++        pagos::anular,
++        panel::ingresar,
++        panel::salir,
++        panel::buscar,
++        panel::ver,
++        panel::activar,
++        panel::deshacer
+     ),
+     modifiers(&Seguridad)
+ )]
+@@ -225,9 +236,15 @@ struct Seguridad;
+ impl Modify for Seguridad {
+     fn modify(&self, api: &mut utoipa::openapi::OpenApi) {
+         let esquema = HttpBuilder::new().scheme(HttpAuthScheme::Bearer).build();
+-        api.components
+-            .get_or_insert_default()
+-            .add_security_scheme("sesion", SecurityScheme::Http(esquema));
++        let del_panel = HttpBuilder::new()
++            .scheme(HttpAuthScheme::Bearer)
++            .description(Some(
++                "El token de `POST /v1/panel/sesiones`. El de una bodega no sirve aquí, ni este allá.",
++            ))
++            .build();
++        let componentes = api.components.get_or_insert_default();
++        componentes.add_security_scheme("sesion", SecurityScheme::Http(esquema));
++        componentes.add_security_scheme("panel", SecurityScheme::Http(del_panel));
+     }
+ }
+ 
+@@ -333,6 +350,14 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
+             put(pagos::pagar),
+         )
+         .route("/v1/dueno/pagos/{pago_id}/anulacion", put(pagos::anular))
++        .route("/v1/panel/sesiones", post(panel::ingresar))
++        .route("/v1/panel/sesiones/actual", delete(panel::salir))
++        .route("/v1/panel/bodegas/buscar", post(panel::buscar))
++        .route("/v1/panel/bodegas/{bodega_id}", get(panel::ver))
++        .route(
++            "/v1/panel/bodegas/{bodega_id}/activaciones/{activacion_id}",
++            put(panel::activar).delete(panel::deshacer),
++        )
+         .layer(middleware::from_fn(recibir_cuerpo))
+         // Después de la capa: su cuerpo no es JSON, y lo recibe la ruta cuando le toca su turno.
+         .route(
+diff --git a/api/crates/servidor/src/panel.rs b/api/crates/servidor/src/panel.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..5e0080babd3d84292e6f4b875631ef36032b72fd
+--- /dev/null
++++ b/api/crates/servidor/src/panel.rs
+@@ -0,0 +1,208 @@
++//! El panel del administrador (spec 020, ADR 0009 y 0014). Toda ruta de aquí, menos la de entrar, pide
++//! [`Administra`], y ninguna responde nada del negocio de una bodega.
++
++use axum::Json;
++use axum::extract::rejection::{JsonRejection, PathRejection};
++use axum::extract::{FromRequestParts, Path, State};
++use axum::http::StatusCode;
++use axum::http::request::Parts;
++use contratos::{
++    BodegaConPagos, BuscarBodegas, CodigoError, DatosActivacion, ErrorApi, IngresoDelPanel,
++    ListaDeBodegas, SesionDelPanel,
++};
++use datos::{Huella, QuienAdministra};
++use uuid::Uuid;
++
++use crate::Estado;
++use crate::conexion::Conexion;
++use crate::fallo::{Fallo, a_tiempo};
++use crate::sesion::huella_del_pedido;
++
++/// La sesión del panel que hace el pedido. El token de una bodega no sirve aquí.
++#[derive(Clone, Copy)]
++pub(crate) struct Administra {
++    pub(crate) quien: QuienAdministra,
++    pub(crate) huella: Huella,
++}
++
++fn sin_sesion() -> Fallo {
++    Fallo::from(CodigoError::SesionCerrada).en_el_panel()
++}
++
++impl FromRequestParts<Estado> for Administra {
++    type Rejection = Fallo;
++
++    async fn from_request_parts(pedido: &mut Parts, estado: &Estado) -> Result<Self, Fallo> {
++        let huella = huella_del_pedido(pedido).ok_or_else(sin_sesion)?;
++        let quien = a_tiempo(estado.base.sesion_del_panel(&huella)).await?;
++        let quien = quien.ok_or_else(sin_sesion)?;
++        Ok(Self { quien, huella })
++    }
++}
++
++/// Entra con usuario, contraseña y el código de la app de códigos.
++#[utoipa::path(
++    post,
++    path = "/v1/panel/sesiones",
++    operation_id = "panel_ingresar",
++    tag = "panel",
++    request_body = IngresoDelPanel,
++    responses(
++        (status = 201, description = "Sesión abierta", body = SesionDelPanel),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "credenciales_invalidas: no dice cuál de los tres está mal", body = ErrorApi),
++        (status = 429, description = "conexion_frenada o demasiados_intentos", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn ingresar(
++    State(estado): State<Estado>,
++    conexion: Conexion,
++    cuerpo: Result<Json<IngresoDelPanel>, JsonRejection>,
++) -> Result<(StatusCode, Json<SesionDelPanel>), Fallo> {
++    let Json(ingreso) = cuerpo?;
++    let _ = (estado, conexion, ingreso);
++    todo!("spec 020, B1")
++}
++
++/// Cierra esta sesión del panel.
++#[utoipa::path(
++    delete,
++    path = "/v1/panel/sesiones/actual",
++    operation_id = "panel_salir",
++    tag = "panel",
++    security(("panel" = [])),
++    responses(
++        (status = 204, description = "Sesión cerrada"),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn salir(
++    State(estado): State<Estado>,
++    Administra { quien, huella }: Administra,
++) -> Result<StatusCode, Fallo> {
++    let _ = (estado, quien, huella);
++    todo!("spec 020, B1")
++}
++
++/// Una página de bodegas. No cambia nada.
++///
++/// Es POST para que un celular buscado no quede en la dirección, que los servidores de delante anotan.
++#[utoipa::path(
++    post,
++    path = "/v1/panel/bodegas/buscar",
++    operation_id = "panel_buscar_bodegas",
++    tag = "panel",
++    security(("panel" = [])),
++    request_body = BuscarBodegas,
++    responses(
++        (status = 200, description = "Hasta 50", body = ListaDeBodegas),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn buscar(
++    State(estado): State<Estado>,
++    administra: Result<Administra, Fallo>,
++    cuerpo: Result<Json<BuscarBodegas>, JsonRejection>,
++) -> Result<Json<ListaDeBodegas>, Fallo> {
++    let Json(pedido) = cuerpo?;
++    let Administra { quien, huella } = administra?;
++    let _ = (estado, quien, huella, pedido);
++    todo!("spec 020, B1")
++}
++
++/// Una bodega, sus pagos y qué pasa si se activa.
++#[utoipa::path(
++    get,
++    path = "/v1/panel/bodegas/{bodega_id}",
++    operation_id = "panel_ver_bodega",
++    tag = "panel",
++    security(("panel" = [])),
++    params(("bodega_id" = Uuid, Path, description = "La bodega")),
++    responses(
++        (status = 200, description = "La bodega", body = BodegaConPagos),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 404, description = "bodega_no_existe", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn ver(
++    State(estado): State<Estado>,
++    administra: Result<Administra, Fallo>,
++    bodega: Result<Path<Uuid>, PathRejection>,
++) -> Result<Json<BodegaConPagos>, Fallo> {
++    let Path(bodega) = bodega?;
++    let Administra { quien, huella } = administra?;
++    let _ = (estado, quien, huella, bodega);
++    todo!("spec 020, B1")
++}
++
++/// Anota un pago, cambia el plan y alarga la suscripción. Repetir el mismo pedido no cambia nada.
++#[utoipa::path(
++    put,
++    path = "/v1/panel/bodegas/{bodega_id}/activaciones/{activacion_id}",
++    operation_id = "panel_activar",
++    tag = "panel",
++    security(("panel" = [])),
++    params(
++        ("bodega_id" = Uuid, Path, description = "La bodega"),
++        ("activacion_id" = Uuid, Path, description = "Lo crea el panel, uno por cada activación, y es el mismo al repetir")
++    ),
++    request_body = DatosActivacion,
++    responses(
++        (status = 200, description = "La bodega como quedó, o como está si ya se había guardado", body = BodegaConPagos),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 404, description = "bodega_no_existe", body = ErrorApi),
++        (status = 409, description = "bodega_cambiada o activacion_ya_guardada", body = ErrorApi),
++        (status = 422, description = "meses_invalidos o monto_invalido", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn activar(
++    State(estado): State<Estado>,
++    administra: Result<Administra, Fallo>,
++    ruta: Result<Path<(Uuid, Uuid)>, PathRejection>,
++    cuerpo: Result<Json<DatosActivacion>, JsonRejection>,
++) -> Result<Json<BodegaConPagos>, Fallo> {
++    let Path((bodega, activacion)) = ruta?;
++    let Json(datos) = cuerpo?;
++    let Administra { quien, huella } = administra?;
++    let _ = (estado, quien, huella, bodega, activacion, datos);
++    todo!("spec 020, B1")
++}
++
++/// Deshace la última activación: vuelven el plan y la fecha de antes. Repetirlo no cambia nada.
++#[utoipa::path(
++    delete,
++    path = "/v1/panel/bodegas/{bodega_id}/activaciones/{activacion_id}",
++    operation_id = "panel_deshacer",
++    tag = "panel",
++    security(("panel" = [])),
++    params(
++        ("bodega_id" = Uuid, Path, description = "La bodega"),
++        ("activacion_id" = Uuid, Path, description = "La última sin deshacer")
++    ),
++    responses(
++        (status = 200, description = "La bodega como quedó", body = BodegaConPagos),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 404, description = "bodega_no_existe o activacion_no_existe", body = ErrorApi),
++        (status = 409, description = "bodega_cambiada: hay otra más nueva", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn deshacer(
++    State(estado): State<Estado>,
++    administra: Result<Administra, Fallo>,
++    ruta: Result<Path<(Uuid, Uuid)>, PathRejection>,
++) -> Result<Json<BodegaConPagos>, Fallo> {
++    let Path((bodega, activacion)) = ruta?;
++    let Administra { quien, huella } = administra?;
++    let _ = (estado, quien, huella, bodega, activacion);
++    todo!("spec 020, B1")
++}
+diff --git a/api/crates/servidor/src/sesion.rs b/api/crates/servidor/src/sesion.rs
+index 9cb686bed86ce39fc3ddf1f530fc6a677ad0cd61..bc9383fc45a877a599fdf320aeddc28c32d67072 100644
+--- a/api/crates/servidor/src/sesion.rs
++++ b/api/crates/servidor/src/sesion.rs
+@@ -36,7 +36,7 @@ fn hexadecimal(bytes: &[u8]) -> String {
+ }
+ 
+ /// La huella del token que trae el pedido, si tiene la forma de uno.
+-fn huella_del_pedido(pedido: &Parts) -> Option<Huella> {
++pub(crate) fn huella_del_pedido(pedido: &Parts) -> Option<Huella> {
+     let valor = pedido.headers.get(header::AUTHORIZATION)?.to_str().ok()?;
+     let token = valor.strip_prefix("Bearer ")?;
+     (token.len() == 64).then(|| huella_de(token))
+diff --git a/package-lock.json b/package-lock.json
+index 60bf89bb05e05476f87477a81757c4e51c2d6556..1f7b99a61bc00053a07dbe5ddb1ab07c9da3f595 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -6880,6 +6880,89 @@
+         "@sinonjs/commons": "^3.0.1"
+       }
+     },
++    "node_modules/@testing-library/dom": {
++      "version": "10.4.2",
++      "resolved": "https://registry.npmjs.org/@testing-library/dom/-/dom-10.4.2.tgz",
++      "integrity": "sha512-yzr2S9HyAIdhz2/6qHgbs665Q7PKVcDF05vsOlHPxG1mo36gKVesdYVeDLnXgfjJ03CrKRk08knc6+E/9m8v2Q==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "@babel/code-frame": "^7.10.4",
++        "@babel/runtime": "^7.12.5",
++        "@types/aria-query": "^5.0.1",
++        "aria-query": "5.3.0",
++        "dom-accessibility-api": "^0.5.9",
++        "lz-string": "^1.5.0",
++        "picocolors": "1.1.1",
++        "pretty-format": "^27.0.2"
++      },
++      "engines": {
++        "node": ">=18"
++      }
++    },
++    "node_modules/@testing-library/dom/node_modules/ansi-styles": {
++      "version": "5.2.0",
++      "resolved": "https://registry.npmjs.org/ansi-styles/-/ansi-styles-5.2.0.tgz",
++      "integrity": "sha512-Cxwpt2SfTzTtXcfOlzGEee8O+c+MmUgGrNiBcXnuWxuFJHe6a5Hz7qwhwe5OgaSYI0IJvkLqWX1ASG+cJOkEiA==",
++      "dev": true,
++      "license": "MIT",
++      "engines": {
++        "node": ">=10"
++      },
++      "funding": {
++        "url": "https://github.com/chalk/ansi-styles?sponsor=1"
++      }
++    },
++    "node_modules/@testing-library/dom/node_modules/pretty-format": {
++      "version": "27.5.1",
++      "resolved": "https://registry.npmjs.org/pretty-format/-/pretty-format-27.5.1.tgz",
++      "integrity": "sha512-Qb1gy5OrP5+zDf2Bvnzdl3jsTf1qXVMazbvCoKhtKqVs4/YK4ozX4gKQJJVyNe+cajNPn0KoC0MC3FUmaHWEmQ==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "ansi-regex": "^5.0.1",
++        "ansi-styles": "^5.0.0",
++        "react-is": "^17.0.1"
++      },
++      "engines": {
++        "node": "^10.13.0 || ^12.13.0 || ^14.15.0 || >=15.0.0"
++      }
++    },
++    "node_modules/@testing-library/dom/node_modules/react-is": {
++      "version": "17.0.2",
++      "resolved": "https://registry.npmjs.org/react-is/-/react-is-17.0.2.tgz",
++      "integrity": "sha512-w2GsyukL62IJnlaff/nRegPQR94C/XXamvMWmSHRJ4y7Ts/4ocGRmTHvOs8PSE6pB3dWOrD/nueuU5sduBsQ4w==",
++      "dev": true,
++      "license": "MIT"
++    },
++    "node_modules/@testing-library/react": {
++      "version": "16.3.3",
++      "resolved": "https://registry.npmjs.org/@testing-library/react/-/react-16.3.3.tgz",
++      "integrity": "sha512-Uo193NgQbPMz6lrrhtRQQFcMC6Re/ELLFbbuVL30WDlZxlpZf9/lMHTAVxPRLw1q1iu9OJmR1c2BLiENRstdBg==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "@babel/runtime": "^7.12.5"
++      },
++      "engines": {
++        "node": ">=18"
++      },
++      "peerDependencies": {
++        "@testing-library/dom": "^10.0.0",
++        "@types/react": "^18.0.0 || ^19.0.0",
++        "@types/react-dom": "^18.0.0 || ^19.0.0",
++        "react": "^18.0.0 || ^19.0.0",
++        "react-dom": "^18.0.0 || ^19.0.0"
++      },
++      "peerDependenciesMeta": {
++        "@types/react": {
++          "optional": true
++        },
++        "@types/react-dom": {
++          "optional": true
++        }
++      }
++    },
+     "node_modules/@testing-library/react-native": {
+       "version": "14.1.1",
+       "resolved": "https://registry.npmjs.org/@testing-library/react-native/-/react-native-14.1.1.tgz",
+@@ -6956,6 +7039,13 @@
+         "node": "^18.14.0 || ^20.0.0 || ^22.0.0 || >=24.0.0"
+       }
+     },
++    "node_modules/@types/aria-query": {
++      "version": "5.0.4",
++      "resolved": "https://registry.npmjs.org/@types/aria-query/-/aria-query-5.0.4.tgz",
++      "integrity": "sha512-rfT93uj5s0PRL7EzccGMs3brplhcrghnDoV26NqKhCAS1hVo+WdNsPvE/yb6ilfr5hi2MEk6d5EWJTKdxg8jVw==",
++      "dev": true,
++      "license": "MIT"
++    },
+     "node_modules/@types/babel__core": {
+       "version": "7.20.5",
+       "resolved": "https://registry.npmjs.org/@types/babel__core/-/babel__core-7.20.5.tgz",
+@@ -6997,6 +7087,17 @@
+         "@babel/types": "^7.28.2"
+       }
+     },
++    "node_modules/@types/chai": {
++      "version": "5.2.3",
++      "resolved": "https://registry.npmjs.org/@types/chai/-/chai-5.2.3.tgz",
++      "integrity": "sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "@types/deep-eql": "*",
++        "assertion-error": "^2.0.1"
++      }
++    },
+     "node_modules/@types/connect": {
+       "version": "3.4.38",
+       "resolved": "https://registry.npmjs.org/@types/connect/-/connect-3.4.38.tgz",
+@@ -7006,6 +7107,13 @@
+         "@types/node": "*"
+       }
+     },
++    "node_modules/@types/deep-eql": {
++      "version": "4.0.2",
++      "resolved": "https://registry.npmjs.org/@types/deep-eql/-/deep-eql-4.0.2.tgz",
++      "integrity": "sha512-c9h9dVVMigMPc4bwTvC5dxqtqJZwQPePsWjPlpSOnojbor6pGqdk541lfA7AqFQr5pB1BRdq0juY9db81BwyFw==",
++      "dev": true,
++      "license": "MIT"
++    },
+     "node_modules/@types/emscripten": {
+       "version": "1.41.6",
+       "resolved": "https://registry.npmjs.org/@types/emscripten/-/emscripten-1.41.6.tgz",
+@@ -7795,6 +7903,44 @@
+         }
+       }
+     },
++    "node_modules/@vitest/mocker": {
++      "version": "5.1.2",
++      "resolved": "https://registry.npmjs.org/@vitest/mocker/-/mocker-5.1.2.tgz",
++      "integrity": "sha512-UGc97wUIy0Ji2+9GxzHEJiOhiwkaukgE7VYcUNnjpX3sWnwQ8XogmNXX4WyOukxYgKb8Nh2XFa7KId0ZjpmVhQ==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "@jridgewell/trace-mapping": "0.3.31",
++        "@vitest/spy": "5.1.2",
++        "estree-walker": "^3.0.3",
++        "magic-string": "^1.4.5"
++      },
++      "funding": {
++        "url": "https://opencollective.com/vitest"
++      },
++      "peerDependencies": {
++        "msw": "^2.4.9 || ^3.0.0",
++        "vite": "^6.0.0 || ^7.0.0 || ^8.0.0"
++      },
++      "peerDependenciesMeta": {
++        "msw": {
++          "optional": true
++        },
++        "vite": {
++          "optional": true
++        }
++      }
++    },
++    "node_modules/@vitest/spy": {
++      "version": "5.1.2",
++      "resolved": "https://registry.npmjs.org/@vitest/spy/-/spy-5.1.2.tgz",
++      "integrity": "sha512-PQl0/3+p9GaY71+MHywN6oyHfLhVDD5kcbm7oNRldA2F0ExMU3S8RQdnpteJ9gFAdK5P6KCgE6LqCpUgy57KzA==",
++      "dev": true,
++      "license": "MIT",
++      "funding": {
++        "url": "https://opencollective.com/vitest"
++      }
++    },
+     "node_modules/@xmldom/xmldom": {
+       "version": "0.8.15",
+       "resolved": "https://registry.npmjs.org/@xmldom/xmldom/-/xmldom-0.8.15.tgz",
+@@ -8004,12 +8150,32 @@
+       "integrity": "sha512-8+9WqebbFzpX9OR+Wa6O29asIogeRMzcGtAINdpMHHyAg10f05aSFVBbcEqGf/PXw1EjAZ+q2/bEBg3DvurK3Q==",
+       "license": "Python-2.0"
+     },
++    "node_modules/aria-query": {
++      "version": "5.3.0",
++      "resolved": "https://registry.npmjs.org/aria-query/-/aria-query-5.3.0.tgz",
++      "integrity": "sha512-b0P0sZPKtyu8HkeRAfCq0IfURZK+SuwMjY1UXGBU27wpAiTwQAIlq56IbIO+ytk/JjS1fMR14ee5WBBfKi5J6A==",
++      "dev": true,
++      "license": "Apache-2.0",
++      "dependencies": {
++        "dequal": "^2.0.3"
++      }
++    },
+     "node_modules/asap": {
+       "version": "2.0.6",
+       "resolved": "https://registry.npmjs.org/asap/-/asap-2.0.6.tgz",
+       "integrity": "sha512-BSHWgDSAiKs50o2Re8ppvp3seVHXSRM44cdSsT9FfNEUUZLOGWVCsiWaRPWM1Znn+mqZ1OfVZ3z3DWEzSp7hRA==",
+       "license": "MIT"
+     },
++    "node_modules/assertion-error": {
++      "version": "2.0.1",
++      "resolved": "https://registry.npmjs.org/assertion-error/-/assertion-error-2.0.1.tgz",
++      "integrity": "sha512-Izi8RQcffqCeNVgFigKli1ssklIbpHnCYc6AknXGYoB6grJqyeby7jv12JUQgmTAnIDnbck1uxksT4dzN3PWBA==",
++      "dev": true,
++      "license": "MIT",
++      "engines": {
++        "node": ">=12"
++      }
++    },
+     "node_modules/await-lock": {
+       "version": "2.2.2",
+       "resolved": "https://registry.npmjs.org/await-lock/-/await-lock-2.2.2.tgz",
+@@ -8479,6 +8645,16 @@
+       ],
+       "license": "CC-BY-4.0"
+     },
++    "node_modules/chai": {
++      "version": "6.3.0",
++      "resolved": "https://registry.npmjs.org/chai/-/chai-6.3.0.tgz",
++      "integrity": "sha512-XWAtwJ6OHO+tj0EKCs0Y2UamnyOxseZWltU4x2U2wh8g4AigdjwvtUjvLP2tqkA/avxHEtzxNaqGq/YGNwckKg==",
++      "dev": true,
++      "license": "MIT",
++      "engines": {
++        "node": ">=18"
++      }
++    },
+     "node_modules/chalk": {
+       "version": "4.1.2",
+       "resolved": "https://registry.npmjs.org/chalk/-/chalk-4.1.2.tgz",
+@@ -8958,6 +9134,16 @@
+         "node": ">= 0.8"
+       }
+     },
++    "node_modules/dequal": {
++      "version": "2.0.3",
++      "resolved": "https://registry.npmjs.org/dequal/-/dequal-2.0.3.tgz",
++      "integrity": "sha512-0je+qPKHEMohvfRTCEo3CrPG6cAzAYgmzKyxRiYSSDkS6eGJdyVJm7WaYA5ECaAD9wLB2T4EEeymA5aFVcYXCA==",
++      "dev": true,
++      "license": "MIT",
++      "engines": {
++        "node": ">=6"
++      }
++    },
+     "node_modules/destroy": {
+       "version": "1.2.0",
+       "resolved": "https://registry.npmjs.org/destroy/-/destroy-1.2.0.tgz",
+@@ -8993,6 +9179,13 @@
+       "integrity": "sha512-Ndrrf6BMPalkQPd/zubL+4YghH2J9NspapQ09uDXwYbvOPkP0oaqf5CkcwJ0b50kS2O3ul6yVu+jz+RY62Cejg==",
+       "license": "MIT"
+     },
++    "node_modules/dom-accessibility-api": {
++      "version": "0.5.16",
++      "resolved": "https://registry.npmjs.org/dom-accessibility-api/-/dom-accessibility-api-0.5.16.tgz",
++      "integrity": "sha512-X7BJ2yElsnOJ30pZF4uIIDfBEVgF4XEBxL9Bxhy6dnrm5hkzqmsWHGTiHqRiITNhMyFLyAiWndIJP7Z1NTteDg==",
++      "dev": true,
++      "license": "MIT"
++    },
+     "node_modules/dom-serializer": {
+       "version": "2.0.0",
+       "resolved": "https://registry.npmjs.org/dom-serializer/-/dom-serializer-2.0.0.tgz",
+@@ -9327,6 +9520,16 @@
+         "node": ">=4.0"
+       }
+     },
++    "node_modules/estree-walker": {
++      "version": "3.0.3",
++      "resolved": "https://registry.npmjs.org/estree-walker/-/estree-walker-3.0.3.tgz",
++      "integrity": "sha512-7RUKfXgSMMkzt6ZuXmqapOurLGPPfgj6l9uRZ7lRGolvk0y2yocc35LdcxKC5PQZdn2DMqioAQ2NoWcrTKmm6g==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "@types/estree": "^1.0.0"
++      }
++    },
+     "node_modules/esutils": {
+       "version": "2.0.3",
+       "resolved": "https://registry.npmjs.org/esutils/-/esutils-2.0.3.tgz",
+@@ -9424,6 +9627,16 @@
+         "node": "^18.14.0 || ^20.0.0 || ^22.0.0 || >=24.0.0"
+       }
+     },
++    "node_modules/expect-type": {
++      "version": "1.4.0",
++      "resolved": "https://registry.npmjs.org/expect-type/-/expect-type-1.4.0.tgz",
++      "integrity": "sha512-KfYbmpRm0VbLjEvVa9yGwCi9GI34xvi7A/HXYWQO65CSD2u3MczUJSuwXKFIxlGsgBQizV9q5J9NHj4VG0n+pA==",
++      "dev": true,
++      "license": "Apache-2.0",
++      "engines": {
++        "node": ">=12.0.0"
++      }
++    },
+     "node_modules/expect/node_modules/@jest/schemas": {
+       "version": "30.5.0",
+       "resolved": "https://registry.npmjs.org/@jest/schemas/-/schemas-30.5.0.tgz",
+@@ -13659,6 +13872,26 @@
+         "yallist": "^3.0.2"
+       }
+     },
++    "node_modules/lz-string": {
++      "version": "1.5.0",
++      "resolved": "https://registry.npmjs.org/lz-string/-/lz-string-1.5.0.tgz",
++      "integrity": "sha512-h5bgJWpxJNswbU7qCrV0tIKQCaS3blPDrqKWx+QxzuzL1zGUzij9XCWLrSLsJPu5t+eWA/ycetzYAO5IOMcWAQ==",
++      "dev": true,
++      "license": "MIT",
++      "bin": {
++        "lz-string": "bin/bin.js"
++      }
++    },
++    "node_modules/magic-string": {
++      "version": "1.5.3",
++      "resolved": "https://registry.npmjs.org/magic-string/-/magic-string-1.5.3.tgz",
++      "integrity": "sha512-0sEF9Kk18C0lziFk/Dkn8b3q4pCSNp19gNJeWY1FfjMFAjIgq/PgGCq9qzwoTRSVNRkR+lNG0lM7wnsncgmB1w==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "@jridgewell/sourcemap-codec": "^1.6.0"
++      }
++    },
+     "node_modules/make-dir": {
+       "version": "4.0.0",
+       "resolved": "https://registry.npmjs.org/make-dir/-/make-dir-4.0.0.tgz",
+@@ -14369,6 +14602,20 @@
+         "node": "^22.13.0 || ^24.3.0 || >= 26.0.0"
+       }
+     },
++    "node_modules/obug": {
++      "version": "3.0.0",
++      "resolved": "https://registry.npmjs.org/obug/-/obug-3.0.0.tgz",
++      "integrity": "sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw==",
++      "dev": true,
++      "funding": [
++        "https://github.com/sponsors/sxzz",
++        "https://opencollective.com/debug"
++      ],
++      "license": "MIT",
++      "engines": {
++        "node": ">=12.20.0"
++      }
++    },
+     "node_modules/on-finished": {
+       "version": "2.3.0",
+       "resolved": "https://registry.npmjs.org/on-finished/-/on-finished-2.3.0.tgz",
+@@ -16021,6 +16268,13 @@
+         "node": ">= 0.6"
+       }
+     },
++    "node_modules/std-env": {
++      "version": "4.3.0",
++      "resolved": "https://registry.npmjs.org/std-env/-/std-env-4.3.0.tgz",
++      "integrity": "sha512-OtU/EgQ1kIm5KwqQpBC6ZEMXrZRui11w8zgfTWp8cdO9B8OaPsbA8bTHO2P+HNo1VlUTGMVBwPhydu6poeXiag==",
++      "dev": true,
++      "license": "MIT"
++    },
+     "node_modules/stream-buffers": {
+       "version": "2.2.0",
+       "resolved": "https://registry.npmjs.org/stream-buffers/-/stream-buffers-2.2.0.tgz",
+@@ -16442,6 +16696,26 @@
+       "integrity": "sha512-fcwX4mndzpLQKBS1DVYhGAcYaYt7vsHNIvQV+WXMvnow5cgjPphq5CaayLaGsjRdSCKZFNGt7/GYAuXaNOiYCA==",
+       "license": "MIT"
+     },
++    "node_modules/tinybench": {
++      "version": "6.2.6",
++      "resolved": "https://registry.npmjs.org/tinybench/-/tinybench-6.2.6.tgz",
++      "integrity": "sha512-0VTuwLCnhglnPcrN1N4QAE2OIjYP25YJy6/o5YEYG6I9vrJ+z60WX4tLgozOyxo4M5P0XwLO/SnwPfH+mlR/Yg==",
++      "dev": true,
++      "license": "MIT",
++      "engines": {
++        "node": ">=20.0.0"
++      }
++    },
++    "node_modules/tinyexec": {
++      "version": "1.6.0",
++      "resolved": "https://registry.npmjs.org/tinyexec/-/tinyexec-1.6.0.tgz",
++      "integrity": "sha512-0NVlXz0MHQ2c6UkCEgasj3w0M8hMj3KBF1Gy35yH0yJtOowfcoRj3pei9jZYJz5a4Z4MMLL/S7/5d2Tg0fX4Cw==",
++      "dev": true,
++      "license": "MIT",
++      "engines": {
++        "node": ">=18"
++      }
++    },
+     "node_modules/tinyglobby": {
+       "version": "0.2.17",
+       "resolved": "https://registry.npmjs.org/tinyglobby/-/tinyglobby-0.2.17.tgz",
+@@ -16887,6 +17161,89 @@
+         }
+       }
+     },
++    "node_modules/vitest": {
++      "version": "5.1.2",
++      "resolved": "https://registry.npmjs.org/vitest/-/vitest-5.1.2.tgz",
++      "integrity": "sha512-VIa2wXV208WraXUbzH+dQUrGcFpPuaiRA8HlhXS8R6/sy9cynw6OMqGj8fmAlH1hot7huTCtWUE14+FdXU3eLw==",
++      "dev": true,
++      "license": "MIT",
++      "dependencies": {
++        "@types/chai": "^5.2.2",
++        "@vitest/mocker": "5.1.2",
++        "chai": "^6.3.0",
++        "es-module-lexer": "^2.3.2",
++        "expect-type": "^1.4.0",
++        "magic-string": "^1.4.5",
++        "obug": "^3.0.0",
++        "picomatch": "^4.0.7",
++        "std-env": "^4.3.0",
++        "tinybench": "^6.2.3",
++        "tinyexec": "^1.3.1",
++        "tinyglobby": "^0.2.17",
++        "why-is-node-running": "3.2.1"
++      },
++      "bin": {
++        "vitest": "vitest.mjs"
++      },
++      "engines": {
++        "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
++      },
++      "funding": {
++        "url": "https://opencollective.com/vitest"
++      },
++      "peerDependencies": {
++        "@edge-runtime/vm": "*",
++        "@opentelemetry/api": "^1.9.0",
++        "@types/node": "^22.0.0 || >=24.0.0",
++        "@vitest/browser-playwright": "5.1.2",
++        "@vitest/browser-preview": "5.1.2",
++        "@vitest/browser-webdriverio": "^5.0.0-beta.5 || >=5.0.0",
++        "@vitest/coverage-istanbul": "5.1.2",
++        "@vitest/coverage-v8": "5.1.2",
++        "@vitest/ui": "5.1.2",
++        "happy-dom": "*",
++        "jsdom": "*",
++        "vite": "^6.4.0 || ^7.0.0 || ^8.0.0"
++      },
++      "peerDependenciesMeta": {
++        "@edge-runtime/vm": {
++          "optional": true
++        },
++        "@opentelemetry/api": {
++          "optional": true
++        },
++        "@types/node": {
++          "optional": true
++        },
++        "@vitest/browser-playwright": {
++          "optional": true
++        },
++        "@vitest/browser-preview": {
++          "optional": true
++        },
++        "@vitest/browser-webdriverio": {
++          "optional": true
++        },
++        "@vitest/coverage-istanbul": {
++          "optional": true
++        },
++        "@vitest/coverage-v8": {
++          "optional": true
++        },
++        "@vitest/ui": {
++          "optional": true
++        },
++        "happy-dom": {
++          "optional": true
++        },
++        "jsdom": {
++          "optional": true
++        },
++        "vite": {
++          "optional": false
++        }
++      }
++    },
+     "node_modules/vlq": {
+       "version": "1.0.1",
+       "resolved": "https://registry.npmjs.org/vlq/-/vlq-1.0.1.tgz",
+@@ -17007,6 +17364,19 @@
+         "node": ">= 8"
+       }
+     },
++    "node_modules/why-is-node-running": {
++      "version": "3.2.1",
++      "resolved": "https://registry.npmjs.org/why-is-node-running/-/why-is-node-running-3.2.1.tgz",
++      "integrity": "sha512-Tb2FUhB4vUsGQlfSquQLYkApkuPAFQXGFzxWKHHumVz2dK+X1RUm/HnID4+TfIGYJ1kTcwOaCk/buYCEJr6YjQ==",
++      "dev": true,
++      "license": "MIT",
++      "bin": {
++        "why-is-node-running": "cli.js"
++      },
++      "engines": {
++        "node": ">=20.11"
++      }
++    },
+     "node_modules/word-wrap": {
+       "version": "1.2.5",
+       "resolved": "https://registry.npmjs.org/word-wrap/-/word-wrap-1.2.5.tgz",
+@@ -17277,10 +17647,14 @@
+         "react-dom": "19.3.0"
+       },
+       "devDependencies": {
++        "@testing-library/dom": "10.4.2",
++        "@testing-library/react": "16.3.3",
+         "@types/react": "~19.3.0",
+         "@types/react-dom": "~19.3.0",
+         "@vitejs/plugin-react": "^6.3.1",
+-        "vite": "^8.4.5"
++        "jsdom": "26.1.0",
++        "vite": "^8.4.5",
++        "vitest": "5.1.2"
+       }
+     }
+   }
+diff --git a/panel/package.json b/panel/package.json
+index 5083921af017f63607ac4b8245a328e37f1ba56e..73f334ca8a0b1343ff9cc19945cc6ff52be9c9ba 100644
+--- a/panel/package.json
++++ b/panel/package.json
+@@ -8,7 +8,8 @@
+     "build": "tsc --noEmit && vite build",
+     "preview": "vite preview",
+     "lint": "eslint .",
+-    "tipos": "tsc --noEmit"
++    "tipos": "tsc --noEmit",
++    "test": "vitest run"
+   },
+   "dependencies": {
+     "@fontsource/poppins": "^5.2.7",
+@@ -17,9 +18,13 @@
+     "react-dom": "19.3.0"
+   },
+   "devDependencies": {
++    "@testing-library/dom": "10.4.2",
++    "@testing-library/react": "16.3.3",
+     "@types/react": "~19.3.0",
+     "@types/react-dom": "~19.3.0",
+     "@vitejs/plugin-react": "^6.3.1",
+-    "vite": "^8.4.5"
++    "jsdom": "26.1.0",
++    "vite": "^8.4.5",
++    "vitest": "5.1.2"
+   }
+ }
+diff --git a/panel/vite.config.ts b/panel/vite.config.ts
+index ef3b215267c3a58a08a40b978d2a53cbede3eac8..ed78bd5bbf85f7f063d10e88e10ff1d57542438d 100644
+--- a/panel/vite.config.ts
++++ b/panel/vite.config.ts
+@@ -1,5 +1,5 @@
+ import react from '@vitejs/plugin-react';
+-import { defineConfig } from 'vite';
++import { defineConfig } from 'vitest/config';
+ 
+ // El panel pide /v1 a su propia dirección y Vite lo reenvía: el servidor no necesita CORS.
+ export default defineConfig({
+@@ -9,4 +9,9 @@ export default defineConfig({
+     strictPort: true,
+     proxy: { '/v1': 'http://localhost:8080' },
+   },
++  test: {
++    // Una página simulada. Con `globals`, lo que dibuja una prueba se quita antes de la siguiente.
++    environment: 'jsdom',
++    globals: true,
++  },
+ });

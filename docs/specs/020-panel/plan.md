@@ -4,7 +4,7 @@
 
 | Dónde | Qué |
 | --- | --- |
-| `api/crates/contratos/`, `servidor/{Cargo.toml,src/{lib,fallo}.rs}` | Vienen en el esqueleto |
+| `api/crates/contratos/`, `servidor/{Cargo.toml,src/{lib,fallo,sesion}.rs}` | Vienen en el esqueleto |
 | `api/crates/dominio/src/` | `suscripcion.rs`, nuevo; `dia.rs`: sumar días y meses |
 | `api/crates/datos/` | `migrations/0017_panel.sql`, `src/{administradores,suscripcion}.rs`, nuevos; `src/celulares.rs`: `Cierre::CambioDePlan` |
 | `api/crates/servidor/src/` | `panel.rs`, `codigos.rs`, `administrador.rs`, nuevos; `intentos.rs`, `filas.rs`, `main.rs` |
@@ -34,23 +34,17 @@ CREATE TABLE pagos_suscripcion (
 -- `bodegas.plan` y `pago_hasta`
 ```
 
+Las firmas públicas van completas en `esqueleto.patch`. Lo que decide:
+
 ```rust
-// dominio::suscripcion · `prueba` y `pago`: el primer día que ya no cubren
-pub struct Plazo { pub prueba: Dia, pub pago: Option<Dia> }
-impl Plazo {
-    pub fn situacion(self, hoy: Dia) -> Situacion;               // los cuatro estados
-    pub fn ultimo_dia(self) -> Dia;
-    pub fn al_activar(self, hoy: Dia, meses: u32) -> Option<Dia>;   // None: pasa del tope
-}
+// dominio · `Plazo { prueba, pago }`: el primer día que ya no cubren
+Plazo::{situacion, ultimo_dia, al_activar}   // al_activar: None si pasa del tope
 // datos
-Base::administrador(usuario) -> Option<Administrador>
-Base::entrar_al_panel(admin, paso, huella) -> bool                  // false: ese paso ya se usó
-Base::sesion_del_panel(huella) -> Option<QuienAdministra>
-Base::activar(quien, bodega, Activacion) -> Activada                // Lista, YaGuardada, Cambiada, NoExiste
-Base::deshacer(quien, bodega, activacion) -> Deshecha
-pub async fn guardar_administrador(url: &SecretString, nuevo) -> Result<bool, Error>  // mb_migra
-// servidor · extractor `Administra`; `Filas::de_panel(administrador)`
-pub fn semilla(clave: &SecretString, sal: &[u8; 16]) -> [u8; 20];
+Base::{administrador, entrar_al_panel, sesion_del_panel, salir_del_panel, anotar_codigo_bloqueado}
+Base::{buscar_bodegas, bodega_del_panel, activar, deshacer}
+hay_administrador, guardar_administrador     // mb_migra
+// servidor · extractor `Administra`; falta `Filas::de_panel(administrador)`, de B1
+semilla, paso_del_codigo, crear_administrador   // la hora se les pasa
 ```
 
 **Ojo: esto compila y dice mentira.**
@@ -60,6 +54,7 @@ pub fn semilla(clave: &SecretString, sal: &[u8; 16]) -> [u8; 20];
 - `check` de `totp-rs` no evita repetir un código: eso lo hace `UPDATE … WHERE ultimo_paso < $1`.
 - Al tomar el turno se mira otra vez la sesión, como `ya_no_puede`.
 - El filtro está en SQL y el estado en `dominio`: una prueba los compara.
+- El texto buscado y el nombre pasan por la misma expresión de SQL. Si uno se limpia en Rust, no se encuentran.
 - Una ruta sin `Administra` queda abierta: una prueba recorre `/v1/panel/`.
 
 ## Dependencias
@@ -71,7 +66,7 @@ pub fn semilla(clave: &SecretString, sal: &[u8; 16]) -> [u8; 20];
 | `jsdom` | 26.1.0 | MIT | Página simulada; ya está |
 | `@testing-library/react` · `dom` | 16.3.3 · 10.4.2 | MIT | Tocar y leer |
 
-Vistas el 2026-12-27 en crates.io, npm y OSV, sin avisos. `totp-rs` compiló y dio los ejemplos de la norma. Las demás son de desarrollo.
+Vistas el 2026-12-28 en crates.io, npm y OSV, sin avisos. `jsdom` usa `parse5` 7.3.0, que tiene uno y ya venía con las pruebas de la app: solo lee páginas nuestras. `totp-rs` dio los ejemplos de la norma. Las demás son de desarrollo.
 
 ## Pantallas
 
@@ -108,4 +103,5 @@ A 390 × 844, menos donde se dice:
 - [x] ¿Secretos? CA-1 y CA-16. ¿Enlace? No lleva nada.
 - [x] ¿Qué crece? Pagos y bitácora, solo con un administrador adentro; intentos, como hoy.
 - [x] ¿Versión anterior? CA-17. ¿Función con permisos propios? `mover_suscripcion`: CA-8.
+- [x] ¿Dos programas leen el mismo dato? Fechas, texto buscado y monto: `valores.md`, «Un dato, dos programas».
 - [x] ¿Dato que cambia mientras tanto? `ultimo_dia`: CA-12. ¿Algo al lado de un nombre? La etiqueta va debajo.

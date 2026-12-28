@@ -38,12 +38,14 @@ import {
   servidor,
   seUsaConTeclado,
   TAMANOS,
+  tecladoEn,
   tocar,
   tocarDosVeces,
   verBodega,
 } from './apoyo';
 import {
   CARMEN,
+  DESHECHO_LISTO,
   ESQUINA,
   FECHAS,
   idDePago,
@@ -519,9 +521,22 @@ describe.each(TAMANOS)('CA-18 · a $ancho × $alto', (tamano) => {
       await tocar(boton('Sí, deshacer'));
       expect(servidor.de('deshacer')).toHaveLength(1);
       noSeLee('¿Deshacer este pago?', 'Pagado hasta el');
+      avisa(DESHECHO_LISTO);
+      // Arriba de la ficha.
+      expect(pagina().indexOf(DESHECHO_LISTO)).toBeLessThan(pagina().indexOf(ROSITA.nombre));
       seLee('Negocio', 'En prueba', 'Prueba hasta el 06/01/2027');
       expect(dice(pagos()[0]!)).toContain('Deshecho');
       expect(hayBoton('Deshacer')).toBe(false);
+    });
+
+    it('tras deshacer, el teclado queda en el aviso', async () => {
+      servidor.activarDesdeOtraPestana(ROSITA.id, idDePago(1));
+      await abrir();
+      await entrar();
+      await verBodega(ROSITA.nombre);
+      await tocar(boton('Deshacer'));
+      await tocar(boton('Sí, deshacer'));
+      tecladoEn(DESHECHO_LISTO);
     });
 
     it('una que ya no está dice el mensaje', async () => {
@@ -553,8 +568,10 @@ describe.each(TAMANOS)('CA-18 · a $ancho × $alto', (tamano) => {
       await tocar(boton('Deshacer'));
       await tocar(boton('Sí, deshacer'));
       avisa(SIN_CONEXION);
+      noSeLee(DESHECHO_LISTO);
       servidor.arreglar('deshacer');
       await tocar(boton('Probar de nuevo'));
+      avisa(DESHECHO_LISTO);
       expect(new Set(servidor.de('deshacer').map(({ direccion }) => direccion)).size).toBe(1);
       expect(servidor.de('deshacer')).toHaveLength(2);
       seLee('Prueba hasta el 06/01/2027', 'Deshecho');
@@ -653,6 +670,13 @@ describe.each(TAMANOS)('CA-18 · a $ancho × $alto', (tamano) => {
       await tocar(boton('Volver'));
       await tocar(boton('Todas'));
       expect(dice(fila(ROSITA.nombre))).toContain('Pagado hasta el 06/02/2027');
+    });
+
+    it('tras activar, el teclado queda en el aviso', async () => {
+      await abrirFormulario();
+      await llenarActivacion('Básico', 1, '30');
+      await tocar(boton('Sí, activar'));
+      tecladoEn('Listo. Pagado hasta el 06/02/2027.');
     });
 
     it('se muestra lo que devolvió el servidor, no lo que se escribió', async () => {
@@ -777,7 +801,7 @@ describe.each(TAMANOS)('CA-18 · a $ancho × $alto', (tamano) => {
       servidor.activarDesdeOtraPestana(ROSITA.id, idDePago(2));
       await tocar(boton('Sí, deshacer'));
       avisa(MENSAJE.bodega_cambiada);
-      noSeLee('¿Deshacer este pago?');
+      noSeLee('¿Deshacer este pago?', DESHECHO_LISTO);
       seLee('Pagado hasta el 06/03/2027');
       await pasar(MINUTO);
       expect(servidor.de('deshacer')).toHaveLength(1);

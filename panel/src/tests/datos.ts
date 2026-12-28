@@ -93,6 +93,7 @@ export const MENSAJE = {
 export const SIN_CONEXION =
   'No hay conexión con el servidor. Revisa tu internet y prueba de nuevo.';
 export const EN_DUDA = 'No sabemos si se guardó. Toca «Probar de nuevo»: no se anotará dos veces.';
+export const DESHECHO_LISTO = 'Listo. Ese pago ya no cuenta.';
 export const YA_DESHECHO = 'Ese pago ya se deshizo. Mira cómo quedó la bodega.';
 export const SE_CERRARA = 'Se cerrará en sus celulares, menos en el último que usó el dueño.';
 export const MONTO_MAL = 'Escribe cuánto te pagó, por ejemplo 30 o 30.50.';

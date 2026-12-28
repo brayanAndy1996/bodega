@@ -166,6 +166,13 @@ export function avisa(texto: string) {
   );
 }
 
+/** El teclado quedó en ese aviso, y no en la página entera. */
+export function tecladoEn(texto: string) {
+  const enfocado = document.activeElement;
+  expect(enfocado?.closest('[role=alert],[role=status],[aria-live],output')).toBeTruthy();
+  expect(junto(enfocado!.textContent)).toContain(texto);
+}
+
 export const boton = (nombre: string) => screen.getByRole('button', { name: nombre });
 export const hayBoton = (nombre: string) =>
   screen.queryByRole('button', { name: nombre }) !== null;

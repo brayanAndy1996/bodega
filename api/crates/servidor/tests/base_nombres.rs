@@ -7,7 +7,7 @@ mod comun;
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -781,6 +781,87 @@ async fn ca_12_no_demora_y_quien_espera_pregunta_si_se_corta_el_primero(
         _ => encontrado(codigo, json!({ "product_name_es": "Leche" })),
     });
     se_corta_el_primero(&prueba, &sim, Some("Leche")).await;
+    assert_eq!(sim.pedidos(), 2);
+}
+
+/// Se corta quien preguntaba y otro sigue en su lugar: quien llega después espera a ese, y no pregunta
+/// aparte.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_12_si_se_corta_el_primero_los_demas_siguen_compartiendo(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = Prueba::nueva(conexion);
+    let contesta_ya = Arc::new(AtomicBool::new(false));
+    let puede = Arc::clone(&contesta_ya);
+    let sim = Simulador::con(move |codigo, cuantos| {
+        if cuantos == 1 {
+            return Plan::Calla;
+        }
+        while !puede.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        encontrado(codigo, json!({ "product_name_es": "Leche" }))
+    });
+    let (app, token) = montar(&prueba, &sim).await;
+    let otra = otra_bodega(&prueba, 1).await;
+
+    let primero = en_una_tarea(&app, &token, LECHE);
+    sim.llegaron(1).await;
+    prueba.sin_usar(&otra).await;
+    let segundo = en_una_tarea(&app, &otra, LECHE);
+    prueba.ya_la_uso(&otra).await;
+    primero.abort();
+    assert!(matches!(primero.await, Err(e) if e.is_cancelled()));
+    // El segundo pregunta en su lugar, y mientras le contestan llega el tercero.
+    sim.llegaron(2).await;
+    prueba.sin_usar(&token).await;
+    let tercero = en_una_tarea(&app, &token, LECHE);
+    prueba.ya_la_uso(&token).await;
+    contesta_ya.store(true, Ordering::SeqCst);
+    for pedido in [segundo, tercero] {
+        es_nombre(&pedido.await.unwrap(), Some("Leche"));
+    }
+    assert_eq!(sim.pedidos(), 2);
+}
+
+/// Una pregunta que ya falló no le contesta a quien llega después, aunque todavía haya uno que no
+/// recogió esa respuesta.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_12_una_pregunta_contestada_no_sirve_para_quien_llega_despues(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = Prueba::nueva(conexion);
+    let contesta_ya = Arc::new(AtomicBool::new(false));
+    let puede = Arc::clone(&contesta_ya);
+    let sim = Simulador::con(move |codigo, cuantos| {
+        if cuantos > 1 {
+            return encontrado(codigo, json!({ "product_name_es": "Leche" }));
+        }
+        while !puede.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        contesta(500, "x")
+    });
+    let (app, token) = montar(&prueba, &sim).await;
+    let otra = otra_bodega(&prueba, 1).await;
+
+    let primero = en_una_tarea(&app, &token, LECHE);
+    sim.llegaron(1).await;
+    // El segundo avanza solo hasta quedarse esperando; después nadie lo atiende.
+    prueba.sin_usar(&otra).await;
+    let mut segundo = Box::pin(buscar(&app, &otra, LECHE));
+    tokio::select! {
+        _ = &mut segundo => panic!("contestó antes de tiempo"),
+        () = prueba.ya_la_uso(&otra) => {}
+    }
+    contesta_ya.store(true, Ordering::SeqCst);
+    es_nombre(&primero.await.unwrap(), None);
+    es_nombre(&buscar(&app, &token, LECHE).await, Some("Leche"));
+    assert_eq!(sim.pedidos(), 2);
+    // El segundo recoge la suya sin preguntar otra vez.
+    es_nombre(&segundo.await, None);
     assert_eq!(sim.pedidos(), 2);
 }
 

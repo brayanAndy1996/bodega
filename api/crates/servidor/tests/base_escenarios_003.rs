@@ -155,6 +155,7 @@ impl Mundo {
             clave_pin: SecretString::from(CLAVE.to_owned()),
             proxy,
             nombres: None,
+            archivos: comun::fotos::Disco::nuevo(),
         };
         servidor::rutas(base.clone(), ajustes).unwrap()
     }

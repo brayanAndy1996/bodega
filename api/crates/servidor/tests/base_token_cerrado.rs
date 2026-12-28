@@ -366,6 +366,10 @@ async fn ca_05_las_demas_rutas_dan_401(_: PgPoolOptions, conexion: PgConnectOpti
     recibir(&app, &abierto, 1, llegada(LECHE, 5))
         .await
         .json(201);
+    // Y la leche tiene foto.
+    prueba
+        .foto_puesta(BODEGA, &id(LECHE), &comun::fotos::foto_id(1))
+        .await;
     let antes = prueba.foto(None).await;
 
     let contrato = contrato();
@@ -378,6 +382,7 @@ async fn ca_05_las_demas_rutas_dan_401(_: PgPoolOptions, conexion: PgConnectOpti
         "{cliente_id}" => cliente_id(CLIENTA),
         "{pago_id}" => pago_id(1),
         "{celular_id}" => sesion_id(1),
+        "{foto_id}" => comun::fotos::foto_id(1),
         // 018: la Leche de CO-01.
         "{codigo}" => "7751271021975".to_owned(),
         // Todavía no hay ninguno: con la sesión cerrada no se llega a buscarlo.

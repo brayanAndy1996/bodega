@@ -126,6 +126,7 @@ fn mundo(conexion: &PgConnectOptions) -> (Router, PgPool) {
         clave_pin: SecretString::from("clave-inventada-para-los-escenarios"),
         proxy: None,
         nombres: None,
+        archivos: comun::fotos::Disco::nuevo(),
     };
     let admin = PgPoolOptions::new()
         .max_connections(3)

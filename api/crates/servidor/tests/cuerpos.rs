@@ -1,7 +1,7 @@
 //! Todo cuerpo de la API es un objeto con sus nombres (spec 005, CA-13; `contrato/valores.md`,
 //! «Errores nuevos»). Recorre el contrato: una ruta nueva entra sola. Corre sin base, porque el 400
 //! va antes que todo. También el tope de cada ruta: 32 KB para vender y 16 KB para las demás (spec
-//! 006, `contrato/valores.md`, «Topes»).
+//! 006, `contrato/valores.md`, «Topes»). La foto no es JSON y tiene el suyo (spec 019).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod comun;
@@ -9,6 +9,7 @@ mod comun;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, header};
+use comun::fotos::{PESO_MAXIMO, mandar as mandar_bytes, ruta_poner};
 use comun::*;
 use serde_json::{Value, json};
 
@@ -126,4 +127,27 @@ async fn topes_solo_vender_llega_a_32_kb() {
     }
     assert!(medidas.len() >= 9, "solo encontró {medidas:?}");
     assert_eq!(medidas.iter().filter(|tope| **tope == 32_768).count(), 1);
+}
+
+/// La foto pasa entera hasta su ruta, que primero mira la sesión: ni el tope de 16 KB ni la llave de
+/// los demás cuerpos la alcanzan. Que pese de más es un 422, y va después (spec 019, «Orden al poner»).
+#[tokio::test]
+async fn topes_la_foto_no_pasa_por_los_de_los_demas() {
+    let app = sin_base();
+    let foto = [&[0xFF, 0xD8, 0xFF], vec![7; PESO_MAXIMO].as_slice()].concat();
+    for peso in [0, 3, 16_384, 16_385, PESO_MAXIMO, PESO_MAXIMO + 1] {
+        let cuerpo = foto[..peso].to_vec();
+        let ruta = ruta_poner(1, 1, None);
+        let respuesta = mandar_bytes(&app, "PUT", &ruta, None, cuerpo).await;
+        assert_eq!(respuesta.par(), SESION_CERRADA, "{peso}");
+    }
+    // En las demás rutas no entra, tampoco en las que se le parecen.
+    for ruta in [
+        format!("/v1/productos/{ID}"),
+        format!("/v1/dueno/productos/{ID}"),
+        format!("/v1/ventas/{ID}"),
+    ] {
+        let respuesta = mandar_bytes(&app, "PUT", &ruta, None, foto[..1_000].to_vec()).await;
+        assert_eq!(respuesta.par(), PEDIDO_INVALIDO, "{ruta}");
+    }
 }

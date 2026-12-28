@@ -144,6 +144,7 @@ impl Mundo {
             clave_pin: SecretString::from("clave-inventada-para-los-escenarios-reservados"),
             proxy: None,
             nombres: None,
+            archivos: comun::fotos::Disco::nuevo(),
         };
         Self {
             app: servidor::rutas(base, ajustes).unwrap(),

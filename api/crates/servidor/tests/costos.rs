@@ -196,6 +196,8 @@ fn ca_15_un_costo_sembrado_se_denuncia() {
             "PUT /v1/llegadas/{llegada_id}: costo",
             "GET /v1/productos: costo",
             "PUT /v1/productos/{producto_id}: costo",
+            "DELETE /v1/productos/{producto_id}/foto/{foto_id}: costo",
+            "PUT /v1/productos/{producto_id}/foto/{foto_id}: costo",
             "PUT /v1/ventas/{venta_id}: costo",
             "PUT /v1/ventas/{venta_id}/anulacion: costo",
         ]

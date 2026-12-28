@@ -255,6 +255,7 @@ fn servidor(conexion: &PgConnectOptions) -> Router {
         clave_pin: SecretString::from("clave-inventada-para-los-escenarios"),
         proxy: None,
         nombres: None,
+        archivos: comun::fotos::Disco::nuevo(),
     };
     servidor::rutas(base, ajustes).unwrap()
 }

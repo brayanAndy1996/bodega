@@ -8,6 +8,8 @@ mod comun;
 
 use std::collections::BTreeSet;
 
+use axum::Router;
+use comun::fotos::{Disco, es_la, foto_id, jpeg, mandar, ruta_foto, ver_en};
 use comun::*;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -20,6 +22,16 @@ struct Pedido {
     metodo: &'static str,
     ruta: String,
     cuerpo: Option<Value>,
+}
+
+impl Pedido {
+    /// La foto no va en JSON: su pedido no dice `cuerpo`, y aquí se le pone una que sirve.
+    async fn enviar(self, app: &Router, token: Option<&str>) -> Respuesta {
+        if self.metodo == "PUT" && self.cuerpo.is_none() {
+            return mandar(app, "PUT", &self.ruta, token, jpeg(FOTO_DE_A)).await;
+        }
+        pedir(app, self.metodo, &self.ruta, token, self.cuerpo).await
+    }
 }
 
 /// Cómo se prueba una operación.
@@ -112,8 +124,9 @@ const OTRO_ABIERTO_DE_A: &str = "5e510000-0000-4000-8000-00000000000c";
 
 /// Crear con el identificador de B sale bien: en A es uno nuevo, igual que el de una llegada. No cabe
 /// entre los ajenos, que no pueden salir bien, y se comprueba al final de la prueba.
-const NUEVO_AL_FINAL: [(&str, &str); 2] = [
+const NUEVO_AL_FINAL: [(&str, &str); 3] = [
     ("crear_cliente", "cliente_id"),
+    ("poner_foto", "foto_id"),
     ("anotar_gasto", "gasto_id"),
 ];
 
@@ -122,6 +135,10 @@ const GASTO_DE_A: &str = "9a570000-0000-4000-8000-00000000000a";
 const GASTO_DE_B: &str = "9a570000-0000-4000-8000-00000000000b";
 const CONCEPTO_DE_B: &str = "Flete ajeno";
 const MONTO_DE_B: &str = "5281947";
+
+/// La foto que A le pone a su producto, y la que ya tiene el de B (spec 019).
+const FOTO_DE_A: u32 = 1;
+const FOTO_DE_B: u32 = 2;
 
 /// El día de hoy en Lima, como «2026-12-22»: es cinco horas menos que UTC todo el año.
 fn hoy_en_lima() -> String {
@@ -743,6 +760,53 @@ fn caso(operacion: &str) -> Option<Caso> {
             ),
             ajenos: vec![],
         },
+        // 019: ni ver, ni quitar, ni ponerle una al producto de B.
+        "ver_foto" => {
+            let ver = |foto: u32| Pedido {
+                metodo: "GET",
+                ruta: format!("/v1/fotos/{}?bodega_id={}", foto_id(foto), B.id),
+                cuerpo: None,
+            };
+            Caso {
+                propio: (ver(FOTO_DE_A), 200),
+                ajenos: vec![("foto_id", ver(FOTO_DE_B))],
+            }
+        }
+        "poner_foto" => {
+            let poner = |producto: &str, foto: u32, antes: &str| Pedido {
+                metodo: "PUT",
+                ruta: format!(
+                    "{}?bodega_id={}{antes}",
+                    ruta_foto(producto, &foto_id(foto)),
+                    B.id
+                ),
+                cuerpo: None,
+            };
+            let de_b = format!("&antes={}", foto_id(FOTO_DE_B));
+            Caso {
+                propio: (poner(A.producto, FOTO_DE_A, ""), 200),
+                ajenos: vec![
+                    ("producto_id", poner(B.producto, FOTO_DE_A, "")),
+                    ("producto_id", poner(B.producto, FOTO_DE_A, &de_b)),
+                    ("producto_id", poner(B.producto, FOTO_DE_B, "")),
+                    ("antes", poner(A.producto, FOTO_DE_A, &de_b)),
+                ],
+            }
+        }
+        "quitar_foto" => {
+            let quitar = |producto: &str, foto: u32| Pedido {
+                metodo: "DELETE",
+                ruta: format!("{}?bodega_id={}", ruta_foto(producto, &foto_id(foto)), B.id),
+                cuerpo: None,
+            };
+            Caso {
+                propio: (quitar(A.producto, FOTO_DE_A), 200),
+                ajenos: vec![
+                    ("producto_id", quitar(B.producto, FOTO_DE_B)),
+                    ("foto_id", quitar(A.producto, FOTO_DE_B)),
+                ],
+            }
+        }
         _ => return None,
     };
     Some(caso)
@@ -872,7 +936,7 @@ async fn ca_08_sin_token_solo_hay_tres_rutas(_: PgPoolOptions, conexion: PgConne
             continue;
         }
         let (pedido, _) = caso(nombre).unwrap().propio;
-        let respuesta = pedir(&app, pedido.metodo, &pedido.ruta, None, pedido.cuerpo).await;
+        let respuesta = pedido.enviar(&app, None).await;
         assert_eq!(respuesta.par(), SESION_CERRADA, "{metodo} {ruta}");
     }
 }
@@ -883,7 +947,8 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
     conexion: PgConnectOptions,
 ) {
     let prueba = Prueba::nueva(conexion);
-    let app = prueba.servidor(CLAVE);
+    let disco = Disco::nuevo();
+    let app = prueba.con_disco(&disco);
     let mut tokens = Vec::new();
     for bodega in [&A, &B] {
         let cuerpo = json!({
@@ -966,6 +1031,10 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
             B.id
         ))
         .await;
+    // Su yuca tiene foto.
+    let foto_de_b = foto_id(FOTO_DE_B);
+    prueba.foto_puesta(B.id, B.producto, &foto_de_b).await;
+    disco.sembrar(B.id, &foto_de_b, &jpeg(FOTO_DE_B));
     let mut token_de_a = tokens[0].clone();
     let consulta = format!("SELECT id::text FROM usuarios WHERE bodega_id = '{}'", B.id);
     let dueno_b = prueba.filas(&consulta).await.remove(0);
@@ -998,6 +1067,7 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
         GASTO_DE_B,
         CONCEPTO_DE_B,
         MONTO_DE_B,
+        &foto_de_b,
     ];
     let filas_de_b = prueba.foto(Some(B.id)).await;
     assert_eq!(
@@ -1009,12 +1079,15 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
 
     let contrato = contrato();
     // Ver la venta de A y anularla van después de venderla, y anular el pago, después de anotarlo.
-    // Revisar va después, y cambiar el PIN, al final: cierra sus otras sesiones, y las demás rutas usan
-    // el PIN de siempre.
+    // Revisar va después; luego se pone una foto, se ve y se quita. Cambiar el PIN, al final: cierra sus
+    // otras sesiones, y las demás rutas usan el PIN de siempre.
     let mut operaciones = operaciones(&contrato);
     operaciones.sort_by_key(
         |(_, _, operacion)| match operacion["operationId"].as_str() {
-            Some("cambiar_pin") => 3,
+            Some("cambiar_pin") => 6,
+            Some("quitar_foto") => 5,
+            Some("ver_foto") => 4,
+            Some("poner_foto") => 3,
             Some("revisar_ventas_marcadas") => 2,
             Some(
                 "listar_ventas"
@@ -1053,14 +1126,7 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
                 "{metodo} {ruta}, {campo}: {} {:?}",
                 pedido.ruta, pedido.cuerpo
             );
-            let respuesta = pedir(
-                &app,
-                pedido.metodo,
-                &pedido.ruta,
-                Some(&token),
-                pedido.cuerpo,
-            )
-            .await;
+            let respuesta = pedido.enviar(&app, Some(&token)).await;
             match estado {
                 Some(estado) => assert_eq!(respuesta.estado, estado, "{titulo}"),
                 // Un 5xx sería un fallo, no un rechazo.
@@ -1070,6 +1136,7 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
                 assert!(!respuesta.texto.contains(dato), "{titulo}: {dato}");
             }
             assert_eq!(prueba.foto(Some(B.id)).await, filas_de_b, "{titulo}");
+            assert_eq!(disco.hay(B.id), [foto_de_b.as_str()], "{titulo}");
         }
         if nombre == "cambiar_pin" {
             // La única sesión de A que sigue abierta.
@@ -1143,6 +1210,26 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
     }
     assert_eq!(prueba.foto(Some(B.id)).await, filas_de_b);
 
+    // Con el de la foto de B, A pone la suya: son dos archivos, y cada una ve el de su bodega.
+    let de_a = jpeg(FOTO_DE_A);
+    let respuesta = mandar(
+        &app,
+        "PUT",
+        &ruta_foto(A.producto, &foto_de_b),
+        Some(&token_de_a),
+        de_a,
+    )
+    .await;
+    assert_eq!(respuesta.json(200)["foto"], foto_de_b);
+    let ruta = format!("/v1/fotos/{foto_de_b}");
+    es_la(FOTO_DE_A, ver_en(&app, &token_de_a, &ruta).await.jpeg());
+    assert_eq!(
+        ver_en(&app, &tokens[1], &ruta).await.jpeg(),
+        jpeg(FOTO_DE_B)
+    );
+    assert_eq!(disco.hay(B.id), [foto_de_b.as_str()]);
+    assert_eq!(prueba.foto(Some(B.id)).await, filas_de_b);
+
     // Y el del cliente de B: en A es otra persona, con su propia deuda y su propia cuenta.
     let suya = datos_de_cliente("Doña Rosa", None);
     let creada = crear_cliente(&app, &token_de_a, CLIENTE_DE_B, suya).await;
@@ -1206,11 +1293,13 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
         })
     };
     // Ya tenía un deudor y su fiado. En el orden del contrato: creó un cliente, contó 2.5 kg, corrigió al cliente, compró 1 kg, creó uno con costo, recibió 1 kg,
-    // creó otro, vendió 2 de ese, anotó un pago y lo anuló, devolvió los 2 al anular y revisó. Del fideo vendió 1 y también la anuló.
-    let mut fideo = creado(B.producto, "2413860000031", "Fideo inventado", 280, 22);
+    // creó otro, vendió 2 de ese, anotó un pago y lo anuló, devolvió los 2 al anular y revisó. Puso una foto y
+    // la quitó. Del fideo vendió 1 y también la anuló; anotó un gasto, y al arroz le puso otra foto.
+    let mut fideo = creado(B.producto, "2413860000031", "Fideo inventado", 280, 24);
     fideo["stock"] = json!(4);
     fideo["contado"] = json!(true);
     let vendido = creado(NUEVO_DE_A, "2413860000024", "Producto inventado", 100, 16);
+    let con_foto = |producto: Value| con(producto, "foto", foto_de_b.clone());
     let de_a = [
         creado(
             CON_COSTO_DE_A,
@@ -1219,9 +1308,9 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
             100,
             9,
         ),
-        sembrado(&A, 4_500, 10),
         vendido,
         fideo,
+        con_foto(sembrado(&A, 4_500, 26)),
     ];
     assert_eq!(
         listar(&app, &token_de_a).await.json(200),
@@ -1229,6 +1318,6 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
     );
     assert_eq!(
         listar(&app, &tokens[1]).await.json(200),
-        json!({ "productos": [sembrado(&B, 23_500, 3)], "hay_mas": false })
+        json!({ "productos": [con_foto(sembrado(&B, 23_500, 8))], "hay_mas": false })
     );
 }

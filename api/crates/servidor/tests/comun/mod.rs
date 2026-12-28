@@ -4,6 +4,8 @@
 // Cada archivo de pruebas usa solo una parte.
 #![allow(dead_code)]
 
+pub mod fotos;
+
 use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::{Read, Write};
@@ -301,6 +303,7 @@ pub fn ajustes(clave: &str) -> Ajustes {
         clave_pin: SecretString::from(clave.to_owned()),
         proxy: None,
         nombres: None,
+        archivos: fotos::Disco::nuevo(),
     }
 }
 
@@ -840,6 +843,36 @@ impl Prueba {
                FROM bodegas b WHERE b.id = '{bodega}' AND s.bodega_id = b.id"
         ))
         .await;
+    }
+
+    /// Hace como si esa sesión no se usara desde hace una hora: el próximo pedido con ella lo anota, y
+    /// [`Prueba::ya_la_uso`] lo ve.
+    pub async fn sin_usar(&self, token: &str) {
+        self.sql(&format!(
+            "UPDATE sesiones SET usada_en = now() - interval '1 hour' WHERE huella = sha256('{token}')"
+        ))
+        .await;
+    }
+
+    /// Espera a que un pedido con esa sesión, que antes pasó por [`Prueba::sin_usar`], ya la haya mirado
+    /// y siga: así se sabe que está esperando lo que venga después.
+    pub async fn ya_la_uso(&self, token: &str) {
+        let reciente = format!(
+            "SELECT (usada_en > now() - interval '1 minute')::text FROM sesiones
+              WHERE huella = sha256('{token}')"
+        );
+        let inicio = Instant::now();
+        while self.filas(&reciente).await != ["true"] {
+            assert!(
+                inicio.elapsed() < Duration::from_secs(5),
+                "no miró su sesión"
+            );
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+        // Lo que sigue tras la respuesta de la base ocurre en una vuelta: se le dan varias.
+        for _ in 0..5 {
+            self.filas(&reciente).await;
+        }
     }
 
     /// Esa sesión, abierta. Da su token.
@@ -1430,11 +1463,11 @@ pub fn con_las_columnas_de_la_014(mut foto: Vec<String>) -> Vec<String> {
     foto
 }
 
-/// La foto de una base de la 016, como debe verse al migrarla: los productos ganan el mínimo y el
-/// vencimiento, y el libro, el vencimiento, todo vacío. No cambia nada más.
+/// La foto de una base de la 016, como debe verse al migrarla: los productos ganan el mínimo, el
+/// vencimiento y, desde la 019, su foto; el libro, el vencimiento. Todo vacío, y no cambia nada más.
 pub fn con_las_columnas_de_la_017(mut foto: Vec<String>) -> Vec<String> {
     for fila in &mut foto {
-        for (tabla, nuevas) in [("productos (", ",,)"), ("movimientos_stock (", ",)")] {
+        for (tabla, nuevas) in [("productos (", ",,,)"), ("movimientos_stock (", ",)")] {
             if fila.starts_with(tabla) {
                 assert_eq!(fila.pop(), Some(')'));
                 fila.push_str(nuevas);
@@ -1444,19 +1477,20 @@ pub fn con_las_columnas_de_la_017(mut foto: Vec<String>) -> Vec<String> {
     foto
 }
 
-/// El servidor de hoy lee y escribe las columnas de la 0015. Para sembrar con él una base de antes, se
-/// le prestan, con sus permisos. Hay que quitarlas antes de migrar. Van al final de su fila: una foto
-/// sacada con ellas puestas, vacías, sirve para comparar después de migrar.
+/// El servidor de hoy lee y escribe las columnas de la 0015 y la 0016. Para sembrar con él una base de
+/// antes, se le prestan, con sus permisos. Hay que quitarlas antes de migrar. Van al final de su fila:
+/// una foto sacada con ellas puestas, vacías, sirve para comparar después de migrar.
 pub async fn prestar_las_columnas_de_la_017(admin: &PgPool) {
-    let orden = "ALTER TABLE productos ADD COLUMN minimo bigint, ADD COLUMN vence date;
+    let orden = "ALTER TABLE productos ADD COLUMN minimo bigint, ADD COLUMN vence date,
+                     ADD COLUMN foto uuid;
                  ALTER TABLE movimientos_stock ADD COLUMN vence date;
-                 GRANT INSERT (minimo, vence), UPDATE (minimo, vence) ON productos TO mb_tienda;
+                 GRANT INSERT (minimo, vence), UPDATE (minimo, vence, foto) ON productos TO mb_tienda;
                  GRANT INSERT (vence) ON movimientos_stock TO mb_tienda";
     sqlx::raw_sql(orden).execute(admin).await.unwrap();
 }
 
 pub async fn quitar_las_columnas_de_la_017(admin: &PgPool) {
-    let orden = "ALTER TABLE productos DROP COLUMN minimo, DROP COLUMN vence;
+    let orden = "ALTER TABLE productos DROP COLUMN minimo, DROP COLUMN vence, DROP COLUMN foto;
                  ALTER TABLE movimientos_stock DROP COLUMN vence";
     sqlx::raw_sql(orden).execute(admin).await.unwrap();
 }
@@ -2832,8 +2866,24 @@ impl Drop for Programa {
 }
 
 impl Programa {
-    /// `nombre` distingue los archivos de cada prueba.
+    /// `nombre` distingue los archivos de cada prueba. Las fotos van en una carpeta suya, vacía, salvo
+    /// que `extra` diga otra.
     pub fn arrancar(nombre: &str, tienda: &str, plataforma: &str, extra: &[(&str, &str)]) -> Self {
+        let fotos = archivo(&format!("{nombre}-fotos"));
+        // Lo que dejó la corrida anterior, si la hubo.
+        let _ = std::fs::remove_dir_all(&fotos);
+        std::fs::create_dir_all(&fotos).unwrap();
+        let con_fotos = [&[("FOTOS_CARPETA", fotos.to_str().unwrap())], extra].concat();
+        Self::arrancar_sin_fotos(nombre, tienda, plataforma, &con_fotos)
+    }
+
+    /// Como [`Programa::arrancar`], sin `FOTOS_CARPETA`.
+    pub fn arrancar_sin_fotos(
+        nombre: &str,
+        tienda: &str,
+        plataforma: &str,
+        extra: &[(&str, &str)],
+    ) -> Self {
         let puerto = TcpListener::bind("127.0.0.1:0")
             .unwrap()
             .local_addr()
@@ -2846,6 +2896,7 @@ impl Programa {
             .env_remove("CLAVE_PIN_ARCHIVO")
             .env_remove("DATOS_DE_EJEMPLO")
             .env_remove("PROXY_DE_CONFIANZA")
+            .env_remove("FOTOS_CARPETA")
             .env("PUERTO", puerto.to_string())
             .env("DATABASE_URL_TIENDA", tienda)
             .env("DATABASE_URL_PLATAFORMA", plataforma)

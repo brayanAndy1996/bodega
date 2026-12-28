@@ -1234,7 +1234,8 @@ async fn ca_17_migrar_una_base_de_la_004(_: PgPoolOptions, conexion: PgConnectOp
                 UNION ALL SELECT 'usuarios ' || t::text FROM usuarios t
                 UNION ALL SELECT 'sesiones ' || t::text FROM sesiones t
                 UNION ALL SELECT 'bitacora ' || t::text FROM bitacora t
-                UNION ALL SELECT 'productos ' || (to_jsonb(t) - 'stock' - 'contado' - 'minimo' - 'vence')::text
+                UNION ALL SELECT 'productos ' || (to_jsonb(t) - 'stock' - 'contado' - 'minimo' - 'vence'
+                                                  - 'foto')::text
                             FROM productos t
                 ORDER BY 1";
     let antes = prueba.filas(todo).await;

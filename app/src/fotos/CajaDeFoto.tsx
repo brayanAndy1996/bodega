@@ -21,6 +21,7 @@ import {
   NO_SALIO,
   NO_SE_QUITO,
   QUITAR,
+  SU_FOTO_ES_ESTA,
   TOMAR_OPCIONAL,
 } from './textos';
 
@@ -107,6 +108,11 @@ export function useFotoDelFormulario(original?: Producto) {
       if (resultado.producto) setSinVer(true);
       await rechazo(token, resultado);
       return { estado: 'fallo', aviso: faltaLaFoto(resultado.mensaje) };
+    }
+    // Se descartó una que sí había entrado: se muestra, en vez de decir «Listo» con otra a la vista.
+    if (!quitada && suya !== vista) {
+      setVista(suya);
+      return { estado: 'fallo', aviso: SU_FOTO_ES_ESTA };
     }
     if (!quitada || !suya) return { estado: 'listo' };
     const resultado = await quitarFoto(url, token, producto, suya);

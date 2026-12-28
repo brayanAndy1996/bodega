@@ -32,3 +32,6 @@ export const faltaLaFoto = (porque = 'Toca «Guardar producto» otra vez.') =>
   `Tu producto ya está guardado, pero la foto no. ${porque}`;
 export const NO_SE_QUITO =
   'Tu producto ya está guardado, pero la foto sigue ahí. Toca «Guardar producto» otra vez.';
+/** Se descartó una que ya había entrado, y la caja la vuelve a mostrar. */
+export const SU_FOTO_ES_ESTA =
+  'Tu producto ya está guardado, pero su foto es esta. Si no la quieres, toca «Quitar foto» y guarda otra vez.';

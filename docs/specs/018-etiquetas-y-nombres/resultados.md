@@ -8,7 +8,7 @@ Ninguno: nivel C, sin ataque.
 
 2026-12-28, sobre `4fabf52` (después solo entraron `e79544d` y `a66054b`, que no tocan código). Verificó un tester que no escribió el código. No agregó pruebas ni cambió código.
 
-Los criterios se cumplen en lo que se puede probar sin un celular. No hay problemas de producto altos ni medios. **Queda abierto el control de mutantes de Rust**, que todavía no dio resultado (ver «Problemas», 1).
+Los criterios se cumplen en lo que se puede probar sin un celular. No hay problemas de producto altos ni medios. Los mutantes de Rust, 94 % en GitHub.
 
 | Corrida | Comando | Salida |
 | --- | --- | --- |
@@ -65,7 +65,7 @@ Las 4 comprobaciones que fallan en `flujo.cjs`: la web no expone «encendida/apa
 | Botones de 48 y letra de 14 | Ninguna letra de menos de 14 y ningún botón nuevo de menos de 48. «Volver» y «Editar» miden 46 más borde y «Por unidad / Por kilo» 44 más 2 de toque, como antes | Cumplido |
 | Ningún nombre partido | Ver «Problemas», 3. En «Etiquetas» y «Detalle», ningún nombre de verdad se parte | Cumplido en lo de la 018 |
 | Cobertura de 90 % | Orquestador: 100 % de líneas de lo nuevo en la app | Cumplido en la app |
-| Mutantes en 80 % | GitHub | **Sin resultado todavía** |
+| Mutantes en 80 % | GitHub sobre `3d294f4`: 94 %, 265 de 281 | Cumplido |
 
 ## Base de la 017 actualizada
 
@@ -75,7 +75,7 @@ El registro del servidor, con todas las fallas de afuera, solo deja líneas como
 
 ## Problemas
 
-1. **Medio, del control, no del producto. Los mutantes de Rust no midieron.** En la corrida `52199103464`, las partes 1 y 2 fallaron antes de mutar: `ca_07_un_pedido_cortado_al_dibujar_no_frena_de_mas_ni_de_menos` (`base_etiquetas.rs`) falla en GitHub. Para verlo: `gh api repos/<dueño>/<repo>/actions/jobs/161416490715/logs`. Ya está anotado en `HALLAZGOS.md` y se está corrigiendo; falta subirlo y que nivel 2 quede en verde.
+1. **Cerrado. Los mutantes de Rust no midieron en la primera corrida**, por una prueba frágil: `ca_07_un_pedido_cortado_al_dibujar_no_frena_de_mas_ni_de_menos`. Se corrigió en `d109fe0`, y sobre `3d294f4` todo GitHub quedó en verde.
 2. **Bajo. A 150 puntos por pulgada, ZBar no leyó 1 de 200 códigos de 8 cifras** (A4, etiqueta 160, `57948416`). ZXing sí lo lee, ZBar también al doblar la imagen, y a 203 y 300 los lee todos. CA-2 pide ZXing. Lo dirá el papel impreso.
 3. **Bajo, viene de antes. En «Productos», a 360 de ancho, «Acondicionador» se parte** («Acondicionado / r») junto a un precio de S/ 99999.99. Sale en 2 de los 6 avisos; los demás son solo de una palabra de 14 «W», inventada para forzarlo. La 018 no tocó esas filas. Pasos: crear «Acondicionador» a 99999.99 y abrir «Productos» a 360.
 

@@ -56,8 +56,8 @@ Hecho cuando: `npm run tipos` en verde.
 
 ### T1 · Imagen, disco y datos
 Contexto: la tabla del final, `plan.md` («Contratos» y «Ojo»), `api/crates/{datos,servidor}/{src,tests}/`
-Escribe en: `api/crates/{datos,servidor}/tests/`
-Hacer: CA-2 y CA-3 sobre `rehacer`; `Carpeta` en una carpeta temporal, con sus permisos; CA-4, CA-5 y CA-12 en `datos`; y que `mb_tienda` no pueda crear un producto con foto. Los JPEG raros se arman byte a byte en la prueba. Lo suyo de la tabla.
+Escribe en: `api/crates/{dominio,datos,servidor}/tests/`
+Hacer: CA-2 y CA-3 sobre `rehacer`; `Carpeta` en una carpeta temporal, con sus permisos; CA-4, CA-5 y CA-12 en `datos`; y que `mb_tienda` no pueda crear un producto con foto. Los JPEG raros se arman byte a byte en la prueba. Lo suyo de la tabla. Además, los 4 casos sin prueba de la 018 (`HALLAZGOS.md`): `sumar` y `trae_marcado` en `nombre_de_fuera.rs`, `tomar` en `cupo.rs` (la bodega que cumple 24 horas con preguntas de hace menos de un minuto) y el `Drop` de `Pregunta` en `servidor/src/nombres.rs`; se comprueba cada uno poniendo el error a mano en una copia.
 Hecho cuando: todo compila y cada prueba nueva falla por su `todo!()` o por lo que falta.
 
 ### T2 · Servidor

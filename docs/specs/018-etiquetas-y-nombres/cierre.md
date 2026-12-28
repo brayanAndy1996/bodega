@@ -8,7 +8,7 @@ Decisiones: las de `spec.md`, `plan.md` y el ADR 0012. Decidido por el equipo, c
 - Al salir de «Etiquetas» mientras se crea el PDF, no se abre el menú de compartir.
 - `app/babel.config.js`, solo para que las pruebas carguen módulos con `import()`; y los mutantes van en diez máquinas.
 
-Hallazgos: 3, en `HALLAZGOS.md`, todos bajos.
+Hallazgos: 4, en `HALLAZGOS.md`, todos bajos.
 Criterios: 23 de 23 cumplidos en lo que se prueba sin un celular ni una impresora.
 Escenarios reservados: no aplica, es nivel C.
 
@@ -16,12 +16,12 @@ Escenarios reservados: no aplica, es nivel C.
 
 | Campo | Valor |
 | --- | --- |
-| Horas | Falta: se anota al terminar GitHub |
+| Horas | 9.0, casi seis esperando los mutantes en GitHub |
 | Costo o tokens | Unos 1.9 millones de tokens de subagentes, sin la spec, K0 ni los dibujos |
 | Escalamientos | 0 |
-| Hallazgos (baja / media / alta) | 3 / 0 / 0 |
+| Hallazgos (baja / media / alta) | 4 / 0 / 0 |
 | Rendimiento a la primera | 11 de 13 tareas |
-| Mutantes muertos | En curso en GitHub |
+| Mutantes muertos | 94 % (265 de 281). De los 16 que quedan, 7 no cambian nada y 9 son 4 casos de borde sin prueba: los cubre T1 de la 019 |
 | Defectos escapados | 0 (se actualiza si aparecen) |
 
 Pruebas totales: Rust 1280 pasan, 0 fallan; app 8842 pasan, 0 fallan.

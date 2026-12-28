@@ -20,7 +20,7 @@ Empieza cuando la 017 esté cerrada; P1 no espera. Cada agente **escribe solo en
 | T1 | tester | Sonnet · high | B2 | después | — | ∥ F2, T2 | hecha |
 | T2 | tester | Sonnet · high | F2 | después | — | ∥ T1 | hecha |
 | V1 | tester | Sonnet · high | T1, T2, I1 | — | — | no | hecha |
-| D1 | devops | Haiku · medium | V1 | — | — | no | en curso |
+| D1 | devops | Haiku · medium | V1 | — | — | no | hecha |
 
 ### P1 · Dibujar las pantallas
 Contexto: `plan.md` («Pantallas»), `valores.md` («Medidas» y «Textos en la app»), `docs/diseno/README.md`, `docs/diseno/generar/`, pantallas 13, 09, 09f, 10, 10e, 11e, 18 y 18e

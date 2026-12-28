@@ -42,7 +42,7 @@ Al quitar, el mensaje de `foto_cambiada` es otro: «La foto de este producto ya 
 
 - Poner o quitar sube `version`, para que llegue a los otros celulares, y no `edicion`: no choca con quien edita el nombre o el precio.
 - Guardar el producto no toca la foto. Una app anterior a la 019 no la borra.
-- Un `foto_id` que ya usa otro producto de esa bodega: 400. Solo pasa con una app alterada.
+- Un `foto_id` que ya usa otro producto de esa bodega: 400. Solo pasa con una app alterada. Si además `antes` no coincide, gana el 409: se mira primero. La base lo avisa con la regla `productos_foto`, y el servidor lo traduce.
 - No se anota en la bitácora y nada de la foto dice quién la puso.
 
 ## Qué se acepta
@@ -66,6 +66,8 @@ En este orden. Lo que no cumple es 422 y no toca la base ni el disco.
 | Lo mismo, con `FF D9` puesto después | 200, y lo pegado no se guarda ✔ |
 | Con ubicación, marca del celular, autor y comentario | 200, y nada de eso se guarda ✔ |
 | 153 601 bytes, o vacío | 422 |
+| De cuatro colores (CMYK) | 422: la app nunca lo envía |
+| Cortado a la mitad, con `FF D9` puesto después | 200, con el resto en gris. Es una foto fea, no un peligro |
 
 ## Lo que se guarda
 
@@ -96,7 +98,8 @@ En este orden. Lo que no cumple es 422 y no toca la base ni el disco.
 - `{FOTOS_CARPETA}/{bodega_id}/{foto_id}.jpg`. Los dos nombres salen de un `Uuid` ya leído, nunca del texto que llegó.
 - Carpetas `0700` y archivos `0600`, del usuario `servidor`.
 - Se escribe en un `.tmp`, se fuerza al disco, se le cambia el nombre y se fuerza la carpeta.
-- `FOTOS_CARPETA` es obligatoria. Al arrancar se prueba a escribir ahí. Si no se puede: «FOTOS_CARPETA no sirve: el servidor no puede escribir en esa carpeta», y no arranca.
+- `FOTOS_CARPETA` es obligatoria. Al arrancar se prueba a escribir ahí. Si no se puede: «FOTOS_CARPETA no sirve: el servidor no puede escribir en esa carpeta», y no arranca. Si la carpeta no existe tampoco arranca, y no la crea: así un volumen mal montado se nota.
+- Los bytes libres son los que puede usar un programa cualquiera («avail» en `df`), sin la reserva de `root`.
 
 **Poner, paso a paso**, con la fila de fotos de esa bodega tomada:
 
@@ -121,7 +124,8 @@ Nunca queda un producto con una foto que no se escribió. Si el archivo falta po
 
 - Con la cámara, en la pantalla «Foto», sin guardar la original: `takePictureAsync({ pictureRef: true })`. De la galería, con el selector de Android, que no pide permiso.
 - Se abre achicada a 1 600 puntos por lado como máximo, se corta el cuadrado del centro y se lleva a 600 × 600. Una más chica se agranda.
-- JPEG con calidad 0.7; si pasa de 153 600 bytes, 0.5, y después 0.3.
+- JPEG con calidad 0.7; si pasa de 153 600 bytes, 0.5, y después 0.3. Si ni así entra, «No pudimos abrir esa foto. Elige otra.»
+- El JPEG hecho tiene que terminar en `FF D9`: si no, faltó espacio y se dice «sin espacio».
 - Se borran enseguida la copia que deja el selector y lo intermedio, también si algo falla. La elegida se borra al salir del formulario sin guardar.
 - Todo esto funciona sin internet. Guardar, no: el formulario ya lo dice.
 
@@ -133,7 +137,7 @@ Nunca queda un producto con una foto que no se escribió. Si el archivo falta po
 - Solo se guarda lo que empieza en `FF D8 FF` y pesa 300 000 bytes o menos.
 - Un 404 no se repite mientras el producto no cambie. Otro fallo se repite a los 30 segundos, si sigue a la vista.
 - Quedan solo las del catálogo: 3 000 como máximo. Las que sobran se borran al terminar la primera bajada de cada vez que se abre la app.
-- **Se borra la carpeta entera** en `borrarCatalogo`: con «Salir», con la sesión cerrada y al abrir la app sin sesión, si murió a la mitad. Al abrir una bodega se borran las carpetas de las demás.
+- **Se borran enteras** `fotos/` y las dos donde quedan restos al preparar una, `ImagePicker/` e `ImageManipulator/`, en `borrarCatalogo`: con «Salir», con la sesión cerrada y al abrir la app sin sesión, si murió a la mitad. Al abrir una bodega se borran las carpetas de las demás.
 - Una respuesta que llega cuando ya es otra sesión no se escribe.
 
 ## Dónde se ve
@@ -142,7 +146,9 @@ Nunca queda un producto con una foto que no se escribió. Si el archivo falta po
 | --- | --- |
 | «Productos», «Inicio» al vender, la tarjeta de «Escanear», «Detalle» y el formulario | «Venta actual», «Llegó mercadería», «Corregir», «Avisos», «Resumen», etiquetas y papel |
 
-Mientras no está en el celular, o si no se puede abrir, va el dibujo de siempre, sin aviso ni hueco. El lector de pantalla no dice nada nuevo en las filas.
+Mientras no está en el celular, o si no se puede abrir, va el dibujo de siempre, sin aviso ni hueco. El lector de pantalla no dice nada nuevo en las filas; en «Detalle» dice «Foto del producto».
+
+«A la vista», en una lista, son las filas que ella mantiene dibujadas.
 
 ## Textos en la app
 
@@ -166,6 +172,7 @@ Mientras no está en el celular, o si no se puede abrir, va el dibujo de siempre
 | | no se pudo quitar | Tu producto ya está guardado, pero la foto sigue ahí. Toca «Guardar producto» otra vez. |
 
 - Con el permiso negado, «Elegir de tu galería» sigue sirviendo.
-- Al volver de «Foto» sin elegir, el formulario queda igual. Abierta por un enlace, sin formulario detrás, va a «Inicio».
+- Al volver de «Foto» sin elegir, el formulario queda igual. Abierta por un enlace, sin formulario detrás, va sola a «Inicio».
+- Un 409 al quitar muestra solo el mensaje del servidor, y la caja pasa a la foto nueva.
 - Tras un 409 la caja muestra la elegida, y el toque siguiente va con la de ahora en `antes`.
 - En iPhone, la frase del permiso es «Mi Bodega usa la cámara para leer códigos de barras y tomar fotos de tus productos.»

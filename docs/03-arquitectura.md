@@ -54,7 +54,8 @@ Un solo binario. `dominio` no conoce red ni base. WhatsApp se usa con enlaces, s
 | utoipa | 6.0.0 ✔ | Genera OpenAPI 3.1 desde los tipos de Rust |
 | argon2 | 0.6.0 ✔ | PIN con sal y con una clave fuera de la base |
 | uuid, tower-http | 1.29.3 · 0.7.1 ✔ | Identificadores y trazas |
-| totp-rs, rust_xlsxwriter, printpdf, reqwest, secrecy, tracing | 6.0 · 0.107 · 0.14 · 0.13 · 0.10 · 0.1 ◐ | Segundo paso, Excel, PDF, Open Food Facts, secretos y registros. Existen; no los compilé |
+| printpdf, reqwest | 0.14.0 · 0.13.5 ✔ | PDF de etiquetas y Open Food Facts (spec 018) |
+| totp-rs, rust_xlsxwriter, secrecy, tracing | 6.0 · 0.107 · 0.10 · 0.1 ◐ | Segundo paso, Excel, secretos y registros. Existen; no los compilé |
 | cargo-nextest, cargo-llvm-cov, cargo-mutants, cargo-deny, gitleaks | 0.9.154 · 0.9.4 · 27.1.0 | Pruebas, cobertura, mutantes, licencias y secretos |
 | Expo, TypeScript estricto | SDK 58 ◐ | Posterior a lo que conozco; se confirma en la spec 002 |
 | expo-camera, expo-sqlite, expo-secure-store, expo-router, expo-crypto, expo-file-system, expo-image-manipulator, expo-sharing, netinfo | 58.x · netinfo 12.1 ◐ | Escáner, catálogo y cola, token, pantallas, fotos y señal |
@@ -150,7 +151,7 @@ Toda tabla de tienda lleva `bodega_id` en su clave y en sus referencias.
 | Dos celulares no se pisan | Toda escritura bloquea primero la fila de su bodega ✔ | Envoltorio |
 | Saldo igual a la suma de su libro | Comprobación tras cada prueba de integración | CI 2 |
 | Costos fuera del alcance del vendedor | Solo las rutas `/dueno/` pueden devolver `Costo`, ni nada que nombre un costo o una ganancia; lo revisa una prueba sobre `openapi.json` ✔. El celular nunca los guarda: la ganancia del resumen vive solo en memoria | CI 1 |
-| Una bodega no deja sin conexiones a otra | Filas en el servidor, de uno en uno y con 5 s de espera como máximo, para cuatro usos: lo que una bodega guarda; sus resúmenes; cambiar un PIN y cerrar un celular (accesos), para que no esperen detrás de las ventas; y entrar, por conexión y por número. Al tomar el turno de un resumen se miran otra vez la sesión y el rol ✔ | CI 2 |
+| Una bodega no deja sin conexiones a otra | Filas en el servidor, de uno en uno y con 5 s de espera como máximo, para cinco usos: lo que una bodega guarda; sus resúmenes; sus etiquetas, con dos turnos de dibujo para todo el servidor; cambiar un PIN y cerrar un celular (accesos), para que no esperen detrás de las ventas; y entrar, por conexión y por número. Al tomar el turno de un resumen o de unas etiquetas se mira otra vez la sesión; en el resumen, también el rol ✔ | CI 2 |
 | Ninguna ruta entrega datos de otra bodega | Prueba que recorre todas las rutas de `openapi.json` con identificadores ajenos | CI 2 |
 | Contrato sincronizado | El CI regenera `openapi.json` y el cliente, y falla si cambian | CI 1 |
 | Mismo cálculo en Rust y TypeScript | `vectores/calculo.json`, generado por Rust; lo ejecutan las dos suites | CI 1 |

@@ -252,6 +252,15 @@ Corregir a un cliente (RF-108) ya está: a la 026 le quedan ocultar, anonimizar 
 - **Quien ponga algo al lado de un nombre**: que baje de renglón si no entra, como la etiqueta de «Avisos».
 - **Publicación**: el servidor se actualiza antes que la app. Con uno anterior, guardar un mínimo o una fecha da error. Una app anterior que edita un producto le borra los dos datos: todos los celulares se actualizan a la vez.
 
+### Lo que la 018 deja listo, y para quién
+
+- **019**: la foto va arriba en «Producto nuevo». Una sola instalación de la app sirve para las dos.
+- **023**: un vendedor hace etiquetas igual que el dueño.
+- **026**: un producto oculto no sale en «Etiquetas».
+- **Quien cargue un módulo nativo nuevo**: con `import()` al usarlo, para que una app ya instalada siga abriendo.
+- **Etiquetas en la tiquetera**: no entró. Falta saber si una real encuentra dónde empieza cada adhesivo (orden `1D 6B` y rollo adhesivo).
+- **Publicación**: poner `NOMBRES_CONTACTO`, llenar el formulario de uso de Open Food Facts a nombre del usuario, y la consulta legal de `plan.md`, «Licencia». Con muchas bodegas, 12 preguntas por minuto no alcanzan: toca bajar su lista (ADR 0012).
+
 ## Qué puede ir en paralelo
 
 Dos a la vez como máximo, con el contrato de ambas ya subido:

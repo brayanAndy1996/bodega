@@ -190,3 +190,5 @@ Severidad: baja, media o alta. Uno medio o alto no se cierra sin su commit de aj
 | 017 | En «Inicio», un producto sin código de nombre largo se parte a media palabra: «Mantequill / a». Viene de la 004 | baja | Falta en el plan | frontend | Pendiente: lo corrige F2 de la 019 |
 | 017 | En «Detalle», un nombre de 60 letras junto a un precio de cinco cifras queda en una columna angosta. Viene de la 004 | baja | Falta en el plan | frontend | Corregido en la 018 (F2): el precio baja de renglón |
 | 018 | `ca_07_un_pedido_cortado_al_dibujar_…` fallaba siempre en los mutantes de GitHub: medía el primer dibujo, en frío, y cortaba cuando los siguientes ya casi terminaban | baja | Prueba débil | tester | Corrigiéndose: medir en caliente |
+| 018 | En «Productos», a 360, un nombre como «Acondicionador» se parte junto a un precio de cinco cifras. Viene de la 004 | baja | Falta en el plan | frontend | Pendiente: lo corrige F2 de la 019, que toca esas filas |
+| 018 | Hoy el disco del entorno se llenó dos veces con `api/target` | baja | Límite del entorno | orquestador | Ninguno en el repositorio: `CARGO_INCREMENTAL=0` y `cargo clean` entre tareas |

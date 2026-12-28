@@ -14,13 +14,13 @@ Empieza cuando la 017 esté cerrada; P1 no espera. Cada agente **escribe solo en
 | T0 | tester | Sonnet · high | K1 | — | — | no | hecha |
 | B1 | backend | Sonnet · high | T0 | — | — | ∥ F1, I1 | hecha |
 | B2 | backend | Sonnet · high | B1 | — | — | ∥ F1, F2, I1 | hecha |
-| I1 | devops | Haiku · medium | K1 | — | — | ∥ B1, F1 | hecha; la imagen la confirma GitHub |
+| I1 | devops | Haiku · medium | K1 | — | — | ∥ B1, F1 | hecha |
 | F1 | frontend | Sonnet · medium | T0 | — | — | ∥ B1, B2 | hecha |
 | F2 | frontend | Sonnet · high | F1, P1 | — | — | ∥ B2, T1 | hecha |
 | T1 | tester | Sonnet · high | B2 | después | — | ∥ F2, T2 | hecha |
 | T2 | tester | Sonnet · high | F2 | después | — | ∥ T1 | hecha |
-| V1 | tester | Sonnet · high | T1, T2, I1 | — | — | no | en curso |
-| D1 | devops | Haiku · medium | V1 | — | — | no | pendiente |
+| V1 | tester | Sonnet · high | T1, T2, I1 | — | — | no | hecha |
+| D1 | devops | Haiku · medium | V1 | — | — | no | en curso |
 
 ### P1 · Dibujar las pantallas
 Contexto: `plan.md` («Pantallas»), `valores.md` («Medidas» y «Textos en la app»), `docs/diseno/README.md`, `docs/diseno/generar/`, pantallas 13, 09, 09f, 10, 10e, 11e, 18 y 18e

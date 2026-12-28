@@ -367,6 +367,20 @@ Sirve para ver que la app avisa lo que se acaba y lo que vence. Usa datos invent
 7. Edítalo y borra las tres casillas de la fecha. La campana queda sin número.
 8. Pon el celular en modo avión: **Avisos** se ve igual y el botón de la lista dice **Necesita internet**.
 
+## Cómo probar las etiquetas y los nombres
+
+Sirve para imprimir etiquetas y ver que el nombre de un producto se escribe solo. Las dos cosas necesitan internet.
+
+1. Levanta el servidor con `docker compose -f infra/docker-compose.yml up -d --build` y corre `npm run app`, como en **Cómo empezar**. Si usas la app que imprime, instálala otra vez con su archivo nuevo.
+2. Crea **Pan francés** a 0.30 y **Huevo** a 0.60, sin código: la app les pone uno.
+3. En **Productos**, toca el botón de etiqueta, junto al **+**.
+4. Pon 12 en el pan y 8 en el huevo, elige **Hoja A4** y toca **Crear 20 etiquetas**.
+5. Se abre el menú para compartir `Etiquetas.pdf`. Envíalo o imprímelo eligiendo **Tamaño real**. Cada etiqueta mide 50 × 25 mm.
+6. En **Escanear**, apunta a una etiqueta impresa: debe entrar el producto.
+7. Para los nombres, enciéndelos como dice **Nombres automáticos**. Toca **Producto nuevo** y escanea un alimento de fábrica que no tengas: el nombre aparece solo. Revísalo antes de guardar.
+8. En **Ajustes**, apaga **Nombres automáticos** y repite con otro: ya no se busca.
+9. Pon el modo avión y abre **Etiquetas**: el botón se apaga y dice que necesitas internet.
+
 ## Cómo pasar una bodega de prueba a Básico
 
 En Básico se usa un celular a la vez: si entras en otro, el primero se cierra. Sirve para probarlo.

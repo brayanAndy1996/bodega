@@ -175,3 +175,11 @@ Lo que ninguna máquina comprueba. El usuario lo prueba cuando quiere; nada espe
 | 017 | Recibir algo que vence | Con uno que ya tenía fecha: ¿se entiende con cuál se queda? | |
 | 017 | Letra grande y lector de pantalla | «Avisos», los filtros y las tres casillas se leen completos | |
 | 017 | El teclado en la fecha y el mínimo | En un celular chico, escribir mal la fecha o poner 0 de mínimo y tocar el botón: ¿se ven la casilla, el aviso y el botón? | |
+| 018 | Imprimir en casa | Crear 24 en A4 y mandarlas a una impresora: ¿el menú ofrece imprimir? ¿Miden 50 × 25 con «Tamaño real»? | |
+| 018 | En una librería | Enviar el PDF por WhatsApp e imprimirlo: ¿las líneas salen parejas? | |
+| 018 | Leer lo impreso | 20 etiquetas, también pegadas en una bolsa y algunas de 8 cifras: ¿la app las lee a la primera? | |
+| 018 | Una etiquetera real | Rollo de 50 × 25: ¿cada etiqueta sale en su adhesivo, sin correrse? ¿Se leen las barras? | |
+| 018 | Nombres automáticos | Poner `NOMBRES_CONTACTO` como dice el README y escanear 20 productos: ¿cuántos trae? ¿Hay que corregir mucho? | |
+| 018 | La app instalada de antes | Sin instalar la nueva, tocar «Crear etiquetas»: ¿dice que hay que instalarla otra vez y lo demás funciona? | |
+| 018 | El teclado en las cantidades | En un celular chico, escribir en la cuarta casilla: ¿se ven la casilla y el botón? | |
+| 018 | Letra grande y lector de pantalla | «Etiquetas» y las dos filas de «Ajustes» se leen completas | |

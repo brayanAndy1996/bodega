@@ -99,7 +99,7 @@ Hecho cuando: pasan sus pruebas de T3, y lint.
 ### F2 · Pantallas
 Contexto: `docs/diseno/` de P1 (fuente e imagen), `app/src/app/escanear.tsx` (cámara y permisos), `app/src/productos/{Formulario,Ilustracion,TarjetaProducto}.tsx`
 Escribe en: `app/src/app/`, `app/src/fotos/*.tsx`, `app/src/productos/{Formulario,TarjetaProducto}.tsx`, `app/src/acceso/Iconos.tsx`
-Hacer: «Foto», la caja del formulario y `FotoDeProducto` en los lugares de «Dónde se ve». Lo de la cámara que sirva para las dos pantallas se comparte. Si la foto no entró, el formulario ya tiene la `edicion` del producto guardado. Mirar cada estado a 360 × 640. En «Lo más vendido», la foto y el dibujo bajan de 50 a 44, para no tocar el «+» (02k). En «Inicio», «Mantequilla» mide 84 y se parte (hallazgo de la 017): que la columna de la cuadrícula le dé ese ancho a 360 y a 390, quitando hueco entre columnas o margen, sin bajar la letra de 14.
+Hacer: «Foto», la caja del formulario y `FotoDeProducto` en los lugares de «Dónde se ve». Lo de la cámara que sirva para las dos pantallas se comparte. Si la foto no entró, el formulario ya tiene la `edicion` del producto guardado. Mirar cada estado a 360 × 640. En «Lo más vendido», la foto y el dibujo bajan de 50 a 44, para no tocar el «+» (02k). En «Inicio», «Mantequilla» mide 84 y se parte (hallazgo de la 017): que la columna de la cuadrícula le dé ese ancho a 360 y a 390, quitando hueco entre columnas o margen, sin bajar la letra de 14. En «Productos» y «Escanear», el precio baja de renglón si no entra al lado del nombre: «Acondicionador» con S/ 99999.99 a 360 (hallazgo de la 018).
 Hecho cuando: `npm run lint && npm run tipos && npm test` en verde y `npx expo export --platform android` termina.
 
 ## Control

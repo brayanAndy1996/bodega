@@ -1,6 +1,7 @@
 // La caja de la foto en «Producto nuevo» y «Editar» (spec 019, CA-15 y CA-17; contrato/valores.md,
 // «Poner y quitar» y «Textos en la app»). El servidor simulado cumple esa tabla.
 import { fireEvent, screen } from 'expo-router/testing-library';
+import { ScrollView } from 'react-native';
 
 import {
   almacen,
@@ -456,4 +457,73 @@ it('CA-21 · si la sesión se cierra al enviar la foto, va a «Ingreso» y no qu
   expect(app.getPathname()).toBe('/ingreso');
   expect(almacen.has('sesion')).toBe(false);
   expect(enDisco()).toEqual([]);
+});
+
+describe('019, C2 · el aviso que habla de la foto', () => {
+  /** Cada vez que la pantalla subió sola, y hasta dónde. Se llama antes de abrir la app. */
+  function subidas() {
+    const espia = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+    espia.mockClear();
+    return () => espia.mock.calls.map(([a]) => a);
+  }
+  const otroLaCambia = (n: number) =>
+    servidor.otroCelularPoneFoto(GLORIA.id, idDeFoto(n), laDelServidor(n));
+
+  it('«…su foto es esta» sube el formulario hasta la foto, una sola vez', async () => {
+    const subio = subidas();
+    await abrirEdicion(servidor, conFoto(servidor, GLORIA, 1));
+    await elegirUna(T.cambiar);
+    otroLaCambia(2);
+    await guardar();
+    // La suya entra sin que la app lo sepa, y la descarta.
+    servidor.responder('poner_foto', 'se_pierde');
+    await guardar();
+    await tocar(T.quitar);
+    expect(subio()).toEqual([]);
+    await guardar();
+    expect(avisos()).toEqual([
+      'Tu producto ya está guardado, pero su foto es esta. Si no la quieres, toca «Quitar foto» y guarda otra vez.',
+    ]);
+    expect(enLaCaja()).toBe(1);
+    expect(subio()).toEqual([{ y: 0 }]);
+    await escribir(PRECIO, '4.80');
+    expect(subio()).toHaveLength(1);
+  });
+
+  it.each<[string, () => Promise<unknown> | void, string]>([
+    ['la foto no entró', () => servidor.responder('poner_foto', 'sin_conexion'), T.faltaLaFoto],
+    [
+      'el servidor no la acepta',
+      () => servidor.responder('poner_foto', error(422, 'foto_invalida', MENSAJE.fotoInvalida)),
+      T.faltaPorque(MENSAJE.fotoInvalida),
+    ],
+    ['otro celular la cambió', () => void otroLaCambia(2), T.faltaPorque(MENSAJE.fotoCambiada)],
+    [
+      'el producto no entró',
+      () => servidor.responder('guardar_producto_dueno', 'sin_conexion'),
+      TEXTO.sinRespuesta,
+    ],
+    ['falta el precio', () => escribir(PRECIO, ''), 'Escribe el precio.'],
+  ])('%s: ese aviso no lo sube', async (_, pasar, texto) => {
+    const subio = subidas();
+    await abrirEdicion(servidor, conFoto(servidor, GLORIA, 1));
+    await elegirUna(T.cambiar);
+    await pasar();
+    await guardar();
+    expect(avisos()).toEqual([texto]);
+    expect(subio()).toEqual([]);
+  });
+
+  it.each<[string, () => void, string]>([
+    ['no se pudo quitar', () => servidor.responder('quitar_foto', 'sin_conexion'), T.noSeQuito],
+    ['la que iba a quitar ya es otra', () => void otroLaCambia(2), MENSAJE.fotoCambiadaAlQuitar],
+  ])('%s: ese aviso no lo sube', async (_, pasar, texto) => {
+    const subio = subidas();
+    await abrirEdicion(servidor, conFoto(servidor, GLORIA, 1));
+    await tocar(T.quitar);
+    pasar();
+    await guardar();
+    expect(avisos()).toEqual([texto]);
+    expect(subio()).toEqual([]);
+  });
 });

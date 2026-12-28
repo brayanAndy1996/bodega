@@ -5,13 +5,14 @@ import { StyleSheet } from 'react-native';
 import type { TestInstance } from 'test-renderer';
 
 import { avanzar, avisos, escribir, prepararCelular, tocable, tocar } from '../acceso/tests/apoyo';
+import { dejarDeMedir, medir } from '../acceso/tests/pantallas-celulares';
 import { elMartes } from '../acceso/tests/resumen';
 import { medidasDeSiempre, medirDe } from '../clientes/tests/pantallas';
 import { cumpleLosLimites, tapados } from '../clientes/tests/pantallas-pagos';
 import { cerrarApp } from '../productos/tests/catalogo';
 import { GLORIA } from '../productos/tests/datos';
 import { abrirDetalle, abrirLista, abrirNuevo } from '../productos/tests/pantallas';
-import { permiso } from '../tests/expo-camera';
+import { camara, permiso } from '../tests/expo-camera';
 import { seEscondePor, vaEnLoQueSeDesplaza } from '../ventas/tests/alturas';
 import { abrirInicio, escanear, HUEVO, irAEscanear } from '../ventas/tests/pantallas';
 import { GASEOSA, LECHE, QUESO } from '../ventas/tests/ventas';
@@ -51,6 +52,7 @@ beforeEach(() => {
   prepararModulos();
 });
 afterEach(async () => {
+  dejarDeMedir();
   medidasDeSiempre();
   await cerrarApp();
   expect(servidor.violaciones).toEqual([]);
@@ -227,5 +229,77 @@ describe.each([
     });
     await avanzar(500);
     expect(servidor.de('poner_foto')).toHaveLength(2);
+  });
+});
+
+describe('019, C2 · «Foto» a 360 × 640 con la frase en dos renglones', () => {
+  type Caja = Record<string, number | string | undefined>;
+  const estilo = (deQue: unknown) => (StyleSheet.flatten(deQue as never) ?? {}) as Caja;
+  const layout = (e: TestInstance, width: number, height: number) =>
+    fireEvent(e, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width, height } } });
+
+  /**
+   * Acomoda la pantalla como el celular: la frase mide `frase` y al recuadro de la cámara le quedan
+   * `libres`, o lo menos que pida. Entrega los bordes de cada cosa, desde arriba del recuadro.
+   */
+  async function acomodar(frase: number, libres: number) {
+    let alto = 0;
+    const recuadro = () => screen.getByText(T.dentro).parent!;
+    for (let vuelta = 0; vuelta < 3; vuelta += 1) {
+      await layout(screen.getByText(T.dentro), 296, frase);
+      alto = Math.max(libres, Number(estilo(recuadro().props.style).minHeight ?? 0));
+      await layout(recuadro(), 320, alto);
+    }
+    const cuadros = recuadro()
+      .children.filter((h): h is TestInstance => typeof h !== 'string')
+      .map((h) => estilo(h.props.style))
+      .filter((s) => typeof s.width === 'number' && s.width === s.height && !s.borderWidth);
+    expect(cuadros).toHaveLength(1);
+    const { top, left, width: lado } = cuadros[0] as Record<string, number>;
+    const deLaCamara = estilo((camara.actual as unknown as { style: unknown }).style);
+    const [arriba, abajo] = [Number(deLaCamara.top), alto - Number(deLaCamara.bottom)];
+    return {
+      lado: lado!,
+      arriba: top!,
+      abajo: top! + lado!,
+      izquierda: left!,
+      frase: alto - Number(estilo(screen.getByText(T.dentro).props.style).bottom) - frase,
+      centro: top! + lado! / 2,
+      centroDeLaCamara: (arriba + abajo) / 2,
+      camaraTapaTodo: arriba <= 0 && abajo >= alto,
+    };
+  }
+
+  // 22 de renglón por 1.3, dos veces. Con el aviso queda menos que lo mínimo.
+  const DOS_RENGLONES = 57.2;
+  it.each([
+    ['sin aviso', null, 346],
+    ['con un aviso', 'abrir', 238],
+    ['con un aviso, y la pantalla sin lugar', 'guardar', 150],
+  ] as const)('%s: el cuadro no la toca, no baja de 100 y la cámara sigue centrada en él', async (_, falla, libres) => {
+    medir(360, 640, 1.3);
+    await abrirNuevo(servidor, [GLORIA]);
+    if (falla) {
+      celular.achicador.falla = falla;
+      await elegirUna();
+      expect(avisos()).toHaveLength(1);
+    } else await irAFoto();
+    const medidas = await acomodar(DOS_RENGLONES, libres);
+    expect(medidas.lado).toBeGreaterThanOrEqual(100);
+    expect(medidas.arriba).toBeGreaterThanOrEqual(0);
+    // Los 24 que deja el dibujo entre el cuadro y la frase, menos lo que se redondea.
+    expect(medidas.frase - medidas.abajo).toBeGreaterThanOrEqual(23);
+    expect(Math.abs(medidas.centro - medidas.centroDeLaCamara)).toBeLessThanOrEqual(0.5);
+    expect(medidas.camaraTapaTodo).toBe(true);
+    expect(tapados(await tocable(T.tomar), await tocable(T.galeria))).toEqual([]);
+  });
+
+  it('con la letra de siempre queda como el dibujo: 264, a 28 del borde', async () => {
+    medir(360, 640);
+    await abrirNuevo(servidor, [GLORIA]);
+    await irAFoto();
+    const { lado, arriba, izquierda, centro, centroDeLaCamara } = await acomodar(22, 352);
+    expect([lado, arriba, izquierda]).toEqual([264, 28, 28]);
+    expect(centro).toBe(centroDeLaCamara);
   });
 });

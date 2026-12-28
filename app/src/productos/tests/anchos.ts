@@ -78,8 +78,13 @@ export function reparto(medidos: Medidos) {
     return lineas;
   }
 
-  /** El ancho que le queda a ese elemento, con su relleno. */
+  /** El ancho que le queda a ese elemento, con su relleno y sin pasar de su `maxWidth`. */
   function ancho(e: TestInstance): number {
+    const { maxWidth } = estiloDe(e);
+    return typeof maxWidth === 'number' ? Math.min(maxWidth, loQueLeToca(e)) : loQueLeToca(e);
+  }
+
+  function loQueLeToca(e: TestInstance): number {
     const { width: pantalla } = Dimensions.get('window');
     const padre = e.parent;
     if (!padre || e === screen.root) return pantalla;

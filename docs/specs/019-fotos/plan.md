@@ -4,13 +4,13 @@
 
 | Dónde | Qué |
 | --- | --- |
-| `api/crates/contratos/`, `api/Cargo.toml` y el de `servidor`, `servidor/src/{fallo,filas,lib}.rs` | Vienen en el esqueleto |
-| `api/crates/datos/` | `migrations/0016_fotos.sql` y `src/fotos.rs`, nuevos; `src/productos.rs`: `foto` en sus cuatro consultas |
+| `api/crates/contratos/`, `api/Cargo.toml` y el de `servidor`, `servidor/src/{fallo,filas,lib}.rs`, `app/app.json` | Vienen en el esqueleto |
+| `api/crates/datos/` | Del esqueleto: `migrations/0016_fotos.sql` y `foto` en cuatro consultas. `src/fotos.rs`, nuevo |
 | `api/crates/servidor/src/` | `fotos.rs` y `archivos.rs`, nuevos; `lib.rs`: el cuerpo de una foto; `main.rs`: `FOTOS_CARPETA` |
 | `infra/`, `.github/`, `README.md` | Carpeta y volumen; comprobaciones |
 | `cliente/src/acceso.ts` | Tres funciones, cinco códigos y `foto` en `esProducto` |
 | `app/src/fotos/` | Nuevo: `reducir.ts`, `guardadas.ts`, `FotoDeProducto.tsx`, `CajaDeFoto.tsx`, `textos.ts` |
-| `app/src/` | `app/foto.tsx`, nueva; `productos/{Formulario,TarjetaProducto,catalogo,recados}`; `app/{inicio,escanear,producto/[id]}`; `app.json` |
+| `app/src/` | `app/foto.tsx`, nueva; `productos/{Formulario,TarjetaProducto,catalogo,recados}`; `app/{inicio,escanear,producto/[id]}` |
 
 ## Contratos
 
@@ -55,7 +55,7 @@ useFoto(id?: string): string | null     // la dirección del archivo; si falta, 
 - Si se rechaza antes de leerlo, se sigue leyendo y botando. Si no, a quien sube despacio se le corta (20 de 20 en la sonda) y la app diría «sin conexión».
 - Un JPEG cortado a la mitad se abre sin error. Lo frena la regla de los dos últimos bytes.
 - Los turnos de disco se sueltan al terminar el trabajo, no al vencer el plazo, como en `pines.rs`. Si no, un disco congelado ocupa los hilos de los PIN.
-- `expo-image-picker` agrega solo el permiso del micrófono, aunque no esté en `app.json`. Va con `microphonePermission: false`. Con `cameraPermission: false` **quitaría la cámara al escáner**.
+- `expo-image-picker` solo, sin `app.json`, pide el micrófono (comprobado). Va con `microphonePermission: false`, en el esqueleto. Con `cameraPermission: false` **quitaría la cámara al escáner**.
 - Los módulos nuevos se cargan con `import()`: arriba del archivo, la app ya instalada puede no abrir.
 
 ## Dependencias

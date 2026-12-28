@@ -1,0 +1,2067 @@
+diff --git a/api/.sqlx/query-0de92bf9ec43a00f1aef491d7a68fa2452b32978ab9f53163cbd705f7258d74a.json b/api/.sqlx/query-0de92bf9ec43a00f1aef491d7a68fa2452b32978ab9f53163cbd705f7258d74a.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..a4f790f6077a6bbfcb8b2fecb83d623ab35355b3
+--- /dev/null
++++ b/api/.sqlx/query-0de92bf9ec43a00f1aef491d7a68fa2452b32978ab9f53163cbd705f7258d74a.json
+@@ -0,0 +1,151 @@
++{
++  "db_name": "PostgreSQL",
++  "query": "SELECT id, codigo, nombre, se_vende_por = 'kilo' AS \"por_kilo!\", precio,\n                      stock, contado, minimo, to_char(vence, 'YYYY-MM-DD') AS vence,\n                      foto, version, edicion\n                 FROM productos WHERE bodega_id = $1 AND id = $2",
++  "describe": {
++    "columns": [
++      {
++        "ordinal": 0,
++        "name": "id",
++        "type_info": "Uuid",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "id"
++          }
++        }
++      },
++      {
++        "ordinal": 1,
++        "name": "codigo",
++        "type_info": "Text",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "codigo"
++          }
++        }
++      },
++      {
++        "ordinal": 2,
++        "name": "nombre",
++        "type_info": "Text",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "nombre"
++          }
++        }
++      },
++      {
++        "ordinal": 3,
++        "name": "por_kilo!",
++        "type_info": "Bool",
++        "origin": "Expression"
++      },
++      {
++        "ordinal": 4,
++        "name": "precio",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "precio"
++          }
++        }
++      },
++      {
++        "ordinal": 5,
++        "name": "stock",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "stock"
++          }
++        }
++      },
++      {
++        "ordinal": 6,
++        "name": "contado",
++        "type_info": "Bool",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "contado"
++          }
++        }
++      },
++      {
++        "ordinal": 7,
++        "name": "minimo",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "minimo"
++          }
++        }
++      },
++      {
++        "ordinal": 8,
++        "name": "vence",
++        "type_info": "Text",
++        "origin": "Expression"
++      },
++      {
++        "ordinal": 9,
++        "name": "foto",
++        "type_info": "Uuid",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "foto"
++          }
++        }
++      },
++      {
++        "ordinal": 10,
++        "name": "version",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "version"
++          }
++        }
++      },
++      {
++        "ordinal": 11,
++        "name": "edicion",
++        "type_info": "Int4",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "edicion"
++          }
++        }
++      }
++    ],
++    "parameters": {
++      "Left": [
++        "Uuid",
++        "Uuid"
++      ]
++    },
++    "nullable": [
++      false,
++      false,
++      false,
++      null,
++      false,
++      false,
++      false,
++      true,
++      null,
++      true,
++      false,
++      false
++    ]
++  },
++  "hash": "0de92bf9ec43a00f1aef491d7a68fa2452b32978ab9f53163cbd705f7258d74a"
++}
+diff --git a/api/.sqlx/query-2e7fc916f0f905697d0d7e5b560d16124f7ffd59959b2e7dcb8befcdb8179206.json b/api/.sqlx/query-2e7fc916f0f905697d0d7e5b560d16124f7ffd59959b2e7dcb8befcdb8179206.json
+deleted file mode 100644
+index 3ab7b024b9b8d28baea9fd37ab9eb9fc5e706bb5..0000000000000000000000000000000000000000
+--- a/api/.sqlx/query-2e7fc916f0f905697d0d7e5b560d16124f7ffd59959b2e7dcb8befcdb8179206.json
++++ /dev/null
+@@ -1,139 +0,0 @@
+-{
+-  "db_name": "PostgreSQL",
+-  "query": "SELECT id, codigo, nombre, se_vende_por = 'kilo' AS \"por_kilo!\", precio,\n                      stock, contado, minimo, to_char(vence, 'YYYY-MM-DD') AS vence,\n                      version, edicion\n                 FROM productos WHERE bodega_id = $1 AND codigo = $2",
+-  "describe": {
+-    "columns": [
+-      {
+-        "ordinal": 0,
+-        "name": "id",
+-        "type_info": "Uuid",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "id"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 1,
+-        "name": "codigo",
+-        "type_info": "Text",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "codigo"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 2,
+-        "name": "nombre",
+-        "type_info": "Text",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "nombre"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 3,
+-        "name": "por_kilo!",
+-        "type_info": "Bool",
+-        "origin": "Expression"
+-      },
+-      {
+-        "ordinal": 4,
+-        "name": "precio",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "precio"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 5,
+-        "name": "stock",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "stock"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 6,
+-        "name": "contado",
+-        "type_info": "Bool",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "contado"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 7,
+-        "name": "minimo",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "minimo"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 8,
+-        "name": "vence",
+-        "type_info": "Text",
+-        "origin": "Expression"
+-      },
+-      {
+-        "ordinal": 9,
+-        "name": "version",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "version"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 10,
+-        "name": "edicion",
+-        "type_info": "Int4",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "edicion"
+-          }
+-        }
+-      }
+-    ],
+-    "parameters": {
+-      "Left": [
+-        "Uuid",
+-        "Text"
+-      ]
+-    },
+-    "nullable": [
+-      false,
+-      false,
+-      false,
+-      null,
+-      false,
+-      false,
+-      false,
+-      true,
+-      null,
+-      false,
+-      false
+-    ]
+-  },
+-  "hash": "2e7fc916f0f905697d0d7e5b560d16124f7ffd59959b2e7dcb8befcdb8179206"
+-}
+diff --git a/api/.sqlx/query-65b7daa4c4e35c5559ce921cbc908a3153b28babf5e50791c88a59140fe9e107.json b/api/.sqlx/query-65b7daa4c4e35c5559ce921cbc908a3153b28babf5e50791c88a59140fe9e107.json
+deleted file mode 100644
+index 11835aa36669b70b886cb21b87357a0aad585af0..0000000000000000000000000000000000000000
+--- a/api/.sqlx/query-65b7daa4c4e35c5559ce921cbc908a3153b28babf5e50791c88a59140fe9e107.json
++++ /dev/null
+@@ -1,140 +0,0 @@
+-{
+-  "db_name": "PostgreSQL",
+-  "query": "SELECT id, codigo, nombre, se_vende_por = 'kilo' AS \"por_kilo!\", precio,\n                      stock, contado, minimo, to_char(vence, 'YYYY-MM-DD') AS vence,\n                      version, edicion\n                 FROM productos WHERE bodega_id = $1 AND version > $2\n                ORDER BY version FETCH FIRST $3 ROWS WITH TIES",
+-  "describe": {
+-    "columns": [
+-      {
+-        "ordinal": 0,
+-        "name": "id",
+-        "type_info": "Uuid",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "id"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 1,
+-        "name": "codigo",
+-        "type_info": "Text",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "codigo"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 2,
+-        "name": "nombre",
+-        "type_info": "Text",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "nombre"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 3,
+-        "name": "por_kilo!",
+-        "type_info": "Bool",
+-        "origin": "Expression"
+-      },
+-      {
+-        "ordinal": 4,
+-        "name": "precio",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "precio"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 5,
+-        "name": "stock",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "stock"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 6,
+-        "name": "contado",
+-        "type_info": "Bool",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "contado"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 7,
+-        "name": "minimo",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "minimo"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 8,
+-        "name": "vence",
+-        "type_info": "Text",
+-        "origin": "Expression"
+-      },
+-      {
+-        "ordinal": 9,
+-        "name": "version",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "version"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 10,
+-        "name": "edicion",
+-        "type_info": "Int4",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "edicion"
+-          }
+-        }
+-      }
+-    ],
+-    "parameters": {
+-      "Left": [
+-        "Uuid",
+-        "Int8",
+-        "Int8"
+-      ]
+-    },
+-    "nullable": [
+-      false,
+-      false,
+-      false,
+-      null,
+-      false,
+-      false,
+-      false,
+-      true,
+-      null,
+-      false,
+-      false
+-    ]
+-  },
+-  "hash": "65b7daa4c4e35c5559ce921cbc908a3153b28babf5e50791c88a59140fe9e107"
+-}
+diff --git a/api/.sqlx/query-8595465ae69aa36dcacdee8403a626a97aab2123d350ab3e6f92432d0c656902.json b/api/.sqlx/query-8595465ae69aa36dcacdee8403a626a97aab2123d350ab3e6f92432d0c656902.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..cb1552eb64a0186924f72ec94ba98877c65608d6
+--- /dev/null
++++ b/api/.sqlx/query-8595465ae69aa36dcacdee8403a626a97aab2123d350ab3e6f92432d0c656902.json
+@@ -0,0 +1,151 @@
++{
++  "db_name": "PostgreSQL",
++  "query": "SELECT id, codigo, nombre, se_vende_por = 'kilo' AS \"por_kilo!\", precio,\n                      stock, contado, minimo, to_char(vence, 'YYYY-MM-DD') AS vence,\n                      foto, version, edicion\n                 FROM productos WHERE bodega_id = $1 AND id = ANY ($2)\n                ORDER BY array_position($2, id)",
++  "describe": {
++    "columns": [
++      {
++        "ordinal": 0,
++        "name": "id",
++        "type_info": "Uuid",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "id"
++          }
++        }
++      },
++      {
++        "ordinal": 1,
++        "name": "codigo",
++        "type_info": "Text",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "codigo"
++          }
++        }
++      },
++      {
++        "ordinal": 2,
++        "name": "nombre",
++        "type_info": "Text",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "nombre"
++          }
++        }
++      },
++      {
++        "ordinal": 3,
++        "name": "por_kilo!",
++        "type_info": "Bool",
++        "origin": "Expression"
++      },
++      {
++        "ordinal": 4,
++        "name": "precio",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "precio"
++          }
++        }
++      },
++      {
++        "ordinal": 5,
++        "name": "stock",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "stock"
++          }
++        }
++      },
++      {
++        "ordinal": 6,
++        "name": "contado",
++        "type_info": "Bool",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "contado"
++          }
++        }
++      },
++      {
++        "ordinal": 7,
++        "name": "minimo",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "minimo"
++          }
++        }
++      },
++      {
++        "ordinal": 8,
++        "name": "vence",
++        "type_info": "Text",
++        "origin": "Expression"
++      },
++      {
++        "ordinal": 9,
++        "name": "foto",
++        "type_info": "Uuid",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "foto"
++          }
++        }
++      },
++      {
++        "ordinal": 10,
++        "name": "version",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "version"
++          }
++        }
++      },
++      {
++        "ordinal": 11,
++        "name": "edicion",
++        "type_info": "Int4",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "edicion"
++          }
++        }
++      }
++    ],
++    "parameters": {
++      "Left": [
++        "Uuid",
++        "UuidArray"
++      ]
++    },
++    "nullable": [
++      false,
++      false,
++      false,
++      null,
++      false,
++      false,
++      false,
++      true,
++      null,
++      true,
++      false,
++      false
++    ]
++  },
++  "hash": "8595465ae69aa36dcacdee8403a626a97aab2123d350ab3e6f92432d0c656902"
++}
+diff --git a/api/.sqlx/query-acadc6e26fc428bb8d0df7aed86f8ecd332fd8972783d7149e4b6a746bb6da34.json b/api/.sqlx/query-acadc6e26fc428bb8d0df7aed86f8ecd332fd8972783d7149e4b6a746bb6da34.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..7266b8cedd5b71a0ae835404b3641a244bdfcb95
+--- /dev/null
++++ b/api/.sqlx/query-acadc6e26fc428bb8d0df7aed86f8ecd332fd8972783d7149e4b6a746bb6da34.json
+@@ -0,0 +1,152 @@
++{
++  "db_name": "PostgreSQL",
++  "query": "SELECT id, codigo, nombre, se_vende_por = 'kilo' AS \"por_kilo!\", precio,\n                      stock, contado, minimo, to_char(vence, 'YYYY-MM-DD') AS vence,\n                      foto, version, edicion\n                 FROM productos WHERE bodega_id = $1 AND version > $2\n                ORDER BY version FETCH FIRST $3 ROWS WITH TIES",
++  "describe": {
++    "columns": [
++      {
++        "ordinal": 0,
++        "name": "id",
++        "type_info": "Uuid",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "id"
++          }
++        }
++      },
++      {
++        "ordinal": 1,
++        "name": "codigo",
++        "type_info": "Text",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "codigo"
++          }
++        }
++      },
++      {
++        "ordinal": 2,
++        "name": "nombre",
++        "type_info": "Text",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "nombre"
++          }
++        }
++      },
++      {
++        "ordinal": 3,
++        "name": "por_kilo!",
++        "type_info": "Bool",
++        "origin": "Expression"
++      },
++      {
++        "ordinal": 4,
++        "name": "precio",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "precio"
++          }
++        }
++      },
++      {
++        "ordinal": 5,
++        "name": "stock",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "stock"
++          }
++        }
++      },
++      {
++        "ordinal": 6,
++        "name": "contado",
++        "type_info": "Bool",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "contado"
++          }
++        }
++      },
++      {
++        "ordinal": 7,
++        "name": "minimo",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "minimo"
++          }
++        }
++      },
++      {
++        "ordinal": 8,
++        "name": "vence",
++        "type_info": "Text",
++        "origin": "Expression"
++      },
++      {
++        "ordinal": 9,
++        "name": "foto",
++        "type_info": "Uuid",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "foto"
++          }
++        }
++      },
++      {
++        "ordinal": 10,
++        "name": "version",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "version"
++          }
++        }
++      },
++      {
++        "ordinal": 11,
++        "name": "edicion",
++        "type_info": "Int4",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "edicion"
++          }
++        }
++      }
++    ],
++    "parameters": {
++      "Left": [
++        "Uuid",
++        "Int8",
++        "Int8"
++      ]
++    },
++    "nullable": [
++      false,
++      false,
++      false,
++      null,
++      false,
++      false,
++      false,
++      true,
++      null,
++      true,
++      false,
++      false
++    ]
++  },
++  "hash": "acadc6e26fc428bb8d0df7aed86f8ecd332fd8972783d7149e4b6a746bb6da34"
++}
+diff --git a/api/.sqlx/query-bb650ddb97fd9853dff572ebeb6b6aebace46b971a7cf598e782f6c99e61fe8c.json b/api/.sqlx/query-bb650ddb97fd9853dff572ebeb6b6aebace46b971a7cf598e782f6c99e61fe8c.json
+deleted file mode 100644
+index 32e910f7a3204a949212237495c72575d661a299..0000000000000000000000000000000000000000
+--- a/api/.sqlx/query-bb650ddb97fd9853dff572ebeb6b6aebace46b971a7cf598e782f6c99e61fe8c.json
++++ /dev/null
+@@ -1,139 +0,0 @@
+-{
+-  "db_name": "PostgreSQL",
+-  "query": "SELECT id, codigo, nombre, se_vende_por = 'kilo' AS \"por_kilo!\", precio,\n                      stock, contado, minimo, to_char(vence, 'YYYY-MM-DD') AS vence,\n                      version, edicion\n                 FROM productos WHERE bodega_id = $1 AND id = ANY ($2)\n                ORDER BY array_position($2, id)",
+-  "describe": {
+-    "columns": [
+-      {
+-        "ordinal": 0,
+-        "name": "id",
+-        "type_info": "Uuid",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "id"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 1,
+-        "name": "codigo",
+-        "type_info": "Text",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "codigo"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 2,
+-        "name": "nombre",
+-        "type_info": "Text",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "nombre"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 3,
+-        "name": "por_kilo!",
+-        "type_info": "Bool",
+-        "origin": "Expression"
+-      },
+-      {
+-        "ordinal": 4,
+-        "name": "precio",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "precio"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 5,
+-        "name": "stock",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "stock"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 6,
+-        "name": "contado",
+-        "type_info": "Bool",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "contado"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 7,
+-        "name": "minimo",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "minimo"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 8,
+-        "name": "vence",
+-        "type_info": "Text",
+-        "origin": "Expression"
+-      },
+-      {
+-        "ordinal": 9,
+-        "name": "version",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "version"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 10,
+-        "name": "edicion",
+-        "type_info": "Int4",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "edicion"
+-          }
+-        }
+-      }
+-    ],
+-    "parameters": {
+-      "Left": [
+-        "Uuid",
+-        "UuidArray"
+-      ]
+-    },
+-    "nullable": [
+-      false,
+-      false,
+-      false,
+-      null,
+-      false,
+-      false,
+-      false,
+-      true,
+-      null,
+-      false,
+-      false
+-    ]
+-  },
+-  "hash": "bb650ddb97fd9853dff572ebeb6b6aebace46b971a7cf598e782f6c99e61fe8c"
+-}
+diff --git a/api/.sqlx/query-bde30d17ce8a82e1a0f00c801a9cb6a6f88830a1c1f2d2b604de7dd580ec349c.json b/api/.sqlx/query-bde30d17ce8a82e1a0f00c801a9cb6a6f88830a1c1f2d2b604de7dd580ec349c.json
+deleted file mode 100644
+index 56f642938aa4d16fef39f6e327ba68d415f662ff..0000000000000000000000000000000000000000
+--- a/api/.sqlx/query-bde30d17ce8a82e1a0f00c801a9cb6a6f88830a1c1f2d2b604de7dd580ec349c.json
++++ /dev/null
+@@ -1,139 +0,0 @@
+-{
+-  "db_name": "PostgreSQL",
+-  "query": "SELECT id, codigo, nombre, se_vende_por = 'kilo' AS \"por_kilo!\", precio,\n                      stock, contado, minimo, to_char(vence, 'YYYY-MM-DD') AS vence,\n                      version, edicion\n                 FROM productos WHERE bodega_id = $1 AND id = $2",
+-  "describe": {
+-    "columns": [
+-      {
+-        "ordinal": 0,
+-        "name": "id",
+-        "type_info": "Uuid",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "id"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 1,
+-        "name": "codigo",
+-        "type_info": "Text",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "codigo"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 2,
+-        "name": "nombre",
+-        "type_info": "Text",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "nombre"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 3,
+-        "name": "por_kilo!",
+-        "type_info": "Bool",
+-        "origin": "Expression"
+-      },
+-      {
+-        "ordinal": 4,
+-        "name": "precio",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "precio"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 5,
+-        "name": "stock",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "stock"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 6,
+-        "name": "contado",
+-        "type_info": "Bool",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "contado"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 7,
+-        "name": "minimo",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "minimo"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 8,
+-        "name": "vence",
+-        "type_info": "Text",
+-        "origin": "Expression"
+-      },
+-      {
+-        "ordinal": 9,
+-        "name": "version",
+-        "type_info": "Int8",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "version"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 10,
+-        "name": "edicion",
+-        "type_info": "Int4",
+-        "origin": {
+-          "Table": {
+-            "table": "productos",
+-            "name": "edicion"
+-          }
+-        }
+-      }
+-    ],
+-    "parameters": {
+-      "Left": [
+-        "Uuid",
+-        "Uuid"
+-      ]
+-    },
+-    "nullable": [
+-      false,
+-      false,
+-      false,
+-      null,
+-      false,
+-      false,
+-      false,
+-      true,
+-      null,
+-      false,
+-      false
+-    ]
+-  },
+-  "hash": "bde30d17ce8a82e1a0f00c801a9cb6a6f88830a1c1f2d2b604de7dd580ec349c"
+-}
+diff --git a/api/.sqlx/query-f754684c8686e72ac979be93213ce4c10265bcc6c1c5fd6255168bea779c39b2.json b/api/.sqlx/query-f754684c8686e72ac979be93213ce4c10265bcc6c1c5fd6255168bea779c39b2.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..2fc263e51f93b014e600aeb75b6558ab8c0ee5b9
+--- /dev/null
++++ b/api/.sqlx/query-f754684c8686e72ac979be93213ce4c10265bcc6c1c5fd6255168bea779c39b2.json
+@@ -0,0 +1,151 @@
++{
++  "db_name": "PostgreSQL",
++  "query": "SELECT id, codigo, nombre, se_vende_por = 'kilo' AS \"por_kilo!\", precio,\n                      stock, contado, minimo, to_char(vence, 'YYYY-MM-DD') AS vence,\n                      foto, version, edicion\n                 FROM productos WHERE bodega_id = $1 AND codigo = $2",
++  "describe": {
++    "columns": [
++      {
++        "ordinal": 0,
++        "name": "id",
++        "type_info": "Uuid",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "id"
++          }
++        }
++      },
++      {
++        "ordinal": 1,
++        "name": "codigo",
++        "type_info": "Text",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "codigo"
++          }
++        }
++      },
++      {
++        "ordinal": 2,
++        "name": "nombre",
++        "type_info": "Text",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "nombre"
++          }
++        }
++      },
++      {
++        "ordinal": 3,
++        "name": "por_kilo!",
++        "type_info": "Bool",
++        "origin": "Expression"
++      },
++      {
++        "ordinal": 4,
++        "name": "precio",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "precio"
++          }
++        }
++      },
++      {
++        "ordinal": 5,
++        "name": "stock",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "stock"
++          }
++        }
++      },
++      {
++        "ordinal": 6,
++        "name": "contado",
++        "type_info": "Bool",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "contado"
++          }
++        }
++      },
++      {
++        "ordinal": 7,
++        "name": "minimo",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "minimo"
++          }
++        }
++      },
++      {
++        "ordinal": 8,
++        "name": "vence",
++        "type_info": "Text",
++        "origin": "Expression"
++      },
++      {
++        "ordinal": 9,
++        "name": "foto",
++        "type_info": "Uuid",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "foto"
++          }
++        }
++      },
++      {
++        "ordinal": 10,
++        "name": "version",
++        "type_info": "Int8",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "version"
++          }
++        }
++      },
++      {
++        "ordinal": 11,
++        "name": "edicion",
++        "type_info": "Int4",
++        "origin": {
++          "Table": {
++            "table": "productos",
++            "name": "edicion"
++          }
++        }
++      }
++    ],
++    "parameters": {
++      "Left": [
++        "Uuid",
++        "Text"
++      ]
++    },
++    "nullable": [
++      false,
++      false,
++      false,
++      null,
++      false,
++      false,
++      false,
++      true,
++      null,
++      true,
++      false,
++      false
++    ]
++  },
++  "hash": "f754684c8686e72ac979be93213ce4c10265bcc6c1c5fd6255168bea779c39b2"
++}
+diff --git a/api/Cargo.lock b/api/Cargo.lock
+index 55217dae0320bba9a67c5e2c693e26bf81e4fe57..c1b9f82738ab6e7251741d077a45b5f0477c2708 100644
+--- a/api/Cargo.lock
++++ b/api/Cargo.lock
+@@ -310,6 +310,12 @@ version = "1.5.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "34fb07aac3b9f547c7af8dc897dfe73c10847b6c71130c364bdd7891d979c816"
+ 
++[[package]]
++name = "byteorder-lite"
++version = "0.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8f1fe948ff07f4bd06c30984e69f5b4899c516a3ef74f34df92a2df2ab535495"
++
+ [[package]]
+ name = "bytes"
+ version = "1.12.2"
+@@ -744,6 +750,16 @@ dependencies = [
+  "percent-encoding",
+ ]
+ 
++[[package]]
++name = "fs4"
++version = "1.1.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "77ef21c1191fc66f6f0b6d38ce4b22d589e42980abb4e27bb6c94e4ff4076d5a"
++dependencies = [
++ "rustix",
++ "windows-sys 0.101.0",
++]
++
+ [[package]]
+ name = "futures-channel"
+ version = "0.3.34"
+@@ -1275,6 +1291,20 @@ dependencies = [
+  "icu_properties",
+ ]
+ 
++[[package]]
++name = "image"
++version = "0.25.10"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "85ab80394333c02fe689eaf900ab500fbd0c2213da414687ebf995a65d5a6104"
++dependencies = [
++ "bytemuck",
++ "byteorder-lite",
++ "moxcms",
++ "num-traits",
++ "zune-core",
++ "zune-jpeg",
++]
++
+ [[package]]
+ name = "indexmap"
+ version = "2.15.0"
+@@ -1421,6 +1451,12 @@ version = "0.1.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "d4a5ff6bcca6c4867b1c4fd4ef63e4db7436ef363e0ad7531d1558856bae64f4"
+ 
++[[package]]
++name = "linux-raw-sys"
++version = "0.12.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
++
+ [[package]]
+ name = "litemap"
+ version = "0.8.3"
+@@ -2078,6 +2114,19 @@ dependencies = [
+  "semver",
+ ]
+ 
++[[package]]
++name = "rustix"
++version = "1.1.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "78fc28619c8989d5a51b5e9d2aa50debdfbb0ede0659b117f31a1bf800072f51"
++dependencies = [
++ "bitflags",
++ "errno",
++ "libc",
++ "linux-raw-sys",
++ "windows-sys 0.61.2",
++]
++
+ [[package]]
+ name = "rustls"
+ version = "0.23.49"
+@@ -2290,10 +2339,12 @@ dependencies = [
+  "contratos",
+  "datos",
+  "dominio",
++ "fs4",
+  "getrandom 0.4.4",
+  "hayro",
+  "hyper",
+  "hyper-util",
++ "image",
+  "printpdf",
+  "reqwest",
+  "secrecy",
+@@ -3195,6 +3246,15 @@ dependencies = [
+  "windows-link 0.2.1",
+ ]
+ 
++[[package]]
++name = "windows-sys"
++version = "0.101.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "eed2df9f5f458664c87437f6758f0d93085b06433bf66b2b84c23c19f3d2012c"
++dependencies = [
++ "windows-link 0.101.0",
++]
++
+ [[package]]
+ name = "windows-targets"
+ version = "0.52.6"
+diff --git a/api/Cargo.toml b/api/Cargo.toml
+index fa98d738f2e4bef9752fa1d4b40ee6b44bf4b903..158b3777b9587021dbb56f0f4a80bad34e4e43d6 100644
+--- a/api/Cargo.toml
++++ b/api/Cargo.toml
+@@ -28,6 +28,13 @@ opt-level = 3
+ [profile.dev.package.blake2]
+ opt-level = 3
+ 
++# Las fotos se abren y se escriben de nuevo: sin optimizar, cada una tarda demasiado.
++[profile.dev.package.image]
++opt-level = 3
++
++[profile.dev.package.zune-jpeg]
++opt-level = 3
++
+ # Sin optimizar, dibujar y leer las etiquetas de una prueba tarda 5 minutos.
+ [profile.dev.package.hayro]
+ opt-level = 3
+diff --git a/api/crates/contratos/src/errores.rs b/api/crates/contratos/src/errores.rs
+index 488ab520ae15b9e92d236dd51863eb0c65a5ceda..46179eb870670fb90bccbe29cba972db09772528 100644
+--- a/api/crates/contratos/src/errores.rs
++++ b/api/crates/contratos/src/errores.rs
+@@ -100,6 +100,16 @@ pub enum CodigoError {
+     CompraNoExiste,
+     /// 422: no son de 1 a 200 etiquetas, una cantidad es menor que 1 o un producto se repite.
+     EtiquetasInvalidas,
++    /// 422: no es un JPEG entero de 600 × 600, o pesa más de 153 600 bytes.
++    FotoInvalida,
++    /// 404: ningún producto de la bodega tiene ahora esa foto.
++    FotoNoExiste,
++    /// 409: la foto ya no es la que se veía. Va con el producto de ahora.
++    FotoCambiada,
++    /// 409: la bodega ya tiene 3 000 fotos. Va con el producto de ahora.
++    TopeDeFotos,
++    /// 503: al disco del servidor le queda poco espacio. Repetir no ayuda.
++    SinLugarParaFotos,
+     /// 429: demasiados PIN errados en esta cuenta desde este celular, o en este número desde
+     /// celulares que nunca entraron.
+     DemasiadosIntentos,
+diff --git a/api/crates/contratos/src/productos.rs b/api/crates/contratos/src/productos.rs
+index b3309e99144031fd31b8812bed15c8e1394d5e6a..f93617cf4e679f4ce1b4d62484ed6de8209984c3 100644
+--- a/api/crates/contratos/src/productos.rs
++++ b/api/crates/contratos/src/productos.rs
+@@ -33,7 +33,7 @@ pub struct Producto {
+     /// Si alguien ya dijo cuánto hay, al crearlo, al recibir o al corregir. Si no, `stock` solo
+     /// suma lo vendido: ni 0 es «Agotado» ni bajo cero falta registrar.
+     pub contado: bool,
+-    // Los dos de abajo, vacíos, no viajan: son miles de productos y casi ninguno los lleva.
++    // Los tres de abajo, vacíos, no viajan: son miles de productos y casi ninguno los lleva.
+     /// Con cuánto avisa la app: unidades, o gramos si es por kilo. Vacío, avisa al acabarse.
+     #[serde(skip_serializing_if = "Option::is_none")]
+     #[schema(minimum = 1, example = 5)]
+@@ -42,6 +42,10 @@ pub struct Producto {
+     #[serde(skip_serializing_if = "Option::is_none")]
+     #[schema(pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", example = "2026-12-24")]
+     pub vence: Option<String>,
++    /// La foto que tiene ahora; se baja de `/v1/fotos/{foto_id}`. Sin foto, no viaja. Poner otra
++    /// cambia el identificador: el contenido de uno nunca cambia.
++    #[serde(skip_serializing_if = "Option::is_none")]
++    pub foto: Option<Uuid>,
+     /// Sube con cualquier cambio. De dos copias vale la mayor, y la más alta que se haya bajado
+     /// va en `desde`.
+     pub version: i64,
+@@ -86,10 +90,11 @@ pub struct ListaProductos {
+     pub hay_mas: bool,
+ }
+ 
+-/// Cuerpo de los 409 al guardar un producto o mover su stock: un error con el producto que choca.
++/// Cuerpo de los 409 al guardar un producto, su foto o su stock: un error con el producto que choca.
+ #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+ pub struct ChoqueProducto {
+-    /// `codigo_repetido`, `producto_cambiado`, `stock_cambiado`, `forma_cambiada` o `ya_guardado`.
++    /// `codigo_repetido`, `producto_cambiado`, `stock_cambiado`, `forma_cambiada`, `ya_guardado`,
++    /// `foto_cambiada` o `tope_de_fotos`.
+     pub codigo: CodigoError,
+     /// Texto listo para mostrar.
+     pub mensaje: String,
+diff --git a/api/crates/datos/migrations/0016_fotos.sql b/api/crates/datos/migrations/0016_fotos.sql
+new file mode 100644
+index 0000000000000000000000000000000000000000..0235ea88d056891d10d852da3d944de41ee4a106
+--- /dev/null
++++ b/api/crates/datos/migrations/0016_fotos.sql
+@@ -0,0 +1,11 @@
++-- La foto de cada producto (spec 019, RF-012; ADR 0010 y 0013). La imagen va en el disco; aquí, solo
++-- su identificador.
++
++-- Nace vacía, y ninguna `version` cambia: el celular ya la trata como vacía si le falta.
++ALTER TABLE productos ADD COLUMN foto uuid;
++
++-- Dos productos de una bodega nunca comparten una foto: al cambiar uno se borraría la del otro.
++CREATE UNIQUE INDEX productos_foto ON productos (bodega_id, foto) WHERE foto IS NOT NULL;
++
++-- Sin INSERT: ningún producto nace con foto.
++GRANT UPDATE (foto) ON productos TO mb_tienda;
+diff --git a/api/crates/datos/src/fotos.rs b/api/crates/datos/src/fotos.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..64ff1dce1ba1fd9b723281d62251c9178a1b2186
+--- /dev/null
++++ b/api/crates/datos/src/fotos.rs
+@@ -0,0 +1,55 @@
++//! La foto de cada producto: aquí va solo su identificador (ADR 0013).
++
++use uuid::Uuid;
++
++use crate::{Escritura, Lectura, Producto};
++
++/// Qué pasó al poner o quitar una foto. Solo con `Lista` hay cambios que confirmar.
++#[derive(Debug, PartialEq, Eq)]
++pub enum ConFoto {
++    Lista(Producto),
++    /// Ya estaba así: es el mismo pedido otra vez.
++    Igual(Producto),
++    /// La foto ya no es la que se veía. Va el producto de ahora.
++    Cambiada(Producto),
++    /// La bodega no tiene ese producto.
++    NoExiste,
++}
++
++impl Lectura {
++    /// Si un producto de la bodega tiene ahora esa foto.
++    pub async fn hay_foto(&mut self, _foto: Uuid) -> Result<bool, sqlx::Error> {
++        todo!("spec 019")
++    }
++}
++
++impl Escritura {
++    /// El producto como está ahora, si la bodega lo tiene, y todas las fotos que usa la bodega. No
++    /// cambia nada: se pide desde una escritura para que cuente la que se estaba confirmando.
++    pub async fn fotos_en_uso(
++        &mut self,
++        _producto: Uuid,
++    ) -> Result<(Option<Producto>, Vec<Uuid>), sqlx::Error> {
++        todo!("spec 019")
++    }
++
++    /// Pone `foto`, si el producto ya la tiene o si todavía tiene la de `antes`. Sube `version` y no
++    /// `edicion`.
++    pub async fn poner_foto(
++        &mut self,
++        _producto: Uuid,
++        _foto: Uuid,
++        _antes: Option<Uuid>,
++    ) -> Result<ConFoto, sqlx::Error> {
++        todo!("spec 019")
++    }
++
++    /// Quita `foto`, si es la que tiene. Sube `version` y no `edicion`.
++    pub async fn quitar_foto(
++        &mut self,
++        _producto: Uuid,
++        _foto: Uuid,
++    ) -> Result<ConFoto, sqlx::Error> {
++        todo!("spec 019")
++    }
++}
+diff --git a/api/crates/datos/src/lib.rs b/api/crates/datos/src/lib.rs
+index 990b1db167408fe5b061b04ae77459849de300df..91a2b5aab02469ba5fe012fd5d9c18462cb6d919 100644
+--- a/api/crates/datos/src/lib.rs
++++ b/api/crates/datos/src/lib.rs
+@@ -14,6 +14,7 @@ mod bitacora;
+ mod celulares;
+ mod clientes;
+ mod entregas;
++mod fotos;
+ mod gastos;
+ mod hechas;
+ mod intentos;
+@@ -35,6 +36,7 @@ pub use clientes::{
+     TipoDeCuenta,
+ };
+ pub use entregas::Entrega;
++pub use fotos::ConFoto;
+ pub use gastos::{
+     Anotado, CompraHecha, ComprasDelMes, DEL_MES_POR_PAGINA, Gasto, GastoNuevo, GastosDelMes,
+     Quitado, SumaDeCompras, SumaDeGastos,
+diff --git a/api/crates/datos/src/productos.rs b/api/crates/datos/src/productos.rs
+index 6ddfe95791a90ae195c9f5672e556a91fd29a286..7df591f58df06ddb3dc05bff79239c15a5dad9b0 100644
+--- a/api/crates/datos/src/productos.rs
++++ b/api/crates/datos/src/productos.rs
+@@ -29,6 +29,8 @@ pub struct Producto {
+     pub minimo: Option<i64>,
+     /// Cuándo vence lo que vence primero, como «2026-12-24».
+     pub vence: Option<String>,
++    /// La que tiene ahora. La imagen está en el disco (ADR 0013).
++    pub foto: Option<Uuid>,
+     pub version: i64,
+     pub edicion: i32,
+ }
+@@ -85,7 +87,7 @@ impl Lectura {
+             Producto,
+             r#"SELECT id, codigo, nombre, se_vende_por = 'kilo' AS "por_kilo!", precio,
+                       stock, contado, minimo, to_char(vence, 'YYYY-MM-DD') AS vence,
+-                      version, edicion
++                      foto, version, edicion
+                  FROM productos WHERE bodega_id = $1 AND version > $2
+                 ORDER BY version FETCH FIRST $3 ROWS WITH TIES"#,
+             self.bodega,
+@@ -103,7 +105,7 @@ impl Lectura {
+             Producto,
+             r#"SELECT id, codigo, nombre, se_vende_por = 'kilo' AS "por_kilo!", precio,
+                       stock, contado, minimo, to_char(vence, 'YYYY-MM-DD') AS vence,
+-                      version, edicion
++                      foto, version, edicion
+                  FROM productos WHERE bodega_id = $1 AND id = $2"#,
+             self.bodega,
+             id
+@@ -134,7 +136,7 @@ impl Lectura {
+             Producto,
+             r#"SELECT id, codigo, nombre, se_vende_por = 'kilo' AS "por_kilo!", precio,
+                       stock, contado, minimo, to_char(vence, 'YYYY-MM-DD') AS vence,
+-                      version, edicion
++                      foto, version, edicion
+                  FROM productos WHERE bodega_id = $1 AND id = ANY ($2)
+                 ORDER BY array_position($2, id)"#,
+             self.bodega,
+@@ -154,7 +156,7 @@ impl Lectura {
+             Producto,
+             r#"SELECT id, codigo, nombre, se_vende_por = 'kilo' AS "por_kilo!", precio,
+                       stock, contado, minimo, to_char(vence, 'YYYY-MM-DD') AS vence,
+-                      version, edicion
++                      foto, version, edicion
+                  FROM productos WHERE bodega_id = $1 AND codigo = $2"#,
+             self.bodega,
+             codigo
+diff --git a/api/crates/servidor/Cargo.toml b/api/crates/servidor/Cargo.toml
+index 9f0c6c888869b1bc0a8889b3279856ccae5c0e7e..3ec80104e1d0b59c551a7a3f0eeb67828af89767 100644
+--- a/api/crates/servidor/Cargo.toml
++++ b/api/crates/servidor/Cargo.toml
+@@ -14,11 +14,15 @@ axum = "0.8.9"
+ contratos.workspace = true
+ datos.workspace = true
+ dominio.workspace = true
++# Cuánto espacio queda en el disco: la biblioteca de Rust no lo dice.
++fs4 = "1.1.1"
+ getrandom = "0.4"
+ # Ya los trae axum; se usan para poner plazo a la llegada de un pedido, que `axum::serve` no
+ # permite.
+ hyper = { version = "1", features = ["http1", "server"] }
+ hyper-util = { version = "0.1", features = ["http1", "server-graceful", "service", "tokio"] }
++# Solo JPEG: no abre ningún otro formato.
++image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
+ # Sin extras incrusta la letra entera y no parte renglones por su cuenta.
+ printpdf = { version = "0.14.0", default-features = false }
+ reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
+diff --git a/api/crates/servidor/src/archivos.rs b/api/crates/servidor/src/archivos.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..3648c10491845bad8f5ecea5c8298e16856426b3
+--- /dev/null
++++ b/api/crates/servidor/src/archivos.rs
+@@ -0,0 +1,55 @@
++//! Las fotos en el disco (ADR 0010 y 0013; spec 019, `valores.md`, «En el disco»).
++
++use std::io;
++use std::path::{Path, PathBuf};
++
++use uuid::Uuid;
++
++/// Dónde se guardan las fotos. Cada bodega tiene lo suyo aparte.
++pub trait Archivos: Send + Sync {
++    /// Al volver, la foto ya está entera y a salvo de un corte de luz.
++    fn guardar(&self, bodega: Uuid, foto: Uuid, jpeg: &[u8]) -> io::Result<()>;
++
++    /// Da `NotFound` si no está.
++    fn leer(&self, bodega: Uuid, foto: Uuid) -> io::Result<Vec<u8>>;
++
++    /// Borra de esa bodega todo lo que no sea una foto de `en_uso`.
++    fn dejar_solo(&self, bodega: Uuid, en_uso: &[Uuid]) -> io::Result<()>;
++
++    /// Los bytes que quedan libres.
++    fn libre(&self) -> io::Result<u64>;
++}
++
++/// Una carpeta del disco: `{carpeta}/{bodega}/{foto}.jpg`.
++pub struct Carpeta {
++    #[expect(dead_code, reason = "la spec 019 todavía no guarda nada")]
++    ruta: PathBuf,
++}
++
++impl Carpeta {
++    /// Falla si no se puede escribir ahí.
++    pub fn abrir(ruta: &Path) -> io::Result<Self> {
++        // Mientras la spec 019 no guarde nada, no se prueba: así el servidor arranca como antes.
++        Ok(Self {
++            ruta: ruta.to_owned(),
++        })
++    }
++}
++
++impl Archivos for Carpeta {
++    fn guardar(&self, _bodega: Uuid, _foto: Uuid, _jpeg: &[u8]) -> io::Result<()> {
++        todo!("spec 019")
++    }
++
++    fn leer(&self, _bodega: Uuid, _foto: Uuid) -> io::Result<Vec<u8>> {
++        todo!("spec 019")
++    }
++
++    fn dejar_solo(&self, _bodega: Uuid, _en_uso: &[Uuid]) -> io::Result<()> {
++        todo!("spec 019")
++    }
++
++    fn libre(&self) -> io::Result<u64> {
++        todo!("spec 019")
++    }
++}
+diff --git a/api/crates/servidor/src/fallo.rs b/api/crates/servidor/src/fallo.rs
+index 70bd6716bc147353f95b5f9449f765b292e17689..ca53f445f5ee724924a4bd29d47158b71772cc69 100644
+--- a/api/crates/servidor/src/fallo.rs
++++ b/api/crates/servidor/src/fallo.rs
+@@ -340,6 +340,23 @@ impl IntoResponse for Fallo {
+                 StatusCode::UNPROCESSABLE_ENTITY,
+                 "Puedes hacer de 1 a 200 etiquetas por vez.",
+             ),
++            C::FotoInvalida => (
++                StatusCode::UNPROCESSABLE_ENTITY,
++                "Esa foto no sirve. Toma otra o elige otra.",
++            ),
++            C::FotoNoExiste => (StatusCode::NOT_FOUND, "Esa foto ya no está."),
++            C::FotoCambiada => (
++                StatusCode::CONFLICT,
++                "La foto de este producto cambió mientras elegías la tuya. Si guardas otra vez, queda la tuya.",
++            ),
++            C::TopeDeFotos => (
++                StatusCode::CONFLICT,
++                "Tu bodega ya tiene 3000 fotos. Quita una para poner otra.",
++            ),
++            C::SinLugarParaFotos => (
++                StatusCode::SERVICE_UNAVAILABLE,
++                "Por ahora no se pueden guardar más fotos.",
++            ),
+             C::NoDisponible => (
+                 StatusCode::SERVICE_UNAVAILABLE,
+                 "El servidor no responde. Prueba de nuevo en un minuto.",
+diff --git a/api/crates/servidor/src/filas.rs b/api/crates/servidor/src/filas.rs
+index 42f5df3049858ccdb52faf90c649d92a1d4fd69f..843c13610ebc29c80cb79434daa7071154e3744a 100644
+--- a/api/crates/servidor/src/filas.rs
++++ b/api/crates/servidor/src/filas.rs
+@@ -36,6 +36,10 @@ enum Nombre {
+     Accesos(Uuid),
+     /// Sus etiquetas, aparte de lo que guarda: no frenan una venta.
+     Etiquetas(Uuid),
++    /// Poner y quitar fotos, aparte de lo que guarda: esperan al disco y no frenan una venta.
++    Fotos(Uuid),
++    /// Ver fotos, aparte de ponerlas.
++    VerFotos(Uuid),
+ }
+ 
+ /// Solo están las filas con algún pedido en curso.
+@@ -92,6 +96,14 @@ impl Filas {
+         self.tomar(Nombre::Etiquetas(bodega), limite).await
+     }
+ 
++    pub(crate) async fn de_fotos(&self, bodega: Uuid, limite: Instant) -> Result<Fila, Fallo> {
++        self.tomar(Nombre::Fotos(bodega), limite).await
++    }
++
++    pub(crate) async fn de_ver_fotos(&self, bodega: Uuid, limite: Instant) -> Result<Fila, Fallo> {
++        self.tomar(Nombre::VerFotos(bodega), limite).await
++    }
++
+     pub(crate) async fn tomar_las_dos(
+         &self,
+         conexion: &Conexion,
+diff --git a/api/crates/servidor/src/fotos.rs b/api/crates/servidor/src/fotos.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..e9512c74dc7b795bcc5b4e7d7fdb9ccf9449144a
+--- /dev/null
++++ b/api/crates/servidor/src/fotos.rs
+@@ -0,0 +1,138 @@
++//! La foto de un producto (RF-012; ADR 0010 y 0013).
++
++use std::collections::HashMap;
++use std::sync::Arc;
++
++use axum::Json;
++use axum::body::Body;
++use axum::extract::rejection::{PathRejection, QueryRejection};
++use axum::extract::{Path, Query, State};
++use axum::response::Response;
++use contratos::{ChoqueProducto, CodigoError, ErrorApi, Producto};
++use utoipa::ToSchema;
++use uuid::Uuid;
++
++use crate::Estado;
++use crate::fallo::Fallo;
++use crate::pines::limite_de_espera;
++use crate::sesion::Sesion;
++
++// Solo para el contrato: así se describe un archivo.
++#[derive(ToSchema)]
++#[schema(value_type = String, format = Binary)]
++#[expect(dead_code, reason = "la imagen viaja en bytes")]
++struct Jpeg(Vec<u8>);
++
++/// La imagen escrita de nuevo, sin ningún byte del archivo que llegó. `None` si no cumple «Qué se
++/// acepta» de `valores.md`.
++pub fn rehacer(_jpeg: &[u8]) -> Option<Vec<u8>> {
++    todo!("spec 019")
++}
++
++/// Pone o cambia la foto de un producto. Repetir el mismo pedido no cambia nada.
++///
++/// El cuerpo es el JPEG, no JSON: 600 × 600 y hasta 153 600 bytes. Se guarda solo la imagen, sin sus
++/// datos ocultos.
++#[utoipa::path(
++    put,
++    path = "/v1/productos/{producto_id}/foto/{foto_id}",
++    operation_id = "poner_foto",
++    tag = "productos",
++    security(("sesion" = [])),
++    params(
++        ("producto_id" = Uuid, Path, description = "El producto"),
++        ("foto_id" = Uuid, Path, description = "Lo crea la app, uno por cada foto elegida"),
++        ("antes" = Option<Uuid>, Query,
++            description = "La foto que se veía al elegir la nueva. Sin ella, no tenía")
++    ),
++    request_body(content = inline(Jpeg), content_type = "image/jpeg"),
++    responses(
++        (status = 200, description = "El producto con su foto, o ya la tenía", body = Producto),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 404, description = "producto_no_existe", body = ErrorApi),
++        (status = 409, description = "foto_cambiada o tope_de_fotos", body = ChoqueProducto),
++        (status = 422, description = "foto_invalida", body = ErrorApi),
++        (status = 503, description = "no_disponible o sin_lugar_para_fotos", body = ErrorApi)
++    )
++)]
++pub async fn poner(
++    State(estado): State<Estado>,
++    sesion: Result<Sesion, Fallo>,
++    direccion: Result<Path<(Uuid, Uuid)>, PathRejection>,
++    consulta: Result<Query<HashMap<String, String>>, QueryRejection>,
++    _cuerpo: Body,
++) -> Result<Json<Producto>, Fallo> {
++    let Path((_producto, _foto)) = direccion?;
++    let Query(consulta) = consulta?;
++    let _antes: Option<Uuid> = consulta
++        .get("antes")
++        .map(|antes| antes.parse())
++        .transpose()
++        .map_err(|_| CodigoError::PedidoInvalido)?;
++    let bodega = sesion?.quien.bodega;
++    let _fila = estado.filas.de_fotos(bodega, limite_de_espera()).await?;
++    let _archivos = Arc::clone(&estado.archivos);
++    todo!("spec 019")
++}
++
++/// Quita esa foto del producto. Repetirlo no cambia nada.
++#[utoipa::path(
++    delete,
++    path = "/v1/productos/{producto_id}/foto/{foto_id}",
++    operation_id = "quitar_foto",
++    tag = "productos",
++    security(("sesion" = [])),
++    params(
++        ("producto_id" = Uuid, Path, description = "El producto"),
++        ("foto_id" = Uuid, Path, description = "La foto que se ve al quitarla")
++    ),
++    responses(
++        (status = 200, description = "El producto sin foto, o ya no tenía", body = Producto),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 404, description = "producto_no_existe", body = ErrorApi),
++        (status = 409, description = "foto_cambiada", body = ChoqueProducto),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn quitar(
++    State(estado): State<Estado>,
++    sesion: Result<Sesion, Fallo>,
++    direccion: Result<Path<(Uuid, Uuid)>, PathRejection>,
++) -> Result<Json<Producto>, Fallo> {
++    let Path((_producto, _foto)) = direccion?;
++    let bodega = sesion?.quien.bodega;
++    let _fila = estado.filas.de_fotos(bodega, limite_de_espera()).await?;
++    todo!("spec 019")
++}
++
++/// La foto, si la tiene ahora un producto de esta bodega.
++#[utoipa::path(
++    get,
++    path = "/v1/fotos/{foto_id}",
++    operation_id = "ver_foto",
++    tag = "productos",
++    security(("sesion" = [])),
++    params(("foto_id" = Uuid, Path, description = "La `foto` del producto")),
++    responses(
++        (status = 200, description = "JPEG de 600 × 600", body = inline(Jpeg), content_type = "image/jpeg"),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 404, description = "foto_no_existe", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn ver(
++    State(estado): State<Estado>,
++    sesion: Result<Sesion, Fallo>,
++    foto: Result<Path<Uuid>, PathRejection>,
++) -> Result<Response, Fallo> {
++    let Path(_foto) = foto?;
++    let bodega = sesion?.quien.bodega;
++    let _fila = estado
++        .filas
++        .de_ver_fotos(bodega, limite_de_espera())
++        .await?;
++    todo!("spec 019")
++}
+diff --git a/api/crates/servidor/src/lib.rs b/api/crates/servidor/src/lib.rs
+index 41b0417f3af9d82a9ef99afb64dc5b45eeadc2ae..eb82b6c59fb333728d312c0c3cdc3c71eacdbdc1 100644
+--- a/api/crates/servidor/src/lib.rs
++++ b/api/crates/servidor/src/lib.rs
+@@ -27,12 +27,14 @@ use crate::nombres::Nombres;
+ use crate::pines::{Pines, limite_de_espera};
+ 
+ mod acceso;
++mod archivos;
+ mod celulares;
+ mod clientes;
+ mod conexion;
+ mod etiquetas;
+ mod fallo;
+ mod filas;
++mod fotos;
+ mod gastos;
+ mod hechas;
+ mod hoja;
+@@ -47,6 +49,8 @@ mod sesion;
+ mod stock;
+ mod ventas;
+ 
++pub use archivos::{Archivos, Carpeta};
++pub use fotos::rehacer;
+ pub use nombres::Fuente;
+ 
+ /// Ningún pedido de esta API se acerca a este tamaño.
+@@ -77,6 +81,8 @@ pub struct Ajustes {
+     pub proxy: Option<IpAddr>,
+     /// A quién se le preguntan los nombres. `None` los apaga: no se pregunta nada.
+     pub nombres: Option<Fuente>,
++    /// Dónde se guardan las fotos.
++    pub archivos: Arc<dyn Archivos>,
+ }
+ 
+ /// La clave de los PIN tiene menos de 32 bytes.
+@@ -102,6 +108,7 @@ struct Estado {
+     dibujos: Arc<Semaphore>,
+     /// `None` si no se preguntan nombres.
+     nombres: Option<Arc<Nombres>>,
++    archivos: Arc<dyn Archivos>,
+ }
+ 
+ impl Estado {
+@@ -166,6 +173,9 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
+         celulares::cerrar,
+         productos::listar,
+         productos::guardar,
++        fotos::poner,
++        fotos::quitar,
++        fotos::ver,
+         etiquetas::crear,
+         nombres::buscar,
+         stock::ver_como_dueno,
+@@ -252,6 +262,7 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
+         proxy: ajustes.proxy,
+         dibujos: Arc::new(Semaphore::new(etiquetas::DIBUJOS_A_LA_VEZ)),
+         nombres: ajustes.nombres.and_then(Nombres::nuevo).map(Arc::new),
++        archivos: ajustes.archivos,
+     };
+     Ok(Router::new()
+         .route("/v1/salud", get(salud))
+@@ -266,6 +277,11 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
+         )
+         .route("/v1/productos", get(productos::listar))
+         .route("/v1/productos/{producto_id}", put(productos::guardar))
++        .route(
++            "/v1/productos/{producto_id}/foto/{foto_id}",
++            put(fotos::poner).delete(fotos::quitar),
++        )
++        .route("/v1/fotos/{foto_id}", get(fotos::ver))
+         .route("/v1/etiquetas", post(etiquetas::crear))
+         .route("/v1/nombres/{codigo}", get(nombres::buscar))
+         .route(
+diff --git a/api/crates/servidor/src/main.rs b/api/crates/servidor/src/main.rs
+index eb5282e9b75da267e01035fa48c4de06cd0f1110..f0a80be5081b3cd96776fbdcf79595a5ef28cd23 100644
+--- a/api/crates/servidor/src/main.rs
++++ b/api/crates/servidor/src/main.rs
+@@ -4,6 +4,7 @@ use std::io::ErrorKind::{ConnectionAborted, ConnectionReset};
+ use std::net::{IpAddr, Ipv4Addr};
+ use std::path::PathBuf;
+ use std::process::ExitCode;
++use std::sync::Arc;
+ use std::time::Duration;
+ 
+ use axum::{Extension, Router};
+@@ -13,7 +14,7 @@ use hyper_util::rt::{TokioIo, TokioTimer};
+ use hyper_util::server::graceful::GracefulShutdown;
+ use hyper_util::service::TowerToHyperService;
+ use secrecy::SecretString;
+-use servidor::{Ajustes, Extremo, Fuente, Limite, PLAZO_DE_LLEGADA};
++use servidor::{Ajustes, Carpeta, Extremo, Fuente, Limite, PLAZO_DE_LLEGADA};
+ use tokio::net::TcpListener;
+ use tokio::time::Instant;
+ 
+@@ -91,6 +92,14 @@ fn fuente_de_nombres() -> Result<Option<Fuente>, String> {
+     }
+ }
+ 
++/// Mientras la spec 019 no guarde fotos, el servidor también arranca sin la variable.
++fn carpeta_de_fotos() -> Result<Carpeta, String> {
++    let ruta = PathBuf::from(std::env::var_os("FOTOS_CARPETA").unwrap_or_default());
++    Carpeta::abrir(&ruta).map_err(|_| {
++        "FOTOS_CARPETA no sirve: el servidor no puede escribir en esa carpeta".to_owned()
++    })
++}
++
+ async fn servir() -> Resultado {
+     let puerto: u16 = match std::env::var("PUERTO") {
+         Ok(texto) => texto.parse().map_err(|_| "PUERTO no es un puerto")?,
+@@ -106,6 +115,7 @@ async fn servir() -> Resultado {
+         clave_pin: clave_de_los_pin()?,
+         proxy: proxy_de_confianza()?,
+         nombres: fuente_de_nombres()?,
++        archivos: Arc::new(carpeta_de_fotos()?),
+     };
+     let rutas = servidor::rutas(base, ajustes)?;
+ 
+diff --git a/api/crates/servidor/src/productos.rs b/api/crates/servidor/src/productos.rs
+index a69754a75adcf3c6dd617948f2e0e35f1fa1a5b8..6bc4860bdc91bbdf07d60905be57787cae5fde44 100644
+--- a/api/crates/servidor/src/productos.rs
++++ b/api/crates/servidor/src/productos.rs
+@@ -35,6 +35,7 @@ pub(crate) fn para_la_app(producto: datos::Producto) -> Producto {
+         contado: producto.contado,
+         minimo: producto.minimo,
+         vence: producto.vence,
++        foto: producto.foto,
+         version: producto.version,
+         edicion: producto.edicion,
+     }
+diff --git a/app/app.json b/app/app.json
+index 406473bb04fde81819e1708837a3306cbb6b25e0..95f70d9ac1f908a5a631395f998b044a51f0d85b 100644
+--- a/app/app.json
++++ b/app/app.json
+@@ -32,10 +32,17 @@
+       [
+         "expo-camera",
+         {
+-          "cameraPermission": "Mi Bodega usa la cámara para leer códigos de barras.",
++          "cameraPermission": "Mi Bodega usa la cámara para leer códigos de barras y tomar fotos de tus productos.",
+           "microphonePermission": false,
+           "recordAudioAndroid": false
+         }
++      ],
++      [
++        "expo-image-picker",
++        {
++          "cameraPermission": "Mi Bodega usa la cámara para leer códigos de barras y tomar fotos de tus productos.",
++          "microphonePermission": false
++        }
+       ]
+     ]
+   }
+diff --git a/app/package.json b/app/package.json
+index 1fd0526df4ae703de571df89b150606b5e8cf758..74241fc2698da49f8f04d2c357809278488fd3bb 100644
+--- a/app/package.json
++++ b/app/package.json
+@@ -12,6 +12,8 @@
+     "expo-dev-client": "~58.0.23",
+     "expo-file-system": "~58.0.18",
+     "expo-font": "~58.0.12",
++    "expo-image-manipulator": "~58.0.16",
++    "expo-image-picker": "~58.0.10",
+     "expo-linear-gradient": "~58.0.4",
+     "expo-linking": "~58.0.17",
+     "expo-router": "~58.1.1",
+@@ -37,8 +39,8 @@
+   "scripts": {
+     "start": "expo start --go",
+     "instalada": "expo start --dev-client",
+-    "android": "expo start --android",
+-    "ios": "expo start --ios",
++    "android": "expo run:android",
++    "ios": "expo run:ios",
+     "lint": "eslint .",
+     "tipos": "tsc --noEmit",
+     "test": "jest"
+diff --git a/package-lock.json b/package-lock.json
+index 943084366a88ba9eba1b22fa4dea2342ddd5bdd1..60bf89bb05e05476f87477a81757c4e51c2d6556 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -34,6 +34,8 @@
+         "expo-dev-client": "~58.0.23",
+         "expo-file-system": "~58.0.18",
+         "expo-font": "~58.0.12",
++        "expo-image-manipulator": "~58.0.16",
++        "expo-image-picker": "~58.0.10",
+         "expo-linear-gradient": "~58.0.4",
+         "expo-linking": "~58.0.17",
+         "expo-router": "~58.1.1",
+@@ -9695,6 +9697,41 @@
+         "react-native": "*"
+       }
+     },
++    "node_modules/expo-image-loader": {
++      "version": "58.0.3",
++      "resolved": "https://registry.npmjs.org/expo-image-loader/-/expo-image-loader-58.0.3.tgz",
++      "integrity": "sha512-zlHudxC8OObyqCHmvdxJqURI7886KJ0cUJyn7R/a8FOD9fP837xKDN+u4SIt7XsSSVPNXzMd4Y7mN0pmup8NGA==",
++      "license": "MIT",
++      "peerDependencies": {
++        "expo": "*"
++      }
++    },
++    "node_modules/expo-image-manipulator": {
++      "version": "58.0.16",
++      "resolved": "https://registry.npmjs.org/expo-image-manipulator/-/expo-image-manipulator-58.0.16.tgz",
++      "integrity": "sha512-KY4Y4GjyaPuvRrZWQ2qDDPC0+q4xOpz9rydrK8/jexU+zwCMHsQGalOPjFwZrC0QhvGxfvvG9H/Qwv6Yh9vlOg==",
++      "license": "MIT",
++      "dependencies": {
++        "expo-image-loader": "~58.0.3"
++      },
++      "peerDependencies": {
++        "expo": "*",
++        "react": "*",
++        "react-native": "*"
++      }
++    },
++    "node_modules/expo-image-picker": {
++      "version": "58.0.10",
++      "resolved": "https://registry.npmjs.org/expo-image-picker/-/expo-image-picker-58.0.10.tgz",
++      "integrity": "sha512-yqQC9UYMWSUxk6U0jaS1vE1w+b9Ru0FJmQ3KjUf9Q9oVg5xBxmg8+Ts+usazMAuPoskNIXJ++VZ+uK6br9yUGQ==",
++      "license": "MIT",
++      "dependencies": {
++        "expo-image-loader": "~58.0.3"
++      },
++      "peerDependencies": {
++        "expo": "*"
++      }
++    },
+     "node_modules/expo-json-utils": {
+       "version": "58.0.1",
+       "resolved": "https://registry.npmjs.org/expo-json-utils/-/expo-json-utils-58.0.1.tgz",

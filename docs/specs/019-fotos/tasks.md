@@ -2,12 +2,14 @@
 
 Empieza cuando la 018 esté cerrada: las dos cambian «Producto nuevo» y las dependencias. P1 no espera. Cada agente **escribe solo en las carpetas de su tarea**. Contexto de todos: `spec.md` y `contrato/valores.md`. Los commits los hace el orquestador; si tocan pruebas, van aparte como `test(019): …`. Pruebas de la app con `--maxWorkers=2`, y un proceso pesado a la vez.
 
+**El esqueleto está hecho sobre `3d294f4`** y no trae pruebas ni `cliente/`. Las tres rutas dan 400 y 401, y con una sesión llegan a un `todo!()`; el JPEG todavía da 400, porque `recibir_cuerpo` exige `{`. Hasta B1 el servidor arranca sin `FOTOS_CARPETA`; desde B1, no: B1, I1 y lo de T2 se suben juntos. Tras K1 no compilan las pruebas de `datos` ni las de `servidor`, hasta T1 y T2.
+
 **Las fotos de prueba se generan con código.** Ninguna de verdad entra al repositorio: es público, y pueden llevar una ubicación.
 
 | ID | Rol | Modelo · esfuerzo | Depende de | TDD | ADV | ∥ | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F2 | hecha |
-| K0 | arquitecto | Opus · medium | 018 programada | — | — | ∥ P1 | pendiente |
+| K0 | arquitecto | Opus · medium | 018 programada | — | — | ∥ P1 | hecha |
 | K1 | orquestador | — | K0, 018 cerrada | — | — | no | pendiente |
 | K2 | frontend | Sonnet · low | K1 | — | — | ∥ T1, T2, T5 | pendiente |
 | T1 | tester | Opus · high | K1 | rojo | — | ∥ T2, T3, T5 | pendiente |
@@ -35,14 +37,14 @@ Hecho cuando: están la fuente, la imagen y su fila en el README.
 ### K0 · El esqueleto
 Contexto: `plan.md` («Contratos» y «Dependencias»), `contrato/openapi.json`, `api/crates/` y `app/package.json` de ese momento
 Escribe en: `docs/specs/019-fotos/contrato/`, desde un clon temporal
-Hacer: `esqueleto.patch`: tipos, cinco códigos con su mensaje, migración, rutas, firmas con `todo!()`, `Ajustes.archivos`, las dos filas y las dependencias con sus archivos de versiones. Correr las dos suites y completar la tabla del final. Si lo programado difiere de esta spec, corregirla antes.
+Hacer: `esqueleto.patch`: tipos, cinco códigos con su mensaje, migración, rutas, firmas con `todo!()`, `Ajustes.archivos`, las dos filas, las dependencias con sus archivos de versiones y los permisos en `app.json`. Correr las dos suites y completar la tabla del final. Si lo programado difiere de esta spec, corregirla antes.
 Hecho cuando: calza con `git apply --3way`, y clippy de `servidor` y `cargo deny check` están limpios.
 
 ### K1 · Aplicar el contrato
 Contexto: `contrato/`
 Escribe en: lo que hacen estos comandos; `infra/ci/base-mutantes`
-Hacer: anotar en `base-mutantes` el commit anterior; `git apply --3way docs/specs/019-fotos/contrato/esqueleto.patch`; en `api/`, `cargo run -p servidor -- openapi`; luego `npm install` y `npm run generar`. Si la 0016 ya está usada, la migración toma el siguiente.
-Hecho cuando: `cliente/openapi.json` tiene las tres operaciones y no falta nada de antes.
+Hacer: anotar en `base-mutantes` el commit anterior; `git apply --3way docs/specs/019-fotos/contrato/esqueleto.patch`; en `api/`, `cargo run -p servidor -- openapi`; luego `npm install` y `npm run generar`.
+Hecho cuando: `cliente/openapi.json` tiene las tres operaciones y no falta nada de antes. `npm run tipos` queda en rojo hasta K2: faltan cinco códigos en `acceso.ts`.
 
 ### K2 · El cliente
 Contexto: `cliente/src/acceso.ts`, `cliente/openapi.json`
@@ -87,13 +89,13 @@ Hecho cuando: `scripts/con-postgres.sh cargo test --workspace` y clippy en verde
 ### I1 · Contenedor y GitHub
 Contexto: `infra/`, `.github/workflows/{nivel-2,apk}.yml`, `README.md`, `valores.md` («En el disco»)
 Escribe en: `infra/`, `.github/`, `README.md`
-Hacer: en la imagen, `/fotos` de `servidor` con `0700`; en `docker-compose.yml`, el volumen `fotos` ahí y `FOTOS_CARPETA`. En nivel-2, con una bodega inventada: poner una foto generada, recrear el contenedor, verla, y que otra bodega reciba 404. En `apk.yml`, que el archivo no pida `RECORD_AUDIO`, `READ_MEDIA_` ni `ACCESS_MEDIA_LOCATION`. README: cómo probarlo e instalar otra vez la app.
+Hacer: en la imagen, `/fotos` de `servidor` con `0700`; en `docker-compose.yml`, el volumen `fotos` ahí y `FOTOS_CARPETA`. En nivel-2, con una bodega inventada: poner una foto generada, recrear el contenedor, verla, y que otra bodega reciba 404. En `apk.yml`, sumar `RECORD_AUDIO` y `READ_MEDIA_`; `LOCATION` ya está. `READ_EXTERNAL_STORAGE`, hasta Android 12, viene de la plantilla de Expo desde antes: no se mira. README: cómo probarlo e instalar otra vez la app.
 Hecho cuando: los pasos nuevos pasan con `docker compose` desde cero y sobre los volúmenes de la 018.
 
 ### F1 · Lo que no es pantalla
-Contexto: `plan.md` («Contratos» y «Ojo»), `valores.md` («En el celular»), `cliente/src/acceso.ts`, `app/src/productos/{catalogo,recados}.ts`, `app/app.json`
-Escribe en: `cliente/src/acceso.ts`, `app/src/fotos/*.ts`, `app/src/productos/{catalogo,recados}.ts`, `app/app.json`
-Hacer: las tres llamadas, `reducir`, las guardadas con su fila de a 2, y borrarlas en `borrarCatalogo`. El JPEG va con `bodySerializer` que no lo toca, y vuelve con `parseAs: 'arrayBuffer'`. En `app.json`, el selector con la misma frase de cámara que `expo-camera` y sin micrófono.
+Contexto: `plan.md` («Contratos» y «Ojo»), `valores.md` («En el celular»), `cliente/src/acceso.ts`, `app/src/productos/{catalogo,recados}.ts`, `app/src/etiquetas/compartir.ts` (carga con `import()`)
+Escribe en: `cliente/src/acceso.ts`, `app/src/fotos/*.ts`, `app/src/productos/{catalogo,recados}.ts`
+Hacer: las tres llamadas, `reducir`, las guardadas con su fila de a 2, y borrarlas en `borrarCatalogo`. El JPEG va con `bodySerializer` que no lo toca, y vuelve con `parseAs: 'arrayBuffer'`.
 Hecho cuando: pasan sus pruebas de T3, y lint.
 
 ### F2 · Pantallas
@@ -136,17 +138,23 @@ Hecho cuando: los dos niveles del CI en verde.
 
 ## Pruebas de specs anteriores que cambian
 
-Sale de **leer** las pruebas en `c5dd11e`, sin correr nada. K0 la completa con el esqueleto aplicado.
+Lo de Rust sale de aplicar el esqueleto en `3d294f4`, agregar `archivos` y `foto: None`, y correr toda la suite: 1 246 pasan y 34 fallan, las de las filas 3 a 10. Con las filas 3 a 7 hechas y `FOTOS_CARPETA` obligatoria, 1 253 y 27: las 20 de la fila 11 y 7 que esperan su caso o a B1. `cuerpos.rs` sigue en verde, porque se salta lo que no es JSON: T2 le suma el tope de la foto.
+
+La app: 8 842 pasan y ninguna falla; `npm run lint`, en verde. Las dos filas de T3 salen de leerlas: cambian con F1 y F2.
 
 | Qué | Por qué | Tarea |
 | --- | --- | --- |
-| `servidor/tests/`: `comun/mod.rs` y `base_escenarios_{003,005,006,008,009,010}.rs`, que arman `Ajustes` | Un campo más: `archivos`, el simulado | T2 |
-| `datos/tests/`: las que arman un `Producto` campo por campo | Un campo más: `foto: None` | T1 |
-| `datos/tests/adversarial_permisos.rs`: `los_permisos_son_exactamente_estos` | `mb_tienda` cambia `productos.foto` | T1 |
-| Las que comparan `productos` antes y después de migrar, en `datos` y `servidor` | Una columna más, vacía: un paso junto a `con_las_columnas_de_la_017` | T1, T2 |
+| `servidor/tests/`: `comun/mod.rs` y `base_escenarios_{003,005,006,008,009,010}.rs`, 7 lugares que arman `Ajustes` | Un campo más: `archivos`, el simulado. Sin eso, de `servidor` solo compila `capas.rs` | T2 |
+| `datos/tests/`: `comun/productos.rs`, `base_acceso.rs` y `base_migracion.rs`, 3 lugares que arman un `Producto` | Un campo más: `foto: None`. Sin eso no compila ninguna | T1 |
+| `datos/tests/`: `migrar_con_una_venta_de_la_{006,008,009}_a_medias`, `base_avisos.rs` `ca_06_…`, `base_gastos.rs` `ca_10_…` y 9 de `base_migracion.rs`; `servidor/tests/`: `el_dia_que_se_actualiza` y `lo_vendido_antes_de_actualizar` | Siembran una base vieja con el código de hoy, que ya lee `foto`. En `comun`, `prestar_…` y `quitar_las_columnas_de_la_017` suman `foto`, al final, con su permiso | T1, T2 |
+| `servidor/tests/`, 7 que migran una base vieja: en `adversarial_ventas`, `base_{anulacion,fiados,marcadas,pagos_reglas,por_kilo,ventas}.rs` | Una columna más, vacía: una coma en `con_las_columnas_de_la_017` | T2 |
+| `ca_17_migrar_…` de `datos/tests/base_migracion.rs` y de `servidor/tests/base_stock.rs` | Quitan de la comparación las columnas nuevas: también `foto` | T1, T2 |
+| `datos/tests/adversarial_permisos.rs`: `los_permisos_son_exactamente_estos`; y `PERMISOS` de `base_avisos.rs` | `mb_tienda` cambia `productos.foto` | T1 |
+| `servidor/tests/costos.rs`: `ca_15_un_costo_sembrado_se_denuncia` | Dos rutas más que devuelven un producto | T2 |
 | `servidor/tests/base_aislamiento.rs`, sus cuatro `ca_08_…` | Tres operaciones sin caso, y un cuerpo que no es JSON | T2 |
-| `servidor/tests/base_token_cerrado.rs`: `ca_05_las_demas_rutas_dan_401`; `base_costos.rs`: `ca_15_ninguna_ruta_de_todos_…` | Un `{foto_id}` que exista y un cuerpo de foto | T2 |
-| `servidor/tests/cuerpos.rs` | Se salta los cuerpos que no son JSON: no falla. Suma su prueba el tope de la foto | T2 |
+| `servidor/tests/base_token_cerrado.rs`: `ca_05_las_demas_rutas_dan_401` | Un `{foto_id}` que exista. Con él espera a B1: sin leer el cuerpo, 401 | T2 |
+| `servidor/tests/base_cerrar_celular.rs`: `ca_12_el_motivo_…`; `base_costos.rs`: `ca_15_ninguna_ruta_de_todos_…` | Esperan a B1, sin cambiarlas | — |
+| 20 pruebas de 15 archivos de `servidor/tests/` que arrancan el programa | Pasan hasta B1. Un solo cambio: `Programa::arrancar`, en `comun/mod.rs`, da `FOTOS_CARPETA` | T2 |
 | `app/src/tests/expo-camera.tsx` y el servidor simulado de `app/src/acceso/tests/` | La cámara toma fotos, y tres operaciones más | T3 |
 | Las del formulario que cuentan lo que se toca | Una caja más arriba | T3 |
 

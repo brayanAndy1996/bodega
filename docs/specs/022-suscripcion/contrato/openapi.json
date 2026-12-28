@@ -1,0 +1,947 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Mi Bodega",
+    "description": "Solo lo que agrega la spec 022: una operación, un campo en la lista de productos, un motivo, dos códigos y un 403 en las 14 operaciones que no entran en «Solo ver». De las que ya existen van solo las respuestas que cambian. `Plan` y `EstadoDeBodega` son los de la 020.",
+    "license": {
+      "name": ""
+    },
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/v1/dueno/suscripcion": {
+      "get": {
+        "tags": [
+          "dueno"
+        ],
+        "summary": "El plan de la bodega y hasta cuándo vale. Solo el dueño.",
+        "description": "No lleva montos ni pagos.",
+        "operationId": "ver_suscripcion",
+        "responses": {
+          "200": {
+            "description": "Cómo está hoy, según el servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MiSuscripcion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "solo_dueno",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/v1/clientes/{cliente_id}": {
+      "put": {
+        "tags": [
+          "clientes"
+        ],
+        "operationId": "crear_cliente",
+        "parameters": [
+          {
+            "name": "cliente_id",
+            "in": "path",
+            "description": "Lo crea la app",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "solo_ver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/clientes/{cliente_id}/pagos/{pago_id}": {
+      "put": {
+        "tags": [
+          "clientes"
+        ],
+        "operationId": "registrar_pago",
+        "parameters": [
+          {
+            "name": "cliente_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "pago_id",
+            "in": "path",
+            "description": "Lo crea la app",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "solo_ver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/correcciones/{correccion_id}": {
+      "put": {
+        "tags": [
+          "stock"
+        ],
+        "operationId": "corregir_stock",
+        "parameters": [
+          {
+            "name": "correccion_id",
+            "in": "path",
+            "description": "Lo crea la app",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "solo_ver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/dueno/clientes/{cliente_id}": {
+      "put": {
+        "tags": [
+          "dueno"
+        ],
+        "operationId": "corregir_cliente",
+        "parameters": [
+          {
+            "name": "cliente_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "solo_dueno o solo_ver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/dueno/gastos/{gasto_id}": {
+      "put": {
+        "tags": [
+          "dueno"
+        ],
+        "operationId": "anotar_gasto",
+        "parameters": [
+          {
+            "name": "gasto_id",
+            "in": "path",
+            "description": "Lo crea la app: repetir el pedido no anota otro",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "solo_dueno o solo_ver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/dueno/gastos/{gasto_id}/anulacion": {
+      "put": {
+        "tags": [
+          "dueno"
+        ],
+        "operationId": "quitar_gasto",
+        "parameters": [
+          {
+            "name": "gasto_id",
+            "in": "path",
+            "description": "El gasto",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "solo_dueno o solo_ver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/dueno/llegadas/{llegada_id}": {
+      "put": {
+        "tags": [
+          "dueno"
+        ],
+        "operationId": "recibir_mercaderia_dueno",
+        "parameters": [
+          {
+            "name": "llegada_id",
+            "in": "path",
+            "description": "Lo crea la app",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "solo_dueno o solo_ver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/dueno/pagos/{pago_id}/anulacion": {
+      "put": {
+        "tags": [
+          "dueno"
+        ],
+        "operationId": "anular_pago",
+        "parameters": [
+          {
+            "name": "pago_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "solo_dueno o solo_ver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/dueno/productos/{producto_id}": {
+      "put": {
+        "tags": [
+          "dueno"
+        ],
+        "operationId": "guardar_producto_dueno",
+        "parameters": [
+          {
+            "name": "producto_id",
+            "in": "path",
+            "description": "Lo crea la app",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "solo_dueno o solo_ver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/llegadas/{llegada_id}": {
+      "put": {
+        "tags": [
+          "stock"
+        ],
+        "operationId": "recibir_mercaderia",
+        "parameters": [
+          {
+            "name": "llegada_id",
+            "in": "path",
+            "description": "Lo crea la app",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "solo_ver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/productos": {
+      "get": {
+        "tags": [
+          "productos"
+        ],
+        "operationId": "listar_productos",
+        "responses": {
+          "200": {
+            "description": "Como hoy, con `solo_ver`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaProductos"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/productos/{producto_id}": {
+      "put": {
+        "tags": [
+          "productos"
+        ],
+        "operationId": "guardar_producto",
+        "parameters": [
+          {
+            "name": "producto_id",
+            "in": "path",
+            "description": "Lo crea la app",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "solo_ver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/productos/{producto_id}/foto/{foto_id}": {
+      "put": {
+        "tags": [
+          "productos"
+        ],
+        "operationId": "poner_foto",
+        "parameters": [
+          {
+            "name": "producto_id",
+            "in": "path",
+            "description": "El producto",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "foto_id",
+            "in": "path",
+            "description": "Lo crea la app, uno por cada foto elegida",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "solo_ver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "productos"
+        ],
+        "operationId": "quitar_foto",
+        "parameters": [
+          {
+            "name": "producto_id",
+            "in": "path",
+            "description": "El producto",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "foto_id",
+            "in": "path",
+            "description": "La foto que se ve al quitarla",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "solo_ver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ventas/{venta_id}": {
+      "put": {
+        "tags": [
+          "ventas"
+        ],
+        "operationId": "vender",
+        "parameters": [
+          {
+            "name": "venta_id",
+            "in": "path",
+            "description": "Lo crea la app",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "422": {
+            "description": "venta_invalida: también si se hizo más de 3 días después de quedar la bodega en «Solo ver»",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ventas_en_espera: la app la deja en la cola",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ventas/{venta_id}/anulacion": {
+      "put": {
+        "tags": [
+          "ventas"
+        ],
+        "operationId": "anular_venta",
+        "parameters": [
+          {
+            "name": "venta_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "solo_ver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "MiSuscripcion": {
+        "type": "object",
+        "description": "Lo que el dueño ve de su plan.",
+        "required": [
+          "plan",
+          "estado",
+          "ultimo_dia",
+          "vende_hasta",
+          "vende_hasta_hoy",
+          "celulares",
+          "cambio_hoy"
+        ],
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/Plan"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoDeBodega"
+          },
+          "ultimo_dia": {
+            "type": "string",
+            "description": "El último día de Lima cubierto por la prueba o por lo pagado.",
+            "example": "2027-02-06",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "vende_hasta": {
+            "type": "string",
+            "description": "El último día de gracia: después queda en «Solo ver».",
+            "example": "2027-02-11",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "quedan": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0,
+            "example": 3,
+            "description": "Días que faltan para `ultimo_dia`; 0 es hoy. Vacío si ya pasó."
+          },
+          "vende_hasta_hoy": {
+            "type": "boolean",
+            "description": "Hoy es `vende_hasta`."
+          },
+          "celulares": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "example": 5,
+            "description": "Cuántos pueden estar abiertos a la vez."
+          },
+          "cambio_hoy": {
+            "type": "boolean",
+            "description": "El administrador movió el plan hoy, y hay un pago que vale."
+          }
+        }
+      },
+      "Plan": {
+        "type": "string",
+        "description": "Lo que alquila una bodega.",
+        "enum": [
+          "basico",
+          "negocio"
+        ]
+      },
+      "EstadoDeBodega": {
+        "type": "string",
+        "description": "Cómo está hoy la suscripción de una bodega.",
+        "enum": [
+          "prueba",
+          "activa",
+          "gracia",
+          "solo_ver"
+        ]
+      },
+      "ListaProductos": {
+        "type": "object",
+        "description": "Respuesta de `GET /v1/productos`: lo que cambió, de lo más antiguo a lo más reciente.",
+        "required": [
+          "productos",
+          "hay_mas",
+          "solo_ver"
+        ],
+        "properties": {
+          "hay_mas": {
+            "type": "boolean",
+            "description": "Falta más: hay que pedir otra vez desde la `version` del último."
+          },
+          "productos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Producto"
+            }
+          },
+          "solo_ver": {
+            "type": "boolean",
+            "description": "La bodega está en «Solo ver»: no se puede empezar una venta ni anotar nada. Va en cada página."
+          }
+        }
+      },
+      "VentaMarcada": {
+        "type": "object",
+        "required": [
+          "venta",
+          "nueva",
+          "motivos"
+        ],
+        "properties": {
+          "motivos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Motivo"
+            },
+            "description": "Uno por cada marca, en el orden en que está escrito `Motivo`.",
+            "maxItems": 7,
+            "minItems": 1
+          },
+          "nueva": {
+            "type": "boolean",
+            "description": "Todavía no la revisó el dueño."
+          },
+          "venta": {
+            "$ref": "#/components/schemas/VentaDeLista",
+            "description": "Como en la lista del día."
+          }
+        }
+      },
+      "Motivo": {
+        "description": "Solo el que agrega la spec 022. Va después de los seis de hoy.",
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Se hizo cuando la bodega ya estaba en «Solo ver».",
+            "required": [
+              "motivo"
+            ],
+            "properties": {
+              "motivo": {
+                "type": "string",
+                "enum": [
+                  "en_solo_ver"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "CodigoError": {
+        "type": "string",
+        "description": "Solo los que agrega la spec 022: la lista entera la genera el servidor. Se reutilizan `solo_dueno`, `sesion_cerrada`, `venta_invalida` y `no_disponible`.",
+        "enum": [
+          "solo_ver",
+          "ventas_en_espera"
+        ]
+      },
+      "ErrorApi": {
+        "type": "object",
+        "description": "Cuerpo de toda respuesta de error.",
+        "required": [
+          "codigo",
+          "mensaje"
+        ],
+        "properties": {
+          "codigo": {
+            "$ref": "#/components/schemas/CodigoError"
+          },
+          "espera_segundos": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Cuánto falta para poder probar otra vez. Solo en los 429.",
+            "minimum": 1
+          },
+          "mensaje": {
+            "type": "string",
+            "description": "Texto listo para mostrar."
+          }
+        }
+      },
+      "Producto": {
+        "type": "object",
+        "required": [
+          "id",
+          "codigo",
+          "nombre",
+          "se_vende_por",
+          "precio",
+          "stock",
+          "contado",
+          "version",
+          "edicion"
+        ],
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "description": "13 u 8 cifras con su dígito de control. Si empieza en 2, lo creó la app.",
+            "example": "7751271021975",
+            "pattern": "^([0-9]{8}|[0-9]{13})$"
+          },
+          "contado": {
+            "type": "boolean",
+            "description": "Si alguien ya dijo cuánto hay, al crearlo, al recibir o al corregir. Si no, `stock` solo\nsuma lo vendido: ni 0 es «Agotado» ni bajo cero falta registrar."
+          },
+          "edicion": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Sube cada vez que alguien guarda estos datos. Se envía al editar."
+          },
+          "foto": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "La foto que tiene ahora; se baja de `/v1/fotos/{foto_id}`. Sin foto, no viaja. Poner otra\ncambia el identificador: el contenido de uno nunca cambia."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "minimo": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Con cuánto avisa la app: unidades, o gramos si es por kilo. Vacío, avisa al acabarse.",
+            "example": 5,
+            "minimum": 1
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "precio": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "Por unidad o por kilo, según `se_vende_por`."
+          },
+          "se_vende_por": {
+            "$ref": "#/components/schemas/SeVendePor"
+          },
+          "stock": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Lo que queda: unidades, o gramos si es por kilo. Contado y bajo cero, falta registrar\nmercadería.",
+            "example": 24
+          },
+          "vence": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "El último día en que sirve lo que vence primero.",
+            "example": "2026-12-24",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sube con cualquier cambio. De dos copias vale la mayor, y la más alta que se haya bajado\nva en `desde`."
+          }
+        }
+      },
+      "SeVendePor": {
+        "type": "string",
+        "enum": [
+          "unidad",
+          "kilo"
+        ]
+      },
+      "VentaDeLista": {
+        "type": "object",
+        "description": "Una venta en la lista. No dice quién la hizo: eso lo ve solo el dueño.",
+        "required": [
+          "id",
+          "hora",
+          "primero",
+          "lineas",
+          "medio",
+          "total",
+          "anulada"
+        ],
+        "properties": {
+          "anulada": {
+            "type": "boolean"
+          },
+          "hora": {
+            "type": "integer",
+            "format": "int64",
+            "description": "La que vale: milisegundos desde 1970, en UTC.",
+            "example": 1797954120000
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lineas": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cuántas líneas tiene.",
+            "example": 3,
+            "maximum": 200,
+            "minimum": 1
+          },
+          "medio": {
+            "$ref": "#/components/schemas/MedioDePago"
+          },
+          "primero": {
+            "type": "string",
+            "description": "El nombre de su primera línea.",
+            "example": "Leche de ejemplo 400 g"
+          },
+          "total": {
+            "$ref": "#/components/schemas/Centimos"
+          }
+        }
+      },
+      "Centimos": {
+        "type": "integer",
+        "format": "int64",
+        "description": "Dinero en céntimos enteros.",
+        "example": 450,
+        "minimum": 0
+      },
+      "MedioDePago": {
+        "type": "string",
+        "description": "Con qué se pagó, sin los montos.",
+        "enum": [
+          "efectivo",
+          "yape_plin",
+          "tarjeta",
+          "fiado"
+        ]
+      }
+    },
+    "securitySchemes": {
+      "sesion": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
+}

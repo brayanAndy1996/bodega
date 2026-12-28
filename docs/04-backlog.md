@@ -44,7 +44,7 @@ Pruebas cada etapa cuando quieras: el desarrollo no espera por ti.
 | 019 Fotos | 4 | A | Foto del producto, visible solo para su bodega | 012* | — | 018 | P2, P3, P9, P10, P11 ✎ |
 | 020 Panel: activar bodegas | 5 | A | Entras a tu panel, ves las bodegas y las activas | 070, 071, 104, 105 | 11* | 003 | ✎ |
 | 021 PIN olvidado | 5 | A | Restableces un PIN y liberas un número ajeno | 003, 072, 073, 106 | — | 020 | ✎ |
-| 022 Suscripción | 5 | B | El dueño ve su plan; sin pago, solo ve sus datos | 004, 005* | — | 014, 020 | ✎ |
+| 022 Suscripción | 5 | B | El dueño ve su plan; sin pago, solo ve sus datos | 004, 005* | — | 014, 021 | P18 ✎ |
 | 023 Vendedores | 5 | A | Crear y quitar vendedores, que nunca reciben costos; completar lo pagado y anular una compra | 060, 061, 099, 100, 101, 102 | 06, 08 | 013, 015, 020 | P2, P10, P11, P12, P16 ✎ |
 | 024 Quién hizo qué | 5 | A | Historial y aviso de anulaciones y bajas de precio | 062, 103 | — | 009, 023 | ✎ |
 | 025 Descargar mis datos | 6 | A | Excel con productos, ventas, fiados y gastos | 005*, 007 | — | 011, 016, 022 | P18 ✎ |
@@ -290,6 +290,23 @@ Escrita el 2026-12-28, sin programar. Va después de la 020.
 - **Quien active una bodega** mira con el candado que tenga dueño: 409 `bodega_sin_dueno`.
 - **Publicación**: poner `CONTACTO_WHATSAPP`, que verá cualquiera. El servidor se actualiza antes que la app.
 
+### Lo que la 022 deja listo, y para quién
+
+Escrita el 2026-12-28, sin programar. Va después de la 021. Cierra lo que le dejaron la 009, 011, 013, 014, 015, 016, 019, 020 y 021; la tabla es «Qué se puede en «Solo ver»», en su `valores.md`.
+
+- **Quien agregue una ruta que guarda**: `confirmar` ya la frena en «Solo ver» (ADR 0016). Una prueba pide clasificarla. Si debe seguir, usa `confirmar_aunque_solo_ver` y se decide en su spec.
+- **Quien agregue un botón que anota**: se apaga con `NoSeAnota`, donde se apaga sin internet.
+- **023**:
+  - En «Solo ver» no se crea un vendedor; quitarle el acceso o restablecerle el PIN, sí.
+  - Un vendedor recibe solo `solo_ver`. Con el rol en la sesión, no ve la fila «Mi plan».
+  - «Mi plan» suma lo de los vendedores en Negocio y, en Básico, que quedan desactivados.
+- **025**: descargar solo lee: sirve en «Solo ver» sin hacer nada, y se ofrece en la tarjeta y en «Mi plan».
+- **026**: en «Solo ver» sí se anonimiza y se entregan los datos de un cliente; ocultar, no. Falta la consulta legal sobre corregirlos.
+- **027**: borrar la cuenta no mira el plan. Cuánto se guardan los datos de quien no renueva: pregunta al usuario y consulta legal.
+- **Publicación · Tiendas**: preguntar al usuario por las reglas de Google Play sobre pagos; quizá haya que quitar el botón de WhatsApp de «Mi plan».
+- **Publicación · Reloj**: si el del servidor se adelanta, todas las bodegas quedan en «Solo ver»: vigilarlo.
+- **Publicación**: el tope de escrituras de una bodega que sí paga sigue pendiente; el de «Solo ver» ya está. El servidor se actualiza antes que la app.
+
 ## Qué puede ir en paralelo
 
 Dos a la vez como máximo, con el contrato de ambas ya subido:
@@ -297,7 +314,6 @@ Dos a la vez como máximo, con el contrato de ambas ya subido:
 - 007 con 008.
 - 012 con 013.
 - 016 con 017, 018 o 019. Estas tres, entre sí no: cambian «Producto nuevo».
-- 021 con 022.
 - 024 con 025.
 
 ## Pantallas por diseñar
@@ -322,7 +338,7 @@ Se diseñan dentro de cada spec, con el estilo aprobado, y quedan marcadas para 
 | 016 | Gastos |
 | 017 | Vencimiento y mínimo en P11 y P12 |
 | 020, 021 | Panel: ingreso, bodegas, activar, restablecer PIN, liberar número. App: crear PIN nuevo |
-| 022 | Mi plan, modo solo ver |
+| 022 | Mi plan; avisos y «Solo ver» en Inicio; lo que se apaga en Escanear, Productos, Detalle, Cuenta y Venta |
 | 023 | Vendedores; P2, P10, P11, P12 y P16 sin costos |
 | 024 | Historial, aviso al abrir |
 | 025 | Descargar mis datos |

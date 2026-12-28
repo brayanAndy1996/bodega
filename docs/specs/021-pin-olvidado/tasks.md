@@ -6,7 +6,7 @@ Empieza cuando la 020 esté cerrada; P1 no espera. Cada agente **escribe solo en
 
 | ID | Rol | Modelo · esfuerzo | Depende de | TDD | ADV | ∥ | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F1 | en curso |
+| P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F1 | hecha |
 | K0 | arquitecto | Opus · medium | 020 cerrada | — | — | ∥ P1 | pendiente |
 | K1 | orquestador | — | K0 | — | — | no | pendiente |
 | K2 | frontend | Sonnet · low | K1 | — | — | ∥ T1, T2, T5 | pendiente |

@@ -173,6 +173,7 @@ Un código errado no se anota: cualquiera llenaría la tabla.
 | | sin dueño, en lugar del celular y de los tres botones | Sin celular: su número se liberó. |
 | Bodegas | sin dueño, en la fila | Sin celular |
 | Olvidó su PIN | título | Olvidó su PIN |
+| | bajo el título | el nombre de la bodega · 900 000 001 · Registrada el 22/12/2026 |
 | | comprobar | Antes de crear el código, comprueba que es el dueño: · Te escribió por WhatsApp desde 900 000 001. Si fue desde otro número, no sigas. · Te dijo el nombre de su bodega y más o menos cuándo la registró. · Ya comprobé las dos cosas |
 | | aviso | Su PIN y sus celulares siguen igual hasta que use el código. Si le creas otro, el anterior deja de servir. |
 | | si no la creó | ¿Dice que no creó esta bodega? No le des un código: vería datos de otra persona. Usa «Liberar número». |

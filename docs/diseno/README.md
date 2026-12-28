@@ -33,6 +33,7 @@ Las 18 pantallas que aprobó el usuario el 2026-12-22. «P5» en los requerimien
 | 13b Etiquetas (6: con 24, en cero, desde «Detalle», sin códigos, sin internet y más de 200), 09g Productos con la etiqueta junto al «+», 10f Detalle con «Imprimir etiqueta», 11f Producto nuevo con el nombre que llega solo (2), 18f Ajustes con «Nombres automáticos» y «Tamaño de etiquetas» (2) y el papel: la hoja A4 y una etiqueta de cerca, con las medidas de `valores.md`. Tres son de 360×640: en «Etiquetas», el dibujo va sin su marco. La muestra de arriba en 13b no va a escala, para que su letra mida 14; el papel sí, menos la línea de recorte de la hoja, más gruesa para que se vea. En 18f, «Ajustes» está bajado hasta el final | 018 |
 | 11g Producto nuevo con la caja de la foto (5: sin foto y con foto, también a 360×640, y guardado pero falta la foto), 38 Foto del producto (4: la cámara, también a 360×640; sin permiso y preparando), 10g Detalle con la foto, 09h Productos, 02k Inicio y 03g Escanear, con fotos y dibujos mezclados. Donde irá una foto hay un dibujo de `iconos/` sobre un color liso que llena el cuadro; el dibujo de siempre va suelto o en su marco claro. La foto mide lo mismo que el dibujo que reemplaza, menos en «Detalle», donde es un cuadrado de 196. En «Lo más vendido» los dos bajan de 50 a 44: a 360 de ancho, una foto de 50 toca el «+». En 03g, lo de «En esta venta» sigue con su dibujo | 019 |
 | El panel del administrador, una página web de una sola columna de 560: 39 Ingreso (4), 40 Bodegas (5), 41 Bodega (3) y 42 Activar (4). Dos son de 1280×800 y dos de 360×640; a 360×640, «Activar» está bajado hasta el final. En cada bodega, el estado va debajo del nombre, y la pregunta de deshacer es la hoja de 26 y 37 | 020 |
+| 43 Olvidé mi PIN (4, con «Mi número ya tiene cuenta»), 44 Crear mi PIN nuevo (4), 20d Ingreso con «Cerrar mi cuenta en los otros celulares» (3), 02l Inicio con el aviso de una vez (2), 19b Registro cuando el celular ya tiene cuenta y 22c Cambiar mi PIN con «¿Olvidaste tu PIN?». En el panel: 41b Bodega con «Olvidó su PIN» y «Liberar número» (3, una liberada), 45 Olvidó su PIN (5) y 46 ¿Liberar? (2). Siete son de 360×640 y una de 1280×800. A 360×640, en 43 no va el dibujo, en 44 «Crear mi PIN» sigue abajo, al desplazar, en 20d «Crear mi bodega» también, y en 45, antes de crear el código, los botones quedan pegados abajo | 021 |
 
 ## Cambios aprobados que aún no están dibujados
 
@@ -46,4 +47,4 @@ Se dibujan y se aprueban con la spec que los use. El detalle está en `docs/02-r
 
 ## Pantallas que faltan
 
-Suscripción, vendedores, datos personales y borrar cuenta, y del panel, lo de la 021.
+Suscripción, vendedores, datos personales y borrar cuenta.

@@ -196,9 +196,9 @@ Corregir a un cliente (RF-108) ya está: a la 026 le quedan ocultar, anonimizar 
 ### Lo que la 013 deja listo, y para quién
 
 - **Quien cambie las consultas de `datos/src/celulares.rs`**: los mutantes no tocan SQL. Se les ponen errores a mano y se ve que alguna prueba falle.
-- **Quien escriba con `mb_plataforma` en datos de una bodega** empieza con `con_candado` y va en `en_su_turno`, o en `en_turno_de_accesos` si corta un acceso. «Qué es un celular abierto» vive en un solo lugar: `abiertos`.
+- **Quien escriba con `mb_plataforma` en datos de una bodega** empieza con `con_candado` y va en `en_su_turno`, en `en_turno_de_accesos` si corta un acceso, o en `en_turno_del_panel` si lo pide el administrador. «Qué es un celular abierto» vive en un solo lugar: `abiertos`.
 - **014**: `cerrada_en` y `motivo_cierre` dicen desde cuándo contar los 3 días, y el token cerrado prueba quién era. Con eso cambia la frase «Si le faltan ventas por enviar…».
-- **020**: activar Básico cierra todos menos el último celular del dueño, en la misma transacción que cambia el plan. `mb_plataforma` necesita permiso para `plan` y `pago_hasta`. Un plan nuevo se agrega en `Plan`: uno que no se conoce da 503.
+- **020**: activar Básico cierra todos menos el último celular del dueño, en la misma transacción que cambia el plan. Hecho: `dejar_uno`, en `celulares.rs`. No hizo falta permiso para el plan: lo mueve su libro (ADR 0014). Un plan nuevo se agrega en `Plan`: uno que no se conoce da 503.
 - **021**: escrito en su spec. Usar el código toma el candado, cierra todo y quita `conocido`, en la fila de accesos; crearlo no cambia nada (ADR 0015).
 - **021 · Requisito antes de publicar**: poder entrar cerrando los demás celulares en el mismo paso, y que la app lo ofrezca a quien acaban de sacar. Hoy un celular robado con la sesión del dueño y una app alterada le cierra cada sesión apenas la abre (`HALLAZGOS.md`, 013, media). `cerrar` ya cierra uno al entrar, pero la app solo lo ofrece con el tope lleno. Especificado en la 021 (`cerrar_los_demas`, CA-8); sigue pendiente hasta que se programe.
 - **022**: el tope sale de `Plan`.
@@ -278,6 +278,24 @@ Corregir a un cliente (RF-108) ya está: a la 026 le quedan ocultar, anonimizar 
 - **Publicación**: el servidor se actualiza antes que la app. Con uno anterior, el producto se guarda y la foto no, y la app dice «Actualiza la app», cuando lo atrasado es el servidor.
 - **iPhone**: falta escribir en español el permiso de la galería, `photosPermission` en `app.json`.
 
+### Lo que la 020 deja listo, y para quién
+
+- **Quien cambie las consultas de `datos/src/{suscripcion,administradores}.rs` o la 0017**: los mutantes no tocan SQL. Se les ponen errores a mano y se ve que alguna prueba falle.
+- **Quien agregue una ruta al panel**: pide `Administra` y corre en `en_turno_del_panel`, que hace las filas y mira otra vez la sesión. Un campo más de una bodega es un cambio de la spec: lo frena una prueba.
+- **021**: «Bodega» recibe sus botones. «Nunca se activó» es no tener ninguna fila en `pagos_suscripcion`.
+- **022**: `Plazo` sirve al dueño y `mb_tienda` ya lee `plan`, `prueba_hasta` y `pago_hasta`. Su migración cambia `mover_suscripcion`: parte de la definitiva, no de la del esqueleto.
+- **023**: a Básico se llega por dos lados, `activar` y `deshacer`, y los dos llaman a `dejar_uno`. Los vendedores se quitan **antes**: si el dueño no tiene ningún celular abierto, el que queda puede ser de uno. Las dos preguntas del panel llevan la frase de los vendedores.
+- **024**: lo del administrador está en `bitacora_admin`, que ningún rol del servidor lee. Si el dueño debe ver que le cambiaron el plan, sale de `pagos_suscripcion`, sin el usuario.
+- **027**: borrar una bodega se lleva sus pagos, y `bitacora_admin` queda. Qué conservar de lo cobrado: consulta legal.
+- **Publicación · Dónde se sirve**: `npm run build` en `panel/` da archivos sueltos. Van en la raíz de su propio nombre, y `/v1/` de ese mismo nombre pasa al servidor: la política `connect-src 'self'` no deja llamar a otro, y bajo `/panel/` faltaría `base` en Vite.
+- **Publicación · Cabeceras**: el servidor web pone las cuatro de `panel/cabeceras.ts`, también en `index.html` y en los errores, y obliga HTTPS. Se comprueban contra la página publicada: `vite preview` no va a internet.
+- **Publicación · Quién llega al panel**: hoy, cualquiera que llegue a la API. Lo más firme es una red privada o una lista de direcciones, y cubre la página **y** `/v1/panel/`: tapar solo la página no protege nada. La API de los celulares sigue abierta. Cómo, es pregunta para el usuario.
+- **Publicación · `PROXY_DE_CONFIANZA`** es obligatoria. Sin ella todo internet parece una sola conexión: 10 errores de cualquiera dejan al administrador una hora afuera.
+- **Publicación · La orden en el VPS**: `servidor administrador USUARIO`, por SSH, con la clave de los PIN y la de `mb_migra`. Esa segunda clave la recibe solo esa orden y `migrar`; el servidor nunca. En Docker va con `--rm` y `logging: none`: si no, la contraseña queda en su registro mientras exista el contenedor. La cuenta de verdad se crea allá; la de pruebas no se copia.
+- **Publicación · Reloj**: sincronizado (NTP) y vigilado. Con más de 30 segundos de error ningún código entra. Si estuvo adelantado y se corrige, se corre la orden otra vez.
+- **Publicación · Bitácora**: nadie la mira todavía. `codigo_bloqueado` quiere decir que alguien sabe la contraseña: conviene un aviso. La purga a los 2 años incluye `bitacora_admin`, y falta una para `sesiones_admin`.
+- **Más adelante**: quitar a un administrador, y la llave de acceso, que sí resiste una página falsa (ADR 0009).
+
 ### Lo que la 021 deja listo, y para quién
 
 Escrita el 2026-12-28, sin programar. Va después de la 020.
@@ -355,7 +373,8 @@ Se diseñan dentro de cada spec, con el estilo aprobado, y quedan marcadas para 
 | 014 | Ventas marcadas, ventas no aceptadas |
 | 016 | Gastos |
 | 017 | Vencimiento y mínimo en P11 y P12 |
-| 020, 021 | Panel: ingreso, bodegas, activar, restablecer PIN, liberar número. App: crear PIN nuevo |
+| 020 | Panel: ingreso, bodegas, bodega, activar |
+| 021 | Panel: restablecer PIN, liberar número. App: crear PIN nuevo |
 | 022 | Mi plan; avisos y «Solo ver» en Inicio; lo que se apaga en Escanear, Productos, Detalle, Cuenta y Venta |
 | 023 | Vendedores, agregar, código y quitar; P10, P11, P12 y P16 sin costos; compra por completar y anular. P2 no cambia: ya no muestra costos |
 | 024 | Historial, aviso al abrir |

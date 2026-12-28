@@ -93,7 +93,7 @@ Hecho cuando: compilan y nadie más conoce su contenido. Los de compras van en s
 ### B1 · Servidor
 Contexto: `valores.md`, `plan.md`, ADR 0007, 0008, 0015, 0016 y 0017, `api/crates/datos/src/{lib,acceso,celulares,entregas,permisos,suscripcion,codigos_de_pin}.rs`, `api/crates/servidor/src/{sesion,fallo,acceso,pin_olvidado,intentos}.rs`
 Escribe en: `api/crates/{datos,servidor}/src/`, `api/.sqlx/` (con `scripts/preparar-sql.sh`)
-Hacer: los `todo!()` de la parte 1. `escribir_como` en toda ruta que guarda, menos vender, y las fotos. `quitar_por_plan` dentro de «quedar en Básico». Códigos y celulares, en tipos sin `Debug`.
+Hacer: los `todo!()` de la parte 1. `escribir_como` en toda ruta que guarda, menos vender, y las fotos. `quitar_por_plan` antes de cada `dejar_uno`. Códigos y celulares, en tipos sin `Debug`.
 Hecho cuando: `scripts/con-postgres.sh cargo test --workspace` y clippy en verde, menos lo de compras, y `infra/ci/generados.sh` no cambia nada.
 
 ### B2c · Compras en el servidor

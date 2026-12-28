@@ -16,7 +16,7 @@ Normas: Ley 29733 y su [reglamento, DS 016-2024-JUS](https://cdn.www.gob.pe/uplo
 | Exigencia | Tipo | Dónde se atiende |
 | --- | --- | --- |
 | Control de acceso por persona y por rol | Obligación ◐ | Sesiones, permisos |
-| Registro de accesos y acciones, conservado 2 años como mínimo ✔ | Obligación | Bitácora (RF-062) |
+| Registro de accesos y acciones, conservado 2 años como mínimo ✔ | Obligación | Bitácora (RF-062) y, desde el panel, `bitacora_admin` (RF-105). Buscar y mirar una bodega no se anota; ¿hace falta? ? |
 | Respaldo semanal como mínimo, con verificación ✔ | Obligación | Etapa de publicación |
 | Conexión cifrada | Obligación ◐ | Servidor |
 | Corregir y borrar o anonimizar a un cliente que lo pida (10 días hábiles) | Obligación ◐ | Corregir: RF-108, hecho en la 010. Anonimizar: RF-109, en la 026 |
@@ -60,6 +60,22 @@ Desde la spec 019. La foto es de un producto, pero puede salir una persona, una 
 - No se anota quién la puso. Ni ella ni su identificador van a los registros.
 - La original de la galería no se toca, y las de la app no van a la galería ni a la cuenta de Google.
 - **Falta en la publicación**: los respaldos llevarán fotos, y quitar una no la saca de los ya hechos.
+
+## Qué ve el administrador, y qué se guarda de él
+
+Desde la spec 020.
+
+| Dato | Dónde | Cuándo se borra |
+| --- | --- | --- |
+| Lo que ve de cada bodega: nombre, celular del dueño, plan, fechas y los pagos que se anotaron | Servidor. En el navegador, solo en la memoria de la página | Con la bodega (027). En el navegador, al salir, al recargar o a los 30 minutos quieto |
+| Su usuario, su contraseña cifrada y la `sal` de sus códigos | Servidor, `administradores` | Todavía no hay forma de quitarlo. La orden cambia los dos últimos |
+| Cuándo entró, salió y usó el panel | Servidor, `sesiones_admin` | Nada las borra todavía |
+| Qué hizo | Servidor, `bitacora_admin` | A los 2 años como mínimo |
+
+- No ve ventas, clientes, fiados, productos, fotos, costos, gastos, vendedores ni celulares usados: no hay ruta, y su rol de base no puede leer el negocio.
+- De él no se guarda nombre, correo ni dirección de internet. El usuario sale al lado de cada pago y lo ven los demás administradores: que no sea su nombre completo.
+- Lo buscado no se anota ni va en la dirección de la página.
+- Quien entra al servidor puede leer la base entera: el límite es para el panel, no para quien lo mantiene.
 
 ## Fiados
 

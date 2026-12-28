@@ -44,7 +44,7 @@ Ajustes.contacto: Option<Celular>
 
 ## Qué supone de la 020
 
-Que está cerrada: `Administra`, `bitacora_admin`, `Filas::de_panel`, `en_el_panel`, `no-store`, «Bodega» y la regla de ESLint. No hay que cambiarla antes. La 021 le agrega un 409 a `panel_activar`, dos botones, y qué se lee cuando `celular` viene vacío, que la 020 no dice.
+Que está cerrada: `Administra`, `bitacora_admin`, `en_turno_del_panel`, `en_el_panel`, `no-store`, «Bodega» y la regla de ESLint. No hay que cambiarla antes. La 021 le agrega un 409 a `panel_activar`, dos botones, y qué se lee cuando `celular` viene vacío, que la 020 no dice. La tarea que corre en ese turno solo falla con un error de la base: un 409 o un 429 se devuelve adentro, como en `activar`.
 
 ## Pantallas
 

@@ -222,3 +222,6 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Panel del administrador | El navegador cierra una pregunta mientras se guarda → la respuesta tardía no tapa lo que se ve | 020 |
 | Panel del administrador | «Atrás» o «Salir» mientras se guarda un pago → un solo pago, y nada en la sesión siguiente | 020 |
 | Panel del administrador | Cerrar una pregunta mientras se guarda y seguir con otro pago → la respuesta tardía no cambia lo que se ve ni mueve el teclado | 020 |
+| Panel del administrador | Dejar el panel abierto y atrasar la hora de la computadora → a los 30 minutos quieto se cierra igual | 020 |
+| Panel del administrador | Cerrar la terminal a mitad de la orden y buscar la contraseña en los registros de Docker → no está | 020 |
+| Panel del administrador | Adelantar el reloj del servidor, entrar y corregirlo → los códigos no sirven hasta esa hora, y la orden lo arregla al momento | 020 |

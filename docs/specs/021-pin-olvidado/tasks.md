@@ -79,7 +79,7 @@ Hecho cuando: compilan y nadie más conoce su contenido.
 ## Implementación
 
 ### B1 · Servidor
-Contexto: `valores.md`, `plan.md`, ADR 0008, 0014 y 0015, `api/crates/servidor/src/{acceso,panel,intentos,pines,filas,main}.rs`, `api/crates/datos/src/{acceso,celulares,suscripcion,intentos}.rs`
+Contexto: `valores.md`, `plan.md`, ADR 0008, 0014 y 0015, `api/crates/servidor/src/{lib,acceso,panel,intentos,pines,filas,main}.rs`, `api/crates/datos/src/{acceso,celulares,suscripcion,intentos}.rs`
 Escribe en: `api/crates/{datos,servidor}/src/`, `api/.sqlx/` (con `scripts/preparar-sql.sh`)
 Hacer: los `todo!()`, con el orden de «Usar el código». El intento se cuenta en tarea aparte, como `contar_aparte`. Código y contacto, en tipos sin `Debug`. `CONTACTO_WHATSAPP` en `main.rs`, como `NOMBRES_CONTACTO`.
 Hecho cuando: `scripts/con-postgres.sh cargo test --workspace` y clippy en verde, y `infra/ci/generados.sh` no cambia nada.

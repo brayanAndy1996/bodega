@@ -37,4 +37,12 @@ React con Vite, y contraseña larga más TOTP.
 - TOTP no resiste una página falsa que pida el código. La llave de acceso sí, y puede agregarse después.
 - La red privada es la defensa más fuerte, pero es parte del despliegue, que va al final. Esta decisión no la impide.
 - Si se pierde el autenticador, se recupera desde el servidor, por SSH.
-- `totp-rs` existe; no lo compilé.
+- `totp-rs` 6.0.0: compilado y en uso desde la spec 020.
+
+## Desde la spec 020
+
+- Hechas dos de las cuatro acciones: buscar y activar. Restablecer un PIN y liberar un número, en la 021; el PIN temporal pasó a ser un código (ADR 0015).
+- Cómo nace la cuenta, qué bloquea a quien adivina y quién mueve el plan: ADR 0014.
+- La sesión vive en la memoria de la página: 30 minutos sin tocar nada, 8 horas como máximo.
+- «Sin permisos sobre ventas, clientes ni deudas» está comprobado, tabla por tabla. El rol sí lee cuentas y sesiones, porque sirve también al ingreso de las bodegas.
+- La red privada sigue abierta: se decide en la publicación, y debe cubrir también `/v1/panel/`, no solo la página.

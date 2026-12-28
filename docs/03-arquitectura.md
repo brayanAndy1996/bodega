@@ -36,7 +36,7 @@ flowchart LR
     SRV --> DISCO[("Disco: fotos")]
   end
   CEL -->|"HTTPS · JSON del contrato"| SRV
-  PANEL -->|"HTTPS · /panel"| SRV
+  PANEL -->|"HTTPS · /v1/panel"| SRV
   SRV -.->|"puerto con simulador"| OFF["Open Food Facts"]
   CEL -.->|"enlace wa.me"| WA[WhatsApp]
   CEL -.->|"Bluetooth · solo la app instalada"| TIQ[Tiquetera]
@@ -56,12 +56,14 @@ Un solo binario. `dominio` no conoce red ni base. WhatsApp se usa con enlaces, s
 | uuid, tower-http | 1.29.3 · 0.7.1 ✔ | Identificadores y trazas |
 | printpdf, reqwest | 0.14.0 · 0.13.5 ✔ | PDF de etiquetas y Open Food Facts (spec 018) |
 | image (solo JPEG), fs4 | 0.25.10 · 1.1.1 ✔ | Abrir una foto y escribirla de nuevo; cuánto queda libre en el disco (spec 019) |
-| totp-rs, rust_xlsxwriter, secrecy, tracing | 6.0 · 0.107 · 0.10 · 0.1 ◐ | Segundo paso, Excel, secretos y registros. Existen; no los compilé |
+| totp-rs (solo `alloc`) | 6.0.0 ✔ | Códigos de 6 cifras del administrador (spec 020) |
+| rust_xlsxwriter, secrecy, tracing | 0.107 · 0.10 · 0.1 ◐ | Excel, secretos y registros. Existen; no los compilé |
 | cargo-nextest, cargo-llvm-cov, cargo-mutants, cargo-deny, gitleaks | 0.9.154 · 0.9.4 · 27.1.0 | Pruebas, cobertura, mutantes, licencias y secretos |
 | Expo, TypeScript estricto | SDK 58 ◐ | Posterior a lo que conozco; se confirma en la spec 002 |
 | expo-camera, expo-sqlite, expo-secure-store, expo-router, expo-crypto, expo-file-system, expo-image-picker, expo-image-manipulator, expo-sharing, netinfo | 58.x · netinfo 12.1 ◐ | Escáner, catálogo y cola, token, pantallas, fotos y señal |
 | openapi-typescript, openapi-fetch | 7.13.0 ✔ · 0.17 ◐ | Cliente TypeScript generado |
-| React, Vite | 19 · 8 ◐ | Panel: mismo lenguaje y mismo cliente que la app |
+| React, Vite | 19.3.0 · 8.4.5 ✔ | Panel: mismo lenguaje y mismo cliente que la app |
+| vitest, jsdom, @testing-library/react | 5.1.2 · 26.1.0 · 16.3.3 ✔ | Pruebas del panel. No llegan a la página |
 
 No hay Redis, colas, servidor de archivos ni tareas en segundo plano.
 
@@ -111,9 +113,9 @@ Toda tabla de tienda lleva `bodega_id` en su clave y en sus referencias.
 
 | Tabla | Columnas clave | Reglas |
 | --- | --- | --- |
-| `bodegas` | plan, prueba y pago hasta, `version`, cuántos códigos propios creó, `revisadas_hasta` | El estado (prueba, activa, gracia, solo ver) se calcula con la hora del servidor. `revisadas_hasta` es la `version` hasta la que el dueño miró las ventas marcadas; nunca vuelve atrás. Ningún rol en ejecución puede borrarla |
+| `bodegas` | plan, prueba y pago hasta, `version`, cuántos códigos propios creó, `revisadas_hasta` | El estado (prueba, activa, gracia, solo ver) sale del día de la base; las fechas las suma solo `dominio`. El plan y el pago solo los mueve `pagos_suscripcion`. `revisadas_hasta` es la `version` hasta la que el dueño miró las ventas marcadas; nunca vuelve atrás. Ningún rol en ejecución puede borrarla |
 | `usuarios` | celular, rol, `pin_hash`, activo | Celular único entre los activos. El rol de tienda no puede leer `pin_hash` |
-| `sesiones` | usuario, celular físico (`dispositivo`), `modelo` según él mismo, huella del token, si es conocido, último uso (se anota cada 10 minutos), cierre y motivo, cuándo el dueño le quitó el acceso al celular (`apartada_en`) | Un celular está **abierto** si tiene alguna sesión sin cerrar, usada en los últimos 90 días y de una persona activa. Uno en Básico; cinco en Negocio. Se cuentan celulares, no sesiones, con el candado de la bodega (ADR 0008). La lista del dueño no dice el `dispositivo`. `apartada_en` se pone en todas las de ese celular, también en las ya cerradas. `mb_tienda` no lee esta tabla |
+| `sesiones` | usuario, celular físico (`dispositivo`), `modelo` según él mismo, huella del token, si es conocido, último uso (se anota cada 10 minutos), cierre y motivo, cuándo el dueño le quitó el acceso al celular (`apartada_en`) | Un celular está **abierto** si tiene alguna sesión sin cerrar, usada en los últimos 90 días y de una persona activa. Uno en Básico; cinco en Negocio. Al pasar a Básico queda el último que usó el dueño, y los demás se cierran con `cambio_de_plan`. Se cuentan celulares, no sesiones, con el candado de la bodega (ADR 0008). La lista del dueño no dice el `dispositivo`. `apartada_en` se pone en todas las de ese celular, también en las ya cerradas. `mb_tienda` no lee esta tabla |
 | `intentos_ingreso` | clave (huella, sin celular ni dirección), fallos, bloqueado hasta | El intento se cuenta antes de comprobar el PIN |
 | `productos` | código, nombre, por unidad o kilo, precio, `stock`, `contado`, mínimo, vencimiento, `foto`, oculto, `version`, `edicion` | Código único por bodega. No guarda costos. `stock` y `contado` (si alguien ya dijo cuánto hay) solo los mueve el libro. `edicion` no sube al mover el stock ni al cambiar solo el costo o la foto. El vencimiento es uno solo, el más próximo; al recibir se decide cuál queda (spec 017). `foto` es solo el identificador de la que tiene ahora: la imagen va en el disco. Ningún producto nace con foto, y dos de una bodega nunca comparten una: lo exige la base |
 | `costos` | producto, pagado, cantidad que llegó, si es por kilo, `version`, quién | Solo se agrega, sin dividir. Vale la de mayor `version` contada como hoy se vende el producto. Solo sale por las rutas `/dueno/`; desde la 006, la venta la lee para guardar su costo |
@@ -126,7 +128,12 @@ Toda tabla de tienda lleva `bodega_id` en su clave y en sus referencias.
 | `compras` | la llegada (mismo identificador), proveedor, pagado; los dos opcionales | Solo se agrega. Solo el dueño. Sin fila, se anotó por la ruta de todos: la del vendedor |
 | `gastos` | concepto, monto, fecha, quién y cuándo lo anotó, quién y cuándo lo quitó | Solo el dueño: solo sale por las rutas `/v1/dueno/`. El identificador nace en el celular. Lo anotado no se cambia ni se borra: solo se quita, y deja de salir y de sumar. No se resta de la ganancia ni mueve ningún saldo. El concepto no va a registros, errores ni bitácora. `mb_plataforma` no la lee |
 | `bitacora` | quién, celular, acción, antes y después | Solo se agrega. Sin nombres ni celulares de clientes. Vender no anota nada: la venta dice quién, cuándo y desde qué celular |
-| `administradores`, `bitacora_admin`, `pagos_suscripcion` | | Solo el rol de plataforma |
+| `administradores` | usuario, contraseña cifrada, `sal`, paso del último código usado | La clave de los códigos no está: sale de la clave del servidor y la `sal`. Las crea y renueva solo `mb_migra`, con una orden (ADR 0014) |
+| `sesiones_admin` | huella del token, administrador, inicio, último uso, cierre | Aparte de `sesiones`: un token de bodega no sirve en el panel, ni al revés. 30 minutos sin pedir nada, 8 horas como máximo |
+| `bitacora_admin` | quién, cuándo, acción, bodega, pago, céntimos | Solo se agrega: el servidor no puede ni leerla. Sin nombres ni celulares. No apunta a `bodegas`: queda aunque la bodega se borre. Nadie la cambia; se borra solo lo de más de 2 años |
+| `pagos_suscripcion` | bodega, `numero`, quién, meses, monto, plan y fecha que deja, los de antes, a cuál deshace | Solo se agrega. Es el libro del plan: lo mueve un disparador (ADR 0014). La última es la de mayor `numero`, no la de mayor hora. Una activación se deshace una vez. Se va con su bodega |
+
+`mb_tienda` no puede leer ninguna de estas cuatro.
 
 - **Totales**: no se guarda ninguno. El resumen (RF-043) se suma en la base en cada pedido: una venta atrasada o una anulación cambia días ya pasados.
 - **Dinero**: céntimos enteros. `Dinero` y `Costo` son tipos distintos. En JSON, un número entero.
@@ -147,17 +154,20 @@ Toda tabla de tienda lleva `bodega_id` en su clave y en sus referencias.
 | Los libros solo se agregan | Sin permiso de `UPDATE` ni `DELETE` ✔ | Base de datos |
 | El stock solo lo mueve su libro | Disparador; el rol de tienda no puede escribir `stock` ni `contado`, ni ejecutar la función ✔ | Base de datos |
 | La deuda solo la mueve su libro | Disparador; el rol de tienda no puede escribir `deuda` ni `ultima_vez`, ni ejecutar la función ✔ | Base de datos |
+| El plan y la fecha de pago solo los mueve su libro | Dos disparadores: uno toma el candado y copia lo de antes; el otro mueve la bodega con la fila ya guardada. `mb_plataforma` no puede escribir `plan` ni `pago_hasta`, tampoco al registrar ✔ | Base de datos |
 | Ni el nombre ni el celular de un cliente en registros o errores | `Cliente` escribe a mano su `Debug`, sin ellos; lo que escribe una persona no tiene. Una prueba provoca cada error y lee todo lo que escribe el servidor ✔ | Compilación, CI 2 |
-| El panel no lee ventas ni clientes | `mb_plataforma` no tiene permisos sobre esas tablas ✔ | Base de datos |
+| El panel no lee ventas ni clientes | `mb_plataforma` no tiene permisos sobre ventas, clientes, cuentas, productos, costos, compras ni gastos, y no lee las bitácoras ✔. Ese rol sirve también al ingreso y sí lee `usuarios` y `sesiones`: que eso no salga por el panel lo cuida la lista cerrada de campos, comparada con `openapi.json` ✔ | Base de datos, CI 1 |
+| Toda ruta del panel pide su sesión | El extractor `Administra`; una prueba recorre `/v1/panel/` en `openapi.json` ✔ | CI 1 y 2 |
+| El panel no guarda nada en el navegador ni ejecuta un nombre | ESLint prohíbe los almacenes, las cookies y meter HTML; la política de `panel/cabeceras.ts` lo corta aunque algo se escape ✔ | CI 1, navegador |
 | Dos celulares no se pisan | Toda escritura bloquea primero la fila de su bodega ✔ | Envoltorio |
 | Saldo igual a la suma de su libro | Comprobación tras cada prueba de integración | CI 2 |
 | Costos fuera del alcance del vendedor | Solo las rutas `/dueno/` pueden devolver `Costo`, ni nada que nombre un costo o una ganancia; lo revisa una prueba sobre `openapi.json` ✔. El celular nunca los guarda: la ganancia del resumen vive solo en memoria | CI 1 |
-| Una bodega no deja sin conexiones a otra | Filas en el servidor, de uno en uno y con 5 s de espera como máximo, para siete usos: lo que una bodega guarda; sus resúmenes; sus etiquetas, con dos turnos de dibujo para todo el servidor; poner y quitar fotos; ver fotos; cambiar un PIN y cerrar un celular (accesos), para que no esperen detrás de las ventas; y entrar, por conexión y por número. Al tomar el turno de un resumen, de unas etiquetas o de una foto se mira otra vez la sesión; en el resumen, también el rol. Para todo el servidor, dos fotos se escriben de nuevo a la vez y ocho trabajos usan el disco. La fila y el turno del disco duran hasta que ese trabajo termina, aunque el pedido ya se haya respondido ✔ | CI 2 |
+| Una bodega no deja sin conexiones a otra | Filas en el servidor, de uno en uno y con 5 s de espera como máximo, para ocho usos: lo que pide cada administrador; lo que una bodega guarda; sus resúmenes; sus etiquetas, con dos turnos de dibujo para todo el servidor; poner y quitar fotos; ver fotos; cambiar un PIN y cerrar un celular (accesos), para que no esperen detrás de las ventas; y entrar, por conexión y por número. Al tomar el turno de un resumen, de unas etiquetas, de una foto o de algo del panel se mira otra vez la sesión; en el resumen, también el rol. Para todo el servidor, dos fotos se escriben de nuevo a la vez y ocho trabajos usan el disco. La fila y el turno del disco duran hasta que ese trabajo termina, aunque el pedido ya se haya respondido ✔ | CI 2 |
 | Ninguna ruta entrega datos de otra bodega | Prueba que recorre todas las rutas de `openapi.json` con identificadores ajenos | CI 2 |
 | Contrato sincronizado | El CI regenera `openapi.json` y el cliente, y falla si cambian | CI 1 |
 | Mismo cálculo en Rust y TypeScript | `vectores/calculo.json`, generado por Rust; lo ejecutan las dos suites | CI 1 |
 | En la app, el dinero se opera solo en `calculo/` | Tipo marcado `Centimos` y regla de ESLint | Tipos, CI 1 |
-| Secretos | Variables de entorno en un tipo que no se puede imprimir; `Pin` y `Token` sin `Debug`; gitleaks | Compilación, CI 1 |
+| Secretos | Variables de entorno en un tipo que no se puede imprimir; `Pin`, `Token` y `Secreto` sin `Debug`; gitleaks | Compilación, CI 1 |
 | Nada externo dentro de una transacción | Los puertos externos no reciben la transacción | Compilación |
 
 En CI 2, las pruebas con base que miden tiempos corren solas (`api/.config/nextest.toml`): una nueva entra ahí por su nombre o en la lista. El trabajo `base` no para en la primera falla.
@@ -198,7 +208,7 @@ Siguen partidos: costo (M2, M4) y producto (M13); código (M10) y su PDF (M13); 
 2. **Una deuda mal anotada.** La deuda sale de un libro que solo se agrega.
 3. **El vendedor roba usando la app.** La app deja rastro y avisa al dueño; no lo impide.
 4. **Un extraño entra, o deja fuera al dueño.** Con el bloqueo nuevo, un ataque repartido contra 1 000 números logra unos 10 000 intentos al día, no 480 000: una cuenta cada 100 días, y a la vista. Si se filtra la base, la clave externa impide adivinar los PIN.
-5. **Alguien toma el panel.** Segundo paso, registro de acciones y un rol de base sin acceso a ventas. Aun así puede restablecer un PIN: por eso avisa y cierra sesiones.
+5. **Alguien toma el panel.** Segundo paso, registro de acciones y un rol de base sin acceso a ventas. Aun así ve el nombre y el celular de todas las bodegas, puede cambiarles el plan, que se deshace, y desde la 021 crear un código para entrar en una: por eso avisa y cierra sesiones.
 
 **Celular robado**: el remedio es cambiar el PIN. **Hueco hasta la 021**: si quedó abierto con la cuenta del dueño y lleva una app alterada que cierra todo sin parar, el dueño no llega a cambiarlo. En Básico no pasa.
 

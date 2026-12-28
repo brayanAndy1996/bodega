@@ -261,7 +261,7 @@ Con `rol: vendedor` en la sesión, la app no pide ninguna ruta del dueño. **Una
 | Inicio, una vez | un vendedor entró con código | Listo. Ya vale tu PIN. |
 | Cuenta, vendedor | el cliente no tiene celular | Para recordarle, pídele al dueño que agregue su celular. |
 | Mi plan | Negocio · Básico | suma «Hasta 10 vendedores» · «Sin vendedores. Los que tenías quedan sin acceso.» |
-| Panel, Activar | pasa a Básico, tras lo de los celulares | Si tiene vendedores, quedarán sin acceso. |
+| Panel, Activar y Deshacer | pasa a Básico, tras lo de los celulares | Si tiene vendedores, quedarán sin acceso. |
 | Compras | una sin monto | — · Falta lo que pagaste. Toca para escribirlo. |
 | | la anotó un vendedor | Gaseosa · 6 · — · 20 de diciembre · La anotó María |
 | Compra | sin monto | ¿Cuánto pagaste por todo? · ¿A quién le compraste? (opcional) · Vale para lo que vendas desde ahora. Lo ya vendido no cambia. · Guardar |

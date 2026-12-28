@@ -9,7 +9,7 @@
 | `api/crates/servidor/src/` | `{vendedores,compras}.rs`, nuevos; `sesion.rs`, `fallo.rs`, `acceso.rs`, `pin_olvidado.rs`, `lib.rs`, y las que guardan |
 | `cliente/src/acceso.ts` | seis llamadas, ocho códigos, tres campos |
 | `app/src/` | `vendedores/`, `acceso/rol.ts`, `app/vendedores/`, `gastos/HojaCompra.tsx`, nuevos; las de «Lo que no ve un vendedor»; `acceso/sesion.ts`, `app/{ajustes,por-enviar,productos,index}.tsx` |
-| `panel/src/` | una frase en «Activar» |
+| `panel/src/` | una frase en «Activar» y «Deshacer» |
 
 ## Contratos
 
@@ -35,7 +35,7 @@ CREATE POLICY se_completa ON compras AS RESTRICTIVE FOR UPDATE TO mb_tienda
 Base::escribir_como(quien, Puede::{Cualquiera, Dueno})   // `escribir` queda solo para vender
 pub fn ya_no_puede(error: &Error) -> Option<NoPuede>     // SinAcceso: 401 · NoEsDueno: 403
 Base::{vendedores, agregar_vendedor, dar_codigo, quitar_vendedor, salir_del_celular}
-pub(crate) fn quitar_por_plan(tx, bodega)                // dentro de «quedar en Básico» (020)
+pub(crate) fn quitar_por_plan(tx, bodega)                // antes de `dejar_uno` (020)
 Escritura::{completar_compra, anular_compra}
 Cuenta.{pin_hash: Option<String>, rol: Rol}
 ```
@@ -54,7 +54,7 @@ Cuenta.{pin_hash: Option<String>, rol: Rol}
 
 Que están cerradas y sin cambios en lo que usa. No pide tocarlas antes; si difieren, K0 corrige esta spec.
 
-- **020**: una sola función para quedar en Básico, con motivo `cambio_de_plan`.
+- **020**: `dejar_uno`, que llaman `activar` y `deshacer`. Primero se quita a los vendedores: si no, puede quedar abierto uno.
 - **021**: `codigos_de_pin`, `POST /v1/pin/olvidado`, el lector del código y el permiso para cambiar `activo`. Esta spec lo abre a vendedores y cambia tres textos.
 - **022**: `solo_ver_desde`, `confirmar`, `NoSeAnota`, «Mi plan», y la prueba que obliga a clasificar cada ruta que escribe.
 

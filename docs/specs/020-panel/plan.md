@@ -61,7 +61,7 @@ semilla, paso_del_codigo, crear_administrador   // la hora se les pasa
 
 | Cuál | Versión | Licencia | Para |
 | --- | --- | --- | --- |
-| `totp-rs`, solo `alloc` | 6.0.0 | MIT | Códigos y base32. Trae 2 más, permisivas |
+| `totp-rs`, solo `alloc` | 6.0.0 | MIT | Códigos y base32. Trae 3 más, permisivas |
 | `vitest` | 5.1.2 | MIT | Probar el panel |
 | `jsdom` | 26.1.0 | MIT | Página simulada; ya está |
 | `@testing-library/react` · `dom` | 16.3.3 · 10.4.2 | MIT | Tocar y leer |

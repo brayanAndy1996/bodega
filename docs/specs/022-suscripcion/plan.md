@@ -14,7 +14,7 @@
 
 ## Contratos
 
-`contrato/openapi.json`. La base, probada en PostgreSQL 16 sobre la 0017:
+`contrato/openapi.json`. La base, probada en PostgreSQL 16 sobre la 0017 del esqueleto; K0 lo repite sobre la definitiva:
 
 ```sql
 ALTER TABLE bodegas ADD COLUMN suscripcion_en timestamptz NOT NULL DEFAULT now();
@@ -44,7 +44,7 @@ usePlan(): { plan: MiSuscripcion | null; estado: 'cargando' | 'listo' | 'sin_con
 
 **Ojo: esto compila y dice mentira.**
 - Sin su rama en `From<datos::Error>`, el 403 sale como 503 y cierra la fila de la bodega.
-- `CREATE OR REPLACE` borra lo que no se repite: `SECURITY DEFINER` y `search_path` van otra vez.
+- `CREATE OR REPLACE` borra lo que no se repite: `SECURITY DEFINER` y `search_path` van otra vez. `mover_suscripcion` es ahora `AFTER` y compara con lo de antes: se le agrega la columna a ese `UPDATE`, y `pagos_suscripcion_antes` no se toca.
 - Una bodega se vence en una prueba moviendo `prueba_hasta` **y** `suscripcion_en`: con la segunda en hoy, empieza hoy.
 - `poner` una foto escribe el disco antes de `confirmar`: se mira en su primer paso, con el candado, y solo si la foto es nueva.
 - El dato vale después de esperar el candado, no antes: si no, una venta que esperaba al activar saldría marcada.

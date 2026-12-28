@@ -250,7 +250,7 @@ Una columna de 560 de ancho como máximo, igual en computadora y en celular.
 
 - El monto acepta punto o coma, y dos decimales como máximo. `30.` y `.5` no valen. El aviso sale al salir de la casilla; «Sí, activar» sigue apagado hasta que todo esté bien. Se convierte a céntimos sin decimales de por medio.
 - Un 409 cierra el formulario, muestra el mensaje y trae la bodega de ahora. No reenvía solo.
-- «Probar de nuevo» usa el mismo `activacion_id`, también tras un 503. Mientras no se sabe, el formulario no se puede cambiar. «Cancelar» tras no saber si se guardó trae la bodega otra vez.
+- «Probar de nuevo» usa el mismo `activacion_id`, también tras un 503, que se lee como «sin respuesta». Mientras no se sabe, el formulario no se puede cambiar. «Cancelar» tras no saber si se guardó trae la bodega otra vez.
 - «Atrás» del navegador va a la lista, no fuera del panel. La dirección nunca lleva un nombre, un celular ni un token.
 - «Salir» lleva a «Ingreso» aunque no haya internet: la sesión vence sola en el servidor. Un pedido sin respuesta se corta a los 10 segundos. El tiempo con la computadora suspendida también cuenta.
 - Tras «Salir», «Atrás» no muestra nada de antes. Una respuesta tardía de otra sesión se bota.

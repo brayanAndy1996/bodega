@@ -568,6 +568,147 @@ async fn una_bomba_disfrazada_se_rechaza(_: PgPoolOptions, conexion: PgConnectOp
     assert_eq!(pesan, Vec::<usize>::new());
 }
 
+/// Un azar que da siempre lo mismo.
+fn azar(mut semilla: u64) -> impl FnMut(usize) -> usize {
+    move |tope| {
+        semilla ^= semilla << 13;
+        semilla ^= semilla >> 7;
+        semilla ^= semilla << 17;
+        usize::try_from(semilla >> 33).unwrap() % tope
+    }
+}
+
+/// Dónde empieza cada tramo de la cabecera.
+fn comienzos(jpeg: &[u8]) -> Vec<usize> {
+    let mut lugar = 2;
+    let tramos = segmentos(jpeg).into_iter().map(|(_, contenido)| {
+        let este = lugar;
+        lugar += 4 + contenido.len();
+        este
+    });
+    tramos.collect()
+}
+
+/// Cabeceras armadas al azar sobre fotos de otra medida: marcas de cualquier clase, relleno, `DNL` y
+/// tramos que esconden una de 600 × 600. Unas pocas se abren, porque la medida de verdad quedó dentro de
+/// un tramo: las dos lecturas ven la de 600, y eso sale.
+#[test]
+fn al_azar_no_se_abre_nada_que_no_mida_600() {
+    let mut azar = azar(0x0019_0600);
+    let madres = [imagen(4, 640, 640), imagen(4, 1_200, 600), gigante(2_000)];
+    let byte = |n: usize| u8::try_from(n).unwrap();
+    for vuelta in 0..20_000 {
+        let mut foto = madres[vuelta % 3].clone();
+        for _ in 0..=azar(3) {
+            let mut trozo = vec![0xFF; 1 + azar(3)];
+            if azar(4) == 0 {
+                trozo.extend([0, 0xFF]);
+            }
+            let mut adentro = vec![0; azar(3)];
+            if azar(3) == 0 {
+                adentro.extend([0xFF, byte(azar(256)), 0, byte(2 + azar(16))]);
+            }
+            adentro.extend([0xFF, [0xC0, 0xC1, 0xC2, 0xC3, 0xCB, 0xDC][azar(6)]]);
+            adentro.extend([0, 11, 8, 2, 88, 2, 88, 1, 1, 0x11, 0]);
+            trozo.extend([byte(azar(256)), 0, byte(1 + adentro.len() + azar(4))]);
+            trozo.extend(adentro);
+            let lugares = comienzos(&madres[vuelta % 3]);
+            let lugar = lugares[azar(lugares.len())];
+            foto.splice(lugar..lugar, trozo);
+        }
+        if let Some(sale) = rehacer(&foto) {
+            solo_imagen(&sale, &format!("vuelta {vuelta}: {:02X?}", &foto[..80]));
+        }
+    }
+}
+
+/// Un JPEG gris, liso, con una marca de reinicio en cada fila de bloques.
+fn con_reinicios() -> Vec<u8> {
+    let mut jpeg = vec![0xFF, 0xD8];
+    jpeg = [jpeg, vec![0xFF, 0xDB, 0, 67, 0], vec![1; 64]].concat();
+    jpeg.extend([0xFF, 0xC0, 0, 11, 8, 2, 88, 2, 88, 1, 1, 0x11, 0]);
+    for tabla in [0x00, 0x10] {
+        jpeg.extend([0xFF, 0xC4, 0, 20, tabla, 1]);
+        // Una palabra de un bit: «nada».
+        jpeg.extend([0; 16]);
+    }
+    jpeg.extend([0xFF, 0xDD, 0, 4, 0, 75]);
+    jpeg.extend([0xFF, 0xDA, 0, 8, 1, 1, 0, 0, 63, 0]);
+    for fila in 0..75_u8 {
+        if fila > 0 {
+            jpeg.extend([0xFF, 0xD0 + (fila - 1) % 8]);
+        }
+        // Dos bits por bloque: 150, y el último byte completo con unos.
+        jpeg.extend([0; 18]);
+        jpeg.push(0x03);
+    }
+    jpeg.extend([0xFF, 0xD9]);
+    jpeg
+}
+
+/// Lo que traen las fotos de Android y de iPhone, junto y por separado: ninguna se rechaza.
+#[test]
+fn lo_que_trae_la_foto_de_un_celular_entra() {
+    let miniatura = [b"Exif\0\0MM\0*".as_slice(), &imagen(2, 160, 120)].concat();
+    let perfil = [b"ICC_PROFILE\0\x01\x01".as_slice(), &[7; 500]].concat();
+    let trozos: [(&str, u8, &[u8]); 7] = [
+        ("EXIF con miniatura", 0xE1, &miniatura),
+        ("XMP", 0xE1, b"http://ns.adobe.com/xap/1.0/\0<x/>"),
+        ("perfil de color", 0xE2, &perfil),
+        ("MPF", 0xE2, b"MPF\0MM\0*\0\0\0\x08"),
+        ("IPTC", 0xED, b"Photoshop 3.0\08BIM"),
+        ("APP14", 0xEE, b"Adobe\0\x64\0\0\0\0\x01"),
+        ("comentario", 0xFE, b"inventado"),
+    ];
+    let segunda = imagen(2, 900, 1_200);
+    for (cual, foto) in [
+        ("en color", jpeg(3)),
+        ("en gris", en_gris()),
+        ("progresiva", progresivo(10)),
+        ("con reinicios", con_reinicios()),
+    ] {
+        let mut con_todo = foto.clone();
+        for (trozo, marca, contenido) in trozos {
+            let una = con_segmento(&foto, marca, contenido);
+            let sale = rehacer(&una).unwrap_or_else(|| panic!("no entró {cual} con {trozo}"));
+            solo_imagen(&sale, cual);
+            con_todo = con_segmento(&con_todo, marca, contenido);
+        }
+        // El iPhone pega detrás la segunda imagen que anuncia el MPF.
+        let con_todo = [con_todo, segunda.clone()].concat();
+        let sale = rehacer(&con_todo).unwrap_or_else(|| panic!("no entró {cual} con todo"));
+        solo_imagen(&sale, cual);
+        if cual == "en color" {
+            es_la(3, &sale);
+        }
+    }
+}
+
+/// Lo que se guarda lo tiene que poder guardar el celular, que acepta hasta 300 000 bytes: si no, el
+/// servidor dice que sí y ningún celular la muestra. Puntos blancos y negros al azar, muy comprimidos.
+#[test]
+fn lo_que_entra_cabe_en_el_celular() {
+    let mut azar = azar(0x0019_0300);
+    let puntos = image::RgbImage::from_fn(600, 600, |_, _| {
+        image::Rgb([0; 3].map(|_: u8| if azar(2) == 0 { 0 } else { 255 }))
+    });
+    let foto = (1..=50).rev().find_map(|calidad| {
+        let mut foto = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut foto, calidad)
+            .encode_image(&puntos)
+            .unwrap();
+        (foto.len() <= PESO_MAXIMO).then_some(foto)
+    });
+    let foto = foto.unwrap();
+    // Rechazarla también vale.
+    let pesa = rehacer(&foto).map_or(0, |sale| sale.len());
+    assert!(
+        pesa <= 300_000,
+        "llega con {} y queda con {pesa}",
+        foto.len()
+    );
+}
+
 // --- Cortes ---
 
 /// Un celular con mala señal pone, cambia y quita, y cada pedido se corta en cualquier momento. Nunca

@@ -279,7 +279,7 @@ export function Formulario({
     if (resultado.estado === 'listo') {
       const { producto } = resultado.datos;
       await guardarEnCatalogo(sesion.token, producto);
-      const envio = await foto.enviar(sesion.token, id);
+      const envio = await foto.enviar(sesion.token, producto);
       if (envio.estado === 'listo') return setGuardado(true);
       if (envio.estado === 'cerrada') return cerrar(envio.mensaje);
       // El producto ya entró: el próximo toque lo edita, con su código, y manda lo que falta.

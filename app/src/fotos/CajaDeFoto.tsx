@@ -47,6 +47,10 @@ export function useFotoDelFormulario(original?: Producto) {
   const [vista, setVista] = useState(original?.foto ?? undefined);
   const [elegida, setElegida] = useState<FotoElegida | null>(null);
   const [quitada, setQuitada] = useState(false);
+  // Otro celular la cambió y aquí todavía se ve la elegida: la de ahora no se quita sin haberla visto.
+  const [sinVer, setSinVer] = useState(false);
+  /** Las que se enviaron desde aquí: una pudo entrar aunque la respuesta se perdiera. */
+  const enviadas = useRef(new Set<string>());
   /** El archivo de la elegida mientras sea de este formulario. */
   const suyo = useRef<string | null>(null);
 
@@ -71,22 +75,28 @@ export function useFotoDelFormulario(original?: Producto) {
     await guardarEnCatalogo(token, resultado.producto);
   }
 
-  /** Con el producto ya guardado: pone la elegida, o quita la que se quitó. */
-  async function enviar(token: string, producto: string): Promise<Envio> {
+  /** Con el producto ya guardado, como lo devolvió el servidor: pone la elegida, o quita la que se quitó. */
+  async function enviar(token: string, { id: producto, foto }: Producto): Promise<Envio> {
     const url = direccionDelServidor();
+    // La que hay ahora, si se vio aquí o se envió desde aquí.
+    const suya = foto && enviadas.current.has(foto) ? foto : vista;
     if (elegida) {
       const jpeg = await leer(elegida.uri);
       if (!jpeg) {
         dejarElegida(null);
         return { estado: 'fallo', aviso: faltaLaFoto(NO_SALIO.no_se_abre) };
       }
-      const resultado = await ponerFoto(url, token, producto, elegida.id, vista ?? null, jpeg);
+      enviadas.current.add(elegida.id);
+      // Si la que ya entró es esta misma, se repite el envío tal cual.
+      const antes = suya === elegida.id ? vista : suya;
+      const resultado = await ponerFoto(url, token, producto, elegida.id, antes ?? null, jpeg);
       if (resultado.estado === 'listo') {
         // Antes que el catálogo: si no, se bajaría la que ya está aquí.
         await guardarPuesta(token, elegida.id, elegida.uri);
         suyo.current = null;
         setElegida(null);
         setVista(elegida.id);
+        setSinVer(false);
         await guardarEnCatalogo(token, resultado.datos);
         return { estado: 'listo' };
       }
@@ -94,11 +104,12 @@ export function useFotoDelFormulario(original?: Producto) {
       if (resultado.codigo === 'sesion_cerrada') {
         return { estado: 'cerrada', mensaje: resultado.mensaje };
       }
+      if (resultado.producto) setSinVer(true);
       await rechazo(token, resultado);
       return { estado: 'fallo', aviso: faltaLaFoto(resultado.mensaje) };
     }
-    if (!quitada || !vista) return { estado: 'listo' };
-    const resultado = await quitarFoto(url, token, producto, vista);
+    if (!quitada || !suya) return { estado: 'listo' };
+    const resultado = await quitarFoto(url, token, producto, suya);
     if (resultado.estado === 'listo') {
       setVista(undefined);
       setQuitada(false);
@@ -129,8 +140,10 @@ export function useFotoDelFormulario(original?: Producto) {
       setQuitada(false);
     },
     quitar: () => {
+      // Con la de otro celular sin ver, solo se descarta la elegida: para quitar esa, otro toque.
+      setQuitada(!(elegida && sinVer));
+      setSinVer(false);
       dejarElegida(null);
-      setQuitada(true);
     },
     enviar,
   };

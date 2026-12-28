@@ -37,18 +37,12 @@ export async function reducir(origen: string | PictureRef): Promise<Reducida> {
   const archivos = await cargarArchivos();
   if (!archivos) return { estado: 'sin_modulo' };
   const alEmpezar = vecesBorradas();
-  let limpiar: (queda?: string) => void = () => {};
   try {
-    limpiar = anotarLoQueHay(archivos);
     const hecha = await prepararla(archivos, origen);
-    if (vecesBorradas() !== alEmpezar) {
-      limpiar();
-      return { estado: 'no_se_abre' };
-    }
-    limpiar(hecha.estado === 'lista' ? hecha.uri : undefined);
-    return hecha;
+    if (hecha.estado !== 'lista' || vecesBorradas() === alEmpezar) return hecha;
+    descartar(archivos, hecha.uri);
+    return { estado: 'no_se_abre' };
   } catch {
-    limpiar();
     return { estado: 'sin_espacio' };
   } finally {
     if (typeof origen === 'string') quitarArchivo(archivos, origen);
@@ -58,25 +52,69 @@ export async function reducir(origen: string | PictureRef): Promise<Reducida> {
 /** La que no se va a guardar: al elegir otra o al salir del formulario. Nunca lanza. */
 export async function borrarElegida(uri: string): Promise<void> {
   const archivos = await cargarArchivos();
-  if (archivos) quitarArchivo(archivos, uri);
+  if (archivos) descartar(archivos, uri);
 }
 
-/**
- * Devuelve cómo borrar lo que el achicador deje desde ahora, menos `queda`. Al fallar no dice qué
- * archivo empezó, y en su carpeta puede estar la que el formulario ya tenía.
- */
-function anotarLoQueHay({ Directory, Paths }: Archivos) {
-  const carpeta = new Directory(Paths.cache, DEL_ACHICADOR);
-  const habia = new Set(loQueHay(carpeta).map((uno) => uno.name));
-  return (queda?: string) => {
-    try {
-      for (const uno of loQueHay(carpeta)) {
-        if (!habia.has(uno.name) && !queda?.endsWith(`/${uno.name}`)) quitar(uno);
-      }
-    } catch {
-      // Se van con «Salir».
+// Puede haber dos preparándose: quien vuelve a la mitad y toma otra. Ninguna espera a la otra, y
+// ninguna borra lo de la otra.
+/** Los nombres de lo que hizo el achicador y todavía es de alguien. */
+const deAlguien = new Set<string>();
+let escribiendo = 0;
+/** Una escritura falló: quedó un archivo, y el achicador no dice cuál. */
+let hayRestos = false;
+
+const nombreDe = (uri: string) => uri.slice(uri.lastIndexOf('/') + 1);
+
+function descartar(archivos: Archivos, uri: string) {
+  deAlguien.delete(nombreDe(uri));
+  quitarArchivo(archivos, uri);
+}
+
+async function escribir(
+  archivos: Archivos,
+  { SaveFormat }: Achicador,
+  cuadrada: Imagen,
+  compress: number,
+): Promise<string> {
+  olvidarLasQueNoEstan(archivos);
+  escribiendo += 1;
+  try {
+    const { uri } = await cuadrada.saveAsync({ compress, format: SaveFormat.JPEG });
+    deAlguien.add(nombreDe(uri));
+    return uri;
+  } catch (error) {
+    hayRestos = true;
+    throw error;
+  } finally {
+    escribiendo -= 1;
+    // Con otra a medio escribir no se sabe cuál es el resto: lo borra la última que termine.
+    if (hayRestos && escribiendo === 0) borrarRestos(archivos);
+  }
+}
+
+const enSuCarpeta = ({ Directory, Paths }: Archivos) =>
+  loQueHay(new Directory(Paths.cache, DEL_ACHICADOR));
+
+/** Las que pasaron a las guardadas o se fueron con «Salir». */
+function olvidarLasQueNoEstan(archivos: Archivos) {
+  try {
+    const hay = new Set(enSuCarpeta(archivos).map((uno) => uno.name));
+    for (const nombre of deAlguien) if (!hay.has(nombre)) deAlguien.delete(nombre);
+  } catch {
+    // Recordar de más no borra nada.
+  }
+}
+
+/** Lo que no es de nadie. */
+function borrarRestos(archivos: Archivos) {
+  hayRestos = false;
+  try {
+    for (const uno of enSuCarpeta(archivos)) {
+      if (!deAlguien.has(uno.name)) quitar(uno);
     }
-  };
+  } catch {
+    // Se van con «Salir».
+  }
 }
 
 async function prepararla(archivos: Archivos, origen: string | PictureRef): Promise<Reducida> {
@@ -115,16 +153,22 @@ async function recortar({ ImageManipulator }: Achicador, origen: string | Pictur
 
 /** Con la mejor calidad que entre en el tope. Lanza si no se puede escribir. */
 async function guardarla(
-  { File }: Archivos,
-  { SaveFormat }: Achicador,
+  archivos: Archivos,
+  achicador: Achicador,
   cuadrada: Imagen,
 ): Promise<Reducida> {
-  for (const compress of CALIDADES) {
-    const { uri } = await cuadrada.saveAsync({ compress, format: SaveFormat.JPEG });
-    const jpeg = await new File(uri).bytes();
-    // Sin espacio, Android la deja cortada y no avisa.
-    if (jpeg.at(-2) !== 0xff || jpeg.at(-1) !== 0xd9) return { estado: 'sin_espacio' };
-    if (jpeg.length <= PESO_MAXIMO) return { estado: 'lista', id: randomUUID(), uri };
+  for (const calidad of CALIDADES) {
+    const uri = await escribir(archivos, achicador, cuadrada, calidad);
+    let sirve = false;
+    try {
+      const jpeg = await new archivos.File(uri).bytes();
+      // Sin espacio, Android la deja cortada y no avisa.
+      if (jpeg.at(-2) !== 0xff || jpeg.at(-1) !== 0xd9) return { estado: 'sin_espacio' };
+      sirve = jpeg.length <= PESO_MAXIMO;
+      if (sirve) return { estado: 'lista', id: randomUUID(), uri };
+    } finally {
+      if (!sirve) descartar(archivos, uri);
+    }
   }
   return { estado: 'no_se_abre' };
 }

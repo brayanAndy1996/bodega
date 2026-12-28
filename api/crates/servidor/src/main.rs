@@ -13,7 +13,7 @@ use hyper_util::rt::{TokioIo, TokioTimer};
 use hyper_util::server::graceful::GracefulShutdown;
 use hyper_util::service::TowerToHyperService;
 use secrecy::SecretString;
-use servidor::{Ajustes, Extremo, Limite, PLAZO_DE_LLEGADA};
+use servidor::{Ajustes, Extremo, Fuente, Limite, PLAZO_DE_LLEGADA};
 use tokio::net::TcpListener;
 use tokio::time::Instant;
 
@@ -71,6 +71,26 @@ fn proxy_de_confianza() -> Result<Option<IpAddr>, String> {
     }
 }
 
+/// Sin la variable, o vacía, no se preguntan nombres. Mal escrita, no se arranca. Su valor no se
+/// muestra.
+fn fuente_de_nombres() -> Result<Option<Fuente>, String> {
+    let sirve = |contacto: &str| {
+        (5..=100).contains(&contacto.len())
+            && contacto
+                .bytes()
+                .all(|b| b.is_ascii_graphic() && !matches!(b, b'(' | b')'))
+    };
+    match std::env::var("NOMBRES_CONTACTO") {
+        Err(std::env::VarError::NotPresent) => Ok(None),
+        Ok(contacto) if contacto.is_empty() => Ok(None),
+        Ok(contacto) if sirve(&contacto) => Ok(Some(Fuente {
+            direccion: "https://world.openfoodfacts.org".to_owned(),
+            contacto,
+        })),
+        _ => Err("NOMBRES_CONTACTO no sirve: escribe un correo o una página".to_owned()),
+    }
+}
+
 async fn servir() -> Resultado {
     let puerto: u16 = match std::env::var("PUERTO") {
         Ok(texto) => texto.parse().map_err(|_| "PUERTO no es un puerto")?,
@@ -85,7 +105,7 @@ async fn servir() -> Resultado {
     let ajustes = Ajustes {
         clave_pin: clave_de_los_pin()?,
         proxy: proxy_de_confianza()?,
-        nombres: None,
+        nombres: fuente_de_nombres()?,
     };
     let rutas = servidor::rutas(base, ajustes)?;
 

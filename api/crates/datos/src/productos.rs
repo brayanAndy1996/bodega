@@ -115,9 +115,13 @@ impl Lectura {
     /// Los productos de esos identificadores, en ese orden. `None` si la bodega no tiene alguno.
     pub async fn productos_por_id(
         &mut self,
-        _ids: &[Uuid],
+        ids: &[Uuid],
     ) -> Result<Option<Vec<Producto>>, sqlx::Error> {
-        todo!("spec 018")
+        let hay = self.productos_de(ids).await?;
+        Ok(ids
+            .iter()
+            .map(|id| hay.iter().find(|producto| producto.id == *id).cloned())
+            .collect())
     }
 
     /// Los productos de esos identificadores, una vez cada uno y en el orden en que aparecen. Los

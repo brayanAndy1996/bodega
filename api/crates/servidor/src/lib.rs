@@ -14,6 +14,7 @@ use axum::{Json, Router};
 use contratos::{CodigoError, EstadoBase, Salud};
 use datos::Base;
 use secrecy::SecretString;
+use tokio::sync::Semaphore;
 use tokio::time::Instant;
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
 use utoipa::{Modify, OpenApi};
@@ -22,6 +23,7 @@ use uuid::Uuid;
 use crate::fallo::{Fallo, a_tiempo};
 use crate::filas::{Filas, con_filas};
 use crate::intentos::Intentos;
+use crate::nombres::Nombres;
 use crate::pines::{Pines, limite_de_espera};
 
 mod acceso;
@@ -33,6 +35,7 @@ mod fallo;
 mod filas;
 mod gastos;
 mod hechas;
+mod hoja;
 mod intentos;
 mod marcadas;
 mod nombres;
@@ -95,6 +98,10 @@ struct Estado {
     intentos: Intentos,
     pines: Pines,
     proxy: Option<IpAddr>,
+    /// Los turnos para dibujar etiquetas, de todo el servidor.
+    dibujos: Arc<Semaphore>,
+    /// `None` si no se preguntan nombres.
+    nombres: Option<Arc<Nombres>>,
 }
 
 impl Estado {
@@ -243,6 +250,8 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
         filas: Filas::default(),
         pines: Pines::nuevo(clave)?,
         proxy: ajustes.proxy,
+        dibujos: Arc::new(Semaphore::new(etiquetas::DIBUJOS_A_LA_VEZ)),
+        nombres: ajustes.nombres.and_then(Nombres::nuevo).map(Arc::new),
     };
     Ok(Router::new()
         .route("/v1/salud", get(salud))

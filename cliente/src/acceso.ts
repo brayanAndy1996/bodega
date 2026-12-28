@@ -138,6 +138,11 @@ const CODIGOS: Record<CodigoError, true> = {
   gasto_no_existe: true,
   compra_no_existe: true,
   etiquetas_invalidas: true,
+  foto_invalida: true,
+  foto_no_existe: true,
+  foto_cambiada: true,
+  tope_de_fotos: true,
+  sin_lugar_para_fotos: true,
 };
 
 type Respuesta = { data?: unknown; error?: unknown; response: Response };
@@ -230,8 +235,9 @@ function esProducto(v: unknown): v is Producto {
     typeof v.contado === 'boolean' &&
     Number.isSafeInteger(v.version) &&
     Number.isSafeInteger(v.edicion) &&
-    // Los dos pueden faltar: un producto sin ellos, o de un servidor anterior.
+    // Los tres pueden faltar: un producto sin ellos, o de un servidor anterior.
     (v.minimo == null || Number.isSafeInteger(v.minimo)) &&
+    (v.foto == null || typeof v.foto === 'string') &&
     esDiaONada(v.vence)
   );
 }

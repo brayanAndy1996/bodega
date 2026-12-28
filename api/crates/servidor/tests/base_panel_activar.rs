@@ -653,6 +653,44 @@ async fn ca_13_si_otro_entra_a_la_vez_queda_uno(_: PgPoolOptions, conexion: PgCo
     assert!(cruces > 0, "ninguna ronda llegó a cruzarse");
 }
 
+/// Renovar en Básico no cierra ningún celular, tampoco si el único abierto es el del vendedor y el dueño usó
+/// otro. Deshacer esa renovación tampoco.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_13_renovar_basico_no_cierra_ninguno(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let prueba = Prueba::nueva(conexion);
+    let app = prueba.servidor(CLAVE);
+    let admin = prueba.con_administrador().await;
+    prueba.sembrar(&inventada(1)).await;
+    prueba.vendedor(&bodega_id(1), VENDEDOR).await;
+    activar_un_mes(&app, &admin, (1, 1), "basico")
+        .await
+        .json(200);
+    // El vendedor entró después que el dueño, que en Básico quedó cerrado.
+    abierta(&prueba, 1, &celular_de(1), 1, 5).await;
+    prueba.cerrada(1, "otro_celular", reloj() - MINUTO).await;
+    let del_vendedor = abierta(&prueba, 2, VENDEDOR, 2, 1).await;
+    let como_estaban = ["1|otro_celular", "2|-"];
+
+    let r = activar_un_mes(&app, &admin, (1, 2), "basico").await;
+    assert_eq!(quedo(&r)[0], "basico");
+    assert_eq!(prueba.motivos().await, como_estaban, "al renovar");
+    let r = deshacer(&app, &admin, (1, 2)).await;
+    assert_eq!(quedo(&r)[0], "basico");
+    assert_eq!(prueba.motivos().await, como_estaban, "al deshacer");
+
+    // Aunque el dueño tenga otro abierto: renovar no cierra, ni siquiera entonces.
+    abierta(&prueba, 3, &celular_de(1), 3, 10).await;
+    activar_un_mes(&app, &admin, (1, 3), "basico")
+        .await
+        .json(200);
+    assert_eq!(
+        prueba.motivos().await,
+        ["1|otro_celular", "2|-", "3|-"],
+        "con dos abiertos"
+    );
+    assert_eq!(listar(&app, &del_vendedor).await.par(), SIN_PRODUCTOS);
+}
+
 /// Activar en Negocio no cierra ningún celular, tampoco si ya estaba en Negocio.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_13_en_negocio_no_se_cierra_ninguno(_: PgPoolOptions, conexion: PgConnectOptions) {

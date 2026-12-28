@@ -503,7 +503,7 @@ async fn ca_09_que_encuentra_cada_texto(_: PgPoolOptions, conexion: PgConnectOpt
     );
 }
 
-/// 40 letras como máximo, contadas en letras y no en bytes.
+/// 40 letras como máximo, contadas en letras y no en bytes, después de quitar los espacios de los extremos.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_09_el_texto_tiene_40_letras_como_maximo(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
@@ -516,7 +516,14 @@ async fn ca_09_el_texto_tiene_40_letras_como_maximo(_: PgPoolOptions, conexion: 
         })
         .await;
     assert_eq!(da(&app, &token, "todas", Some(&nombre)).await, [1]);
+    let rodeado = format!("{0}{nombre}{0}", " ".repeat(30));
+    assert_eq!(da(&app, &token, "todas", Some(&rodeado)).await, [1]);
+    // Muchos espacios son como no enviarlo.
+    assert_eq!(da(&app, &token, "todas", Some(&" ".repeat(60))).await, [1]);
     for largo in [
+        // Los de adentro sí cuentan.
+        format!("a{}a", " ".repeat(39)),
+        format!("  {}  ", "ñ".repeat(41)),
         "ñ".repeat(41),
         "a".repeat(41),
         "9".repeat(41),

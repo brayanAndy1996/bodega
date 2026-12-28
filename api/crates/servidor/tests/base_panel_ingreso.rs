@@ -465,6 +465,67 @@ async fn ca_04_cinco_codigos_malos_bloquean_al_administrador(
         .token(201);
 }
 
+/// Vacío, o que no son 6 cifras, también es un código malo: el mismo 401, y cuenta en la conexión y en los
+/// códigos. Al sexto ya no se mira ninguno.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_04_un_codigo_que_no_son_seis_cifras_tambien_cuenta(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = Prueba::nueva(conexion);
+    let app = prueba.servidor(CLAVE);
+    let cuenta = prueba.crea_al_administrador(EJEMPLO).await;
+    let bueno = cuenta.codigo();
+    let de_mas = format!("{bueno}0");
+    for (n, codigo) in ["", "   ", &bueno[..5], &de_mas, "abcdef"]
+        .into_iter()
+        .enumerate()
+    {
+        let r = cuenta.entra(&desde_otra(&app, n), codigo).await;
+        assert_eq!(r.par(), CREDENCIALES_DEL_PANEL, "{codigo:?}");
+        // Uno en su conexión y uno en cada tope de códigos.
+        prueba.quedan_contados((n + 1) * 3).await;
+    }
+    let r = cuenta.entra(&desde_otra(&app, 50), &cuenta.codigo()).await;
+    recien(r.espera(CODIGOS_BLOQUEADOS), QUINCE_MINUTOS);
+    assert_eq!(
+        prueba.bitacora_del_panel().await[1..],
+        ["ejemplo|codigo_bloqueado|-|-|-|-"]
+    );
+}
+
+/// Con los códigos bloqueados, el 429 no suma otro error a la conexión: tras doce, desde ella todavía caben
+/// sus diez errores.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_04_el_429_de_los_codigos_no_cuenta_en_la_conexion(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = Prueba::nueva(conexion);
+    let app = prueba.servidor(CLAVE);
+    let cuenta = prueba.crea_al_administrador(EJEMPLO).await;
+    codigos_malos(&app, &cuenta, 0..5).await;
+    let mia = desde_otra(&app, 50);
+    for n in 0..12 {
+        // Con el código bueno o con uno malo: no se mira.
+        let codigo = if n % 2 == 0 {
+            cuenta.codigo()
+        } else {
+            cuenta.codigo_malo()
+        };
+        let r = cuenta.entra(&mia, &codigo).await;
+        recien(r.espera(CODIGOS_BLOQUEADOS), QUINCE_MINUTOS);
+    }
+    prueba.quedan_contados(5 * 3).await;
+    let errado = ingreso_del_panel(EJEMPLO, CLAVE_ERRADA, "000000");
+    for n in 0..10 {
+        let r = entrar_al_panel(&mia, errado.clone()).await;
+        assert_eq!(r.par(), CREDENCIALES_DEL_PANEL, "error {n}");
+    }
+    let r = entrar_al_panel(&mia, errado).await;
+    recien(r.espera(CONEXION_FRENADA_EN_EL_PANEL), UNA_HORA);
+}
+
 /// Quien quedó afuera 24 horas corre la orden y vuelve a entrar: cambia la sal, y con ella los topes.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_04_la_orden_empieza_los_topes_de_cero(_: PgPoolOptions, conexion: PgConnectOptions) {

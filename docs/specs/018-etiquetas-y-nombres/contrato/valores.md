@@ -70,7 +70,7 @@ Ancho máximo del renglón: 46. Se parte entre palabras; una palabra más ancha 
 | MMMMMMMMMM WWWWWWWWWW MMMMMMMMMM WWWWWWWWWW | MMMMMMMMMM · WWWWWWWWWW… |
 | Galletas 🍪 | Galletas |
 
-Precio: `S/ 0.30`; por kilo, `S/ 3.50 el kilo`. El más largo, `S/ 99999.99 el kilo`, mide 33.8 y entra.
+Precio: `S/ 0.30`; por kilo, `S/ 3.50 el kilo`. El más largo, `S/ 99999.99 el kilo`, mide 33.5 y entra.
 
 ## Lo que se envía a Open Food Facts
 

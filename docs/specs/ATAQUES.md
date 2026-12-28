@@ -212,3 +212,12 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Acceso y sesiones | Una limpieza se traba en el disco, vence su plazo, otro pone una foto y la limpieza se suelta → la foto nueva sigue | 019 |
 | Acceso y sesiones | Llenar el disco del servidor con fotos desde muchas bodegas → deja de aceptar fotos con 5 GB libres, y todas siguen vendiendo | 019 |
 | Acceso y sesiones | Borrar la bodega mientras uno de sus celulares pone una foto → no queda ninguna en el disco | 019, para la 027 |
+| Panel del administrador | Renovar la cuenta mientras el ladrón entra con lo de antes, en los dos órdenes → no queda ninguna sesión abierta | 020 |
+| Panel del administrador | Cortar la conexión en cada paso de un ingreso bueno → no gasta ningún tope | 020 |
+| Panel del administrador | Cambiar `X-Forwarded-For` en cada intento, sin proxy → se frena igual a los 10 | 020 |
+| Panel del administrador | Cortar activar y deshacer en cada paso, y repetir → todo o nada: plan, libro, bitácora y celulares | 020 |
+| Panel del administrador | A la vez: activar en Básico, deshacer, entrar, repetir el registro, vender, cerrar un celular y salir → sin 5xx, ninguna venta perdida, un celular en Básico | 020 |
+| Panel del administrador | Chocar a propósito con una fila del libro (`ON CONFLICT DO NOTHING`) → el plan no cambia | 020 |
+| Panel del administrador | Pegar el celular desde WhatsApp en una búsqueda → se encuentra igual que al registrarse | 020 |
+| Panel del administrador | El navegador cierra una pregunta mientras se guarda → la respuesta tardía no tapa lo que se ve | 020 |
+| Panel del administrador | «Atrás» o «Salir» mientras se guarda un pago → un solo pago, y nada en la sesión siguiente | 020 |

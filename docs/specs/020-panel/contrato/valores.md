@@ -79,7 +79,7 @@ En este orden:
 
 - **Una contraseña errada nunca bloquea la cuenta**: si no, cualquiera dejaría afuera al administrador. Con 100 bits no hace falta.
 - **Lo escrito**: al usuario se le quitan los espacios de los extremos y se pasa a minúsculas; a la contraseña, los espacios y los guiones, y también se pasa a minúsculas; al código, los espacios. Un código vacío o que no son 6 cifras es un código malo: 401, y cuenta.
-- Un 429 `demasiados_intentos` no suma otro error a la conexión.
+- Un 429 `demasiados_intentos` no suma otro error a la conexión. Con la contraseña robada y cientos de conexiones se puede demorar unos segundos el ingreso de celulares nuevos; crear otra contraseña lo corta.
 - Un acierto se devuelve de los topes; los errores de antes siguen contando.
 - Quien ya robó la contraseña acierta un código con 3 de cada 1 000 000 intentos, y tiene 10 al día: 1.1 % en un año ✔.
 - La orden de arriba cambia la sal, y con ella los topes empiezan de cero: así vuelve a entrar quien quedó afuera.
@@ -158,7 +158,7 @@ Registrada el 2026-12-22: su prueba cubre hasta el 2027-01-06. ✔ con dos cálc
 - Nada se borra: la fila deshecha sigue a la vista, tachada.
 - **Monto**: céntimos, de 0 a 9 999 999. Con 0 se lee «Sin cobro». El panel no sabe cuánto cuesta cada plan.
 
-**Al pasar de Negocio a Básico**, activando o deshaciendo (renovar Básico no cierra nada), y en la misma transacción: se cierran con motivo `cambio_de_plan` todas las sesiones abiertas, menos las del celular abierto que el dueño usó último. Si el dueño no tiene ninguno abierto, queda el último que usó alguien. Lo que esos celulares ya vendieron entra igual, sin marca. Después del cierre vale lo mismo que con `otro_celular` (014). Volver a Negocio no las reabre.
+**Al pasar de Negocio a Básico**, activando o deshaciendo (renovar Básico no cierra nada), y en la misma transacción: se cierran con motivo `cambio_de_plan` todas las sesiones abiertas, menos las del celular abierto que el dueño usó último. El uso se anota cada 10 minutos (013): si usó dos en ese rato, puede quedar el otro, y basta con entrar otra vez. Si el dueño no tiene ninguno abierto, queda el último que usó alguien. Lo que esos celulares ya vendieron entra igual, sin marca. Después del cierre vale lo mismo que con `otro_celular` (014). Volver a Negocio no las reabre.
 
 ## Buscar
 
@@ -169,7 +169,7 @@ Registrada el 2026-12-22: su prueba cubre hasta el 2027-01-06. ✔ con dos cálc
 | `todas` | Todas | La registrada hace menos, primero |
 
 - 50 por página. A igual fecha, por identificador, de menor a mayor. `siguiente` lleva el lugar exacto: una bodega nueva no repite ni salta filas.
-- **Texto**, 40 letras como máximo, contadas en el servidor después de quitar los espacios de los extremos; con más, 400. Vacío o solo espacios es como no enviarlo. Si tiene 3 cifras o más y ninguna letra, busca en el celular, sin espacios, guiones ni `+51`. Si no, en el nombre, sin mirar mayúsculas ni tildes: `nandu` halla «Bodega Ñandú». `%` y `_` son letras comunes.
+- **Texto**, 40 letras como máximo, contadas en el servidor después de quitar los espacios de los extremos; con más, 400. Vacío o solo espacios es como no enviarlo. Si tiene 3 cifras o más y ninguna letra, busca en el celular, leído como al registrarse: valen solo las cifras, y se quita un `51` de adelante si quedan 11. Si no, en el nombre, sin mirar mayúsculas ni tildes: `nandu` halla «Bodega Ñandú». `%` y `_` son letras comunes.
 - Con 10 000 bodegas, 16 milisegundos ✔.
 
 ## Qué queda anotado

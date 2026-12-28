@@ -2,6 +2,8 @@
 
 ## Verificación
 
+**Después de esta verificación (C2):** los cinco problemas bajos quedaron corregidos o con prueba. Sobre `311fb7f`: Rust 1545 pasan, app 9162, panel 487, 0 fallan. Lo de abajo es como se encontró.
+
 2026-12-28, sobre `f9bd15c`. Verificó un tester que no escribió nada de esto y no cambió código ni pruebas.
 
 Los 22 criterios se cumplen en lo que se puede probar sin Docker ni GitHub. No hay problemas altos ni medios. Quedan cinco bajos: uno de pantalla con la letra muy grande y cuatro de pruebas que no notan un error puesto a mano.

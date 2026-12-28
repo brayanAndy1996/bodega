@@ -15,8 +15,8 @@ use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use contratos::{ChoqueProducto, CodigoError, ErrorApi, Producto};
 use datos::ConFoto;
-use image::DynamicImage;
 use image::codecs::jpeg::{JpegDecoder, JpegEncoder};
+use image::{DynamicImage, ImageDecoder, Limits};
 use tokio::sync::Semaphore;
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, timeout, timeout_at};
@@ -62,11 +62,22 @@ pub fn rehacer(jpeg: &[u8]) -> Option<Vec<u8>> {
     {
         return None;
     }
+    // Aquí solo lee la cabecera. La memoria de la imagen se pide al abrirla: antes se mira que haya
+    // entendido la misma medida.
+    let mut lector = JpegDecoder::new(Cursor::new(jpeg)).ok()?;
+    let lado = u32::from(LADO);
+    if lector.dimensions() != (lado, lado) {
+        return None;
+    }
+    let mut limites = Limits::no_limits();
+    limites.max_image_width = Some(lado);
+    limites.max_image_height = Some(lado);
+    lector.set_limits(limites).ok()?;
     // Lee 100 pasadas como máximo.
-    let imagen = JpegDecoder::new(Cursor::new(jpeg)).and_then(DynamicImage::from_decoder);
+    let imagen = DynamicImage::from_decoder(lector).ok()?;
     let mut sale = Vec::new();
     JpegEncoder::new_with_quality(&mut sale, CALIDAD)
-        .encode_image(&imagen.ok()?)
+        .encode_image(&imagen)
         .ok()?;
     Some(sale)
 }
@@ -78,8 +89,11 @@ fn es_de_la_medida(jpeg: &[u8]) -> bool {
     while let Some(lugar) = resto.windows(2).position(|w| w[0] == 0xFF && w[1] != 0xFF) {
         let (marca, sigue) = (resto[lugar + 1], &resto[lugar + 2..]);
         match marca {
-            // No llevan nada detrás.
-            0x00 | 0x01 | 0xD0..=0xD8 => resto = sigue,
+            // Relleno.
+            0x00 => resto = sigue,
+            // Estas no van en una cabecera, y la biblioteca salta un tramo detrás de ellas: ahí se
+            // podría esconder otra medida.
+            0x01 | 0xD0..=0xD8 => return false,
             // Empiezan los puntos, o termina: ya no hay cabecera.
             0xD9 | 0xDA => return false,
             0xC0..=0xC2 => {

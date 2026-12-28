@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT foto AS \"foto!\" FROM productos WHERE bodega_id = $1 AND foto IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "foto!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "productos",
+            "name": "foto"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "b55c31f16f9a621699d68e82e3bb9bfa06124c5d1c6cbf1c76d56cbcec9c8017"
+}

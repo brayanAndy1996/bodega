@@ -58,6 +58,14 @@ impl Fallo {
         }
     }
 
+    /// Se quiso quitar una foto que ya no es la del producto.
+    pub(crate) fn foto_cambiada_al_quitar(producto: Producto) -> Self {
+        Self {
+            mensaje: Some("La foto de este producto ya es otra. Mírala antes de quitarla."),
+            ..Self::choque(CodigoError::FotoCambiada, producto)
+        }
+    }
+
     /// Como [`Fallo::choque`], con un cliente. El mensaje no lleva su nombre.
     pub(crate) fn choque_de_cliente(codigo: CodigoError, cliente: Cliente) -> Self {
         Self {

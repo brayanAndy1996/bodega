@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT FROM productos WHERE bodega_id = $1 AND foto = $2) AS \"hay!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "hay!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "0d0a87cc8772d91c44f0a4ed6bd8424d5b111b0af1c7e2a39bfcd681c9ffd6e5"
+}

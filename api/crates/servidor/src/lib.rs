@@ -109,6 +109,9 @@ struct Estado {
     /// `None` si no se preguntan nombres.
     nombres: Option<Arc<Nombres>>,
     archivos: Arc<dyn Archivos>,
+    /// Los turnos para rehacer fotos y para usar el disco, de todo el servidor.
+    rehechas: Arc<Semaphore>,
+    disco: Arc<Semaphore>,
 }
 
 impl Estado {
@@ -119,7 +122,18 @@ impl Estado {
         bodega: Uuid,
         tarea: impl Future<Output = Result<T, datos::Error>>,
     ) -> Result<T, Fallo> {
-        let fila = self.filas.de_bodega(bodega, limite_de_espera()).await?;
+        self.en_su_turno_hasta(bodega, limite_de_espera(), tarea)
+            .await
+    }
+
+    /// Lo mismo, para quien ya venía esperando en otra fila.
+    async fn en_su_turno_hasta<T>(
+        &self,
+        bodega: Uuid,
+        limite: Instant,
+        tarea: impl Future<Output = Result<T, datos::Error>>,
+    ) -> Result<T, Fallo> {
+        let fila = self.filas.de_bodega(bodega, limite).await?;
         con_filas(std::slice::from_ref(&fila), a_tiempo(tarea)).await
     }
 
@@ -263,6 +277,8 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
         dibujos: Arc::new(Semaphore::new(etiquetas::DIBUJOS_A_LA_VEZ)),
         nombres: ajustes.nombres.and_then(Nombres::nuevo).map(Arc::new),
         archivos: ajustes.archivos,
+        rehechas: Arc::new(Semaphore::new(fotos::REHECHAS_A_LA_VEZ)),
+        disco: Arc::new(Semaphore::new(fotos::EN_EL_DISCO_A_LA_VEZ)),
     };
     Ok(Router::new()
         .route("/v1/salud", get(salud))
@@ -279,7 +295,7 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
         .route("/v1/productos/{producto_id}", put(productos::guardar))
         .route(
             "/v1/productos/{producto_id}/foto/{foto_id}",
-            put(fotos::poner).delete(fotos::quitar),
+            delete(fotos::quitar),
         )
         .route("/v1/fotos/{foto_id}", get(fotos::ver))
         .route("/v1/etiquetas", post(etiquetas::crear))
@@ -318,6 +334,11 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
         )
         .route("/v1/dueno/pagos/{pago_id}/anulacion", put(pagos::anular))
         .layer(middleware::from_fn(recibir_cuerpo))
+        // Después de la capa: su cuerpo no es JSON, y lo recibe la ruta cuando le toca su turno.
+        .route(
+            "/v1/productos/{producto_id}/foto/{foto_id}",
+            put(fotos::poner),
+        )
         .with_state(estado))
 }
 

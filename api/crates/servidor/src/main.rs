@@ -2,7 +2,7 @@
 
 use std::io::ErrorKind::{ConnectionAborted, ConnectionReset};
 use std::net::{IpAddr, Ipv4Addr};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
@@ -92,10 +92,10 @@ fn fuente_de_nombres() -> Result<Option<Fuente>, String> {
     }
 }
 
-/// Mientras la spec 019 no guarde fotos, el servidor también arranca sin la variable.
+/// Se prueba a escribir ahí antes de arrancar. Su valor no se muestra.
 fn carpeta_de_fotos() -> Result<Carpeta, String> {
-    let ruta = PathBuf::from(std::env::var_os("FOTOS_CARPETA").unwrap_or_default());
-    Carpeta::abrir(&ruta).map_err(|_| {
+    let ruta = std::env::var_os("FOTOS_CARPETA").ok_or("falta la variable FOTOS_CARPETA")?;
+    Carpeta::abrir(Path::new(&ruta)).map_err(|_| {
         "FOTOS_CARPETA no sirve: el servidor no puede escribir en esa carpeta".to_owned()
     })
 }

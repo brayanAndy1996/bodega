@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE productos p SET foto = $3, version = b.version\n               FROM bodegas b\n              WHERE b.id = $1 AND p.bodega_id = $1 AND p.id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "754ff3789291fa9eabe21eff055cfd6029f45bacb10bc63b611bfb804ebe62b2"
+}

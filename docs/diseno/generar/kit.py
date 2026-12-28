@@ -13,6 +13,7 @@ P={'back':'M15 5l-7 7 7 7','next':'M9 5l7 7-7 7','arrow':'M5 12h14M13 6l6 6-6 6'
 'print':'M7 9V3.5h10V9M7 17.5H5A1.5 1.5 0 0 1 3.5 16v-5.5A1.5 1.5 0 0 1 5 9h14a1.5 1.5 0 0 1 1.5 1.5V16a1.5 1.5 0 0 1-1.5 1.5h-2M7 14h10v7H7zM17 11.7h.01',
 'galeria':'M5 4h14a1.5 1.5 0 0 1 1.5 1.5v13A1.5 1.5 0 0 1 19 20H5a1.5 1.5 0 0 1-1.5-1.5v-13A1.5 1.5 0 0 1 5 4ZM3.5 16.5l4.5-4.5 4 4 3-3 5.5 5.5M15.5 9h.01',
 'fecha':'M5.5 5.5h13A1.5 1.5 0 0 1 20 7v11.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5V7a1.5 1.5 0 0 1 1.5-1.5ZM4 10h16M8.5 3v4.5M15.5 3v4.5','phone':'M8 3h8a1.5 1.5 0 0 1 1.5 1.5v15A1.5 1.5 0 0 1 16 21H8a1.5 1.5 0 0 1-1.5-1.5v-15A1.5 1.5 0 0 1 8 3ZM11 18h2',
+'gente':'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM2.5 20a6.5 6.5 0 0 1 13 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8',
 'eye':'M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12ZM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z','exit':'M10 4H6a1.5 1.5 0 0 0-1.5 1.5v13A1.5 1.5 0 0 0 6 20h4M15 8l4 4-4 4M19 12H9.5'}
 def ic(n,s=22,c='currentColor',w=1.9): return f'<svg width="{s}" height="{s}" viewBox="0 0 24 24" fill="none" stroke="{c}" stroke-width="{w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="{P[n]}"></path></svg>'
 def im(n,s,st='',alt=''): return f'<img src="../iconos/{n}.webp" alt="{alt}" style="width: {s}px; height: {s}px; flex: none; object-fit: contain; {st}">'
@@ -397,6 +398,33 @@ NOMBRES={
     'VentaSoloVer': '26f-venta-solo-ver',
     'AjustesG': '18g-ajustes-mi-plan',
     'MarcadasSoloVer': '34b-por-revisar-solo-ver',
+    'Vendedores': '48-vendedores',
+    'VendedoresChico': '48-vendedores-360x640',
+    'VendedoresNinguno': '48-vendedores-ninguno',
+    'VendedoresBasico': '48-vendedores-basico',
+    'VendedoresSinInternet': '48-vendedores-sin-internet',
+    'VendedoresQuitada': '48-vendedores-recien-quitada',
+    'VendedorNuevo': '49-agregar-vendedor',
+    'VendedorNuevoChico': '49-agregar-vendedor-360x640',
+    'VendedorConCuenta': '49-agregar-vendedor-numero-con-cuenta',
+    'VendedorCodigo': '50-codigo-para-maria',
+    'VendedorCodigoChico': '50-codigo-para-maria-360x640',
+    'Maria': '51-maria',
+    'MariaSinAcceso': '51-maria-sin-acceso',
+    'MariaPregunta': '51-maria-pregunta',
+    'AjustesH': '18h-ajustes',
+    'AjustesVendedor': '18h-ajustes-vendedor',
+    'CelularesNombres': '32c-celulares-con-nombres',
+    'BienvenidaCodigo': '01d-bienvenida',
+    'ProductoVendedor': '10i-detalle-vendedor',
+    'ProductoVendedorChico': '10i-detalle-vendedor-360x640',
+    'ProductoNuevoVendedor': '11i-producto-nuevo-vendedor',
+    'LlegoVendedor': '12e-llego-vendedor',
+    'ResumenVendedor': '16d-resumen-vendedor',
+    'GastosComprasB': '35b-gastos-compras',
+    'Compra': '52-compra',
+    'CompraChico': '52-compra-360x640',
+    'CompraPregunta': '52-compra-pregunta',
 }
 # `tam`: el del celular chico, con «-360x640» al final del nombre del archivo.
 CHICO=(360,640)

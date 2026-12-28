@@ -35,6 +35,7 @@ Las 18 pantallas que aprobó el usuario el 2026-12-22. «P5» en los requerimien
 | El panel del administrador, una página web de una sola columna de 560: 39 Ingreso (4), 40 Bodegas (5), 41 Bodega (3) y 42 Activar (4). Dos son de 1280×800 y dos de 360×640; a 360×640, «Activar» está bajado hasta el final. En cada bodega, el estado va debajo del nombre, y la pregunta de deshacer es la hoja de 26 y 37 | 020 |
 | 43 Olvidé mi PIN (4, con «Mi número ya tiene cuenta»), 44 Crear mi PIN nuevo (4), 20d Ingreso con «Cerrar mi cuenta en los otros celulares» (3), 02l Inicio con el aviso de una vez (2), 19b Registro cuando el celular ya tiene cuenta y 22c Cambiar mi PIN con «¿Olvidaste tu PIN?». En el panel: 41b Bodega con «Olvidó su PIN» y «Liberar número» (3, una liberada), 45 Olvidó su PIN (5) y 46 ¿Liberar? (2). Siete son de 360×640 y una de 1280×800. A 360×640, en 43 no va el dibujo, en 44 «Crear mi PIN» sigue abajo, al desplazar, en 20d «Crear mi bodega» también, y en 45, antes de crear el código, los botones quedan pegados abajo | 021 |
 | 47 Mi plan (8), 02m Inicio con el aviso antes de vencer (5) y en «Solo ver» (4), 03h Escanear en «Solo ver», lo de anotar apagado en 09i Productos, 10h Detalle, 11h Producto nuevo, 15e Cuenta y 26f Venta, 18g Ajustes con «Mi plan» y 34b Ventas por revisar con el motivo nuevo. Seis son de 360×640. Con el aviso, «Hoy vendiste» va más baja y sin la canasta, para que lo de vender casi no se mueva. En «Solo ver», a 360×640 la tarjeta va sin su dibujo; ahí se dibujó el caso más alto, con «Todavía no está activo.» | 022 |
+| 48 Vendedores (6: con tres, también a 360×640; ninguno, Básico, sin internet y recién quitada), 49 Agregar vendedor (3), 50 Código para María (2), 51 María (3: con acceso, sin acceso y la pregunta), 18h Ajustes del dueño y del vendedor (2), 32c Celulares con el nombre del vendedor y 01d Bienvenida con «Tengo un código». Lo que ve un vendedor, sin costos: 10i Detalle (2), 11i Producto nuevo, 12e Llegó mercadería y 16d Resumen, bajado hasta el final. Compras: 35b con lo que falta completar y 52 Compra (3: completar, también a 360×640, y la pregunta). Cinco son de 360×640: 48, 49, 50, 10i y 52. En 51 el PIN va en la misma tarjeta que el botón que lo pide, sin otra hoja; quitar no lo pide y va aparte. En 50 no va «‹»: se sale con «Listo», porque el código no se vuelve a mostrar, y a 360×640 se dibujó el caso más alto, con «Mientras no lo use…». En 18h, «Vendedores» va tras «Mi plan» y lo último sigue abajo, al desplazar | 023 |
 
 ## Cambios aprobados que aún no están dibujados
 
@@ -43,9 +44,8 @@ Se dibujan y se aprueban con la spec que los use. El detalle está en `docs/02-r
 | Pantalla | Cambio |
 | --- | --- |
 | P7 | Sin señal, desactivar lo que necesita internet |
-| P2, P10, P11, P12 | Versión del vendedor, sin costos ni ganancia |
 | P18 | «Descargar mis datos» (lo demás ya está en 18b) |
 
 ## Pantallas que faltan
 
-Vendedores, datos personales y borrar cuenta.
+Datos personales y borrar cuenta.

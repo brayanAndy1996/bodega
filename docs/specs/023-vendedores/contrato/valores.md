@@ -233,7 +233,7 @@ Con `rol: vendedor` en la sesión, la app no pide ninguna ruta del dueño. **Una
 | | una fila | María · 900 000 002 · y debajo una de estas |
 | | `con_acceso` | Usó la app hoy, 10:40 a. m. · nunca: Tiene acceso |
 | | `por_entrar` | Falta que cree su PIN. Su código vence mañana, 10:40 a. m. · vencido: Falta que cree su PIN. Su código venció. |
-| | los demás, tras el rótulo «Sin acceso» | Ya no puede entrar. · Tu plan Básico no incluye vendedores. |
+| | los demás, tras el rótulo «Sin acceso» | Ya no puede entrar. (también en Básico: el motivo ya está arriba) |
 | | Básico | Tu plan Básico no incluye vendedores. Con el plan Negocio puedes tener hasta 10. (sin el botón) |
 | | «Solo ver», bajo el botón apagado | En «Solo ver» no se puede anotar. |
 | | sin internet | Necesitas internet para ver tus vendedores. · «Probar de nuevo» |

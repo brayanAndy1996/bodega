@@ -235,6 +235,25 @@ fn ca_08_dejar_solo_sirve_cuando_falta_la_carpeta_o_el_archivo() {
     assert_eq!(temporal.hay(&[DE_A]), [FOTO_Y]);
 }
 
+/// CA-8: que no se pueda mirar la carpeta no es lo mismo que no tenerla: lo dice. Si pasara por vacía,
+/// las que sobran se quedarían para siempre sin que nadie lo note.
+#[test]
+fn ca_08_dejar_solo_dice_si_no_pudo_mirar_la_carpeta() {
+    let temporal = Temporal::nueva();
+    let carpeta = temporal.abrir();
+    // Donde iría la carpeta de la bodega hay un archivo.
+    fs::write(temporal.dentro(&[DE_A]), "estorbo").unwrap();
+    for en_uso in [&[][..], &[X]] {
+        let error = carpeta.dejar_solo(A, en_uso).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::NotADirectory);
+    }
+    assert_eq!(fs::read(temporal.dentro(&[DE_A])).unwrap(), b"estorbo");
+    // Las demás bodegas siguen.
+    carpeta.guardar(B, X, b"de b").unwrap();
+    carpeta.dejar_solo(B, &[]).unwrap();
+    assert_eq!(temporal.hay(&[DE_B]), [""; 0]);
+}
+
 /// CA-7: si el disco no deja escribir, `guardar` lo dice y la foto no aparece.
 #[test]
 fn ca_07_si_no_se_puede_escribir_lo_dice() {

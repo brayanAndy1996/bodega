@@ -10,13 +10,17 @@ use std::collections::BTreeSet;
 
 use axum::Router;
 use comun::fotos::{Disco, es_la, foto_id, jpeg, mandar, ruta_foto, ver_en};
+use comun::panel::{
+    BUSCAR, CLAVE_ERRADA, DEL_PANEL, EJEMPLO, INGRESO, SALIDA, SIN_SESION_DEL_PANEL, activacion_id,
+    datos_de_activacion, ingreso_del_panel,
+};
 use comun::*;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
 /// Las únicas rutas que se usan sin haber entrado.
-const ABIERTAS: [&str; 3] = ["salud", "registrar_bodega", "ingresar"];
+const ABIERTAS: [&str; 4] = ["salud", "registrar_bodega", "ingresar", "panel_ingresar"];
 
 struct Pedido {
     metodo: &'static str,
@@ -37,7 +41,7 @@ impl Pedido {
 /// Cómo se prueba una operación.
 struct Caso {
     /// Un pedido que a la bodega A le sale bien, con su estado. Lleva datos de B donde el
-    /// servidor debe pasarlos por alto.
+    /// servidor debe pasarlos por alto. En el panel ninguna sesión de bodega sirve: su estado es 401.
     propio: (Pedido, u16),
     /// Pedidos con un dato de B, y el campo que lo lleva. Ninguno puede dar 2xx.
     ajenos: Vec<(&'static str, Pedido)>,
@@ -139,6 +143,9 @@ const MONTO_DE_B: &str = "5281947";
 /// La foto que A le pone a su producto, y la que ya tiene el de B (spec 019).
 const FOTO_DE_A: u32 = 1;
 const FOTO_DE_B: u32 = 2;
+
+/// Lo que el administrador anotó que B pagó por su plan (spec 020).
+const PAGO_DEL_PLAN_DE_B: u32 = 77;
 
 /// El día de hoy en Lima, como «2026-12-22»: es cinco horas menos que UTC todo el año.
 fn hoy_en_lima() -> String {
@@ -807,6 +814,70 @@ fn caso(operacion: &str) -> Option<Caso> {
                 ],
             }
         }
+        // El panel tiene su propia sesión (spec 020): con la de A, ni lo suyo ni lo de B.
+        "panel_ingresar" => Caso {
+            propio: (
+                Pedido {
+                    metodo: "POST",
+                    ruta: INGRESO.to_owned(),
+                    cuerpo: Some(ingreso_del_panel(EJEMPLO, CLAVE_ERRADA, "000000")),
+                },
+                401,
+            ),
+            ajenos: vec![],
+        },
+        "panel_salir" => Caso {
+            propio: (
+                Pedido {
+                    metodo: "DELETE",
+                    ruta: SALIDA.to_owned(),
+                    cuerpo: None,
+                },
+                401,
+            ),
+            ajenos: vec![],
+        },
+        "panel_buscar_bodegas" => Caso {
+            propio: (
+                Pedido {
+                    metodo: "POST",
+                    ruta: BUSCAR.to_owned(),
+                    cuerpo: Some(json!({ "filtro": "todas", "texto": B.nombre })),
+                },
+                401,
+            ),
+            ajenos: vec![],
+        },
+        "panel_ver_bodega" => {
+            let ver = |bodega: &str| Pedido {
+                metodo: "GET",
+                ruta: format!("{DEL_PANEL}bodegas/{bodega}"),
+                cuerpo: None,
+            };
+            Caso {
+                propio: (ver(A.id), 401),
+                ajenos: vec![("bodega_id", ver(B.id))],
+            }
+        }
+        "panel_activar" | "panel_deshacer" => {
+            let activar = operacion == "panel_activar";
+            let mover = |bodega: &str, activacion: u32| Pedido {
+                metodo: if activar { "PUT" } else { "DELETE" },
+                ruta: format!(
+                    "{DEL_PANEL}bodegas/{bodega}/activaciones/{}",
+                    activacion_id(activacion)
+                ),
+                cuerpo: activar.then(|| datos_de_activacion("negocio", 12, 0, "2028-01-06")),
+            };
+            Caso {
+                propio: (mover(A.id, 1), 401),
+                ajenos: vec![
+                    ("bodega_id", mover(B.id, 1)),
+                    ("activacion_id", mover(A.id, PAGO_DEL_PLAN_DE_B)),
+                    ("activacion_id", mover(B.id, PAGO_DEL_PLAN_DE_B)),
+                ],
+            }
+        }
         _ => return None,
     };
     Some(caso)
@@ -923,7 +994,7 @@ fn ca_08_una_ruta_o_un_identificador_nuevos_se_denuncian() {
 }
 
 #[sqlx::test(migrator = "datos::MIGRADOR")]
-async fn ca_08_sin_token_solo_hay_tres_rutas(_: PgPoolOptions, conexion: PgConnectOptions) {
+async fn ca_08_sin_token_solo_hay_cuatro_rutas(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
     let app = prueba.servidor(CLAVE);
     let contrato = contrato();
@@ -937,7 +1008,12 @@ async fn ca_08_sin_token_solo_hay_tres_rutas(_: PgPoolOptions, conexion: PgConne
         }
         let (pedido, _) = caso(nombre).unwrap().propio;
         let respuesta = pedido.enviar(&app, None).await;
-        assert_eq!(respuesta.par(), SESION_CERRADA, "{metodo} {ruta}");
+        let esperado = if ruta.starts_with(DEL_PANEL) {
+            SIN_SESION_DEL_PANEL
+        } else {
+            SESION_CERRADA
+        };
+        assert_eq!(respuesta.par(), esperado, "{metodo} {ruta}");
     }
 }
 
@@ -1031,6 +1107,17 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
             B.id
         ))
         .await;
+    // El administrador le anotó un pago: S/ 48.17 por un mes.
+    prueba.administrador(EJEMPLO).await;
+    prueba
+        .sql(&format!(
+            "INSERT INTO pagos_suscripcion (bodega_id, id, administrador_id, meses, monto, plan, hasta)
+             SELECT '{}', '{}', id, 1, 4817, 'negocio', now() + interval '40 days'
+               FROM administradores",
+            B.id,
+            activacion_id(PAGO_DEL_PLAN_DE_B)
+        ))
+        .await;
     // Su yuca tiene foto.
     let foto_de_b = foto_id(FOTO_DE_B);
     prueba.foto_puesta(B.id, B.producto, &foto_de_b).await;
@@ -1072,9 +1159,9 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
     let filas_de_b = prueba.foto(Some(B.id)).await;
     assert_eq!(
         filas_de_b.len(),
-        19,
+        20,
         "bodega, dueño, sesión, producto, 2 del libro, costo, compra, 3 de bitácora, venta y línea; \
-         cliente, su fiado con su línea y su fila en la cuenta, su pago y su gasto"
+         cliente, su fiado con su línea y su fila en la cuenta, su pago, su gasto y el pago de su plan"
     );
 
     let contrato = contrato();

@@ -8,6 +8,7 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use axum::Router;
+use comun::panel::{DEL_PANEL, SIN_SESION_DEL_PANEL};
 use comun::*;
 use datos::Base;
 use secrecy::SecretString;
@@ -522,6 +523,9 @@ async fn ca_12_el_motivo_solo_lo_sabe_quien_trae_ese_token(
         (11, CELULAR, "otro_celular", CERRADA_POR_OTRO_CELULAR),
         (12, CELULAR, "cerrado_por_el_dueno", CERRADA_POR_EL_DUENO),
         (13, CELULAR, "salir", SESION_CERRADA),
+        // La bodega quedó en Básico desde el panel (spec 020).
+        (15, CELULAR, "cambio_de_plan", CERRADA_POR_EL_PLAN),
+        (16, VENDEDOR, "cambio_de_plan", CERRADA_POR_EL_PLAN),
         // De una persona que ya no está.
         (8, OTRO_CELULAR, "cerrado_por_el_dueno", SESION_CERRADA),
         (9, OTRO_CELULAR, "otro_celular", SESION_CERRADA),
@@ -538,7 +542,7 @@ async fn ca_12_el_motivo_solo_lo_sabe_quien_trae_ese_token(
             7 => "usada_en = now() - interval '90 days'".to_owned(),
             10 => "conocido = true".to_owned(),
             14 => format!("cerrada_en = now(), motivo_cierre = '{motivo}', conocido = false"),
-            11.. => format!(
+            11..=13 => format!(
                 "usada_en = now() - interval '100 days', cerrada_en = now(), motivo_cierre = '{motivo}'"
             ),
             _ => format!("cerrada_en = now(), motivo_cierre = '{motivo}'"),
@@ -548,7 +552,7 @@ async fn ca_12_el_motivo_solo_lo_sabe_quien_trae_ese_token(
             .sql(&format!("UPDATE sesiones SET {cambio} WHERE id = '{cual}'"))
             .await;
         // Cerrada, usada hace poco y todavía conocida: aunque la persona ya no esté.
-        let entrega = matches!(n, 1..=6 | 8 | 9);
+        let entrega = matches!(n, 1..=6 | 8 | 9 | 15 | 16);
         casos.push((motivo, token, esperado, entrega));
     }
     prueba
@@ -583,13 +587,21 @@ async fn ca_12_el_motivo_solo_lo_sabe_quien_trae_ese_token(
             let r = pedir(&app, &metodo, &camino, Some(token), cuerpo.clone()).await;
             let esperado = if vende && *entrega {
                 PRODUCTO_NO_EXISTE
+            } else if ruta.starts_with(DEL_PANEL) {
+                // El panel tiene su propia sesión: no dice por qué se cerró la de una bodega (spec 020).
+                SIN_SESION_DEL_PANEL
             } else {
                 *esperado
             };
             assert_eq!(r.par(), esperado, "{metodo} {ruta}, {caso}");
         }
         let r = pedir(&app, &metodo, &camino, None, cuerpo).await;
-        assert_eq!(r.par(), SESION_CERRADA, "{metodo} {ruta}, sin token");
+        let sin_token = if ruta.starts_with(DEL_PANEL) {
+            SIN_SESION_DEL_PANEL
+        } else {
+            SESION_CERRADA
+        };
+        assert_eq!(r.par(), sin_token, "{metodo} {ruta}, sin token");
     }
     assert!(rutas >= 21, "{rutas}");
     assert_eq!(prueba.foto(None).await, antes);

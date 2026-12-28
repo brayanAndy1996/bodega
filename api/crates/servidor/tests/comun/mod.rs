@@ -5,6 +5,7 @@
 #![allow(dead_code)]
 
 pub mod fotos;
+pub mod panel;
 
 use std::collections::BTreeSet;
 use std::fs::File;
@@ -221,6 +222,11 @@ pub const CERRADA_POR_OTRO_CELULAR: Fallo = (
 pub const CERRADA_POR_EL_DUENO: Fallo = (
     401,
     r#"{"codigo":"sesion_cerrada","mensaje":"El dueño cerró la sesión de este celular."}"#,
+);
+/// La bodega quedó en Básico desde el panel (spec 020).
+pub const CERRADA_POR_EL_PLAN: Fallo = (
+    401,
+    r#"{"codigo":"sesion_cerrada","mensaje":"Tu plan ahora permite usar un solo celular. Para usar este, entra otra vez."}"#,
 );
 
 /// Los 429: código y mensaje. Su cuerpo lleva además la espera.
@@ -1867,16 +1873,59 @@ const DEUDAS_QUE_NO_CUADRAN: &str = "
      WHERE -c.deuda > l.pagado
      ORDER BY 1";
 
-/// Lo que no cuadra del stock, de las ventas, de las anulaciones y de las deudas. Se conecta por su cuenta: la prueba
-/// puede haber dejado ocupada su única conexión.
-async fn descuadres(conexion: &PgConnectOptions) -> Result<[Vec<String>; 4], sqlx::Error> {
+/// Lo que no cuadra de la suscripción (spec 020, CA-12), en las bodegas con algún pago anotado: `plan`
+/// y `pago_hasta` son los de la última fila del libro, y también los de la última activación sin
+/// deshacer; cada fila parte de donde quedó la de antes; y deshacer devuelve lo que había antes de la
+/// que deshace. Las que nunca pagaron no se miran: otras pruebas les ponen el plan a mano.
+const SUSCRIPCIONES_QUE_NO_CUADRAN: &str = "
+    WITH libro AS (
+        SELECT p.*, right(p.bodega_id::text, 4) AS cual,
+               row_number() OVER de_la_bodega AS puesto,
+               count(*) OVER (PARTITION BY p.bodega_id) AS filas,
+               lag(p.plan) OVER de_la_bodega AS plan_previo,
+               lag(p.hasta) OVER de_la_bodega AS hasta_previo,
+               p.deshace IS NULL AND NOT EXISTS (
+                   SELECT FROM pagos_suscripcion d
+                    WHERE d.bodega_id = p.bodega_id AND d.deshace = p.id) AS vale
+          FROM pagos_suscripcion p
+        WINDOW de_la_bodega AS (PARTITION BY p.bodega_id ORDER BY p.numero)
+    )
+    SELECT 'bodega ' || l.cual || ': está en ' || b.plan || ' hasta ' || coalesce(b.pago_hasta::text, '-')
+           || ' y la última fila dice ' || l.plan || ' hasta ' || coalesce(l.hasta::text, '-')
+      FROM libro l JOIN bodegas b ON b.id = l.bodega_id
+     WHERE l.puesto = l.filas AND (b.plan, b.pago_hasta) IS DISTINCT FROM (l.plan, l.hasta)
+    UNION ALL
+    SELECT 'bodega ' || right(b.id::text, 4) || ': no está como la dejó la última sin deshacer'
+      FROM bodegas b
+      JOIN LATERAL (
+          SELECT plan, hasta FROM (
+              SELECT l.plan, l.hasta, l.numero FROM libro l WHERE l.bodega_id = b.id AND l.vale
+              UNION ALL
+              SELECT l.plan_antes, l.hasta_antes, -1 FROM libro l
+               WHERE l.bodega_id = b.id AND l.puesto = 1) filas
+           ORDER BY numero DESC LIMIT 1) u ON true
+     WHERE (b.plan, b.pago_hasta) IS DISTINCT FROM (u.plan, u.hasta)
+    UNION ALL
+    SELECT 'bodega ' || cual || ', fila ' || puesto || ': no parte de donde quedó la de antes'
+      FROM libro WHERE puesto > 1 AND (plan_antes, hasta_antes) IS DISTINCT FROM (plan_previo, hasta_previo)
+    UNION ALL
+    SELECT 'bodega ' || d.cual || ', fila ' || d.puesto || ': no devuelve lo de antes de la que deshace'
+      FROM libro d JOIN libro a ON a.bodega_id = d.bodega_id AND a.id = d.deshace
+     WHERE a.deshace IS NOT NULL
+        OR (d.plan, d.hasta) IS DISTINCT FROM (a.plan_antes, a.hasta_antes)
+     ORDER BY 1";
+
+/// Lo que no cuadra del stock, de las ventas, de las anulaciones, de las deudas y de las suscripciones.
+/// Se conecta por su cuenta: la prueba puede haber dejado ocupada su única conexión.
+async fn descuadres(conexion: &PgConnectOptions) -> Result<[Vec<String>; 5], sqlx::Error> {
     let mut base = conexion.connect().await?;
-    let mut hallados = [vec![], vec![], vec![], vec![]];
+    let mut hallados = [vec![], vec![], vec![], vec![], vec![]];
     let consultas = [
         DESCUADRES,
         VENTAS_QUE_NO_CUADRAN,
         ANULACIONES_QUE_NO_CUADRAN,
         DEUDAS_QUE_NO_CUADRAN,
+        SUSCRIPCIONES_QUE_NO_CUADRAN,
     ];
     for (que, consulta) in hallados.iter_mut().zip(consultas) {
         let filas = sqlx::query(consulta).fetch_all(&mut base).await?;
@@ -2387,19 +2436,25 @@ fn aparte<T: Send>(
 }
 
 /// Al terminar cada prueba se comprueban los saldos (spec 005, CA-14), las ventas (specs 006 y 008,
-/// CA-9), las anulaciones (spec 009, CA-11) y las deudas (specs 010, CA-11, y 011, CA-14).
+/// CA-9), las anulaciones (spec 009, CA-11), las deudas (specs 010, CA-11, y 011, CA-14) y las
+/// suscripciones (spec 020, CA-12).
 impl Drop for Prueba {
     fn drop(&mut self) {
         // La prueba ya falló: otro pánico taparía el motivo.
         if std::thread::panicking() {
             return;
         }
-        let [stock, ventas, anulaciones, deudas] = aparte(5, descuadres(&self.conexion));
+        let [stock, ventas, anulaciones, deudas, suscripciones] =
+            aparte(5, descuadres(&self.conexion));
         let nada = Vec::<String>::new();
         assert_eq!(stock, nada, "el stock no cuadra con su libro");
         assert_eq!(ventas, nada, "las ventas no cuadran");
         assert_eq!(anulaciones, nada, "las anulaciones no cuadran");
         assert_eq!(deudas, nada, "las deudas no cuadran");
+        assert_eq!(
+            suscripciones, nada,
+            "el plan de una bodega no es el de su libro"
+        );
         let dias = aparte(20, dias_distintos(&self.conexion));
         assert_eq!(dias, nada, "lo vendido de un día no cuadra con la ruta");
         let cuentas = aparte(20, cuentas_distintas(&self.conexion));

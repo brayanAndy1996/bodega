@@ -5,6 +5,7 @@
 mod comun;
 
 use axum::Router;
+use comun::panel::{DEL_PANEL, SIN_SESION_DEL_PANEL};
 use comun::*;
 use datos::Base;
 use serde_json::{Value, json};
@@ -347,6 +348,7 @@ async fn ca_05_las_demas_rutas_dan_401(_: PgPoolOptions, conexion: PgConnectOpti
         (4, "pin_cambiado", SESION_CERRADA),
         (5, "cerrado_por_el_dueno", CERRADA_POR_EL_DUENO),
         (6, "retirado", SESION_CERRADA),
+        (7, "cambio_de_plan", CERRADA_POR_EL_PLAN),
     ] {
         // El dueño y un vendedor: ninguno llega a que le digan qué puede ver.
         for (n, celular) in [(n, CELULAR), (n + 10, VENDEDOR)] {
@@ -387,6 +389,8 @@ async fn ca_05_las_demas_rutas_dan_401(_: PgPoolOptions, conexion: PgConnectOpti
         "{codigo}" => "7751271021975".to_owned(),
         // Todavía no hay ninguno: con la sesión cerrada no se llega a buscarlo.
         "{gasto_id}" => "9a57a000-0000-4000-8000-000000000001".to_owned(),
+        // 020: con la sesión de una bodega tampoco se llega.
+        "{activacion_id}" => comun::panel::activacion_id(1),
         otro => panic!("{otro}: di aquí cuál existe"),
     };
     let mut rutas = 0;
@@ -410,7 +414,13 @@ async fn ca_05_las_demas_rutas_dan_401(_: PgPoolOptions, conexion: PgConnectOpti
         let cuerpo = (!esquema.is_null()).then(|| ejemplo(&contrato, esquema, &id(LECHE)));
         for (caso, token, mensaje) in &cerrados {
             let r = pedir(&app, &metodo, &camino, Some(token), cuerpo.clone()).await;
-            assert_eq!(r.par(), *mensaje, "{metodo} {ruta}, {caso}");
+            // En el panel ninguna sesión de bodega sirve, y no se dice por qué se cerró (spec 020).
+            let esperado = if ruta.starts_with(DEL_PANEL) {
+                SIN_SESION_DEL_PANEL
+            } else {
+                *mensaje
+            };
+            assert_eq!(r.par(), esperado, "{metodo} {ruta}, {caso}");
         }
     }
     // Las 26 del contrato, sin las 3 abiertas ni vender.

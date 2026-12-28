@@ -6,11 +6,19 @@
 
 mod comun;
 
+use std::convert::Infallible;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::task::{Context, Poll};
+
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, header};
 use comun::fotos::{PESO_MAXIMO, mandar as mandar_bytes, ruta_poner};
+use comun::panel::INGRESO;
 use comun::*;
+use hyper::body::{Bytes, Frame};
 use serde_json::{Value, json};
 
 const ID: &str = "94094c70-0000-4000-8000-000000000001";
@@ -62,6 +70,18 @@ fn cuerpo_de(contrato: &Value, esquema: &Value) -> serde_json::Map<String, Value
     cuerpo
 }
 
+/// Se entendió, y se rechaza por otra razón: falta la sesión o algo no cumple. Para entrar al panel no hay
+/// nada que revisar antes de la base, que aquí no está (spec 020).
+#[track_caller]
+fn se_entendio(metodo: &str, ruta: &str, respuesta: &Respuesta) {
+    if ruta == INGRESO {
+        assert_eq!(respuesta.par(), NO_DISPONIBLE, "{metodo} {ruta}");
+    } else {
+        let otra = matches!(respuesta.estado, 401 | 422);
+        assert!(otra, "{metodo} {ruta}: {}", respuesta.texto);
+    }
+}
+
 #[tokio::test]
 async fn ca_13_un_cuerpo_que_no_es_un_objeto_da_400() {
     let app = sin_base();
@@ -78,8 +98,7 @@ async fn ca_13_un_cuerpo_que_no_es_un_objeto_da_400() {
         let objeto = Value::from(cuerpo.clone()).to_string();
         for objeto in [objeto.clone(), format!(" \r\n\t{objeto}\n")] {
             let respuesta = mandar(&app, &metodo, &ruta, objeto).await;
-            let otra = matches!(respuesta.estado, 401 | 422);
-            assert!(otra, "{metodo} {ruta}: {}", respuesta.texto);
+            se_entendio(&metodo, &ruta, &respuesta);
         }
 
         let valores: Vec<Value> = cuerpo.values().cloned().collect();
@@ -119,8 +138,7 @@ async fn topes_solo_vender_llega_a_32_kb() {
         let cuerpo = Value::from(cuerpo_de(&contrato, esquema)).to_string();
         // Rellenado con espacios. El que cabe se entiende, y se rechaza por otra razón.
         let justo = mandar(&app, &metodo, &ruta, format!("{cuerpo:<tope$}")).await;
-        let otra = matches!(justo.estado, 401 | 422);
-        assert!(otra, "{metodo} {ruta} de {tope}: {}", justo.texto);
+        se_entendio(&metodo, &ruta, &justo);
         let de_mas = mandar(&app, &metodo, &ruta, format!("{cuerpo:<0$}", tope + 1)).await;
         assert_eq!(de_mas.par(), PEDIDO_INVALIDO, "{metodo} {ruta}");
         medidas.push(tope);
@@ -149,5 +167,57 @@ async fn topes_la_foto_no_pasa_por_los_de_los_demas() {
     ] {
         let respuesta = mandar_bytes(&app, "PUT", &ruta, None, foto[..1_000].to_vec()).await;
         assert_eq!(respuesta.par(), PEDIDO_INVALIDO, "{ruta}");
+    }
+}
+
+/// Un envío de ese tamaño, en trozos de 16 KB, que cuenta lo que se recibió de él.
+struct Contado {
+    quedan: usize,
+    recibido: Arc<AtomicUsize>,
+}
+
+const TROZO: usize = 16 * 1024;
+
+impl hyper::body::Body for Contado {
+    type Data = Bytes;
+    type Error = Infallible;
+
+    fn poll_frame(
+        mut self: Pin<&mut Self>,
+        _: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Bytes>, Infallible>>> {
+        let trozo = self.quedan.min(TROZO);
+        if trozo == 0 {
+            return Poll::Ready(None);
+        }
+        self.quedan -= trozo;
+        self.recibido.fetch_add(trozo, Ordering::SeqCst);
+        Poll::Ready(Some(Ok(Frame::data(Bytes::from(vec![7; trozo])))))
+    }
+}
+
+/// De una foto que se rechaza se sigue recibiendo, para que a quien sube despacio le llegue la respuesta,
+/// pero 1 MB como máximo: si no, cualquiera ocuparía la conexión con un envío sin fin (spec 019, «Topes»).
+#[tokio::test]
+async fn topes_de_una_foto_rechazada_se_recibe_1_mb() {
+    const MEGA: usize = 1_048_576;
+    let app = sin_base();
+    for (envia, recibe) in [
+        (0, 0),
+        (TROZO, TROZO),
+        (MEGA - TROZO, MEGA - TROZO),
+        (MEGA, MEGA),
+        (MEGA + TROZO, MEGA),
+        (8 * MEGA, MEGA),
+    ] {
+        let recibido = Arc::new(AtomicUsize::new(0));
+        let cuerpo = Body::new(Contado {
+            quedan: envia,
+            recibido: Arc::clone(&recibido),
+        });
+        // Sin sesión: se rechaza antes de recibir nada, y sin ir a la base.
+        let respuesta = mandar_bytes(&app, "PUT", &ruta_poner(1, 1, None), None, cuerpo).await;
+        assert_eq!(respuesta.par(), SESION_CERRADA, "de {envia}");
+        assert_eq!(recibido.load(Ordering::SeqCst), recibe, "de {envia}");
     }
 }

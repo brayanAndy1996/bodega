@@ -21,8 +21,8 @@ Empieza cuando la 019 esté cerrada: las dos agregan migración y dependencias. 
 | F1 | frontend | Opus · medium | T3 | verde | — | ∥ B1, I1 | hecha |
 | F2 | frontend | Sonnet · high | F1, P1 | verde | — | ∥ B1, I1, A1 | hecha |
 | A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ F2 | hecha |
-| C1 | backend o frontend | Sonnet · high | A1, F2 | verde | — | no | en curso |
-| V1 | tester | Opus · high | C1, I1 | — | — | no | pendiente |
+| C1 | backend o frontend | Sonnet · high | A1, F2 | verde | — | no | hecha |
+| V1 | tester | Opus · high | C1, I1 | — | — | no | en curso |
 | R1 | arquitecto | Opus · high | V1 | — | — | no | pendiente |
 | D1 | devops | Haiku · medium | R1 | — | — | no | pendiente |
 

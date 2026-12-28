@@ -13,6 +13,7 @@ import { Encabezado } from '../acceso/Encabezado';
 import { Fondo } from '../acceso/Fondo';
 import { Icono } from '../acceso/Iconos';
 import { cerradaPorElServidor, NO_PUDO_CERRAR } from '../acceso/navegacion';
+import { usePreferencias } from '../acceso/preferencias';
 import { CampoFecha } from '../avisos/CampoFecha';
 import { casillasDe, leerFecha } from '../avisos/fecha';
 import { CUANDO_VENCE } from '../avisos/textos';
@@ -27,6 +28,7 @@ import {
 } from '../calculo';
 import { direccionDelServidor } from '../conexion/direccion';
 import { color, conAlfa, degradado, letra, lineal, tamanos } from '../diseno';
+import { Buscando, DeDonde, NoEncontrado } from '../etiquetas/NombreDeFuera';
 import { CampoCantidad } from './CampoCantidad';
 import { guardarEnCatalogo, verCatalogo } from './catalogo';
 import { leerCodigo, sinSeparadores } from './codigo';
@@ -55,6 +57,7 @@ import {
 import type { useCatalogo } from './useCatalogo';
 import { useCosto } from './useCosto';
 import { useReintento, useSinVolver } from './useEnvio';
+import { useNombre } from './useNombre';
 import { Pie } from '../ventas/Pie';
 import { enviarConPlazo } from '../ventas/useVentas';
 
@@ -104,6 +107,15 @@ export function Formulario({
   const [enviando, setEnviando] = useState(false);
   const [guardado, setGuardado] = useState(false);
   const ocupado = useRef(false);
+  // El código que se terminó de poner: leído con la cámara, o escrito al salir de su casilla.
+  const [confirmado, setConfirmado] = useState(delEscaner?.codigo ?? '');
+  // Lo que pasó con el nombre que llegó para ese código: sigue como llegó, la persona lo cambió,
+  // o ya no está (lo vació, o ya tenía escrito otro).
+  const [puesto, setPuesto] = useState<{
+    codigo: string;
+    como: 'solo' | 'tocado' | 'quitado';
+  } | null>(null);
+  const [preferencias] = usePreferencias();
 
   useSinVolver(enviando);
   useReintento(sinInternet);
@@ -130,6 +142,31 @@ export function Formulario({
   const kilo = forma === 'kilo';
   const actual = catalogo.productos.find((p) => p.id === id);
 
+  const leido = leerCodigo(codigo);
+  const aBuscar = leerCodigo(confirmado);
+  const vigente = aBuscar !== null && aBuscar === leido;
+  const sinNombre = !nombre.trim();
+  const buscado = useNombre(
+    aBuscar ?? '',
+    !yaExiste &&
+      sesion !== null &&
+      !sinInternet &&
+      preferencias?.nombres === true &&
+      vigente &&
+      !aBuscar.startsWith('2') &&
+      sinNombre &&
+      !catalogo.productos.some((p) => p.codigo === aBuscar),
+  );
+  if (puesto && puesto.codigo !== leido) {
+    // Cambió el código: lo que llegó solo y nadie tocó se borra.
+    if (puesto.como === 'solo') setNombre('');
+    setPuesto(null);
+  } else if (!puesto && vigente && !yaExiste && buscado.estado === 'llego') {
+    // Nunca reemplaza lo escrito.
+    if (sinNombre) setNombre(buscado.nombre);
+    setPuesto({ codigo: aBuscar, como: sinNombre ? 'solo' : 'quitado' });
+  }
+
   useEffect(() => {
     if (!guardado || !enfocada) return;
     // Si lo pidió «Escanear», se vuelve a la cámara para escanearlo.
@@ -154,6 +191,7 @@ export function Formulario({
   function escanear() {
     dejar('alLeer', (leido) => {
       setCodigo(leido);
+      setConfirmado(leido);
       setRepetido(conEse(leido));
       setAviso(null);
     });
@@ -331,7 +369,10 @@ export function Formulario({
               setRepetido(null);
               corregir();
             }}
-            onBlur={() => setRepetido(conEse(codigo))}
+            onBlur={() => {
+              setRepetido(conEse(codigo));
+              setConfirmado(codigo);
+            }}
             placeholder="Escanea o escribe"
             placeholderTextColor={color.tintaSuave}
             keyboardType="number-pad"
@@ -351,14 +392,27 @@ export function Formulario({
           />
           <Pista>¿No tiene código? Déjalo vacío y la app crea uno.</Pista>
         </View>
-        <Campo
-          rotulo="Nombre"
-          value={nombre}
-          onChangeText={(texto) => {
-            setNombre(texto);
-            corregir();
-          }}
-        />
+        <View style={estilos.conAyuda}>
+          <Campo
+            rotulo="Nombre"
+            value={nombre}
+            onChangeText={(texto) => {
+              setNombre(texto);
+              if (puesto && puesto.como !== 'quitado') {
+                setPuesto({ ...puesto, como: texto.trim() ? 'tocado' : 'quitado' });
+              }
+              corregir();
+            }}
+          />
+          {puesto && puesto.como !== 'quitado' ? (
+            <DeDonde codigo={puesto.codigo} />
+          ) : puesto || !vigente || !sinNombre || yaExiste ? null : buscado.estado ===
+            'buscando' ? (
+            <Buscando />
+          ) : buscado.estado === 'no_esta' ? (
+            <NoEncontrado />
+          ) : null}
+        </View>
         <View style={estilos.formas} accessibilityRole="radiogroup">
           {FORMAS.map(([valor, texto]) => {
             const elegida = forma === valor;

@@ -19,11 +19,20 @@ import {
   recibirAvisoDelPin,
   useSesion,
 } from '../acceso/navegacion';
+import { usePreferencias } from '../acceso/preferencias';
 import { olvidarSesion, sesionGuardada } from '../acceso/sesion';
 import { estiloTarjeta, Marco } from '../acceso/Tarjeta';
 import { escribirSoles } from '../calculo';
 import { direccionDelServidor } from '../conexion/direccion';
-import { color, degradado, letra, lineal, tactil, tamanos } from '../diseno';
+import { color, conAlfa, degradado, letra, lineal, tactil, tamanos } from '../diseno';
+import { NotaDeFuente } from '../etiquetas/NotaDeFuente';
+import {
+  NO_SE_GUARDO,
+  NOMBRES,
+  NOMBRES_DETALLE,
+  nombreDeTamano,
+  TAMANO,
+} from '../etiquetas/textos';
 import { verCatalogo } from '../productos/catalogo';
 import { useSinInternet } from '../productos/useSinInternet';
 import { useTiquetera } from '../tiquetera/elegida';
@@ -66,6 +75,8 @@ export default function Ajustes() {
   const yaEstaban = yaEstabanSolas({ porEnviar, noAceptadas }).length;
   const loDemas = `Lo demás${deOtras > 0 ? ' de esta bodega' : ''} ya está guardado en internet. No borres la app ni sus datos hasta que se envíen.`;
   const tiquetera = useTiquetera();
+  const [preferencias, cambiarPreferencias] = usePreferencias();
+  const nombres = preferencias?.nombres ?? true;
   const [aviso, setAviso] = useState<AvisoDelPin | null>(null);
   const [saliendo, setSaliendo] = useState(false);
   const ocupado = useRef(false);
@@ -76,6 +87,11 @@ export default function Ajustes() {
   if (aviso?.texto === HAY_PENDIENTES && porEnviar.length === 0) setAviso(null);
 
   useFocusEffect(useCallback(() => recibirAvisoDelPin(setAviso), []));
+
+  async function alternarNombres() {
+    const salio = await cambiarPreferencias({ nombres: !nombres });
+    setAviso(salio === 'fallo' ? { texto: NO_SE_GUARDO } : null);
+  }
 
   async function cerrar(abierta: SesionAbierta) {
     const { token } = abierta;
@@ -164,6 +180,25 @@ export default function Ajustes() {
                 <Textos titulo={sesion.bodega.nombre} detalle="Nombre de tu bodega" />
               </View>
               <Fila
+                icono="lupa"
+                titulo={NOMBRES}
+                detalle={NOMBRES_DETALLE}
+                encendida={nombres}
+                alTocar={() => void alternarNombres()}
+              >
+                <View style={[estilos.llave, nombres && estilos.llaveEncendida]}>
+                  <View style={[estilos.perilla, nombres && estilos.perillaEncendida]} />
+                </View>
+              </Fila>
+              <Fila
+                icono="etiqueta"
+                titulo={TAMANO}
+                detalle={nombreDeTamano(preferencias?.tamano ?? 'a4')}
+                alTocar={() => router.push('/etiquetas')}
+              >
+                <Icono nombre="adelante" tamano={20} color={color.tinta} grosor={1.9} />
+              </Fila>
+              <Fila
                 icono="impresora"
                 titulo="Tiquetera"
                 detalle={enAjustes(tiquetera)}
@@ -237,6 +272,7 @@ export default function Ajustes() {
             <Text style={estilos.clave}>
               La app se abre sin pedir tu PIN. Ponle clave a la pantalla de tu celular.
             </Text>
+            <NotaDeFuente />
           </>
         ) : (
           <ActivityIndicator size="large" color={color.verde} accessibilityLabel="Cargando" />
@@ -282,8 +318,20 @@ function Fila({
   ocupado = false,
   apagado = false,
   children,
+  encendida,
 }: {
-  icono: 'candado' | 'salida' | 'lapiz' | 'impresora' | 'celular' | 'bien' | 'nube';
+  icono:
+    | 'candado'
+    | 'salida'
+    | 'lapiz'
+    | 'impresora'
+    | 'celular'
+    | 'bien'
+    | 'nube'
+    | 'lupa'
+    | 'etiqueta';
+  /** La fila es una llave: dice si está puesta. */
+  encendida?: boolean;
   titulo: string;
   detalle: string;
   alTocar: () => void;
@@ -295,10 +343,14 @@ function Fila({
     <Pressable
       onPress={alTocar}
       disabled={ocupado || apagado}
-      accessibilityRole="button"
+      accessibilityRole={encendida === undefined ? 'button' : 'switch'}
       accessibilityLabel={titulo}
       accessibilityHint={detalle}
-      accessibilityState={{ disabled: ocupado || apagado, busy: ocupado }}
+      accessibilityState={{
+        disabled: ocupado || apagado,
+        busy: ocupado,
+        ...(encendida === undefined ? {} : { checked: encendida }),
+      }}
       style={({ pressed }) => [
         estilos.fila,
         (pressed || ocupado) && estilos.apagado,
@@ -366,6 +418,16 @@ const estilos = StyleSheet.create({
     lineHeight: 19,
     color: color.tintaSuave,
   },
+  llave: {
+    width: 52,
+    height: 32,
+    padding: 3,
+    borderRadius: 16,
+    backgroundColor: conAlfa(color.tinta, 0.35),
+  },
+  llaveEncendida: { backgroundColor: color.verde },
+  perilla: { width: 26, height: 26, borderRadius: 13, backgroundColor: color.blanco },
+  perillaEncendida: { alignSelf: 'flex-end' },
   clave: {
     paddingHorizontal: 6,
     fontFamily: letra.normal,

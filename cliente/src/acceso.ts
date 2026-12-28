@@ -53,6 +53,9 @@ export type DatosGasto = components['schemas']['DatosGasto'];
 export type GastosDelMes = components['schemas']['GastosDelMes'];
 export type Compra = components['schemas']['Compra'];
 export type ComprasDelMes = components['schemas']['ComprasDelMes'];
+export type PedidoEtiquetas = components['schemas']['PedidoEtiquetas'];
+export type TamanoEtiquetas = components['schemas']['TamanoEtiquetas'];
+export type NombreEncontrado = components['schemas']['NombreEncontrado'];
 
 export type Resultado<T> =
   | {
@@ -134,6 +137,7 @@ const CODIGOS: Record<CodigoError, true> = {
   gasto_ya_guardado: true,
   gasto_no_existe: true,
   compra_no_existe: true,
+  etiquetas_invalidas: true,
 };
 
 type Respuesta = { data?: unknown; error?: unknown; response: Response };
@@ -1119,5 +1123,55 @@ export function verCompras(
       }),
     [200],
     leerComprasDelMes,
+  );
+}
+
+/** Un PDF empieza en «%PDF»: lo que no, es una respuesta inesperada. */
+function leerPdf(cuerpo: unknown): Uint8Array | undefined {
+  if (!esObjeto(cuerpo)) return undefined;
+  const bytes = new Uint8Array(cuerpo as unknown as ArrayBuffer);
+  return [0x25, 0x50, 0x44, 0x46].every((byte, i) => bytes[i] === byte) ? bytes : undefined;
+}
+
+/** El PDF de las etiquetas. No guarda nada en el servidor. */
+export function crearEtiquetas(
+  url: string,
+  token: string,
+  pedido: PedidoEtiquetas,
+): Promise<Resultado<Uint8Array>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).POST('/v1/etiquetas', {
+        headers: conSesion(token),
+        body: pedido,
+        parseAs: 'arrayBuffer',
+        signal,
+      }),
+    [200],
+    leerPdf,
+  );
+}
+
+function leerNombre(cuerpo: unknown): NombreEncontrado | undefined {
+  if (!esObjeto(cuerpo)) return undefined;
+  const { nombre } = cuerpo;
+  return nombre === null || typeof nombre === 'string' ? { nombre } : undefined;
+}
+
+/** El nombre de un código según Open Food Facts, o `null` si no se encontró. */
+export function buscarNombre(
+  url: string,
+  token: string,
+  codigo: string,
+): Promise<Resultado<NombreEncontrado>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).GET('/v1/nombres/{codigo}', {
+        headers: conSesion(token),
+        params: { path: { codigo } },
+        signal,
+      }),
+    [200],
+    leerNombre,
   );
 }

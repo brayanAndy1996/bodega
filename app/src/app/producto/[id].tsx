@@ -16,6 +16,7 @@ import { venceEnDetalle } from '../../avisos/textos';
 import { useHoy } from '../../avisos/useAvisos';
 import { centimos, costoDe, escribirCantidad, escribirSoles, ganancia, uno } from '../../calculo';
 import { color, conAlfa, espacio, letra, lineal, tactil, tamanos } from '../../diseno';
+import { anchoDe, anchoDePalabra } from '../../etiquetas/ancho';
 import { Barra } from '../../productos/Barra';
 import { Barras } from '../../productos/Barras';
 import { Ilustracion } from '../../productos/Ilustracion';
@@ -27,6 +28,9 @@ import { escribirCosto } from '../../productos/textos';
 import { useCatalogo } from '../../productos/useCatalogo';
 import { type CostoVisto, useCosto } from '../../productos/useCosto';
 
+/** Desde este ancho, un nombre largo ya se lee bien en varios renglones al lado del precio. */
+const ANCHO_DEL_NOMBRE = 180;
+
 const VELO = {
   angulo: 170,
   colores: [conAlfa(color.blanco, 0), conAlfa(color.blanco, 0.55)],
@@ -37,7 +41,7 @@ export default function Detalle() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const deCatalogo = useCatalogo();
-  const { width, height } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
   const [aviso, setAviso] = useState<string | null>(null);
   const hoy = useHoy();
   useFocusEffect(
@@ -67,6 +71,12 @@ export default function Detalle() {
   });
   const editar = () => router.navigate(`/editar/${producto.id}`);
   const vence = producto.vence ? venceEnDetalle(producto.vence, hoy) : null;
+  // Lo menos que pide el nombre al lado del precio: con menos, el precio baja de renglón.
+  const anchoDelNombre =
+    Math.max(
+      anchoDePalabra(producto.nombre, 25),
+      Math.min(anchoDe(producto.nombre, 25), ANCHO_DEL_NOMBRE),
+    ) * fontScale;
 
   return (
     <Fondo barra={<Barra />}>
@@ -96,7 +106,7 @@ export default function Detalle() {
       <View style={estilos.contenido}>
         {aviso ? <Aviso texto={aviso} bueno /> : null}
         <View style={estilos.titulos}>
-          <View style={estilos.nombres}>
+          <View style={[estilos.nombreConForma, { flexBasis: anchoDelNombre }]}>
             <Text style={estilos.nombre} accessibilityRole="header">
               {/* La medida no se separa de su número: «400 g». */}
               {producto.nombre.replace(/(\d) (?=(g|kg|ml|L)\b)/g, '$1\u00a0')}
@@ -139,6 +149,14 @@ export default function Detalle() {
           <Text style={estilos.origen}>
             {producto.codigo.startsWith('2') ? 'Código creado por la app' : 'Código de fábrica'}
           </Text>
+          <View style={estilos.imprimir}>
+            <BotonClaro
+              texto="Imprimir etiqueta"
+              icono="etiqueta"
+              suave
+              alTocar={() => router.navigate(`/etiquetas?producto=${producto.id}`)}
+            />
+          </View>
         </View>
       </View>
     </Fondo>
@@ -281,11 +299,13 @@ const estilos = StyleSheet.create({
   hoja: { opacity: 0.8 },
   sombra: { filter: `drop-shadow(0px 18px 16px ${conAlfa(color.tinta, 0.2)})` },
   contenido: { gap: 14, paddingTop: 14, paddingBottom: 40 },
-  titulos: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
+  titulos: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', gap: 10 },
+  nombreConForma: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
   nombres: { flex: 1 },
+  imprimir: { alignSelf: 'stretch', marginTop: 4 },
   nombre: { fontFamily: letra.negrita, fontSize: 25, lineHeight: 31, color: color.tinta },
   forma: { fontFamily: letra.normal, fontSize: 15, color: color.tintaSuave },
-  precios: { alignItems: 'flex-end' },
+  precios: { marginLeft: 'auto', alignItems: 'flex-end' },
   // Pegada a «Se vende por…»: el espacio de la columna es de 14.
   vence: { marginTop: -12 },
   vencido: { color: color.rojo },

@@ -15,10 +15,10 @@ Empieza cuando la 017 esté cerrada; P1 no espera. Cada agente **escribe solo en
 | B1 | backend | Sonnet · high | T0 | — | — | ∥ F1, I1 | hecha |
 | B2 | backend | Sonnet · high | B1 | — | — | ∥ F1, F2, I1 | hecha |
 | I1 | devops | Haiku · medium | K1 | — | — | ∥ B1, F1 | hecha; la imagen la confirma GitHub |
-| F1 | frontend | Sonnet · medium | T0 | — | — | ∥ B1, B2 | en curso |
-| F2 | frontend | Sonnet · high | F1, P1 | — | — | ∥ B2, T1 | pendiente |
+| F1 | frontend | Sonnet · medium | T0 | — | — | ∥ B1, B2 | hecha |
+| F2 | frontend | Sonnet · high | F1, P1 | — | — | ∥ B2, T1 | hecha |
 | T1 | tester | Sonnet · high | B2 | después | — | ∥ F2, T2 | en curso |
-| T2 | tester | Sonnet · high | F2 | después | — | ∥ T1 | pendiente |
+| T2 | tester | Sonnet · high | F2 | después | — | ∥ T1 | en curso |
 | V1 | tester | Sonnet · high | T1, T2, I1 | — | — | no | pendiente |
 | D1 | devops | Haiku · medium | V1 | — | — | no | pendiente |
 

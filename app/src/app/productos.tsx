@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 
 import canasta from '../../../docs/diseno/iconos/canasta.webp';
+import { BotonRedondo } from '../acceso/Encabezado';
 import { Fondo } from '../acceso/Fondo';
 import { Icono } from '../acceso/Iconos';
 import { estiloTarjeta } from '../acceso/Tarjeta';
@@ -71,16 +72,24 @@ export default function Productos() {
             </Text>
             <Text style={estilos.bodega}>{sesion?.bodega.nombre}</Text>
           </View>
-          <Pressable
-            onPress={nuevo}
-            accessibilityRole="button"
-            accessibilityLabel="Producto nuevo"
-            style={({ pressed }) => [estilos.mas, pressed && estilos.apagado]}
-          >
-            <LinearGradient {...lineal(degradado.boton, 48, 48)} style={estilos.relleno}>
-              <Icono nombre="mas" tamano={23} color={color.blanco} grosor={2.4} />
-            </LinearGradient>
-          </Pressable>
+          <View style={estilos.botones}>
+            <BotonRedondo
+              icono="etiqueta"
+              etiqueta="Etiquetas"
+              lado={48}
+              alTocar={() => router.navigate('/etiquetas')}
+            />
+            <Pressable
+              onPress={nuevo}
+              accessibilityRole="button"
+              accessibilityLabel="Producto nuevo"
+              style={({ pressed }) => [estilos.mas, pressed && estilos.apagado]}
+            >
+              <LinearGradient {...lineal(degradado.boton, 48, 48)} style={estilos.relleno}>
+                <Icono nombre="mas" tamano={23} color={color.blanco} grosor={2.4} />
+              </LinearGradient>
+            </Pressable>
+          </View>
         </View>
         <View style={estilos.casilla}>
           <Icono nombre="lupa" tamano={21} color={color.tintaSuave} grosor={1.9} />
@@ -205,6 +214,7 @@ const estilos = StyleSheet.create({
   cabeza: { paddingTop: 26, paddingHorizontal: espacio.margen, gap: 11 },
   encabezado: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   titulos: { flex: 1 },
+  botones: { flexDirection: 'row', gap: 10 },
   titulo: {
     fontFamily: letra.negrita,
     fontSize: tamanos.titulo,

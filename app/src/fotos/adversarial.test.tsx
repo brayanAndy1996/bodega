@@ -9,7 +9,16 @@ import { abrirComo, AJENA, cerrarApp, SESION } from '../productos/tests/catalogo
 import { productos } from '../productos/tests/datos';
 import { borrarElegida } from './reducir';
 import { asentar, conFoto, idDeFoto, lasGuardadas, loDeReducir, rutaDeFoto } from './tests/apoyo';
-import { celular, copiaDelSelector, enDisco, jpeg, prepararModulos } from './tests/modulos';
+import {
+  achicador,
+  CACHE,
+  celular,
+  copiaDelSelector,
+  dejarArchivo,
+  enDisco,
+  jpeg,
+  prepararModulos,
+} from './tests/modulos';
 
 jest.mock('expo-secure-store', () =>
   jest.requireActual<typeof import('../acceso/tests/apoyo')>('../acceso/tests/apoyo')
@@ -201,6 +210,113 @@ it('CA-21 · si la sesión se cierra mientras se prepara una, no sale ninguna ni
     expect(enDisco()).toEqual([]);
     await terminar();
   }
+});
+
+describe('dos preparándose a la vez y una se queda sin espacio', () => {
+  const EN_EL_ACHICADOR = `${CACHE}ImageManipulator/`;
+
+  /** De cada una que se prepare, en orden, si al escribir falla. Ninguna termina hasta soltarla. */
+  function escribiendo(...fallan: boolean[]) {
+    const deVerdad = achicador.ImageManipulator.manipulate;
+    const soltar: (() => void)[] = [];
+    const llegaron = new Set<number>();
+    let van = 0;
+    jest.spyOn(achicador.ImageManipulator, 'manipulate').mockImplementation((...que) => {
+      const n = van;
+      van += 1;
+      const contexto = deVerdad(...que);
+      const abrir = contexto.renderAsync;
+      const puerta = new Promise<void>((listo) => {
+        soltar[n] = listo;
+      });
+      contexto.renderAsync = async () => {
+        const imagen = await abrir();
+        const guardarla = imagen.saveAsync;
+        imagen.saveAsync = async (opciones) => {
+          if (fallan[n]) {
+            // Como el de verdad: crea el archivo, se acaba el espacio y no dice cuál era.
+            dejarArchivo(`${EN_EL_ACHICADOR}resto-${n}.jpg`, new Uint8Array());
+            llegaron.add(n);
+            await puerta;
+            throw new Error('No space left on device');
+          }
+          // Ya está en el celular, y la app todavía no lo sabe.
+          const hecha = await guardarla(opciones);
+          llegaron.add(n);
+          await puerta;
+          return hecha;
+        };
+        return imagen;
+      };
+      return contexto;
+    });
+    return { soltar, llegaron };
+  }
+
+  it.each([
+    ['primero la que falla', [1, 2]],
+    ['primero la que sirve', [2, 1]],
+  ])('%s: no queda resto, y viven la otra y la que ya tenía el formulario', async (_, orden) => {
+    await empezar();
+    const { soltar, llegaron } = escribiendo(false, true, false);
+    const preparar = (n: number) => loDeReducir().reducir(copiaDelSelector(n, 4000, 3000));
+    const deAntes = preparar(1);
+    await asentar();
+    soltar[0]!();
+    const tenia = await deAntes;
+    const dos = [preparar(2), preparar(3)];
+    await asentar();
+    expect([...llegaron]).toEqual([0, 1, 2]);
+    for (const n of orden) {
+      soltar[n]!();
+      await asentar();
+    }
+    const [falla, sirve] = await Promise.all(dos);
+    expect(falla).toEqual({ estado: 'sin_espacio' });
+    if (tenia.estado !== 'lista' || sirve?.estado !== 'lista') throw new Error('No salieron');
+    expect(enDisco()).toEqual([tenia.uri, sirve.uri].sort());
+  });
+
+  it('si las dos fallan, vive la que ya tenía el formulario, y la siguiente sale', async () => {
+    await empezar();
+    const { soltar } = escribiendo(false, true, true, false);
+    const preparar = async (n: number) => loDeReducir().reducir(copiaDelSelector(n, 4000, 3000));
+    const deAntes = preparar(1);
+    await asentar();
+    soltar[0]!();
+    const tenia = await deAntes;
+    const dos = [preparar(2), preparar(3)];
+    await asentar();
+    soltar[2]!();
+    await asentar();
+    soltar[1]!();
+    expect((await Promise.all(dos)).map((r) => r.estado)).toEqual(['sin_espacio', 'sin_espacio']);
+    if (tenia.estado !== 'lista') throw new Error('No salió');
+    expect(enDisco()).toEqual([tenia.uri]);
+    const otra = preparar(4);
+    await asentar();
+    soltar[3]!();
+    expect((await otra).estado).toBe('lista');
+    expect(enDisco()).toHaveLength(2);
+  });
+
+  it('una de la sesión cerrada que falla tarde no borra la de quien entró después', async () => {
+    await empezar();
+    const { soltar } = escribiendo(true, false);
+    const vieja = loDeReducir().reducir(copiaDelSelector(1, 4000, 3000));
+    await asentar();
+    await act(() => borrarCatalogo());
+    void abrirCatalogo(AJENA);
+    await asentar();
+    const nueva = loDeReducir().reducir(copiaDelSelector(2, 4000, 3000));
+    await asentar();
+    soltar[1]!();
+    const suya = await nueva;
+    soltar[0]!();
+    expect((await vieja).estado).not.toBe('lista');
+    if (suya.estado !== 'lista') throw new Error('No salió');
+    expect(enDisco()).toEqual([suya.uri]);
+  });
 });
 
 describe('con el celular lleno', () => {

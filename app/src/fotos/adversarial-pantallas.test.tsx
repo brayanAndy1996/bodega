@@ -21,6 +21,7 @@ import { abrirEdicion, abrirNuevo, salirDeCasilla, TEXTO } from '../productos/te
 import {
   asentar,
   conFoto,
+  delServidor,
   deSobra,
   elegirUna,
   enLaCaja,
@@ -141,8 +142,11 @@ describe('CA-15 · dos preparándose a la vez', () => {
     expect(app.getPathname()).toBe('/producto/nuevo');
     expect(enLaCaja()).toBe(101);
     await guardar();
-    expect(avisos()).toEqual([]);
+    // Ya en su detalle, y sin decir que la foto faltó.
+    expect(app.getPathname()).toBe(`/producto/${elNuevo().id}`);
+    expect(avisos()).toEqual([TEXTO.guardado]);
     expect(fotoDe(elNuevo().id)).toBe(101);
+    expect(deSobra()).toEqual([]);
   });
 
   it('la de una sesión cerrada no borra la de quien entró después', async () => {
@@ -278,6 +282,59 @@ describe('CA-17 · la foto entró y la respuesta se perdió', () => {
   });
 });
 
+describe('CA-17 · la respuesta se perdió y además otro celular puso la suya', () => {
+  /** La 1 se veía, la elegida entró sin que se supiera, y encima quedó la 2 del otro celular. */
+  async function entroYLaTaparon() {
+    await abrirEdicion(servidor, conFoto(servidor, GLORIA, 1));
+    await elegirUna(T.cambiar);
+    servidor.responder('poner_foto', 'se_pierde');
+    await guardar();
+    expect(fotoDe(GLORIA.id)).toBe(1);
+    servidor.otroCelularPoneFoto(GLORIA.id, idDeFoto(2), laDelServidor(2));
+  }
+
+  it('al quitar, la del otro no se toma por propia: se muestra y sigue', async () => {
+    await entroYLaTaparon();
+    await tocar(T.quitar);
+    await guardar();
+    expect(avisos()).toEqual([MENSAJE.fotoCambiadaAlQuitar]);
+    await asentar();
+    expect(enLaCaja()).toBe(delServidor(2));
+    expect(servidor.producto(GLORIA.id).foto).toBe(idDeFoto(2));
+    // Ya vista, sí se quita.
+    await tocar(T.quitar);
+    await guardar();
+    expect(await screen.findByText(TEXTO.guardado)).toBeOnTheScreen();
+    expect(servidor.producto(GLORIA.id).foto).toBeUndefined();
+  });
+
+  it('al guardar otra vez, avisa antes de poner la suya encima', async () => {
+    await entroYLaTaparon();
+    await guardar();
+    expect(avisos()).toEqual([T.faltaPorque(MENSAJE.fotoCambiada)]);
+    expect(servidor.producto(GLORIA.id).foto).toBe(idDeFoto(2));
+    await guardar();
+    expect(await screen.findByText(TEXTO.guardado)).toBeOnTheScreen();
+    expect(fotoDe(GLORIA.id)).toBe(1);
+  });
+
+  it('tras un choque se pierde la respuesta y se descarta la suya: queda lo que muestra la caja', async () => {
+    await abrirEdicion(servidor, conFoto(servidor, GLORIA, 1));
+    await elegirUna(T.cambiar);
+    servidor.otroCelularPoneFoto(GLORIA.id, idDeFoto(2), laDelServidor(2));
+    await guardar();
+    servidor.responder('poner_foto', 'se_pierde');
+    await guardar();
+    await tocar(T.quitar);
+    await asentar();
+    const enCaja = enLaCaja();
+    await guardar();
+    if (screen.queryByText(TEXTO.guardado) === null) return;
+    // Dijo «Listo»: lo que quedó es lo que se veía.
+    expect({ quedo: fotosALaVista()[0] ?? null }).toEqual({ quedo: enCaja });
+  });
+});
+
 describe('CA-17 · otro celular la cambia más de una vez', () => {
   it('un 409 en cada toque: lo dice cada vez, y al final queda la elegida', async () => {
     await abrirEdicion(servidor, conFoto(servidor, GLORIA, 1));
@@ -315,6 +372,8 @@ describe('CA-17 · otro celular la cambia más de una vez', () => {
     servidor.otroCelularPoneFoto(GLORIA.id, idDeFoto(2), laDelServidor(2));
     await guardar();
     await tocar(T.quitar);
+    await asentar();
+    expect(enLaCaja()).toBe(delServidor(2));
     await guardar();
     await asentar();
     expect(servidor.producto(GLORIA.id).foto).toBe(idDeFoto(2));

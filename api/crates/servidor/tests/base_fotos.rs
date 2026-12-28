@@ -140,6 +140,62 @@ async fn ca_01_la_foto_va_en_toda_respuesta_con_un_producto(
     assert_eq!(costo["producto"]["foto"], suya, "{costo}");
 }
 
+/// También los 409 que devuelven un producto: la app se queda con ese.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_01_la_foto_va_en_todo_409_con_un_producto(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = Prueba::nueva(conexion);
+    let t = abrir(&prueba, 2).await;
+    let (app, dueno) = (&t.app, &t.dueno);
+    poner_foto(app, dueno, 1, 1, None, &jpeg(1)).await.json(200);
+    recibir(app, dueno, 1, llegada(1, 10)).await.json(201);
+    // Un código de fábrica, que se puede escribir en otro producto.
+    prueba
+        .sql(&format!(
+            "UPDATE productos SET codigo = '96385074' WHERE id = '{}'",
+            id(1)
+        ))
+        .await;
+    let editado = |edicion: i32| con(datos(None, "Otro nombre", 500), "edicion", edicion);
+    let con_costo = |cuerpo: Value| json!({ "datos": cuerpo, "costo": 300 });
+    // El del producto 1, que lo tiene otro: el que vuelve es el 1, con su foto.
+    let repetido = datos(Some("96385074"), "Nuevo", 100);
+    let en_kilos = con(llegada(1, 5), "se_vende_por", "kilo");
+    for (ruta, cuerpo, dice) in [
+        (
+            format!("/v1/productos/{}", id(9)),
+            repetido.clone(),
+            CODIGO_REPETIDO,
+        ),
+        (
+            format!("/v1/productos/{}", id(2)),
+            con(repetido.clone(), "edicion", 1),
+            CODIGO_REPETIDO,
+        ),
+        (ruta_dueno(9), con_costo(repetido), CODIGO_REPETIDO),
+        (
+            format!("/v1/productos/{}", id(1)),
+            editado(7),
+            PRODUCTO_CAMBIADO,
+        ),
+        (ruta_dueno(1), con_costo(editado(7)), PRODUCTO_CAMBIADO),
+        (ruta_llegada(1), llegada(1, 11), YA_GUARDADO),
+        (ruta_llegada(2), en_kilos, FORMA_CAMBIADA),
+        (
+            ruta_correccion(1),
+            correccion(1, 99, 12, Some("conteo")),
+            STOCK_CAMBIADO,
+        ),
+    ] {
+        let respuesta = poner(app, dueno, &ruta, cuerpo).await;
+        let ahora = en_lista(app, dueno, 1).await;
+        assert_eq!(ahora["foto"], foto_id(1));
+        choque(&respuesta, dice, &ahora);
+    }
+}
+
 // --- CA-2 ---
 
 #[sqlx::test(migrator = "datos::MIGRADOR")]

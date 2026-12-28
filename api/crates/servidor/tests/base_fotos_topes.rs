@@ -98,6 +98,42 @@ async fn ca_07_una_foto_tiene_10_segundos_para_llegar(
     assert!(disco.todo() == como_estaba.1, "cambió el disco");
 }
 
+/// Lo que tardó en subir no se descuenta de los 5 segundos de espera: después de 6 subiendo, todavía
+/// espera a que termine una venta de su bodega, y entra.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_07_subir_despacio_no_gasta_la_espera(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let prueba = Prueba::nueva(conexion);
+    let disco = Disco::nuevo();
+    let (token, _) = dos_bodegas(&prueba, 2, 0).await;
+    let app = prueba.con_disco(&disco);
+    let foto = jpeg(1);
+    let (cuerpo, remitente) = a_medias(&foto[..100]);
+    let mut pedido = poniendo(&app, &token, (1, 1, None), cuerpo);
+    remitente.espera_que_lo_lean().await;
+    // Pasan sin esperarlos.
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(6)).await;
+    tokio::time::resume();
+
+    // La venta tiene la fila de la bodega, detenida en la base.
+    let candado = con_candado(&prueba).await;
+    let vendiendo = {
+        let (app, token) = (app.clone(), token.clone());
+        tokio::spawn(async move { vende(&app, &token, 1).await })
+    };
+    assert!(detenidos(&prueba, 1, std::slice::from_ref(&vendiendo)).await);
+    remitente.envia(&foto[100..]);
+    drop(remitente);
+    // Con la espera gastada diría que no apenas llega a esa fila. Menos que el plazo de la venta.
+    let pronto = tokio::time::timeout(Duration::from_millis(700), &mut pedido).await;
+    if let Ok(respuesta) = pronto {
+        panic!("no esperó: {}", respuesta.unwrap().texto);
+    }
+    candado.rollback().await.unwrap();
+    vendiendo.await.unwrap();
+    assert_eq!(pedido.await.unwrap().json(200)["foto"], foto_id(1));
+}
+
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_07_una_bodega_tiene_3000_fotos(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);

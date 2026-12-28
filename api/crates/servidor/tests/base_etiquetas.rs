@@ -6,6 +6,7 @@
 mod comun;
 
 use std::collections::BTreeMap;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use axum::Router;
@@ -1139,38 +1140,116 @@ async fn ca_07_un_pedido_cortado_al_dibujar_no_frena_de_mas_ni_de_menos(
     conexion: PgConnectOptions,
 ) {
     let _turno = sin_vecinos();
-    let prueba = Prueba::nueva(conexion);
-    let (app, token) = tienda(&prueba).await;
+    let prueba = Prueba::nueva(conexion.clone());
+    let (_, token) = tienda(&prueba).await;
     let lista = doscientos(&prueba, BODEGA).await;
+    // En un hilo aparte, con un runtime que dibuja en un solo hilo: así se sabe, sin medir tiempos,
+    // cuándo terminó un dibujo.
+    std::thread::scope(|hilos| {
+        hilos.spawn(|| {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .max_blocking_threads(1)
+                .build()
+                .unwrap()
+                .block_on(cortar_al_dibujar(conexion, &token, &lista));
+        });
+    });
+}
 
-    let inicio = Instant::now();
-    etiquetas(&app, &token, "etiquetera", &lista).await;
-    let grande = inicio.elapsed();
-    // Se corta a un tercio del dibujo y se mide lo que tarda uno chico después. El de otra bodega es
-    // el control: no hace esa fila, así que no espera al dibujo cortado.
-    let otra = "0b0de6a0-0000-4000-8000-00000000000b";
-    prueba.cuenta(otra, "900480318").await;
-    let ajena = prueba.sesion("900480318", &aparato(2), 2).await;
-    crear(&prueba, otra, 1, "7751271021975", "Leche", 450).await;
-    let mut tardanzas = Vec::new();
-    for quien in [&ajena, &token] {
-        let (suya, su_token, pedido) = (app.clone(), token.clone(), cuerpo("etiquetera", &lista));
-        let cortado = tokio::spawn(async move { pedir_pdf(&suya, &su_token, pedido).await });
-        tokio::time::sleep(grande / 3).await;
-        assert!(!cortado.is_finished());
-        cortado.abort();
-        assert!(matches!(cortado.await, Err(e) if e.is_cancelled()));
-        let inicio = Instant::now();
-        etiquetas(&app, quien, "a4", &[(1, 1)]).await;
-        tardanzas.push(inicio.elapsed());
-        // Que termine el dibujo cortado antes de seguir.
-        tokio::time::sleep(grande * 2).await;
-    }
-    let (de_otra, la_misma) = (tardanzas[0], tardanzas[1]);
-    println!("dibujo {grande:?}; tras cortar: otra bodega {de_otra:?}, la misma {la_misma:?}");
+/// Ocupa el único hilo de dibujo hasta que se suelte lo que devuelve. La marca guarda cuándo le
+/// tocó: todo lo encolado antes ya había terminado.
+fn ocupar_el_hilo() -> (std::sync::mpsc::Sender<()>, Arc<OnceLock<Instant>>) {
+    let (soltar, espera) = std::sync::mpsc::channel();
+    let le_toco = Arc::new(OnceLock::new());
+    let marca = Arc::clone(&le_toco);
+    tokio::task::spawn_blocking(move || {
+        marca.get_or_init(Instant::now);
+        // Vuelve al soltarlo, también si la prueba falla.
+        let _ = espera.recv();
+    });
+    (soltar, le_toco)
+}
+
+async fn trabar_productos(prueba: &Prueba) -> sqlx::Transaction<'static, sqlx::Postgres> {
+    let mut candado = desde_fuera(prueba).await;
+    sqlx::raw_sql("LOCK TABLE productos IN ACCESS EXCLUSIVE MODE")
+        .execute(&mut *candado)
+        .await
+        .unwrap();
+    candado
+}
+
+async fn cortar_al_dibujar(conexion: PgConnectOptions, token: &str, lista: &[(u32, i64)]) {
+    let prueba = Prueba::nueva(conexion);
+    let app = prueba.servidor(CLAVE);
+    // Uno antes, para leer la letra y abrir las conexiones.
+    etiquetas(&app, token, "a4", &[(1, 1)]).await;
+
+    // El pedido grande lee y deja su dibujo en la cola, detrás de lo que ocupa el hilo.
+    let (soltar_hilo, _) = ocupar_el_hilo();
+    let candado = trabar_productos(&prueba).await;
+    let (suya, su_token, pedido) = (app.clone(), token.to_owned(), cuerpo("etiquetera", lista));
+    let cortado = tokio::spawn(async move { pedir_pdf(&suya, &su_token, pedido).await });
+    let pedidos = [cortado];
+    assert!(detenidos(&prueba, 1, &pedidos).await, "no llegó a leer");
+    candado.commit().await.unwrap();
+    let [cortado] = pedidos;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(!cortado.is_finished(), "dibujó sin el hilo de dibujo");
+
+    // Ya leyó: desde aquí, quien llegue a leer se queda en el candado. Detrás de su dibujo va la
+    // marca de que terminó.
+    let candado = trabar_productos(&prueba).await;
+    let (soltar_marca, dibujado) = ocupar_el_hilo();
+    let siguiente = aparte(&app, token, &[(1, 1)]);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(!siguiente.is_finished(), "no esperó su turno");
+
+    // Empieza el dibujo y se corta el pedido.
+    let empieza = Instant::now();
+    drop(soltar_hilo);
+    tokio::time::sleep(Duration::from_millis(5)).await;
+    cortado.abort();
+    assert!(matches!(cortado.await, Err(e) if e.is_cancelled()));
     assert!(
-        la_misma > de_otra + grande / 4,
-        "no esperó al dibujo cortado: {la_misma:?} contra {de_otra:?}, con {grande:?} de dibujo"
+        dibujado.get().is_none(),
+        "se cortó con el dibujo ya terminado"
     );
-    assert!(la_misma < grande * 2, "la fila quedó tomada: {la_misma:?}");
+
+    // El siguiente de la bodega llega a leer solo cuando ese dibujo terminó.
+    let leyendo = "SELECT count(*)::text FROM pg_stat_activity
+                    WHERE datname = current_database() AND usename = 'mb_tienda'
+                      AND wait_event_type = 'Lock'";
+    while prueba.filas(leyendo).await[0] == "0" {
+        assert!(!siguiente.is_finished(), "respondió sin leer");
+        assert!(
+            empieza.elapsed() < Duration::from_secs(20),
+            "la fila quedó tomada"
+        );
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    let leyo = empieza.elapsed();
+    while dibujado.get().is_none() {
+        assert!(
+            empieza.elapsed() < Duration::from_secs(20),
+            "el dibujo no terminó"
+        );
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    // Se compara con lo que duró ese mismo dibujo, así no importa lo rápida que sea la máquina. Con
+    // la fila tomada llega a leer al final; la marca puede encenderse unos milisegundos después de
+    // soltarse la fila, y por eso se pide la mitad y no el orden exacto. Si la fila se soltara al
+    // empezar, leería al principio: unos pocos milisegundos de los cientos que dura.
+    let duro = dibujado.get().unwrap().duration_since(empieza);
+    assert!(
+        leyo > duro / 2,
+        "la fila se soltó antes de terminar el dibujo cortado: el siguiente leyó a los {leyo:?} \
+         y el dibujo duró {duro:?}"
+    );
+    println!("el siguiente leyó a los {leyo:?}; el dibujo cortado duró {duro:?}");
+    candado.commit().await.unwrap();
+    drop(soltar_marca);
+    let respuesta = siguiente.await.unwrap();
+    assert_eq!(respuesta.estado, 200, "{}", respuesta.texto);
 }

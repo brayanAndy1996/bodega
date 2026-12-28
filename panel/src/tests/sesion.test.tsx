@@ -248,6 +248,23 @@ describe('CA-20 · 30 minutos quietos', () => {
     await nadaVuelve();
   });
 
+  // La hora la puede cambiar cualquiera, o la propia computadora al ponerse en hora.
+  it.each([
+    ['se atrasa dos horas', 0, -120 * MINUTO],
+    ['estaba 20 minutos adelantada al tocar, y vuelve', 20 * MINUTO, -20 * MINUTO],
+  ])('se cierra a tiempo aunque la hora cambie: %s', async (_, alTocar, despues) => {
+    await abrir();
+    await entrar();
+    vi.setSystemTime(Date.now() + alTocar);
+    await tocar(boton('Todas'));
+    await pasar(5 * MINUTO);
+    vi.setSystemTime(Date.now() + despues);
+    await pasar(24 * MINUTO);
+    seLee(ROSITA.nombre);
+    await pasar(MINUTO + SEGUNDO);
+    await nadaVuelve();
+  });
+
   it('y lo primero que se toca al volver no la revive', async () => {
     await abrir();
     await entrar();

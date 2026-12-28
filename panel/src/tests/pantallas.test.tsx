@@ -302,6 +302,27 @@ describe.each(TAMANOS)('CA-18 · a $ancho × $alto', (tamano) => {
       noSeLee(SOL.nombre);
     });
 
+    it.each([
+      ['otro filtro', () => tocar(boton('Solo ver')), ESQUINA.nombre],
+      ['otra búsqueda', () => buscar('carmen'), CARMEN.nombre],
+    ])('mientras llega %s, no sigue a la vista la lista de antes', async (_, cambiar, nueva) => {
+      servidor.porPagina = 3;
+      await abrir();
+      await entrar();
+      seLee(NANDU.nombre, SOL.nombre);
+      expect(hayBoton('Ver más')).toBe(true);
+      const tarde = servidor.retener('buscar');
+      await cambiar();
+      noSeLee(NANDU.nombre, LARGA.nombre, SOL.nombre);
+      // Tampoco se dice que no hay: todavía no se sabe.
+      noSeLee('Ninguna bodega', 'No encontramos ninguna');
+      expect(hayBoton('Ver más')).toBe(false);
+      tarde.soltar();
+      await pasar();
+      seLee(nueva);
+      noSeLee(NANDU.nombre);
+    });
+
     it('«Ver más» suma la página que sigue, y se va con la última', async () => {
       servidor.porPagina = 4;
       await abrir();

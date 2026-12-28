@@ -15,7 +15,7 @@ Empieza cuando la 018 esté cerrada: las dos cambian «Producto nuevo» y las de
 | T1 | tester | Opus · high | K1 | rojo | — | ∥ T2, T3, T5 | hecha |
 | T2 | tester | Opus · high | K1 | rojo | — | ∥ T1, T3, T5 | hecha |
 | T3 | tester | Opus · high | K2, P1 | rojo | — | ∥ T1, T2, T5, B1 | hecha |
-| T5 | tester | Opus · high | K1 | ocultos | — | ∥ T1, T2, T3 | pendiente |
+| T5 | tester | Opus · high | K1 | ocultos | — | ∥ T1, T2, T3 | hecha |
 | B1 | backend | Opus · medium | T1, T2 | verde | — | ∥ T3, F1, F2, I1 | en curso |
 | I1 | devops | Sonnet · medium | K1 | — | — | ∥ B1, F1, F2 | hecha |
 | F1 | frontend | Opus · medium | T3 | verde | — | ∥ B1, I1 | hecha |

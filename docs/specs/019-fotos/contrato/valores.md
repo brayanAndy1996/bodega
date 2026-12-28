@@ -109,8 +109,9 @@ En este orden. Lo que no cumple es 422 y no toca la base ni el disco.
 4. Con el candado otra vez, se cambia `productos.foto`, solo si sigue siendo la de `antes`, y se confirma.
 5. Se borra el archivo de antes. Si falla o vence, la respuesta es 200 igual: la nueva ya quedó.
 
-- **Repetir la que ya está puesta**: si su archivo está, 200 sin escribir nada, también sin lugar en el disco. Si falta, se escribe otra vez, con las reglas de siempre.
-- **Quitar**: se cambia la base, se confirma y se borra el archivo enseguida. Si el disco falla, 200 igual, y lo borra el siguiente «poner».
+- **Repetir la que ya está puesta**: si su archivo está, 200 sin escribir nada, también sin lugar en el disco. Puede limpiar lo que sobra o no. Si falta, se escribe otra vez, con las reglas de siempre.
+- **Quitar**: se cambia la base, se confirma y se borra el archivo enseguida. Si el disco falla o se corta ahí, 200 igual, y lo borra el siguiente «poner».
+- **La sesión** se mira al llegar y al tomar el turno. Si se cierra después, esa foto entra.
 - **La fila de fotos de la bodega dura hasta que termina el trabajo con el disco**, no hasta que vence el plazo. Si no, una limpieza trabada que se suelta tarde borra, con su lista vieja, la foto que entró después.
 
 | Si se corta | Queda | Se arregla |

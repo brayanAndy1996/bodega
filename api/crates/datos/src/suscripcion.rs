@@ -317,9 +317,12 @@ impl Base {
                               AS nombre,
                           CASE WHEN $3 !~ '[[:alpha:]]'
                                 AND length(regexp_replace($3, '[^0-9]', '', 'g')) >= 3
-                               -- Como al registrarse: solo las cifras, y sin el 51 si son 11.
+                               -- Como al registrarse: solo las cifras, y sin el 51 si son 11. Con el
+                               -- `+` escrito también se quita, aunque el número esté incompleto.
                                THEN regexp_replace(regexp_replace($3, '[^0-9]', '', 'g'),
-                                                   '^51([0-9]{9})$', '\1') END AS celular),
+                                                   CASE WHEN $3 ~ '^[^0-9]*\+[^0-9]*51'
+                                                        THEN '^51' ELSE '^51(?=[0-9]{9}$)' END,
+                                                   '') END AS celular),
                vistas AS (
                    SELECT b.*, d.celular,
                           (greatest(b.prueba_hasta, b.pago_hasta) AT TIME ZONE 'America/Lima')::date

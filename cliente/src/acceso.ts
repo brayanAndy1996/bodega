@@ -143,6 +143,12 @@ const CODIGOS: Record<CodigoError, true> = {
   foto_cambiada: true,
   tope_de_fotos: true,
   sin_lugar_para_fotos: true,
+  bodega_no_existe: true,
+  bodega_cambiada: true,
+  activacion_no_existe: true,
+  activacion_ya_guardada: true,
+  meses_invalidos: true,
+  monto_invalido: true,
 };
 
 type Respuesta = { data?: unknown; error?: unknown; response: Response };

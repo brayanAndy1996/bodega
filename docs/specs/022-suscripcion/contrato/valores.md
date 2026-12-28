@@ -108,13 +108,15 @@ Solo al dueño y solo en «Inicio». Ni ventanas, ni sonido, ni notificación, n
 
 | Cuándo | Texto |
 | --- | --- |
-| `gracia` | Tu plan terminó el 6 de febrero. Puedes seguir vendiendo hasta el 11 de febrero. Toca para ver tu plan. |
-| `gracia`, el último día | Tu plan terminó el 6 de febrero. Hoy es el último día para vender. Toca para ver tu plan. |
+| `gracia` | Tu plan terminó. Puedes vender hasta el 11 de febrero. Toca para ver tu plan. |
+| `gracia`, el último día | Tu plan terminó. Hoy es el último día para vender. Toca para ver tu plan. |
 | `cambio_hoy` | Listo. Tu plan es Básico, hasta el 6 de febrero. |
 | `quedan` de 5 a 2 | Tu plan termina el 6 de febrero. Toca para ver tu plan. |
 | `quedan` 1 · 0 | Tu plan termina mañana. Toca para ver tu plan. · Tu plan termina hoy. Toca para ver tu plan. |
 
-En la prueba, «Tu prueba gratis termina…». En la gracia dice siempre «Tu plan terminó».
+En la prueba, «Tu prueba gratis termina…». En la gracia dice siempre «Tu plan terminó»: el día está en «Mi plan».
+
+Con un aviso a la vista, «Hoy vendiste» va más baja y sin la canasta (02m), para que no empuje lo de vender.
 
 ## La app en «Solo ver»
 

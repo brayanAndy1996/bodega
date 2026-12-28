@@ -12,7 +12,7 @@ P={'back':'M15 5l-7 7 7 7','next':'M9 5l7 7-7 7','arrow':'M5 12h14M13 6l6 6-6 6'
 'lock':'M6.5 11h11A1.5 1.5 0 0 1 19 12.5v6a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 18.5v-6A1.5 1.5 0 0 1 6.5 11ZM8 11V8a4 4 0 0 1 8 0v3M12 14.5v2','trash':'M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12a1.5 1.5 0 0 0 1.5 1.5h6.4a1.5 1.5 0 0 0 1.5-1.5l.8-12M10 11v5.5M14 11v5.5',
 'print':'M7 9V3.5h10V9M7 17.5H5A1.5 1.5 0 0 1 3.5 16v-5.5A1.5 1.5 0 0 1 5 9h14a1.5 1.5 0 0 1 1.5 1.5V16a1.5 1.5 0 0 1-1.5 1.5h-2M7 14h10v7H7zM17 11.7h.01',
 'galeria':'M5 4h14a1.5 1.5 0 0 1 1.5 1.5v13A1.5 1.5 0 0 1 19 20H5a1.5 1.5 0 0 1-1.5-1.5v-13A1.5 1.5 0 0 1 5 4ZM3.5 16.5l4.5-4.5 4 4 3-3 5.5 5.5M15.5 9h.01',
-'phone':'M8 3h8a1.5 1.5 0 0 1 1.5 1.5v15A1.5 1.5 0 0 1 16 21H8a1.5 1.5 0 0 1-1.5-1.5v-15A1.5 1.5 0 0 1 8 3ZM11 18h2',
+'fecha':'M5.5 5.5h13A1.5 1.5 0 0 1 20 7v11.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5V7a1.5 1.5 0 0 1 1.5-1.5ZM4 10h16M8.5 3v4.5M15.5 3v4.5','phone':'M8 3h8a1.5 1.5 0 0 1 1.5 1.5v15A1.5 1.5 0 0 1 16 21H8a1.5 1.5 0 0 1-1.5-1.5v-15A1.5 1.5 0 0 1 8 3ZM11 18h2',
 'eye':'M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12ZM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z','exit':'M10 4H6a1.5 1.5 0 0 0-1.5 1.5v13A1.5 1.5 0 0 0 6 20h4M15 8l4 4-4 4M19 12H9.5'}
 def ic(n,s=22,c='currentColor',w=1.9): return f'<svg width="{s}" height="{s}" viewBox="0 0 24 24" fill="none" stroke="{c}" stroke-width="{w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="{P[n]}"></path></svg>'
 def im(n,s,st='',alt=''): return f'<img src="../iconos/{n}.webp" alt="{alt}" style="width: {s}px; height: {s}px; flex: none; object-fit: contain; {st}">'
@@ -372,6 +372,31 @@ NOMBRES={
     'PanelCodigoAncho': '45-panel-olvido-su-pin-creado-1280x800',
     'PanelLiberar': '46-panel-liberar',
     'PanelLiberarChico': '46-panel-liberar-360x640',
+    'MiPlanPrueba': '47-mi-plan-prueba',
+    'MiPlan': '47-mi-plan',
+    'MiPlanChico': '47-mi-plan-360x640',
+    'MiPlanBasico': '47-mi-plan-basico-sin-contacto',
+    'MiPlanGracia': '47-mi-plan-termino',
+    'MiPlanSoloVer': '47-mi-plan-solo-ver',
+    'MiPlanSoloVerChico': '47-mi-plan-solo-ver-360x640',
+    'MiPlanSinInternet': '47-mi-plan-sin-internet',
+    'InicioTermina': '02m-inicio-termina-pronto',
+    'InicioTerminaChico': '02m-inicio-termina-pronto-360x640',
+    'InicioTermino': '02m-inicio-termino',
+    'InicioTerminoChico': '02m-inicio-termino-360x640',
+    'InicioPlanNuevo': '02m-inicio-plan-cambiado',
+    'InicioSoloVer': '02m-inicio-solo-ver',
+    'InicioSoloVerChico': '02m-inicio-solo-ver-360x640',
+    'InicioSoloVerOtro': '02m-inicio-solo-ver-no-es-dueno',
+    'InicioSoloVerSinInternet': '02m-inicio-solo-ver-sin-internet',
+    'EscanearSoloVer': '03h-escanear-solo-ver',
+    'ProductosSoloVer': '09i-productos-solo-ver',
+    'ProductoSoloVer': '10h-detalle-solo-ver',
+    'ProductoNuevoSoloVer': '11h-producto-nuevo-solo-ver-360x640',
+    'CuentaSoloVer': '15e-cuenta-solo-ver',
+    'VentaSoloVer': '26f-venta-solo-ver',
+    'AjustesG': '18g-ajustes-mi-plan',
+    'MarcadasSoloVer': '34b-por-revisar-solo-ver',
 }
 # `tam`: el del celular chico, con «-360x640» al final del nombre del archivo.
 CHICO=(360,640)

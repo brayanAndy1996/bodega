@@ -22,8 +22,8 @@ Empieza cuando la 018 esté cerrada: las dos cambian «Producto nuevo» y las de
 | F2 | frontend | Sonnet · high | F1, P1 | verde | — | ∥ B1, I1, A1 | hecha |
 | A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ F2 | hecha |
 | C1 | backend o frontend | Sonnet · high | A1, F2 | verde | — | no | hecha |
-| V1 | tester | Opus · high | C1, I1 | — | — | no | en curso |
-| R1 | arquitecto | Opus · high | V1 | — | — | no | pendiente |
+| V1 | tester | Opus · high | C1, I1 | — | — | no | hecha |
+| R1 | arquitecto | Opus · high | V1 | — | — | no | en curso |
 | D1 | devops | Haiku · medium | R1 | — | — | no | pendiente |
 
 ## Preparación

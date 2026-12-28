@@ -183,3 +183,14 @@ Lo que ninguna máquina comprueba. El usuario lo prueba cuando quiere; nada espe
 | 018 | La app instalada de antes | Sin instalar la nueva, tocar «Crear etiquetas»: ¿dice que hay que instalarla otra vez y lo demás funciona? | |
 | 018 | El teclado en las cantidades | En un celular chico, escribir en la cuarta casilla: ¿se ven la casilla y el botón? | |
 | 018 | Letra grande y lector de pantalla | «Etiquetas» y las dos filas de «Ajustes» se leen completas | |
+| 019 | Tomar la foto | 10 productos con «Tomar foto»: ¿sale lo que se veía en el cuadro, derecha y nítida? Puede traer un poco más de lo que marca. ¿Cuánto demora? | |
+| 019 | De la galería | Elegir una vertical, una horizontal, una captura y una de más de 50 megapíxeles: ¿salen derechas? ¿La app sigue abierta? | |
+| 019 | Celular con poca memoria | Tomar 10 seguidas: ¿la app se cierra o pierde lo escrito? | |
+| 019 | Celular lleno | Con casi nada de espacio, tomar una foto: ¿dice «Tu celular no pudo guardar la foto…» y la app sigue abierta? | |
+| 019 | Lista larga | Con 50 fotos, deslizar «Productos» rápido: ¿se traba? | |
+| 019 | Otro celular | Poner una foto en uno: ¿aparece en el otro en menos de un minuto? | |
+| 019 | Sin internet | Modo avión: ¿siguen las ya vistas, y se vende igual? | |
+| 019 | Salir | Tocar «Salir» y mirar el espacio que usa la app en los ajustes del celular: ¿bajó? | |
+| 019 | La app instalada de antes | Sin instalar la nueva, tocar «Elegir de tu galería»: ¿pide instalarla otra vez, y vender y guardar siguen igual? | |
+| 019 | Nombres en «Inicio» | En un celular angosto, con «Mantequilla» y «Pan francés» juntos: ¿se leen como dos? | |
+| 019 | Letra grande y lector de pantalla | Con la letra del celular en grande: en «Foto», ¿la frase tapa el cuadro? En «Inicio», ¿se parte algún nombre? Con el lector, ¿«Foto» y la caja del formulario se leen completas? | |

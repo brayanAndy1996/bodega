@@ -78,7 +78,7 @@ En este orden:
 | Códigos malos **con la contraseña correcta**, por administrador | 5: 15 minutos. 10 en 24 horas: 24 horas | 429 `demasiados_intentos` |
 
 - **Una contraseña errada nunca bloquea la cuenta**: si no, cualquiera dejaría afuera al administrador. Con 100 bits no hace falta.
-- **Lo escrito**: al usuario se le quitan los espacios de los extremos y se pasa a minúsculas; a la contraseña y al código, solo los espacios. Un código vacío o que no son 6 cifras es un código malo: 401, y cuenta.
+- **Lo escrito**: al usuario se le quitan los espacios de los extremos y se pasa a minúsculas; a la contraseña, los espacios y los guiones, y también se pasa a minúsculas; al código, los espacios. Un código vacío o que no son 6 cifras es un código malo: 401, y cuenta.
 - Un 429 `demasiados_intentos` no suma otro error a la conexión.
 - Un acierto se devuelve de los topes; los errores de antes siguen contando.
 - Quien ya robó la contraseña acierta un código con 3 de cada 1 000 000 intentos, y tiene 10 al día: 1.1 % en un año ✔.

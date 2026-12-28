@@ -33,7 +33,7 @@ pub struct Producto {
     /// Si alguien ya dijo cuánto hay, al crearlo, al recibir o al corregir. Si no, `stock` solo
     /// suma lo vendido: ni 0 es «Agotado» ni bajo cero falta registrar.
     pub contado: bool,
-    // Los dos de abajo, vacíos, no viajan: son miles de productos y casi ninguno los lleva.
+    // Los tres de abajo, vacíos, no viajan: son miles de productos y casi ninguno los lleva.
     /// Con cuánto avisa la app: unidades, o gramos si es por kilo. Vacío, avisa al acabarse.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(minimum = 1, example = 5)]
@@ -42,6 +42,10 @@ pub struct Producto {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", example = "2026-12-24")]
     pub vence: Option<String>,
+    /// La foto que tiene ahora; se baja de `/v1/fotos/{foto_id}`. Sin foto, no viaja. Poner otra
+    /// cambia el identificador: el contenido de uno nunca cambia.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub foto: Option<Uuid>,
     /// Sube con cualquier cambio. De dos copias vale la mayor, y la más alta que se haya bajado
     /// va en `desde`.
     pub version: i64,
@@ -86,10 +90,11 @@ pub struct ListaProductos {
     pub hay_mas: bool,
 }
 
-/// Cuerpo de los 409 al guardar un producto o mover su stock: un error con el producto que choca.
+/// Cuerpo de los 409 al guardar un producto, su foto o su stock: un error con el producto que choca.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct ChoqueProducto {
-    /// `codigo_repetido`, `producto_cambiado`, `stock_cambiado`, `forma_cambiada` o `ya_guardado`.
+    /// `codigo_repetido`, `producto_cambiado`, `stock_cambiado`, `forma_cambiada`, `ya_guardado`,
+    /// `foto_cambiada` o `tope_de_fotos`.
     pub codigo: CodigoError,
     /// Texto listo para mostrar.
     pub mensaje: String,

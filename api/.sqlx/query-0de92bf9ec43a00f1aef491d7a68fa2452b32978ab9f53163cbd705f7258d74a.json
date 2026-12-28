@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, codigo, nombre, se_vende_por = 'kilo' AS \"por_kilo!\", precio,\n                      stock, contado, minimo, to_char(vence, 'YYYY-MM-DD') AS vence,\n                      version, edicion\n                 FROM productos WHERE bodega_id = $1 AND codigo = $2",
+  "query": "SELECT id, codigo, nombre, se_vende_por = 'kilo' AS \"por_kilo!\", precio,\n                      stock, contado, minimo, to_char(vence, 'YYYY-MM-DD') AS vence,\n                      foto, version, edicion\n                 FROM productos WHERE bodega_id = $1 AND id = $2",
   "describe": {
     "columns": [
       {
@@ -94,6 +94,17 @@
       },
       {
         "ordinal": 9,
+        "name": "foto",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "productos",
+            "name": "foto"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
         "name": "version",
         "type_info": "Int8",
         "origin": {
@@ -104,7 +115,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "edicion",
         "type_info": "Int4",
         "origin": {
@@ -118,7 +129,7 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "Text"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -131,9 +142,10 @@
       false,
       true,
       null,
+      true,
       false,
       false
     ]
   },
-  "hash": "2e7fc916f0f905697d0d7e5b560d16124f7ffd59959b2e7dcb8befcdb8179206"
+  "hash": "0de92bf9ec43a00f1aef491d7a68fa2452b32978ab9f53163cbd705f7258d74a"
 }

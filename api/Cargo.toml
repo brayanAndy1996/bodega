@@ -28,6 +28,13 @@ opt-level = 3
 [profile.dev.package.blake2]
 opt-level = 3
 
+# Las fotos se abren y se escriben de nuevo: sin optimizar, cada una tarda demasiado.
+[profile.dev.package.image]
+opt-level = 3
+
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+
 # Sin optimizar, dibujar y leer las etiquetas de una prueba tarda 5 minutos.
 [profile.dev.package.hayro]
 opt-level = 3

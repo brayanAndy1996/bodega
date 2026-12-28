@@ -29,6 +29,8 @@ pub struct Producto {
     pub minimo: Option<i64>,
     /// Cuándo vence lo que vence primero, como «2026-12-24».
     pub vence: Option<String>,
+    /// La que tiene ahora. La imagen está en el disco (ADR 0013).
+    pub foto: Option<Uuid>,
     pub version: i64,
     pub edicion: i32,
 }
@@ -85,7 +87,7 @@ impl Lectura {
             Producto,
             r#"SELECT id, codigo, nombre, se_vende_por = 'kilo' AS "por_kilo!", precio,
                       stock, contado, minimo, to_char(vence, 'YYYY-MM-DD') AS vence,
-                      version, edicion
+                      foto, version, edicion
                  FROM productos WHERE bodega_id = $1 AND version > $2
                 ORDER BY version FETCH FIRST $3 ROWS WITH TIES"#,
             self.bodega,
@@ -103,7 +105,7 @@ impl Lectura {
             Producto,
             r#"SELECT id, codigo, nombre, se_vende_por = 'kilo' AS "por_kilo!", precio,
                       stock, contado, minimo, to_char(vence, 'YYYY-MM-DD') AS vence,
-                      version, edicion
+                      foto, version, edicion
                  FROM productos WHERE bodega_id = $1 AND id = $2"#,
             self.bodega,
             id
@@ -134,7 +136,7 @@ impl Lectura {
             Producto,
             r#"SELECT id, codigo, nombre, se_vende_por = 'kilo' AS "por_kilo!", precio,
                       stock, contado, minimo, to_char(vence, 'YYYY-MM-DD') AS vence,
-                      version, edicion
+                      foto, version, edicion
                  FROM productos WHERE bodega_id = $1 AND id = ANY ($2)
                 ORDER BY array_position($2, id)"#,
             self.bodega,
@@ -154,7 +156,7 @@ impl Lectura {
             Producto,
             r#"SELECT id, codigo, nombre, se_vende_por = 'kilo' AS "por_kilo!", precio,
                       stock, contado, minimo, to_char(vence, 'YYYY-MM-DD') AS vence,
-                      version, edicion
+                      foto, version, edicion
                  FROM productos WHERE bodega_id = $1 AND codigo = $2"#,
             self.bodega,
             codigo

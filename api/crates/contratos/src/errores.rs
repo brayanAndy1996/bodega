@@ -100,6 +100,16 @@ pub enum CodigoError {
     CompraNoExiste,
     /// 422: no son de 1 a 200 etiquetas, una cantidad es menor que 1 o un producto se repite.
     EtiquetasInvalidas,
+    /// 422: no es un JPEG entero de 600 × 600, o pesa más de 153 600 bytes.
+    FotoInvalida,
+    /// 404: ningún producto de la bodega tiene ahora esa foto.
+    FotoNoExiste,
+    /// 409: la foto ya no es la que se veía. Va con el producto de ahora.
+    FotoCambiada,
+    /// 409: la bodega ya tiene 3 000 fotos. Va con el producto de ahora.
+    TopeDeFotos,
+    /// 503: al disco del servidor le queda poco espacio. Repetir no ayuda.
+    SinLugarParaFotos,
     /// 429: demasiados PIN errados en esta cuenta desde este celular, o en este número desde
     /// celulares que nunca entraron.
     DemasiadosIntentos,

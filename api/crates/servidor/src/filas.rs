@@ -36,6 +36,10 @@ enum Nombre {
     Accesos(Uuid),
     /// Sus etiquetas, aparte de lo que guarda: no frenan una venta.
     Etiquetas(Uuid),
+    /// Poner y quitar fotos, aparte de lo que guarda: esperan al disco y no frenan una venta.
+    Fotos(Uuid),
+    /// Ver fotos, aparte de ponerlas.
+    VerFotos(Uuid),
 }
 
 /// Solo están las filas con algún pedido en curso.
@@ -90,6 +94,14 @@ impl Filas {
 
     pub(crate) async fn de_etiquetas(&self, bodega: Uuid, limite: Instant) -> Result<Fila, Fallo> {
         self.tomar(Nombre::Etiquetas(bodega), limite).await
+    }
+
+    pub(crate) async fn de_fotos(&self, bodega: Uuid, limite: Instant) -> Result<Fila, Fallo> {
+        self.tomar(Nombre::Fotos(bodega), limite).await
+    }
+
+    pub(crate) async fn de_ver_fotos(&self, bodega: Uuid, limite: Instant) -> Result<Fila, Fallo> {
+        self.tomar(Nombre::VerFotos(bodega), limite).await
     }
 
     pub(crate) async fn tomar_las_dos(

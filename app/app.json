@@ -32,9 +32,16 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Mi Bodega usa la cámara para leer códigos de barras.",
+          "cameraPermission": "Mi Bodega usa la cámara para leer códigos de barras y tomar fotos de tus productos.",
           "microphonePermission": false,
           "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Mi Bodega usa la cámara para leer códigos de barras y tomar fotos de tus productos.",
+          "microphonePermission": false
         }
       ]
     ]

@@ -35,6 +35,7 @@ pub(crate) fn para_la_app(producto: datos::Producto) -> Producto {
         contado: producto.contado,
         minimo: producto.minimo,
         vence: producto.vence,
+        foto: producto.foto,
         version: producto.version,
         edicion: producto.edicion,
     }

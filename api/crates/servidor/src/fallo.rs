@@ -340,6 +340,23 @@ impl IntoResponse for Fallo {
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "Puedes hacer de 1 a 200 etiquetas por vez.",
             ),
+            C::FotoInvalida => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "Esa foto no sirve. Toma otra o elige otra.",
+            ),
+            C::FotoNoExiste => (StatusCode::NOT_FOUND, "Esa foto ya no está."),
+            C::FotoCambiada => (
+                StatusCode::CONFLICT,
+                "La foto de este producto cambió mientras elegías la tuya. Si guardas otra vez, queda la tuya.",
+            ),
+            C::TopeDeFotos => (
+                StatusCode::CONFLICT,
+                "Tu bodega ya tiene 3000 fotos. Quita una para poner otra.",
+            ),
+            C::SinLugarParaFotos => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Por ahora no se pueden guardar más fotos.",
+            ),
             C::NoDisponible => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 "El servidor no responde. Prueba de nuevo en un minuto.",

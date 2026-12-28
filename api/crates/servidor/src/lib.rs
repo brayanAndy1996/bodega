@@ -27,12 +27,14 @@ use crate::nombres::Nombres;
 use crate::pines::{Pines, limite_de_espera};
 
 mod acceso;
+mod archivos;
 mod celulares;
 mod clientes;
 mod conexion;
 mod etiquetas;
 mod fallo;
 mod filas;
+mod fotos;
 mod gastos;
 mod hechas;
 mod hoja;
@@ -47,6 +49,8 @@ mod sesion;
 mod stock;
 mod ventas;
 
+pub use archivos::{Archivos, Carpeta};
+pub use fotos::rehacer;
 pub use nombres::Fuente;
 
 /// Ningún pedido de esta API se acerca a este tamaño.
@@ -77,6 +81,8 @@ pub struct Ajustes {
     pub proxy: Option<IpAddr>,
     /// A quién se le preguntan los nombres. `None` los apaga: no se pregunta nada.
     pub nombres: Option<Fuente>,
+    /// Dónde se guardan las fotos.
+    pub archivos: Arc<dyn Archivos>,
 }
 
 /// La clave de los PIN tiene menos de 32 bytes.
@@ -102,6 +108,7 @@ struct Estado {
     dibujos: Arc<Semaphore>,
     /// `None` si no se preguntan nombres.
     nombres: Option<Arc<Nombres>>,
+    archivos: Arc<dyn Archivos>,
 }
 
 impl Estado {
@@ -166,6 +173,9 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
         celulares::cerrar,
         productos::listar,
         productos::guardar,
+        fotos::poner,
+        fotos::quitar,
+        fotos::ver,
         etiquetas::crear,
         nombres::buscar,
         stock::ver_como_dueno,
@@ -252,6 +262,7 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
         proxy: ajustes.proxy,
         dibujos: Arc::new(Semaphore::new(etiquetas::DIBUJOS_A_LA_VEZ)),
         nombres: ajustes.nombres.and_then(Nombres::nuevo).map(Arc::new),
+        archivos: ajustes.archivos,
     };
     Ok(Router::new()
         .route("/v1/salud", get(salud))
@@ -266,6 +277,11 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
         )
         .route("/v1/productos", get(productos::listar))
         .route("/v1/productos/{producto_id}", put(productos::guardar))
+        .route(
+            "/v1/productos/{producto_id}/foto/{foto_id}",
+            put(fotos::poner).delete(fotos::quitar),
+        )
+        .route("/v1/fotos/{foto_id}", get(fotos::ver))
         .route("/v1/etiquetas", post(etiquetas::crear))
         .route("/v1/nombres/{codigo}", get(nombres::buscar))
         .route(

@@ -14,11 +14,15 @@ axum = "0.8.9"
 contratos.workspace = true
 datos.workspace = true
 dominio.workspace = true
+# Cuánto espacio queda en el disco: la biblioteca de Rust no lo dice.
+fs4 = "1.1.1"
 getrandom = "0.4"
 # Ya los trae axum; se usan para poner plazo a la llegada de un pedido, que `axum::serve` no
 # permite.
 hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["http1", "server-graceful", "service", "tokio"] }
+# Solo JPEG: no abre ningún otro formato.
+image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
 # Sin extras incrusta la letra entera y no parte renglones por su cuenta.
 printpdf = { version = "0.14.0", default-features = false }
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }

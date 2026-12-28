@@ -4,6 +4,7 @@ use std::io::ErrorKind::{ConnectionAborted, ConnectionReset};
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::{Extension, Router};
@@ -13,7 +14,7 @@ use hyper_util::rt::{TokioIo, TokioTimer};
 use hyper_util::server::graceful::GracefulShutdown;
 use hyper_util::service::TowerToHyperService;
 use secrecy::SecretString;
-use servidor::{Ajustes, Extremo, Fuente, Limite, PLAZO_DE_LLEGADA};
+use servidor::{Ajustes, Carpeta, Extremo, Fuente, Limite, PLAZO_DE_LLEGADA};
 use tokio::net::TcpListener;
 use tokio::time::Instant;
 
@@ -91,6 +92,14 @@ fn fuente_de_nombres() -> Result<Option<Fuente>, String> {
     }
 }
 
+/// Mientras la spec 019 no guarde fotos, el servidor también arranca sin la variable.
+fn carpeta_de_fotos() -> Result<Carpeta, String> {
+    let ruta = PathBuf::from(std::env::var_os("FOTOS_CARPETA").unwrap_or_default());
+    Carpeta::abrir(&ruta).map_err(|_| {
+        "FOTOS_CARPETA no sirve: el servidor no puede escribir en esa carpeta".to_owned()
+    })
+}
+
 async fn servir() -> Resultado {
     let puerto: u16 = match std::env::var("PUERTO") {
         Ok(texto) => texto.parse().map_err(|_| "PUERTO no es un puerto")?,
@@ -106,6 +115,7 @@ async fn servir() -> Resultado {
         clave_pin: clave_de_los_pin()?,
         proxy: proxy_de_confianza()?,
         nombres: fuente_de_nombres()?,
+        archivos: Arc::new(carpeta_de_fotos()?),
     };
     let rutas = servidor::rutas(base, ajustes)?;
 

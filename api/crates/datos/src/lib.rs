@@ -14,6 +14,7 @@ mod bitacora;
 mod celulares;
 mod clientes;
 mod entregas;
+mod fotos;
 mod gastos;
 mod hechas;
 mod intentos;
@@ -35,6 +36,7 @@ pub use clientes::{
     TipoDeCuenta,
 };
 pub use entregas::Entrega;
+pub use fotos::ConFoto;
 pub use gastos::{
     Anotado, CompraHecha, ComprasDelMes, DEL_MES_POR_PAGINA, Gasto, GastoNuevo, GastosDelMes,
     Quitado, SumaDeCompras, SumaDeGastos,

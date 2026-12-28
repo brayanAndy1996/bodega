@@ -18,8 +18,8 @@ Empieza cuando la 019 esté cerrada: las dos agregan migración y dependencias. 
 | T5 | tester | Opus · high | K1 | ocultos | — | ∥ T1, T2, T3 | pendiente |
 | B1 | backend | Opus · medium | T1, T2 | verde | — | ∥ T3, F1, F2 | pendiente |
 | I1 | devops | Sonnet · medium | B1 | — | — | ∥ F1, F2 | pendiente |
-| F1 | frontend | Opus · medium | T3 | verde | — | ∥ B1, I1 | en curso |
-| F2 | frontend | Sonnet · high | F1, P1 | verde | — | ∥ B1, I1, A1 | pendiente |
+| F1 | frontend | Opus · medium | T3 | verde | — | ∥ B1, I1 | hecha |
+| F2 | frontend | Sonnet · high | F1, P1 | verde | — | ∥ B1, I1, A1 | en curso |
 | A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ F2 | pendiente |
 | C1 | backend o frontend | Sonnet · high | A1, F2 | verde | — | no | pendiente |
 | V1 | tester | Opus · high | C1, I1 | — | — | no | pendiente |

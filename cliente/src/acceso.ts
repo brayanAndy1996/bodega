@@ -206,14 +206,15 @@ async function pedirAlServidor<T>(
 }
 
 /** Para la persona, una respuesta inesperada es lo mismo que no tener conexión. */
-async function pedir<T>(
+export async function pedir<T>(
   ...pedido: Parameters<typeof pedirAlServidor<T>>
 ): Promise<Resultado<T>> {
   const resultado = await pedirAlServidor(...pedido);
   return resultado.estado === 'inesperada' ? { estado: 'sin_conexion' } : resultado;
 }
 
-const esObjeto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+export const esObjeto = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null;
 
 const esEspera = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) > 0;
 
@@ -377,7 +378,7 @@ function leerVenta(id: string, pago: Pago, cuerpo: unknown): VentaGuardada | und
   return cuerpo.productos.every(esProducto) ? (cuerpo as VentaGuardada) : undefined;
 }
 
-const esEntero = (v: unknown) => Number.isSafeInteger(v);
+export const esEntero = (v: unknown) => Number.isSafeInteger(v);
 
 function esVentaDeLista(v: unknown): v is VentaDeLista {
   return (
@@ -516,7 +517,7 @@ function leerAnulada(id: string, cuerpo: unknown): VentaAnulada | undefined {
   return cuerpo.productos.every(esProducto) ? (cuerpo as VentaAnulada) : undefined;
 }
 
-const conSesion = (token: string) => ({ authorization: `Bearer ${token}` });
+export const conSesion = (token: string) => ({ authorization: `Bearer ${token}` });
 
 export function registrarBodega(
   url: string,

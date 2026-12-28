@@ -4,6 +4,8 @@
 
 2026-12-28. Servidor sobre `c01f387`, con su código sin cambios hasta `7bead57`; app sobre `7bead57`. Verificó un tester que no escribió nada de esto y no cambió código ni pruebas.
 
+**Después de esta verificación (C2):** los problemas 1 a 6 quedaron corregidos y con prueba, y otro agente los revisó; el 7 se aceptó, porque el servidor se publica antes que la app. Sobre `5eca9de`: Rust 1401 pasan, app 9162 pasan, 0 fallan. Lo de abajo es como se encontró.
+
 Los criterios se cumplen en lo que se puede probar sin un celular y sin Docker. No hay problemas altos ni medios. Quedan siete bajos: cuatro de pantalla, dos de pruebas y uno de texto.
 
 | Corrida | Comando | Salida |

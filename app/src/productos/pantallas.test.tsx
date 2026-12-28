@@ -74,6 +74,8 @@ const ESCANER = ['Volver', 'Escribir el número'];
 const CON_LUZ = [...ESCANER, 'Prender la luz'];
 const FORMULARIO = [
   'Volver',
+  // 019: la caja de la foto.
+  'Tomar foto (opcional)',
   'Código de barras',
   'Escanear código',
   'Nombre',

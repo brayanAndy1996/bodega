@@ -77,6 +77,8 @@ const LLEGADA = [
 const CORREGIR = ['Cerrar', '¿Cuánto hay de verdad?', ...MOTIVOS.map(([, texto]) => texto)];
 const FORMULARIO = [
   'Volver',
+  // 019: la caja de la foto.
+  'Tomar foto (opcional)',
   'Código de barras',
   'Escanear código',
   'Nombre',

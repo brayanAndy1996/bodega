@@ -1,8 +1,8 @@
-// Apoyo común de las pruebas de la app (specs 002 a 014). No es una prueba: Jest no la ejecuta.
+// Apoyo común de las pruebas de la app (specs 002 a 019). No es una prueba: Jest no la ejecuta.
 // Simula lo que solo existe en un celular (almacén seguro, identificadores) y el servidor; lo
 // que este sabe de stock y costo está en `stock.ts`; lo de ventas, en `ventas.ts`; lo de clientes,
 // fiados y pagos, en `clientes.ts`; lo de celulares, en `celulares.ts`; lo de las ventas marcadas, en
-// `marcadas.ts`; y lo de gastos y compras, en `gastos.ts`.
+// `marcadas.ts`; lo de gastos y compras, en `gastos.ts`; y lo de fotos, en `fotos.ts`.
 // El catálogo guardado y el archivo `catalogo.db` se manejan desde `productos/tests/`; la venta
 // a medias, la cola y `ventas.db`, desde `ventas/tests/`.
 import type {
@@ -30,10 +30,11 @@ import type { TestInstance } from 'test-renderer';
 
 import contrato from '../../../../cliente/openapi.json';
 import { conControl } from '../../productos/tests/datos';
-import { camara, permiso } from '../../tests/expo-camera';
+import { camara, olvidarTomadas, permiso } from '../../tests/expo-camera';
 import { vaciarSqlite } from '../../tests/expo-sqlite';
 import { ESTE, libroDeCelulares, MENSAJE_CELULAR } from './celulares';
 import { libroDeClientes, MENSAJE_CLIENTE } from './clientes';
+import { libroDeFotos, MENSAJE_FOTO, noEsUnaFoto } from './fotos';
 import { type GastoDelServidor, libroDeGastos, MENSAJE_GASTO } from './gastos';
 import { libroDeMarcadas, type MarcadaDelServidor } from './marcadas';
 import { costoMostrado, libroDeStock, MENSAJE_STOCK, unoDe } from './stock';
@@ -160,6 +161,8 @@ export const MENSAJE = {
   ...MENSAJE_CELULAR,
   // 016 · valores.md, «Errores nuevos».
   ...MENSAJE_GASTO,
+  // 019 · valores.md, «Errores nuevos».
+  ...MENSAJE_FOTO,
   // 014 · valores.md, «Errores».
   fueraDePlazo:
     'Esta venta se hizo más de 3 días después de cerrarse la sesión de este celular.',
@@ -236,6 +239,9 @@ export type OperacionDeNombres = 'buscar_nombre';
 /** La de las etiquetas (018). */
 export type OperacionDeEtiquetas = 'crear_etiquetas';
 
+/** Las tres de la 019. */
+export type OperacionDeFotos = 'poner_foto' | 'quitar_foto' | 'ver_foto';
+
 /** Lo que contesta el servidor simulado en vez de un PDF de verdad: solo importa cómo empieza. */
 export const PDF = '%PDF-1.7 inventado';
 
@@ -250,7 +256,8 @@ export type CualOperacion =
   | OperacionDeResumen
   | OperacionDeGastos
   | OperacionDeNombres
-  | OperacionDeEtiquetas;
+  | OperacionDeEtiquetas
+  | OperacionDeFotos;
 
 export type Pedido = {
   operacion: CualOperacion;
@@ -263,6 +270,8 @@ export type Pedido = {
   cuerpo: Record<string, string> | null;
   /** El cuerpo tal como salió, para compararlo letra por letra (008, CA-24). */
   texto: string;
+  /** Lo que salió en `poner_foto`, que no es JSON (019). */
+  bytes: Uint8Array | null;
 };
 
 /**
@@ -270,7 +279,7 @@ export type Pedido = {
  * pero su respuesta no llega. `colgado`: el servidor no contesta nunca.
  */
 export type Respuesta =
-  | { status: number; cuerpo?: unknown; texto?: string }
+  | { status: number; cuerpo?: unknown; texto?: string; bytes?: Uint8Array }
   | 'sin_conexion'
   | 'se_pierde'
   | 'colgado';
@@ -559,6 +568,7 @@ const CONSULTAS: Partial<Record<CualOperacion, Record<string, (valor: string) =>
   ver_ventas_marcadas: { despues_de: esUuid },
   ver_gastos: { mes: (valor) => /^\d{4}-\d{2}$/.test(valor), despues_de: esUuid },
   ver_compras: { mes: (valor) => /^\d{4}-\d{2}$/.test(valor), despues_de: esUuid },
+  poner_foto: { antes: esUuid },
   listar_ventas: { dia: (valor) => /^\d{4}-\d{2}-\d{2}$/.test(valor), despues_de: esUuid },
 };
 
@@ -578,7 +588,7 @@ function revisar(pedido: Pedido, ruta: Ruta): string[] {
   const nombre = `${pedido.metodo} ${pedido.ruta}`;
   const conSesion = Boolean(ruta.security?.length);
   // En estas rutas el tramo que sigue es un identificador.
-  const conId = /\/(?:productos|llegadas|correcciones|ventas|clientes|pagos|celulares|gastos)\/([^/]*)/g;
+  const conId = /\/(?:productos|llegadas|correcciones|ventas|clientes|pagos|celulares|gastos|fotos?)\/([^/]*)/g;
   if ([...pedido.ruta.matchAll(conId)].some(([, id]) => !esUuid(id))) {
     fallas.push(`${nombre}: el identificador no es un UUID`);
   }
@@ -586,6 +596,11 @@ function revisar(pedido: Pedido, ruta: Ruta): string[] {
     fallas.push(`${nombre}: falta Authorization: Bearer`);
   }
   if (!conSesion && pedido.autorizacion !== null) fallas.push(`${nombre}: sobra Authorization`);
+  if (pedido.operacion === 'poner_foto') {
+    // Lo que no cumpla «Qué se acepta» la app no debe enviarlo.
+    const falla = noEsUnaFoto(pedido.bytes!);
+    return falla ? [...fallas, `${nombre}: ${falla}`] : fallas;
+  }
   const esquema = ruta.requestBody?.content['application/json']?.schema.$ref.split('/').pop();
   if (!esquema) {
     if (pedido.cuerpo !== null) fallas.push(`${nombre}: no lleva cuerpo`);
@@ -662,6 +677,25 @@ export function instalarServidor() {
     /** Los que se anotaron y no se quitaron: `[concepto, monto, fecha]`. */
     gastosVivos() {
       return servidor.gastos.filter((g) => !g.quitado).map((g) => [g.concepto, g.monto, g.fecha]);
+    },
+    /** Las fotos que guarda el servidor: su identificador y sus bytes (019). */
+    fotos: new Map<string, Uint8Array>(),
+    /** Cuántas fotos admite una bodega. */
+    topeDeFotos: 3000,
+    /** Otro celular le pone esa foto: sube la `version` y no la `edicion`. */
+    otroCelularPoneFoto(producto: string, foto: string, bytes: Uint8Array): Producto {
+      const antes = servidor.producto(producto).foto ?? null;
+      return exito<Producto>(deFotos.poner(producto, foto, antes, bytes));
+    },
+    /** Los identificadores de las fotos que se pidieron, en orden. */
+    fotosPedidas() {
+      return servidor.de('ver_foto').map((p) => p.ruta.split('/').pop()!);
+    },
+    /** `[foto, antes]` de cada `PUT` de una foto, en orden. */
+    fotosPuestas() {
+      return servidor
+        .de('poner_foto')
+        .map((p) => [p.ruta.split('/').pop()!, new URL(p.url).searchParams.get('antes')]);
     },
     /** Qué rutas del resumen se pidieron, en orden. */
     resumenes() {
@@ -1002,6 +1036,12 @@ export function instalarServidor() {
     compras: () => servidor.comprasDelDueno,
     porPagina: () => servidor.gastosPorPagina,
   });
+  const deFotos = libroDeFotos({
+    productos: lista,
+    poner: subir,
+    fotos: servidor.fotos,
+    tope: () => servidor.topeDeFotos,
+  });
   let movimientos = 0;
   const deClientes = libroDeClientes({
     lista: () => servidor.clientes,
@@ -1104,6 +1144,8 @@ export function instalarServidor() {
       precio: datos.precio,
       ...(datos.minimo == null ? {} : { minimo: datos.minimo }),
       ...(datos.vence == null ? {} : { vence: datos.vence }),
+      // 019: guardar el producto no toca la foto.
+      ...(actual?.foto == null ? {} : { foto: actual.foto }),
       stock: 0,
       contado: false,
       version: versionSiguiente(),
@@ -1276,6 +1318,17 @@ export function instalarServidor() {
         return { status: 200, cuerpo: { nombre: null } };
       case 'crear_etiquetas':
         return { status: 200, texto: PDF };
+      case 'poner_foto': {
+        const [producto, , foto] = pedido.ruta.split('/').slice(-3) as [string, string, string];
+        const antes = new URL(pedido.url).searchParams.get('antes');
+        return deFotos.poner(producto, foto, antes, pedido.bytes!);
+      }
+      case 'quitar_foto': {
+        const [producto, , foto] = pedido.ruta.split('/').slice(-3) as [string, string, string];
+        return deFotos.quitar(producto, foto);
+      }
+      case 'ver_foto':
+        return deFotos.ver(pedido.ruta.split('/').pop()!);
       case 'anular_pago':
         return deClientes.anularPago(pedido.ruta.split('/').at(-2)!, pedido.cuerpo ?? {});
     }
@@ -1283,13 +1336,16 @@ export function instalarServidor() {
 
   globalThis.fetch = (async (entrada: RequestInfo | URL, opciones?: RequestInit) => {
     const request = new Request(entrada, opciones);
-    const texto = await request.text();
+    const crudo = new Uint8Array(await request.arrayBuffer());
     const ruta = request.url.replace(/^[a-z]+:\/\/[^/]+/, '').replace(/\?.*$/, '');
     const declarada = buscarRuta(request.method, ruta);
     if (!declarada) {
       servidor.violaciones.push(`${request.method} ${ruta}: no está en cliente/openapi.json`);
       return new Response('', { status: 404 });
     }
+    // Una foto no es texto: se guarda tal como llegó.
+    const esFoto = declarada.operationId === 'poner_foto';
+    const texto = esFoto ? '' : new TextDecoder().decode(crudo);
     const pedido: Pedido = {
       operacion: declarada.operationId as CualOperacion,
       metodo: request.method,
@@ -1299,6 +1355,7 @@ export function instalarServidor() {
       tipo: request.headers.get('content-type'),
       cuerpo: texto ? (JSON.parse(texto) as Record<string, string>) : null,
       texto,
+      bytes: esFoto ? crudo : null,
     };
     servidor.pedidos.push(pedido);
     servidor.violaciones.push(...revisar(pedido, declarada), ...revisarConsulta(pedido));
@@ -1315,6 +1372,12 @@ export function instalarServidor() {
       return new Promise<Response>((_, fallar) => {
         const signal = opciones?.signal ?? request.signal;
         signal?.addEventListener('abort', () => fallar(new Error('Aborted')));
+      });
+    }
+    if (respuesta.bytes) {
+      return new Response(respuesta.bytes as Uint8Array<ArrayBuffer>, {
+        status: respuesta.status,
+        headers: { 'content-type': 'image/jpeg' },
       });
     }
     const cuerpo =
@@ -1395,6 +1458,7 @@ export function prepararCelular() {
   permiso.respuesta = 'dado';
   permiso.pedidos = 0;
   camara.actual = null;
+  olvidarTomadas();
   ponerEstado('active');
   almacen.clear();
   almacenado.length = 0;

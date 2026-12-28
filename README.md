@@ -35,7 +35,7 @@ Para usar la tiquetera hace falta instalar **Mi Bodega** en el celular. Expo Go 
 
 Vuelve a instalarla solo si este archivo lo dice.
 
-**Ahora toca instalarla otra vez.** Si ya tenías **Mi Bodega** en el celular, la app necesita partes nuevas para crear las etiquetas y enviarlas. Antes, mira que no falte enviar ninguna venta. Luego sigue los pasos 2 a 6.
+**Ahora toca instalarla otra vez.** Si ya tenías **Mi Bodega** en el celular, la app necesita partes nuevas para crear las etiquetas y para poner fotos a los productos. Antes, mira que no falte enviar ninguna venta. Luego sigue los pasos 2 a 6.
 
 GitHub borra ese archivo a los 90 días. Si ya no está, en **App para instalar** toca **Run workflow**, dos veces, y espera unos 15 minutos.
 
@@ -381,6 +381,19 @@ Sirve para imprimir etiquetas y ver que el nombre de un producto se escribe solo
 8. En **Ajustes**, apaga **Nombres automáticos** y repite con otro: ya no se busca.
 9. Pon el modo avión y abre **Etiquetas**: el botón se apaga y dice que necesitas internet.
 
+## Cómo probar las fotos
+
+Sirve para ponerle foto a un producto y ver que aparece. Para guardar una foto necesitas internet. Usa datos inventados y fotos de cosas, no de personas.
+
+1. Levanta el servidor con `docker compose -f infra/docker-compose.yml up -d --build` y corre `npm run app`, como en **Cómo empezar**. Si usas la app que imprime, instálala otra vez con su archivo nuevo: mira **Cómo instalar la app que imprime**.
+2. Toca **Productos** y luego el **+**. Arriba, toca **Tomar foto (opcional)**.
+3. Si el celular pregunta, permite usar la cámara. Pon el producto dentro del cuadro y toca **Tomar foto**.
+4. Escribe el nombre y el precio, y toca **Guardar producto**. La foto sale en **Productos**, en **Inicio** y en **Escanear**.
+5. Toca el producto, toca el lápiz y toca **Cambiar foto**. Ahora toca **Elegir de tu galería**. Toca **Guardar producto**.
+6. Vuelve a editarlo, toca **Quitar foto** y **Guardar producto**. Vuelve a salir el dibujo de siempre.
+7. Con dos celulares en la misma bodega de prueba, pon una foto en uno: en menos de un minuto sale en el otro.
+8. Pon el modo avión: las fotos que ya viste siguen ahí y puedes vender igual.
+
 ## Cómo pasar una bodega de prueba a Básico
 
 En Básico se usa un celular a la vez: si entras en otro, el primero se cierra. Sirve para probarlo.
@@ -398,7 +411,7 @@ docker compose -f infra/docker-compose.yml exec db psql -U mb_migra -d mi_bodega
 
 ## Para empezar de cero
 
-Corre `docker compose -f infra/docker-compose.yml down -v`. Borra todo: la base, las bodegas de prueba y la clave de los PIN. Después vuelve a correr el paso 1 de arriba.
+Corre `docker compose -f infra/docker-compose.yml down -v`. Borra todo: la base, las bodegas de prueba, sus fotos y la clave de los PIN. Después vuelve a correr el paso 1 de arriba.
 
 Para no esperar en las pruebas, empieza de cero: así se quitan los bloqueos.
 

@@ -11,6 +11,9 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 FROM debian:trixie-slim
 # uid fijo: docker-compose.yml (servicio clave) le da la clave con ese uid.
 RUN groupadd --system --gid 10001 servidor && useradd --system --uid 10001 --gid servidor --no-create-home servidor
+# Las fotos (spec 019). Un volumen vacío montado aquí nace con este dueño y estos permisos.
+# El servidor no crea la carpeta.
+RUN install -d -o servidor -g servidor -m 0700 /fotos
 COPY --from=compilar /usr/local/bin/servidor /usr/local/bin/servidor
 # Sin certificados, toda consulta por HTTPS (los nombres de Open Food Facts) falla.
 COPY --from=compilar /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt

@@ -65,8 +65,8 @@ jobs:
           falla() { echo "::error::$1"; exit 1; }
 
           "$herramientas/aapt2" dump permissions "$apk" | tee "$RUNNER_TEMP/permisos.txt"
-          if grep -qE 'LOCATION|BLUETOOTH_SCAN' "$RUNNER_TEMP/permisos.txt"; then
-            falla "El archivo pide ubicación o BLUETOOTH_SCAN."
+          if grep -qE 'LOCATION|BLUETOOTH_SCAN|RECORD_AUDIO|READ_MEDIA_' "$RUNNER_TEMP/permisos.txt"; then
+            falla "El archivo pide ubicación, BLUETOOTH_SCAN, el micrófono o las fotos del celular."
           fi
           grep -qF "uses-permission: name='android.permission.BLUETOOTH_CONNECT'" "$RUNNER_TEMP/permisos.txt" ||
             falla "Al archivo le falta BLUETOOTH_CONNECT."

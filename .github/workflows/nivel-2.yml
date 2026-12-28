@@ -454,6 +454,55 @@ jobs:
             -H "Authorization: Bearer $token" "$url/v1/clientes/$cliente/cuenta")
           test "$codigo" = "200"
           jq -e '.cliente.deuda == -230 and (.movimientos | length == 2) and .movimientos[0].anulado == null and .movimientos[1].anulado != null' "$RUNNER_TEMP/cuenta.json" > /dev/null
+      - name: Poner una foto, recrear el contenedor, verla y dar 404 a otra bodega
+        # Datos inventados. La foto se arma en el momento (infra/ci/foto-inventada.py), para el pan de prueba 0b0d0000-…-000000000101.
+        # Foto 0b0d0000-…-000000000701. Otra bodega 0b0d0000-…-000000000008, con su celular …-000000000009.
+        run: |
+          url=http://127.0.0.1:8080
+          token=$(jq -re '.token' "$RUNNER_TEMP/registro.json")
+          bodega=0b0d0000-0000-4000-8000-000000000001
+          producto=0b0d0000-0000-4000-8000-000000000101
+          foto=0b0d0000-0000-4000-8000-000000000701
+          python3 infra/ci/foto-inventada.py "$RUNNER_TEMP/foto.jpg"
+          codigo=$(curl -s -o "$RUNNER_TEMP/con-foto.json" -w '%{http_code}' -X PUT \
+            -H 'Content-Type: image/jpeg' -H "Authorization: Bearer $token" \
+            --data-binary @"$RUNNER_TEMP/foto.jpg" "$url/v1/productos/$producto/foto/$foto")
+          test "$codigo" = "200"
+          jq -e --arg id "$producto" --arg foto "$foto" '.id == $id and .foto == $foto' "$RUNNER_TEMP/con-foto.json" > /dev/null
+          codigo=$(curl -s -o "$RUNNER_TEMP/antes.jpg" -w '%{http_code}' \
+            -H "Authorization: Bearer $token" "$url/v1/fotos/$foto")
+          test "$codigo" = "200"
+          test "$(head -c 3 "$RUNNER_TEMP/antes.jpg" | od -An -tx1 | tr -d ' \n')" = "ffd8ff"
+
+          docker compose -f infra/docker-compose.yml up -d --no-deps --force-recreate servidor
+          for _ in $(seq 1 60); do
+            codigo=$(curl -s -o /dev/null -w '%{http_code}' "$url/v1/salud" || true)
+            if [ "$codigo" = "200" ]; then break; fi
+            sleep 1
+          done
+          test "$codigo" = "200"
+          codigo=$(curl -s -D "$RUNNER_TEMP/cabeceras.txt" -o "$RUNNER_TEMP/despues.jpg" -w '%{http_code}' \
+            -H "Authorization: Bearer $token" "$url/v1/fotos/$foto")
+          test "$codigo" = "200"
+          cmp "$RUNNER_TEMP/antes.jpg" "$RUNNER_TEMP/despues.jpg"
+          grep -qi '^content-type: image/jpeg' "$RUNNER_TEMP/cabeceras.txt"
+          grep -qi '^x-content-type-options: nosniff' "$RUNNER_TEMP/cabeceras.txt"
+          grep -qi '^cache-control: no-store' "$RUNNER_TEMP/cabeceras.txt"
+          # Carpetas 0700 y archivos 0600, del usuario «servidor».
+          docker compose -f infra/docker-compose.yml exec -T servidor sh -ceu \
+            'test "$(stat -c "%U %a" /fotos)" = "servidor 700"
+             test "$(stat -c "%U %a" "/fotos/$1")" = "servidor 700"
+             test "$(stat -c "%U %a" "/fotos/$1/$2.jpg")" = "servidor 600"' sh "$bodega" "$foto"
+
+          otra='{"nombre":"Otra bodega inventada","celular":"900480318","pin":"480216","dispositivo":"0b0d0000-0000-4000-8000-000000000009"}'
+          codigo=$(curl -s -o "$RUNNER_TEMP/otra.json" -w '%{http_code}' -X PUT \
+            -H 'Content-Type: application/json' --data "$otra" "$url/v1/bodegas/0b0d0000-0000-4000-8000-000000000008")
+          test "$codigo" = "201"
+          token_de_otra=$(jq -re '.token' "$RUNNER_TEMP/otra.json")
+          codigo=$(curl -s -o "$RUNNER_TEMP/ajena.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $token_de_otra" "$url/v1/fotos/$foto")
+          test "$codigo" = "404"
+          jq -e '.codigo == "foto_no_existe"' "$RUNNER_TEMP/ajena.json" > /dev/null
       - name: Reiniciar el servidor y entrar otra vez con el mismo PIN
         run: |
           url=http://127.0.0.1:8080

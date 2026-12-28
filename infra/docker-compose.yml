@@ -60,11 +60,14 @@ services:
       DATABASE_URL_TIENDA: postgres://mb_tienda@db/mi_bodega
       DATABASE_URL_PLATAFORMA: postgres://mb_plataforma@db/mi_bodega
       CLAVE_PIN_ARCHIVO: /run/claves/clave-pin
+      # Las fotos de los productos. El volumen guarda el dueño y los permisos de la imagen.
+      FOTOS_CARPETA: /fotos
       # Correo o página de contacto para Open Food Facts. Vacía: nombres automáticos apagados.
       # Va en infra/.env, que git ignora (README.md, «Nombres automáticos»).
       NOMBRES_CONTACTO: ${NOMBRES_CONTACTO:-}
     volumes:
       - claves:/run/claves:ro
+      - fotos:/fotos
     ports:
       - "${PUERTO:-8080}:8080"
     depends_on:
@@ -76,3 +79,4 @@ services:
 volumes:
   datos-db:
   claves:
+  fotos:

@@ -648,3 +648,178 @@ async fn fin_de_mes_y_29_de_febrero_de_punta_a_punta(_: PgPoolOptions, conexion:
         assert_eq!(prueba.suscripcion(n).await, format!("negocio|{ultimo}"));
     }
 }
+
+/// Todas las formas de meter mano en el libro con los roles del servidor: varias filas en una orden, choques,
+/// `MERGE`, órdenes dentro de otra y los disparadores llamados a mano. Entre o no, la bodega es siempre la de
+/// la última fila de su libro, y cada fila parte de donde dejó la anterior.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ninguna_orden_separa_a_la_bodega_de_su_libro(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = Prueba::nueva(conexion);
+    let app = prueba.servidor(CLAVE);
+    let admin = prueba.con_administrador().await;
+    for n in 1..=2 {
+        prueba.sembrar(&inventada(n)).await;
+        activar_un_mes(&app, &admin, (n, n), "basico")
+            .await
+            .json(200);
+    }
+    let (una, otra) = (bodega_id(1), bodega_id(2));
+    let (pago, nuevo) = (activacion_id(1), activacion_id(50));
+    let quien = "(SELECT id FROM administradores)";
+    let columnas = "pagos_suscripcion (bodega_id, id, administrador_id, meses, monto, plan, hasta)";
+    let fila = |bodega: &str, id: &str, plan: &str, meses: u32| {
+        format!("('{bodega}', '{id}', {quien}, 1, 0, '{plan}', now() + interval '{meses} months')")
+    };
+    let [a, b] = [
+        fila(&una, &nuevo, "negocio", 9),
+        fila(&una, &activacion_id(51), "basico", 8),
+    ];
+    let repetida = fila(&una, &pago, "negocio", 9);
+    let de_otra = fila(&otra, &activacion_id(52), "negocio", 7);
+    // Una que deshace, y otra igual.
+    let deshace = format!(
+        "INSERT INTO pagos_suscripcion (bodega_id, administrador_id, deshace, plan, hasta)
+         VALUES ('{una}', {quien}, '{pago}', 'negocio', NULL)"
+    );
+    let rol = |nombre: &str| sqlx::PgPool::connect_lazy(&prueba.url(nombre)).unwrap();
+    let (plataforma, tienda) = (rol("mb_plataforma"), rol("mb_tienda"));
+    for (entra, orden) in [
+        (false, format!("INSERT INTO {columnas} VALUES {a}, {b}")),
+        (false, format!("INSERT INTO {columnas} VALUES {a}, {b} ON CONFLICT DO NOTHING")),
+        (false, format!("INSERT INTO {columnas} VALUES {repetida} ON CONFLICT DO NOTHING")),
+        (false, format!("INSERT INTO {columnas} VALUES {repetida} ON CONFLICT (bodega_id, id) DO NOTHING")),
+        (
+            false,
+            format!(
+                "INSERT INTO {columnas} VALUES {repetida}
+                 ON CONFLICT (bodega_id, id) DO UPDATE SET plan = excluded.plan"
+            ),
+        ),
+        (false, format!("WITH x AS (INSERT INTO {columnas} VALUES {a}) INSERT INTO {columnas} VALUES {b}")),
+        (
+            false,
+            format!(
+                "MERGE INTO pagos_suscripcion p USING (SELECT '{pago}'::uuid AS id) x ON p.id = x.id
+                 WHEN MATCHED THEN UPDATE SET plan = 'negocio'"
+            ),
+        ),
+        (false, format!("{deshace}, ('{una}', {quien}, '{pago}', 'negocio', NULL)")),
+        (false, format!("INSERT INTO {columnas} VALUES {a}; ROLLBACK")),
+        (false, "SELECT mover_suscripcion()".to_owned()),
+        (false, "SELECT pagos_suscripcion_antes()".to_owned()),
+        (false, "ALTER TABLE pagos_suscripcion DISABLE TRIGGER USER".to_owned()),
+        (false, "SET session_replication_role = replica".to_owned()),
+        (false, "UPDATE bodegas SET plan = 'negocio'".to_owned()),
+        (false, "UPDATE pagos_suscripcion SET plan = 'negocio'".to_owned()),
+        (false, "DELETE FROM pagos_suscripcion".to_owned()),
+        // Las que sí entran dejan su fila. La repetida se salta, y la nueva mueve su bodega.
+        (true, format!("INSERT INTO {columnas} VALUES {repetida}, {de_otra} ON CONFLICT DO NOTHING")),
+        (true, deshace.clone()),
+        (false, format!("{deshace} ON CONFLICT DO NOTHING")),
+        (false, format!("{deshace} ON CONFLICT (bodega_id, deshace) DO NOTHING")),
+        (
+            true,
+            format!(
+                "MERGE INTO pagos_suscripcion p USING (SELECT '{nuevo}'::uuid AS id) x ON p.id = x.id
+                 WHEN NOT MATCHED THEN INSERT (bodega_id, id, administrador_id, meses, monto, plan, hasta)
+                 VALUES {a}"
+            ),
+        ),
+    ] {
+        let (libro, bodegas) = (prueba.libro_de_pagos().await, [1, 2].map(|n| prueba.suscripcion(n)));
+        let [una, otra] = bodegas;
+        let antes = [una.await, otra.await];
+        // Con el rol de las ventas no entra ninguna.
+        assert!(sqlx::raw_sql(sqlx::AssertSqlSafe(orden.clone())).execute(&tienda).await.is_err()
+            || orden.starts_with("DELETE"), "{orden}");
+        assert_eq!(prueba.libro_de_pagos().await, libro, "con mb_tienda: {orden}");
+        let _ = sqlx::raw_sql(sqlx::AssertSqlSafe(orden.clone())).execute(&plataforma).await;
+        let quedo = [prueba.suscripcion(1).await, prueba.suscripcion(2).await];
+        let filas = prueba.libro_de_pagos().await.len() - libro.len();
+        assert_eq!(filas, usize::from(entra), "{orden}");
+        assert_eq!(quedo != antes, entra, "{orden}");
+        // Lo que dice cada fila, contra la anterior de su bodega, y la última contra la bodega.
+        let sueltas = prueba
+            .filas(
+                "SELECT p.numero::text FROM (
+                     SELECT *, lead((plan_antes, hasta_antes)) OVER de AS sigue,
+                            row_number() OVER (PARTITION BY bodega_id ORDER BY numero DESC) AS puesto
+                       FROM pagos_suscripcion WINDOW de AS (PARTITION BY bodega_id ORDER BY numero)) p
+                   JOIN bodegas b ON b.id = p.bodega_id
+                  WHERE CASE puesto WHEN 1 THEN (b.plan, b.pago_hasta) ELSE sigue END
+                        IS DISTINCT FROM (p.plan, p.hasta)",
+            )
+            .await;
+        assert_eq!(sueltas, [""; 0], "{orden}");
+    }
+}
+
+/// Lo que se busca con cifras: en el nombre o en el celular, y nunca de más.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn buscar_con_cifras_y_signos(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let prueba = Prueba::nueva(conexion);
+    let app = prueba.servidor(CLAVE);
+    let admin = prueba.con_administrador().await;
+    for (n, nombre, celular) in [
+        (1, "Bodega 24", "951900000"),
+        (2, "51", "900000519"),
+        (3, "Rebaja 100% (norte)", "915190000"),
+        (4, "La_Esquina", "951519515"),
+        (5, "Bodega 900", "933222111"),
+    ] {
+        prueba
+            .sembrar(&Sembrada {
+                nombre,
+                ..inventada(n)
+            })
+            .await;
+        prueba
+            .sql(&format!(
+                "UPDATE usuarios SET celular = '{celular}' WHERE celular = '{}'",
+                celular_de(n)
+            ))
+            .await;
+    }
+    let nadie: &[u32] = &[];
+    for (texto, esperadas) in [
+        ("24", &[1][..]),
+        ("bodega 24", &[1]),
+        ("51", &[2]),
+        ("+51", nadie),
+        ("bodega 900", &[5]),
+        // Tres cifras justas, y el 51 que es parte del número.
+        ("900", &[1, 2, 3]),
+        ("519", &[1, 2, 3, 4]),
+        ("951", &[1, 4]),
+        ("51900000", &[1]),
+        ("951900000", &[1]),
+        ("+51 951 900 000", &[1]),
+        ("51 951519515", &[4]),
+        ("5151951951", nadie),
+        ("51951519515", &[4]),
+        ("515195151", nadie),
+        ("9.5.1", &[1, 4]),
+        // Con otro país delante no es de nadie.
+        ("+52 951 900 000", nadie),
+        // Solo signos, o con pocas cifras: tal cual en el nombre.
+        ("%", &[3]),
+        ("_", &[4]),
+        ("(", &[3]),
+        ("0% (", &[3]),
+        ("+", nadie),
+        ("---", nadie),
+        ("...", nadie),
+        ("()", nadie),
+        ("a%", nadie),
+        ("b_d", nadie),
+        ("la_", &[4]),
+        ("100% (n", &[3]),
+    ] {
+        let mut hay = cuales_bodegas(&buscar(&app, &admin, pide(texto)).await);
+        hay.sort_unstable();
+        assert_eq!(hay, esperadas, "{texto:?}");
+    }
+}

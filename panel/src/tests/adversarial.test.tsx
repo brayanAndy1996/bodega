@@ -127,8 +127,17 @@ describe('dos pestañas', () => {
   });
 });
 
-describe('la pregunta de deshacer', () => {
-  it('si el navegador la cierra mientras se guarda, la respuesta no deja la pantalla cargando', async () => {
+describe('la pregunta de deshacer, cerrada por el navegador mientras se guarda', () => {
+  /** Con «Esc» o «Atrás» dos veces seguidas, Chrome cierra la hoja sin preguntar. */
+  async function cerrarHoja() {
+    const hoja = document.querySelector('dialog')!;
+    hoja.open = false;
+    fireEvent(hoja, new Event('close'));
+    await pasar();
+  }
+
+  /** Deshace un pago de Rosita: el servidor ya lo hizo, y su respuesta está en camino. */
+  async function deshaciendo() {
     servidor.activarDesdeOtraPestana(ROSITA.id, idDePago(1));
     await abrir();
     await entrar();
@@ -136,15 +145,80 @@ describe('la pregunta de deshacer', () => {
     await tocar(boton('Deshacer'));
     const tarde = servidor.retener('deshacer');
     await tocar(boton('Sí, deshacer'));
-    // Con «Esc» o «Atrás» dos veces seguidas, Chrome la cierra sin preguntar.
-    const hoja = document.querySelector('dialog')!;
-    hoja.open = false;
-    fireEvent(hoja, new Event('close'));
-    await pasar();
+    tarde.yaNo();
+    return tarde;
+  }
+
+  it('la respuesta no deja la pantalla cargando', async () => {
+    const tarde = await deshaciendo();
+    await cerrarHoja();
     seLee(ROSITA.nombre);
     tarde.soltar();
     await pasar(11 * SEGUNDO);
     seLee(ROSITA.nombre, 'Deshecho');
     noSeLee('Cargando…');
+  });
+
+  it.each(['deshacer', 'ver'] as const)('las dos en camino, y llega primero la de %s', async (primera) => {
+    const tarde = await deshaciendo();
+    const ficha = servidor.retener('ver');
+    await cerrarHoja();
+    for (const llega of primera === 'ver' ? [ficha, tarde] : [tarde, ficha]) {
+      llega.soltar();
+      await pasar();
+    }
+    seLee(ROSITA.nombre, 'Deshecho');
+    noSeLee('Cargando…');
+  });
+
+  it('nunca llega: la ficha dice cómo quedó', async () => {
+    await deshaciendo();
+    await cerrarHoja();
+    await pasar(11 * SEGUNDO);
+    seLee(ROSITA.nombre, 'Deshecho');
+    noSeLee('Cargando…');
+  });
+
+  it('lo que llega tarde no tapa un pago nuevo', async () => {
+    const tarde = await deshaciendo();
+    await cerrarHoja();
+    await tocar(boton('Activar o ampliar'));
+    await llenarActivacion('Negocio', 1, '30');
+    await tocar(boton('Sí, activar'));
+    seLee('Listo. Pagado hasta el 06/02/2027.');
+    expect(pagos()).toHaveLength(2);
+    tarde.soltar();
+    await pasar();
+    // El pago nuevo sigue a la vista, y vale.
+    expect(servidor.pagosDe(ROSITA.id)).toHaveLength(1);
+    expect(pagos()).toHaveLength(2);
+    seLee('Pagado hasta el 06/02/2027');
+  });
+
+  it('lo que llega tarde no saca de la casilla del monto a quien escribe', async () => {
+    const tarde = await deshaciendo();
+    await cerrarHoja();
+    await tocar(boton('Activar o ampliar'));
+    await llenarActivacion('Negocio', 1, '3');
+    const monto = casilla('¿Cuánto te pagó?');
+    expect(document.activeElement).toBe(monto);
+    tarde.soltar();
+    await pasar();
+    expect(document.activeElement).toBe(monto);
+    expect(monto.value).toBe('3');
+  });
+
+  it('salir en medio y entrar otra vez: no se ve nada de la sesión de antes', async () => {
+    const tarde = await deshaciendo();
+    await cerrarHoja();
+    await atras();
+    await tocar(boton('Salir'));
+    estaEnIngreso();
+    await entrar();
+    await verBodega(NANDU.nombre);
+    tarde.soltar();
+    await pasar();
+    seLee(NANDU.nombre, 'Todavía no hay pagos.');
+    noSeLee(ROSITA.nombre, 'Listo.', 'Cargando…');
   });
 });

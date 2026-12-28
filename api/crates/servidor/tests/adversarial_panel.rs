@@ -433,10 +433,11 @@ async fn el_rol_del_panel_no_mueve_el_plan_sin_dejar_fila(
     assert_eq!(prueba.suscripcion(1).await, antes, "cambió sin dejar fila");
 }
 
-/// El dueño entró en dos celulares hace un rato, primero en el 2 y después en el 1, y ahora mismo usa el 2.
-/// Al quedar en Básico, el que queda abierto es el 2: es el último que usó.
+/// El dueño tiene dos celulares abiertos y ahora mismo usa el 2. Al quedar en Básico queda siempre uno, y
+/// es el 2 si el 1 lo usó hace más de 10 minutos. Con menos puede quedar cualquiera: el uso se anota cada 10
+/// (`valores.md`, «Al pasar de Negocio a Básico»).
 #[sqlx::test(migrator = "datos::MIGRADOR")]
-async fn en_basico_queda_el_celular_que_el_dueno_tiene_en_la_mano(
+async fn en_basico_queda_uno_y_es_el_ultimo_pasados_10_minutos(
     _: PgPoolOptions,
     conexion: PgConnectOptions,
 ) {
@@ -444,23 +445,31 @@ async fn en_basico_queda_el_celular_que_el_dueno_tiene_en_la_mano(
     let app = prueba.servidor(CLAVE);
     let admin = prueba.con_administrador().await;
     prueba.sembrar(&inventada(1)).await;
-    let mut tokens = Vec::new();
-    for (n, hace) in [(1, 5), (2, 9)] {
-        let token = prueba.sesion(&celular_de(1), &aparato(n), n).await;
-        let hora = format!("now() - interval '{hace} minutes'");
-        prueba
-            .sql(&format!(
-                "UPDATE sesiones SET creada_en = {hora}, usada_en = {hora}
-                  WHERE huella = sha256('{token}')"
-            ))
-            .await;
-        tokens.push(token);
+    // Hace cuántos minutos se anotó cada uno. A los 9, usarlo no lo anota; a los 30, sí.
+    for (ronda, [uno, dos]) in (1..).zip([[11, 9], [11, 30], [5, 9], [5, 30]]) {
+        prueba.sql("DELETE FROM sesiones").await;
+        let mut en_la_mano = String::new();
+        for (n, hace) in [(1, uno), (2, dos)] {
+            en_la_mano = prueba.sesion(&celular_de(1), &aparato(n), n).await;
+            let hora = format!("now() - interval '{hace} minutes'");
+            prueba
+                .sql(&format!(
+                    "UPDATE sesiones SET creada_en = {hora}, usada_en = {hora}
+                      WHERE huella = sha256('{en_la_mano}')"
+                ))
+                .await;
+        }
+        listar(&app, &en_la_mano).await.json(200);
+        activar_un_mes(&app, &admin, (1, ronda), "basico")
+            .await
+            .json(200);
+        let abiertos = prueba.sin_cerrar().await;
+        assert_eq!(abiertos.len(), 1, "{uno} y {dos}: {abiertos:?}");
+        if uno > 10 {
+            assert_eq!(abiertos, [2], "{uno} y {dos}");
+        }
+        deshacer(&app, &admin, (1, ronda)).await.json(200);
     }
-    listar(&app, &tokens[1]).await.json(200);
-    activar_un_mes(&app, &admin, (1, 1), "basico")
-        .await
-        .json(200);
-    assert_eq!(prueba.sin_cerrar().await, [2]);
 }
 
 /// Con la bodega tomada desde fuera, a la vez: activar en Básico, deshacer, entrar en otro celular, repetir
@@ -575,6 +584,8 @@ async fn un_celular_pegado_se_encuentra(_: PgPoolOptions, conexion: PgConnectOpt
         "+51\u{a0}900\u{a0}000\u{a0}001",
         "900\u{202f}000\u{202f}001",
         "900\u{2011}000\u{2011}001",
+        "51 900 000 001",
+        "(+51) 900 000 001",
     ] {
         let hay = cuales_bodegas(&buscar(&app, &admin, pide(texto)).await);
         if hay != [1] {

@@ -430,6 +430,7 @@ async fn ca_04_poner_y_quitar_fila_por_fila(_: PgPoolOptions, conexion: PgConnec
     let sin_foto = producto(1, None, 4);
     let quitada = quitar_foto(&t.app, &t.vendedor, 1, y).await;
     assert_eq!(quitada.json(200), sin_foto);
+    assert!(hay().is_empty());
     assert_eq!(ver_foto(&t.app, &t.dueno, y).await.par(), FOTO_NO_EXISTE);
     // Repetirlo no cambia nada.
     let como_estaba = prueba.foto(None).await;

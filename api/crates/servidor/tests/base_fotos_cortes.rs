@@ -189,7 +189,7 @@ async fn ca_08_si_la_base_falla_al_final_sigue_la_de_antes(
 }
 
 /// Un disco que falla en un paso, sin congelarse. Los tres primeros van antes de anotar la foto: 503 y
-/// todo sigue igual. Con el último la foto nueva ya quedó.
+/// todo sigue igual. En el último la foto nueva ya quedó: 200.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_08_si_el_disco_falla_en_un_paso(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
@@ -208,9 +208,9 @@ async fn ca_08_si_el_disco_falla_en_un_paso(_: PgPoolOptions, conexion: PgConnec
 
     disco.falla(Paso::DejarSolo, Vez::La(2), ErrorKind::PermissionDenied);
     let respuesta = poner_foto(&app, &token, 1, 2, Some(1), &jpeg(2)).await;
-    // La spec no dice qué se contesta aquí; lo que queda, sí.
-    assert!(matches!(respuesta.estado, 200 | 503), "{}", respuesta.texto);
+    assert_eq!(respuesta.json(200)["foto"], foto_id(2));
     assert_eq!(prueba.en_uso(BODEGA).await, fotos(&[2]));
+    assert_eq!(disco.hay(BODEGA), fotos(&[1, 2]), "sobra la de antes");
     es_la(2, ver_foto(&app, &token, 2).await.jpeg());
     disco.se_repara();
     let otra_vez = poner_foto(&app, &token, 1, 2, Some(1), &jpeg(2)).await;
@@ -232,33 +232,106 @@ async fn ca_08_una_limpieza_que_se_destraba_tarde_no_borra_la_nueva(
     let disco = Disco::nuevo();
     let token = con_una_foto(&prueba, &disco).await;
     let app = prueba.con_disco(&disco);
-    // La de antes de escribir y la de después de confirmar.
+    // La de antes de escribir: no entró. La de después de confirmar: ya quedó.
     let mut esta = 1;
     for vez in [1, 2] {
         let (trabada, nueva) = (esta + 1, esta + 2);
         let hielo = disco.congela(Paso::DejarSolo, Vez::La(vez));
         let respuesta = poner_foto(&app, &token, 1, trabada, Some(esta), &jpeg(trabada)).await;
-        assert!(matches!(respuesta.estado, 200 | 503), "{}", respuesta.texto);
-        let puesta = en_lista(&app, &token, 1).await["foto"].clone();
-        let veia = if puesta == foto_id(trabada) {
-            trabada
-        } else {
+        let veia = if vez == 1 {
+            assert_eq!(respuesta.par(), NO_DISPONIBLE);
             esta
+        } else {
+            assert_eq!(respuesta.json(200)["foto"], foto_id(trabada));
+            trabada
         };
-        // Entra o le dice que vuelva luego; lo que no puede es quedar sin su archivo.
-        let respuesta = poner_foto(&app, &token, 1, nueva, Some(veia), &jpeg(nueva)).await;
-        assert!(matches!(respuesta.estado, 200 | 503), "{}", respuesta.texto);
-        drop(hielo);
-        disco.quieto().await;
-        ninguna_falta(&prueba, &disco, &format!("limpieza {vez}")).await;
-        // Al repetir, entra.
-        let otra_vez = poner_foto(&app, &token, 1, nueva, Some(veia), &jpeg(nueva)).await;
-        assert_eq!(otra_vez.json(200)["foto"], foto_id(nueva));
-        disco.quieto().await;
-        ninguna_falta(&prueba, &disco, &format!("limpieza {vez}, al repetir")).await;
-        es_la(nueva, ver_foto(&app, &token, nueva).await.jpeg());
+        entra_al_destrabarse(&prueba, &disco, &app, &token, hielo, (nueva, Some(veia))).await;
         esta = nueva;
     }
+    // La de quitar: ya se quitó.
+    let hielo = disco.congela(Paso::DejarSolo, Vez::La(1));
+    let quitada = quitar_foto(&app, &token, 1, esta).await;
+    assert_eq!(quitada.json(200).get("foto"), None);
+    entra_al_destrabarse(&prueba, &disco, &app, &token, hielo, (esta + 1, None)).await;
+}
+
+/// Con la limpieza trabada, la fila de fotos de la bodega sigue tomada: otra foto no entra. Al soltarla,
+/// entra y queda con su archivo.
+async fn entra_al_destrabarse(
+    prueba: &Prueba,
+    disco: &Disco,
+    app: &axum::Router,
+    token: &str,
+    hielo: Hielo,
+    (nueva, veia): (u32, Option<u32>),
+) {
+    let espera = poner_foto(app, token, 1, nueva, veia, &jpeg(nueva)).await;
+    assert_eq!(espera.par(), NO_DISPONIBLE);
+    drop(hielo);
+    disco.quieto().await;
+    ninguna_falta(prueba, disco, "al destrabarse").await;
+    let entra = poner_foto(app, token, 1, nueva, veia, &jpeg(nueva)).await;
+    assert_eq!(entra.json(200)["foto"], foto_id(nueva));
+    es_la(nueva, ver_foto(app, token, nueva).await.jpeg());
+    assert_eq!(disco.hay(BODEGA), fotos(&[nueva]));
+}
+
+/// Quitar borra el archivo enseguida, y solo ese. Si el disco falla la foto igual se quitó, y su archivo
+/// se va con el siguiente «poner».
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_08_quitar_borra_el_archivo_enseguida(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let prueba = Prueba::nueva(conexion);
+    let disco = Disco::nuevo();
+    let token = con_una_foto(&prueba, &disco).await;
+    disco.sembrar(VECINA, &foto_id(1), b"de la vecina");
+    let app = prueba.con_disco(&disco);
+    poner_foto(&app, &token, 2, 2, None, &jpeg(2))
+        .await
+        .json(200);
+    let quitada = quitar_foto(&app, &token, 1, 1).await;
+    assert_eq!(quitada.json(200).get("foto"), None);
+    assert_eq!(disco.hay(BODEGA), fotos(&[2]));
+    assert_eq!(disco.hay(VECINA), fotos(&[1]));
+
+    disco.falla(Paso::DejarSolo, Vez::Todas, ErrorKind::PermissionDenied);
+    let quitada = quitar_foto(&app, &token, 2, 2).await;
+    assert_eq!(quitada.json(200).get("foto"), None);
+    assert!(prueba.en_uso(BODEGA).await.is_empty());
+    assert_eq!(ver_foto(&app, &token, 2).await.par(), FOTO_NO_EXISTE);
+    assert_eq!(disco.hay(BODEGA), fotos(&[2]), "sobra uno");
+    disco.se_repara();
+    poner_foto(&app, &token, 1, 3, None, &jpeg(3))
+        .await
+        .json(200);
+    assert_eq!(disco.hay(BODEGA), fotos(&[3]));
+}
+
+/// Repetir la que ya está: si su archivo está no se escribe nada, aunque no haya lugar. Si se perdió, se
+/// escribe otra vez con las reglas de siempre, y la base no cambia.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_08_repetir_la_que_ya_esta(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let prueba = Prueba::nueva(conexion);
+    let disco = Disco::nuevo();
+    let token = con_una_foto(&prueba, &disco).await;
+    let app = prueba.con_disco(&disco);
+    let ahora = en_lista(&app, &token, 1).await;
+    let como_estaba = prueba.foto(None).await;
+    disco.quedan_libres(0);
+    let repetida = poner_foto(&app, &token, 1, 1, None, &jpeg(1)).await;
+    assert_eq!(repetida.json(200), ahora);
+    assert_eq!(disco.van(Paso::Guardar), 0);
+
+    disco.perder(BODEGA, &foto_id(1));
+    let sin_lugar = poner_foto(&app, &token, 1, 1, None, &jpeg(1)).await;
+    assert_eq!(sin_lugar.par(), SIN_LUGAR);
+    let mala = poner_foto(&app, &token, 1, 1, None, b"no es una foto").await;
+    assert_eq!(mala.par(), FOTO_INVALIDA);
+    disco.quedan_libres(LIBRE_MINIMO);
+    let repetida = poner_foto(&app, &token, 1, 1, None, &jpeg(1)).await;
+    assert_eq!(repetida.json(200), ahora);
+    es_la(1, ver_foto(&app, &token, 1).await.jpeg());
+    assert_eq!(disco.hay(BODEGA), fotos(&[1]));
+    assert_eq!(prueba.foto(None).await, como_estaba);
 }
 
 /// Cada «poner» limpia lo de su bodega, y solo lo suyo.
@@ -298,8 +371,9 @@ async fn ca_08_cambiarla_sin_parar_no_acumula(_: PgPoolOptions, conexion: PgConn
             assert_eq!(tarde.estado, 409);
         }
     }
-    // Ponerlas y quitarlas tampoco: lo que quede de la última se va con la siguiente.
+    // Ponerlas y quitarlas tampoco.
     quitar_foto(&app, &token, 1, 30).await.json(200);
+    assert!(disco.hay(BODEGA).is_empty());
     poner_foto(&app, &token, 2, 31, None, &jpeg(31))
         .await
         .json(200);
@@ -458,10 +532,11 @@ async fn pesada_ca_10_poner_con_el_disco_congelado(_: PgPoolOptions, conexion: P
                 assert_eq!(pedido.await.unwrap().par(), NO_DISPONIBLE, "{paso:?}");
             }
             assert!(inicio.elapsed() < LO_MAXIMO, "{:?}", inicio.elapsed());
-            trabados.push(disco.dentro(&pasos));
+            let todos = [Paso::DejarSolo, Paso::Libre, Paso::Guardar, Paso::Leer];
+            trabados.push(disco.dentro(&todos));
         }
-        // Dos turnos para rehacer y ocho para el disco: nunca pasan de ahí.
-        assert!(trabados.iter().all(|t| *t <= 10), "{paso:?}: {trabados:?}");
+        // Ocho trabajos de disco a la vez en todo el servidor.
+        assert!(trabados.iter().all(|t| *t <= 8), "{paso:?}: {trabados:?}");
         disco.se_repara();
         drop(hielo);
         disco.quieto().await;

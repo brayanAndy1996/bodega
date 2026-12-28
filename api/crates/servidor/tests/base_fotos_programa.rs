@@ -65,11 +65,10 @@ fn ca_11_sin_la_variable_no_arranca_y_lo_dice() {
     let termino = programa.esperar_que_termine();
     let registro = programa.registro();
     assert!(termino.is_some_and(|e| !e.success()), "{registro}");
-    assert!(registro.starts_with("Error: "), "{registro}");
-    assert!(registro.contains("FOTOS_CARPETA"), "{registro}");
+    assert_eq!(registro, "Error: falta la variable FOTOS_CARPETA\n");
 }
 
-/// Ni con una vacía, ni con un archivo, ni con algo que no puede existir. No dice cuál era. Las
+/// Ni con una vacía, ni con un archivo, ni con una que no existe, que no se crea. No dice cuál era. Las
 /// pruebas pueden correr como `root`, a quien no lo frena un permiso: por eso no se prueba con uno.
 #[test]
 fn ca_11_si_no_puede_escribir_ahi_no_arranca_y_lo_dice() {
@@ -77,7 +76,10 @@ fn ca_11_si_no_puede_escribir_ahi_no_arranca_y_lo_dice() {
     let es_archivo = archivo("fotos-mal.txt");
     std::fs::write(&es_archivo, "no es una carpeta").unwrap();
     let dentro = es_archivo.join("fotos");
-    for (n, ruta) in ["", es_archivo.to_str().unwrap(), dentro.to_str().unwrap()]
+    let falta = archivo("fotos-que-no-existe");
+    let rutas = [Path::new(""), &es_archivo, &dentro, &falta];
+    for (n, ruta) in rutas
+        .map(|ruta| ruta.to_str().unwrap())
         .into_iter()
         .enumerate()
     {
@@ -91,6 +93,7 @@ fn ca_11_si_no_puede_escribir_ahi_no_arranca_y_lo_dice() {
         assert!(termino.is_some_and(|e| !e.success()), "{ruta}");
         assert_eq!(programa.registro(), NO_SIRVE, "{ruta}");
     }
+    assert!(!falta.exists(), "la creó");
 }
 
 /// Detenido y vuelto a arrancar sobre la misma carpeta, las fotos siguen. En ella solo hay lo que dice

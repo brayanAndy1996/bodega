@@ -22,7 +22,7 @@ import {
   tocar,
   tocarDosVeces,
 } from './apoyo';
-import { EN_DUDA, ROSITA } from './datos';
+import { EN_DUDA, ROSITA, YA_DESHECHO } from './datos';
 import { error } from './servidor';
 
 prepararPanel();
@@ -81,10 +81,10 @@ describe('CA-21 · sin respuesta al activar', () => {
     await llenarActivacion('Básico', 1, '30');
     servidor.fallar('activar', 'cuelga');
     await tocar(boton('Sí, activar'));
-    await pasar(6 * SEGUNDO);
+    await pasar(9 * SEGUNDO);
     expect(apagado(boton('Guardando…'))).toBe(true);
     noSeLee(EN_DUDA);
-    await pasar(9 * SEGUNDO);
+    await pasar(2 * SEGUNDO);
     avisa(EN_DUDA);
     servidor.arreglar('activar');
     await tocar(boton('Probar de nuevo'));
@@ -148,16 +148,34 @@ describe('CA-21 · sin respuesta al activar', () => {
     unSoloPago(1);
   });
 
-  // Un 503 puede llegar cuando la base se cayó al guardar.
-  it('tras un 503, volver a intentarlo tampoco deja dos', async () => {
+  // Un 503 puede llegar cuando la base se cayó al guardar: tampoco se sabe.
+  it('tras un 503, «Probar de nuevo» repite el mismo, y nada se puede cambiar', async () => {
     await abrirFormulario();
     await llenarActivacion('Básico', 1, '30');
     servidor.contestar('activar', error(503, 'no_disponible'));
     await tocar(boton('Sí, activar'));
     noSeLee('Listo.');
+    expect(hayBoton('Sí, activar')).toBe(false);
+    for (const cual of [casilla('¿Cuánto te pagó?'), opcion(/^Negocio/), opcion('12')]) {
+      expect(apagado(cual)).toBe(true);
+    }
     servidor.arreglar('activar');
-    await tocar(boton(hayBoton('Probar de nuevo') ? 'Probar de nuevo' : 'Sí, activar'));
+    await tocar(boton('Probar de nuevo'));
     unSoloPago(2);
+  });
+
+  it('si otra pestaña ya lo deshizo, no dice que quedó pagado', async () => {
+    await abrirFormulario();
+    await llenarActivacion('Básico', 1, '30');
+    servidor.fallar('activar', 'se_pierde');
+    await tocar(boton('Sí, activar'));
+    servidor.deshacerDesdeOtraPestana(ROSITA.id);
+    servidor.arreglar('activar');
+    await tocar(boton('Probar de nuevo'));
+    avisa(YA_DESHECHO);
+    noSeLee('Listo.', 'Pagado hasta el', EN_DUDA, '¿Cuánto te pagó?');
+    seLee('Prueba hasta el 06/01/2027', 'Deshecho');
+    expect(servidor.pagosDe(ROSITA.id)).toHaveLength(0);
   });
 
   it('otro pago, de otro formulario, lleva otro identificador', async () => {

@@ -370,9 +370,8 @@ describe.each(TODAS)('%s', (_, { pedir, exito, bueno }) => {
     await expect(pedir()).resolves.toEqual(SIN_CONEXION);
   });
 
-  // El servidor puede tardar 5 segundos en darle su turno: antes de eso no se corta.
   it.each(['no contesta', 'deja la respuesta a medias'])(
-    'si %s, se espera más de 6 segundos y menos de 15',
+    'si %s, se corta a los 10 segundos',
     async (como) => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       responder = (signal) => {
@@ -394,9 +393,9 @@ describe.each(TODAS)('%s', (_, { pedir, exito, bueno }) => {
       };
       let termino: unknown;
       void pedir().then((resultado) => (termino = resultado));
-      await vi.advanceTimersByTimeAsync(6_000);
+      await vi.advanceTimersByTimeAsync(9_900);
       expect(termino).toBeUndefined();
-      await vi.advanceTimersByTimeAsync(9_000);
+      await vi.advanceTimersByTimeAsync(200);
       vi.useRealTimers();
       await vi.waitFor(() => expect(termino).toEqual(SIN_CONEXION));
     },

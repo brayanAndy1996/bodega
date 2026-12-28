@@ -27,6 +27,7 @@ describe('CA-18 · leer el monto', () => {
   it.each([
     ...['', ' ', '30.555', '30,555', '-1', '1e3', '30.5.0', '1,234.50', '1.234,50', '0x1F'],
     ...['Infinity', 'NaN', 'treinta', '30 soles', '3 0', '.', ',', '٣٠'],
+    ...['30.', '30,', '.5', ',5'],
   ])('«%s» no es un monto', (texto) => {
     expect(leerMonto(texto)).toBeNull();
   });

@@ -128,6 +128,10 @@ export function crearServidor(bodegas: readonly BodegaDelPanel[] = TODAS) {
         ultimo_dia: FECHAS[guardada.desde]!,
       });
     },
+    deshacerDesdeOtraPestana: (bodegaId: string) => {
+      const guardada = guardadas.get(bodegaId)!;
+      deshacer(guardada, guardada.pagos.find(({ pago }) => !pago.deshecha)!.pago.id);
+    },
     instalar: () => vi.stubGlobal('fetch', vi.fn(contestar)),
   };
 

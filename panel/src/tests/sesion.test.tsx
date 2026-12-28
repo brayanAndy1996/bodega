@@ -16,7 +16,6 @@ import {
   escribir,
   estaEnBodegas,
   estaEnIngreso,
-  hayBoton,
   llenarActivacion,
   MINUTO,
   noSeLee,
@@ -25,6 +24,7 @@ import {
   seLee,
   SEGUNDO,
   servidor,
+  sigueEnElPanel,
   tocar,
   verBodega,
 } from './apoyo';
@@ -108,7 +108,7 @@ describe('CA-20 · «Salir»', () => {
     await entrar();
     servidor.fallar('salir', falla);
     await tocar(boton('Salir'));
-    await pasar(15 * SEGUNDO);
+    await pasar(11 * SEGUNDO);
     await nadaVuelve();
   });
 
@@ -277,17 +277,18 @@ describe('CA-20 · «Atrás» del navegador', () => {
     await verBodega(ROSITA.nombre);
     seLee('Registrada el 22/12/2026');
     await atras();
+    sigueEnElPanel();
     estaEnBodegas();
     noSeLee('Registrada el');
   });
 
-  it('del formulario se sale sin anotar nada ni dejar el panel', async () => {
+  it('del formulario también va a la lista, sin anotar nada', async () => {
     await abrirFormulario();
     await llenarActivacion('Básico', 1, '30');
     await atras();
+    sigueEnElPanel();
     noSeLee('¿Cuánto te pagó?', 'Panel de Mi Bodega');
-    // A la lista, o a la bodega.
-    expect(hayBoton('Salir') || hayBoton('Volver')).toBe(true);
+    estaEnBodegas();
     expect(servidor.de('activar')).toEqual([]);
   });
 
@@ -297,6 +298,7 @@ describe('CA-20 · «Atrás» del navegador', () => {
     const tarde = servidor.retener('ver');
     await verBodega(ROSITA.nombre);
     await atras();
+    sigueEnElPanel();
     estaEnBodegas();
     tarde.soltar();
     await pasar();

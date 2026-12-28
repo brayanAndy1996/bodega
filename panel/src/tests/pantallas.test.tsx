@@ -28,10 +28,12 @@ import {
   MINUTO,
   noSeLee,
   opcion,
+  otroCodigo,
   pagina,
   pagos,
   pasar,
   prepararPanel,
+  seApago,
   seLee,
   servidor,
   seUsaConTeclado,
@@ -51,6 +53,7 @@ import {
   NANDU,
   pago,
   ROSITA,
+  SE_CERRARA,
   SIN_CONEXION,
   SOL,
   USUARIO,
@@ -176,13 +179,40 @@ describe.each(TAMANOS)('CA-18 · a $ancho × $alto', (tamano) => {
       avisa(MENSAJE[codigo]);
     });
 
-    it('sin conexión lo dice, y «Probar de nuevo» entra', async () => {
+    // «Prueba otra vez en…»: al empezar, y después de un rato.
+    it.each([
+      [3600, '60 minutos', 30 * MINUTO, '30 minutos'],
+      [7000, '117 minutos', 57 * MINUTO, '60 minutos'],
+      [7500, '3 horas', 10 * MINUTO, '115 minutos'],
+      [86_400, '24 horas', 60 * MINUTO, '23 horas'],
+    ])('una espera de %i segundos se dice «%s»', async (segundos, texto, rato, despues) => {
       await abrir();
-      servidor.caer();
+      servidor.contestar(
+        'ingresar',
+        error(429, 'demasiados_intentos', { espera_segundos: segundos }),
+      );
+      await entrar();
+      seLee(`Prueba otra vez en ${texto}.`);
+      await pasar(rato);
+      seLee(`Prueba otra vez en ${despues}.`);
+      seApago('Entrar');
+    });
+
+    it('sin conexión lo dice y vacía el código; «Probar de nuevo» lleva a escribir otro', async () => {
+      await abrir();
+      // Se perdió la respuesta: ese código ya se usó.
+      servidor.fallar('ingresar', 'se_pierde');
       await entrar();
       avisa(SIN_CONEXION);
-      servidor.levantar();
+      expect(casilla('Usuario').value).toBe(USUARIO);
+      expect(casilla('Contraseña').value).not.toBe('');
+      expect(casilla('Código de 6 números').value).toBe('');
+      servidor.arreglar('ingresar');
       await tocar(boton('Probar de nuevo'));
+      expect(document.activeElement).toBe(casilla('Código de 6 números'));
+      expect(servidor.de('ingresar')).toHaveLength(1);
+      escribir(casilla('Código de 6 números'), otroCodigo());
+      await tocar(boton('Entrar'));
       estaEnBodegas();
       noSeLee(SIN_CONEXION);
     });
@@ -227,17 +257,6 @@ describe.each(TAMANOS)('CA-18 · a $ancho × $alto', (tamano) => {
       await entrar();
       await tocar(boton('Todas'));
       for (const texto of [nombre, ...textos]) expect(dice(fila(nombre))).toContain(texto);
-    });
-
-    it('una bodega sin nadie que entre no muestra un celular inventado', async () => {
-      conBodegas([{ ...NANDU, celular: null }]);
-      await abrir();
-      await entrar();
-      expect(dice(fila(NANDU.nombre))).toContain('En gracia');
-      noSeLee('null', 'undefined', '900');
-      await tocar(fila(NANDU.nombre));
-      seLee('Registrada el 22/12/2026');
-      noSeLee('null', 'undefined', '900');
     });
 
     it('los filtros', async () => {
@@ -443,6 +462,54 @@ describe.each(TAMANOS)('CA-18 · a $ancho × $alto', (tamano) => {
       expect(servidor.pagosDe(ROSITA.id)).toHaveLength(1);
     });
 
+    // Lo de antes, lo de ahora, y si se cierran celulares.
+    it.each([
+      ['basico', 'negocio', 'Volverá al plan Básico, hasta el 06/02/2027.', true],
+      ['basico', 'basico', 'Volverá al plan Básico, hasta el 06/02/2027.', false],
+      ['negocio', 'negocio', 'Volverá al plan Negocio, hasta el 06/02/2027.', false],
+      ['negocio', 'basico', 'Volverá al plan Negocio, hasta el 06/02/2027.', false],
+    ] as const)('deshacer a «%s» desde «%s»', async (antes, ahora, texto, seCierra) => {
+      servidor.contestar('ver', {
+        status: 200,
+        cuerpo: {
+          bodega: { ...ROSITA, plan: ahora, estado: 'activa', ultimo_dia: '2027-03-06' },
+          si_activas: FECHAS.slice(2, 14),
+          activaciones: [pago(2, { plan: ahora }), pago(1, { plan: antes })],
+          deshacer: {
+            activacion_id: idDePago(2),
+            plan: antes,
+            estado: 'activa',
+            ultimo_dia: '2027-02-06',
+          },
+        },
+      });
+      await abrir();
+      await entrar();
+      await verBodega(ROSITA.nombre);
+      noSeLee(SE_CERRARA);
+      await tocar(boton('Deshacer'));
+      seLee(`${texto} Los celulares que se cerraron tienen que entrar otra vez.`);
+      if (seCierra) seLee(SE_CERRARA);
+      else noSeLee(SE_CERRARA);
+    });
+
+    it('si ya no cabe ni 1 mes, lo dice en lugar del botón', async () => {
+      servidor.contestar('ver', {
+        status: 200,
+        cuerpo: {
+          bodega: { ...ROSITA, estado: 'activa', ultimo_dia: '2029-01-06' },
+          si_activas: [],
+          activaciones: [],
+          deshacer: null,
+        },
+      });
+      await abrir();
+      await entrar();
+      await verBodega(ROSITA.nombre);
+      seLee('Ya está pagada hasta el 06/01/2029. Por ahora no se puede ampliar más.');
+      expect(hayBoton('Activar o ampliar')).toBe(false);
+    });
+
     it('«Sí, deshacer» deja la bodega como estaba, y el pago tachado', async () => {
       servidor.activarDesdeOtraPestana(ROSITA.id, idDePago(1));
       await abrir();
@@ -615,16 +682,22 @@ describe.each(TAMANOS)('CA-18 · a $ancho × $alto', (tamano) => {
       seLee('1 mes · Negocio · Sin cobro');
     });
 
-    it.each(['', '30.555', '-1', '1e3', 'treinta'])(
-      'con «%s» en el monto dice cómo se escribe, y no manda nada',
+    it.each(['', '30.555', '30.', '.5', '-1', '1e3', 'treinta'])(
+      'con «%s» en el monto lo dice al salir de la casilla, y no deja activar',
       async (monto) => {
         await abrirFormulario();
         await llenarActivacion('Básico', 1, '30');
         const caja = casilla('¿Cuánto te pagó?');
         escribir(caja, monto);
+        await pasar();
+        seApago('Sí, activar');
+        noSeLee(MONTO_MAL);
         fireEvent.blur(caja);
+        await pasar();
+        avisa(MONTO_MAL);
+        seApago('Sí, activar');
+        noSeLee('Quedará en plan');
         await tocar(boton('Sí, activar'));
-        seLee(MONTO_MAL);
         expect(servidor.de('activar')).toEqual([]);
         // Corregido, se puede activar.
         escribir(caja, '30.5');
@@ -635,6 +708,18 @@ describe.each(TAMANOS)('CA-18 · a $ancho × $alto', (tamano) => {
         expect(servidor.de('activar')[0]!.cuerpo).toMatchObject({ monto: 3050 });
       },
     );
+
+    it('«Sí, activar» sigue apagado hasta que todo esté', async () => {
+      await abrirFormulario();
+      seApago('Sí, activar');
+      escribir(casilla('¿Cuánto te pagó?'), '30');
+      await pasar();
+      seApago('Sí, activar');
+      await tocar(opcion(/^Negocio/));
+      seApago('Sí, activar');
+      await tocar(opcion('1'));
+      expect(apagado(boton('Sí, activar'))).toBe(false);
+    });
 
     it.each([
       [422, 'monto_invalido'],

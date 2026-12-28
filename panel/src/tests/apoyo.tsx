@@ -11,6 +11,7 @@ import { crearServidor, type Servidor } from './servidor';
 export const SEGUNDO = 1000;
 export const MINUTO = 60 * SEGUNDO;
 
+const FUERA = '/otra-pagina';
 const esperarDeVerdad = globalThis.setTimeout;
 let secretos: string[] = [];
 let huellas: ReturnType<typeof vigilarHuellas>;
@@ -70,6 +71,8 @@ export function prepararPanel() {
         },
       });
     }
+    // Lo que había en el navegador antes de abrir el panel.
+    window.history.pushState(null, '', FUERA);
     window.history.pushState(null, '', '/');
     document.title = 'Mi Bodega · Panel';
     secretos = [
@@ -131,6 +134,9 @@ export async function atras() {
   await pasar(100);
 }
 
+/** En un navegador, «Atrás» de más se va a la página de antes. */
+export const sigueEnElPanel = () => expect(window.location.pathname).not.toBe(FUERA);
+
 export async function adelante() {
   window.history.forward();
   await pasar(100);
@@ -163,6 +169,8 @@ export function avisa(texto: string) {
 export const boton = (nombre: string) => screen.getByRole('button', { name: nombre });
 export const hayBoton = (nombre: string) =>
   screen.queryByRole('button', { name: nombre }) !== null;
+/** El botón está, y no se puede tocar. */
+export const seApago = (nombre: string) => expect(apagado(boton(nombre)), nombre).toBe(true);
 export const casilla = (nombre: string) => screen.getByLabelText<HTMLInputElement>(nombre);
 export const opcion = (nombre: string | RegExp) => screen.getByRole('radio', { name: nombre });
 

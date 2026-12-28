@@ -45,7 +45,7 @@ Pruebas cada etapa cuando quieras: el desarrollo no espera por ti.
 | 020 Panel: activar bodegas | 5 | A | Entras a tu panel, ves las bodegas y las activas | 070, 071, 104, 105 | 11* | 003 | ✎ |
 | 021 PIN olvidado | 5 | A | Restableces un PIN y liberas un número ajeno | 003, 072, 073, 106 | — | 020 | ✎ |
 | 022 Suscripción | 5 | B | El dueño ve su plan; sin pago, solo ve sus datos | 004, 005* | — | 014, 021 | P18 ✎ |
-| 023 Vendedores | 5 | A | Crear y quitar vendedores, que nunca reciben costos; completar lo pagado y anular una compra | 060, 061, 099, 100, 101, 102 | 06, 08 | 013, 015, 020 | P2, P10, P11, P12, P16 ✎ |
+| 023 Vendedores | 5 | A | Crear y quitar vendedores, que nunca reciben costos; completar lo pagado y anular una compra | 060, 061, 099, 100, 101, 102 | 06, 08 | 013, 015, 020, 021, 022 | P2, P10, P11, P12, P16 ✎ |
 | 024 Quién hizo qué | 5 | A | Historial y aviso de anulaciones y bajas de precio | 062, 103 | — | 009, 023 | ✎ |
 | 025 Descargar mis datos | 6 | A | Excel con productos, ventas, fiados y gastos | 005*, 007 | — | 011, 016, 022 | P18 ✎ |
 | 026 Ocultar y corregir | 6 | A | Ocultar productos y clientes; anonimizar o entregar los datos de un cliente | 107, 109, 110 | — | 011, 025 | P10, P15 ✎ |
@@ -307,6 +307,24 @@ Escrita el 2026-12-28, sin programar. Va después de la 021. Cierra lo que le de
 - **Publicación · Reloj**: si el del servidor se adelanta, todas las bodegas quedan en «Solo ver»: vigilarlo.
 - **Publicación**: el tope de escrituras de una bodega que sí paga sigue pendiente; el de «Solo ver» ya está. El servidor se actualiza antes que la app.
 
+### Lo que la 023 deja listo, y para quién
+
+Escrita el 2026-12-28, sin programar. Va después de la 022. Recoge todo lo marcado «**023**» más arriba; dónde quedó cada cosa, en su `tasks.md`, «Lo que otras specs dejaron para esta». Tiene dos partes, Vendedores y Compras: si no caben juntas, la segunda sale como spec aparte con sus tareas (las que terminan en «c»).
+
+- **Quien agregue una ruta que guarda** dice quién puede: `escribir_como`. Mira a la persona ya con el candado (ADR 0017). `escribir` queda solo para vender.
+- **Quien agregue una pantalla o un dato del dueño**: la ruta va en `/v1/dueno/` y en la app se esconde con `esDueno`.
+- **Quien lea `costos`**: la base ya esconde los de una compra anulada, pero solo a `mb_tienda`.
+- **024**:
+  - El nombre sale de `usuarios.nombre`, también el de quien ya no tiene acceso. El dueño no tiene nombre: decir «Tú».
+  - `ventas.entrego_id` dice quién envió una venta que hizo otra persona. Desde aquí se guarda; las de antes quedan vacías.
+  - En la bitácora: `vendedor_creado`, `vendedor_con_codigo`, `vendedor_quitado`, `compra_completada` y `compra_anulada`.
+- **025**: las compras sin las anuladas (`compras_anuladas`), también las de un vendedor, con quién las anotó. Un nombre de vendedor que empieza en `=` es un ataque del catálogo.
+- **026**: ocultar y anonimizar, solo el dueño.
+- **027**:
+  - Un vendedor que quiere irse o borrar sus datos: hoy solo su dueño libera su número. Google Play pide poder borrar la cuenta desde la app.
+  - Cuánto se guardan el nombre y el celular de quien ya no trabaja: pregunta al usuario y consulta legal.
+- **Publicación**: el servidor se actualiza antes que la app. Una app anterior a la 023 no conoce el rol y a un vendedor le mostraría errores al guardar un producto.
+
 ## Qué puede ir en paralelo
 
 Dos a la vez como máximo, con el contrato de ambas ya subido:
@@ -339,7 +357,7 @@ Se diseñan dentro de cada spec, con el estilo aprobado, y quedan marcadas para 
 | 017 | Vencimiento y mínimo en P11 y P12 |
 | 020, 021 | Panel: ingreso, bodegas, activar, restablecer PIN, liberar número. App: crear PIN nuevo |
 | 022 | Mi plan; avisos y «Solo ver» en Inicio; lo que se apaga en Escanear, Productos, Detalle, Cuenta y Venta |
-| 023 | Vendedores; P2, P10, P11, P12 y P16 sin costos |
+| 023 | Vendedores, agregar, código y quitar; P10, P11, P12 y P16 sin costos; compra por completar y anular. P2 no cambia: ya no muestra costos |
 | 024 | Historial, aviso al abrir |
 | 025 | Descargar mis datos |
 | 026 | Ocultar y anonimizar cliente; ocultar producto |

@@ -45,7 +45,7 @@ El 2026-12-23 el usuario autorizó seguir con las que faltan, en este orden: 009
 | 020 Panel: activar bodegas | A | aprobada | K1 | Etapa 5. Pantallas dibujadas. Va después de la 019 |
 | 021 PIN olvidado | A | aprobada | K0 | Etapa 5. Pantallas dibujadas. Va después de la 020 |
 | 022 Suscripción | B | aprobada | K0 | Etapa 5. Pantallas dibujadas. Va después de la 021 |
-| 023 Vendedores | A | pendiente | — | Etapa 5 |
+| 023 Vendedores | A | aprobada | P1 | Etapa 5. Va después de la 022 |
 | 024 Quién hizo qué | A | pendiente | — | Etapa 5 |
 | 025 Descargar mis datos | A | pendiente | — | Etapa 6 |
 | 026 Ocultar y corregir | A | pendiente | — | Etapa 6 |

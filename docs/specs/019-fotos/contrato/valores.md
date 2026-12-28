@@ -177,6 +177,7 @@ Mientras no está en el celular, o si no se puede abrir, va el dibujo de siempre
 | Formulario, al guardar | el producto entró y la foto no | Tu producto ya está guardado, pero la foto no. Toca «Guardar producto» otra vez. |
 | | el servidor dijo por qué | Tu producto ya está guardado, pero la foto no. Y el mensaje del servidor |
 | | no se pudo quitar | Tu producto ya está guardado, pero la foto sigue ahí. Toca «Guardar producto» otra vez. |
+| | la suya había entrado sin saberlo, y la caja mostraba otra | Tu producto ya está guardado, pero su foto es esta. Si no la quieres, toca «Quitar foto» y guarda otra vez. |
 
 - Con el permiso negado, «Elegir de tu galería» sigue sirviendo.
 - Al volver de «Foto» sin elegir, el formulario queda igual. Abierta por un enlace, sin formulario detrás, va sola a «Inicio».

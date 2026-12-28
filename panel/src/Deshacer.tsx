@@ -68,7 +68,7 @@ export function Deshacer({
       }}
       // Algunos navegadores la cierran aunque se pida que no.
       onClose={() => {
-        if (!hoja.current?.open) alCerrar(enDuda || enviando);
+        if (hoja.current && !hoja.current.open) alCerrar(enDuda || enviando);
       }}
     >
       <h2 id="pregunta">¿Deshacer este pago?</h2>

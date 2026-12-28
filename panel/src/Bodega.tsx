@@ -1,6 +1,6 @@
 // Pantallas 41, y desde ella la 42.
 import { verBodega, type Activacion, type BodegaConPagos } from '@mi-bodega/cliente/panel';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Activar } from './Activar';
 import { Deshacer, type Pregunta } from './Deshacer';
@@ -30,6 +30,12 @@ export function Bodega({ id }: { id: string }) {
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const [activando, setActivando] = useState(false);
   const [pregunta, setPregunta] = useState<Pregunta | null>(null);
+
+  const anunciado = useRef<HTMLParagraphElement>(null);
+
+  // Tras activar o deshacer, lo que se tocó ya no está: el teclado queda en el aviso. Va en un efecto,
+  // que corre después de que la ficha enfoque su título y de que la hoja devuelva el foco.
+  useEffect(() => anunciado.current?.focus(), [aviso]);
 
   useEffect(() => {
     let vigente = true;
@@ -65,7 +71,11 @@ export function Bodega({ id }: { id: string }) {
         </div>
       )}
       <div className="anuncio" role="status">
-        {aviso && aviso.tono !== 'mal' && <p className={`aviso ${aviso.tono}`}>{aviso.texto}</p>}
+        {aviso && aviso.tono !== 'mal' && (
+          <p ref={anunciado} tabIndex={-1} className={`aviso ${aviso.tono}`}>
+            {aviso.texto}
+          </p>
+        )}
       </div>
       {aviso?.tono === 'mal' && (
         <p className="aviso mal" role="alert">
@@ -105,6 +115,7 @@ export function Bodega({ id }: { id: string }) {
       {datos && !activando && (
         <Ficha
           datos={datos}
+          avisado={aviso !== null && aviso.tono !== 'mal'}
           alActivar={() => {
             setAviso(null);
             setActivando(true);
@@ -122,6 +133,7 @@ export function Bodega({ id }: { id: string }) {
           alDeshecho={(nuevos) => {
             setPregunta(null);
             poner(nuevos);
+            setAviso({ tono: 'bien', texto: 'Listo. Ese pago ya no cuenta.' });
           }}
           alCambiar={(mensaje) => {
             setPregunta(null);
@@ -139,17 +151,22 @@ export function Bodega({ id }: { id: string }) {
 
 function Ficha({
   datos: { bodega, si_activas, activaciones, deshacer },
+  avisado,
   alActivar,
   alDeshacer,
 }: {
   datos: BodegaConPagos;
+  /** El teclado va al aviso, no al título. */
+  avisado: boolean;
   alActivar: () => void;
   alDeshacer: (pregunta: Pregunta) => void;
 }) {
+  // Se decide al aparecer: quitar el aviso después no mueve el teclado.
+  const [conTitulo] = useState(!avisado);
   return (
     <>
       <section className="tarjeta ficha">
-        <h1 ref={enfocar} tabIndex={-1} className="nombre">
+        <h1 ref={conTitulo ? enfocar : undefined} tabIndex={-1} className="nombre">
           {bodega.nombre}
         </h1>
         <span className="suave">{celularYPlan(bodega)}</span>

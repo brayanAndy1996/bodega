@@ -33,5 +33,6 @@ uuid = "1"
 [dev-dependencies]
 hayro = "0.10.0"
 sqlx = { version = "0.9.1", default-features = false, features = ["macros", "migrate", "postgres", "runtime-tokio", "uuid"] }
+tokio = { version = "1", features = ["test-util"] }
 tower = { version = "0.5", features = ["util"] }
 zxing-cpp = { version = "0.5.6", features = ["bundled"] }

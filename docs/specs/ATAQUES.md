@@ -221,3 +221,4 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Panel del administrador | Pegar el celular desde WhatsApp en una búsqueda → se encuentra igual que al registrarse | 020 |
 | Panel del administrador | El navegador cierra una pregunta mientras se guarda → la respuesta tardía no tapa lo que se ve | 020 |
 | Panel del administrador | «Atrás» o «Salir» mientras se guarda un pago → un solo pago, y nada en la sesión siguiente | 020 |
+| Panel del administrador | Cerrar una pregunta mientras se guarda y seguir con otro pago → la respuesta tardía no cambia lo que se ve ni mueve el teclado | 020 |

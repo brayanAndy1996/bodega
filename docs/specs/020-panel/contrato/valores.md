@@ -169,7 +169,7 @@ Registrada el 2026-12-22: su prueba cubre hasta el 2027-01-06. ✔ con dos cálc
 | `todas` | Todas | La registrada hace menos, primero |
 
 - 50 por página. A igual fecha, por identificador, de menor a mayor. `siguiente` lleva el lugar exacto: una bodega nueva no repite ni salta filas.
-- **Texto**, 40 letras como máximo, contadas en el servidor después de quitar los espacios de los extremos; con más, 400. Vacío o solo espacios es como no enviarlo. Si tiene 3 cifras o más y ninguna letra, busca en el celular, leído como al registrarse: valen solo las cifras, y se quita un `51` de adelante si quedan 11. Si no, en el nombre, sin mirar mayúsculas ni tildes: `nandu` halla «Bodega Ñandú». `%` y `_` son letras comunes.
+- **Texto**, 40 letras como máximo, contadas en el servidor después de quitar los espacios de los extremos; con más, 400. Vacío o solo espacios es como no enviarlo. Si tiene 3 cifras o más y ninguna letra, busca en el celular, leído como al registrarse: valen solo las cifras, y se quita un `51` de adelante si quedan 11 o si va escrito `+51`, aunque esté a medio escribir. Si no, en el nombre, sin mirar mayúsculas ni tildes: `nandu` halla «Bodega Ñandú». `%` y `_` son letras comunes.
 - Con 10 000 bodegas, 16 milisegundos ✔.
 
 ## Qué queda anotado

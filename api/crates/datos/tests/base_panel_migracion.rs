@@ -90,9 +90,13 @@ async fn ca_17_migrar_una_base_de_la_019_no_cambia_ninguna_fila(
             &format!("{bodegas}mb_plataforma=ar/mb_migra}} t t"),
         ]
     );
+    // Lo de las tablas nuevas se mira en `adversarial_permisos.rs`. Las funciones van todas, aunque se
+    // llamen como una de ellas.
+    let de_una_nueva =
+        |p: &str| !p.starts_with("funcion ") && NUEVAS.iter().any(|tabla| p.contains(tabla));
     let ahora: Vec<_> = despues
         .iter()
-        .filter(|p| !permisos.contains(p) && !NUEVAS.iter().any(|tabla| p.contains(tabla)))
+        .filter(|p| !permisos.contains(p) && !de_una_nueva(p))
         .map(|p| {
             p.split(" BEGIN")
                 .next()
@@ -107,7 +111,11 @@ async fn ca_17_migrar_una_base_de_la_019_no_cambia_ninguna_fila(
         [
             "columna bodegas id {mb_plataforma=a/mb_migra}",
             "columna bodegas nombre {mb_plataforma=a/mb_migra}",
+            // Un disparador que solo rechaza: no importa quién la pueda ejecutar.
+            "funcion bitacora_admin_intacta mb_migra f ",
             "funcion mover_suscripcion mb_migra {mb_migra=X/mb_migra} t ",
+            // La que copia lo de antes corre con los permisos de quien agrega la fila.
+            "funcion pagos_suscripcion_antes mb_migra {mb_migra=X/mb_migra} f ",
             "regla (public,bodegas,libro_de_suscripcion,PERMISSIVE,{mb_migra},ALL,true,)",
             &format!("{bodegas}mb_plataforma=r/mb_migra}} t t"),
         ]

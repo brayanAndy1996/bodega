@@ -1314,9 +1314,20 @@ impl Prueba {
         filas.split_off(vistas)
     }
 
+    /// Corre `orden`, que cambia varias filas de `intentos_ingreso`, sin nadie más escribiendo ahí. El
+    /// servidor toma las suyas por orden de clave, y una orden que las toma en cualquier otro se trabaría
+    /// con él. Así espera a que termine quien ya empezó, y los que lleguen después la esperan.
+    pub async fn sql_en_intentos(&self, orden: &str) {
+        // Las dos van juntas, y PostgreSQL las corre en una sola transacción.
+        self.sql(&format!(
+            "LOCK TABLE intentos_ingreso IN SHARE ROW EXCLUSIVE MODE; {orden}"
+        ))
+        .await;
+    }
+
     /// Deja todos los topes en cero.
     pub async fn olvidar_intentos(&self) {
-        self.sql("DELETE FROM intentos_ingreso").await;
+        self.sql_en_intentos("DELETE FROM intentos_ingreso").await;
     }
 
     /// Los intentos contados, sumando todos los topes, llegan a ser esos. Devolver uno puede
@@ -1336,7 +1347,7 @@ impl Prueba {
 
     /// Hace como si pasara ese tiempo para los topes.
     pub async fn pasan(&self, tiempo: &str) {
-        self.sql(&format!(
+        self.sql_en_intentos(&format!(
             "UPDATE intentos_ingreso SET
                  fallos = ARRAY(SELECT f - interval '{tiempo}' FROM unnest(fallos) f ORDER BY f),
                  bloqueado_hasta = bloqueado_hasta - interval '{tiempo}'"

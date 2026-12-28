@@ -302,6 +302,12 @@ async fn ningun_rol_escapa_con_sql_directo(_: PgPoolOptions, conexion: PgConnect
             "CREATE OR REPLACE FUNCTION mover_suscripcion() RETURNS trigger LANGUAGE plpgsql
              AS 'BEGIN RETURN NEW; END'",
             "SELECT mover_suscripcion()",
+            "ALTER FUNCTION pagos_suscripcion_antes SECURITY DEFINER",
+            "DROP TRIGGER pagos_suscripcion_antes ON pagos_suscripcion",
+            "DROP FUNCTION pagos_suscripcion_antes CASCADE",
+            "CREATE OR REPLACE FUNCTION pagos_suscripcion_antes() RETURNS trigger LANGUAGE plpgsql
+             AS 'BEGIN RETURN NEW; END'",
+            "SELECT pagos_suscripcion_antes()",
             "SELECT nextval('pagos_suscripcion_numero_seq')",
             "INSERT INTO administradores (usuario, clave_hash, sal, ultimo_paso)
              VALUES ('intruso', 'x', decode(repeat('00', 16), 'hex'), 0)",

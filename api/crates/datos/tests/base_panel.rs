@@ -721,6 +721,41 @@ async fn ca_08_el_libro_mueve_la_suscripcion_y_copia_lo_de_antes(
         assert!(en_plataforma(orden).await.is_err());
         assert_eq!(prueba.foto_del_panel().await, antes);
     }
+    // Dos filas de la misma bodega en una sola orden copiaron las dos lo mismo: la segunda no parte de
+    // donde quedó la primera. No entra ninguna, tampoco la de otra bodega que iba con ellas.
+    let juntas = |filas: &[(Uuid, &str, &str)]| {
+        let filas: Vec<String> = filas
+            .iter()
+            .map(|(bodega, plan, hasta)| {
+                let quien = EJEMPLO.administrador;
+                format!("('{bodega}', '{quien}', 1, 3000, '{plan}', '{hasta}')")
+            })
+            .collect();
+        AssertSqlSafe(format!(
+            "INSERT INTO pagos_suscripcion (bodega_id, administrador_id, meses, monto, plan, hasta)
+             VALUES {}",
+            filas.join(", ")
+        ))
+    };
+    let tres = "2027-04-07 05:00:00+00";
+    for filas in [
+        &[(A, "negocio", una), (A, "negocio", tres)][..],
+        &[(A, "negocio", tres), (A, "basico", tres)],
+        &[(A, "negocio", tres), (A, "negocio", tres)],
+        &[
+            (A, "negocio", tres),
+            (B, "basico", tres),
+            (A, "basico", una),
+        ],
+    ] {
+        let error = en_plataforma(juntas(filas)).await.unwrap_err();
+        let error = error.to_string();
+        assert!(
+            error.contains("el pago no parte de cómo está la bodega"),
+            "{error}"
+        );
+        assert_eq!(prueba.foto_del_panel().await, antes, "{filas:?}");
+    }
     // Y los topes de los meses y del monto.
     for (meses, monto) in [(0, 0), (13, 0), (1, -1), (1, 10_000_000)] {
         let orden = format!(

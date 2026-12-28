@@ -260,6 +260,12 @@ impl Mundo {
 
     /// Hace como que pasaron esos segundos para todos los topes.
     async fn adelantar(&self, segundos: i32) {
+        // Sin nadie más escribiendo ahí: el servidor toma las filas por orden de clave, y esta orden no.
+        let mut tx = self.admin.begin().await.unwrap();
+        sqlx::query("LOCK TABLE intentos_ingreso IN SHARE ROW EXCLUSIVE MODE")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
         sqlx::query(
             "UPDATE intentos_ingreso SET
                 fallos = ARRAY(SELECT f - make_interval(secs => $1)
@@ -267,9 +273,10 @@ impl Mundo {
                 bloqueado_hasta = bloqueado_hasta - make_interval(secs => $1)",
         )
         .bind(segundos)
-        .execute(&self.admin)
+        .execute(&mut *tx)
         .await
         .unwrap();
+        tx.commit().await.unwrap();
     }
 
     async fn hay_bodega(&self, bodega: Uuid) -> bool {

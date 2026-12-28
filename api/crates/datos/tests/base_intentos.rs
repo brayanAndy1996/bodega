@@ -102,8 +102,10 @@ impl Prueba {
 
     /// Como si hubiera pasado ese tiempo desde todo lo guardado.
     async fn pasan(&self, tiempo: &str) {
+        // Sin nadie más escribiendo ahí: `contar_intento` toma las filas por orden de clave, y esta no.
         self.sql(&format!(
-            "UPDATE intentos_ingreso
+            "LOCK TABLE intentos_ingreso IN SHARE ROW EXCLUSIVE MODE;
+             UPDATE intentos_ingreso
                 SET fallos = ARRAY(SELECT f - interval '{tiempo}' FROM unnest(fallos) f ORDER BY f),
                     bloqueado_hasta = bloqueado_hasta - interval '{tiempo}'"
         ))

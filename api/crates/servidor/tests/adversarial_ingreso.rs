@@ -248,7 +248,7 @@ async fn cortar_el_error_que_bloquea_no_borra_el_rastro(
     assert_eq!(primeros.join_all().await, [401; CUENTAS]);
     // Como si cada cuenta llevara cuatro.
     prueba
-        .sql("UPDATE intentos_ingreso SET fallos = array_fill(fallos[1], ARRAY[4])")
+        .sql_en_intentos("UPDATE intentos_ingreso SET fallos = array_fill(fallos[1], ARRAY[4])")
         .await;
 
     // El corte cae en otro momento con cada cuenta, de a cuatro para no esperar a la base.
@@ -717,7 +717,7 @@ async fn una_conexion_frenada_no_demora_a_los_demas(_: PgPoolOptions, conexion: 
     assert_eq!(r.par(), CREDENCIALES_INVALIDAS);
     // Como si esa conexión llevara treinta.
     prueba
-        .sql("UPDATE intentos_ingreso SET fallos = array_fill(fallos[1], ARRAY[30])")
+        .sql_en_intentos("UPDATE intentos_ingreso SET fallos = array_fill(fallos[1], ARRAY[30])")
         .await;
 
     // Siempre hay mil en curso: quien recibe su respuesta vuelve a enviar.

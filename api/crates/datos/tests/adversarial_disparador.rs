@@ -125,7 +125,7 @@ async fn ca_10_nadie_mueve_una_deuda_con_una_tabla_propia(
 }
 
 /// Spec 020, CA-8: con `mover_suscripcion` en una tabla suya, quien inyecte SQL se activaría la bodega
-/// sin dejar fila en el libro.
+/// sin dejar fila en el libro. Con la que copia lo de antes no movería nada, pero tampoco le toca.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_08_nadie_mueve_una_suscripcion_con_una_tabla_propia(
     _: PgPoolOptions,
@@ -140,22 +140,30 @@ async fn ca_08_nadie_mueve_una_suscripcion_con_una_tabla_propia(
     let mut lograron = Vec::new();
     for rol in ["mb_tienda", "mb_plataforma"] {
         let mut intruso = prueba.directa(rol).await;
-        for bodega in [A, B] {
+        for (bodega, momento, funcion) in [
+            (A, "AFTER", "mover_suscripcion"),
+            (B, "AFTER", "mover_suscripcion"),
+            (A, "BEFORE", "mover_suscripcion"),
+            (A, "BEFORE", "pagos_suscripcion_antes"),
+        ] {
+            // Dice bien cómo está la bodega: solo la frena el permiso.
             let ataque = format!(
                 "BEGIN;
                  SELECT set_config('app.bodega_id', '{A}', true);
                  CREATE TEMP TABLE falso (bodega_id uuid, plan text, hasta timestamptz,
                                           plan_antes text, hasta_antes timestamptz) ON COMMIT DROP;
-                 CREATE TRIGGER falso BEFORE INSERT ON falso
-                     FOR EACH ROW EXECUTE FUNCTION public.mover_suscripcion();
-                 INSERT INTO falso VALUES ('{bodega}', 'basico', now() + interval '9 years');
+                 CREATE TRIGGER falso {momento} INSERT ON falso
+                     FOR EACH ROW EXECUTE FUNCTION public.{funcion}();
+                 INSERT INTO falso
+                 VALUES ('{bodega}', 'basico', now() + interval '9 years', 'negocio', NULL);
                  COMMIT;"
             );
             let resultado = sqlx::raw_sql(AssertSqlSafe(ataque))
                 .execute(&mut intruso)
                 .await;
             if resultado.is_ok() {
-                lograron.push(format!("{rol} en {}", &bodega.to_string()[35..]));
+                let en = &bodega.to_string()[35..];
+                lograron.push(format!("{rol} en {en}, {momento} {funcion}"));
             }
             sqlx::raw_sql("ROLLBACK")
                 .execute(&mut intruso)

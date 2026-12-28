@@ -503,6 +503,49 @@ async fn ca_09_que_encuentra_cada_texto(_: PgPoolOptions, conexion: PgConnectOpt
     );
 }
 
+/// El celular se lee como al registrarse, también a medio escribir: `+51` de adelante se quita, y un `51`
+/// sin `+` solo si quedan 11 cifras. Con menos es parte del número.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_09_el_celular_con_51_a_medio_escribir(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let prueba = Prueba::nueva(conexion);
+    let (app, token) = a_las(&prueba, "2027-01-02 12:00:00").await;
+    for (n, celular) in [
+        (1, "951900001"),
+        (2, "900000051"),
+        (3, "919000002"),
+        (4, "900000519"),
+    ] {
+        prueba.sembrar(&inventada(n)).await;
+        prueba
+            .sql(&format!(
+                "UPDATE usuarios SET celular = '{celular}' WHERE bodega_id = '{}'",
+                bodega_id(n)
+            ))
+            .await;
+    }
+    for (texto, esperadas) in [
+        ("+51 951 900", &[1][..]),
+        ("+51951900", &[1]),
+        ("(+51) 951", &[1]),
+        ("(+51) 951-900.001", &[1]),
+        ("+51 900", &[1, 2, 3, 4]),
+        ("+51 900 000 5", &[4]),
+        // Sin `+` y con 11 cifras, también.
+        ("51951900001", &[1]),
+        ("(51) 900 000 519", &[4]),
+        // Con menos, el `51` es parte del número: no se busca 900, ni 9.
+        ("51 900", &[1]),
+        ("519", &[1, 4]),
+        ("51 951 900 00", &[]),
+        ("0051", &[2, 4]),
+        ("951 900", &[1]),
+    ] {
+        let mut hay = da(&app, &token, "todas", Some(texto)).await;
+        hay.sort_unstable();
+        assert_eq!(hay, esperadas, "{texto:?}");
+    }
+}
+
 /// 40 letras como máximo, contadas en letras y no en bytes, después de quitar los espacios de los extremos.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_09_el_texto_tiene_40_letras_como_maximo(_: PgPoolOptions, conexion: PgConnectOptions) {

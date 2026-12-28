@@ -17,6 +17,7 @@
 - [ ] ¿Toca dinero o cálculos legales? → tipo correcto y casos de oro
 - [ ] ¿Espera algo de afuera (pedido, base, servicio)? → límite de tiempo y su prueba
 - [ ] ¿Guarda un texto que escribe una persona? → largo máximo y sin caracteres invisibles
+- [ ] ¿Se revisa un archivo o un dato antes de dárselo a otro programa? → el tope se mira también en lo que ese programa entendió: dos lecturas pueden no coincidir
 - [ ] ¿Toca secretos? → nunca en registros ni respuestas
 - [ ] ¿Se abre desde un enlace o recibe datos en la dirección? → nada de eso se muestra ni se ejecuta
 - [ ] ¿Qué crece con cada pedido (filas, memoria), también cuando sale bien? → tope y su prueba

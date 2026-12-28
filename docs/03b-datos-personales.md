@@ -44,6 +44,23 @@ Desde la spec 010. Hasta la etapa 6, solo con nombres inventados.
 - Quien administra la plataforma no puede leer clientes ni deudas: su rol de base no tiene permiso.
 - **Falta en la publicación**: `log_error_verbosity = terse`. Sin eso, si la base rechaza una fila escribe el nombre en su registro. Y los respaldos: tendrán nombres, y borrar a alguien no lo quita de los ya hechos.
 
+## Dónde está una foto, quién la ve y cuándo se borra
+
+Desde la spec 019. La foto es de un producto, pero puede salir una persona, una casa o un papel.
+
+| Dónde | Qué hay | Cuándo se borra |
+| --- | --- | --- |
+| Servidor, disco (`FOTOS_CARPETA`) | Solo la imagen, escrita de nuevo: sin ubicación, fecha, marca del celular ni autor | Al cambiarla o quitarla. Si el disco falla justo ahí, con la siguiente foto que ponga esa bodega. Con la bodega: 027 |
+| Servidor, `productos.foto` | Un identificador que no dice nada de la imagen | Al quitarla |
+| Celular, carpeta de archivos pasajeros | Las que ya se vieron | Al salir, al cerrarse la sesión o al entrar con otra bodega. La que se cambió o quitó, al abrir otra vez la app |
+| Celular, al preparar una | La copia de la elegida y lo intermedio | Enseguida. Si la app muere a la mitad, al salir o cuando Android vacíe esa carpeta |
+
+- La ven el dueño y los vendedores de esa bodega, con su sesión abierta. Otra bodega recibe «no existe».
+- El panel no las muestra y su rol de base no lee productos. Quien entra al servidor sí puede abrir los archivos: no van cifrados.
+- No se anota quién la puso. Ni ella ni su identificador van a los registros.
+- La original de la galería no se toca, y las de la app no van a la galería ni a la cuenta de Google.
+- **Falta en la publicación**: los respaldos llevarán fotos, y quitar una no la saca de los ya hechos.
+
 ## Fiados
 
 - Anotar una deuda no parece requerir consentimiento, porque es parte de la relación con el cliente. ◐ ?

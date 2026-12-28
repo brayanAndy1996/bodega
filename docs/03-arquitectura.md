@@ -55,10 +55,11 @@ Un solo binario. `dominio` no conoce red ni base. WhatsApp se usa con enlaces, s
 | argon2 | 0.6.0 ✔ | PIN con sal y con una clave fuera de la base |
 | uuid, tower-http | 1.29.3 · 0.7.1 ✔ | Identificadores y trazas |
 | printpdf, reqwest | 0.14.0 · 0.13.5 ✔ | PDF de etiquetas y Open Food Facts (spec 018) |
+| image (solo JPEG), fs4 | 0.25.10 · 1.1.1 ✔ | Abrir una foto y escribirla de nuevo; cuánto queda libre en el disco (spec 019) |
 | totp-rs, rust_xlsxwriter, secrecy, tracing | 6.0 · 0.107 · 0.10 · 0.1 ◐ | Segundo paso, Excel, secretos y registros. Existen; no los compilé |
 | cargo-nextest, cargo-llvm-cov, cargo-mutants, cargo-deny, gitleaks | 0.9.154 · 0.9.4 · 27.1.0 | Pruebas, cobertura, mutantes, licencias y secretos |
 | Expo, TypeScript estricto | SDK 58 ◐ | Posterior a lo que conozco; se confirma en la spec 002 |
-| expo-camera, expo-sqlite, expo-secure-store, expo-router, expo-crypto, expo-file-system, expo-image-manipulator, expo-sharing, netinfo | 58.x · netinfo 12.1 ◐ | Escáner, catálogo y cola, token, pantallas, fotos y señal |
+| expo-camera, expo-sqlite, expo-secure-store, expo-router, expo-crypto, expo-file-system, expo-image-picker, expo-image-manipulator, expo-sharing, netinfo | 58.x · netinfo 12.1 ◐ | Escáner, catálogo y cola, token, pantallas, fotos y señal |
 | openapi-typescript, openapi-fetch | 7.13.0 ✔ · 0.17 ◐ | Cliente TypeScript generado |
 | React, Vite | 19 · 8 ◐ | Panel: mismo lenguaje y mismo cliente que la app |
 
@@ -114,7 +115,7 @@ Toda tabla de tienda lleva `bodega_id` en su clave y en sus referencias.
 | `usuarios` | celular, rol, `pin_hash`, activo | Celular único entre los activos. El rol de tienda no puede leer `pin_hash` |
 | `sesiones` | usuario, celular físico (`dispositivo`), `modelo` según él mismo, huella del token, si es conocido, último uso (se anota cada 10 minutos), cierre y motivo, cuándo el dueño le quitó el acceso al celular (`apartada_en`) | Un celular está **abierto** si tiene alguna sesión sin cerrar, usada en los últimos 90 días y de una persona activa. Uno en Básico; cinco en Negocio. Se cuentan celulares, no sesiones, con el candado de la bodega (ADR 0008). La lista del dueño no dice el `dispositivo`. `apartada_en` se pone en todas las de ese celular, también en las ya cerradas. `mb_tienda` no lee esta tabla |
 | `intentos_ingreso` | clave (huella, sin celular ni dirección), fallos, bloqueado hasta | El intento se cuenta antes de comprobar el PIN |
-| `productos` | código, nombre, por unidad o kilo, precio, `stock`, `contado`, mínimo, vencimiento, foto, oculto, `version`, `edicion` | Código único por bodega. No guarda costos. `stock` y `contado` (si alguien ya dijo cuánto hay) solo los mueve el libro. `edicion` no sube al mover el stock ni al cambiar solo el costo El vencimiento es uno solo, el más próximo; al recibir se decide cuál queda (spec 017) |
+| `productos` | código, nombre, por unidad o kilo, precio, `stock`, `contado`, mínimo, vencimiento, `foto`, oculto, `version`, `edicion` | Código único por bodega. No guarda costos. `stock` y `contado` (si alguien ya dijo cuánto hay) solo los mueve el libro. `edicion` no sube al mover el stock ni al cambiar solo el costo o la foto. El vencimiento es uno solo, el más próximo; al recibir se decide cuál queda (spec 017). `foto` es solo el identificador de la que tiene ahora: la imagen va en el disco. Ningún producto nace con foto, y dos de una bodega nunca comparten una: lo exige la base |
 | `costos` | producto, pagado, cantidad que llegó, si es por kilo, `version`, quién | Solo se agrega, sin dividir. Vale la de mayor `version` contada como hoy se vende el producto. Solo sale por las rutas `/dueno/`; desde la 006, la venta la lee para guardar su costo |
 | `ventas` | medio, cliente si se fió, monto exacto, redondeo, total, total declarado, con cuánto pagó, hora y reloj del celular, hora que vale, cuándo llegó, día de Lima, quién, celular, marcas, el cierre por el que va marcada (`cierre`), `version` | Solo se agrega. El identificador nace en el celular. Queda a nombre de la persona de la sesión en que se hizo, no de quien la envía; la hora nunca es de antes de esa sesión. `cierre` está si y solo si lleva `tras_un_cierre`: lo exige la base. La base comprueba el total y el redondeo, y pone cuándo llegó y el día. Las marcas no salen por las rutas de vender, listar, ver ni anular: solo por `/v1/dueno/ventas-marcadas`. Un fiado lleva el identificador del cliente, nunca su nombre, y no se redondea; ningún otro medio lleva cliente: lo exige la base |
 | `venta_lineas` | número, producto, nombre, modo (`unidad`, `peso`, `monto`, `otro`), cantidad en unidades o gramos, precio cobrado y el del catálogo, importe, costo, su movimiento | Solo se agrega. Cada una mueve lo suyo; con producto y sin movimiento, ya se vendía de otra forma. «Otro monto» lleva solo su nombre y su importe. En `monto`, el importe es lo pedido y los gramos salen de él. La base comprueba el importe, los gramos y qué va vacío. El costo sale de la última compra contada como se vendió, se fija al llegar y solo saldrá por `/dueno/`. Dos pesadas son dos líneas |
@@ -132,7 +133,7 @@ Toda tabla de tienda lleva `bodega_id` en su clave y en sus referencias.
 - **Peso y stock**: gramos o unidades enteras.
 - **Hora**: se guarda en UTC. El día de Lima lo calcula solo la base.
 - **Bitácora**: se conserva 2 años como mínimo. La purga es una orden de mantenimiento.
-- **Archivos**: fotos en disco, una carpeta por bodega. PDF y Excel se generan al pedirlos y no se guardan.
+- **Archivos**: fotos en disco, en `FOTOS_CARPETA`, una carpeta por bodega que solo abre el usuario `servidor`. Se guarda la imagen escrita de nuevo, nunca el archivo que llegó. Primero se escribe el disco y después la base; lo que sobra lo borra el siguiente «poner» de esa bodega (ADR 0013). PDF y Excel se generan al pedirlos y no se guardan.
 - **Borrado**: productos y clientes se ocultan. Anonimizar reemplaza nombre y celular. Borrar una cuenta elimina la bodega y todo cae en cascada ✔; lo ejecuta una orden de mantenimiento.
 
 ## Convenciones críticas
@@ -151,7 +152,7 @@ Toda tabla de tienda lleva `bodega_id` en su clave y en sus referencias.
 | Dos celulares no se pisan | Toda escritura bloquea primero la fila de su bodega ✔ | Envoltorio |
 | Saldo igual a la suma de su libro | Comprobación tras cada prueba de integración | CI 2 |
 | Costos fuera del alcance del vendedor | Solo las rutas `/dueno/` pueden devolver `Costo`, ni nada que nombre un costo o una ganancia; lo revisa una prueba sobre `openapi.json` ✔. El celular nunca los guarda: la ganancia del resumen vive solo en memoria | CI 1 |
-| Una bodega no deja sin conexiones a otra | Filas en el servidor, de uno en uno y con 5 s de espera como máximo, para cinco usos: lo que una bodega guarda; sus resúmenes; sus etiquetas, con dos turnos de dibujo para todo el servidor; cambiar un PIN y cerrar un celular (accesos), para que no esperen detrás de las ventas; y entrar, por conexión y por número. Al tomar el turno de un resumen o de unas etiquetas se mira otra vez la sesión; en el resumen, también el rol ✔ | CI 2 |
+| Una bodega no deja sin conexiones a otra | Filas en el servidor, de uno en uno y con 5 s de espera como máximo, para siete usos: lo que una bodega guarda; sus resúmenes; sus etiquetas, con dos turnos de dibujo para todo el servidor; poner y quitar fotos; ver fotos; cambiar un PIN y cerrar un celular (accesos), para que no esperen detrás de las ventas; y entrar, por conexión y por número. Al tomar el turno de un resumen, de unas etiquetas o de una foto se mira otra vez la sesión; en el resumen, también el rol. Para todo el servidor, dos fotos se escriben de nuevo a la vez y ocho trabajos usan el disco. La fila y el turno del disco duran hasta que ese trabajo termina, aunque el pedido ya se haya respondido ✔ | CI 2 |
 | Ninguna ruta entrega datos de otra bodega | Prueba que recorre todas las rutas de `openapi.json` con identificadores ajenos | CI 2 |
 | Contrato sincronizado | El CI regenera `openapi.json` y el cliente, y falla si cambian | CI 1 |
 | Mismo cálculo en Rust y TypeScript | `vectores/calculo.json`, generado por Rust; lo ejecutan las dos suites | CI 1 |
@@ -209,7 +210,7 @@ Siguen partidos: costo (M2, M4) y producto (M13); código (M10) y su PDF (M13); 
 ## VPS
 
 - **Para empezar**: 2 núcleos, 4 GB de memoria y 80 GB de disco SSD. Guardar una venta tomó de 2 a 17 ms en esta máquina ✔; la carga real será de pocas ventas por segundo.
-- **El disco manda**: estimo 10 GB al año por cada 100 bodegas con 200 ventas diarias ◐, más las fotos. Elige un proveedor que deje ampliar disco y memoria sin reinstalar; pasa a 8 GB al superar unas 150 bodegas.
+- **El disco manda**: estimo 10 GB al año por cada 100 bodegas con 200 ventas diarias ◐, más las fotos: unos 150 MB por bodega con 3 000. Elige un proveedor que deje ampliar disco y memoria sin reinstalar; pasa a 8 GB al superar unas 150 bodegas.
 - **Región**: la más cercana a Lima que el proveedor ofrezca. Mide la demora desde un celular en Lima antes de contratar ◐. Fuera del Perú hay que comunicarlo al Registro (`03b`).
 - Sin precios: no los comprobé.
 

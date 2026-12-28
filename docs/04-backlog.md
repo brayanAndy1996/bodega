@@ -261,6 +261,23 @@ Corregir a un cliente (RF-108) ya está: a la 026 le quedan ocultar, anonimizar 
 - **Etiquetas en la tiquetera**: no entró. Falta saber si una real encuentra dónde empieza cada adhesivo (orden `1D 6B` y rollo adhesivo).
 - **Publicación**: poner `NOMBRES_CONTACTO`, llenar el formulario de uso de Open Food Facts a nombre del usuario, y la consulta legal de `plan.md`, «Licencia». Con muchas bodegas, 12 preguntas por minuto no alcanzan: toca bajar su lista (ADR 0012).
 
+### Lo que la 019 deja listo, y para quién
+
+- **Quien cambie las consultas de `datos/src/fotos.rs`**: los mutantes no tocan SQL. Se les ponen errores a mano y se ve que alguna prueba falle.
+- **022**: en «solo ver» las fotos se miran, y no se ponen ni se quitan.
+- **023**: un vendedor pone, cambia y quita fotos. Al retirarlo, su sesión cerrada ya no las ve, tampoco si su pedido esperaba en la fila.
+- **026**: un producto oculto conserva su foto, que cuenta en el tope de 3 000 y vuelve con él.
+- **027**: borrar la bodega en la base y después su carpeta.
+  - La orden de mantenimiento borra las carpetas sin bodega y lo que sobra en las demás. Corre fuera del servidor y no ve su fila: que solo toque archivos de más de un día, o borraría una foto que se está poniendo.
+  - El aviso de privacidad dice dónde están las fotos y cuándo se borran (`03b`).
+- **Publicación · Respaldo**: base y fotos juntas, primero la base y enseguida `FOTOS_CARPETA`. Se restauran también juntas: con una base más vieja que las fotos, el siguiente «poner» borra las que ella no conoce.
+- **Publicación · Un solo servidor a la vez**, también al actualizar: se apaga el viejo antes de encender el nuevo (ADR 0013).
+- **Publicación · `restart` del servidor**: `docker-compose.yml` no lo tiene. Si el proceso muere, por memoria u otra cosa, nadie lo levanta. También un tope de memoria, para que no se lleve la base.
+- **Publicación · El proxy** deja pasar 200 KB por pedido y espera los 10 segundos que puede tardar en subir una foto.
+- **Publicación · El disco**: vigilarlo. Con menos de 5 GB libres nadie pone fotos, y los respaldos y registros ocupan el mismo. Más espacio cuesta dinero: se pregunta.
+- **Publicación**: el servidor se actualiza antes que la app. Con uno anterior, el producto se guarda y la foto no, y la app dice «Actualiza la app», cuando lo atrasado es el servidor.
+- **iPhone**: falta escribir en español el permiso de la galería, `photosPermission` en `app.json`.
+
 ## Qué puede ir en paralelo
 
 Dos a la vez como máximo, con el contrato de ambas ya subido:

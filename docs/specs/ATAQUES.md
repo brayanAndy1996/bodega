@@ -208,3 +208,7 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Acceso y sesiones | Volver mientras se prepara una foto y elegir otra, en la misma sesión o en la siguiente → la primera no borra la segunda | 019 |
 | Acceso y sesiones | La foto entra, la respuesta se pierde y la persona la quita → queda sin foto, o la app dice que no pudo | 019 |
 | Acceso y sesiones | Una foto de puntos al azar, muy comprimida, que al escribirse de nuevo pesa más de lo que guarda el celular → no se acepta, o queda en 300 000 bytes o menos | 019 |
+| Acceso y sesiones | Una foto con ubicación, autor, miniatura, o un ZIP o una página pegados → se rechaza, o no se guarda ni se entrega nada de eso | 019 |
+| Acceso y sesiones | Una limpieza se traba en el disco, vence su plazo, otro pone una foto y la limpieza se suelta → la foto nueva sigue | 019 |
+| Acceso y sesiones | Llenar el disco del servidor con fotos desde muchas bodegas → deja de aceptar fotos con 5 GB libres, y todas siguen vendiendo | 019 |
+| Acceso y sesiones | Borrar la bodega mientras uno de sus celulares pone una foto → no queda ninguna en el disco | 019, para la 027 |

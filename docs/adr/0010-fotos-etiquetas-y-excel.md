@@ -24,5 +24,6 @@ Foto opcional por producto (RF-012), etiquetas en tres tamaños (RF-018) y desca
 - El PDF del servidor mide lo mismo en todos los celulares y se prueba en el CI. Hecho en el celular dependería de cada Android y se probaría a mano.
 - El `.xlsx` evita los problemas del CSV: separadores, tildes y fórmulas inyectadas.
 - Las fotos se respaldan junto con la base. El puerto permite mudarlas después.
-- La ruta de fotos es un acceso nuevo: se ataca en la spec de aislamiento.
+- La ruta de fotos es un acceso nuevo: se atacó en la spec 019.
+- Las fotos están en uso desde la spec 019. Cómo se guardan, y qué se corrigió al atacarlas: ADR 0013.
 - `printpdf` está en uso desde la spec 018, y un lector (ZXing) lee sus etiquetas en las pruebas. No comprobado: `rust_xlsxwriter` existe, no lo compilé. Falta probar el PDF de 50×25 mm en una etiquetera real, y que ML Kit rechace un código sin dígito de control.

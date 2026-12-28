@@ -78,6 +78,8 @@ En este orden:
 | Códigos malos **con la contraseña correcta**, por administrador | 5: 15 minutos. 10 en 24 horas: 24 horas | 429 `demasiados_intentos` |
 
 - **Una contraseña errada nunca bloquea la cuenta**: si no, cualquiera dejaría afuera al administrador. Con 100 bits no hace falta.
+- **Lo escrito**: al usuario se le quitan los espacios de los extremos y se pasa a minúsculas; a la contraseña y al código, solo los espacios. Un código vacío o que no son 6 cifras es un código malo: 401, y cuenta.
+- Un 429 `demasiados_intentos` no suma otro error a la conexión.
 - Un acierto se devuelve de los topes; los errores de antes siguen contando.
 - Quien ya robó la contraseña acierta un código con 3 de cada 1 000 000 intentos, y tiene 10 al día: 1.1 % en un año ✔.
 - La orden de arriba cambia la sal, y con ella los topes empiezan de cero: así vuelve a entrar quien quedó afuera.
@@ -165,15 +167,15 @@ Registrada el 2026-12-22: su prueba cubre hasta el 2027-01-06. ✔ con dos cálc
 | `solo_ver` | Las que están en ese estado | La que venció hace menos, primero |
 | `todas` | Todas | La registrada hace menos, primero |
 
-- 50 por página. A igual fecha, por identificador. `siguiente` lleva el lugar exacto: una bodega nueva no repite ni salta filas.
-- **Texto**, 40 letras como máximo, contadas en el servidor; con más, 400. Vacío o solo espacios es como no enviarlo. Si tiene 3 cifras o más y ninguna letra, busca en el celular, sin espacios, guiones ni `+51`. Si no, en el nombre, sin mirar mayúsculas ni tildes: `nandu` halla «Bodega Ñandú». `%` y `_` son letras comunes.
+- 50 por página. A igual fecha, por identificador, de menor a mayor. `siguiente` lleva el lugar exacto: una bodega nueva no repite ni salta filas.
+- **Texto**, 40 letras como máximo, contadas en el servidor después de quitar los espacios de los extremos; con más, 400. Vacío o solo espacios es como no enviarlo. Si tiene 3 cifras o más y ninguna letra, busca en el celular, sin espacios, guiones ni `+51`. Si no, en el nombre, sin mirar mayúsculas ni tildes: `nandu` halla «Bodega Ñandú». `%` y `_` son letras comunes.
 - Con 10 000 bodegas, 16 milisegundos ✔.
 
 ## Qué queda anotado
 
 `bitacora_admin`: quién, cuándo, acción, bodega y pago. Sin nombres, celulares, contraseñas ni códigos.
 
-`administrador_creado` · `administrador_renovado` · `ingreso` · `salida` · `codigo_bloqueado` · `bodega_activada` (`despues`: céntimos) · `activacion_deshecha`
+`administrador_creado` · `administrador_renovado` · `ingreso` · `salida` · `codigo_bloqueado` · `bodega_activada` (`despues`: céntimos) · `activacion_deshecha` (`objeto`: el pago deshecho)
 
 Una contraseña errada no se anota: cualquiera llenaría la tabla. Repetir un pedido no anota otra vez.
 

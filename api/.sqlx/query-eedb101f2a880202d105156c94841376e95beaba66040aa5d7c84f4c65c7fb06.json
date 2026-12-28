@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE sesiones SET cerrada_en = now(), motivo_cierre = 'cambio_de_plan'\n          WHERE bodega_id = $1 AND cerrada_en IS NULL\n            AND dispositivo IS DISTINCT FROM (\n                SELECT s.dispositivo\n                  FROM sesiones s\n                  JOIN usuarios u ON u.bodega_id = s.bodega_id AND u.id = s.usuario_id\n                 WHERE s.bodega_id = $1 AND s.cerrada_en IS NULL AND u.activo\n                   AND s.usada_en > now() - interval '90 days'\n                 ORDER BY u.rol = 'dueno' DESC, s.usada_en DESC, s.creada_en DESC, s.id\n                 LIMIT 1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "eedb101f2a880202d105156c94841376e95beaba66040aa5d7c84f4c65c7fb06"
+}

@@ -1,4 +1,5 @@
-//! `servidor` sirve la API; `servidor migrar` y `servidor openapi` son de mantenimiento.
+//! `servidor` sirve la API; `servidor migrar`, `servidor administrador` y `servidor openapi` son de
+//! mantenimiento.
 
 use std::io::ErrorKind::{ConnectionAborted, ConnectionReset};
 use std::net::{IpAddr, Ipv4Addr};
@@ -14,11 +15,14 @@ use hyper_util::rt::{TokioIo, TokioTimer};
 use hyper_util::server::graceful::GracefulShutdown;
 use hyper_util::service::TowerToHyperService;
 use secrecy::SecretString;
-use servidor::{Ajustes, Carpeta, Extremo, Fuente, Limite, PLAZO_DE_LLEGADA};
+use servidor::{
+    Ajustes, Carpeta, Extremo, Fuente, Limite, NoSeGuardo, PLAZO_DE_LLEGADA, crear_administrador,
+    segundos_desde_1970,
+};
 use tokio::net::TcpListener;
 use tokio::time::Instant;
 
-const USO: &str = "uso: servidor [migrar | openapi [--salida RUTA]]";
+const USO: &str = "uso: servidor [migrar | administrador USUARIO | openapi [--salida RUTA]]";
 
 type Resultado = Result<(), Box<dyn std::error::Error>>;
 
@@ -32,6 +36,12 @@ async fn main() -> ExitCode {
     let resultado = match argumentos.as_slice() {
         [] => servir().await,
         ["migrar"] => migrar().await,
+        ["administrador", usuario] => match administrador(usuario).await {
+            // La orden ya le dijo a la persona qué pasó.
+            Ok(Err(_)) => return ExitCode::FAILURE,
+            Ok(Ok(())) => Ok(()),
+            Err(error) => Err(error.into()),
+        },
         ["openapi"] => escribir_openapi("../cliente/openapi.json".into()),
         ["openapi", "--salida", ruta] => escribir_openapi(ruta.into()),
         _ => Err(USO.into()),
@@ -199,6 +209,13 @@ async fn migrar() -> Resultado {
     datos::migrar(&direccion("DATABASE_URL_MIGRA")?).await?;
     println!("Base de datos al día");
     Ok(())
+}
+
+/// Crea o renueva al administrador, con quien está en la terminal.
+async fn administrador(usuario: &str) -> Result<Result<(), NoSeGuardo>, String> {
+    let (clave, base) = (clave_de_los_pin()?, direccion("DATABASE_URL_MIGRA")?);
+    let (entrada, salida) = (std::io::stdin().lock(), std::io::stdout().lock());
+    Ok(crear_administrador(usuario, clave, &base, entrada, salida, segundos_desde_1970).await)
 }
 
 fn escribir_openapi(salida: PathBuf) -> Resultado {

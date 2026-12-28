@@ -94,7 +94,7 @@ async fn abrir(
 
 /// Responder antes dejaría que el pedido siguiente todavía viera contado este intento. Si la base
 /// se demora, se responde igual: la devolución sigue sola.
-async fn terminar(devuelto: JoinHandle<()>) {
+pub(crate) async fn terminar(devuelto: JoinHandle<()>) {
     let _ = timeout(PLAZO_BASE, devuelto).await;
 }
 

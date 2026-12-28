@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE administradores SET ultimo_paso = $4\n              WHERE id = $1 AND clave_hash = $2 AND sal = $3 AND ultimo_paso < $4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Bytea",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ebbc86a933d7baa5e8f13f7054e4e7dd51fa15bda5ad13561e51bdb881c05aba"
+}

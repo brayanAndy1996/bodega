@@ -31,7 +31,7 @@ pub(crate) fn huella_de(token: &str) -> Huella {
     Sha256::digest(token).into()
 }
 
-fn hexadecimal(bytes: &[u8]) -> String {
+pub(crate) fn hexadecimal(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 

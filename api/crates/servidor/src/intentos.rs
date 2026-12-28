@@ -1,11 +1,11 @@
 //! Topes de intentos (RF-080 a RF-082): cada PIN se cuenta antes de compararlo. Los valores son
-//! los de `contrato/valores.md` de la spec 003.
+//! los de `contrato/valores.md` de la spec 003, y los del panel, los de la 020.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use contratos::CodigoError;
-use datos::{Base, Conteo, Huella, Tope};
+use datos::{Administrador, Base, Conteo, Huella, Tope};
 use dominio::acceso::Celular;
 use secrecy::{ExposeSecret, SecretString};
 use sha2::{Digest, Sha256};
@@ -13,9 +13,11 @@ use tokio::task::JoinHandle;
 use tokio::time::sleep;
 use uuid::Uuid;
 
+use crate::codigos::semilla;
 use crate::conexion::Conexion;
 use crate::fallo::{Fallo, a_tiempo};
 use crate::filas::{Fila, con_filas};
+use crate::sesion::hexadecimal;
 
 const MINUTO: Duration = Duration::from_secs(60);
 const DIA: Duration = Duration::from_secs(24 * 60 * 60);
@@ -30,6 +32,9 @@ enum Tipo {
     Ingresos,
     Registros,
     Conexion,
+    ConexionDelPanel,
+    CodigoLargo,
+    CodigoCorto,
 }
 
 /// Dónde se cuentan los intentos de alguien: qué tope y de quién.
@@ -42,11 +47,12 @@ pub(crate) struct Contador {
 impl Contador {
     fn tope(&self) -> Tope {
         let (maximo, ventana, bloqueo) = match self.tipo {
-            Tipo::Conocido | Tipo::NumeroCorto => (5, DIA, Some(15 * MINUTO)),
-            Tipo::NumeroLargo => (10, DIA, Some(DIA)),
+            Tipo::Conocido | Tipo::NumeroCorto | Tipo::CodigoCorto => (5, DIA, Some(15 * MINUTO)),
+            Tipo::NumeroLargo | Tipo::CodigoLargo => (10, DIA, Some(DIA)),
             Tipo::Ingresos => (30, DIA, None),
             Tipo::Registros => (10, DIA, None),
             Tipo::Conexion => (30, 60 * MINUTO, None),
+            Tipo::ConexionDelPanel => (10, 60 * MINUTO, None),
         };
         Tope {
             clave: self.clave,
@@ -58,12 +64,14 @@ impl Contador {
 
     fn si_esta_lleno(&self) -> CodigoError {
         match self.tipo {
-            Tipo::Conocido | Tipo::NumeroLargo | Tipo::NumeroCorto => {
-                CodigoError::DemasiadosIntentos
-            }
+            Tipo::Conocido
+            | Tipo::NumeroLargo
+            | Tipo::NumeroCorto
+            | Tipo::CodigoLargo
+            | Tipo::CodigoCorto => CodigoError::DemasiadosIntentos,
             Tipo::Ingresos => CodigoError::DemasiadosIngresos,
             Tipo::Registros => CodigoError::RegistrosFrenados,
-            Tipo::Conexion => CodigoError::ConexionFrenada,
+            Tipo::Conexion | Tipo::ConexionDelPanel => CodigoError::ConexionFrenada,
         }
     }
 }
@@ -95,6 +103,9 @@ impl Intentos {
             Tipo::Ingresos => "ingresos",
             Tipo::Registros => "registros",
             Tipo::Conexion => "conexion",
+            Tipo::ConexionDelPanel => "conexion_del_panel",
+            Tipo::CodigoLargo => "codigo_largo",
+            Tipo::CodigoCorto => "codigo_corto",
         };
         // Sin la clave del servidor, quien lea la base probaría todos los números.
         let clave = Sha256::new()
@@ -125,6 +136,23 @@ impl Intentos {
 
     pub(crate) fn de_conexion(&self, conexion: &Conexion) -> Contador {
         self.contador(Tipo::Conexion, conexion.texto())
+    }
+
+    /// Los errores al entrar al panel, aparte de los del PIN.
+    pub(crate) fn de_conexion_del_panel(&self, conexion: &Conexion) -> Contador {
+        self.contador(Tipo::ConexionDelPanel, conexion.texto())
+    }
+
+    /// Los códigos de un administrador. Llevan su sal: al renovar la cuenta empiezan de cero. Primero
+    /// el largo, como en [`Intentos::de_numero`].
+    pub(crate) fn de_codigos(&self, cuenta: &Administrador) -> [Contador; 2] {
+        let de_quien = format!("{}|{}", cuenta.id, hexadecimal(&cuenta.sal));
+        [Tipo::CodigoLargo, Tipo::CodigoCorto].map(|tipo| self.contador(tipo, &de_quien))
+    }
+
+    /// La clave de los códigos de quien tiene esa sal.
+    pub(crate) fn semilla(&self, sal: &[u8; 16]) -> [u8; 20] {
+        semilla(&self.clave, sal)
     }
 
     /// Suma uno a todos, o a ninguno si alguno está lleno: da el 429 del primero.

@@ -7,16 +7,33 @@ use axum::extract::{FromRequestParts, Path, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
 use contratos::{
-    BodegaConPagos, BuscarBodegas, CodigoError, DatosActivacion, ErrorApi, IngresoDelPanel,
-    ListaDeBodegas, SesionDelPanel,
+    AlDeshacer, BodegaConPagos, BodegaDelPanel, BuscarBodegas, Centimos, CodigoError,
+    DatosActivacion, ErrorApi, EstadoDeBodega, IngresoDelPanel, ListaDeBodegas, SesionDelPanel,
 };
-use datos::{Huella, QuienAdministra};
+use datos::{Activada, Busqueda, ConPagos, Deshecha, Huella, Lugar, QuienAdministra, Suscrita};
+use dominio::Dinero;
+use dominio::celulares::Plan;
+use dominio::dia::Dia;
+use dominio::suscripcion::{MESES_POR_PAGO, Plazo, Situacion};
+use secrecy::ExposeSecret;
+use tokio::time::Instant;
 use uuid::Uuid;
 
 use crate::Estado;
+use crate::acceso::terminar;
+use crate::administrador::{limpiar_codigo, limpiar_contrasena, sirve_de_usuario};
+use crate::codigos::{paso_del_codigo, segundos_desde_1970};
 use crate::conexion::Conexion;
 use crate::fallo::{Fallo, a_tiempo};
-use crate::sesion::huella_del_pedido;
+use crate::filas::{Fila, con_filas};
+use crate::intentos::Contador;
+use crate::pines::{Espera, limite_de_espera};
+use crate::sesion::{huella_del_pedido, token_nuevo};
+
+/// Lo más largo que se busca, en letras.
+const TEXTO_MAXIMO: usize = 40;
+/// S/ 99999.99.
+const MONTO_MAXIMO: i64 = 9_999_999;
 
 /// La sesión del panel que hace el pedido. El token de una bodega no sirve aquí.
 #[derive(Clone, Copy)]
@@ -25,7 +42,7 @@ pub(crate) struct Administra {
     pub(crate) huella: Huella,
 }
 
-fn sin_sesion() -> Fallo {
+pub(crate) fn sin_sesion() -> Fallo {
     Fallo::from(CodigoError::SesionCerrada).en_el_panel()
 }
 
@@ -37,6 +54,175 @@ impl FromRequestParts<Estado> for Administra {
         let quien = a_tiempo(estado.base.sesion_del_panel(&huella)).await?;
         let quien = quien.ok_or_else(sin_sesion)?;
         Ok(Self { quien, huella })
+    }
+}
+
+/// Como «2026-12-22».
+fn escrito(Dia { anio, mes, dia }: Dia) -> String {
+    format!("{anio:04}-{mes:02}-{dia:02}")
+}
+
+fn plan_escrito(plan: Plan) -> contratos::Plan {
+    match plan {
+        Plan::Basico => contratos::Plan::Basico,
+        Plan::Negocio => contratos::Plan::Negocio,
+    }
+}
+
+fn estado_de(plazo: Plazo, hoy: Dia) -> EstadoDeBodega {
+    match plazo.situacion(hoy) {
+        Situacion::Prueba => EstadoDeBodega::Prueba,
+        Situacion::Activa => EstadoDeBodega::Activa,
+        Situacion::Gracia => EstadoDeBodega::Gracia,
+        Situacion::SoloVer => EstadoDeBodega::SoloVer,
+    }
+}
+
+fn para_el_panel(suscrita: Suscrita, hoy: Dia) -> BodegaDelPanel {
+    BodegaDelPanel {
+        id: suscrita.id,
+        nombre: suscrita.nombre,
+        celular: suscrita.celular,
+        plan: plan_escrito(suscrita.plan),
+        estado: estado_de(suscrita.plazo, hoy),
+        ultimo_dia: escrito(suscrita.plazo.ultimo_dia()),
+        registrada: escrito(suscrita.registrada),
+    }
+}
+
+/// El último día cubierto si lo pagado llega hasta ahí. `hasta` es el primero que ya no cubre.
+fn ultimo_pagado(plazo: Plazo, hasta: Dia) -> String {
+    let pago = Some(hasta);
+    escrito(Plazo { pago, ..plazo }.ultimo_dia())
+}
+
+fn con_pagos(vista: ConPagos) -> Json<BodegaConPagos> {
+    let (hoy, plazo) = (vista.hoy, vista.bodega.plazo);
+    let si_activas = (1..=MESES_POR_PAGO)
+        .map_while(|meses| plazo.al_activar(hoy, meses))
+        .map(|hasta| ultimo_pagado(plazo, hasta));
+    let deshacer = vista.al_deshacer.map(|si| AlDeshacer {
+        activacion_id: si.activacion,
+        plan: plan_escrito(si.plan),
+        estado: estado_de(si.plazo, hoy),
+        ultimo_dia: escrito(si.plazo.ultimo_dia()),
+    });
+    let activaciones = vista.pagos.into_iter().map(|pago| contratos::Activacion {
+        id: pago.id,
+        dia: escrito(pago.dia),
+        administrador: pago.administrador,
+        plan: plan_escrito(pago.plan),
+        meses: pago.meses as i32,
+        monto: Centimos(pago.monto.en_centimos()),
+        // El que se vio al activar, aunque la prueba llegue más lejos.
+        ultimo_dia: escrito(pago.hasta.mas_dias(-1).unwrap_or(pago.hasta)),
+        deshecha: pago.deshecho,
+    });
+    Json(BodegaConPagos {
+        si_activas: si_activas.collect(),
+        deshacer,
+        activaciones: activaciones.collect(),
+        bodega: para_el_panel(vista.bodega, hoy),
+    })
+}
+
+/// Lo que se comprobó de un ingreso.
+enum Comprobado {
+    /// Los intentos con código que se contaron: hay que devolverlos.
+    Entra(SesionDelPanel, [Contador; 2]),
+    /// Alguno de los tres está mal, y queda contado. Lleva un fallo si había un bloqueo y no se pudo
+    /// anotar.
+    Errado(Result<(), Fallo>),
+}
+
+/// Mira los tres datos, en el orden de `valores.md`, «Entrar». Un fallo quiere decir que no se llegó a
+/// saber si están bien: nada de lo que cuenta aquí queda contado.
+async fn comprobar(
+    estado: &Estado,
+    ingreso: &IngresoDelPanel,
+    limite: Instant,
+) -> Result<Comprobado, Fallo> {
+    let usuario = ingreso.usuario.trim().to_lowercase();
+    let cuenta = if sirve_de_usuario(&usuario) {
+        a_tiempo(estado.base.administrador(&usuario)).await?
+    } else {
+        None
+    };
+    let espera = Espera {
+        reservado: false,
+        limite,
+    };
+    let clave = limpiar_contrasena(ingreso.clave.texto());
+    let guardada = cuenta.as_ref().map(|cuenta| cuenta.clave_hash.as_str());
+    let coincide = estado
+        .pines
+        .coincide(clave.expose_secret(), guardada, espera);
+    let Some(cuenta) = coincide.await?.then_some(cuenta).flatten() else {
+        return Ok(Comprobado::Errado(Ok(())));
+    };
+
+    let codigos = estado.intentos.de_codigos(&cuenta);
+    let bloquea = estado.intentos.contar(&codigos).await?;
+    let semilla = estado.intentos.semilla(&cuenta.sal);
+    let codigo = limpiar_codigo(ingreso.codigo.texto());
+    let paso = paso_del_codigo(&semilla, codigo.expose_secret(), segundos_desde_1970());
+    if let Some(paso) = paso {
+        let abrir = async {
+            let (token, huella) = token_nuevo()?;
+            let entrado = a_tiempo(estado.base.entrar_al_panel(&cuenta, paso, &huella)).await?;
+            Ok(entrado.map(|entrado| (token, entrado.anterior)))
+        };
+        match abrir.await {
+            Ok(Some((token, anterior))) => {
+                let sesion = SesionDelPanel {
+                    token,
+                    usuario: cuenta.usuario,
+                    anterior,
+                };
+                return Ok(Comprobado::Entra(sesion, codigos));
+            }
+            // Ese código ya se usó.
+            Ok(None) => {}
+            Err(fallo) => {
+                estado.intentos.devolver(&codigos, vec![]);
+                return Err(fallo);
+            }
+        }
+    }
+    Ok(Comprobado::Errado(if bloquea {
+        a_tiempo(estado.base.anotar_codigo_bloqueado(cuenta.id)).await
+    } else {
+        Ok(())
+    }))
+}
+
+/// Cuenta el intento en la conexión, lo comprueba y devuelve lo que no era un error.
+async fn entrar(
+    estado: Estado,
+    ingreso: IngresoDelPanel,
+    de_conexion: Contador,
+    fila: Fila,
+    limite: Instant,
+) -> Result<SesionDelPanel, Fallo> {
+    let (intentos, filas) = (&estado.intentos, vec![fila]);
+    con_filas(&filas, intentos.contar(&[de_conexion])).await?;
+    match con_filas(&filas, comprobar(&estado, &ingreso, limite)).await {
+        Ok(Comprobado::Entra(sesion, [largo, corto])) => {
+            terminar(intentos.devolver(&[de_conexion, largo, corto], filas)).await;
+            Ok(sesion)
+        }
+        Ok(Comprobado::Errado(anotado)) => {
+            anotado?;
+            Err(CodigoError::CredencialesInvalidas.into())
+        }
+        Err(fallo) => {
+            let devuelto = intentos.devolver(&[de_conexion], filas);
+            // Si falló la base, no se espera.
+            if !fallo.interno {
+                terminar(devuelto).await;
+            }
+            Err(fallo)
+        }
     }
 }
 
@@ -61,8 +247,15 @@ pub async fn ingresar(
     cuerpo: Result<Json<IngresoDelPanel>, JsonRejection>,
 ) -> Result<(StatusCode, Json<SesionDelPanel>), Fallo> {
     let Json(ingreso) = cuerpo?;
-    let _ = (estado, conexion, ingreso);
-    todo!("spec 020, B1")
+    let limite = limite_de_espera();
+    let de_conexion = estado.intentos.de_conexion_del_panel(&conexion);
+    let fila = estado.filas.de_conexion(&conexion, false, limite).await?;
+    // En una tarea aparte: cortar la conexión no ahorra un intento, ni un bloqueo sin anotar.
+    let sesion = tokio::spawn(entrar(estado, ingreso, de_conexion, fila, limite))
+        .await
+        .map_err(|_| Fallo::interno("se interrumpió un ingreso al panel"))?
+        .map_err(Fallo::en_el_panel)?;
+    Ok((StatusCode::CREATED, Json(sesion)))
 }
 
 /// Cierra esta sesión del panel.
@@ -80,10 +273,36 @@ pub async fn ingresar(
 )]
 pub async fn salir(
     State(estado): State<Estado>,
-    Administra { quien, huella }: Administra,
+    administra: Administra,
 ) -> Result<StatusCode, Fallo> {
-    let _ = (estado, quien, huella);
-    todo!("spec 020, B1")
+    let salida = estado.base.salir_del_panel(&administra.huella);
+    estado.en_turno_del_panel(administra, None, salida).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Lo que se busca, sin los espacios de los extremos. Vacío es como no enviarlo.
+fn lo_buscado(texto: Option<&str>) -> Result<Option<&str>, Fallo> {
+    let texto = texto.map(str::trim).filter(|texto| !texto.is_empty());
+    // Ningún nombre lleva el carácter nulo, y PostgreSQL no lo recibe.
+    if texto.is_some_and(|texto| texto.chars().count() > TEXTO_MAXIMO || texto.contains('\0')) {
+        return Err(CodigoError::PedidoInvalido.into());
+    }
+    Ok(texto)
+}
+
+/// El `siguiente` de una página: de 1 a 16 cifras, un punto y la bodega.
+fn leer_lugar(texto: &str) -> Result<Lugar, Fallo> {
+    let lugar = texto.split_once('.').and_then(|(orden, bodega)| {
+        let son_cifras =
+            (1..=16).contains(&orden.len()) && orden.bytes().all(|b| b.is_ascii_digit());
+        // Con otro largo sería un identificador escrito de otra forma.
+        (son_cifras && bodega.len() == 36).then_some(())?;
+        Some(Lugar {
+            orden: orden.parse().ok()?,
+            bodega: bodega.parse().ok()?,
+        })
+    });
+    lugar.ok_or(CodigoError::PedidoInvalido.into())
 }
 
 /// Una página de bodegas. No cambia nada.
@@ -109,9 +328,28 @@ pub async fn buscar(
     cuerpo: Result<Json<BuscarBodegas>, JsonRejection>,
 ) -> Result<Json<ListaDeBodegas>, Fallo> {
     let Json(pedido) = cuerpo?;
-    let Administra { quien, huella } = administra?;
-    let _ = (estado, quien, huella, pedido);
-    todo!("spec 020, B1")
+    let texto = lo_buscado(pedido.texto.as_deref())?;
+    let despues_de = pedido.siguiente.as_deref().map(leer_lugar).transpose()?;
+    let busqueda = Busqueda {
+        filtro: match pedido.filtro {
+            contratos::Filtro::PorVencer => datos::Filtro::PorVencer,
+            contratos::Filtro::SoloVer => datos::Filtro::SoloVer,
+            contratos::Filtro::Todas => datos::Filtro::Todas,
+        },
+        texto,
+        despues_de,
+    };
+    let busca = estado.base.buscar_bodegas(busqueda);
+    let pagina = estado.en_turno_del_panel(administra?, None, busca).await?;
+    let hoy = pagina.hoy;
+    let bodegas = pagina.bodegas.into_iter();
+    Ok(Json(ListaDeBodegas {
+        hoy: escrito(hoy),
+        bodegas: bodegas.map(|bodega| para_el_panel(bodega, hoy)).collect(),
+        siguiente: pagina
+            .siguiente
+            .map(|Lugar { orden, bodega }| format!("{orden}.{bodega}")),
+    }))
 }
 
 /// Una bodega, sus pagos y qué pasa si se activa.
@@ -136,9 +374,9 @@ pub async fn ver(
     bodega: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<BodegaConPagos>, Fallo> {
     let Path(bodega) = bodega?;
-    let Administra { quien, huella } = administra?;
-    let _ = (estado, quien, huella, bodega);
-    todo!("spec 020, B1")
+    let mira = estado.base.bodega_del_panel(bodega);
+    let vista = estado.en_turno_del_panel(administra?, None, mira).await?;
+    Ok(con_pagos(vista.ok_or(CodigoError::BodegaNoExiste)?))
 }
 
 /// Anota un pago, cambia el plan y alarga la suscripción. Repetir el mismo pedido no cambia nada.
@@ -171,9 +409,39 @@ pub async fn activar(
 ) -> Result<Json<BodegaConPagos>, Fallo> {
     let Path((bodega, activacion)) = ruta?;
     let Json(datos) = cuerpo?;
-    let Administra { quien, huella } = administra?;
-    let _ = (estado, quien, huella, bodega, activacion, datos);
-    todo!("spec 020, B1")
+    let ultimo_dia = Dia::leer(&datos.ultimo_dia).ok_or(CodigoError::PedidoInvalido)?;
+    let administra = administra?;
+    let guardar = async {
+        // Dentro del turno: quien ya no tiene sesión recibe el 401, y no estos.
+        let meses = u32::try_from(datos.meses).unwrap_or(0);
+        if !(1..=MESES_POR_PAGO).contains(&meses) {
+            return Ok(Err(CodigoError::MesesInvalidos));
+        }
+        let Centimos(monto) = datos.monto;
+        if !(0..=MONTO_MAXIMO).contains(&monto) {
+            return Ok(Err(CodigoError::MontoInvalido));
+        }
+        let activacion = datos::Activacion {
+            id: activacion,
+            plan: match datos.plan {
+                contratos::Plan::Basico => Plan::Basico,
+                contratos::Plan::Negocio => Plan::Negocio,
+            },
+            meses,
+            monto: Dinero::centimos(monto),
+            ultimo_dia,
+        };
+        let activada = estado.base.activar(administra.quien, bodega, activacion);
+        Ok(match activada.await? {
+            Activada::Lista(vista) => Ok(vista),
+            Activada::YaGuardada => Err(CodigoError::ActivacionYaGuardada),
+            Activada::PasaDelTope => Err(CodigoError::MesesInvalidos),
+            Activada::Cambiada => Err(CodigoError::BodegaCambiada),
+            Activada::NoExiste => Err(CodigoError::BodegaNoExiste),
+        })
+    };
+    let turno = estado.en_turno_del_panel(administra, Some(bodega), guardar);
+    Ok(con_pagos(turno.await??))
 }
 
 /// Deshace la última activación: vuelven el plan y la fecha de antes. Repetirlo no cambia nada.
@@ -202,7 +470,13 @@ pub async fn deshacer(
     ruta: Result<Path<(Uuid, Uuid)>, PathRejection>,
 ) -> Result<Json<BodegaConPagos>, Fallo> {
     let Path((bodega, activacion)) = ruta?;
-    let Administra { quien, huella } = administra?;
-    let _ = (estado, quien, huella, bodega, activacion);
-    todo!("spec 020, B1")
+    let administra = administra?;
+    let quitar = estado.base.deshacer(administra.quien, bodega, activacion);
+    let turno = estado.en_turno_del_panel(administra, Some(bodega), quitar);
+    Ok(con_pagos(match turno.await? {
+        Deshecha::Lista(vista) => vista,
+        Deshecha::Cambiada => return Err(CodigoError::BodegaCambiada.into()),
+        Deshecha::NoEsSuya => return Err(CodigoError::ActivacionNoExiste.into()),
+        Deshecha::NoExiste => return Err(CodigoError::BodegaNoExiste.into()),
+    }))
 }

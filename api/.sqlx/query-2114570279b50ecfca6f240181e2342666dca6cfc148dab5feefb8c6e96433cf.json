@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE sesiones_admin SET usada_en = now()\n                  WHERE huella = $1 AND usada_en < now() - interval '1 second'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2114570279b50ecfca6f240181e2342666dca6cfc148dab5feefb8c6e96433cf"
+}

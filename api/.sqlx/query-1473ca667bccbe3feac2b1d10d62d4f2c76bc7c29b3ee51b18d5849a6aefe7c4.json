@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE sesiones_admin SET cerrada_en = now()\n              WHERE huella = $1 AND cerrada_en IS NULL RETURNING administrador_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "administrador_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "sesiones_admin",
+            "name": "administrador_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "1473ca667bccbe3feac2b1d10d62d4f2c76bc7c29b3ee51b18d5849a6aefe7c4"
+}

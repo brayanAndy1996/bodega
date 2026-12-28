@@ -27,6 +27,14 @@ impl Plan {
         }
     }
 
+    /// Al revés que [`Plan::leer`].
+    pub fn nombre(self) -> &'static str {
+        match self {
+            Self::Basico => "basico",
+            Self::Negocio => "negocio",
+        }
+    }
+
     /// Cuántos celulares pueden tener la sesión abierta a la vez (S10).
     pub fn tope_de_celulares(self) -> u32 {
         match self {

@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO pagos_suscripcion (bodega_id, administrador_id, deshace, plan, hasta)\n             SELECT p.bodega_id, $3, p.id, p.plan_antes, p.hasta_antes\n               FROM pagos_suscripcion p\n              WHERE p.bodega_id = $1 AND p.id = $2\n                AND NOT EXISTS (\n                    SELECT FROM pagos_suscripcion x\n                     WHERE x.bodega_id = p.bodega_id AND x.deshace IS NULL AND x.numero > p.numero\n                       AND NOT EXISTS (SELECT FROM pagos_suscripcion d\n                                        WHERE d.bodega_id = x.bodega_id AND d.deshace = x.id))\n             RETURNING plan",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "plan",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "pagos_suscripcion",
+            "name": "plan"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "79166a4a1c0fd118d9c21df09ffd467cb3b82ba2af3a0e4e730ec8f9a33d6050"
+}

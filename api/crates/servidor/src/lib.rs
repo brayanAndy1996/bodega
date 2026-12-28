@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use axum::body::{Body, to_bytes};
 use axum::extract::{Request, State};
-use axum::http::{Method, StatusCode};
+use axum::http::{HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
@@ -24,6 +24,7 @@ use crate::fallo::{Fallo, a_tiempo};
 use crate::filas::{Filas, con_filas};
 use crate::intentos::Intentos;
 use crate::nombres::Nombres;
+use crate::panel::{Administra, sin_sesion};
 use crate::pines::{Pines, limite_de_espera};
 
 mod acceso;
@@ -54,7 +55,7 @@ mod ventas;
 
 pub use administrador::{NoSeGuardo, crear_administrador};
 pub use archivos::{Archivos, Carpeta};
-pub use codigos::{paso_del_codigo, semilla};
+pub use codigos::{paso_del_codigo, segundos_desde_1970, semilla};
 pub use fotos::rehacer;
 pub use nombres::Fuente;
 
@@ -151,6 +152,37 @@ impl Estado {
     ) -> Result<T, Fallo> {
         let fila = self.filas.de_accesos(bodega, limite_de_espera()).await?;
         con_filas(std::slice::from_ref(&fila), a_tiempo(tarea)).await
+    }
+}
+
+impl Estado {
+    /// Corre `tarea`, que pide un administrador, cuando le toque: lo suyo va de uno en uno, y lo que
+    /// cambia una bodega hace además la fila de accesos de esa. La espera es una sola para las dos.
+    ///
+    /// Al tomar el turno se mira otra vez su sesión: mientras tanto pudo cerrarse.
+    async fn en_turno_del_panel<T>(
+        &self,
+        administra: Administra,
+        bodega: Option<Uuid>,
+        tarea: impl Future<Output = Result<T, datos::Error>>,
+    ) -> Result<T, Fallo> {
+        let limite = limite_de_espera();
+        let de_panel = self.filas.de_panel(administra.quien.administrador, limite);
+        let mut filas = vec![de_panel.await?];
+        if let Some(bodega) = bodega {
+            let de_accesos = self.filas.de_accesos(bodega, limite);
+            filas.push(con_filas(&filas, de_accesos).await?);
+        }
+        // Un solo plazo para las dos.
+        let si_sigue_abierta = async {
+            let abierta = self.base.sesion_del_panel(&administra.huella).await?;
+            Ok(match abierta {
+                Some(_) => Some(tarea.await?),
+                None => None,
+            })
+        };
+        let hecho = con_filas(&filas, a_tiempo(si_sigue_abierta)).await?;
+        hecho.ok_or_else(sin_sesion)
     }
 }
 
@@ -282,6 +314,17 @@ async fn recibir_cuerpo(pedido: Request, siguiente: Next) -> Response {
     }
 }
 
+/// Lo que responde el panel, bueno o malo, no se guarda en el navegador.
+async fn sin_guardar(pedido: Request, siguiente: Next) -> Response {
+    let es_del_panel = pedido.uri().path().starts_with("/v1/panel/");
+    let mut respuesta = siguiente.run(pedido).await;
+    if es_del_panel {
+        let no = HeaderValue::from_static("no-store");
+        respuesta.headers_mut().insert(header::CACHE_CONTROL, no);
+    }
+    respuesta
+}
+
 /// Todas las rutas del servidor.
 pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
     let clave = Arc::new(ajustes.clave_pin);
@@ -359,7 +402,8 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
             put(panel::activar).delete(panel::deshacer),
         )
         .layer(middleware::from_fn(recibir_cuerpo))
-        // Después de la capa: su cuerpo no es JSON, y lo recibe la ruta cuando le toca su turno.
+        .layer(middleware::from_fn(sin_guardar))
+        // Después de las capas: su cuerpo no es JSON, y lo recibe la ruta cuando le toca su turno.
         .route(
             "/v1/productos/{producto_id}/foto/{foto_id}",
             put(fotos::poner),

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT FROM administradores WHERE usuario = $1) AS \"hay!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "hay!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "953f5bdc60c56ab9697e4a721dd0af3cfe67c501a0b06174b3c8b34df652df77"
+}

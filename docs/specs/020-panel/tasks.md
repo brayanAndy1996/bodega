@@ -16,11 +16,11 @@ Empieza cuando la 019 esté cerrada: las dos agregan migración y dependencias. 
 | T2 | tester | Opus · high | K1 | rojo | — | ∥ T1, T3, T5 | hecha |
 | T3 | tester | Opus · high | K2, P1 | rojo | — | ∥ T1, T2, T5, B1 | hecha |
 | T5 | tester | Opus · high | K1 | ocultos | — | ∥ T1, T2, T3 | hecha |
-| B1 | backend | Opus · medium | T1, T2 | verde | — | ∥ T3, F1, F2 | en curso |
-| I1 | devops | Sonnet · medium | B1 | — | — | ∥ F1, F2 | pendiente |
+| B1 | backend | Opus · medium | T1, T2 | verde | — | ∥ T3, F1, F2 | hecha |
+| I1 | devops | Sonnet · medium | B1 | — | — | ∥ F1, F2 | en curso |
 | F1 | frontend | Opus · medium | T3 | verde | — | ∥ B1, I1 | hecha |
 | F2 | frontend | Sonnet · high | F1, P1 | verde | — | ∥ B1, I1, A1 | hecha |
-| A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ F2 | pendiente |
+| A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ F2 | en curso |
 | C1 | backend o frontend | Sonnet · high | A1, F2 | verde | — | no | pendiente |
 | V1 | tester | Opus · high | C1, I1 | — | — | no | pendiente |
 | R1 | arquitecto | Opus · high | V1 | — | — | no | pendiente |

@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT FROM pagos_suscripcion d\n                               WHERE d.bodega_id = p.bodega_id AND d.deshace = p.id) AS \"deshecha!\"\n                 FROM pagos_suscripcion p\n                WHERE p.bodega_id = $1 AND p.id = $2 AND p.deshace IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "deshecha!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "808b88fa3b45ea7b736165a15007e8ca97c7ab6a99b82e17bd043fc4db05e0a3"
+}

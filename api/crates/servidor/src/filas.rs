@@ -40,6 +40,8 @@ enum Nombre {
     Fotos(Uuid),
     /// Ver fotos, aparte de ponerlas.
     VerFotos(Uuid),
+    /// Lo que pide un administrador, para que el panel no ocupe las conexiones de las ventas.
+    Panel(Uuid),
 }
 
 /// Solo están las filas con algún pedido en curso.
@@ -102,6 +104,14 @@ impl Filas {
 
     pub(crate) async fn de_ver_fotos(&self, bodega: Uuid, limite: Instant) -> Result<Fila, Fallo> {
         self.tomar(Nombre::VerFotos(bodega), limite).await
+    }
+
+    pub(crate) async fn de_panel(
+        &self,
+        administrador: Uuid,
+        limite: Instant,
+    ) -> Result<Fila, Fallo> {
+        self.tomar(Nombre::Panel(administrador), limite).await
     }
 
     pub(crate) async fn tomar_las_dos(

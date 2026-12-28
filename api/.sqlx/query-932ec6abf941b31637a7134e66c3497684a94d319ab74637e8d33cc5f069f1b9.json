@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE sesiones_admin SET cerrada_en = now()\n                  WHERE administrador_id = $1 AND cerrada_en IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "932ec6abf941b31637a7134e66c3497684a94d319ab74637e8d33cc5f069f1b9"
+}

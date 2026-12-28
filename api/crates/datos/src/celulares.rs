@@ -64,7 +64,7 @@ pub(crate) fn a_la_vista(abiertos: Vec<Abierto>) -> Vec<CelularAbierto> {
 }
 
 /// Un plan que no se conoce es una falla: nunca se trata como Negocio.
-fn leer_plan(texto: &str) -> Result<Plan, sqlx::Error> {
+pub(crate) fn leer_plan(texto: &str) -> Result<Plan, sqlx::Error> {
     Plan::leer(texto).ok_or_else(|| sqlx::Error::Decode("el plan no se conoce".into()))
 }
 
@@ -160,6 +160,31 @@ pub(crate) async fn cerrar_dispositivo(
         };
         insertar(conexion, quien, Accion::CelularCerrado, detalle).await?;
     }
+    Ok(())
+}
+
+/// La bodega pasó de Negocio a Básico: queda abierto un solo celular, el que el dueño usó último o, si
+/// no tiene ninguno, el último que usó alguien. Cuentan los mismos que en [`abiertos`]. Necesita el
+/// candado de la bodega.
+pub(crate) async fn dejar_uno(
+    conexion: &mut PgConnection,
+    bodega: Uuid,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE sesiones SET cerrada_en = now(), motivo_cierre = 'cambio_de_plan'
+          WHERE bodega_id = $1 AND cerrada_en IS NULL
+            AND dispositivo IS DISTINCT FROM (
+                SELECT s.dispositivo
+                  FROM sesiones s
+                  JOIN usuarios u ON u.bodega_id = s.bodega_id AND u.id = s.usuario_id
+                 WHERE s.bodega_id = $1 AND s.cerrada_en IS NULL AND u.activo
+                   AND s.usada_en > now() - interval '90 days'
+                 ORDER BY u.rol = 'dueno' DESC, s.usada_en DESC, s.creada_en DESC, s.id
+                 LIMIT 1)",
+        bodega
+    )
+    .execute(conexion)
+    .await?;
     Ok(())
 }
 

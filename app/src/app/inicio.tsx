@@ -306,6 +306,8 @@ export default function Inicio() {
         <ScrollView contentContainerStyle={estilos.lista}>
           <TarjetaSoloVer sinInternet={sinInternet} />
           <FaltanEnviar cuantas={porEnviar.length} />
+          <NotaDeNoAceptadas porEnviar={porEnviar} noAceptadas={ventas.noAceptadas} />
+          <NotaPorRevisar nuevas={nuevas} />
           {loDeHoy}
         </ScrollView>
       ) : bloqueo ? (

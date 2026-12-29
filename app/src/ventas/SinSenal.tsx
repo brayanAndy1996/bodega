@@ -63,11 +63,22 @@ export function NotaDeConexion({
   let icono: NombreDeIcono = 'sinInternet';
   let texto: string;
   let fuerte: string | null = null;
+  if (permiso.estado === 'solo_ver') {
+    if (!aMedias) return null;
+    // No se toca: habla de esta venta, y las que faltan enviar van aparte.
+    return (
+      <>
+        <Destacado style={estilos.nota}>
+          <Icono nombre="fecha" tamano={24} color={color.verde} grosor={1.9} />
+          <Text style={estilos.textoNota}>{TERMINA_ESTA_VENTA}</Text>
+        </Destacado>
+        {seCuenta(porEnviar, sinInternet) ? <FaltanEnviar cuantas={cuantas} /> : null}
+      </>
+    );
+  }
   if (permiso.estado !== 'puede') {
     if (!aMedias) return null;
-    const soloVer = permiso.estado === 'solo_ver';
-    if (soloVer) icono = 'fecha';
-    texto = soloVer ? TERMINA_ESTA_VENTA : TERMINA;
+    texto = TERMINA;
   } else if (permiso.hasta) {
     texto = `Llevas 2 días sin internet. Tienes hasta ${escribirCuando(permiso.hasta)}, para conectarte. Después no podrás empezar otra venta.`;
   } else if (sinInternet && cuantas === 0) {
@@ -237,7 +248,7 @@ export function TarjetaBloqueo({
   );
 }
 
-/** Bajo la tarjeta que va en lugar de lo de vender. Al tocarlo se ven. */
+/** Bajo la tarjeta que va en lugar de lo de vender, y con una a medias en «Solo ver». Al tocarlo se ven. */
 export function FaltanEnviar({ cuantas }: { cuantas: number }) {
   const router = useRouter();
   if (cuantas === 0) return null;

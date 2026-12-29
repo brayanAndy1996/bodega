@@ -189,16 +189,17 @@ describe.each(CADA_UNA)('CA-14 · %s', (_, pantalla) => {
   });
 });
 
+/** Una leche recién cobrada, en «Venta registrada». */
+async function recienCobrada() {
+  const app = await abrir(servidor);
+  await cobrando([LECHE, 1]);
+  await confirmar();
+  expect(app.getPathname()).toBe('/venta-lista');
+  return app;
+}
+
 describe('CA-14 · Venta lista', () => {
   const ANULAR = 'Anular venta';
-  /** Una leche recién cobrada, en «Venta registrada». */
-  async function recienCobrada() {
-    const app = await abrir(servidor);
-    await cobrando([LECHE, 1]);
-    await confirmar();
-    expect(app.getPathname()).toBe('/venta-lista');
-    return app;
-  }
 
   it('se apaga al vencer, con una sola línea, y vuelve al activar; «Enviar» y «Nueva venta» siguen', async () => {
     const app = await recienCobrada();
@@ -228,6 +229,39 @@ describe('CA-14 · Venta lista', () => {
     await enterarse();
     expect(apagado(ANULAR)).toBe(true);
     expect(veces(T.noSeAnota)).toBe(1);
+  });
+});
+
+describe.each<[string, () => Promise<unknown>]>([
+  ['Venta', () => llegarA(PANTALLAS.Venta!, false)],
+  ['Venta lista', recienCobrada],
+])('CA-14 · %s: qué necesita internet', (_, llegar) => {
+  const LAS_DOS = 'WhatsApp y anular necesitan internet';
+  const SOLO_WHATSAPP = 'WhatsApp necesita internet';
+  const lineas = () => [T.noSeAnota, SOLO_WHATSAPP, LAS_DOS].map(veces);
+
+  it('en «Solo ver», con internet solo la suya; sin internet, además la de WhatsApp', async () => {
+    await llegar();
+    servidor.vence(VENCIDA);
+    await enterarse();
+    expect(lineas()).toEqual([1, 0, 0]);
+    servidor.cortado = true;
+    await enterarse();
+    expect(lineas()).toEqual([1, 1, 0]);
+    expect(apagado('Enviar detalle por WhatsApp')).toBe(true);
+    expect(apagado('Anular venta')).toBe(true);
+    // Al volver la señal ya activada, ninguna.
+    servidor.cortado = false;
+    servidor.activan(AL_DIA);
+    await enterarse();
+    expect(lineas()).toEqual([0, 0, 0]);
+  });
+
+  it('sin «Solo ver» y sin internet, como hoy', async () => {
+    await llegar();
+    servidor.cortado = true;
+    await enterarse();
+    expect(lineas()).toEqual([0, 0, 1]);
   });
 });
 

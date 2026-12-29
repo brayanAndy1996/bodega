@@ -481,6 +481,8 @@ docker compose -f infra/docker-compose.yml run --rm administrador ejemplo
 
 La orden avisa que ese usuario ya existe. Al terminar, la contraseña y la app de códigos de antes dejan de servir, y se cierran las sesiones abiertas. Sirve también si alguien más vio tu contraseña, si perdiste el celular o si el panel te pide esperar por muchos errores con el código.
 
+Correr la orden también anula todos los códigos de PIN que no se hayan usado. A esas personas tienes que darles otro: mira **Cómo dar un código para un PIN nuevo**.
+
 Si no recuerdas tu usuario, míralo con:
 
 ```bash
@@ -540,6 +542,8 @@ El código sirve una vez y vence a las 24 horas. Si creas otro, el anterior deja
 Sirve cuando alguien registró una bodega con el celular de otra persona. Solo se puede si esa bodega nunca tuvo un pago anotado. **No se puede deshacer.**
 
 Hazlo solo si te escribieron desde ese número y dicen que no crearon la bodega.
+
+Hazlo cuando la dueña del número esté en el chat, lista para crear su bodega en ese momento: quien lo usaba podría registrarlo otra vez. Si pasa, puedes liberarlo de nuevo.
 
 1. En el panel, busca la bodega, tócala y toca **Liberar número**.
 2. Marca **Me escribieron desde** (sale el número) y toca **Sí, liberar**.

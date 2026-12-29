@@ -37,7 +37,7 @@ El segundo se dice aunque la persona ya no esté activa; con los demás motivos 
 - **12 cifras al azar**, todas igual de probables; puede empezar en 0. Se muestra de a cuatro: `1234 5678 9012`.
 - **Se guarda solo su huella**: `SHA-256(clave del servidor | "|codigo_de_pin|" | id de la persona | "|" | las 12 cifras)`. Con la base robada no se saca.
 - **Uno por persona.** Crear otro reemplaza la fila; usarlo la borra ✔.
-- **Vale 24 horas exactas** desde que se creó, según el reloj de la base.
+- **Vale 24 horas exactas** desde que se creó, según el reloj de la base. Vencido, la fila queda hasta crear otro o liberar: ya no sirve de nada.
 - Es del dueño activo de esa bodega: de otro no sirve. No se vuelve a mostrar. Crearlo toma el candado de la bodega, para no cruzarse con «Liberar».
 - Lo escrito con espacios lo limpia la app. En el servidor, lo que no son 12 cifras es un código errado.
 
@@ -94,7 +94,7 @@ La bodega y sus datos quedan, sin dueño. **`panel_activar` de la 020 mira lo mi
 
 | Tope | Cuánto |
 | --- | --- |
-| Códigos creados, por administrador | 20 en 24 horas. Un 404 o un 409 se devuelve |
+| Códigos creados, por administrador | 20 en las últimas 24 horas, que se van corriendo. Un 404 o un 409 se devuelve |
 
 | Dónde | `accion` | `objeto` |
 | --- | --- | --- |

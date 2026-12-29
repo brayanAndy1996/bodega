@@ -6,8 +6,8 @@ mod comun;
 
 use comun::CLAVE;
 use comun::panel::{codigo_a_las, codigo_malo, de_base32};
-use secrecy::SecretString;
-use servidor::{paso_del_codigo, semilla};
+use secrecy::{ExposeSecret, SecretString};
+use servidor::{codigo_de_pin, paso_del_codigo, semilla};
 
 /// La clave de los ejemplos de la norma: `12345678901234567890`.
 const DE_LA_NORMA: [u8; 20] = *b"12345678901234567890";
@@ -118,4 +118,29 @@ fn ca_02_lo_que_no_es_el_codigo_no_vale() {
         assert_eq!(dice, None, "{texto:?}");
     }
     assert_eq!(paso_del_codigo(&DE_LA_NORMA, codigo, hora), Some(paso));
+}
+
+/// Un sorteo de 64 bits da un código por sus 40 de arriba, o ninguno si pasan de 12 cifras. Con el resto de
+/// una división, los que empiezan en 0 saldrían el doble (spec 021, CA-1).
+#[test]
+fn ca_01_lo_que_sobra_del_sorteo_se_descarta() {
+    let codigo = |arriba: u64, abajo: u64| {
+        let sorteado = codigo_de_pin(arriba << 24 | abajo);
+        sorteado.map(|codigo| codigo.expose_secret().to_owned())
+    };
+    for abajo in [0, 0xFF_FFFF] {
+        for (arriba, esperado) in [
+            (0, "000000000000"),
+            (7, "000000000007"),
+            (99_511_627_775, "099511627775"),
+            (123_456_789_012, "123456789012"),
+            (999_999_999_999, "999999999999"),
+        ] {
+            assert_eq!(codigo(arriba, abajo).as_deref(), Some(esperado));
+        }
+        // 2^40 es 1 099 511 627 776.
+        for sobra in [1_000_000_000_000, 1_000_000_000_007, 1_099_511_627_775] {
+            assert_eq!(codigo(sobra, abajo), None, "{sobra}");
+        }
+    }
 }

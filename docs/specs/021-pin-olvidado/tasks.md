@@ -16,11 +16,11 @@ Empieza cuando la 020 esté cerrada; P1 no espera. Cada agente **escribe solo en
 | K2 | frontend | Sonnet · low | K1 | — | — | ∥ T1, T2, T5 | hecha |
 | T1 | tester | Opus · high | K1 | rojo | — | ∥ T2, T3, T5 | hecha |
 | T2 | tester | Opus · high | K1 | rojo | — | ∥ T1, T3, T5 | hecha |
-| T3 | tester | Opus · high | K2, P1 | rojo | — | ∥ T1, T2, T5, B1 | en curso |
+| T3 | tester | Opus · high | K2, P1 | rojo | — | ∥ T1, T2, T5, B1 | hecha |
 | T5 | tester | Opus · high | K1 | ocultos | — | ∥ T1, T2, T3 | hecha |
 | B1 | backend | Opus · medium | T1, T2 | verde | — | ∥ T3, F1, F2 | en curso |
 | I1 | devops | Sonnet · medium | B1 | — | — | ∥ F1, F2 | pendiente |
-| F1 | frontend | Opus · medium | T3 | verde | — | ∥ B1, I1 | pendiente |
+| F1 | frontend | Opus · medium | T3 | verde | — | ∥ B1, I1 | en curso |
 | F2 | frontend | Sonnet · high | T3, F1 | verde | — | ∥ B1, I1, A1 | pendiente |
 | A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ F2 | pendiente |
 | C1 | backend o frontend | Sonnet · high | A1, F2 | verde | — | no | pendiente |
@@ -151,6 +151,7 @@ Sale de aplicar el esqueleto en `45f65c1`, hacer los pasos de K1, poner en las p
 | `servidor/tests/panel_contrato.rs`: `ca_06_todo_el_panel_…` y `ca_07_los_campos_…`; `base_panel_ingreso.rs`: `ca_06_en_el_panel_solo_sirve_el_del_panel` | Cuentan las rutas del panel, 8 y 7 ahora, y sus campos: se suma `CodigoDePin` | T2 |
 | `servidor/tests/base_token_cerrado.rs`: `ca_05_las_demas_rutas_dan_401`; `base_cerrar_celular.rs`: `ca_12_el_motivo_…`; `base_costos.rs`: `ca_15_ninguna_ruta_de_todos_…`; `cuerpos.rs`: `ca_13_…` y `topes_solo_vender_llega_a_32_kb` | Esperan a B1, sin cambiarlas. Las dos primeras, por el pedido sin cuerpo | — |
 | `app/src/acceso/pantallas.test.tsx`: «¿Olvidaste tu PIN?» explica…; `espera.test.tsx`: «reemplaza al formulario…»; `medidas-entrega.test.tsx`: «en 360 × 640…» | Ya no se despliega: abre otra pantalla. Fallan con F1, no con K1 | T3 |
+| `app/src/acceso/{cierre-pantallas,sesion,cambiar-pin}.test.tsx`, 36 casos | Reconocían «Ingreso» por «Hola de nuevo», que en 20d deja su lugar al aviso. Ahora, por el título y la casilla del PIN | T3 |
 | Ninguna del panel, ni de las que migran, ni de las que activan una bodega sin dueño | Dos botones y «Sin celular» no rompen nada; las que comparan permisos ya migran hasta la suya; ninguna activa sin dueño | — |
 
 ## Para `POR-PROBAR.md`

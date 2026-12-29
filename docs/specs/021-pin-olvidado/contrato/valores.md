@@ -148,6 +148,7 @@ Un código errado no se anota: cualquiera llenaría la tabla.
 | | sin internet | Necesitas internet para pedir tu código. |
 | Mi número ya tiene cuenta | título | Mi número ya tiene cuenta |
 | | texto | Si la cuenta es tuya, entra con tu PIN. · Si otra persona usó tu número, escríbenos por WhatsApp desde ese celular. Lo revisamos y te avisamos cuando quede libre. |
+| | sin contacto, el segundo y sin el primer botón | Si otra persona usó tu número, escríbele por WhatsApp a quien te alquila la app, desde ese celular. Lo revisa y te avisa cuando quede libre. |
 | | botones | Escribir por WhatsApp · Ya tengo cuenta |
 | WhatsApp | se abre con | Hola. Olvidé mi PIN de Mi Bodega. · Hola. Mi número ya tiene una cuenta en Mi Bodega y yo no la creé. |
 | | no se abre | Tu celular no pudo abrir WhatsApp. Escríbenos al 900 000 009. |
@@ -158,6 +159,7 @@ Un código errado no se anota: cualquiera llenaría la tabla.
 | | nota | Se cerrará tu cuenta en tus otros celulares. Nunca te llamaremos para pedirte este código. |
 | | botón | Crear mi PIN |
 | | no son iguales | Los dos PIN nuevos no son iguales. |
+| | sin internet, y el botón apagado | Necesitas internet para crear tu PIN. |
 | | código errado | el mensaje · Pedir otro código |
 | | sin respuesta | No hay conexión con el servidor. Prueba de nuevo. Si dice que el código no sirve, tu PIN ya cambió: entra con el nuevo. |
 | Inicio, una vez | entró con código | Listo. Ya vale tu PIN nuevo. El administrador lo restableció hoy, 10:40 a. m. |
@@ -166,6 +168,10 @@ Un código errado no se anota: cualquiera llenaría la tabla.
 - La opción sale con el recado del cierre o con `cerrada=si`, siempre apagada.
 - «Crear mi PIN nuevo» guarda la sesión como un ingreso. Los avisos de «Inicio» van en memoria.
 - En segundo plano se borran solo los dos PIN. Al salir de la pantalla, todo.
+- Un 404 en `/v1/ayuda` es de un servidor anterior: vale como sin contacto. Sin internet, la pantalla va como sin contacto, con su aviso, y se arregla sola en 60 segundos o menos al volver la señal.
+- Un 503 al crear el PIN se lee como «sin respuesta».
+- Los avisos de «Inicio» se van al pasar a otra pantalla, y no vuelven.
+- Desde «Cambiar mi PIN» sí hay una cuenta abierta: la sesión nueva reemplaza a la de antes.
 
 ## En el panel
 
@@ -202,4 +208,5 @@ No se lo des a nadie. Si no lo pediste, no hagas nada: tu PIN sigue igual.
 
 - «Abrir su WhatsApp» es un enlace a `https://wa.me/51900000001`, **sin texto**: un enlace con el código quedaría en el historial del navegador. Con `noopener noreferrer`.
 - Queda en el portapapeles de la computadora hasta copiar otra cosa.
+- El código se va a los 30 minutos sin tocar nada, con la sesión (020). En el recuadro va con espacios comunes, para poder copiarlo a mano.
 - En las imágenes, siempre `1234 5678 9012`.

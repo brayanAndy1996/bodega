@@ -88,6 +88,8 @@ pub struct ListaProductos {
     pub productos: Vec<Producto>,
     /// Falta más: hay que pedir otra vez desde la `version` del último.
     pub hay_mas: bool,
+    /// La bodega está en «Solo ver»: no se puede empezar una venta ni anotar nada. Va en cada página.
+    pub solo_ver: bool,
 }
 
 /// Cuerpo de los 409 al guardar un producto, su foto o su stock: un error con el producto que choca.

@@ -26,7 +26,7 @@ pub struct VentaMarcada {
     /// Todavía no la revisó el dueño.
     pub nueva: bool,
     /// Uno por cada marca, en el orden en que está escrito `Motivo`.
-    #[schema(min_items = 1, max_items = 6)]
+    #[schema(min_items = 1, max_items = 7)]
     pub motivos: Vec<Motivo>,
 }
 
@@ -69,6 +69,8 @@ pub enum Motivo {
         #[schema(minimum = 0, example = 0)]
         mas: i64,
     },
+    /// Se hizo cuando la bodega ya estaba en «Solo ver».
+    EnSoloVer,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]

@@ -65,6 +65,7 @@ fn motivo(por_que: PorQue) -> Motivo {
                 mas: varios.mas,
             }
         }
+        PorQue::EnSoloVer => Motivo::EnSoloVer,
     }
 }
 
@@ -152,7 +153,7 @@ pub async fn revisar(
     let revisar = async {
         let mut escritura = estado.base.escribir(quien.bodega).await?;
         let nuevas = escritura.revisar_marcadas(hasta).await?;
-        escritura.confirmar().await?;
+        escritura.confirmar_aunque_solo_ver().await?;
         Ok(nuevas)
     };
     let nuevas = estado.en_su_turno(quien.bodega, revisar).await?;

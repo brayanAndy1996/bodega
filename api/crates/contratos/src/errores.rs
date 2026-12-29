@@ -51,6 +51,8 @@ pub enum CodigoError {
     ProveedorInvalido,
     /// 403: la ruta es solo para el dueño.
     SoloDueno,
+    /// 403: la bodega está en «Solo ver». Se mira todo y no se guarda nada nuevo.
+    SoloVer,
     /// 409: el stock se movió mientras la persona contaba. Va con el producto de ahora.
     StockCambiado,
     /// 409: el producto ya no se vende por unidad, o por kilo, como decía el pedido. Va con el
@@ -62,6 +64,9 @@ pub enum CodigoError {
     VentaInvalida,
     /// 409: ese identificador ya es de otra venta. Queda la primera, sin cambios.
     VentaYaGuardada,
+    /// 429: ya llegaron demasiadas ventas hechas en «Solo ver». No se guardó: la app la deja en la cola
+    /// y entra al activarse el plan.
+    VentasEnEspera,
     /// 404: la bodega no tiene esa venta.
     VentaNoExiste,
     /// 409: otra persona, u otro celular, la anuló antes.

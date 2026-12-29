@@ -332,6 +332,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/dueno/suscripcion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * El plan de la bodega y hasta cuándo vale. Solo el dueño.
+         * @description No lleva montos ni pagos.
+         */
+        get: operations["ver_suscripcion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/dueno/ventas-marcadas": {
         parameters: {
             query?: never;
@@ -1016,7 +1036,7 @@ export interface components {
          * @description Qué salió mal. La app decide con esto; el texto es para la persona.
          * @enum {string}
          */
-        CodigoError: "pedido_invalido" | "credenciales_invalidas" | "sesion_cerrada" | "pin_actual_errado" | "celular_registrado" | "nombre_invalido" | "celular_invalido" | "pin_invalido" | "pin_facil" | "pin_igual" | "nombre_de_producto_invalido" | "codigo_invalido" | "codigo_de_otra_tienda" | "precio_invalido" | "producto_no_existe" | "codigo_repetido" | "producto_cambiado" | "cantidad_invalida" | "minimo_invalido" | "vencimiento_invalido" | "costo_invalido" | "proveedor_invalido" | "solo_dueno" | "stock_cambiado" | "forma_cambiada" | "ya_guardado" | "venta_invalida" | "venta_ya_guardada" | "venta_no_existe" | "venta_ya_anulada" | "nombre_de_cliente_invalido" | "cliente_no_existe" | "cliente_ya_guardado" | "cliente_cambiado" | "pago_invalido" | "pago_no_existe" | "pago_ya_guardado" | "pago_mayor_que_la_deuda" | "tope_de_celulares" | "celular_no_existe" | "concepto_invalido" | "gasto_invalido" | "fecha_invalida" | "gasto_ya_guardado" | "gasto_no_existe" | "compra_no_existe" | "etiquetas_invalidas" | "foto_invalida" | "foto_no_existe" | "foto_cambiada" | "tope_de_fotos" | "sin_lugar_para_fotos" | "bodega_no_existe" | "bodega_cambiada" | "activacion_no_existe" | "activacion_ya_guardada" | "meses_invalidos" | "monto_invalido" | "codigo_de_pin_errado" | "bodega_sin_dueno" | "bodega_activada" | "demasiados_intentos" | "demasiados_ingresos" | "conexion_frenada" | "registros_frenados" | "demasiados_codigos" | "no_disponible";
+        CodigoError: "pedido_invalido" | "credenciales_invalidas" | "sesion_cerrada" | "pin_actual_errado" | "celular_registrado" | "nombre_invalido" | "celular_invalido" | "pin_invalido" | "pin_facil" | "pin_igual" | "nombre_de_producto_invalido" | "codigo_invalido" | "codigo_de_otra_tienda" | "precio_invalido" | "producto_no_existe" | "codigo_repetido" | "producto_cambiado" | "cantidad_invalida" | "minimo_invalido" | "vencimiento_invalido" | "costo_invalido" | "proveedor_invalido" | "solo_dueno" | "solo_ver" | "stock_cambiado" | "forma_cambiada" | "ya_guardado" | "venta_invalida" | "venta_ya_guardada" | "ventas_en_espera" | "venta_no_existe" | "venta_ya_anulada" | "nombre_de_cliente_invalido" | "cliente_no_existe" | "cliente_ya_guardado" | "cliente_cambiado" | "pago_invalido" | "pago_no_existe" | "pago_ya_guardado" | "pago_mayor_que_la_deuda" | "tope_de_celulares" | "celular_no_existe" | "concepto_invalido" | "gasto_invalido" | "fecha_invalida" | "gasto_ya_guardado" | "gasto_no_existe" | "compra_no_existe" | "etiquetas_invalidas" | "foto_invalida" | "foto_no_existe" | "foto_cambiada" | "tope_de_fotos" | "sin_lugar_para_fotos" | "bodega_no_existe" | "bodega_cambiada" | "activacion_no_existe" | "activacion_ya_guardada" | "meses_invalidos" | "monto_invalido" | "codigo_de_pin_errado" | "bodega_sin_dueno" | "bodega_activada" | "demasiados_intentos" | "demasiados_ingresos" | "conexion_frenada" | "registros_frenados" | "demasiados_codigos" | "no_disponible";
         /** @description Mercadería que anotó el dueño. */
         Compra: {
             /**
@@ -1554,6 +1574,8 @@ export interface components {
             /** @description Falta más: hay que pedir otra vez desde la `version` del último. */
             hay_mas: boolean;
             productos: components["schemas"]["Producto"][];
+            /** @description La bodega está en «Solo ver»: no se puede empezar una venta ni anotar nada. Va en cada página. */
+            solo_ver: boolean;
         };
         /** @description Un producto y todo lo que se vendió de él en el periodo. */
         MasVendido: {
@@ -1590,6 +1612,37 @@ export interface components {
          * @enum {string}
          */
         MedioDePago: "efectivo" | "yape_plin" | "tarjeta" | "fiado";
+        /** @description Lo que el dueño ve de su plan. */
+        MiSuscripcion: {
+            /** @description El administrador movió el plan hoy, y hay un pago que vale. */
+            cambio_hoy: boolean;
+            /**
+             * Format: int32
+             * @description Cuántos pueden estar abiertos a la vez.
+             * @example 5
+             */
+            celulares: number;
+            estado: components["schemas"]["EstadoDeBodega"];
+            plan: components["schemas"]["Plan"];
+            /**
+             * Format: int32
+             * @description Días que faltan para `ultimo_dia`; 0 es hoy. Vacío si ya pasó.
+             * @example 3
+             */
+            quedan?: number | null;
+            /**
+             * @description El último día de Lima cubierto por la prueba o por lo pagado.
+             * @example 2027-02-06
+             */
+            ultimo_dia: string;
+            /**
+             * @description El último día de gracia: después queda en «Solo ver».
+             * @example 2027-02-11
+             */
+            vende_hasta: string;
+            /** @description Hoy es `vende_hasta`. */
+            vende_hasta_hoy: boolean;
+        };
         /** @description Por qué hay que mirarla. Los productos son 3 como máximo; `mas` dice cuántos no salen. */
         Motivo: {
             /**
@@ -1642,6 +1695,9 @@ export interface components {
             /** @enum {string} */
             motivo: "llego_tras_contar";
             productos: components["schemas"]["Contado"][];
+        } | {
+            /** @enum {string} */
+            motivo: "en_solo_ver";
         };
         /**
          * @description Por qué se corrige el stock.
@@ -2343,6 +2399,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorApi"];
                 };
             };
+            /** @description solo_ver */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
             /** @description cliente_ya_guardado */
             409: {
                 headers: {
@@ -2486,6 +2551,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorApi"];
                 };
             };
+            /** @description solo_ver */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
             /** @description cliente_no_existe */
             404: {
                 headers: {
@@ -2569,6 +2643,15 @@ export interface operations {
             };
             /** @description sesion_cerrada */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description solo_ver */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2770,7 +2853,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorApi"];
                 };
             };
-            /** @description solo_dueno */
+            /** @description solo_dueno o solo_ver */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3009,7 +3092,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorApi"];
                 };
             };
-            /** @description solo_dueno */
+            /** @description solo_dueno o solo_ver */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3090,7 +3173,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorApi"];
                 };
             };
-            /** @description solo_dueno */
+            /** @description solo_dueno o solo_ver */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3171,7 +3254,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorApi"];
                 };
             };
-            /** @description solo_dueno */
+            /** @description solo_dueno o solo_ver */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3269,7 +3352,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorApi"];
                 };
             };
-            /** @description solo_dueno */
+            /** @description solo_dueno o solo_ver */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3416,7 +3499,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorApi"];
                 };
             };
-            /** @description solo_dueno */
+            /** @description solo_dueno o solo_ver */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3479,6 +3562,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResumenDueno"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description solo_dueno */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    ver_suscripcion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cómo está hoy, según el servidor */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MiSuscripcion"];
                 };
             };
             /** @description sesion_cerrada */
@@ -3811,6 +3941,15 @@ export interface operations {
             };
             /** @description sesion_cerrada */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description solo_ver */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4669,6 +4808,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorApi"];
                 };
             };
+            /** @description solo_ver */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
             /** @description producto_no_existe */
             404: {
                 headers: {
@@ -4755,6 +4903,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorApi"];
                 };
             };
+            /** @description solo_ver */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
             /** @description producto_no_existe */
             404: {
                 headers: {
@@ -4827,6 +4984,15 @@ export interface operations {
             };
             /** @description sesion_cerrada */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description solo_ver */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5233,8 +5399,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorApi"];
                 };
             };
-            /** @description venta_invalida */
+            /** @description venta_invalida: también si se hizo más de 3 días después de quedar la bodega en «Solo ver» */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description ventas_en_espera: la app la deja en la cola */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5297,6 +5472,15 @@ export interface operations {
             };
             /** @description sesion_cerrada */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description solo_ver */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

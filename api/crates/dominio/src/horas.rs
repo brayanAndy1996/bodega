@@ -1,4 +1,4 @@
-//! Cuándo se hizo una venta y si todavía se podía vender (RF-087 y RF-088, ADR 0006).
+//! Cuándo se hizo una venta y si todavía se podía vender (RF-087 y RF-088, ADR 0006 y 0016).
 //!
 //! Todas las horas son milisegundos desde 1970. El reloj de un celular no es de fiar: de él solo
 //! se usa cuánto tiempo pasó entre vender y enviar.
@@ -77,4 +77,14 @@ pub fn situar(relojes: Relojes, sesion: Tramo, apartado: Option<i64>) -> Option<
         corregida,
         cierre: tras_su_cierre.or(apartado),
     })
+}
+
+/// Si una venta se hizo cuando la bodega ya estaba en «Solo ver», que empezó en `desde` (`valores.md` de
+/// la 022, «Ventas que llegan»). `None`: se hizo más de [`PLAZO`] después y no se acepta.
+///
+/// Se suma a [`situar`] y no la cambia. Aquí también se toleran [`TOLERANCIA`], y a un celular que
+/// corrigió su hora no se le mira el plazo.
+pub fn en_solo_ver(relojes: Relojes, desde: i64) -> Option<bool> {
+    let _ = (relojes, desde);
+    todo!("spec 022, B1")
 }

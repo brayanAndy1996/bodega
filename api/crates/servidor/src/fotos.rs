@@ -310,6 +310,7 @@ impl Puesto<'_> {
         (status = 200, description = "El producto con su foto, o ya la tenía", body = Producto),
         (status = 400, description = "pedido_invalido", body = ErrorApi),
         (status = 401, description = "sesion_cerrada", body = ErrorApi),
+        (status = 403, description = "solo_ver", body = ErrorApi),
         (status = 404, description = "producto_no_existe", body = ErrorApi),
         (status = 409, description = "foto_cambiada o tope_de_fotos", body = ChoqueProducto),
         (status = 422, description = "foto_invalida", body = ErrorApi),
@@ -451,6 +452,7 @@ async fn recibir_y_poner(
         (status = 200, description = "El producto sin foto, o ya no tenía", body = Producto),
         (status = 400, description = "pedido_invalido", body = ErrorApi),
         (status = 401, description = "sesion_cerrada", body = ErrorApi),
+        (status = 403, description = "solo_ver", body = ErrorApi),
         (status = 404, description = "producto_no_existe", body = ErrorApi),
         (status = 409, description = "foto_cambiada", body = ChoqueProducto),
         (status = 503, description = "no_disponible", body = ErrorApi)

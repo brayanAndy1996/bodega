@@ -130,6 +130,7 @@ pub async fn listar(
         (status = 201, description = "Creado", body = Cliente),
         (status = 400, description = "pedido_invalido", body = ErrorApi),
         (status = 401, description = "sesion_cerrada", body = ErrorApi),
+        (status = 403, description = "solo_ver", body = ErrorApi),
         (status = 409, description = "cliente_ya_guardado", body = ChoqueCliente),
         (status = 422, description = "nombre_de_cliente_invalido o celular_invalido", body = ErrorApi),
         (status = 503, description = "no_disponible", body = ErrorApi)
@@ -175,7 +176,7 @@ pub async fn crear(
         (status = 200, description = "Corregido, o ya estaba así", body = Cliente),
         (status = 400, description = "pedido_invalido", body = ErrorApi),
         (status = 401, description = "sesion_cerrada", body = ErrorApi),
-        (status = 403, description = "solo_dueno", body = ErrorApi),
+        (status = 403, description = "solo_dueno o solo_ver", body = ErrorApi),
         (status = 404, description = "cliente_no_existe", body = ErrorApi),
         (status = 409, description = "cliente_cambiado", body = ChoqueCliente),
         (status = 422, description = "nombre_de_cliente_invalido o celular_invalido", body = ErrorApi),

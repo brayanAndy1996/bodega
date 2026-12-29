@@ -25,6 +25,7 @@ mod pagos;
 mod permisos;
 mod productos;
 mod resumen;
+mod solo_ver;
 mod stock;
 mod suscripcion;
 mod ventas;
@@ -57,6 +58,7 @@ pub use marcadas::{
 pub use pagos::{Pagado, PagoAnulado, PagoDeCliente};
 pub use productos::{DatosProducto, Guardado, PAGINA, Producto};
 pub use resumen::{DiaVendido, Ganancia, Ganancias, Gastado, MasVendido, Periodo, Resumen};
+pub use solo_ver::{Suscripcion, es_solo_ver};
 pub use sqlx::Error;
 pub use stock::{Correccion, DeCompra, Llegada, Motivo, Movido};
 pub use suscripcion::{

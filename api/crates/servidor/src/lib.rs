@@ -54,6 +54,7 @@ mod productos;
 mod resumen;
 mod sesion;
 mod stock;
+mod suscripcion;
 mod ventas;
 
 pub use administrador::{NoSeGuardo, crear_administrador};
@@ -234,6 +235,7 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
         pin_olvidado::crear,
         celulares::ver,
         celulares::cerrar,
+        suscripcion::ver,
         productos::listar,
         productos::guardar,
         fotos::poner,
@@ -392,6 +394,7 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
             "/v1/dueno/celulares/{celular_id}",
             delete(celulares::cerrar),
         )
+        .route("/v1/dueno/suscripcion", get(suscripcion::ver))
         .route("/v1/productos", get(productos::listar))
         .route("/v1/productos/{producto_id}", put(productos::guardar))
         .route(

@@ -274,6 +274,16 @@
               }
             }
           },
+          "403": {
+            "description": "solo_ver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
           "409": {
             "description": "cliente_ya_guardado",
             "content": {
@@ -479,6 +489,16 @@
               }
             }
           },
+          "403": {
+            "description": "solo_ver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
           "404": {
             "description": "cliente_no_existe",
             "content": {
@@ -589,6 +609,16 @@
           },
           "401": {
             "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "solo_ver",
             "content": {
               "application/json": {
                 "schema": {
@@ -849,7 +879,7 @@
             }
           },
           "403": {
-            "description": "solo_dueno",
+            "description": "solo_dueno o solo_ver",
             "content": {
               "application/json": {
                 "schema": {
@@ -1171,7 +1201,7 @@
             }
           },
           "403": {
-            "description": "solo_dueno",
+            "description": "solo_dueno o solo_ver",
             "content": {
               "application/json": {
                 "schema": {
@@ -1279,7 +1309,7 @@
             }
           },
           "403": {
-            "description": "solo_dueno",
+            "description": "solo_dueno o solo_ver",
             "content": {
               "application/json": {
                 "schema": {
@@ -1387,7 +1417,7 @@
             }
           },
           "403": {
-            "description": "solo_dueno",
+            "description": "solo_dueno o solo_ver",
             "content": {
               "application/json": {
                 "schema": {
@@ -1514,7 +1544,7 @@
             }
           },
           "403": {
-            "description": "solo_dueno",
+            "description": "solo_dueno o solo_ver",
             "content": {
               "application/json": {
                 "schema": {
@@ -1706,7 +1736,7 @@
             }
           },
           "403": {
-            "description": "solo_dueno",
+            "description": "solo_dueno o solo_ver",
             "content": {
               "application/json": {
                 "schema": {
@@ -1777,6 +1807,63 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ResumenDueno"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "solo_dueno",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/v1/dueno/suscripcion": {
+      "get": {
+        "tags": [
+          "dueno"
+        ],
+        "summary": "El plan de la bodega y hasta cuándo vale. Solo el dueño.",
+        "description": "No lleva montos ni pagos.",
+        "operationId": "ver_suscripcion",
+        "responses": {
+          "200": {
+            "description": "Cómo está hoy, según el servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MiSuscripcion"
                 }
               }
             }
@@ -2212,6 +2299,16 @@
           },
           "401": {
             "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "solo_ver",
             "content": {
               "application/json": {
                 "schema": {
@@ -3313,6 +3410,16 @@
               }
             }
           },
+          "403": {
+            "description": "solo_ver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
           "404": {
             "description": "producto_no_existe",
             "content": {
@@ -3443,6 +3550,16 @@
               }
             }
           },
+          "403": {
+            "description": "solo_ver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
           "404": {
             "description": "producto_no_existe",
             "content": {
@@ -3541,6 +3658,16 @@
           },
           "401": {
             "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "solo_ver",
             "content": {
               "application/json": {
                 "schema": {
@@ -4048,7 +4175,17 @@
             }
           },
           "422": {
-            "description": "venta_invalida",
+            "description": "venta_invalida: también si se hizo más de 3 días después de quedar la bodega en «Solo ver»",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ventas_en_espera: la app la deja en la cola",
             "content": {
               "application/json": {
                 "schema": {
@@ -4137,6 +4274,16 @@
           },
           "401": {
             "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "solo_ver",
             "content": {
               "application/json": {
                 "schema": {
@@ -4668,11 +4815,13 @@
           "costo_invalido",
           "proveedor_invalido",
           "solo_dueno",
+          "solo_ver",
           "stock_cambiado",
           "forma_cambiada",
           "ya_guardado",
           "venta_invalida",
           "venta_ya_guardada",
+          "ventas_en_espera",
           "venta_no_existe",
           "venta_ya_anulada",
           "nombre_de_cliente_invalido",
@@ -5964,7 +6113,8 @@
         "description": "Respuesta de `GET /v1/productos`: lo que cambió, de lo más antiguo a lo más reciente.",
         "required": [
           "productos",
-          "hay_mas"
+          "hay_mas",
+          "solo_ver"
         ],
         "properties": {
           "hay_mas": {
@@ -5976,6 +6126,10 @@
             "items": {
               "$ref": "#/components/schemas/Producto"
             }
+          },
+          "solo_ver": {
+            "type": "boolean",
+            "description": "La bodega está en «Solo ver»: no se puede empezar una venta ni anotar nada. Va en cada página."
           }
         }
       },
@@ -6037,6 +6191,64 @@
           "tarjeta",
           "fiado"
         ]
+      },
+      "MiSuscripcion": {
+        "type": "object",
+        "description": "Lo que el dueño ve de su plan.",
+        "required": [
+          "plan",
+          "estado",
+          "ultimo_dia",
+          "vende_hasta",
+          "vende_hasta_hoy",
+          "celulares",
+          "cambio_hoy"
+        ],
+        "properties": {
+          "cambio_hoy": {
+            "type": "boolean",
+            "description": "El administrador movió el plan hoy, y hay un pago que vale."
+          },
+          "celulares": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Cuántos pueden estar abiertos a la vez.",
+            "example": 5,
+            "minimum": 1
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoDeBodega"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/Plan"
+          },
+          "quedan": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Días que faltan para `ultimo_dia`; 0 es hoy. Vacío si ya pasó.",
+            "example": 3,
+            "minimum": 0
+          },
+          "ultimo_dia": {
+            "type": "string",
+            "description": "El último día de Lima cubierto por la prueba o por lo pagado.",
+            "example": "2027-02-06",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "vende_hasta": {
+            "type": "string",
+            "description": "El último día de gracia: después queda en «Solo ver».",
+            "example": "2027-02-11",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "vende_hasta_hoy": {
+            "type": "boolean",
+            "description": "Hoy es `vende_hasta`."
+          }
+        }
       },
       "Motivo": {
         "oneOf": [
@@ -6192,6 +6404,21 @@
                 "items": {
                   "$ref": "#/components/schemas/Contado"
                 }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Se hizo cuando la bodega ya estaba en «Solo ver».",
+            "required": [
+              "motivo"
+            ],
+            "properties": {
+              "motivo": {
+                "type": "string",
+                "enum": [
+                  "en_solo_ver"
+                ]
               }
             }
           }
@@ -7130,7 +7357,7 @@
               "$ref": "#/components/schemas/Motivo"
             },
             "description": "Uno por cada marca, en el orden en que está escrito `Motivo`.",
-            "maxItems": 6,
+            "maxItems": 7,
             "minItems": 1
           },
           "nueva": {

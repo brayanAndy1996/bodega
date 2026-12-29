@@ -77,6 +77,8 @@ pub async fn listar(
     Ok(Json(ListaProductos {
         productos: productos.into_iter().map(para_la_app).collect(),
         hay_mas,
+        // spec 022, B1: lo que diga la misma lectura.
+        solo_ver: false,
     }))
 }
 
@@ -94,6 +96,7 @@ pub async fn listar(
         (status = 201, description = "Creado", body = Producto),
         (status = 400, description = "pedido_invalido", body = ErrorApi),
         (status = 401, description = "sesion_cerrada", body = ErrorApi),
+        (status = 403, description = "solo_ver", body = ErrorApi),
         (status = 404, description = "producto_no_existe", body = ErrorApi),
         (status = 409, description = "codigo_repetido o producto_cambiado", body = ChoqueProducto),
         (status = 422, description = "codigo_invalido, codigo_de_otra_tienda, nombre_de_producto_invalido, precio_invalido, cantidad_invalida, minimo_invalido o vencimiento_invalido", body = ErrorApi),

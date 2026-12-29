@@ -32,6 +32,7 @@ mod panel;
 mod productos;
 mod resumen;
 mod stock;
+mod suscripcion;
 mod ventas;
 
 pub use acceso::{
@@ -68,6 +69,7 @@ pub use stock::{
     Costo, DatosCorreccion, DatosLlegada, DatosLlegadaDueno, DatosProductoDueno, MotivoCorreccion,
     ProductoDueno,
 };
+pub use suscripcion::MiSuscripcion;
 pub use ventas::{
     AlAnular, DatosAnulacion, DatosVenta, LineaDeVenta, LineaGuardada, MedioDePago, Pago,
     SumaDelDia, VentaAnulada, VentaDeLista, VentaDetalle, VentaGuardada, VentasDelDia,

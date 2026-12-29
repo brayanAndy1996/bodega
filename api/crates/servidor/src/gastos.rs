@@ -149,7 +149,7 @@ pub async fn ver(
         (status = 201, description = "Anotado", body = Gasto),
         (status = 400, description = "pedido_invalido", body = ErrorApi),
         (status = 401, description = "sesion_cerrada", body = ErrorApi),
-        (status = 403, description = "solo_dueno", body = ErrorApi),
+        (status = 403, description = "solo_dueno o solo_ver", body = ErrorApi),
         (status = 409, description = "gasto_ya_guardado", body = ErrorApi),
         (status = 422, description = "concepto_invalido, gasto_invalido o fecha_invalida", body = ErrorApi),
         (status = 503, description = "no_disponible", body = ErrorApi)
@@ -204,7 +204,7 @@ pub async fn anotar(
         (status = 200, description = "Quedó quitado, ahora o antes", body = Gasto),
         (status = 400, description = "pedido_invalido", body = ErrorApi),
         (status = 401, description = "sesion_cerrada", body = ErrorApi),
-        (status = 403, description = "solo_dueno", body = ErrorApi),
+        (status = 403, description = "solo_dueno o solo_ver", body = ErrorApi),
         (status = 404, description = "gasto_no_existe", body = ErrorApi),
         (status = 503, description = "no_disponible", body = ErrorApi)
     )

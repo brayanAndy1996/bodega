@@ -207,6 +207,7 @@ pub async fn ver(
         (status = 201, description = "Anulada", body = VentaAnulada),
         (status = 400, description = "pedido_invalido", body = ErrorApi),
         (status = 401, description = "sesion_cerrada", body = ErrorApi),
+        (status = 403, description = "solo_ver", body = ErrorApi),
         (status = 404, description = "venta_no_existe", body = ErrorApi),
         (status = 409, description = "venta_ya_anulada", body = ErrorApi),
         (status = 503, description = "no_disponible", body = ErrorApi)

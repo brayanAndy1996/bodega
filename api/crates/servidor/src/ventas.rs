@@ -121,7 +121,8 @@ fn revisar(pedido: &DatosVenta) -> Option<(Vec<LineaVendida>, datos::Pago, Cuent
         (status = 401, description = "sesion_cerrada", body = ErrorApi),
         (status = 404, description = "producto_no_existe o cliente_no_existe", body = ErrorApi),
         (status = 409, description = "venta_ya_guardada", body = ErrorApi),
-        (status = 422, description = "venta_invalida", body = ErrorApi),
+        (status = 422, description = "venta_invalida: también si se hizo más de 3 días después de quedar la bodega en «Solo ver»", body = ErrorApi),
+        (status = 429, description = "ventas_en_espera: la app la deja en la cola", body = ErrorApi),
         (status = 503, description = "no_disponible", body = ErrorApi)
     )
 )]
@@ -155,6 +156,7 @@ pub async fn vender(
         hora: pedido.hora,
         reloj: pedido.reloj,
         momento: situar(relojes, sesion, entrega.apartado),
+        ahora: relojes.ahora,
     };
     let guardar = async {
         let mut escritura = estado.base.escribir(quien.bodega).await?;
@@ -164,7 +166,7 @@ pub async fn vender(
             None => None,
         };
         if matches!(vendido, Vendido::Nueva(_)) {
-            escritura.confirmar().await?;
+            escritura.confirmar_aunque_solo_ver().await?;
         }
         Ok((vendido, cliente))
     };
@@ -182,6 +184,8 @@ pub async fn vender(
         }
         Vendido::Repetida { total, productos } => (StatusCode::OK, total, productos),
         Vendido::FueraDePlazo => return Err(Fallo::fuera_de_plazo()),
+        Vendido::TardeEnSoloVer => return Err(Fallo::tarde_en_solo_ver()),
+        Vendido::EnEspera => return Err(CodigoError::VentasEnEspera.into()),
         Vendido::YaGuardada => return Err(CodigoError::VentaYaGuardada.into()),
         Vendido::NoExiste => return Err(CodigoError::ProductoNoExiste.into()),
         Vendido::ClienteNoExiste => return Err(CodigoError::ClienteNoExiste.into()),

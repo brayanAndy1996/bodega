@@ -101,6 +101,16 @@ impl Fallo {
         }
     }
 
+    /// Lo mismo cuando la bodega ya estaba en «Solo ver», y con el mismo código por lo mismo.
+    pub(crate) fn tarde_en_solo_ver() -> Self {
+        Self {
+            mensaje: Some(
+                "Esta venta se hizo más de 3 días después de que tu bodega quedó en «Solo ver». Anótala en tu cuaderno. Si se activa tu plan, toca «Probar otra vez».",
+            ),
+            ..CodigoError::VentaInvalida.into()
+        }
+    }
+
     /// El mismo fallo con el texto del panel, donde se entra con usuario, contraseña y código.
     pub(crate) fn en_el_panel(self) -> Self {
         let mensaje = match self.codigo {
@@ -156,6 +166,10 @@ impl Fallo {
 
 impl From<datos::Error> for Fallo {
     fn from(error: datos::Error) -> Self {
+        // La base contestó: con un fallo interno se cerraría la fila de esa bodega.
+        if datos::es_solo_ver(&error) {
+            return CodigoError::SoloVer.into();
+        }
         Self::interno(&datos::motivo(&error))
     }
 }
@@ -309,6 +323,10 @@ impl IntoResponse for Fallo {
                 "Escribe el proveedor con letras o números, 60 como máximo, o déjalo vacío.",
             ),
             C::SoloDueno => (StatusCode::FORBIDDEN, "Eso solo lo puede ver el dueño."),
+            C::SoloVer => (
+                StatusCode::FORBIDDEN,
+                "Tu bodega está en «Solo ver»: puedes mirar todo, pero no anotar nada nuevo.",
+            ),
             C::StockCambiado => (
                 StatusCode::CONFLICT,
                 "El stock cambió mientras contabas. Revisa tu cuenta y guarda otra vez.",
@@ -328,6 +346,10 @@ impl IntoResponse for Fallo {
             C::VentaYaGuardada => (
                 StatusCode::CONFLICT,
                 "Esta venta ya se había guardado con otros datos. Vale la primera.",
+            ),
+            C::VentasEnEspera => (
+                StatusCode::TOO_MANY_REQUESTS,
+                "Hay muchas ventas por entrar. Siguen guardadas en este celular y entrarán cuando se active el plan.",
             ),
             C::VentaNoExiste => (StatusCode::NOT_FOUND, "Esa venta no está en tus cuentas."),
             C::VentaYaAnulada => (

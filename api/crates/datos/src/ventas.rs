@@ -26,6 +26,8 @@ pub struct Venta<'a> {
     pub reloj: i64,
     /// Cuándo se hizo, según el servidor. `None`: fuera de plazo.
     pub momento: Option<Momento>,
+    /// Cuándo llegó, según el servidor. Con las dos de arriba dice si se hizo en «Solo ver».
+    pub ahora: i64,
 }
 
 /// Una línea de la venta, con su importe ya calculado.
@@ -184,6 +186,10 @@ pub enum Vendido {
     },
     /// Se hizo cuando ya no se podía vender, y habían pasado más de 3 días.
     FueraDePlazo,
+    /// Se hizo más de 3 días después de quedar la bodega en «Solo ver».
+    TardeEnSoloVer,
+    /// Ya llegaron demasiadas hechas en «Solo ver»: tiene que esperar en el celular.
+    EnEspera,
     /// Ese identificador ya es de otra venta.
     YaGuardada,
     /// La bodega no tiene alguno de los productos.

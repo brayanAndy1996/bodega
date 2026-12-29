@@ -38,6 +38,7 @@ pub enum PorQue {
     PrecioDistinto(Varios<ConOtroPrecio>),
     FormaCambiada(Varios<DeOtraForma>),
     LlegoTrasContar(Varios<Contado>),
+    EnSoloVer,
 }
 
 /// Los primeros tres productos, sin repetir, y cuántos más hay.

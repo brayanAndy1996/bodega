@@ -12,7 +12,7 @@
 | `POST /v1/panel/bodegas/{bodega_id}/codigos-de-pin` | el administrador | 201 `CodigoDePin` |
 | `PUT /v1/panel/bodegas/{bodega_id}/liberacion` | el administrador | 200 con la bodega como quedó |
 
-En el panel vale el orden de la 020; el 429 va al final.
+En el panel vale el orden de la 020; el 429 va al final. Las dos rutas nuevas del panel no llevan cuerpo; `{}` también vale, y otra cosa da 400.
 
 ## Errores nuevos
 
@@ -54,6 +54,7 @@ El segundo se dice aunque la persona ya no esté activa; con los demás motivos 
 - El intento bueno se devuelve. No cuenta en «Ingresos».
 - **No mira el tope de Negocio**: podrían quedar seis (la 013 ya lo admite). Si no, cinco vendedores dejarían afuera al dueño.
 - `restablecido` es cuándo se creó el código.
+- Se puede poner el mismo PIN de antes: no se dice que era ese.
 
 ## Qué pasa con cada cosa
 
@@ -128,7 +129,7 @@ Un código errado no se anota: cualquiera llenaría la tabla.
 
 ## El contacto
 
-`CONTACTO_WHATSAPP`, en `infra/.env`, que git ignora. Un celular, con las reglas de la 002. Vacío o sin la variable: no hay. Mal escrito, el servidor no arranca: «CONTACTO_WHATSAPP no sirve: escribe un celular de 9 números». Nunca va en el repositorio, en un registro ni en una captura; en los ejemplos, `900 000 009`.
+`CONTACTO_WHATSAPP`, en `infra/.env`, que git ignora. Un celular, con las reglas de la 002. Vacío, solo espacios o sin la variable: no hay. Mal escrito, el servidor no arranca: «CONTACTO_WHATSAPP no sirve: escribe un celular de 9 números». Nunca va en el repositorio, en un registro ni en una captura; en los ejemplos, `900 000 009`.
 
 ## En la app
 

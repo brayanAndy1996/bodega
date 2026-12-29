@@ -212,24 +212,47 @@ describe('CA-17 · crear el código', () => {
     expect((boton('Crear código') as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it('un 503 se puede repetir', async () => {
+  it('tras un 503 tampoco se sabe: lo dice, y se puede repetir', async () => {
     await enOlvido();
     await tocar(casilla(COMPROBE));
     servidor.contestar('crear_codigo', error(503, 'no_disponible'));
     await tocar(boton('Crear código'));
-    noSeLee(...DEL_CODIGO, 'Creando…');
+    avisa(DUDA);
+    noSeLee(...DEL_CODIGO, 'Creando…', MENSAJE.no_disponible);
     servidor.arreglar('crear_codigo');
     await tocar(boton('Crear código'));
     seLee(CODIGO);
   });
 
-  it('con 20 códigos hoy, dice el mensaje del servidor', async () => {
+  // Como en «Ingreso»: minutos y, desde 2 horas, horas; siempre hacia arriba.
+  it.each([
+    [18_000, '5 horas'],
+    [86_400, '24 horas'],
+    [7500, '3 horas'],
+    [7000, '117 minutos'],
+    [30, '1 minuto'],
+  ])('con 20 códigos hoy y una espera de %i segundos: el mensaje y, debajo, «%s»', async (segundos, cuanto) => {
     await enOlvido();
     await tocar(casilla(COMPROBE));
-    servidor.contestar('crear_codigo', error(429, 'demasiados_codigos', { espera_segundos: 7200 }));
+    servidor.contestar('crear_codigo', error(429, 'demasiados_codigos', { espera_segundos: segundos }));
     await tocar(boton('Crear código'));
     avisa(MENSAJE.demasiados_codigos);
+    expect(pagina()).toMatch(
+      new RegExp(`${MENSAJE.demasiados_codigos} ?Prueba otra vez en ${cuanto}\\.`),
+    );
     noSeLee(...DEL_CODIGO, DUDA);
+  });
+
+  it('si el 429 no dice cuánto falta, solo el mensaje; y al salir y volver ya no está', async () => {
+    await enOlvido();
+    await tocar(casilla(COMPROBE));
+    servidor.contestar('crear_codigo', error(429, 'demasiados_codigos'));
+    await tocar(boton('Crear código'));
+    avisa(MENSAJE.demasiados_codigos);
+    noSeLee('Prueba otra vez en', 'NaN', 'undefined');
+    await tocar(boton('Cancelar'));
+    await tocar(boton('Olvidó su PIN'));
+    noSeLee(MENSAJE.demasiados_codigos);
   });
 
   it('si en otra pestaña liberaron el número: lo dice, y trae la bodega de ahora', async () => {

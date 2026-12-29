@@ -1,6 +1,7 @@
 // CA-17 y CA-18 (spec 021): «Crear mi PIN nuevo» (contrato/valores.md, «En la app» y «Leer el código»;
 // docs/diseno 44). Pegar el mensaje, ir a WhatsApp y volver, no tener respuesta, y dónde NO quedan el código
 // ni el PIN.
+import { router } from 'expo-router';
 import { act } from 'expo-router/testing-library';
 
 import { cerrarApp } from '../productos/tests/catalogo';
@@ -474,6 +475,23 @@ describe('CA-18 y CA-20 · el código y los PIN no quedan en ningún lado', () =
     await pulsar(T.tengoCodigo);
     await campo(T.codigo);
     expect(await loEscrito()).toEqual(VACIAS);
+  });
+
+  it('debajo de otra pantalla tampoco queda nada, y al volver está vacía', async () => {
+    const app = await enCrear();
+    await llenarCrear();
+    await pulsar(T.boton);
+    await seLee(MENSAJE.codigoErrado);
+    // Un enlace, por ejemplo, la tapa sin cerrarla.
+    await act(() => router.push('/ingreso'));
+    await avanzar(500);
+    expect(app.getPathname()).toBe('/ingreso');
+    for (const secreto of [CODIGO, PIN_NUEVO, CELULAR]) expect(dondeEsta(app, secreto)).toEqual([]);
+    await act(() => router.back());
+    await avanzar(500);
+    expect(app.getPathname()).toBe('/crear-pin');
+    expect(await loEscrito()).toEqual(VACIAS);
+    noDice(MENSAJE.codigoErrado);
   });
 
   it('tras «Pedir otro código» y volver con el nuevo, las casillas están vacías', async () => {

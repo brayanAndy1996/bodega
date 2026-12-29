@@ -239,13 +239,16 @@ describe('CA-17 · quien vuelve atrás antes de la respuesta', () => {
     expect(screen.queryByText(texto)).toBeNull();
   });
 
-  it('si ya está en la lista, lo dice al abrir Ajustes', async () => {
+  // Desde la 021, «Inicio» también lo dice: ya no espera a que se abra Ajustes.
+  it('si ya está en Inicio, lo dice ahí apenas se sabe, y Ajustes ya no', async () => {
     const responder = await volverAntes();
     await tocar('Volver');
     await tocable('Ajustes');
     await responder({ status: 204 });
+    expect(screen.getAllByText(LISTO)).toHaveLength(1);
     await tocar('Ajustes');
-    expect(await screen.findByText(LISTO)).toBeOnTheScreen();
+    await tocable('Salir');
+    expect(screen.queryByText(LISTO)).toBeNull();
   });
 
   it('si la persona sale, no le aparece a la cuenta que entra después', async () => {

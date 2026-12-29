@@ -5,6 +5,7 @@ import { Linking } from 'react-native';
 
 import { cerrarApp } from '../productos/tests/catalogo';
 import { dice, diceEnOrden, hayBoton, noDice, toqueSeco } from '../ventas/tests/anular';
+import { teclaAtras } from '../productos/tests/stock';
 import { arrancar, boton, botones, leido, pulsar, seLee } from '../ventas/tests/pantallas';
 import { irA } from '../ventas/tests/ventas';
 import {
@@ -261,6 +262,17 @@ describe('CA-17 · «Registro» con un celular que ya tiene cuenta', () => {
       expect(huellasDe(app, secreto)).toEqual([]);
       expect(leido().replace(/\s/g, '')).not.toContain(secreto);
     }
+  });
+
+  it('el botón de atrás del celular vuelve al formulario, con lo escrito', async () => {
+    const atras = teclaAtras();
+    const app = await enYaTiene(servidor);
+    await atras();
+    expect(app.getPathname()).toBe('/registro');
+    noDice(T.yaTiene, T.siEsTuya);
+    expect(await escrito('Nombre de tu bodega')).toBe('Bodega inventada');
+    expect(String(await escrito('Tu celular')).replace(/ /g, '')).toBe(CELULAR);
+    await boton('Crear mi bodega');
   });
 
   it('«Ya tengo cuenta» lleva a «Ingreso», sin la opción de cerrar', async () => {

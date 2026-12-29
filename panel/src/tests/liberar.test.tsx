@@ -218,6 +218,41 @@ describe('CA-21 · la pregunta de liberar', () => {
     expect(hayBoton('Liberar número')).toBe(false);
   });
 
+  // El mismo código de error que en «Olvidó su PIN», con otro mensaje: vale el del servidor.
+  const VEINTE = 'Hoy se liberaron 20 números. Por seguridad, hay que esperar.';
+  it.each([
+    [18_000, '5 horas'],
+    [86_400, '24 horas'],
+    [7500, '3 horas'],
+    [7000, '117 minutos'],
+    [30, '1 minuto'],
+  ])('con 20 liberados hoy y una espera de %i segundos: el mensaje y, debajo, «%s»', async (segundos, cuanto) => {
+    await porLiberar();
+    servidor.contestar(
+      'liberar',
+      error(429, 'demasiados_codigos', { mensaje: VEINTE, espera_segundos: segundos }),
+    );
+    await tocar(boton('Sí, liberar'));
+    // Se lee en la pregunta, que sigue abierta.
+    seLee(PREGUNTA);
+    avisa(VEINTE);
+    expect(pagina()).toMatch(new RegExp(`${VEINTE} ?Prueba otra vez en ${cuanto}\\.`));
+    noSeLee(DUDA, 'Listo.');
+    expect(libre()).toBe(false);
+    await tocar(boton('No'));
+    noSeLee(PREGUNTA, VEINTE, 'Prueba otra vez en');
+    seLee('900 000 001 · Negocio');
+  });
+
+  it('si el 429 no dice cuánto falta, solo el mensaje', async () => {
+    await porLiberar();
+    servidor.contestar('liberar', error(429, 'demasiados_codigos', { mensaje: VEINTE }));
+    await tocar(boton('Sí, liberar'));
+    seLee(PREGUNTA);
+    avisa(VEINTE);
+    noSeLee('Prueba otra vez en', 'NaN', 'undefined');
+  });
+
   it('una que ya no está dice el mensaje', async () => {
     await porLiberar();
     servidor.contestar('liberar', error(404, 'bodega_no_existe'));

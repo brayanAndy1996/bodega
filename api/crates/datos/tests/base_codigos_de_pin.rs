@@ -7,7 +7,7 @@ mod comun;
 
 use comun::celulares::{DIA, HORA, MINUTO, entrar, modelo};
 use comun::codigos::{CODIGO, OTRO_CODIGO, VENDEDOR, crear_codigo, en, restablecer};
-use comun::panel::{EJEMPLO, poner_plan};
+use comun::panel::{EJEMPLO, desde, poner_plan};
 use comun::{
     A, B, CELULAR_A, DUENO_A, HUELLA_A, HUELLA_B, PIN_HASH, PIN_NUEVO, Prueba, QUIEN_A, QUIEN_B,
     celular, preparar,
@@ -51,10 +51,12 @@ async fn ca_01_crear_un_codigo_no_cambia_nada_mas(_: PgPoolOptions, conexion: Pg
     let antes = prueba.foto().await;
     let ahora = prueba.ahora().await;
     let mut de_quien = None;
-    let creado = prueba.base.guardar_codigo_de_pin(EJEMPLO, A, |persona| {
-        de_quien = Some(persona);
-        CODIGO
-    });
+    let creado = prueba
+        .base
+        .guardar_codigo_de_pin(desde(EJEMPLO), A, |persona| {
+            de_quien = Some(persona);
+            CODIGO
+        });
     let CodigoCreado::Guardado { vence } = creado.await.unwrap() else {
         panic!("no se guardó");
     };
@@ -143,7 +145,7 @@ async fn ca_12_sin_su_fila_no_se_crea_el_codigo(_: PgPoolOptions, conexion: PgCo
     let antes = prueba.foto_entera().await;
     let creado = prueba
         .base
-        .guardar_codigo_de_pin(EJEMPLO, A, |_| OTRO_CODIGO);
+        .guardar_codigo_de_pin(desde(EJEMPLO), A, |_| OTRO_CODIGO);
     assert!(creado.await.is_err(), "no avisó");
     assert_eq!(prueba.foto_entera().await, antes);
 }

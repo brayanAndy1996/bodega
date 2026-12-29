@@ -11,7 +11,7 @@ mod comun;
 
 use comun::celulares::{DIA, HORA, MINUTO};
 use comun::codigos::que_paso_al_liberar;
-use comun::panel::{EJEMPLO, activacion, activar, poner_plan, que_paso};
+use comun::panel::{EJEMPLO, activacion, activar, desde, poner_plan, que_paso};
 use comun::{Prueba, celular, preparar};
 use datos::{
     Apertura, CelularAbierto, Cerrado, Cierre, CodigoCreado, Entrada, Huella, NuevoPin, Quien,
@@ -591,7 +591,10 @@ impl Bodega<'_> {
             assert_eq!(persona, dueno);
             huella
         };
-        let creado = self.prueba.base.guardar_codigo_de_pin(EJEMPLO, id, para);
+        let creado = self
+            .prueba
+            .base
+            .guardar_codigo_de_pin(desde(EJEMPLO), id, para);
         let creado = creado.await.unwrap();
         if self.debe.liberada {
             assert_eq!(creado, CodigoCreado::SinDueno, "{:#?}", self.debe);
@@ -654,7 +657,11 @@ impl Bodega<'_> {
     }
 
     async fn liberar(&mut self) {
-        let liberada = self.prueba.base.liberar_numero(EJEMPLO, self.id()).await;
+        let liberada = self
+            .prueba
+            .base
+            .liberar_numero(desde(EJEMPLO), self.id())
+            .await;
         let liberada = que_paso_al_liberar(&liberada.unwrap());
         if self.debe.pagada {
             self.veces.no_se_libero += 1;

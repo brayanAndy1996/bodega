@@ -3,7 +3,7 @@
 use datos::{Base, CodigoCreado, Entrada, Huella, Liberada, Quien, Restablecer};
 use uuid::Uuid;
 
-use super::panel::EJEMPLO;
+use super::panel::{EJEMPLO, desde};
 use super::{A, PIN_HASH, Prueba, QUIEN_A};
 
 /// La huella de un código, como la guarda la base.
@@ -36,7 +36,7 @@ pub fn cerrando(quien: Quien, huella: &Huella) -> Entrada<'_> {
 }
 
 pub async fn crear_codigo(base: &Base, bodega: Uuid, huella: Huella) -> CodigoCreado {
-    let creado = base.guardar_codigo_de_pin(EJEMPLO, bodega, |_| huella);
+    let creado = base.guardar_codigo_de_pin(desde(EJEMPLO), bodega, |_| huella);
     creado.await.unwrap()
 }
 
@@ -66,7 +66,7 @@ pub fn que_paso_al_liberar(liberada: &Liberada) -> &'static str {
 }
 
 pub async fn liberar(base: &Base, bodega: Uuid) -> &'static str {
-    que_paso_al_liberar(&base.liberar_numero(EJEMPLO, bodega).await.unwrap())
+    que_paso_al_liberar(&base.liberar_numero(desde(EJEMPLO), bodega).await.unwrap())
 }
 
 impl Prueba {

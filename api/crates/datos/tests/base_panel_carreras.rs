@@ -6,7 +6,7 @@
 mod comun;
 
 use comun::panel::{
-    EJEMPLO, OTRO_ADMINISTRADOR, activacion, activada, deshecha, fin, que_paso,
+    EJEMPLO, OTRO_ADMINISTRADOR, activacion, activada, desde, deshecha, fin, que_paso,
     que_paso_al_deshacer, ver,
 };
 use comun::{A, B, Prueba, a_la_vez, en_ese_orden, preparar};
@@ -29,12 +29,12 @@ enum Pedido {
 async fn hacer(base: Base, quien: QuienAdministra, pedido: Pedido) -> (String, Option<ConPagos>) {
     let falla = |error: datos::Error| (motivo(&error), None);
     match pedido {
-        Pedido::Activa(activacion) => match base.activar(quien, A, activacion).await {
+        Pedido::Activa(activacion) => match base.activar(desde(quien), A, activacion).await {
             Ok(Activada::Lista(vista)) => ("lista".to_owned(), Some(vista)),
             Ok(otra) => (que_paso(&otra).to_owned(), None),
             Err(error) => falla(error),
         },
-        Pedido::Deshace(id) => match base.deshacer(quien, A, Uuid::from_u128(id)).await {
+        Pedido::Deshace(id) => match base.deshacer(desde(quien), A, Uuid::from_u128(id)).await {
             Ok(Deshecha::Lista(vista)) => ("lista".to_owned(), Some(vista)),
             Ok(otra) => (que_paso_al_deshacer(&otra).to_owned(), None),
             Err(error) => falla(error),

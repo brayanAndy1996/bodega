@@ -8,7 +8,7 @@ use comun::celulares::{DIA, HORA};
 use comun::codigos::{
     CODIGO, OTRO_CODIGO, VENDEDOR, cerrando, en, que_paso_al_liberar, restablecer,
 };
-use comun::panel::EJEMPLO;
+use comun::panel::{EJEMPLO, desde};
 use comun::{A, HUELLA_A, PIN_HASH, Prueba, QUIEN_A, a_la_vez, en_ese_orden, preparar};
 use datos::{Apertura, Base, CodigoCreado, Entrada, Huella, NuevoPin, Restablecer, motivo};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
@@ -42,7 +42,9 @@ async fn hacer(base: Base, pedido: Pedido) -> String {
             usado.map(|creado| si_o_no(creado.is_some()))
         }
         Pedido::Crea(huella) => {
-            let creado = base.guardar_codigo_de_pin(EJEMPLO, A, |_| huella).await;
+            let creado = base
+                .guardar_codigo_de_pin(desde(EJEMPLO), A, |_| huella)
+                .await;
             creado.map(|creado| match creado {
                 CodigoCreado::Guardado { .. } => "sí",
                 CodigoCreado::SinDueno => "sin dueño",
@@ -72,7 +74,7 @@ async fn hacer(base: Base, pedido: Pedido) -> String {
             base.cambiar_pin(cambio).await.map(si_o_no)
         }
         Pedido::Libera => {
-            let liberada = base.liberar_numero(EJEMPLO, A).await;
+            let liberada = base.liberar_numero(desde(EJEMPLO), A).await;
             liberada.map(|liberada| que_paso_al_liberar(&liberada))
         }
     };

@@ -6,8 +6,8 @@
 mod comun;
 
 use comun::panel::{
-    EJEMPLO, OTRO_ADMINISTRADOR, activacion, activada, activar, deshacer, deshecha, fin, que_paso,
-    que_paso_al_deshacer, ver, visto,
+    EJEMPLO, OTRO_ADMINISTRADOR, activacion, activada, activar, desde, deshacer, deshecha, fin,
+    que_paso, que_paso_al_deshacer, ver, visto,
 };
 use comun::resumen::{dia_de_numero, escrito};
 use comun::{A, B, CELULAR_A, Prueba, preparar};
@@ -205,7 +205,7 @@ async fn ca_12_el_pago_se_guarda_como_se_mando(_: PgPoolOptions, conexion: PgCon
             EJEMPLO
         };
         let pedido = activacion(n, plan, meses, monto, va);
-        let respuesta = prueba.base.activar(quien, A, pedido).await.unwrap();
+        let respuesta = prueba.base.activar(desde(quien), A, pedido).await.unwrap();
         let Activada::Lista(vista) = respuesta else {
             panic!("{pedido:?}: {}", que_paso(&respuesta));
         };
@@ -263,7 +263,7 @@ async fn ca_12_repetir_no_activa_otra_vez_ni_revive(_: PgPoolOptions, conexion: 
     let encima = activada(&prueba.base, A, activacion(0xC2, Negocio, 2, 9000, mas)).await;
     assert!(repetir().await == encima, "no es la de ahora");
     let antes = prueba.foto_del_panel().await;
-    let otro = prueba.base.activar(OTRO_ADMINISTRADOR, A, pedido);
+    let otro = prueba.base.activar(desde(OTRO_ADMINISTRADOR), A, pedido);
     assert_eq!(que_paso(&otro.await.unwrap()), "lista");
     assert_eq!(prueba.foto_del_panel().await, antes);
 
@@ -550,10 +550,12 @@ async fn ca_14_sin_su_fila_no_se_activa_ni_se_deshace(
     let antes = prueba.foto_del_panel().await;
     let mas = prueba.mas_meses(queda, 1).await;
     let pedido = activacion(0xC2, Negocio, 1, 3000, mas);
-    let activa = prueba.base.activar(EJEMPLO, A, pedido).await;
+    let activa = prueba.base.activar(desde(EJEMPLO), A, pedido).await;
     assert!(activa.is_err(), "activar no avisó");
     assert_eq!(prueba.foto_del_panel().await, antes);
-    let deshace = prueba.base.deshacer(EJEMPLO, A, Uuid::from_u128(0xC1));
+    let deshace = prueba
+        .base
+        .deshacer(desde(EJEMPLO), A, Uuid::from_u128(0xC1));
     assert!(deshace.await.is_err(), "deshacer no avisó");
     assert_eq!(prueba.foto_del_panel().await, antes);
 }

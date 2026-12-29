@@ -5,7 +5,7 @@
 mod comun;
 
 use comun::celulares::{DIA, HORA, MINUTO, entrar};
-use comun::panel::{activacion, activada, deshecha, fin, ver};
+use comun::panel::{activacion, activada, desde, deshecha, fin, ver};
 use comun::ventas::{Cuando, DeVenta, YAPE, otro, vender, venta};
 use comun::{A, B, PIN_HASH, Prueba, QUIEN_A, en_ese_orden, preparar};
 use datos::{Activada, Apertura, Cierre, Entrada, Quien, Vendido, motivo};
@@ -372,12 +372,12 @@ async fn ca_13_si_otro_entra_a_la_vez_tambien_queda_uno(
                     }
                     let quien = comun::panel::EJEMPLO;
                     if deshaciendo {
-                        let deshecha = base.deshacer(quien, A, pedida.id).await;
+                        let deshecha = base.deshacer(desde(quien), A, pedida.id).await;
                         return deshecha
                             .map(|sale| comun::panel::que_paso_al_deshacer(&sale) == "lista")
                             .map_err(|e| motivo(&e));
                     }
-                    let activada = base.activar(quien, A, pedida).await;
+                    let activada = base.activar(desde(quien), A, pedida).await;
                     activada
                         .map(|sale| matches!(sale, Activada::Lista(_)))
                         .map_err(|e| motivo(&e))

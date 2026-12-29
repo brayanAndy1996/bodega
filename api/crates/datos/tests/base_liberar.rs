@@ -7,7 +7,7 @@ mod comun;
 use comun::celulares::{DIA, HORA, MINUTO, entrar};
 use comun::codigos::{CODIGO, OTRO_CODIGO, VENDEDOR, crear_codigo, en, liberar, restablecer};
 use comun::panel::{
-    EJEMPLO, OTRO_ADMINISTRADOR, activacion, activada, activar, deshecha, que_paso, ver,
+    EJEMPLO, OTRO_ADMINISTRADOR, activacion, activada, activar, desde, deshecha, que_paso, ver,
 };
 use comun::ventas::{Cuando, DeVenta, YAPE, otro, vender, venta};
 use comun::{
@@ -70,7 +70,7 @@ async fn ca_10_nadie_vuelve_a_entrar_y_nada_se_borra(_: PgPoolOptions, conexion:
     let antes = prueba.foto_entera().await;
 
     let base = &prueba.base;
-    let Liberada::Lista(vista) = base.liberar_numero(EJEMPLO, A).await.unwrap() else {
+    let Liberada::Lista(vista) = base.liberar_numero(desde(EJEMPLO), A).await.unwrap() else {
         panic!("no se liberó");
     };
     // Como quedó: la bodega de siempre, ya sin celular.
@@ -174,7 +174,7 @@ async fn ca_10_la_duena_del_numero_se_registra_y_repetirlo_no_cambia_nada(
 
     let foto = prueba.foto_entera().await;
     for administrador in [EJEMPLO, OTRO_ADMINISTRADOR] {
-        let otra_vez = base.liberar_numero(administrador, A).await.unwrap();
+        let otra_vez = base.liberar_numero(desde(administrador), A).await.unwrap();
         assert!(matches!(otra_vez, Liberada::Lista(_)));
         assert_eq!(prueba.foto_entera().await, foto);
     }
@@ -287,7 +287,7 @@ async fn ca_12_sin_su_fila_no_se_libera(_: PgPoolOptions, conexion: PgConnectOpt
     prueba.sembrar_codigo(QUIEN_A, &CODIGO, "1 hour").await;
     prueba.llenar("bitacora_admin").await;
     let antes = prueba.foto_entera().await;
-    let liberada = prueba.base.liberar_numero(EJEMPLO, A).await;
+    let liberada = prueba.base.liberar_numero(desde(EJEMPLO), A).await;
     assert!(liberada.is_err(), "no avisó");
     assert_eq!(prueba.foto_entera().await, antes);
 }
@@ -371,11 +371,11 @@ enum Pedido {
 async fn hacer(base: Base, bodega: Uuid, pedido: Pedido) -> String {
     let sale = match pedido {
         Pedido::Libera => {
-            let liberada = base.liberar_numero(EJEMPLO, bodega).await;
+            let liberada = base.liberar_numero(desde(EJEMPLO), bodega).await;
             liberada.map(|sale| comun::codigos::que_paso_al_liberar(&sale))
         }
         Pedido::Activa(pago) => {
-            let activada = base.activar(OTRO_ADMINISTRADOR, bodega, pago).await;
+            let activada = base.activar(desde(OTRO_ADMINISTRADOR), bodega, pago).await;
             activada.map(|sale| que_paso(&sale))
         }
     };

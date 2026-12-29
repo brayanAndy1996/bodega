@@ -10,7 +10,6 @@ use comun::resumen::escrito;
 use comun::{A, B, HUELLA_A, HUELLA_B, QUIEN_A, QUIEN_B, preparar};
 use datos::MIGRADOR;
 use dominio::celulares::Plan::{Basico, Negocio};
-use sqlx::Connection;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
 /// De cada tabla, columna, regla y función, quién puede qué.
@@ -145,25 +144,7 @@ async fn ca_08_el_libro_mueve_el_plan_sin_un_dueno_superusuario(
     conexion: PgConnectOptions,
 ) {
     let prueba = preparar(conexion);
-    prueba
-        .sql(
-            "DO $$
-             DECLARE rol text;
-             BEGIN
-                 FOREACH rol IN ARRAY ARRAY['mb_tienda', 'mb_plataforma', 'migra_sin_poder'] LOOP
-                     BEGIN
-                         EXECUTE format('CREATE ROLE %I LOGIN NOSUPERUSER NOBYPASSRLS', rol);
-                     EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
-                     END;
-                 END LOOP;
-                 EXECUTE format('ALTER DATABASE %I OWNER TO migra_sin_poder', current_database());
-             END $$;
-             ALTER SCHEMA public OWNER TO migra_sin_poder",
-        )
-        .await;
-    let mut dueno = prueba.directa("migra_sin_poder").await;
-    MIGRADOR.run_direct(None, &mut dueno, false).await.unwrap();
-    dueno.close().await.unwrap();
+    prueba.migrar_sin_poder().await;
     prueba.sembrar().await;
     prueba.sembrar_administradores().await;
     let hasta = "2027-02-07 05:00:00+00";

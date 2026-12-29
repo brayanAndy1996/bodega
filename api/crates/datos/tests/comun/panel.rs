@@ -4,13 +4,13 @@
 use std::fmt::Write;
 use std::time::Duration;
 
-use datos::{Activacion, Activada, Base, ConPagos, Deshecha, QuienAdministra};
+use datos::{Activacion, Activada, Base, ConPagos, DesdeElPanel, Deshecha, QuienAdministra};
 use dominio::Dinero;
 use dominio::celulares::Plan;
 use dominio::dia::Dia;
 use secrecy::SecretString;
 use sqlx::postgres::PgPoolOptions;
-use sqlx::{AssertSqlSafe, ConnectOptions};
+use sqlx::{AssertSqlSafe, ConnectOptions, Connection};
 use uuid::Uuid;
 
 use super::Prueba;
@@ -22,6 +22,18 @@ pub const EJEMPLO: QuienAdministra = QuienAdministra {
 pub const OTRO_ADMINISTRADOR: QuienAdministra = QuienAdministra {
     administrador: Uuid::from_u128(0xAE),
 };
+
+/// El que migra en [`Prueba::migrar_sin_poder`].
+pub const SIN_PODER: &str = "migra_sin_poder";
+
+/// Lo que ese administrador hace desde el panel, con la sesión que le abre
+/// [`Prueba::sembrar_administradores`].
+pub fn desde(quien: QuienAdministra) -> DesdeElPanel {
+    DesdeElPanel {
+        quien,
+        sesion: [quien.administrador.as_bytes()[15]; 32],
+    }
+}
 
 /// Lo que no cuadra entre cada bodega y su libro (ADR 0014). `bodegas.plan` y `pago_hasta` son los de
 /// la última fila y también los de la última activación sin deshacer; cada fila parte de donde quedó
@@ -180,7 +192,7 @@ pub fn que_paso_al_deshacer(deshecha: &Deshecha) -> &'static str {
 }
 
 pub async fn activar(base: &Base, bodega: Uuid, pedido: Activacion) -> Activada {
-    base.activar(EJEMPLO, bodega, pedido).await.unwrap()
+    base.activar(desde(EJEMPLO), bodega, pedido).await.unwrap()
 }
 
 /// La activa, y tiene que quedar.
@@ -192,7 +204,7 @@ pub async fn activada(base: &Base, bodega: Uuid, pedido: Activacion) -> ConPagos
 }
 
 pub async fn deshacer(base: &Base, bodega: Uuid, id: u128) -> Deshecha {
-    base.deshacer(EJEMPLO, bodega, Uuid::from_u128(id))
+    base.deshacer(desde(EJEMPLO), bodega, Uuid::from_u128(id))
         .await
         .unwrap()
 }
@@ -210,13 +222,16 @@ pub async fn ver(base: &Base, bodega: Uuid) -> ConPagos {
 }
 
 impl Prueba {
-    /// Dos administradores, puestos con `mb_migra`: `ejemplo` y `otro`.
+    /// Dos administradores, puestos con `mb_migra`: `ejemplo` y `otro`, cada uno con su sesión abierta.
     pub async fn sembrar_administradores(&self) {
         for (quien, usuario) in [(EJEMPLO, "ejemplo"), (OTRO_ADMINISTRADOR, "otro")] {
+            let id = quien.administrador;
             self.sql(&format!(
                 "INSERT INTO administradores (id, usuario, clave_hash, sal, ultimo_paso)
-                 VALUES ('{}', '{usuario}', 'inventado', decode(repeat('07', 16), 'hex'), 0)",
-                quien.administrador
+                 VALUES ('{id}', '{usuario}', 'inventado', decode(repeat('07', 16), 'hex'), 0);
+                 INSERT INTO sesiones_admin (huella, administrador_id)
+                 VALUES (decode(repeat('{:02x}', 32), 'hex'), '{id}')",
+                desde(quien).sesion[0]
             ))
             .await;
         }
@@ -224,7 +239,36 @@ impl Prueba {
 
     /// Con qué se conecta la orden que crea la cuenta.
     pub fn url_de_migra(&self) -> SecretString {
-        SecretString::from(self.conexion.to_url_lossy().to_string())
+        self.url_de("mb_migra")
+    }
+
+    pub fn url_de(&self, rol: &str) -> SecretString {
+        let conexion = self.conexion.clone().username(rol);
+        SecretString::from(conexion.to_url_lossy().to_string())
+    }
+
+    /// Migra la base vacía con un rol que será el dueño de las tablas y no se salta la seguridad por fila,
+    /// como puede pasar en publicación.
+    pub async fn migrar_sin_poder(&self) {
+        self.sql(
+            "DO $$
+             DECLARE rol text;
+             BEGIN
+                 FOREACH rol IN ARRAY ARRAY['mb_tienda', 'mb_plataforma', 'migra_sin_poder'] LOOP
+                     BEGIN
+                         EXECUTE format('CREATE ROLE %I LOGIN NOSUPERUSER NOBYPASSRLS', rol);
+                     EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
+                     END;
+                 END LOOP;
+                 EXECUTE format('ALTER DATABASE %I OWNER TO migra_sin_poder', current_database());
+             END $$;
+             ALTER SCHEMA public OWNER TO migra_sin_poder",
+        )
+        .await;
+        let mut dueno = self.directa(SIN_PODER).await;
+        let migrada = datos::MIGRADOR.run_direct(None, &mut dueno, false);
+        migrada.await.unwrap();
+        dueno.close().await.unwrap();
     }
 
     /// Otra [`Base`] con sitio para `cuantos` pedidos del panel a la vez.

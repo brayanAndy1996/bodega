@@ -235,3 +235,4 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Acceso y sesiones | Con el celular robado, 300 cierres, cambios de PIN y ventas a la vez → el dueño entra cerrando los demás, o usa su código, a la primera | 021 |
 | Acceso y sesiones | A un vendedor lo saca el código en Básico, después el dueño y después liberar el número → sus ventas entran una vez cada una, en la bodega de antes | 021 |
 | Acceso y sesiones | Crear el PIN de una bodega en un celular con ventas por enviar de otra → ninguna sale con la cuenta nueva | 021 |
+| Acceso y sesiones | Escribir el código a mano, repetir una cifra de más y borrarla → queda lo escrito, sin cifras nuevas | 021 |

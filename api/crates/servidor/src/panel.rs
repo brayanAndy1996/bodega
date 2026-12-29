@@ -49,7 +49,7 @@ impl From<Administra> for DesdeElPanel {
     fn from(administra: Administra) -> Self {
         Self {
             quien: administra.quien,
-            sesion: Some(administra.huella),
+            sesion: administra.huella,
         }
     }
 }
@@ -443,7 +443,7 @@ pub async fn activar(
             monto: Dinero::centimos(monto),
             ultimo_dia,
         };
-        let activada = estado.base.activar(administra, bodega, activacion);
+        let activada = estado.base.activar(administra.into(), bodega, activacion);
         Ok(match activada.await? {
             Activada::Lista(vista) => Ok(vista),
             Activada::YaGuardada => Err(CodigoError::ActivacionYaGuardada),
@@ -484,7 +484,7 @@ pub async fn deshacer(
 ) -> Result<Json<BodegaConPagos>, Fallo> {
     let Path((bodega, activacion)) = ruta?;
     let administra = administra?;
-    let quitar = estado.base.deshacer(administra, bodega, activacion);
+    let quitar = estado.base.deshacer(administra.into(), bodega, activacion);
     let turno = estado.en_turno_del_panel(administra, Some(bodega), quitar);
     Ok(con_pagos(match turno.await? {
         Deshecha::Lista(vista) => vista,
@@ -544,7 +544,7 @@ pub async fn crear_codigo_de_pin(
             }
             contado = Some(tope);
             let huella = |persona| intentos.huella_de_codigo(persona, codigo.expose_secret());
-            let creado = base.guardar_codigo_de_pin(administra, bodega, huella);
+            let creado = base.guardar_codigo_de_pin(administra.into(), bodega, huella);
             Ok(match creado.await? {
                 CodigoCreado::Guardado { vence } => Ok(vence),
                 CodigoCreado::SinDueno => Err(CodigoError::BodegaSinDueno.into()),
@@ -596,7 +596,7 @@ pub async fn liberar_numero(
 ) -> Result<Json<BodegaConPagos>, Fallo> {
     let Path(bodega) = bodega?;
     let administra = administra?;
-    let libera = estado.base.liberar_numero(administra, bodega);
+    let libera = estado.base.liberar_numero(administra.into(), bodega);
     let turno = estado.en_turno_del_panel(administra, Some(bodega), libera);
     Ok(con_pagos(match turno.await? {
         Liberada::Lista(vista) => vista,

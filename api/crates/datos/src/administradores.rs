@@ -40,17 +40,7 @@ pub struct QuienAdministra {
 #[derive(Clone, Copy)]
 pub struct DesdeElPanel {
     pub quien: QuienAdministra,
-    /// Sin ella no se mira: es solo para probar este crate sin abrir una. El servidor la manda siempre.
-    pub sesion: Option<Huella>,
-}
-
-impl From<QuienAdministra> for DesdeElPanel {
-    fn from(quien: QuienAdministra) -> Self {
-        Self {
-            quien,
-            sesion: None,
-        }
-    }
+    pub sesion: Huella,
 }
 
 /// La sesión del panel se cerró antes de guardar. Va dentro de un [`crate::Error`]; se reconoce con

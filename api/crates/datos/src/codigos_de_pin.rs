@@ -52,11 +52,10 @@ impl Base {
     /// lo anota. `huella` la calcula con el identificador de esa persona. No cambia nada más.
     pub async fn guardar_codigo_de_pin(
         &self,
-        quien: impl Into<DesdeElPanel>,
+        desde: DesdeElPanel,
         bodega: Uuid,
         huella: impl FnOnce(Uuid) -> Huella,
     ) -> Result<CodigoCreado, sqlx::Error> {
-        let desde = quien.into();
         // Al salir sin confirmar, la transacción se deshace. El candado es para no cruzarse con liberar.
         let Some((mut tx, _)) = self.con_candado_del_panel(desde, bodega).await? else {
             return Ok(CodigoCreado::NoExiste);
@@ -184,10 +183,9 @@ impl Base {
     /// nada (`valores.md`, «Liberar»).
     pub async fn liberar_numero(
         &self,
-        quien: impl Into<DesdeElPanel>,
+        desde: DesdeElPanel,
         bodega: Uuid,
     ) -> Result<Liberada, sqlx::Error> {
-        let desde = quien.into();
         // Al salir sin confirmar, la transacción se deshace.
         let Some((mut tx, _)) = self.con_candado_del_panel(desde, bodega).await? else {
             return Ok(Liberada::NoExiste);

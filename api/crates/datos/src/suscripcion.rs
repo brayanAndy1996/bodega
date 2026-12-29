@@ -305,8 +305,8 @@ impl Base {
         bodega: Uuid,
     ) -> Result<Option<(Transaction<'static, Postgres>, Plan)>, sqlx::Error> {
         let mut tomado = self.con_candado_si_existe(bodega).await?;
-        if let (Some((tx, _)), Some(sesion)) = (&mut tomado, &desde.sesion) {
-            que_siga_abierta(tx, sesion).await?;
+        if let Some((tx, _)) = &mut tomado {
+            que_siga_abierta(tx, &desde.sesion).await?;
         }
         Ok(tomado)
     }
@@ -425,11 +425,10 @@ impl Base {
     /// lo anota en la bitácora. Todo o nada (`valores.md`, «Activar y deshacer»).
     pub async fn activar(
         &self,
-        quien: impl Into<DesdeElPanel>,
+        desde: DesdeElPanel,
         bodega: Uuid,
         activacion: Activacion,
     ) -> Result<Activada, sqlx::Error> {
-        let desde = quien.into();
         // Al salir sin confirmar, la transacción se deshace.
         let Some((mut tx, plan)) = self.con_candado_del_panel(desde, bodega).await? else {
             return Ok(Activada::NoExiste);
@@ -503,11 +502,10 @@ impl Base {
     /// Deshace la última activación: vuelven el plan y la fecha de antes. Todo o nada.
     pub async fn deshacer(
         &self,
-        quien: impl Into<DesdeElPanel>,
+        desde: DesdeElPanel,
         bodega: Uuid,
         activacion: Uuid,
     ) -> Result<Deshecha, sqlx::Error> {
-        let desde = quien.into();
         // Al salir sin confirmar, la transacción se deshace.
         let Some((mut tx, plan)) = self.con_candado_del_panel(desde, bodega).await? else {
             return Ok(Deshecha::NoExiste);

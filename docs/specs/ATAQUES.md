@@ -199,7 +199,7 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Vender y cobrar | Pedir el resumen y cortar sin parar, en una bodega donde leer demora → otra bodega vende y mira el suyo en menos de 1 segundo | 015 |
 | Acceso y sesiones | Un celular robado, con su token abierto o cerrado, manda cientos de ventas a la vez y las repone sin parar → el dueño cierra un celular y cambia su PIN a la primera, sin esperar detrás de ellas | 015 |
 | Acceso y sesiones | Un celular robado repite «cerrar celular» y «cambiar PIN» con un PIN que no es, cientos a la vez → se frena al quinto error, el dueño cambia su PIN a la primera y otra bodega vende | 015 |
-| Acceso y sesiones | Un celular robado, abierto con la cuenta del dueño, cierra sin parar todo lo que no es él → el dueño igual lo saca y cambia su PIN. Hoy no puede | 013, para la 021 |
+| Acceso y sesiones | Un celular robado, abierto con la cuenta del dueño, cierra sin parar todo lo que no es él → el dueño entra cerrando los demás y cambia su PIN | 013 y 021 |
 | Acceso y sesiones | Una foto de menos de 1 KB que esconde una medida de 600 × 600 en un tramo que nuestra cabecera y la biblioteca leen distinto → 422, sin abrirla | 019 |
 | Acceso y sesiones | Poner en un producto el identificador de la foto de otro, cuyo archivo se perdió → 400, y el otro no muestra esa imagen | 019 |
 | Acceso y sesiones | Un pedido de poner o quitar que se corta en cualquier momento, 60 veces → ningún producto sin su archivo, y el siguiente «poner» deja la carpeta limpia | 019 |
@@ -225,3 +225,13 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Panel del administrador | Dejar el panel abierto y atrasar la hora de la computadora → a los 30 minutos quieto se cierra igual | 020 |
 | Panel del administrador | Cerrar la terminal a mitad de la orden y buscar la contraseña en los registros de Docker → no está | 020 |
 | Panel del administrador | Adelantar el reloj del servidor, entrar y corregirlo → los códigos no sirven hasta esa hora, y la orden lo arregla al momento | 020 |
+| Panel del administrador | Tomar el panel, crear los 20 códigos y que el administrador renueve su cuenta → esos códigos ya no abren nada, tampoco uno que iba en camino, y él puede crear otro | 021 |
+| Panel del administrador | Con el código a la vista, ir a otra página en la misma pestaña y tocar «Atrás» → el código no está | 021 |
+| Panel del administrador | Cortar la conexión en cada paso de crear un código → lo contado en los 20 es lo creado | 021 |
+| Acceso y sesiones | Pegar el mensaje con el código nuevo sin borrar el anterior → vale el nuevo | 021 |
+| Acceso y sesiones | Repetir el registro de una bodega tras usar un código o liberar su número, con el PIN de antes, el nuevo u otro celular → no abre nada ni se cuelga nadie de ella | 021 |
+| Acceso y sesiones | El intruso prueba el PIN de la dueña con el pase de cuando el número era suyo → cuenta como desconocido | 021 |
+| Acceso y sesiones | Un cambio de PIN, un ingreso cerrando los demás o un registro repetido, ya en camino, se cruzan con usar un código o liberar, en los dos órdenes → nunca le ganan | 021 |
+| Acceso y sesiones | Con el celular robado, 300 cierres, cambios de PIN y ventas a la vez → el dueño entra cerrando los demás, o usa su código, a la primera | 021 |
+| Acceso y sesiones | A un vendedor lo saca el código en Básico, después el dueño y después liberar el número → sus ventas entran una vez cada una, en la bodega de antes | 021 |
+| Acceso y sesiones | Crear el PIN de una bodega en un celular con ventas por enviar de otra → ninguna sale con la cuenta nueva | 021 |

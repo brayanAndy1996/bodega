@@ -37,6 +37,7 @@ El segundo se dice aunque la persona ya no esté activa; con los demás motivos 
 - **12 cifras al azar**, todas igual de probables; puede empezar en 0. Se muestra de a cuatro: `1234 5678 9012`.
 - **Se guarda solo su huella**: `SHA-256(clave del servidor | "|codigo_de_pin|" | id de la persona | "|" | las 12 cifras)`. Con la base robada no se saca.
 - **Uno por persona.** Crear otro reemplaza la fila; usarlo la borra ✔.
+- **Renovar la cuenta del administrador** (020) borra todos los códigos sin usar, de todas las bodegas, y su tope de 20 empieza de cero. Uno que iba en camino con la sesión cerrada tampoco se guarda: la sesión se mira dentro de la misma transacción. Así, quien robó el panel no se queda con nada.
 - **Vale 24 horas exactas** desde que se creó, según el reloj de la base. Vencido, la fila queda hasta crear otro o liberar: ya no sirve de nada.
 - Es del dueño activo de esa bodega: de otro no sirve. No se vuelve a mostrar. Crearlo toma el candado de la bodega, para no cruzarse con «Liberar».
 - Lo escrito con espacios lo limpia la app. En el servidor, lo que no son 12 cifras es un código errado.
@@ -120,7 +121,7 @@ Un código errado no se anota: cualquiera llenaría la tabla.
 | Vencimiento | La base decide; el panel lo muestra | El panel recibe `vence` y no suma horas |
 | Contacto | El servidor lo revisa; la app arma el enlace | La misma regla de un celular. La app usa solo 9 cifras; otra cosa vale como vacío |
 
-**Leer el código** (app): el primer grupo de 12 cifras, con un espacio o un guion como máximo entre dos, sin otra cifra pegada ✔.
+**Leer el código** (app): el primer grupo de 12 cifras, con un espacio (de cualquier clase) o un guion como máximo entre dos, sin otra cifra pegada ✔. Si la casilla ya tenía un código y se pega otro, vale el que se pegó.
 
 | Pegan | Queda |
 | --- | --- |
@@ -208,5 +209,5 @@ No se lo des a nadie. Si no lo pediste, no hagas nada: tu PIN sigue igual.
 
 - «Abrir su WhatsApp» es un enlace a `https://wa.me/51900000001`, **sin texto**: un enlace con el código quedaría en el historial del navegador. Con `noopener noreferrer`.
 - Queda en el portapapeles de la computadora hasta copiar otra cosa.
-- El código se va a los 30 minutos sin tocar nada, con la sesión (020). En el recuadro va con espacios comunes, para poder copiarlo a mano.
+- El código se va a los 30 minutos sin tocar nada, con la sesión (020). Al irse de la página, la sesión se cierra: «Atrás» no trae nada. En el recuadro va con espacios comunes, para poder copiarlo a mano.
 - En las imágenes, siempre `1234 5678 9012`.

@@ -38,7 +38,9 @@ Venta.ahora: i64      Vendido::{TardeEnSoloVer, EnEspera}
 
 ```ts
 // app/src/plan/plan.ts · en memoria; `null`: no se sabe, o no es el dueño
-usePlan(): { plan: MiSuscripcion | null; estado: 'cargando' | 'listo' | 'sin_conexion' | 'no_es_dueno'; refrescar(): void }
+usePlan(): { plan: MiSuscripcion | null; estado: 'cargando' | 'listo' | 'sin_conexion' | 'no_es_dueno'; mensaje: string | null; refrescar(): void }
+// `mensaje`: el del servidor, solo con `no_es_dueno`
+verCatalogo().soloVer: boolean      // y permisoDe(conexion, sinInternet, ahora, soloVer?)
 // app/src/ventas/permiso.ts · suma { estado: 'solo_ver' }, antes que los demás
 ```
 

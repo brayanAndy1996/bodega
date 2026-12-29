@@ -16,9 +16,9 @@ Empieza cuando la 020 y la 021 estén cerradas; P1 no espera. Cada agente **escr
 | K2 | frontend | Sonnet · low | K1 | — | — | ∥ T1, T2 | hecha |
 | T1 | tester | Opus · high | K1 | rojo | — | ∥ T2, T3 | hecha |
 | T2 | tester | Sonnet · high | K1 | rojo | — | ∥ T1, T3 | hecha |
-| T3 | tester | Opus · medium | K2, P1 | rojo | — | ∥ T1, T2, B1 | pendiente |
+| T3 | tester | Opus · medium | K2, P1 | rojo | — | ∥ T1, T2, B1 | hecha |
 | B1 | backend | Opus · medium | T1, T2 | verde | — | ∥ T3, F1, F2 | en curso |
-| F1 | frontend | Opus · medium | T3 | verde | — | ∥ B1, I1, A1 | pendiente |
+| F1 | frontend | Opus · medium | T3 | verde | — | ∥ B1, I1, A1 | en curso |
 | F2 | frontend | Sonnet · high | F1 | verde | — | ∥ I1, A1 | pendiente |
 | I1 | devops | Haiku · medium | B1 | — | — | ∥ F1, F2, A1 | pendiente |
 | A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ F2, I1 | pendiente |
@@ -135,7 +135,7 @@ Hecho cuando: los dos niveles del CI en verde.
 
 Medido sobre `790fb09`. Rust, sin el esqueleto: 1 681 pasan. Con él, los pasos de K1 y el campo `ahora` puesto en `comun/ventas.rs`: 1 608 pasan y 73 fallan. Con B1 imitado y `confirmar` frenando serían 80: la fila 7 pasa y se suman las 8 de la 3. **Ninguna falla porque `confirmar` frene.**
 
-La app, con K1 y K2 hechos: 9 485 pasan y 5 fallan. El panel: 672 pasan. Las dos últimas filas son **por lectura**: dependen de F1 y F2.
+La app, con K1 y K2 hechos: 9 485 pasan y 5 fallan. El panel: 672 pasan. Las de la app que dependen de F1 y F2 las comprobó T3 con una imitación.
 
 | Qué | Por qué | Tarea |
 | --- | --- | --- |
@@ -150,7 +150,8 @@ La app, con K1 y K2 hechos: 9 485 pasan y 5 fallan. El panel: 672 pasan. Las dos
 | `adversarial_permisos.rs`, «Siempre cuadra» y las de la 020 pasan sin cambios | Se les agrega lo nuevo por CA-11 y CA-5 | T1, T2 |
 | `app/src/productos/cliente.test.ts`: `bajarProductos`, cinco de CA-13 | Comparan la lista entera: trae `solo_ver`. Quedan en rojo desde K2 | T3 |
 | `app/src/acceso/tests/apoyo.ts`: su servidor simulado | Responde la ruta nueva y manda `solo_ver` | T3 |
-| Las de «Ajustes» e «Inicio» que cuentan filas o pedidos | Una fila y un pedido más | T3 |
+| `app/src/acceso/{ajustes,sesion}.test.tsx` | Una fila y un pedido más | T3 |
+| `app/src/productos/clientes-guardados.test.ts`, `ventas/desde-la-006.test.ts` y `clientes/desde-la-010.test.ts` | Comparan las tablas de `catalogo.db`: hay una más. En rojo hasta F1 | T3 |
 
 ## Para `POR-PROBAR.md`
 

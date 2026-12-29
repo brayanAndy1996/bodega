@@ -143,11 +143,11 @@ Con un aviso a la vista, «Hoy vendiste» va más baja y sin la canasta (02m), p
 
 | Pantalla | Apagado | Sigue |
 | --- | --- | --- |
-| Inicio | la cuadrícula, «Lo más vendido» y buscar: en su lugar, la tarjeta | «Hoy vendiste», «Ver ventas» y «Ver resumen», debajo |
+| Inicio | la cuadrícula, «Lo más vendido» y buscar: en su lugar, la tarjeta | «Faltan enviar N ventas», si hay; «Hoy vendiste», «Ver ventas» y «Ver resumen», debajo |
 | Escanear | la cámara: en su lugar, la tarjeta | |
-| Productos · Detalle | «Agregar» · «Editar», «Llegó más», «Corregir», la foto, vender | buscar, filtros, etiqueta |
+| Productos · Detalle | «Agregar» · «Editar», «Llegó más» y «Corregir» o «Contar» | buscar, filtros, etiqueta |
 | Fiados · Cuenta · Pago | «Cliente nuevo» · «Registrar pago» y el lápiz · «Anular pago» | «Recordar por WhatsApp» |
-| Ventas · Venta | «Anular venta» | «Enviar», «Imprimir», «Ya revisé» |
+| Ventas · Venta · Venta lista | «Anular venta» | «Enviar», «Imprimir», «Ya revisé» |
 | Gastos | «Anotar gasto» y el tacho | la lista |
 | Cualquier formulario ya abierto, o abierto por un enlace | «Guardar» | lo escrito |
 | Ajustes | nada | todo |
@@ -160,7 +160,7 @@ Con un aviso a la vista, «Hoy vendiste» va más baja y sin la canasta (02m), p
 | | dueño | Tu plan terminó el 6 de febrero. Puedes ver todo lo tuyo, pero no vender ni anotar. Tus datos siguen guardados. |
 | | dueño, si no se sabe la fecha | Tu plan terminó. Puedes ver todo lo tuyo… (lo demás, igual) |
 | | botones del dueño | Ver mi plan · Probar de nuevo |
-| | quien no es dueño | Por ahora no se puede vender ni anotar. Avísale al dueño. |
+| | quien no es dueño, según un 403 del plan | Por ahora no se puede vender ni anotar. Avísale al dueño. |
 | | su botón | Probar de nuevo |
 | | tocó «Probar de nuevo» y sigue | Todavía no está activo. |
 | | sin internet | Para saber si ya se activó, conéctate a internet. |
@@ -181,9 +181,11 @@ Con un aviso a la vista, «Hoy vendiste» va más baja y sin la canasta (02m), p
 | | botón, si hay contacto | Escribir por WhatsApp |
 | | WhatsApp se abre con | Hola. Quiero hablar de mi plan de Mi Bodega. |
 | | sin internet | Necesitas internet para ver tu plan. · Probar de nuevo |
-| | 403 | el mensaje del servidor |
+| | 403 | el mensaje del servidor, que `usePlan()` da en `mensaje` |
 
 - **Ningún texto lleva precio, cuenta, número de Yape ni la palabra «paga»**: lo comprueba una prueba. El porqué, en `spec.md`, «Preguntas».
+- **Mientras no se sepa si es el dueño**, la tarjeta dice lo del dueño sin fecha: hoy no hay otros. La 023, que crea a los vendedores, lo sabrá desde que entran.
+- La fila «Mi plan» de «Ajustes» está siempre, y se quita cuando un 403 del plan dice que no es el dueño.
 - El contacto es el de `GET /v1/ayuda` (021). Sin él, no hay botón.
 - Las fechas de los avisos van sin año, y las de «Mi plan», con año.
 

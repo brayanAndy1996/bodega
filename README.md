@@ -567,6 +567,39 @@ Usa datos inventados. El número de ejemplo es `900 000 009`: nadie contesta ah�
 10. En el panel, busca esa bodega, toca **Liberar número**, marca **Me escribieron desde** y toca **Sí, liberar**.
 11. En menos de un minuto, con la app abierta, el celular vuelve a **Ingresar**. Con ese mismo número se puede crear otra bodega: toca **Crear mi bodega**.
 
+## Cómo probar «Solo ver»
+
+Una bodega queda en **Solo ver** cuando se le termina el plan: puede mirar todo, pero no vender ni anotar. Sirve para probarlo sin esperar semanas.
+
+**Solo para la base de prueba de tu computadora.** Nunca corras este comando con datos de una bodega real.
+
+1. Enciende el servidor y registra una bodega de prueba con el nombre `Bodega de prueba`. Mira **Cómo registrar una bodega de prueba**. Crea un producto.
+2. Abre una terminal en la carpeta del proyecto y corre:
+
+```bash
+docker compose -f infra/docker-compose.yml exec db psql -U mb_migra -d mi_bodega -c "UPDATE bodegas SET prueba_hasta = ((now() AT TIME ZONE 'America/Lima')::date - 6)::timestamp AT TIME ZONE 'America/Lima', pago_hasta = NULL, suscripcion_en = now() - interval '1 day' WHERE nombre = 'Bodega de prueba'"
+```
+
+3. Debe salir `UPDATE 1`. Si sale `UPDATE 0`, el nombre no es igual. Si sale un número mayor, se vencieron todas las bodegas de prueba con ese nombre.
+4. Abre la app en el celular, con internet, y espera medio minuto.
+5. En **Inicio** sale **Tu bodega está en «Solo ver»**: «Tu plan terminó el (fecha). Puedes ver todo lo tuyo, pero no vender ni anotar. Tus datos siguen guardados.» Tiene los botones **Ver mi plan** y **Probar de nuevo**. Si tenías una venta a medias, la puedes terminar.
+6. Toca **Ajustes** y luego **Mi plan**. Sale tu plan con la etiqueta **Solo ver** y «Terminó el (fecha). Puedes ver todo lo tuyo, pero no vender ni anotar. Tus datos siguen guardados.»
+
+Para ver los avisos de antes, corre el mismo comando con otro número en lugar de `- 6`. Cierra la app y ábrela otra vez: el aviso sale en **Inicio**.
+
+| Pon | Qué dice el aviso |
+| --- | --- |
+| `+ 6` | Tu prueba gratis termina el (dentro de 5 días) |
+| `+ 2` | Tu prueba gratis termina mañana |
+| `- 1` | Tu plan terminó. Puedes vender hasta el (dentro de 3 días) |
+
+Para activarla otra vez:
+
+1. Abre el panel, como en **Cómo abrir el panel**.
+2. Toca el filtro **Todas** y busca `Bodega de prueba`. Tócala.
+3. Toca **Activar o ampliar**, elige el plan y 1 mes, escribe 0 en **¿Cuánto te pagó?** y toca **Sí, activar**.
+4. En el celular, deja la app abierta: en medio minuto vuelve sola. Ya puedes vender y anotar.
+
 ## Para empezar de cero
 
 Corre `docker compose -f infra/docker-compose.yml down -v`. Borra todo: la base, las bodegas de prueba, sus fotos, la cuenta del administrador y la clave de los PIN. Después vuelve a correr el paso 1 de arriba.

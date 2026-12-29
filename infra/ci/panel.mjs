@@ -13,6 +13,7 @@
 // error de la API.
 import { spawn } from 'node:child_process';
 import { createHmac } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 
 const URL_API = process.env.URL_API ?? 'http://127.0.0.1:8080';
 const USUARIO = 'ejemplo';
@@ -44,9 +45,9 @@ const PIN_NUEVO = '605318';
 const PIDE_EL_CODIGO = 'escribe el código de 6 números que ves:';
 
 /** Un fallo con una frase escrita aquí: la única clase de error que se imprime. */
-class Fallo extends Error {}
+export class Fallo extends Error {}
 
-function exigir(condicion, frase) {
+export function exigir(condicion, frase) {
   if (!condicion) throw new Fallo(frase);
 }
 
@@ -124,7 +125,7 @@ function crearAdministrador([programa, ...argumentos]) {
 }
 
 /** Un pedido a la API. Si el estado no es el esperado, dice solo el estado y el código de error. */
-async function pedir(que, metodo, ruta, esperado, { token, cuerpo } = {}) {
+export async function pedir(que, metodo, ruta, esperado, { token, cuerpo } = {}) {
   const cabeceras = {};
   if (token) cabeceras.Authorization = `Bearer ${token}`;
   if (cuerpo) cabeceras['Content-Type'] = 'application/json';
@@ -154,7 +155,7 @@ async function pedir(que, metodo, ruta, esperado, { token, cuerpo } = {}) {
 }
 
 /** Registra una bodega inventada y devuelve el token de su sesión. */
-async function registrar({ id, nombre, celular, dispositivo }) {
+export async function registrar({ id, nombre, celular, dispositivo }) {
   const { token } = await pedir('registrar la bodega', 'PUT', `/v1/bodegas/${id}`, 201, {
     cuerpo: { nombre, celular, pin: PIN_DE_ANTES, dispositivo },
   });
@@ -198,6 +199,21 @@ async function liberarNumeros(token) {
   console.log('El número de la bodega con un pago no se libera');
 }
 
+/** Crea al administrador inventado con su orden, entra al panel y devuelve el token. */
+export async function entrarAlPanel(orden) {
+  const { contrasena, clave, paso } = await crearAdministrador(orden);
+  console.log('Administrador inventado creado');
+
+  // Un código sirve una vez: se usa el de un paso mayor que el de la orden. El servidor acepta el
+  // que sigue al de ahora, así que no hay que esperar.
+  const codigo = codigoDelPaso(clave, Math.max(pasoDeAhora(), paso + 1));
+  const { token } = await pedir('entrar al panel', 'POST', '/v1/panel/sesiones', 201, {
+    cuerpo: { usuario: USUARIO, clave: contrasena, codigo },
+  });
+  console.log('Entró al panel');
+  return token;
+}
+
 async function principal(orden) {
   exigir(orden.length > 0, 'uso: node infra/ci/panel.mjs ORDEN_DEL_ADMINISTRADOR...');
 
@@ -210,16 +226,7 @@ async function principal(orden) {
   });
   exigir(antes.tope === 5, 'la bodega nueva no empezó en Negocio');
 
-  const { contrasena, clave, paso } = await crearAdministrador(orden);
-  console.log('Administrador inventado creado');
-
-  // Un código sirve una vez: se usa el de un paso mayor que el de la orden. El servidor acepta el
-  // que sigue al de ahora, así que no hay que esperar.
-  const codigo = codigoDelPaso(clave, Math.max(pasoDeAhora(), paso + 1));
-  const { token } = await pedir('entrar al panel', 'POST', '/v1/panel/sesiones', 201, {
-    cuerpo: { usuario: USUARIO, clave: contrasena, codigo },
-  });
-  console.log('Entró al panel');
+  const token = await entrarAlPanel(orden);
 
   const lista = await pedir('buscar la bodega', 'POST', '/v1/panel/bodegas/buscar', 200, {
     token,
@@ -259,11 +266,18 @@ async function principal(orden) {
   console.log('Salió del panel');
 }
 
-try {
-  await principal(process.argv.slice(2));
-} catch (error) {
-  // El texto de otra excepción puede llevar datos de una respuesta: no se imprime.
-  const frase = error instanceof Fallo ? error.message : 'algo inesperado en la prueba del panel';
-  console.error(`Falló: ${frase}`);
-  process.exit(1);
+/** Corre un guion y, si falla, dice solo una frase escrita aquí. */
+export async function correr(guion) {
+  try {
+    await guion();
+  } catch (error) {
+    // El texto de otra excepción puede llevar datos de una respuesta: no se imprime.
+    const frase = error instanceof Fallo ? error.message : 'algo inesperado en la prueba';
+    console.error(`Falló: ${frase}`);
+    process.exit(1);
+  }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  await correr(() => principal(process.argv.slice(2)));
 }

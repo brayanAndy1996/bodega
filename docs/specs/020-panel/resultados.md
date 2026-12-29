@@ -56,7 +56,7 @@ El servidor es el programa compilado con `--release` y una base temporal. La cue
 | CA-21 Sin respuesta | `flujo.cjs`: cortado antes de llegar, y luego guardado con la respuesta perdida dos veces: un solo pago. Deshacer, igual: una vez | Cumplido |
 | CA-22 Cabeceras | `flujo.cjs`: las cuatro, letra por letra; en todo el recorrido, ningún aviso de la política en la consola. Dentro de otra página no abre, y otra página no puede usar la API | Cumplido |
 | Cobertura de 90 % | Abajo | Cumplido |
-| Mutantes en 80 % | — | **Falta**: los corre GitHub al subir la rama |
+| Mutantes en 80 % | GitHub sobre `f773fc2`: 98 %, 252 de 255 | Cumplido |
 
 ## Cortar la red en cada paso
 

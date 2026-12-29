@@ -8,7 +8,7 @@ import calendario from '../../../docs/diseno/iconos/calendario.webp';
 import { Boton, BotonClaro } from '../acceso/Boton';
 import { estiloTarjeta } from '../acceso/Tarjeta';
 import { color, conAlfa, letra, tamanos } from '../diseno';
-import { actualizarCatalogo, verCatalogo } from '../productos/catalogo';
+import { probarSiSeActivo, verCatalogo } from '../productos/catalogo';
 import {
   AVISALE_AL_DUENO,
   CONECTATE_PARA_SABER,
@@ -37,7 +37,7 @@ export function TarjetaSoloVer({ sinInternet }: { sinInternet: boolean }) {
     setSigue(null);
     if (!plan) refrescar();
     // Si ya se activó, la tarjeta se va sola.
-    await actualizarCatalogo();
+    await probarSiSeActivo();
     const { fallo } = verCatalogo();
     setSigue(fallo?.estado === 'rechazado' ? fallo.mensaje : TODAVIA_NO_ESTA_ACTIVO);
     setProbando(false);

@@ -71,8 +71,6 @@ type Abierto = {
   bajada: Promise<void> | null;
   /** La bajada en curso está enviando la cola, que puede tardar minutos. */
   esperandoLaCola: boolean;
-  /** Termina cuando esa bajada empieza a esperar. */
-  empezoAEsperar: Promise<void>;
   /** La pregunta por «Solo ver» que va aparte de la bajada. */
   pregunta: Promise<void> | null;
   /** Cuántos pedidos salieron, y cuál es el más nuevo que ya dijo cada cosa. */
@@ -135,7 +133,6 @@ export function abrirCatalogo(
       lectura: Promise.resolve(),
       bajada: null,
       esperandoLaCola: false,
-      empezoAEsperar: Promise.resolve(),
       pregunta: null,
       pedidos: { salieron: 0, conexion: 0, soloVer: 0 },
       dejarDeSeguir: () => {},
@@ -150,15 +147,24 @@ export function abrirCatalogo(
 
 /**
  * Baja lo que cambió, o espera a la bajada que ya está en curso. Si esa está enviando la cola, pregunta
- * aparte por «Solo ver». En «Solo ver» termina al saber si sigue, sin esperar a la cola. Nunca lanza.
+ * aparte por «Solo ver». Termina con la bajada entera. Nunca lanza.
  */
 export function actualizarCatalogo(): Promise<void> {
   const mio = abierto;
   if (!mio) return Promise.resolve();
-  const { soloVer } = visto;
-  const respuesta = mio.esperandoLaCola ? preguntarSoloVer(mio) : null;
-  const bajada = bajarOEsperar(mio);
-  return soloVer ? (respuesta ?? Promise.race([mio.empezoAEsperar, bajada])) : bajada;
+  if (mio.esperandoLaCola) void preguntarSoloVer(mio);
+  return bajarOEsperar(mio);
+}
+
+/**
+ * «Probar de nuevo»: pregunta en el momento si sigue en «Solo ver», y termina al saberlo, haya o no una
+ * bajada en curso. Si ya se activó, baja lo que cambió. Nunca lanza.
+ */
+export async function probarSiSeActivo(): Promise<void> {
+  const mio = abierto;
+  if (!mio) return;
+  await preguntarSoloVer(mio);
+  if (mio === abierto && !visto.soloVer) void bajarOEsperar(mio);
 }
 
 function bajarOEsperar(mio: Abierto): Promise<void> {
@@ -317,14 +323,9 @@ async function pedirPagina<T extends { hay_mas: boolean; solo_ver?: boolean }>(
 /** Primero los productos y luego los clientes: si estos fallan, igual se puede vender. */
 async function bajar(mio: Abierto): Promise<void> {
   publicar({ bajando: true });
-  let empezo = () => {};
-  mio.empezoAEsperar = new Promise((listo) => {
-    empezo = listo;
-  });
   await mio.lectura;
   const esperarLaCola: Espera = async (cola) => {
     mio.esperandoLaCola = true;
-    empezo();
     await cola.finally(() => {
       mio.esperandoLaCola = false;
     });

@@ -281,6 +281,17 @@ async fn ningun_rol_escapa_con_sql_directo(_: PgPoolOptions, conexion: PgConnect
             "INSERT INTO bodegas (id, nombre, version) VALUES (gen_random_uuid(), 'x', 9)",
             "UPDATE bodegas SET nombre = nombre",
             "UPDATE bodegas SET creada_en = creada_en",
+            // Spec 022, CA-11: desde cuándo está en «Solo ver» lo mueven el libro y la base.
+            "UPDATE bodegas SET suscripcion_en = now() + interval '9 years'",
+            "UPDATE bodegas SET suscripcion_en = DEFAULT",
+            "UPDATE bodegas SET solo_ver_desde = DEFAULT",
+            "UPDATE bodegas SET version = version, suscripcion_en = suscripcion_en",
+            "INSERT INTO bodegas (id, nombre, suscripcion_en)
+             VALUES (gen_random_uuid(), 'x', now() + interval '9 years')",
+            "INSERT INTO bodegas (id, nombre, solo_ver_desde)
+             VALUES (gen_random_uuid(), 'x', DEFAULT)",
+            "ALTER TABLE bodegas ALTER COLUMN solo_ver_desde DROP EXPRESSION",
+            "ALTER TABLE bodegas DROP COLUMN solo_ver_desde",
             "UPDATE pagos_suscripcion SET bodega_id = bodega_id",
             "UPDATE pagos_suscripcion SET id = id",
             "UPDATE pagos_suscripcion SET numero = DEFAULT",

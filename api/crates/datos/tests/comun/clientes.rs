@@ -178,7 +178,7 @@ pub async fn intentar_fiar<L: Linea>(
         _ => None,
     };
     if matches!(vendido, Vendido::Nueva(_)) {
-        escritura.confirmar().await?;
+        escritura.confirmar_aunque_solo_ver().await?;
     }
     Ok((vendido, queda))
 }

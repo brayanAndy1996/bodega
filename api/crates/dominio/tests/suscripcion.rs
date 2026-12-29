@@ -375,3 +375,70 @@ fn ca_11_sumar_dias_no_sale_de_1970_a_9999() {
         assert_eq!(d(dia).mas_dias(dias), queda.map(d), "{dia} + {dias}");
     }
 }
+
+// --- Spec 022, CA-1: hasta cuándo vende y cuántos días quedan ---
+
+/// «`MiSuscripcion`», fila por fila: `(hoy, prueba, pago, estado, vende_hasta, quedan)`.
+#[test]
+fn ca_01_de_022_vende_hasta_y_quedan_fila_por_fila() {
+    let calendario = Calendario::de(2026, 2030);
+    let (prueba, pagado) = ("2027-01-06", Some("2027-02-28"));
+    for (hoy, pago, estado, vende_hasta, quedan) in [
+        ("2027-01-01", None, Prueba, "2027-01-11", Some(5)),
+        ("2027-01-06", None, Prueba, "2027-01-11", Some(0)),
+        ("2027-01-07", None, Gracia, "2027-01-11", None),
+        ("2027-01-11", None, Gracia, "2027-01-11", None),
+        ("2027-01-12", None, SoloVer, "2027-01-11", None),
+        ("2027-02-25", pagado, Activa, "2027-03-05", Some(3)),
+    ] {
+        let plazo = plazo(&calendario, prueba, pago);
+        assert_eq!(plazo.situacion(d(hoy)), estado, "{hoy}");
+        assert_eq!(plazo.vende_hasta(), d(vende_hasta), "{hoy}");
+        assert_eq!(plazo.quedan(d(hoy)), quedan, "{hoy}");
+    }
+}
+
+/// Manda lo más lejano entre la prueba y lo pagado, también al pasar de mes, de año y por un 29 de febrero.
+#[test]
+fn ca_01_de_022_vende_hasta_es_el_quinto_dia_tras_el_mas_lejano() {
+    let calendario = Calendario::de(2026, 2030);
+    for (prueba, pago, vende_hasta) in [
+        ("2027-02-20", Some("2027-02-06"), "2027-02-25"),
+        ("2027-02-06", Some("2027-02-06"), "2027-02-11"),
+        ("2026-12-28", None, "2027-01-02"),
+        ("2028-02-26", None, "2028-03-02"),
+        ("2027-02-26", None, "2027-03-03"),
+        ("2028-02-29", None, "2028-03-05"),
+        ("2027-01-06", Some("2028-12-31"), "2029-01-05"),
+    ] {
+        let sale = plazo(&calendario, prueba, pago).vende_hasta();
+        assert_eq!(sale, d(vende_hasta), "{prueba}, {pago:?}");
+    }
+}
+
+/// Barrido contra el calendario: 60 días alrededor de cada último día. `vende_hasta` es el último en que
+/// `situacion` no dice «Solo ver», y `quedan` solo está mientras algo cubre.
+#[test]
+fn ca_01_de_022_vende_hasta_y_quedan_dicen_lo_mismo_que_el_estado() {
+    let calendario = Calendario::de(2026, 2030);
+    let primero = calendario.numero(d("2027-01-01"));
+    for ultimo in (primero..primero + 1200).step_by(7) {
+        for prueba in [ultimo - 300, ultimo - 1, ultimo] {
+            let plazo = Plazo {
+                prueba: calendario.0[prueba + 1],
+                pago: Some(calendario.0[ultimo + 1]),
+            };
+            assert_eq!(plazo.vende_hasta(), calendario.0[ultimo + 5]);
+            for numero in ultimo - 30..ultimo + 30 {
+                let hoy = calendario.0[numero];
+                let quedan = ultimo.checked_sub(numero);
+                let quedan = quedan.map(|dias| u32::try_from(dias).unwrap());
+                assert_eq!(plazo.quedan(hoy), quedan, "{hoy:?}, {plazo:?}");
+                let todavia = plazo.situacion(hoy) != SoloVer;
+                assert_eq!(hoy <= plazo.vende_hasta(), todavia, "{hoy:?}, {plazo:?}");
+                let cubre = matches!(plazo.situacion(hoy), Prueba | Activa);
+                assert_eq!(quedan.is_some(), cubre, "{hoy:?}, {plazo:?}");
+            }
+        }
+    }
+}

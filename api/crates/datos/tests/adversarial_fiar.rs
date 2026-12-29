@@ -195,10 +195,12 @@ async fn migrar_con_una_venta_de_la_009_a_medias(_: PgPoolOptions, conexion: PgC
     let prueba = preparar(conexion);
     MIGRADOR.run_to(8, &prueba.admin).await.unwrap();
     prueba.prestar_las_columnas_de_la_017().await;
+    prueba.prestar_las_columnas_de_la_022().await;
     prueba.abrir().await;
     prueba.con_stock(QUIEN_A, LECHE, 24).await;
     let foto = prueba.foto_sin_anular().await;
     prueba.quitar_las_columnas_de_la_017().await;
+    prueba.quitar_las_columnas_de_la_022().await;
 
     // Lo que escribe el servidor de la 009 por una leche, en su orden.
     let una_leche = |venta: u128| {

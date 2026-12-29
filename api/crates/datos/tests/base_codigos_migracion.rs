@@ -39,6 +39,7 @@ async fn ca_16_migrar_una_base_de_la_020_no_cambia_ninguna_fila(
     MIGRADOR.run_to(17, &prueba.admin).await.unwrap();
     let hay = "SELECT count(*)::text FROM pg_class WHERE relname = 'codigos_de_pin'";
     assert_eq!(prueba.texto(hay).await, "0", "ya estaba la 021");
+    prueba.prestar_las_columnas_de_la_022().await;
     prueba.abrir().await;
     prueba.sembrar_administradores().await;
     prueba
@@ -55,6 +56,7 @@ async fn ca_16_migrar_una_base_de_la_020_no_cambia_ninguna_fila(
             poner_plan("basico", Some(B))
         ))
         .await;
+    prueba.quitar_las_columnas_de_la_022().await;
     let filas = prueba.foto_del_panel().await;
     let permisos = prueba.textos(PERMISOS).await;
 

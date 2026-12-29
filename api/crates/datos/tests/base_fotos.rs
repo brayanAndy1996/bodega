@@ -648,6 +648,7 @@ async fn ca_12_migrar_una_base_de_la_018_no_cambia_ninguna_fila(
     prueba
         .sql("ALTER TABLE productos ADD COLUMN foto uuid")
         .await;
+    prueba.prestar_las_columnas_de_la_022().await;
     prueba.abrir().await;
     for quien in [QUIEN_A, QUIEN_B] {
         prueba.sembrar_el_martes(quien).await;
@@ -655,6 +656,7 @@ async fn ca_12_migrar_una_base_de_la_018_no_cambia_ninguna_fila(
     prueba
         .sql("UPDATE productos SET minimo = 6, vence = '2027-01-15' WHERE nombre LIKE 'Leche%'")
         .await;
+    prueba.quitar_las_columnas_de_la_022().await;
     // Con la columna prestada y vacía, al final de cada fila: así la deja migrar.
     let filas = prueba.foto().await;
     prueba.sql("ALTER TABLE productos DROP COLUMN foto").await;
@@ -677,6 +679,7 @@ async fn ca_12_migrar_una_base_de_la_018_no_cambia_ninguna_fila(
         "mb_tienda SELECT, mb_tienda UPDATE"
     );
     // Lo de antes ya se baja, sin foto, y ya se le puede poner una.
+    prueba.prestar_las_columnas_de_la_022().await;
     for bodega in [A, B] {
         let (lista, _) = bajar(&prueba.base, bodega, 0).await;
         assert_eq!(lista.len(), 9);

@@ -49,6 +49,7 @@ async fn ca_17_migrar_una_base_de_la_019_no_cambia_ninguna_fila(
                 WHERE relname IN ('administradores', 'bitacora_admin', 'pagos_suscripcion',
                                   'sesiones_admin', 'mover_suscripcion')";
     assert_eq!(prueba.texto(hay).await, "0", "ya estaba la 020");
+    prueba.prestar_las_columnas_de_la_022().await;
     prueba.abrir().await;
     for quien in [QUIEN_A, QUIEN_B] {
         prueba.sembrar_el_martes(quien).await;
@@ -63,6 +64,7 @@ async fn ca_17_migrar_una_base_de_la_019_no_cambia_ninguna_fila(
              INSERT INTO intentos_ingreso (clave, fallos) VALUES (sha256('x'), ARRAY[now()])"
         ))
         .await;
+    prueba.quitar_las_columnas_de_la_022().await;
     let filas = prueba.foto().await;
     let permisos = prueba.textos(PERMISOS).await;
 

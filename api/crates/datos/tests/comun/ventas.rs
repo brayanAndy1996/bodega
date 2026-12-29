@@ -208,6 +208,7 @@ pub async fn vender_en<L: Linea>(
         hora: pedida.hora,
         reloj: pedida.reloj,
         momento: pedida.momento(),
+        ahora: pedida.llega,
     };
     escritura.vender(quien, venta).await
 }
@@ -221,7 +222,7 @@ pub async fn intentar_vender<L: Linea>(
     let mut escritura = base.escribir(quien.bodega).await?;
     let vendido = vender_en(&mut escritura, quien, pedida).await?;
     if matches!(vendido, Vendido::Nueva(_)) {
-        escritura.confirmar().await?;
+        escritura.confirmar_aunque_solo_ver().await?;
     }
     Ok(vendido)
 }
@@ -255,6 +256,11 @@ pub fn movido(producto: &Producto, stock: i64, version: i64) -> Producto {
 /// fila por cada cosa que no cuadra. Las que llegaron tras contar se buscan desde los conteos, que
 /// son pocos: partiendo de cada venta, con muchas tarda demasiado. Cada conteo vale para las que
 /// llegaron entre él y el siguiente de ese producto: así cuenta solo el último que había.
+///
+/// `en_solo_ver` (`valores.md` de la 022, «Ventas que llegan») solo se puede volver a contar si el plan
+/// no se movió desde que llegó la venta: si se movió, vale lo que diga. Entre que llega y que se guarda
+/// pasa un rato, que no quedó anotado: por eso los 2 minutos en que vale cualquiera de las dos. Una base
+/// que no llegó a la 0019 no tiene desde cuándo, y ahí nunca toca.
 pub const DESCUADRES: &str = "
     WITH conteos AS MATERIALIZED (
         SELECT bodega_id, producto_id, en, version,
@@ -269,10 +275,19 @@ pub const DESCUADRES: &str = "
                        AND (c.siguiente IS NULL OR v.version < c.siguiente)
                        AND c.en > v.hora + interval '5 minutes'
           JOIN venta_lineas l ON l.bodega_id = v.bodega_id AND l.venta_id = v.id
-                             AND l.producto_id = c.producto_id AND l.movimiento_id IS NOT NULL)
+                             AND l.producto_id = c.producto_id AND l.movimiento_id IS NOT NULL
+    ), planes AS MATERIALIZED (
+        SELECT id AS bodega_id, (fila ->> 'suscripcion_en')::timestamptz AS movido,
+               (fila ->> 'solo_ver_desde')::timestamptz AS desde
+          FROM bodegas b, LATERAL (SELECT to_jsonb(b) AS fila) AS f)
     SELECT concat(right(v.bodega_id::text, 1), '|', right(v.id::text, 2), ': ', falla.dice)
       FROM ventas v
-      LEFT JOIN tras_contar t ON t.bodega_id = v.bodega_id AND t.id = v.id,
+      LEFT JOIN tras_contar t ON t.bodega_id = v.bodega_id AND t.id = v.id
+      JOIN planes p ON p.bodega_id = v.bodega_id,
+           LATERAL (
+               SELECT v.recibida_en - greatest(v.reloj_celular - v.hora_celular, interval '0')
+                      - p.desde - interval '5 minutes' AS pasada,
+                      'en_solo_ver' = ANY (v.marcas) AS puesta) AS s,
            LATERAL (
                SELECT count(*) AS cuantas, coalesce(sum(importe), 0) AS suma,
                       array_agg(numero::int ORDER BY numero) AS numeros,
@@ -283,6 +298,12 @@ pub const DESCUADRES: &str = "
                 WHERE l.bodega_id = v.bodega_id AND l.venta_id = v.id) AS l,
            LATERAL (
                SELECT array_remove(ARRAY[
+                          CASE WHEN CASE WHEN p.desde IS NULL THEN false
+                                         WHEN p.movido > v.recibida_en THEN s.puesta
+                                         WHEN p.desde > v.recibida_en THEN false
+                                         WHEN s.pasada <= interval '0' THEN false
+                                         WHEN s.pasada <= interval '2 minutes' THEN s.puesta
+                                         ELSE true END THEN 'en_solo_ver' END,
                           CASE WHEN l.sin_mover > 0 THEN 'forma_cambiada' END,
                           CASE WHEN greatest(v.hora - v.hora_celular, v.hora_celular - v.hora)
                                     > interval '5 minutes' THEN 'hora_corregida' END,

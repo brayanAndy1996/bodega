@@ -172,6 +172,7 @@ async fn migrar_con_una_venta_de_la_006_a_medias(_: PgPoolOptions, conexion: PgC
     let prueba = preparar(conexion);
     MIGRADOR.run_to(6, &prueba.admin).await.unwrap();
     prueba.prestar_las_columnas_de_la_017().await;
+    prueba.prestar_las_columnas_de_la_022().await;
     prueba.abrir().await;
     prueba.con_stock(QUIEN_A, LECHE, 24).await;
     prueba.con_stock(QUIEN_A, PAN, 46).await;
@@ -187,6 +188,7 @@ async fn migrar_con_una_venta_de_la_006_a_medias(_: PgPoolOptions, conexion: PgC
     }
     let foto = prueba.foto_sin_anular().await;
     prueba.quitar_las_columnas_de_la_017().await;
+    prueba.quitar_las_columnas_de_la_022().await;
 
     // El servidor de la 006 ya guardó la línea y todavía no confirma.
     let mut vieja = prueba.directa("mb_tienda").await;

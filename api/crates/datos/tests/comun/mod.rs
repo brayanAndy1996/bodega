@@ -12,6 +12,7 @@ pub mod pagos;
 pub mod panel;
 pub mod productos;
 pub mod resumen;
+pub mod solo_ver;
 pub mod stock;
 pub mod ventas;
 
@@ -409,6 +410,22 @@ impl Prueba {
         .await;
     }
 
+    /// Lo mismo con las dos de la 0019: el código de hoy las lee al tomar el candado. En la bodega
+    /// prestada nadie está en «Solo ver». Hay que quitarlas antes de sacar una foto y de migrar.
+    pub async fn prestar_las_columnas_de_la_022(&self) {
+        self.sql(
+            "ALTER TABLE bodegas
+                 ADD COLUMN suscripcion_en timestamptz NOT NULL DEFAULT now(),
+                 ADD COLUMN solo_ver_desde timestamptz NOT NULL DEFAULT now() + interval '20 days'",
+        )
+        .await;
+    }
+
+    pub async fn quitar_las_columnas_de_la_022(&self) {
+        self.sql("ALTER TABLE bodegas DROP COLUMN suscripcion_en, DROP COLUMN solo_ver_desde")
+            .await;
+    }
+
     /// Las bodegas A y B, cada una con su dueño y una sesión.
     pub async fn sembrar(&self) {
         for (bodega, nombre, dueno, celular, huella) in [
@@ -505,6 +522,12 @@ impl Prueba {
                         SELECT concat_ws(' ', 'revisadas', id, revisadas_hasta) FROM bodegas
                          WHERE revisadas_hasta <> 0 ORDER BY 1";
         todo.extend(self.textos(marcadas).await);
+        // Una base que no llegó a la 0019 no las tiene, y ahí no agrega nada.
+        let solo_ver = "SELECT concat_ws(' ', 'solo ver', id, fila ->> 'suscripcion_en',
+                                         fila ->> 'solo_ver_desde')
+                          FROM bodegas b, LATERAL (SELECT to_jsonb(b) AS fila) AS f
+                         WHERE fila ? 'suscripcion_en' ORDER BY 1";
+        todo.extend(self.textos(solo_ver).await);
         todo
     }
 
@@ -512,7 +535,8 @@ impl Prueba {
     /// antes.
     pub async fn foto_sin_anular(&self) -> Vec<String> {
         self.textos(
-            "SELECT 'bodegas' || (to_jsonb(t) - 'revisadas_hasta')::text FROM bodegas t
+            "SELECT 'bodegas' || (to_jsonb(t) - 'revisadas_hasta' - 'suscripcion_en'
+                                            - 'solo_ver_desde')::text FROM bodegas t
              UNION ALL SELECT 'usuarios' || t::text FROM usuarios t
              UNION ALL SELECT 'sesiones' || (to_jsonb(t) - 'modelo' - 'apartada_en')::text FROM sesiones t
              UNION ALL SELECT 'productos' || t::text FROM productos t
@@ -632,6 +656,20 @@ where
 {
     let respuestas = cruzar(prueba, bodega, pedidos.into(), hacer, true).await;
     respuestas.try_into().unwrap()
+}
+
+/// Como [`en_ese_orden`] con cuantos sean.
+pub async fn en_fila<P, R, F>(
+    prueba: &Prueba,
+    bodega: Uuid,
+    pedidos: Vec<P>,
+    hacer: impl Fn(Base, P) -> F,
+) -> Vec<R>
+where
+    R: Send + 'static,
+    F: Future<Output = R> + Send + 'static,
+{
+    cruzar(prueba, bodega, pedidos, hacer, true).await
 }
 
 async fn cruzar<P, R, F>(

@@ -54,6 +54,11 @@ impl Dia {
             .then(|| Self::de_numero(numero))
     }
 
+    /// Cuántos días faltan para `otro`. `None` si ya pasó.
+    pub(crate) fn faltan_para(self, otro: Self) -> Option<u32> {
+        u32::try_from(otro.numero() - self.numero()).ok()
+    }
+
     /// El mismo día, `meses` después; si ese mes no lo tiene, el último que tenga. `None` si pasa del
     /// año 9999.
     pub fn mas_meses(self, meses: u32) -> Option<Self> {

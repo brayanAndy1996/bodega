@@ -373,9 +373,10 @@ async fn recibir_y_poner(
     // Se suelta sin confirmar: solo se mira, con el candado.
     let mirar = async {
         let mut escritura = estado.base.escribir(bodega).await?;
-        escritura.fotos_en_uso(producto).await
+        let solo_ver = escritura.esta_en_solo_ver();
+        Ok((escritura.fotos_en_uso(producto).await?, solo_ver))
     };
-    let (ahora, mut en_uso) = puesto.al_guardar(mirar).await?;
+    let ((ahora, mut en_uso), solo_ver) = puesto.al_guardar(mirar).await?;
     let ahora = ahora.ok_or(CodigoError::ProductoNoExiste)?;
     if ahora.foto == Some(foto) {
         // Si falta su archivo, se escribe otra vez.
@@ -389,6 +390,9 @@ async fn recibir_y_poner(
         return Err(CodigoError::PedidoInvalido.into());
     } else if ahora.foto.is_none() && en_uso.len() >= FOTOS_POR_BODEGA {
         return Err(Fallo::choque(CodigoError::TopeDeFotos, para_la_app(ahora)));
+    } else if solo_ver {
+        // Antes de tocar el disco: `confirmar` lo diría recién con el archivo ya escrito.
+        return Err(CodigoError::SoloVer.into());
     }
 
     puesto.limpiar(en_uso.clone()).await?;

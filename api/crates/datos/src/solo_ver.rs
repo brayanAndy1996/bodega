@@ -5,6 +5,8 @@ use dominio::celulares::Plan;
 use dominio::dia::Dia;
 use dominio::suscripcion::Plazo;
 
+use crate::celulares::leer_plan;
+use crate::suscripcion::leer_dia;
 use crate::{Escritura, Lectura};
 
 /// La bodega está en «Solo ver»: no se guardó nada. Va dentro de un [`crate::Error`]; se reconoce con
@@ -19,6 +21,11 @@ impl std::fmt::Display for EnSoloVer {
 }
 
 impl std::error::Error for EnSoloVer {}
+
+/// Lo que contesta [`Escritura::confirmar`] en «Solo ver».
+pub(crate) fn no_se_guarda() -> sqlx::Error {
+    sqlx::Error::Decode(EnSoloVer.into())
+}
 
 /// Si algo no se guardó porque la bodega está en «Solo ver». No es una falla.
 pub fn es_solo_ver(error: &crate::Error) -> bool {
@@ -39,12 +46,37 @@ pub struct Suscripcion {
 impl Lectura {
     /// Si la bodega está ahora en «Solo ver», según el reloj de la base.
     pub async fn esta_en_solo_ver(&mut self) -> Result<bool, sqlx::Error> {
-        todo!("spec 022, B1")
+        sqlx::query_scalar!(
+            r#"SELECT solo_ver_desde <= now() AS "ya!" FROM bodegas WHERE id = $1"#,
+            self.bodega
+        )
+        .fetch_one(&mut *self.tx)
+        .await
     }
 
     /// El plan de la bodega, como lo ve su dueño.
     pub async fn suscripcion(&mut self) -> Result<Suscripcion, sqlx::Error> {
-        todo!("spec 022, B1")
+        let hoy = self.hoy().await?;
+        let fila = sqlx::query!(
+            r#"SELECT plan,
+                      to_char(prueba_hasta AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS "prueba!",
+                      to_char(pago_hasta AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS pago,
+                      to_char(suscripcion_en AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS "movido!"
+                 FROM bodegas WHERE id = $1"#,
+            self.bodega
+        )
+        .fetch_one(&mut *self.tx)
+        .await?;
+        let pago = fila.pago.as_deref().map(leer_dia).transpose()?;
+        Ok(Suscripcion {
+            hoy,
+            plan: leer_plan(&fila.plan)?,
+            plazo: Plazo {
+                prueba: leer_dia(&fila.prueba)?,
+                pago,
+            },
+            cambio_hoy: pago.is_some() && leer_dia(&fila.movido)? == hoy,
+        })
     }
 }
 
@@ -52,7 +84,7 @@ impl Escritura {
     /// Si la bodega estaba en «Solo ver» al tomar el candado. Es para lo que hace algo fuera de la base
     /// antes de [`Escritura::confirmar`], como escribir una foto en el disco.
     pub fn esta_en_solo_ver(&self) -> bool {
-        todo!("spec 022, B1")
+        self.1.is_some()
     }
 
     /// Guarda los cambios aunque la bodega esté en «Solo ver». La usan solo vender, que tiene su regla, y

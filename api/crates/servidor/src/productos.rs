@@ -72,13 +72,16 @@ pub async fn listar(
         .filter(|desde| *desde >= 0)
         .ok_or(CodigoError::PedidoInvalido)?;
     let bodega = sesion?.quien.bodega;
-    let (productos, hay_mas) =
-        a_tiempo(async { estado.base.leer(bodega).await?.productos_desde(desde).await }).await?;
+    let ((productos, hay_mas), solo_ver) = a_tiempo(async {
+        let mut lectura = estado.base.leer(bodega).await?;
+        let lista = lectura.productos_desde(desde).await?;
+        Ok((lista, lectura.esta_en_solo_ver().await?))
+    })
+    .await?;
     Ok(Json(ListaProductos {
         productos: productos.into_iter().map(para_la_app).collect(),
         hay_mas,
-        // spec 022, B1: lo que diga la misma lectura.
-        solo_ver: false,
+        solo_ver,
     }))
 }
 

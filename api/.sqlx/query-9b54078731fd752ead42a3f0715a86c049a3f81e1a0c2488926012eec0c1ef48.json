@@ -1,0 +1,49 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT plan,\n                      to_char(prueba_hasta AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS \"prueba!\",\n                      to_char(pago_hasta AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS pago,\n                      to_char(suscripcion_en AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS \"movido!\"\n                 FROM bodegas WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "plan",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bodegas",
+            "name": "plan"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "prueba!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "pago",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "movido!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "9b54078731fd752ead42a3f0715a86c049a3f81e1a0c2488926012eec0c1ef48"
+}

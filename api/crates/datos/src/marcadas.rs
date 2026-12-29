@@ -214,6 +214,7 @@ impl Lectura {
                         .then(|| PorQue::FormaCambiada(de_otra_forma(&suyas))),
                     lleva(&fila.marcas, "llego_tras_contar")
                         .then(|| PorQue::LlegoTrasContar(contados(&suyas))),
+                    lleva(&fila.marcas, "en_solo_ver").then_some(PorQue::EnSoloVer),
                 ];
                 Some(Marcada {
                     venta: EnLista {

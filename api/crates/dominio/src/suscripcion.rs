@@ -54,13 +54,13 @@ impl Plazo {
 
     /// El último día en que todavía se vende: el último de la gracia.
     pub fn vende_hasta(self) -> Dia {
-        todo!("spec 022, B1")
+        let ultimo = self.ultimo_dia();
+        ultimo.mas_dias(DIAS_DE_GRACIA).unwrap_or(ultimo)
     }
 
     /// Cuántos días faltan para [`Plazo::ultimo_dia`]; 0 es ese mismo día. `None` si ya pasó.
     pub fn quedan(self, hoy: Dia) -> Option<u32> {
-        let _ = hoy;
-        todo!("spec 022, B1")
+        hoy.faltan_para(self.ultimo_dia())
     }
 
     /// El primer día que ya no cubre nada.

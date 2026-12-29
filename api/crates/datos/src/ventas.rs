@@ -2,13 +2,17 @@
 
 use std::collections::HashMap;
 
-use dominio::horas::Momento;
+use dominio::horas::{Momento, Relojes, en_solo_ver};
 use dominio::stock::{Compra, costo_de};
 use dominio::ventas::{Cuenta, Medio};
 use dominio::{Costo, Dinero};
 use uuid::Uuid;
 
 use crate::{Escritura, Lectura, Producto, Quien};
+
+/// Cuántas marcadas `en_solo_ver` entran mientras dura «Solo ver»: cinco celulares con la cola llena. Las
+/// demás esperan en el celular.
+const MARCADAS_EN_SOLO_VER: i64 = 2_500;
 
 /// Una venta que ya ocurrió.
 #[derive(Clone, Copy, Debug)]
@@ -272,6 +276,19 @@ impl Lectura {
         .await
     }
 
+    /// Cuántas marcadas `en_solo_ver` llegaron desde que empezó. Se buscan entre las marcadas, que tienen
+    /// su índice, y no entre todas las ventas.
+    async fn llegadas_en_solo_ver(&mut self) -> Result<i64, sqlx::Error> {
+        sqlx::query_scalar!(
+            r#"SELECT count(*) AS "van!" FROM ventas
+                WHERE bodega_id = $1 AND marcas <> '{}' AND 'en_solo_ver' = ANY (marcas)
+                  AND recibida_en >= (SELECT solo_ver_desde FROM bodegas WHERE id = $1)"#,
+            self.bodega
+        )
+        .fetch_one(&mut *self.tx)
+        .await
+    }
+
     /// Lo último que se pagó por cada producto, contado como se vendió: la clave es el producto y si
     /// va por kilo. Sin costo conocido, no va.
     async fn costos_de(
@@ -312,6 +329,7 @@ fn marcas(
     momento: Momento,
     productos: &[Producto],
     tras_contar: bool,
+    en_solo_ver: bool,
 ) -> Vec<String> {
     let otro_total = venta.total_declarado != venta.cuenta.total;
     // Cada línea que tiene producto, con su producto como está ahora.
@@ -330,6 +348,7 @@ fn marcas(
         (momento.corregida, "hora_corregida"),
         (momento.cierre.is_some(), "tras_un_cierre"),
         (tras_contar, "llego_tras_contar"),
+        (en_solo_ver, "en_solo_ver"),
     ]
     .into_iter()
     .filter(|(pasa, _)| *pasa)
@@ -362,6 +381,18 @@ impl Escritura {
         let Some(momento) = venta.momento else {
             return Ok(Vendido::FueraDePlazo);
         };
+        let relojes = Relojes {
+            al_vender: venta.hora,
+            al_enviar: venta.reloj,
+            ahora: venta.ahora,
+        };
+        let en_solo_ver = match self.1 {
+            Some(desde) => en_solo_ver(relojes, desde),
+            None => Some(false),
+        };
+        let Some(en_solo_ver) = en_solo_ver else {
+            return Ok(Vendido::TardeEnSoloVer);
+        };
         let productos = self.0.productos_de(&ids).await?;
         if !ids.iter().all(|id| productos.iter().any(|p| p.id == *id)) {
             return Ok(Vendido::NoExiste);
@@ -370,6 +401,10 @@ impl Escritura {
             && self.cliente(cliente).await?.is_none()
         {
             return Ok(Vendido::ClienteNoExiste);
+        }
+        // Lo último: solo espera la que de verdad va a entrar. Con el candado, dos no pasan juntas.
+        if en_solo_ver && self.0.llegadas_en_solo_ver().await? >= MARCADAS_EN_SOLO_VER {
+            return Ok(Vendido::EnEspera);
         }
 
         // Solo lo que va a restar del stock.
@@ -382,7 +417,7 @@ impl Escritura {
             .map(|de| de.id)
             .collect();
         let tras_contar = self.0.se_conto_despues(&restan, momento.hora).await?;
-        let marcas = marcas(&venta, momento, &productos, tras_contar);
+        let marcas = marcas(&venta, momento, &productos, tras_contar, en_solo_ver);
         self.agregar_venta(quien, &venta, momento, &marcas).await?;
         self.agregar_lineas(quien, &venta, &vendidos).await?;
         if venta.pago.cliente().is_some() {

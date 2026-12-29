@@ -44,6 +44,11 @@ impl Relojes {
         let hace = self.al_enviar - self.al_vender;
         self.ahora - hace.max(0)
     }
+
+    /// `false` si el celular iba adelantado y corrigió su hora antes de enviar.
+    fn se_sabe_cuando(self) -> bool {
+        self.al_enviar >= self.al_vender
+    }
 }
 
 /// Sitúa una venta en la sesión en que se hizo (`valores.md` de la 014, «Qué hora vale» y «Tras un
@@ -56,8 +61,7 @@ impl Relojes {
 pub fn situar(relojes: Relojes, sesion: Tramo, apartado: Option<i64>) -> Option<Momento> {
     let calculada = relojes.calculada();
     let pasa_por = |cuanto: i64| move |cierre: &i64| calculada - cierre > cuanto;
-    let se_sabe_cuando = relojes.al_enviar >= relojes.al_vender;
-    if se_sabe_cuando && sesion.cierre.as_ref().is_some_and(pasa_por(PLAZO)) {
+    if relojes.se_sabe_cuando() && sesion.cierre.as_ref().is_some_and(pasa_por(PLAZO)) {
         return None;
     }
     // En este orden y no con `clamp`: el pedido puede llegar en el milisegundo en que empieza la
@@ -85,6 +89,9 @@ pub fn situar(relojes: Relojes, sesion: Tramo, apartado: Option<i64>) -> Option<
 /// Se suma a [`situar`] y no la cambia. Aquí también se toleran [`TOLERANCIA`], y a un celular que
 /// corrigió su hora no se le mira el plazo.
 pub fn en_solo_ver(relojes: Relojes, desde: i64) -> Option<bool> {
-    let _ = (relojes, desde);
-    todo!("spec 022, B1")
+    let pasados = relojes.calculada() - desde;
+    if relojes.se_sabe_cuando() && pasados > PLAZO {
+        return None;
+    }
+    Some(pasados > TOLERANCIA)
 }

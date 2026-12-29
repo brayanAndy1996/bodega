@@ -81,12 +81,7 @@ pub struct Gastado {
 impl Lectura {
     /// El día de ahora en Lima, según la base.
     pub async fn hoy(&mut self) -> Result<Dia, sqlx::Error> {
-        let hoy = sqlx::query_scalar!(
-            r#"SELECT to_char(now() AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS "hoy!""#
-        )
-        .fetch_one(&mut *self.tx)
-        .await?;
-        Dia::leer(&hoy).ok_or(sqlx::Error::RowNotFound)
+        crate::suscripcion::hoy(&mut self.tx).await
     }
 
     /// Lo vendido y lo recibido en los periodos que terminan en `hoy` (`valores.md`, «Qué cuenta,

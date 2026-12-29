@@ -170,12 +170,12 @@ impl Fila {
     }
 }
 
-fn leer_dia(texto: &str) -> Result<Dia, sqlx::Error> {
+pub(crate) fn leer_dia(texto: &str) -> Result<Dia, sqlx::Error> {
     Dia::leer(texto).ok_or_else(|| sqlx::Error::Decode("un día no tiene su forma".into()))
 }
 
 /// El día de Lima en que empezó la transacción.
-async fn hoy(conexion: &mut PgConnection) -> Result<Dia, sqlx::Error> {
+pub(crate) async fn hoy(conexion: &mut PgConnection) -> Result<Dia, sqlx::Error> {
     let hoy = sqlx::query_scalar!(
         r#"SELECT to_char(now() AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS "hoy!""#
     )

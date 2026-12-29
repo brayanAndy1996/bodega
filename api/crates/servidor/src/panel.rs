@@ -70,18 +70,18 @@ impl FromRequestParts<Estado> for Administra {
 }
 
 /// Como «2026-12-22».
-fn escrito(Dia { anio, mes, dia }: Dia) -> String {
+pub(crate) fn escrito(Dia { anio, mes, dia }: Dia) -> String {
     format!("{anio:04}-{mes:02}-{dia:02}")
 }
 
-fn plan_escrito(plan: Plan) -> contratos::Plan {
+pub(crate) fn plan_escrito(plan: Plan) -> contratos::Plan {
     match plan {
         Plan::Basico => contratos::Plan::Basico,
         Plan::Negocio => contratos::Plan::Negocio,
     }
 }
 
-fn estado_de(plazo: Plazo, hoy: Dia) -> EstadoDeBodega {
+pub(crate) fn estado_de(plazo: Plazo, hoy: Dia) -> EstadoDeBodega {
     match plazo.situacion(hoy) {
         Situacion::Prueba => EstadoDeBodega::Prueba,
         Situacion::Activa => EstadoDeBodega::Activa,

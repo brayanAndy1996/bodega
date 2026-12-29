@@ -5,7 +5,8 @@ use axum::extract::State;
 use contratos::{ErrorApi, MiSuscripcion};
 
 use crate::Estado;
-use crate::fallo::Fallo;
+use crate::fallo::{Fallo, a_tiempo};
+use crate::panel::{escrito, estado_de, plan_escrito};
 use crate::sesion::Dueno;
 
 /// El plan de la bodega y hasta cuándo vale. Solo el dueño.
@@ -28,6 +29,18 @@ pub async fn ver(
     State(estado): State<Estado>,
     Dueno(quien): Dueno,
 ) -> Result<Json<MiSuscripcion>, Fallo> {
-    let _ = (estado, quien);
-    todo!("spec 022, B1")
+    let suya =
+        a_tiempo(async { estado.base.leer(quien.bodega).await?.suscripcion().await }).await?;
+    let (hoy, plazo) = (suya.hoy, suya.plazo);
+    let vende_hasta = plazo.vende_hasta();
+    Ok(Json(MiSuscripcion {
+        plan: plan_escrito(suya.plan),
+        estado: estado_de(plazo, hoy),
+        ultimo_dia: escrito(plazo.ultimo_dia()),
+        vende_hasta: escrito(vende_hasta),
+        quedan: plazo.quedan(hoy).map(|dias| dias as i32),
+        vende_hasta_hoy: hoy == vende_hasta,
+        celulares: suya.plan.tope_de_celulares() as i32,
+        cambio_hoy: suya.cambio_hoy,
+    }))
 }

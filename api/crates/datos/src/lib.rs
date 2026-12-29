@@ -96,8 +96,9 @@ pub struct Lectura {
 
 /// Transacción de escritura: tiene el candado de la bodega (ADR 0007).
 ///
-/// Sin [`Escritura::confirmar`] no se guarda nada.
-pub struct Escritura(Lectura);
+/// Sin [`Escritura::confirmar`] no se guarda nada. Lo segundo es desde cuándo la bodega está en «Solo ver»,
+/// en milisegundos desde 1970; vacío si no lo está.
+pub struct Escritura(Lectura, Option<i64>);
 
 fn grupo(url: &SecretString) -> Result<PgPool, sqlx::Error> {
     let opciones = PgConnectOptions::from_str(url.expose_secret())?;
@@ -165,17 +166,16 @@ impl Base {
     pub async fn escribir(&self, bodega: Uuid) -> Result<Escritura, sqlx::Error> {
         // Sin foto fija: después de esperar el candado hay que ver lo que guardó el anterior.
         let mut lectura = self.fijar(bodega, "BEGIN").await?;
-        let cambiadas = sqlx::query!(
-            "UPDATE bodegas SET version = version + 1 WHERE id = $1",
+        // Lo que devuelve es de después de esperar: si se activó mientras tanto, ya no está en «Solo ver».
+        let solo_ver_desde = sqlx::query_scalar!(
+            "UPDATE bodegas SET version = version + 1 WHERE id = $1
+             RETURNING CASE WHEN solo_ver_desde <= now()
+                            THEN floor(extract(epoch FROM solo_ver_desde) * 1000)::bigint END",
             bodega
         )
-        .execute(&mut *lectura.tx)
-        .await?
-        .rows_affected();
-        if cambiadas != 1 {
-            return Err(sqlx::Error::RowNotFound);
-        }
-        Ok(Escritura(lectura))
+        .fetch_one(&mut *lectura.tx)
+        .await?;
+        Ok(Escritura(lectura, solo_ver_desde))
     }
 }
 
@@ -214,8 +214,12 @@ impl Escritura {
         self.0.bodega().await
     }
 
-    /// Guarda los cambios.
+    /// Guarda los cambios. Con la bodega en «Solo ver» no guarda nada y falla: se reconoce con
+    /// [`es_solo_ver`].
     pub async fn confirmar(self) -> Result<(), sqlx::Error> {
-        self.0.tx.commit().await
+        if self.esta_en_solo_ver() {
+            return Err(solo_ver::no_se_guarda());
+        }
+        self.confirmar_aunque_solo_ver().await
     }
 }

@@ -192,5 +192,5 @@ Con un aviso a la vista, «Hoy vendiste» va más baja y sin la canasta (02m), p
 ## En el celular
 
 - `solo_ver` se guarda en `catalogo.db`, en una tabla nueva, con su bodega. Se va con el catálogo, al salir o al cambiar de cuenta. Una versión anterior de la app no la mira.
-- «Mi plan» vive en memoria. Se pide como las marcadas (014): al mostrar «Inicio», «Ajustes» o «Mi plan» y al volver a la app, una vez por minuto como máximo; y sin esperar si cambió `solo_ver`. Con 403 no se pide más en esa sesión.
+- «Mi plan» vive en memoria. Se pide como las marcadas (014): al mostrar «Inicio», «Ajustes» o «Mi plan» y al volver a la app, una vez por minuto como máximo; y sin esperar si cambió `solo_ver`, o si volvió la señal y el último pedido había fallado. Con 403 no se pide más en esa sesión.
 - Si no llega, no hay aviso: no se muestra uno viejo ni se calcula con el reloj del celular.

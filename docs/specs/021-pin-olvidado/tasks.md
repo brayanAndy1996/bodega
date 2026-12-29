@@ -21,7 +21,7 @@ Empieza cuando la 020 esté cerrada; P1 no espera. Cada agente **escribe solo en
 | B1 | backend | Opus · medium | T1, T2 | verde | — | ∥ T3, F1, F2 | en curso |
 | I1 | devops | Sonnet · medium | B1 | — | — | ∥ F1, F2 | pendiente |
 | F1 | frontend | Opus · medium | T3 | verde | — | ∥ B1, I1 | en curso |
-| F2 | frontend | Sonnet · high | T3, F1 | verde | — | ∥ B1, I1, A1 | pendiente |
+| F2 | frontend | Sonnet · high | T3, F1 | verde | — | ∥ B1, I1, A1 | en curso |
 | A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ F2 | pendiente |
 | C1 | backend o frontend | Sonnet · high | A1, F2 | verde | — | no | pendiente |
 | V1 | tester | Opus · high | C1, I1 | — | — | no | pendiente |
@@ -96,13 +96,13 @@ Hecho cuando: los pasos nuevos pasan con `docker compose` desde cero y sobre los
 
 ### F1 · App y llamadas
 Contexto: `docs/diseno/` de P1, `valores.md` («En la app»), `app/src/app/{ingreso,registro,cambiar-pin,inicio}.tsx`, `app/src/acceso/`
-Escribe en: `cliente/src/`, `app/src/`
+Escribe en: `cliente/src/acceso.ts`, `app/src/`
 Hacer: las cuatro llamadas, que revisan cada respuesta como las demás; el lector del código; «Olvidé mi PIN», «Crear mi PIN nuevo», la opción de «Ingreso», los dos avisos de «Inicio» y los enlaces de «Registro» y «Cambiar mi PIN». El WhatsApp se abre con `abrirWhatsapp`.
 Hecho cuando: sus pruebas de T3, lint y tipos en verde.
 
 ### F2 · Panel
 Contexto: `docs/diseno/` de P1, `valores.md` («En el panel»), `panel/src/`, `cliente/src/panel.ts`
-Escribe en: `panel/src/`
+Escribe en: `cliente/src/panel.ts`, `panel/src/`
 Hacer: «Olvidó su PIN», la pregunta de liberar, los botones de «Bodega» y qué se ve sin dueño. El código vive solo en el estado de su pantalla, y se borra al salir. Los avisos los lee un lector de pantalla.
 Hecho cuando: `npm run lint && npm run tipos && npm test && npm run build` en verde.
 

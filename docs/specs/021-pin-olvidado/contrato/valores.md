@@ -172,6 +172,7 @@ Un código errado no se anota: cualquiera llenaría la tabla.
 - Un 404 en `/v1/ayuda` es de un servidor anterior: vale como sin contacto. Sin internet, la pantalla va como sin contacto, con su aviso, y se arregla sola en 60 segundos o menos al volver la señal.
 - Un 503 al crear el PIN se lee como «sin respuesta».
 - Los avisos de «Inicio» se van al pasar a otra pantalla, y no vuelven.
+- «Listo. Tu PIN cambió.», y el fallo que llega tarde, los dice una vez la pantalla a la que se vuelve: «Inicio», «Mis celulares» o «Ajustes», con la misma pieza que ya usa «Ajustes». Al irse de ella, se quita. Si se vuelve a otra, espera a la primera de las tres que se abra.
 - Desde «Cambiar mi PIN» sí hay una cuenta abierta: la sesión nueva reemplaza a la de antes.
 
 ## En el panel

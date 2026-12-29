@@ -2014,6 +2014,50 @@ async fn descuadres(conexion: &PgConnectOptions) -> Result<[Vec<String>; 5], sql
     Ok(hallados)
 }
 
+/// La persona con que se mira una bodega donde ya nadie entra. Dura lo que se mira.
+const QUIEN_MIRA: (&str, &str) = ("999999999", "solo para mirar");
+
+/// Abre una sesión del dueño de esa bodega para preguntarle a las rutas. Si nadie entra con ella, porque se
+/// liberó su número (spec 021), le pone un dueño mientras tanto: sus datos siguen, y tienen que cuadrar.
+async fn entrar_a_mirar(
+    base: &mut PgConnection,
+    bodega: &str,
+    token: &str,
+) -> Result<(), sqlx::Error> {
+    let (celular, pin) = QUIEN_MIRA;
+    let abrir = format!(
+        "INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella)
+         SELECT bodega_id, id, gen_random_uuid(), sha256('{token}')
+           FROM usuarios WHERE bodega_id = '{bodega}' AND rol = 'dueno' AND activo LIMIT 1"
+    );
+    let poner = format!(
+        "INSERT INTO usuarios (bodega_id, celular, rol, pin_hash)
+         VALUES ('{bodega}', '{celular}', 'dueno', '{pin}')"
+    );
+    for orden in [&abrir, &poner, &abrir] {
+        let hecho = sqlx::raw_sql(AssertSqlSafe(orden.clone()))
+            .execute(&mut *base)
+            .await?;
+        if orden == &abrir && hecho.rows_affected() == 1 {
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// Borra la sesión de [`entrar_a_mirar`], y a la persona si la puso.
+async fn salir_de_mirar(base: &mut PgConnection, token: &str) -> Result<(), sqlx::Error> {
+    let (celular, pin) = QUIEN_MIRA;
+    let cerrar = format!(
+        "DELETE FROM sesiones WHERE huella = sha256('{token}');
+         DELETE FROM usuarios WHERE celular = '{celular}' AND pin_hash = '{pin}'"
+    );
+    sqlx::raw_sql(AssertSqlSafe(cerrar))
+        .execute(&mut *base)
+        .await?;
+    Ok(())
+}
+
 /// Los días cuya suma por la ruta no es la que sale de las tablas (spec 009, «Siempre cuadra»), en
 /// cada bodega donde se anuló algo. Mira hasta 31 días por bodega, primero los que tienen anuladas.
 /// Entra con una sesión propia, que borra al salir.
@@ -2026,14 +2070,7 @@ async fn dias_distintos(conexion: &PgConnectOptions) -> Result<Vec<String>, sqlx
     for bodega in bodegas {
         let bodega: String = bodega.get(0);
         let token = format!("{TOKEN:0>64}");
-        let abrir = format!(
-            "INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella)
-             SELECT bodega_id, id, gen_random_uuid(), sha256('{token}')
-               FROM usuarios WHERE bodega_id = '{bodega}' AND rol = 'dueno' AND activo LIMIT 1"
-        );
-        sqlx::raw_sql(AssertSqlSafe(abrir))
-            .execute(&mut base)
-            .await?;
+        entrar_a_mirar(&mut base, &bodega, &token).await?;
         let dias = format!(
             "SELECT v.dia::text, count(*) FILTER (WHERE a.en IS NULL),
                     coalesce(sum(v.total) FILTER (WHERE a.en IS NULL), 0)::bigint,
@@ -2060,10 +2097,7 @@ async fn dias_distintos(conexion: &PgConnectOptions) -> Result<Vec<String>, sqlx
                 distintos.push(format!("el {cual} suma {tablas} y la ruta dice {dice}"));
             }
         }
-        let cerrar = format!("DELETE FROM sesiones WHERE huella = sha256('{token}')");
-        sqlx::raw_sql(AssertSqlSafe(cerrar))
-            .execute(&mut base)
-            .await?;
+        salir_de_mirar(&mut base, &token).await?;
     }
     base.close().await?;
     Ok(distintos)
@@ -2088,14 +2122,7 @@ async fn cuentas_distintas(conexion: &PgConnectOptions) -> Result<Vec<String>, s
         let (bodega, cliente): (String, String) = (fila.get(0), fila.get(1));
         let en_el_libro: i64 = fila.get(2);
         let token = format!("{TOKEN}{n:058x}");
-        let abrir = format!(
-            "INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella)
-             SELECT bodega_id, id, gen_random_uuid(), sha256('{token}')
-               FROM usuarios WHERE bodega_id = '{bodega}' AND rol = 'dueno' AND activo LIMIT 1"
-        );
-        sqlx::raw_sql(AssertSqlSafe(abrir))
-            .execute(&mut base)
-            .await?;
+        entrar_a_mirar(&mut base, &bodega, &token).await?;
         let app = Prueba::servidor_de(conexion, ajustes(CLAVE));
         let (mut vistos, mut despues_de) = (Vec::new(), String::new());
         let dice = loop {
@@ -2126,10 +2153,7 @@ async fn cuentas_distintas(conexion: &PgConnectOptions) -> Result<Vec<String>, s
             let cual = &cliente[cliente.len() - 2..];
             distintas.push(format!("cliente {cual}: su cuenta {dice}"));
         }
-        let cerrar = format!("DELETE FROM sesiones WHERE huella = sha256('{token}')");
-        sqlx::raw_sql(AssertSqlSafe(cerrar))
-            .execute(&mut base)
-            .await?;
+        salir_de_mirar(&mut base, &token).await?;
     }
     base.close().await?;
     Ok(distintas)
@@ -2431,17 +2455,7 @@ async fn resumenes_distintos(conexion: &PgConnectOptions) -> Result<Vec<String>,
     for (n, fila) in (0..).zip(bodegas) {
         let bodega: String = fila.get(0);
         let token = format!("{TOKEN}{n:058x}");
-        let abrir = format!(
-            "INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella)
-             SELECT bodega_id, id, gen_random_uuid(), sha256('{token}')
-               FROM usuarios WHERE bodega_id = '{bodega}' AND rol = 'dueno' AND activo LIMIT 1"
-        );
-        let abiertas = sqlx::raw_sql(AssertSqlSafe(abrir))
-            .execute(&mut base)
-            .await?;
-        if abiertas.rows_affected() == 0 {
-            continue;
-        }
+        entrar_a_mirar(&mut base, &bodega, &token).await?;
         let app = Prueba::servidor_de(conexion, ajustes(CLAVE));
         let del_dueno = ver_resumen_dueno(&app, &token).await;
         let de_todos = ver_resumen(&app, &token).await;
@@ -2484,10 +2498,7 @@ async fn resumenes_distintos(conexion: &PgConnectOptions) -> Result<Vec<String>,
                 ));
             }
         }
-        let cerrar = format!("DELETE FROM sesiones WHERE huella = sha256('{token}')");
-        sqlx::raw_sql(AssertSqlSafe(cerrar))
-            .execute(&mut base)
-            .await?;
+        salir_de_mirar(&mut base, &token).await?;
     }
     base.close().await?;
     Ok(distintos)

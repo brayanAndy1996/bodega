@@ -219,6 +219,27 @@ async fn ca_03_otro_lo_anula_y_cambiar_el_pin_no(_: PgPoolOptions, conexion: PgC
     assert_eq!(r.par(), CODIGO_DE_PIN_ERRADO);
 }
 
+/// Se puede poner el mismo PIN de antes: sirve igual, y no se dice que era ese.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_02_puede_ser_el_mismo_pin_de_antes(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let prueba = Prueba::nueva(conexion);
+    let (app, _) = montar(&prueba).await;
+    let abierta = prueba.abierta(DUENO, 1).await;
+    prueba.codigo_puesto(DUENO, CODIGO).await;
+    let r = usar(&app, con_otro_pin(del_dueno(1, CODIGO, 2), PIN)).await;
+    let nueva = r.token(201);
+    let campos: Vec<String> = r.json(201).as_object().unwrap().keys().cloned().collect();
+    assert_eq!(campos, ["bodega", "restablecido", "token"]);
+    // Es un PIN nuevo en todo lo demás: el código se gasta y las otras sesiones se cierran.
+    assert_eq!(prueba.codigos().await, [""; 0]);
+    let r = listar(&app, &abierta).await;
+    assert_eq!(r.par(), CERRADA_POR_PIN_RESTABLECIDO);
+    assert_eq!(listar(&app, &nueva).await.estado, 200);
+    entrar_con(&app, (DUENO, PIN), 3, json!({}))
+        .await
+        .token(201);
+}
+
 /// Veinte usos a la vez, desde veinte conexiones y en diez servidores: un 201 y 19 veces 401. Vale el PIN
 /// de quien ganó, y queda una sola sesión. Los primeros de cada servidor se detienen en el candado: ya
 /// vieron el código y les faltaba gastarlo. Cada servidor cifra los PIN de uno en uno: con dos en cada uno, nadie
@@ -612,6 +633,53 @@ async fn ca_13_el_orden_en_el_panel(_: PgPoolOptions, conexion: PgConnectOptions
         assert_eq!(cabeceras["cache-control"], "no-store", "{metodo} {ruta}");
         // Ninguna otra página los puede leer.
         assert!(!cabeceras.contains_key("access-control-allow-origin"));
+    }
+}
+
+/// No llevan cuerpo: sin él o con `{}` valen, y cualquier otra cosa da 400, con sesión o sin ella, sin
+/// cambiar nada.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_13_el_cuerpo_en_el_panel(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let prueba = Prueba::nueva(conexion);
+    let (app, admin) = montar(&prueba).await;
+    let rutas = [
+        ("POST", ruta_codigos(1), 201),
+        ("PUT", ruta_liberacion(1), 200),
+    ];
+    let pedir = async |metodo: &str, ruta: &str, token: Option<&str>, cuerpo: Option<&str>| {
+        let cuerpo = cuerpo.map(str::to_owned);
+        pedir_con_cabeceras(&app, metodo, ruta, token, cuerpo)
+            .await
+            .0
+    };
+    for (metodo, ruta, _) in &rutas {
+        for malo in [
+            r#"{"bodega_id":"0b0de6a0-0000-4000-8000-000000000002"}"#,
+            r#"{"celular":"900000002"}"#,
+            "[]",
+            "null",
+            "7",
+            "\"\"",
+            "{",
+            "{}{}",
+            "hola",
+        ] {
+            for token in [None, Some(&*admin)] {
+                let r = pedir(metodo, ruta, token, Some(malo)).await;
+                assert_eq!(r.par(), PEDIDO_INVALIDO, "{metodo} {ruta} {malo}");
+            }
+        }
+    }
+    assert_eq!(prueba.codigos().await, [""; 0]);
+    assert_eq!(prueba.personas(1).await, ["900000001|dueno|t"]);
+    assert_eq!(prueba.bitacora_del_panel().await, [""; 0]);
+    for (metodo, ruta, estado) in &rutas {
+        for bueno in [None, Some("{}"), Some(" { } ")] {
+            let r = pedir(metodo, ruta, None, bueno).await;
+            assert_eq!(r.par(), SIN_SESION_DEL_PANEL, "{metodo} {ruta} {bueno:?}");
+            let r = pedir(metodo, ruta, Some(&admin), bueno).await;
+            assert_eq!(r.estado, *estado, "{metodo} {ruta} {bueno:?}: {}", r.texto);
+        }
     }
 }
 

@@ -50,13 +50,14 @@ fn arrancar(nombre: &str, contacto: Option<&str>) -> Programa {
     Programa::arrancar(nombre, SIN_BASE[0], SIN_BASE[1], &extra)
 }
 
-/// Con el programa de verdad: sin `CONTACTO_WHATSAPP`, o vacío, la ayuda va sin número. Con uno, lo dice, y
+/// Con el programa de verdad: sin `CONTACTO_WHATSAPP`, vacío o con solo espacios, la ayuda va sin número. Con uno, lo dice, y
 /// no lo escribe en el registro.
 #[test]
 fn ca_15_el_programa_lee_su_contacto() {
     for (nombre, contacto, esperado) in [
         ("ca15-sin", None, r#"{"whatsapp":null}"#),
         ("ca15-vacio", Some(""), r#"{"whatsapp":null}"#),
+        ("ca15-espacios", Some("  \t "), r#"{"whatsapp":null}"#),
         ("ca15-con", Some("900000009"), r#"{"whatsapp":"900000009"}"#),
         (
             "ca15-suelto",

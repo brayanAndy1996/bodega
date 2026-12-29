@@ -75,6 +75,8 @@ export function listaDeCompras(bodega: string, hoy: string, nombres: string[]): 
 export const ENVIAR_DETALLE = 'Enviar detalle por WhatsApp';
 export const RECORDAR = 'Recordar por WhatsApp';
 export const SIN_INTERNET_EN_VENTA = 'WhatsApp y anular necesitan internet';
+/** En «Solo ver»: «Anular venta» ya dice lo suyo. */
+export const SOLO_WHATSAPP = 'WhatsApp necesita internet';
 
 export const NO_SE_ABRIO = 'No se pudo abrir WhatsApp.';
 export const QUE_REVISAR = 'Revisa que esté instalado en este celular.';

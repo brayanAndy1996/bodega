@@ -18,16 +18,13 @@ import { comoQuedo, FIASTE } from '../../clientes/textos';
 import { useClientes } from '../../clientes/useClientes';
 import { color, conAlfa, degradado, espacio, letra, lineal, tamanos } from '../../diseno';
 import { BotonWhatsapp, NoSeAbrio } from '../../mensajes/BotonWhatsapp';
-import {
-  ENVIAR_DETALLE,
-  mensajeDeVenta,
-  SIN_INTERNET_EN_VENTA,
-} from '../../mensajes/textos';
+import { ENVIAR_DETALLE, mensajeDeVenta } from '../../mensajes/textos';
 import { useWhatsapp } from '../../mensajes/useWhatsapp';
 import { actualizarCatalogo } from '../../productos/catalogo';
 import { NotaSinInternet } from '../../productos/Destacado';
 import { useRecado } from '../../productos/recados';
 import { sinCortar } from '../../productos/textos';
+import { useSoloVer } from '../../plan/NoSeAnota';
 import { useCatalogo } from '../../productos/useCatalogo';
 import { useReintento } from '../../productos/useEnvio';
 import { AvisoImpresion } from '../../tiquetera/AvisoImpresion';
@@ -68,6 +65,7 @@ export default function Venta() {
   const router = useRouter();
   const { sesion, sinInternet } = useCatalogo();
   useReintento(sinInternet);
+  const soloVer = useSoloVer();
   const { porEnviar } = useVentas();
   const { de } = useClientes();
   const tiquetera = useTiquetera();
@@ -237,8 +235,7 @@ export default function Venta() {
       {imprimir}
       {anulada ? null : (
         <View>
-          <BotonAnular apagado={sinInternet} alTocar={() => setPreguntando(true)} />
-          {sinInternet ? <Text style={estilos.porque}>{SIN_INTERNET_EN_VENTA}</Text> : null}
+          <BotonAnular sinInternet={sinInternet} alTocar={() => setPreguntando(true)} />
         </View>
       )}
     </Pie>
@@ -262,7 +259,7 @@ export default function Venta() {
             />
             {hora === undefined ? null : <Text style={estilos.cuando}>{escribirCuando(hora)}</Text>}
 
-            {sinInternet && venta && !anulada ? <NotaSinInternet texto={PARA_ANULAR} /> : null}
+            {sinInternet && !soloVer && venta && !anulada ? <NotaSinInternet texto={PARA_ANULAR} /> : null}
             {yaEstaba ? <Aviso texto={yaEstaba} /> : null}
             {recien ? <RecienAnulada venta={recien} nombre={cliente?.nombre} /> : null}
             {!recien && venta && venta.anulada != null ? (
@@ -471,12 +468,6 @@ const estilos = StyleSheet.create({
     textAlign: 'center',
     fontFamily: letra.normal,
     fontSize: 15,
-    color: color.tintaSuave,
-  },
-  porque: {
-    textAlign: 'center',
-    fontFamily: letra.normal,
-    fontSize: tamanos.detalle,
     color: color.tintaSuave,
   },
   antes: {

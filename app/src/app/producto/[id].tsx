@@ -19,6 +19,7 @@ import { color, conAlfa, espacio, letra, lineal, tactil, tamanos } from '../../d
 import { anchoDe, anchoDePalabra } from '../../etiquetas/ancho';
 import { FotoDeProducto } from '../../fotos/FotoDeProducto';
 import { FOTO } from '../../fotos/textos';
+import { NoSeAnota, useSoloVer } from '../../plan/NoSeAnota';
 import { Barra } from '../../productos/Barra';
 import { Barras } from '../../productos/Barras';
 import { Ilustracion } from '../../productos/Ilustracion';
@@ -44,6 +45,7 @@ export default function Detalle() {
   const router = useRouter();
   const deCatalogo = useCatalogo();
   const { width, height, fontScale } = useWindowDimensions();
+  const soloVer = useSoloVer();
   const [aviso, setAviso] = useState<string | null>(null);
   const hoy = useHoy();
   useFocusEffect(
@@ -110,7 +112,12 @@ export default function Detalle() {
         </FotoDeProducto>
         <View style={estilos.botones}>
           <Volver />
-          <BotonRedondo icono="lapiz" etiqueta="Editar producto" alTocar={editar} />
+          <BotonRedondo
+            icono="lapiz"
+            etiqueta="Editar producto"
+            apagado={soloVer}
+            alTocar={editar}
+          />
         </View>
       </LinearGradient>
 
@@ -136,23 +143,32 @@ export default function Detalle() {
             {vence.texto}
           </Text>
         ) : null}
-        <Cuadros producto={producto} costo={costo} alEscribirCosto={editar} />
-        <View style={estilos.acciones}>
-          <View style={estilos.accion}>
-            <Boton
-              texto="Llegó más"
-              icono="camion"
-              alTocar={() => router.navigate(`/llegada/${producto.id}`)}
-            />
+        <Cuadros
+          producto={producto}
+          costo={costo}
+          alEscribirCosto={soloVer ? undefined : editar}
+        />
+        <View style={estilos.conSuPorque}>
+          <View style={estilos.acciones}>
+            <View style={estilos.accion}>
+              <Boton
+                texto="Llegó más"
+                icono="camion"
+                apagado={soloVer}
+                alTocar={() => router.navigate(`/llegada/${producto.id}`)}
+              />
+            </View>
+            <View style={estilos.accion}>
+              <BotonClaro
+                texto={producto.contado ? 'Corregir' : 'Contar'}
+                icono="lapiz"
+                alto
+                apagado={soloVer}
+                alTocar={() => router.navigate(`/corregir/${producto.id}`)}
+              />
+            </View>
           </View>
-          <View style={estilos.accion}>
-            <BotonClaro
-              texto={producto.contado ? 'Corregir' : 'Contar'}
-              icono="lapiz"
-              alto
-              alTocar={() => router.navigate(`/corregir/${producto.id}`)}
-            />
-          </View>
+          <NoSeAnota />
         </View>
         <View style={estilos.tarjeta}>
           <Barras codigo={producto.codigo} />
@@ -182,7 +198,8 @@ function Cuadros({
 }: {
   producto: Producto;
   costo: CostoVisto;
-  alEscribirCosto: () => void;
+  /** Sin él no se puede escribir ahora. */
+  alEscribirCosto: (() => void) | undefined;
 }) {
   const { stock, contado, se_vende_por: forma, precio } = producto;
   const kilo = forma === 'kilo';
@@ -212,13 +229,16 @@ function Cuadros({
       return (
         <Pressable
           onPress={alEscribirCosto}
+          disabled={!alEscribirCosto}
           accessibilityRole="button"
           accessibilityLabel="Falta lo que te costó. Escríbelo y verás cuánto ganas."
+          accessibilityState={{ disabled: !alEscribirCosto }}
           style={({ pressed }) => [
             estilos.cuadro,
             estilos.doble,
             estilos.invita,
             pressed && estilos.apagado,
+            !alEscribirCosto && estilos.sinUso,
           ]}
         >
           <View style={estilos.nombres}>
@@ -355,9 +375,11 @@ const estilos = StyleSheet.create({
     color: color.tintaSuave,
   },
   notas: { gap: 6, paddingHorizontal: 4 },
+  conSuPorque: { gap: 8 },
   acciones: { flexDirection: 'row', gap: 10 },
   accion: { flex: 1 },
   apagado: { opacity: 0.7 },
+  sinUso: { opacity: 0.5 },
   tarjeta: {
     ...estiloTarjeta,
     paddingTop: 16,

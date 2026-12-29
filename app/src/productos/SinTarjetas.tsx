@@ -7,6 +7,7 @@ import { Aviso } from '../acceso/Aviso';
 import { Boton } from '../acceso/Boton';
 import { NO_PUDO_CERRAR } from '../acceso/navegacion';
 import { color, conAlfa, letra, tamanos } from '../diseno';
+import { NoSeAnota, useSoloVer } from '../plan/NoSeAnota';
 import type { useCatalogo } from './useCatalogo';
 
 const PERDIDO = 'Tu celular perdió la lista guardada. Conéctate a internet para bajarla otra vez.';
@@ -15,10 +16,14 @@ const PERDIDO = 'Tu celular perdió la lista guardada. Conéctate a internet par
 export function SinTarjetas({
   deCatalogo: { catalogo, noPudoCerrar, reintentar },
   alAgregar,
+  yaSeDijo = false,
 }: {
   deCatalogo: ReturnType<typeof useCatalogo>;
   alAgregar: () => void;
+  /** La pantalla ya dice que en «Solo ver» no se anota. */
+  yaSeDijo?: boolean;
 }) {
+  const soloVer = useSoloVer();
   const { productos, completo, perdido, fallo, bajando } = catalogo;
   // En un celular bajo el dibujo se achica, para que el botón no quede tras la barra.
   const lado = Math.max(96, Math.min(168, useWindowDimensions().height - 510));
@@ -48,7 +53,8 @@ export function SinTarjetas({
         <Text style={estilos.destacado}>Todavía no tienes productos.</Text>
         <Text style={estilos.detalle}>Escanea el primero o escríbelo.</Text>
         <View style={estilos.agregar}>
-          <Boton texto="Agregar producto" alTocar={alAgregar} />
+          <Boton texto="Agregar producto" apagado={soloVer} alTocar={alAgregar} />
+          {yaSeDijo ? null : <NoSeAnota />}
         </View>
       </View>
     );
@@ -82,5 +88,5 @@ const estilos = StyleSheet.create({
     fontSize: tamanos.cuerpo,
     color: color.tintaSuave,
   },
-  agregar: { alignSelf: 'stretch', marginTop: 10 },
+  agregar: { alignSelf: 'stretch', marginTop: 10, gap: 8 },
 });

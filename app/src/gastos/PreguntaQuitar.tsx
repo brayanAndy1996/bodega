@@ -9,6 +9,7 @@ import { Aviso } from '../acceso/Aviso';
 import { Boton } from '../acceso/Boton';
 import { estiloTarjeta } from '../acceso/Tarjeta';
 import { color, conAlfa, degradado, espacio, letra, lineal, radio, tactil, tamanos } from '../diseno';
+import { NoSeAnota, useSoloVer } from '../plan/NoSeAnota';
 import { useSinApuro } from '../ventas/useSinApuro';
 import { nombreDelDia } from '../ventas/textos';
 import { quitar } from './gastos';
@@ -54,11 +55,12 @@ export function PreguntaQuitar({
   const { width } = useWindowDimensions();
   const [quitando, setQuitando] = useState(false);
   const [fallo, setFallo] = useState<string | null>(null);
+  const soloVer = useSoloVer();
   const ocupado = useRef(false);
   const duda = useRef(false);
 
   async function enviar() {
-    if (ocupado.current || sinInternet) return;
+    if (ocupado.current || sinInternet || soloVer) return;
     ocupado.current = true;
     setQuitando(true);
     setFallo(null);
@@ -85,7 +87,7 @@ export function PreguntaQuitar({
   // «Atrás» es «No»; mientras se quita, no hace nada.
   useAtras(no);
 
-  const apagado = quitando || sinInternet;
+  const apagado = quitando || sinInternet || soloVer;
 
   return (
     <View style={estilos.ventana}>
@@ -108,7 +110,9 @@ export function PreguntaQuitar({
           <Text style={estilos.aviso}>{DEJA_DE_SUMAR}</Text>
         </ScrollView>
         {fallo ? <Aviso texto={fallo} /> : null}
-        {sinInternet ? <Text style={estilos.necesita}>{NECESITA_INTERNET}</Text> : null}
+        <NoSeAnota>
+          {sinInternet ? <Text style={estilos.necesita}>{NECESITA_INTERNET}</Text> : null}
+        </NoSeAnota>
         <Pressable
           onPress={siQuitar}
           disabled={apagado}

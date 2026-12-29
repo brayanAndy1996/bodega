@@ -20,6 +20,7 @@ import { Icono } from '../acceso/Iconos';
 import { estiloTarjeta } from '../acceso/Tarjeta';
 import { useAvisos } from '../avisos/useAvisos';
 import { color, conAlfa, degradado, espacio, letra, lineal, tamanos } from '../diseno';
+import { NoSeAnota, useSoloVer } from '../plan/NoSeAnota';
 import { Barra } from '../productos/Barra';
 import { NotaSinInternet } from '../productos/Destacado';
 import {
@@ -45,6 +46,7 @@ export default function Productos() {
   const router = useRouter();
   const deCatalogo = useCatalogo();
   const { sesion, catalogo, sinInternet } = deCatalogo;
+  const soloVer = useSoloVer();
   const [texto, setTexto] = useState('');
   // La casilla responde al instante; la lista se filtra después.
   const buscado = useDeferredValue(texto);
@@ -81,9 +83,15 @@ export default function Productos() {
             />
             <Pressable
               onPress={nuevo}
+              disabled={soloVer}
               accessibilityRole="button"
               accessibilityLabel="Producto nuevo"
-              style={({ pressed }) => [estilos.mas, pressed && estilos.apagado]}
+              accessibilityState={{ disabled: soloVer }}
+              style={({ pressed }) => [
+                estilos.mas,
+                pressed && estilos.apagado,
+                soloVer && estilos.sinUso,
+              ]}
             >
               <LinearGradient {...lineal(degradado.boton, 48, 48)} style={estilos.relleno}>
                 <Icono nombre="mas" tamano={23} color={color.blanco} grosor={2.4} />
@@ -91,6 +99,7 @@ export default function Productos() {
             </Pressable>
           </View>
         </View>
+        <NoSeAnota style={estilos.noSeAnota} />
         <View style={estilos.casilla}>
           <Icono nombre="lupa" tamano={21} color={color.tintaSuave} grosor={1.9} />
           <TextInput
@@ -155,7 +164,7 @@ export default function Productos() {
           vacio ? (
             <Nada texto={vacio} />
           ) : (
-            <SinTarjetas deCatalogo={deCatalogo} alAgregar={nuevo} />
+            <SinTarjetas deCatalogo={deCatalogo} alAgregar={nuevo} yaSeDijo />
           )
         }
       />
@@ -230,6 +239,8 @@ const estilos = StyleSheet.create({
   },
   relleno: { flex: 1, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   apagado: { opacity: 0.7 },
+  sinUso: { opacity: 0.5, boxShadow: 'none' },
+  noSeAnota: { marginVertical: -2, textAlign: 'left' },
   casilla: {
     ...estiloTarjeta,
     height: 52,

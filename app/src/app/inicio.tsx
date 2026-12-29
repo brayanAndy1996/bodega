@@ -34,6 +34,11 @@ import { escribirSoles } from '../calculo';
 import { color, conAlfa, degradado, espacio, letra, lineal, tamanos } from '../diseno';
 import { anchoDePalabra } from '../etiquetas/ancho';
 import { FotoDeProducto } from '../fotos/FotoDeProducto';
+import { AvisoDelPlan } from '../plan/AvisoDelPlan';
+import { HoyVendisteBaja } from '../plan/HoyVendisteBaja';
+import { TarjetaSoloVer } from '../plan/TarjetaSoloVer';
+import { avisoDelPlan } from '../plan/textos';
+import { usePlan } from '../plan/usePlan';
 import { Barra } from '../productos/Barra';
 import { buscar } from '../productos/buscar';
 import { Destacado } from '../productos/Destacado';
@@ -54,7 +59,12 @@ import {
 import { cuantosVan } from '../ventas/lineas';
 import { NotaPorRevisar } from '../ventas/PorRevisar';
 import { Pregunta } from '../ventas/Pregunta';
-import { NotaDeConexion, NotaDeNoAceptadas, TarjetaBloqueo } from '../ventas/SinSenal';
+import {
+  FaltanEnviar,
+  NotaDeConexion,
+  NotaDeNoAceptadas,
+  TarjetaBloqueo,
+} from '../ventas/SinSenal';
 import {
   AVISO_DE_TOPE,
   diaDeLima,
@@ -80,6 +90,7 @@ export default function Inicio() {
   const { cifras, estado } = useResumen();
   const tarde = useTardo(cifras === null);
   const { nuevas } = useMarcadas();
+  const { plan, estado: estadoDelPlan } = usePlan();
   const { width, height } = useWindowDimensions();
   const conTeclado = useTeclado();
   const [texto, setTexto] = useState('');
@@ -172,9 +183,18 @@ export default function Inicio() {
   // taparían.
   const bajo = height < 750;
   const notasArriba = !conTeclado && !buscando && !bajo;
+  // El plan que hubiera sin conexión ya no vale para avisar. Vendiendo, tampoco se avisa.
+  const conAviso =
+    estadoDelPlan === 'listo' && plan && lineas.length === 0 && avisoDelPlan(plan) ? plan : null;
+  const avisoDePlan = conAviso ? <AvisoDelPlan plan={conAviso} junto={bajo} /> : null;
+  // Este es corto y va arriba también en un celular bajo.
+  const planArriba = !conTeclado && !buscando;
+  // Con el aviso todo va más junto, para que lo de vender casi no se mueva.
+  const entre = conAviso ? { gap: bajo ? 8 : 10 } : null;
   const notas = (
     <>
       {delAcceso}
+      {planArriba ? null : avisoDePlan}
       <NotaDeConexion
         permiso={permiso}
         porEnviar={porEnviar}
@@ -192,6 +212,22 @@ export default function Inicio() {
   // Un nombre que no cabe en un renglón va en dos, más chico y sin la tienda.
   const letras = sesion?.bodega.nombre.length ?? 0;
   const nombreLargo = letras > 16 || (letras > 13 && width < 390);
+
+  // Sin internet o si tarda, queda lo de antes.
+  const conCifras = cifras !== null || (estado === 'cargando' && !tarde);
+  const deHoy = {
+    vendido: cifras ? cifras.resumen.de_hoy.vendido : null,
+    porEnviar: porEnviar.length,
+    alVerResumen: () => router.navigate('/resumen'),
+    alVerVentas: () => router.navigate('/ventas'),
+  };
+  const loDeHoy = !conCifras ? (
+    <UltimaVenta ultima={ultima} alVer={deHoy.alVerVentas} />
+  ) : conAviso ? (
+    <HoyVendisteBaja {...deHoy} />
+  ) : (
+    <TarjetaHoy {...deHoy} />
+  );
 
   const barra = (
     <View>
@@ -212,7 +248,7 @@ export default function Inicio() {
   return (
     <ConHoja abierta={abierta} productos={catalogo.productos} alCerrar={cerrarHoja}>
     <Fondo fijo barra={barra}>
-      <View style={estilos.cabeza}>
+      <View style={[estilos.cabeza, entre]}>
         <View style={estilos.encabezado}>
           {nombreLargo ? null : (
             <Image source={tienda} resizeMode="contain" style={estilos.tienda} />
@@ -238,6 +274,7 @@ export default function Inicio() {
           </View>
         </View>
         {olvidada || bloqueo ? delAcceso : notasArriba ? notas : null}
+        {olvidada || bloqueo || !planArriba ? null : avisoDePlan}
         {olvidada || bloqueo ? null : (
           <View style={estilos.casilla}>
             <Icono nombre="lupa" tamano={21} color={color.tintaSuave} grosor={1.9} />
@@ -265,6 +302,12 @@ export default function Inicio() {
           renderItem={({ item }) => <Pregunta olvidada={item} />}
           contentContainerStyle={[estilos.lista, estilos.pregunta]}
         />
+      ) : bloqueo?.estado === 'solo_ver' ? (
+        <ScrollView contentContainerStyle={estilos.lista}>
+          <TarjetaSoloVer sinInternet={sinInternet} />
+          <FaltanEnviar cuantas={porEnviar.length} />
+          {loDeHoy}
+        </ScrollView>
       ) : bloqueo ? (
         <ScrollView contentContainerStyle={estilos.lista}>
           <TarjetaBloqueo permiso={bloqueo} porEnviar={porEnviar.length} />
@@ -318,21 +361,11 @@ export default function Inicio() {
           }
           columnWrapperStyle={{ marginHorizontal: -alBorde }}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={estilos.lista}
+          contentContainerStyle={[estilos.lista, entre, entre && { paddingTop: entre.gap }]}
           ListHeaderComponent={
-            <View style={estilos.sobreLaLista}>
+            <View style={[estilos.sobreLaLista, entre]}>
               {notasArriba ? null : notas}
-              {/* Sin internet o si tarda, queda lo de antes. */}
-              {cifras || (estado === 'cargando' && !tarde) ? (
-                <TarjetaHoy
-                  vendido={cifras ? cifras.resumen.de_hoy.vendido : null}
-                  porEnviar={porEnviar.length}
-                  alVerResumen={() => router.navigate('/resumen')}
-                  alVerVentas={() => router.navigate('/ventas')}
-                />
-              ) : (
-                <UltimaVenta ultima={ultima} alVer={() => router.navigate('/ventas')} />
-              )}
+              {loDeHoy}
               {celdas.length > 0 ? (
                 <View style={[estilos.seccion, width < 390 && estilos.seccionJunta]}>
                   <Text style={estilos.tituloSeccion} accessibilityRole="header">

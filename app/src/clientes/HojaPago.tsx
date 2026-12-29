@@ -21,6 +21,7 @@ import { BotonRedondo } from '../acceso/Encabezado';
 import { estiloTarjeta } from '../acceso/Tarjeta';
 import { centimos, escribirSoles, loQueVuelve, montoDe } from '../calculo';
 import { color, conAlfa, degradado, espacio, letra, lineal, radio, tactil, tamanos } from '../diseno';
+import { NoSeAnota, useSoloVer } from '../plan/NoSeAnota';
 import { escribirCuando } from '../ventas/textos';
 import { useSinApuro } from '../ventas/useSinApuro';
 import { anularUnPago } from './pagos';
@@ -53,6 +54,7 @@ export function HojaPago({
   const [fallo, setFallo] = useState<string | null>(null);
   const enCurso = useRef(false);
   const anulado = pago.anulado ?? null;
+  const apagado = useSoloVer() || sinInternet;
   const preguntando = quiere && (anulado === null || anulando);
 
   const noAnular = useCallback(() => {
@@ -153,18 +155,20 @@ export function HojaPago({
         ) : anulado === null ? (
           <View style={estilos.pie}>
             {/* Encima del botón: así no se corre al volver la señal. */}
-            {sinInternet ? (
-              <Text style={estilos.porque}>{T.AVISO_AL_ANULAR_PAGO.sinInternet}</Text>
-            ) : null}
+            <NoSeAnota>
+              {sinInternet ? (
+                <Text style={estilos.porque}>{T.AVISO_AL_ANULAR_PAGO.sinInternet}</Text>
+              ) : null}
+            </NoSeAnota>
             <Pressable
               onPress={() => setQuiere(true)}
-              disabled={sinInternet}
+              disabled={apagado}
               accessibilityRole="button"
               accessibilityLabel={T.ANULAR_PAGO}
-              accessibilityState={{ disabled: sinInternet }}
+              accessibilityState={{ disabled: apagado }}
               style={({ pressed }) => [
                 estilos.anular,
-                (pressed || sinInternet) && estilos.apagado,
+                (pressed || apagado) && estilos.apagado,
               ]}
             >
               <Text style={estilos.textoAnular}>{T.ANULAR_PAGO}</Text>
@@ -209,17 +213,19 @@ function Respuestas({
   alNo: () => void;
 }) {
   const siAnular = useSinApuro(alAnular);
+  const apagado = useSoloVer() || anulando;
   const texto = anulando ? 'Anulando…' : 'Sí, anular';
   return (
     <>
       {fallo ? <Aviso texto={fallo} /> : null}
+      <NoSeAnota />
       <Pressable
         onPress={siAnular}
-        disabled={anulando}
+        disabled={apagado}
         accessibilityRole="button"
         accessibilityLabel={texto}
-        accessibilityState={{ disabled: anulando, busy: anulando }}
-        style={({ pressed }) => [estilos.si, (pressed || anulando) && estilos.enviando]}
+        accessibilityState={{ disabled: apagado, busy: anulando }}
+        style={({ pressed }) => [estilos.si, (pressed || apagado) && estilos.enviando]}
       >
         <Text style={estilos.textoSi}>{texto}</Text>
       </Pressable>

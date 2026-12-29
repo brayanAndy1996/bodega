@@ -23,6 +23,7 @@ import { cerradaPorElServidor, NO_PUDO_CERRAR } from '../acceso/navegacion';
 import { Marco } from '../acceso/Tarjeta';
 import { escribirCantidad } from '../calculo';
 import { color, conAlfa, degradado, espacio, letra, lineal, radio, tamanos } from '../diseno';
+import { NoSeAnota, useSoloVer } from '../plan/NoSeAnota';
 import { actualizarCatalogo, guardarEnCatalogo } from './catalogo';
 import { Ilustracion } from './Ilustracion';
 import { dejar, pendientes } from './recados';
@@ -327,6 +328,7 @@ export function Hoja({
   children: ReactNode;
 }) {
   const { borrador, enviando, yaGuardado, cerrar, sinInternet, noPudoCerrar } = hoja;
+  const soloVer = useSoloVer();
   const pie = yaGuardado ? (
     <>
       <Aviso texto={yaGuardado} />
@@ -336,12 +338,14 @@ export function Hoja({
     <>
       {noPudoCerrar ? <Aviso texto={NO_PUDO_CERRAR} /> : null}
       {borrador.aviso ? <Aviso texto={borrador.aviso} /> : null}
-      {sinInternet ? <Aviso texto="Necesitas internet para guardar." /> : null}
+      <NoSeAnota>
+        {sinInternet ? <Aviso texto="Necesitas internet para guardar." /> : null}
+      </NoSeAnota>
       <Boton
         texto={boton}
         alTocar={alTocar}
         ocupado={enviando}
-        apagado={sinInternet || apagado}
+        apagado={sinInternet || soloVer || apagado}
       />
     </>
   );

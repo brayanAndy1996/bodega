@@ -51,6 +51,7 @@ import {
 import { type Pagina, useMes } from '../gastos/useMes';
 import { actualizarCatalogo } from '../productos/catalogo';
 import { NotaSinInternet } from '../productos/Destacado';
+import { NoSeAnota, useSoloVer } from '../plan/NoSeAnota';
 import { useCatalogo } from '../productos/useCatalogo';
 import { useReintento } from '../productos/useEnvio';
 import { Periodos } from '../resumen/Piezas';
@@ -145,7 +146,8 @@ function DeUnaSesion() {
 
   const conBoton = !ajeno && lado === 'gastos';
   // Sin lista, además, tampoco se ofrece anotar si el pedido no llegó.
-  const apagado = sinInternet || (estado === 'sin_conexion' && !pagina);
+  const soloVer = useSoloVer();
+  const apagado = sinInternet || soloVer || (estado === 'sin_conexion' && !pagina);
   const barra = conBoton ? (
     <View style={[estilos.pie, { paddingBottom: abajo }]}>
       <Boton
@@ -157,7 +159,9 @@ function DeUnaSesion() {
           setAnotando(true);
         }}
       />
-      {apagado ? <Text style={estilos.necesita}>{NECESITA_INTERNET}</Text> : null}
+      <NoSeAnota>
+        {apagado ? <Text style={estilos.necesita}>{NECESITA_INTERNET}</Text> : null}
+      </NoSeAnota>
     </View>
   ) : undefined;
 
@@ -229,6 +233,7 @@ function DeUnaSesion() {
                 <FilaDeGasto
                   gasto={item}
                   hoy={pagina!.hoy}
+                  apagado={soloVer}
                   alTocar={() => {
                     setAviso(null);
                     setQuitando({ gasto: item, hoy: pagina!.hoy });
@@ -344,12 +349,25 @@ function Suma({ pagina, junta }: { pagina: Pagina; junta: boolean }) {
 }
 
 /** El tacho y no «›»: al tocarlo se pregunta si se quita. */
-function FilaDeGasto({ gasto, hoy, alTocar }: { gasto: Gasto; hoy: string; alTocar: () => void }) {
+function FilaDeGasto({
+  gasto,
+  hoy,
+  apagado,
+  alTocar,
+}: {
+  gasto: Gasto;
+  hoy: string;
+  /** Se sigue leyendo; el tacho se apaga. */
+  apagado: boolean;
+  alTocar: () => void;
+}) {
   return (
     <Pressable
       onPress={alTocar}
+      disabled={apagado}
       accessibilityRole="button"
       accessibilityLabel={quitarDicho(gasto, hoy)}
+      accessibilityState={{ disabled: apagado }}
       style={({ pressed }) => [estilos.fila, pressed && estilos.tocado]}
     >
       <View style={estilos.datos}>
@@ -357,7 +375,9 @@ function FilaDeGasto({ gasto, hoy, alTocar }: { gasto: Gasto; hoy: string; alToc
         <Text style={estilos.detalle}>{nombreDelDia(gasto.fecha, hoy)}</Text>
       </View>
       <Text style={estilos.monto}>{soles(gasto.monto)}</Text>
-      <Icono nombre="tacho" tamano={20} color={color.tintaSuave} grosor={1.9} />
+      <View style={apagado && estilos.sinUso}>
+        <Icono nombre="tacho" tamano={20} color={color.tintaSuave} grosor={1.9} />
+      </View>
     </Pressable>
   );
 }
@@ -496,6 +516,7 @@ const estilos = StyleSheet.create({
     boxShadow: `0px -8px 24px ${conAlfa(color.tinta, 0.09)}`,
     gap: 6,
   },
+  sinUso: { opacity: 0.5 },
   necesita: {
     textAlign: 'center',
     fontFamily: letra.normal,

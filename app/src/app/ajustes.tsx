@@ -34,6 +34,8 @@ import {
   TAMANO,
 } from '../etiquetas/textos';
 import { verCatalogo } from '../productos/catalogo';
+import { detalleDelPlan, MI_PLAN } from '../plan/textos';
+import { usePlan } from '../plan/usePlan';
 import { useSinInternet } from '../productos/useSinInternet';
 import { useTiquetera } from '../tiquetera/elegida';
 import { enAjustes } from '../tiquetera/textos';
@@ -69,6 +71,7 @@ export default function Ajustes() {
   const router = useRouter();
   const sesion = useSesion();
   const sinInternet = useSinInternet();
+  const delPlan = usePlan();
   const { porEnviar, noAceptadas, deOtras } = useVentas();
   // Las que ya estaban en las cuentas no son de las que no entraron.
   const noEntradas = noAceptadas.filter((venta) => !venta.enCuentas);
@@ -179,6 +182,17 @@ export default function Ajustes() {
                 </Marco>
                 <Textos titulo={sesion.bodega.nombre} detalle="Nombre de tu bodega" />
               </View>
+              {/* Se quita solo cuando el servidor dice que no es el dueño. */}
+              {delPlan.estado === 'no_es_dueno' ? null : (
+                <Fila
+                  icono="fecha"
+                  titulo={MI_PLAN}
+                  detalle={detalleDelPlan(delPlan.estado === 'listo' ? delPlan.plan : null)}
+                  alTocar={() => router.push('/mi-plan')}
+                >
+                  <Icono nombre="adelante" tamano={20} color={color.tinta} grosor={1.9} />
+                </Fila>
+              )}
               <Fila
                 icono="lupa"
                 titulo={NOMBRES}
@@ -322,6 +336,7 @@ function Fila({
 }: {
   icono:
     | 'candado'
+    | 'fecha'
     | 'salida'
     | 'lapiz'
     | 'impresora'

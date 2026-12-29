@@ -30,6 +30,7 @@ import {
 } from '../clientes/textos';
 import type { ClienteQueSeVe } from '../clientes/useClientes';
 import { color, conAlfa, degradado, espacio, letra, lineal, radio, tamanos } from '../diseno';
+import { NoSeAnota, useSoloVer } from '../plan/NoSeAnota';
 import { FilaDeCliente } from './FilaDeCliente';
 import { useCompacta } from './HojaDeVenta';
 
@@ -59,6 +60,7 @@ export function HojaClientes({
   const { width, height } = useWindowDimensions();
   const { top, bottom } = useSafeAreaInsets();
   const compacta = useCompacta();
+  const soloVer = useSoloVer();
   const [texto, setTexto] = useState('');
   // La casilla responde al instante; la lista se filtra después.
   const buscado = useDeferredValue(texto);
@@ -146,13 +148,15 @@ export function HojaClientes({
               </Text>
               <Boton
                 texto={AGREGAR_NUEVO}
-                apagado={sinInternet}
+                apagado={sinInternet || soloVer}
                 alTocar={() => {
                   Keyboard.dismiss();
                   alAgregar(buscado.trim());
                 }}
               />
-              {sinInternet ? <Text style={estilos.porque}>{NECESITA_INTERNET}</Text> : null}
+              <NoSeAnota>
+                {sinInternet ? <Text style={estilos.porque}>{NECESITA_INTERNET}</Text> : null}
+              </NoSeAnota>
             </>
           ) : null}
         </LinearGradient>

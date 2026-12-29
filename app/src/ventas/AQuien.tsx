@@ -17,6 +17,8 @@ import {
   TRAYENDO_CLIENTES,
 } from '../clientes/textos';
 import { color, letra, tactil, tamanos } from '../diseno';
+import { NoSeAnota, useSoloVer } from '../plan/NoSeAnota';
+import { NO_SE_ANOTA } from '../plan/textos';
 import { NotaSinInternet } from '../productos/Destacado';
 import { FilaDeCliente } from './FilaDeCliente';
 import type { useAQuien } from './useAQuien';
@@ -46,6 +48,8 @@ export function AQuien({
   const { estado, aLaVista, hayMas, repetidos, elegido, elegir, buscar } = aQuien;
   const agregar = () => aQuien.agregar();
   const nadie = aLaVista.length === 0;
+  const soloVer = useSoloVer();
+  const sinAgregar = sinInternet || soloVer;
   return (
     <>
       <View style={estilos.cabeza}>
@@ -54,17 +58,23 @@ export function AQuien({
         </Text>
         <Pressable
           onPress={agregar}
-          disabled={sinInternet || guardando}
+          disabled={sinAgregar || guardando}
           accessibilityRole="button"
           accessibilityLabel={CLIENTE_NUEVO}
-          accessibilityHint={sinInternet ? NECESITA_INTERNET : undefined}
-          accessibilityState={{ disabled: sinInternet || guardando }}
+          accessibilityHint={
+            soloVer ? NO_SE_ANOTA : sinInternet ? NECESITA_INTERNET : undefined
+          }
+          accessibilityState={{ disabled: sinAgregar || guardando }}
           style={({ pressed }) => [estilos.nuevo, pressed && estilos.tocado]}
         >
-          <Text style={[estilos.enlace, sinInternet && estilos.apagado]}>{`+ ${CLIENTE_NUEVO}`}</Text>
-          {sinInternet ? <Text style={estilos.porque}>{NECESITA_INTERNET}</Text> : null}
+          <Text style={[estilos.enlace, sinAgregar && estilos.apagado]}>{`+ ${CLIENTE_NUEVO}`}</Text>
+          {sinInternet && !soloVer ? (
+            <Text style={estilos.porque}>{NECESITA_INTERNET}</Text>
+          ) : null}
         </Pressable>
       </View>
+      {/* Es más larga: al lado del título no entra. */}
+      <NoSeAnota style={estilos.aLaDerecha} />
 
       {sinInternet && !nadie ? <NotaSinInternet texto={deudasDe(lista)} compacta={bajo} /> : null}
 
@@ -114,7 +124,7 @@ export function AQuien({
             texto="Agregar cliente"
             icono="mas"
             suave
-            apagado={guardando}
+            apagado={guardando || soloVer}
             alTocar={agregar}
           />
         </View>
@@ -146,6 +156,7 @@ const estilos = StyleSheet.create({
   enlace: { fontFamily: letra.semi, fontSize: 15, lineHeight: 19.5, color: color.verde },
   apagado: { opacity: 0.5 },
   tocado: { opacity: 0.7 },
+  aLaDerecha: { marginTop: -8, textAlign: 'right' },
   porque: {
     fontFamily: letra.normal,
     fontSize: tamanos.detalle,

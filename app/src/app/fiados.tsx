@@ -27,6 +27,7 @@ import { Inicial } from '../clientes/Inicial';
 import * as T from '../clientes/textos';
 import { type ClienteQueSeVe, useClientes } from '../clientes/useClientes';
 import { color, conAlfa, degradado, espacio, letra, lineal, tactil, tamanos } from '../diseno';
+import { NoSeAnota, useSoloVer } from '../plan/NoSeAnota';
 import { Barra } from '../productos/Barra';
 import { Destacado, NotaSinInternet } from '../productos/Destacado';
 import { useCatalogo } from '../productos/useCatalogo';
@@ -39,6 +40,7 @@ export default function Fiados() {
   const { catalogo, noPudoCerrar, reintentar } = useCatalogo();
   const { clientes, estado, teDeben, sinInternet } = useClientes();
   useReintento(sinInternet);
+  const soloVer = useSoloVer();
   const [texto, setTexto] = useState('');
   // La casilla responde al instante; la lista se filtra después.
   const buscado = useDeferredValue(texto);
@@ -53,7 +55,14 @@ export default function Fiados() {
 
   const sinLista = () => {
     if (estado === 'lista') {
-      return <SinCliente texto={T.SIN_CLIENTES} boton={T.AGREGAR_CLIENTE} alTocar={nuevo} />;
+      return (
+        <SinCliente
+          texto={T.SIN_CLIENTES}
+          boton={T.AGREGAR_CLIENTE}
+          apagado={soloVer}
+          alTocar={nuevo}
+        />
+      );
     }
     if (estado === 'cargando') {
       return <ActivityIndicator size="large" color={color.verde} accessibilityLabel="Cargando" />;
@@ -74,15 +83,22 @@ export default function Fiados() {
         </Text>
         <Pressable
           onPress={nuevo}
+          disabled={soloVer}
           accessibilityRole="button"
           accessibilityLabel={T.CLIENTE_NUEVO}
-          style={({ pressed }) => [estilos.mas, pressed && estilos.tocado]}
+          accessibilityState={{ disabled: soloVer }}
+          style={({ pressed }) => [
+            estilos.mas,
+            pressed && estilos.tocado,
+            soloVer && estilos.sinUso,
+          ]}
         >
           <LinearGradient {...lineal(degradado.boton, 48, 48)} style={estilos.relleno}>
             <Icono nombre="mas" tamano={22} color={color.blanco} grosor={2.4} />
           </LinearGradient>
         </Pressable>
       </View>
+      <NoSeAnota style={estilos.noSeAnota} />
       <FlatList
         data={hayClientes ? lista : []}
         keyExtractor={(cliente) => cliente.id}
@@ -243,6 +259,8 @@ const estilos = StyleSheet.create({
   },
   relleno: { flex: 1, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   tocado: { opacity: 0.7 },
+  sinUso: { opacity: 0.5, boxShadow: 'none' },
+  noSeAnota: { paddingTop: 8, paddingHorizontal: espacio.margen, textAlign: 'left' },
   // Abajo sobra lo que tapa la barra.
   lista: { paddingTop: 13, paddingHorizontal: espacio.margen, paddingBottom: 40 },
   arriba: { gap: 13, paddingBottom: 13 },

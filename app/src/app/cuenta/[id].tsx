@@ -43,6 +43,7 @@ import { horarioRestringido, type Restringido } from '../../mensajes/horario';
 import { PreguntaHorario } from '../../mensajes/PreguntaHorario';
 import * as M from '../../mensajes/textos';
 import { useWhatsapp } from '../../mensajes/useWhatsapp';
+import { NoSeAnota, useSoloVer } from '../../plan/NoSeAnota';
 import { Barra } from '../../productos/Barra';
 import { NotaSinInternet } from '../../productos/Destacado';
 import { useCatalogo } from '../../productos/useCatalogo';
@@ -60,6 +61,7 @@ export default function Cuenta() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { sesion, catalogo, noPudoCerrar } = useCatalogo();
   const { sinInternet } = useClientes();
+  const soloVer = useSoloVer();
   useReintento(sinInternet);
   const { cliente, movimientos, estado, masFallo, trayendoMas, traerMas, refrescar } =
     useCuenta(id);
@@ -176,6 +178,7 @@ export default function Cuenta() {
               <BotonRedondo
                 icono="lapiz"
                 etiqueta={T.corregirA(cliente.nombre)}
+                apagado={soloVer}
                 alTocar={() => router.navigate(`/cliente/${cliente.id}`)}
               />
             ) : undefined
@@ -216,7 +219,14 @@ export default function Cuenta() {
             {cliente ? <Persona cliente={cliente} chica={bajo && sinInternet} /> : null}
             {cliente && loQueDebe(cliente.deuda) > 0 ? (
               <View style={estilos.cobrar}>
-                <Boton texto={T.REGISTRAR_PAGO} apagado={sinInternet} alTocar={registrarPago} />
+                <View style={estilos.pagar}>
+                  <Boton
+                    texto={T.REGISTRAR_PAGO}
+                    apagado={sinInternet || soloVer}
+                    alTocar={registrarPago}
+                  />
+                  <NoSeAnota />
+                </View>
                 {enServidor > 0 ? (
                   <View style={estilos.pagar}>
                     <BotonWhatsapp
@@ -226,10 +236,13 @@ export default function Cuenta() {
                     />
                     {bajoElBoton ? <Text style={estilos.porque}>{bajoElBoton}</Text> : null}
                   </View>
-                ) : sinInternet ? (
+                ) : sinInternet && !soloVer ? (
                   <Text style={[estilos.porque, estilos.pegado]}>{T.NECESITA_INTERNET}</Text>
                 ) : null}
               </View>
+            ) : cliente ? (
+              // Sin deuda no hay qué pagar, y el lápiz también está apagado.
+              <NoSeAnota />
             ) : null}
             {whatsapp.fallo ? (
               // En un celular bajo quedaría bajo la barra: se sube hasta que se vea.

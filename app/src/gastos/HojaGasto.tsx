@@ -21,6 +21,7 @@ import { Campo, estilosDeCampo } from '../acceso/Campo';
 import { BotonRedondo } from '../acceso/Encabezado';
 import { leerSoles } from '../calculo';
 import { color, conAlfa, degradado, espacio, letra, lineal, tactil, tamanos } from '../diseno';
+import { NoSeAnota, useSoloVer } from '../plan/NoSeAnota';
 import { Ventana } from '../productos/Hoja';
 import { useSinVolver } from '../productos/useEnvio';
 import { Flechas } from '../ventas/Flechas';
@@ -71,6 +72,7 @@ export function HojaGasto({
   // En un celular bajo, con el teclado tiene que verse el monto y el botón.
   const bajo = useWindowDimensions().height < 750;
 
+  const soloVer = useSoloVer();
   const hoy = hoyDelCelular();
   const leido = leerSoles(monto);
   const boton = typeof leido === 'number' ? `${ANOTAR} de ${soles(leido)}` : ANOTAR;
@@ -132,8 +134,17 @@ export function HojaGasto({
   const pie = (
     <>
       {aviso ? <Aviso texto={aviso} /> : null}
-      <Boton texto={boton} ocupado={enviando} apagado={sinInternet} alTocar={() => void enviar()} />
-      {sinInternet ? <Text style={estilos.necesita}>{NECESITA_INTERNET}</Text> : null}
+      <Boton
+        texto={boton}
+        ocupado={enviando}
+        apagado={sinInternet || soloVer}
+        alTocar={() => void enviar()}
+      />
+      <NoSeAnota style={estilos.pegado}>
+        {sinInternet ? (
+          <Text style={[estilos.necesita, estilos.pegado]}>{NECESITA_INTERNET}</Text>
+        ) : null}
+      </NoSeAnota>
     </>
   );
 
@@ -249,8 +260,8 @@ const estilos = StyleSheet.create({
   tocado: { opacity: 0.7 },
   cuando: { gap: 6 },
   dias: { alignSelf: 'stretch', backgroundColor: conAlfa(color.blanco, 0.9) },
+  pegado: { marginTop: -6 },
   necesita: {
-    marginTop: -6,
     textAlign: 'center',
     fontFamily: letra.normal,
     fontSize: tamanos.detalle,

@@ -13,6 +13,7 @@ import { Encabezado } from '../acceso/Encabezado';
 import { Fondo } from '../acceso/Fondo';
 import { NO_PUDO_CERRAR } from '../acceso/navegacion';
 import { color, conAlfa, letra, radio, tactil, tamanos } from '../diseno';
+import { NoSeAnota, useSoloVer } from '../plan/NoSeAnota';
 import { NotaSinInternet } from '../productos/Destacado';
 import { dejar } from '../productos/recados';
 import type { useCatalogo } from '../productos/useCatalogo';
@@ -41,6 +42,7 @@ export function FormularioCliente({
   const router = useRouter();
   const bajo = useWindowDimensions().height < 750;
   const { clientes, sinInternet } = useClientes();
+  const soloVer = useSoloVer();
   // El mismo en cada intento: sin respuesta, repetirlo no crea a otro.
   const [id] = useState(() => original?.id ?? randomUUID());
   const [desdeCobrar] = useState(nombreEscrito !== undefined);
@@ -134,11 +136,12 @@ export function FormularioCliente({
           ) : null}
         </Aviso>
       ) : null}
+      <NoSeAnota />
       <Boton
         texto={enviando ? T.GUARDANDO : original ? T.GUARDAR_CAMBIOS : T.GUARDAR_CLIENTE}
         alTocar={() => void guardar()}
         ocupado={enviando}
-        apagado={sinInternet}
+        apagado={sinInternet || soloVer}
       />
     </Pie>
   );
@@ -151,7 +154,9 @@ export function FormularioCliente({
           titulo={original ? T.CORREGIR_CLIENTE : T.CLIENTE_NUEVO}
           sinVolver={enviando}
         />
-        {sinInternet ? <NotaSinInternet texto={T.AVISO_DE_CLIENTE.sinInternet} /> : null}
+        {sinInternet && !soloVer ? (
+          <NotaSinInternet texto={T.AVISO_DE_CLIENTE.sinInternet} />
+        ) : null}
         <View style={estilos.conAyuda}>
           <Campo
             rotulo={T.COMO_SE_LLAMA}
@@ -182,10 +187,12 @@ export function FormularioCliente({
 export function SinCliente({
   texto,
   boton,
+  apagado = false,
   alTocar,
 }: {
   texto: string;
   boton: string;
+  apagado?: boolean;
   alTocar: () => void;
 }) {
   return (
@@ -197,7 +204,7 @@ export function SinCliente({
         {texto}
       </Text>
       <View style={estilos.ancho}>
-        <Boton texto={boton} alTocar={alTocar} />
+        <Boton texto={boton} apagado={apagado} alTocar={alTocar} />
       </View>
     </View>
   );

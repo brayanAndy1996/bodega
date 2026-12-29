@@ -44,6 +44,7 @@ import {
 } from '../diseno';
 import { EnLaCamara, Esquinas, FONDO_CAMARA, useCamara } from '../fotos/Camara';
 import { FotoDeProducto } from '../fotos/FotoDeProducto';
+import { TarjetaSoloVer } from '../plan/TarjetaSoloVer';
 import { actualizarCatalogo, verCatalogo } from '../productos/catalogo';
 import { leerCodigo } from '../productos/codigo';
 import { Destacado } from '../productos/Destacado';
@@ -116,7 +117,7 @@ type Ultimo = { codigo: string; entro: boolean; aviso: string | null; clave?: st
 
 export default function Escanear() {
   const router = useRouter();
-  const { catalogo, noPudoCerrar } = useCatalogo();
+  const { catalogo, sinInternet, noPudoCerrar } = useCatalogo();
   const ventas = useVentas();
   const enfocada = useIsFocused();
   const { height } = useWindowDimensions();
@@ -459,6 +460,10 @@ export default function Escanear() {
 
         {olvidada ? (
           <Pregunta olvidada={olvidada} />
+        ) : bloqueo?.estado === 'solo_ver' ? (
+          <View style={estilos.soloVer}>
+            <TarjetaSoloVer sinInternet={sinInternet} />
+          </View>
         ) : bloqueo ? (
           <TarjetaBloqueo permiso={bloqueo} porEnviar={ventas.porEnviar.length} />
         ) : (
@@ -620,6 +625,8 @@ function Recuadro({
 
 const estilos = StyleSheet.create({
   contenido: { gap: 12, paddingBottom: 12 },
+  // Donde la pone el dibujo.
+  soloVer: { marginTop: 32 },
   camara: {
     borderRadius: 28,
     overflow: 'hidden',

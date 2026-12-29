@@ -356,6 +356,8 @@ function Venta({
 }) {
   // Una anotada no tiene `trabada`: ya no se envía.
   const trabada = 'trabada' in venta && venta.trabada;
+  /** Lo que dijo el servidor: entrará cuando se active. */
+  const enEspera = 'enEspera' in venta ? venta.enEspera : undefined;
   return (
     <View style={estilos.venta}>
       <Pressable
@@ -374,7 +376,9 @@ function Venta({
         </View>
       </Pressable>
       {abierta ? <Lineas lineas={venta.lineas} /> : null}
-      {trabada ? (
+      {enEspera ? (
+        <Text style={estilos.nota}>{enEspera}</Text>
+      ) : trabada ? (
         <View>
           <Text style={estilos.nota}>{TRABADA}</Text>
           {Date.now() - venta.hora >= DIA_MS ? <Text style={estilos.nota}>{AVISALE}</Text> : null}

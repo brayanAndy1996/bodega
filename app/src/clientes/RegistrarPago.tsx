@@ -39,6 +39,7 @@ import {
   type Saldo,
 } from '../calculo';
 import { color, conAlfa, degradado, letra, lineal, radio, tactil, tamanos } from '../diseno';
+import { NoSeAnota, useSoloVer } from '../plan/NoSeAnota';
 import { NotaSinInternet } from '../productos/Destacado';
 import { AVISO_DE_COSTO, enCasilla } from '../productos/textos';
 import { useSinVolver } from '../productos/useEnvio';
@@ -107,6 +108,7 @@ export function RegistrarPago({
   const [anotado, setAnotado] = useState<MovimientoDeCuenta | null>(null);
   const ocupado = useRef(false);
   useSinVolver(anotando);
+  const soloVer = useSoloVer();
 
   useEffect(() => {
     let aqui = true;
@@ -238,7 +240,9 @@ export function RegistrarPago({
   /** Uno a la vez: con el teclado abierto no entran más. */
   const aviso = () => {
     if (anotando) return null;
-    if (sinInternet) return <NotaSinInternet texto={T.AVISO_DE_PAGO.sinInternet} compacta={bajo} />;
+    if (sinInternet && !soloVer) {
+      return <NotaSinInternet texto={T.AVISO_DE_PAGO.sinInternet} compacta={bajo} />;
+    }
     if (problema) {
       return (
         <Aviso texto={problema.texto}>
@@ -272,6 +276,7 @@ export function RegistrarPago({
         <Pie>
           {noPudoCerrar ? <Aviso texto={NO_PUDO_CERRAR} /> : null}
           {aviso()}
+          <NoSeAnota />
           <Boton
             texto={
               anotando
@@ -282,7 +287,7 @@ export function RegistrarPago({
             }
             alTocar={() => void anotar()}
             ocupado={anotando}
-            apagado={!anotando && (!listo || sinInternet || esperando)}
+            apagado={!anotando && (!listo || sinInternet || soloVer || esperando)}
           />
         </Pie>
       }

@@ -20,6 +20,7 @@ import { Boton } from '../acceso/Boton';
 import { estiloTarjeta } from '../acceso/Tarjeta';
 import { centimos, escribirSoles, type Saldo } from '../calculo';
 import { color, conAlfa, degradado, espacio, letra, lineal, radio, tactil, tamanos } from '../diseno';
+import { NoSeAnota, useSoloVer } from '../plan/NoSeAnota';
 import { avisosAlPreguntar, avisosDeUnFiado, devuelve } from './textos';
 import { useSinApuro } from './useSinApuro';
 
@@ -86,6 +87,7 @@ export function PreguntaAnular({
   const { bottom } = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const siAnular = useSinApuro(alAnular);
+  const apagado = useSoloVer() || anulando;
   const fiado = venta.pago.medio === 'fiado';
   // En un fiado, el primero es que no se devuelve dinero: va junto al monto.
   const [noDevuelvas, ...delFiado] = fiado
@@ -130,13 +132,14 @@ export function PreguntaAnular({
           </View>
         </ScrollView>
         {fallo ? <Aviso texto={fallo} /> : null}
+        <NoSeAnota />
         <Pressable
           onPress={siAnular}
-          disabled={anulando}
+          disabled={apagado}
           accessibilityRole="button"
           accessibilityLabel={anulando ? 'Anulando…' : 'Sí, anular'}
-          accessibilityState={{ disabled: anulando, busy: anulando }}
-          style={({ pressed }) => [estilos.si, (pressed || anulando) && estilos.apagado]}
+          accessibilityState={{ disabled: apagado, busy: anulando }}
+          style={({ pressed }) => [estilos.si, (pressed || apagado) && estilos.apagado]}
         >
           <Text style={estilos.textoSi}>{anulando ? 'Anulando…' : 'Sí, anular'}</Text>
         </Pressable>

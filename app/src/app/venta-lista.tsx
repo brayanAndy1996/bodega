@@ -15,8 +15,9 @@ import { AHORA_DEBE, comoQuedo, FIASTE, leFiasteA } from '../clientes/textos';
 import { useClientes } from '../clientes/useClientes';
 import { color, conAlfa, degradado, espacio, letra, lineal, tamanos } from '../diseno';
 import { BotonWhatsapp, NoSeAbrio } from '../mensajes/BotonWhatsapp';
-import { ENVIAR_DETALLE, mensajeDeVenta, SIN_INTERNET_EN_VENTA } from '../mensajes/textos';
+import { ENVIAR_DETALLE, mensajeDeVenta } from '../mensajes/textos';
 import { useWhatsapp } from '../mensajes/useWhatsapp';
+import { useSoloVer } from '../plan/NoSeAnota';
 import { NotaSinInternet } from '../productos/Destacado';
 import { dejar, type Vendida, useRecado } from '../productos/recados';
 import { useSinInternet } from '../productos/useSinInternet';
@@ -51,6 +52,7 @@ export default function VentaLista() {
 function Registrada({ vendida }: { vendida: Vendida }) {
   const router = useRouter();
   const sinInternet = useSinInternet();
+  const soloVer = useSoloVer();
   const { porEnviar, noAceptadas, permiso } = useVentas();
   const [tarde, setTarde] = useState(false);
   // En un celular bajo el sello se achica: el aviso de abajo tiene que verse.
@@ -191,9 +193,8 @@ function Registrada({ vendida }: { vendida: Vendida }) {
             </>
           )}
           {noEntro ? null : (
-            <View style={[estilos.anular, sinSenal && estilos.anularApagado]}>
-              <BotonAnular apagado={sinSenal} alTocar={anular} />
-              {sinSenal ? <Text style={estilos.porque}>{SIN_INTERNET_EN_VENTA}</Text> : null}
+            <View style={[estilos.anular, (sinSenal || soloVer) && estilos.anularApagado]}>
+              <BotonAnular sinInternet={sinSenal} alTocar={anular} />
             </View>
           )}
         </Pie>
@@ -387,12 +388,5 @@ const estilos = StyleSheet.create({
   anular: { marginTop: -2, marginBottom: -10 },
   // El motivo va pegado a «Anular venta».
   anularApagado: { marginTop: -4, marginBottom: -4 },
-  porque: {
-    textAlign: 'center',
-    fontFamily: letra.normal,
-    fontSize: tamanos.detalle,
-    lineHeight: 20,
-    color: color.tintaSuave,
-  },
   motivo: { fontFamily: letra.normal, fontSize: 15, color: color.rojo },
 });

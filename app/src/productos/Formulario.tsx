@@ -57,6 +57,7 @@ import {
   resumenDeStock,
 } from './textos';
 import type { useCatalogo } from './useCatalogo';
+import { NoSeAnota, useSoloVer } from '../plan/NoSeAnota';
 import { useCosto } from './useCosto';
 import { useReintento, useSinVolver } from './useEnvio';
 import { useNombre } from './useNombre';
@@ -81,6 +82,7 @@ export function Formulario({
 }) {
   const router = useRouter();
   const enfocada = useIsFocused();
+  const soloVer = useSoloVer();
   const delEscaner = useRecado('nuevo');
   // El mismo en cada reintento: el servidor no lo repite.
   const [id] = useState(() => original?.id ?? randomUUID());
@@ -369,11 +371,12 @@ export function Formulario({
           </Pressable>
         </Aviso>
       ) : null}
+      <NoSeAnota />
       <Boton
         texto="Guardar producto"
         alTocar={() => void guardar()}
         ocupado={enviando}
-        apagado={sinInternet}
+        apagado={sinInternet || soloVer}
       />
     </Pie>
   );
@@ -389,7 +392,7 @@ export function Formulario({
       <Stack.Screen options={{ gestureEnabled: !enviando }} />
       <View style={estilos.formulario}>
         <Encabezado titulo={original ? 'Editar producto' : 'Producto nuevo'} sinVolver={enviando} />
-        {sinInternet ? <NotaSinInternet texto="Necesitas internet para guardar." /> : null}
+        {sinInternet && !soloVer ? <NotaSinInternet texto="Necesitas internet para guardar." /> : null}
         <CajaDeFoto nombre={nombre} foto={foto} alTomar={tomarFoto} apagado={enviando} />
         <View style={estilos.conAyuda}>
           <Campo

@@ -18,6 +18,7 @@ import { Boton, BotonClaro } from '../acceso/Boton';
 import { Icono, type NombreDeIcono } from '../acceso/Iconos';
 import { estiloTarjeta } from '../acceso/Tarjeta';
 import { color, conAlfa, degradado, letra, lineal, radio, tactil } from '../diseno';
+import { TERMINA_ESTA_VENTA } from '../plan/textos';
 import { actualizarCatalogo, verCatalogo } from '../productos/catalogo';
 import { Destacado } from '../productos/Destacado';
 import type { Permiso } from './permiso';
@@ -64,7 +65,9 @@ export function NotaDeConexion({
   let fuerte: string | null = null;
   if (permiso.estado !== 'puede') {
     if (!aMedias) return null;
-    texto = TERMINA;
+    const soloVer = permiso.estado === 'solo_ver';
+    if (soloVer) icono = 'fecha';
+    texto = soloVer ? TERMINA_ESTA_VENTA : TERMINA;
   } else if (permiso.hasta) {
     texto = `Llevas 2 días sin internet. Tienes hasta ${escribirCuando(permiso.hasta)}, para conectarte. Después no podrás empezar otra venta.`;
   } else if (sinInternet && cuantas === 0) {
@@ -163,15 +166,17 @@ function arreglarLaHora() {
   void Linking.sendIntent('android.settings.DATE_SETTINGS').catch(() => Linking.openSettings());
 }
 
+/** Por la conexión o por el reloj. En «Solo ver» va `TarjetaSoloVer`. */
+export type Bloqueo = Extract<Permiso, { estado: 'sin_contacto' | 'reloj' }>;
+
 /** En lugar de todo lo de vender, con lo que falta enviar debajo. */
 export function TarjetaBloqueo({
   permiso,
   porEnviar,
 }: {
-  permiso: Exclude<Permiso, { estado: 'puede' }>;
+  permiso: Bloqueo;
   porEnviar: number;
 }) {
-  const router = useRouter();
   const [probando, setProbando] = useState(false);
   const [sinConexion, setSinConexion] = useState(false);
   // En un celular bajo los botones tienen que verse: el dibujo se achica o se va.
@@ -227,24 +232,32 @@ export function TarjetaBloqueo({
           <Boton texto="Probar de nuevo" ocupado={probando} alTocar={() => void probar()} />
         )}
       </View>
-      {porEnviar > 0 ? (
-        <Pressable
-          onPress={() => router.navigate('/por-enviar')}
-          accessibilityRole="button"
-          accessibilityLabel={faltanEnviar(porEnviar)}
-          style={({ pressed }) => [estilos.tocable, pressed && estilos.tocado]}
-        >
-          <LinearGradient
-            {...lineal(degradado.destacado, 350, 50)}
-            style={[estilos.caja, estilos.nota, estilos.faltan]}
-          >
-            <Icono nombre="nube" tamano={24} color={color.verde} grosor={1.9} />
-            <Text style={[estilos.textoNota, estilos.fuerte]}>{faltanEnviar(porEnviar)}</Text>
-            <Icono nombre="adelante" tamano={20} color={color.tinta} grosor={1.9} />
-          </LinearGradient>
-        </Pressable>
-      ) : null}
+      <FaltanEnviar cuantas={porEnviar} />
     </View>
+  );
+}
+
+/** Bajo la tarjeta que va en lugar de lo de vender. Al tocarlo se ven. */
+export function FaltanEnviar({ cuantas }: { cuantas: number }) {
+  const router = useRouter();
+  if (cuantas === 0) return null;
+  const texto = faltanEnviar(cuantas);
+  return (
+    <Pressable
+      onPress={() => router.navigate('/por-enviar')}
+      accessibilityRole="button"
+      accessibilityLabel={texto}
+      style={({ pressed }) => [estilos.tocable, pressed && estilos.tocado]}
+    >
+      <LinearGradient
+        {...lineal(degradado.destacado, 350, 50)}
+        style={[estilos.caja, estilos.nota, estilos.faltan]}
+      >
+        <Icono nombre="nube" tamano={24} color={color.verde} grosor={1.9} />
+        <Text style={[estilos.textoNota, estilos.fuerte]}>{texto}</Text>
+        <Icono nombre="adelante" tamano={20} color={color.tinta} grosor={1.9} />
+      </LinearGradient>
+    </Pressable>
   );
 }
 

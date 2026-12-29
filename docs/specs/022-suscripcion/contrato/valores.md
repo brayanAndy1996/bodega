@@ -40,7 +40,7 @@ La segunda está por «Deshacer»: si se deshace el 20 un pago hecho el 12, «So
 | Ya vencida al deshacer su pago | ese momento ✔ |
 | Ya vencida al instalar esta versión | ese momento ✔ |
 
-- Manda el reloj del servidor, siempre. El del celular no decide nada. Al guardar se mira la hora que es al conseguir el turno, no la de llegada del pedido.
+- Manda el reloj del servidor, siempre. El del celular no decide nada. Al guardar se compara la hora en que empezó a guardarse (`now()`), que puede ser un instante anterior a conseguir el turno: lo que empezó antes de la medianoche todavía entra. Lo que sí se mira ya con el turno es `solo_ver_desde`, por si se activó mientras esperaba.
 - **Al activar deja de estarlo en el acto**, sin tocar nada más. Nada se borró ni se movió.
 
 ## Qué se puede en «Solo ver»

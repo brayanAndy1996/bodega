@@ -13,3 +13,5 @@ Hallazgos: 17, en `HALLAZGOS.md`: 14 bajos y 3 medios. 15 corregidos y 2 aceptad
 Criterios: 21 de 21 cumplidos en lo que se prueba sin Docker.
 Escenarios reservados pasados a la suite: sí, los 5 (`base_escenarios_021.rs`). Los 5 pasaron a la primera.
 
+Pruebas totales: Rust 1681 pasan, 0 fallan; app 9490 pasan, 0 fallan; panel 672 pasan, 0 fallan.
+Falta que el usuario lo pruebe en su celular y su computadora: `POR-PROBAR.md`, filas de la 021.

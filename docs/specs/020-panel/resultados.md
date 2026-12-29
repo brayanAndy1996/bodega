@@ -2,7 +2,7 @@
 
 ## Verificación
 
-**Después de esta verificación (C2):** los cinco problemas bajos quedaron corregidos o con prueba. Sobre `311fb7f`: Rust 1545 pasan, app 9162, panel 487, 0 fallan. Lo de abajo es como se encontró.
+**Después de esta verificación (C2):** los cinco problemas bajos quedaron corregidos o con prueba. Sobre `311fb7f`: Rust 1545 pasan, app 9162, panel 487, 0 fallan. En GitHub, sobre `f773fc2`: todo en verde, con la orden y el panel en Docker, y mutantes al 98 %. Lo de abajo es como se encontró.
 
 2026-12-28, sobre `f9bd15c`. Verificó un tester que no escribió nada de esto y no cambió código ni pruebas.
 

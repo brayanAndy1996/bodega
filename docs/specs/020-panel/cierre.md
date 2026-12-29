@@ -9,7 +9,7 @@ Decisiones: las de `spec.md`, `plan.md` y el ADR 0014. Decidido por el equipo, c
 - Al pasar de Negocio a Básico queda abierto el celular que el dueño usó último; renovar Básico no cierra nada.
 - El panel no sabe cuánto cuesta cada plan: se escribe lo que pagaron.
 
-Hallazgos: 11, en `HALLAZGOS.md`, todos bajos. 9 corregidos o cubiertos y 2 aceptados, escritos en `valores.md`. De paso se arregló una prueba de la 003.
+Hallazgos: 13, en `HALLAZGOS.md`, todos bajos. 10 corregidos o cubiertos, 2 aceptados y escritos en `valores.md`, y uno pasa a la 021. De paso se arregló una prueba de la 003.
 Criterios: 22 de 22 cumplidos en lo que se prueba sin Docker.
 Escenarios reservados pasados a la suite: sí, los 5 (`base_escenarios_020.rs`). Los 5 pasaron a la primera.
 
@@ -17,13 +17,14 @@ Escenarios reservados pasados a la suite: sí, los 5 (`base_escenarios_020.rs`).
 
 | Campo | Valor |
 | --- | --- |
-| Horas | Falta: se anota al terminar GitHub |
+| Horas | 12.3, seis de ellas esperando a GitHub |
 | Costo o tokens | Unos 4 millones de tokens de subagentes, sin la spec, K0 ni los dibujos |
 | Escalamientos | 0 |
-| Hallazgos (baja / media / alta) | 11 / 0 / 0 |
+| Hallazgos (baja / media / alta) | 13 / 0 / 0 |
 | Rendimiento a la primera | 12 de 17 tareas |
-| Mutantes muertos | En curso en GitHub |
+| Mutantes muertos | 98 % (252 de 255), sobre `f773fc2`. De los 3 que quedan, uno lo nota otro control (`generados`) y 2 son casos sin prueba: los cubre T2 de la 021 |
 | Defectos escapados | 0 (se actualiza si aparecen) |
 
 Pruebas totales: Rust 1545 pasan, 0 fallan; app 9162 pasan, 0 fallan; panel 487 pasan, 0 fallan.
+Una parte de los mutantes se repitió: falló por azar una prueba de la 002, que se corrige en la 021.
 Falta que el usuario lo pruebe en su computadora: `POR-PROBAR.md`, filas de la 020.

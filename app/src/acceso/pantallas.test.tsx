@@ -303,14 +303,15 @@ describe('CA-15 · como en el diseño', () => {
     expect(screen.getByText('Crea tu bodega')).toBeOnTheScreen();
   });
 
-  it('«¿Olvidaste tu PIN?» explica cómo pedir uno nuevo, sin llamar al servidor', async () => {
-    const ayuda =
-      'Escríbenos por WhatsApp desde tu número registrado y te enviaremos un PIN nuevo.';
+  // Desde la 021 abre otra pantalla: ya no se despliega. Lo que dice ahí, en `pin-olvidado.test.tsx`.
+  it('«¿Olvidaste tu PIN?» lleva a cómo crear uno nuevo; antes de tocarlo no se llama al servidor', async () => {
     await irAIngreso();
-    if (!screen.queryByText(ayuda)) await tocar('¿Olvidaste tu PIN?');
-    expect(await screen.findByText(ayuda)).toBeOnTheScreen();
-    expect(letrasChicas()).toEqual([]);
     expect(servidor.pedidos).toEqual([]);
+    expect(screen.queryByText(/te enviaremos un PIN nuevo/)).toBeNull();
+    await tocar('¿Olvidaste tu PIN?');
+    expect(await screen.findByRole('header', { name: 'Olvidé mi PIN' })).toBeOnTheScreen();
+    expect(letrasChicas()).toEqual([]);
+    expect(servidor.pedidos.map(({ operacion }) => operacion)).toEqual(['ayuda']);
   });
 
   it('en Inicio, «Ajustes» reemplaza a «Salir», y en la lista no está ninguno', async () => {

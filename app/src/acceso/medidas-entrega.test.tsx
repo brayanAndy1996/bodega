@@ -4,6 +4,7 @@
 import { cumpleLosLimites, tapados } from '../clientes/tests/pantallas-pagos';
 import { AJENA, cerrarApp } from '../productos/tests/catalogo';
 import { contrasteBajo } from '../productos/tests/pantallas';
+import { nombresEnOrden } from '../ventas/tests/anular';
 import { seEscondePor, vaEnLoQueSeDesplaza } from '../ventas/tests/alturas';
 import { escribirVentasDeLa006, idDeVenta } from '../ventas/tests/archivos';
 import {
@@ -16,7 +17,7 @@ import {
   TEXTO_014 as T,
   unaDe,
 } from '../ventas/tests/marcadas';
-import { arrancar, boton, pulsar, seLee } from '../ventas/tests/pantallas';
+import { arrancar, boton, leido, pulsar, seLee } from '../ventas/tests/pantallas';
 import { TEXTO_007 } from '../ventas/tests/sin-senal';
 import { irA, TIENDA } from '../ventas/tests/ventas';
 import {
@@ -344,16 +345,13 @@ describe.each([
   });
 });
 
-it('en 360 × 640, «¿Olvidaste tu PIN?» va cerrado y debajo del botón, y se abre al tocarlo', async () => {
+it('en 360 × 640, «¿Olvidaste tu PIN?» va debajo del botón, y abre «Olvidé mi PIN» al tocarlo', async () => {
   medir(360, 640);
   await INGRESO[1]![1]();
-  const olvido = await boton('¿Olvidaste tu PIN?');
-  expect(olvido.props.accessibilityState).toMatchObject({ expanded: false });
-  const { leido } = jest.requireActual<typeof import('../ventas/tests/pantallas')>(
-    '../ventas/tests/pantallas',
-  );
+  const abajo = ['Ingresar', '¿Olvidaste tu PIN?', 'Crear mi bodega'];
+  expect(nombresEnOrden().filter((nombre) => abajo.includes(nombre))).toEqual(abajo);
   expect(leido()).not.toContain('Escríbenos por WhatsApp');
+  // Desde la 021 abre otra pantalla: ya no se despliega.
   await pulsar('¿Olvidaste tu PIN?');
-  await seLee('Escríbenos por WhatsApp desde tu número registrado');
-  await boton('Crear mi bodega');
+  await seLee('Olvidé mi PIN', 'Escríbenos por WhatsApp desde el celular con el que te registraste.');
 });

@@ -7,6 +7,7 @@ import {
   avanzar,
   avisos,
   BODEGA,
+  campo,
   demora,
   error,
   escrito,
@@ -285,7 +286,9 @@ describe('CA-17 y CA-20 · la sesión ya estaba cerrada', () => {
     await llenarCambio();
     await cambiar();
     expect(await screen.findByText(MENSAJE.sesionCerrada)).toBeOnTheScreen();
-    expect(screen.getByText('Hola de nuevo')).toBeOnTheScreen();
+    // Desde la 021, lo que pasó va en lugar del saludo (docs/diseno 20d).
+    expect(screen.getByRole('header', { name: 'Ingresar' })).toBeOnTheScreen();
+    await campo('Tu PIN');
     expect(almacen.has('sesion')).toBe(false);
     expect(pasesGuardados()).toStrictEqual([['900480317', TOKEN, BODEGA.id]]);
   });
@@ -314,6 +317,7 @@ describe('CA-17 y CA-20 · la sesión ya estaba cerrada', () => {
     expect(sesionGuardada()).toStrictEqual(nueva);
     expect(screen.getByLabelText('Tu PIN de ahora')).toBeOnTheScreen();
     expect(screen.queryByText('Hola de nuevo')).toBeNull();
+    expect(screen.queryByLabelText('Tu PIN')).toBeNull();
     expect(screen.queryByText(MENSAJE.sesionCerrada)).toBeNull();
   });
 });

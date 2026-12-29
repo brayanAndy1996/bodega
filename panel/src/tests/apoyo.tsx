@@ -29,6 +29,10 @@ export function conBodegas(...bodegas: Parameters<typeof crearServidor>) {
   }
 }
 
+/** Los códigos de PIN que ya dio el servidor, juntos y como se muestran (021). */
+export const codigosDePin = () =>
+  servidor.codigos.flatMap((codigo) => [codigo, codigo.replace(/(....)(....)/, '$1 $2 ')]);
+
 /** Lo que tampoco puede quedar en el navegador, además de tokens, nombres y celulares. */
 export const esSecreto = (...textos: string[]) => void secretos.push(...textos);
 
@@ -91,9 +95,10 @@ export function prepararPanel() {
 
   afterEach(() => {
     cleanup();
-    huellas.comprobar([...secretos, ...servidor.tokens]);
+    const todos = [...secretos, ...servidor.tokens, ...codigosDePin()];
+    huellas.comprobar(todos);
     const direcciones = servidor.pedidos.map(({ direccion }) => decodeURIComponent(direccion));
-    for (const secreto of [...secretos, ...servidor.tokens]) {
+    for (const secreto of todos) {
       expect(direcciones.filter((d) => d.includes(secreto))).toEqual([]);
     }
     expect(servidor.violaciones).toEqual([]);
@@ -148,6 +153,17 @@ const junto = (texto: string | null) => (texto ?? '').replace(/\s+/g, ' ').trim(
 
 /** Todo lo que dice la página, con cualquier espacio como uno solo. */
 export const pagina = () => junto(document.body.textContent);
+
+/** Ningún código de PIN está en la página: ni a la vista, ni en una casilla, ni en un atributo. */
+export function sinCodigoALaVista() {
+  const valores = [...document.querySelectorAll('input, textarea')].map(
+    (e) => (e as HTMLInputElement).value,
+  );
+  const todo = [document.documentElement.outerHTML, document.title, ...valores]
+    .join(' ')
+    .replace(/&nbsp;|\s/g, '');
+  for (const codigo of servidor.codigos) expect(todo).not.toContain(codigo);
+}
 
 export const seLee = (...textos: string[]) => {
   for (const texto of textos) expect(pagina()).toContain(texto);
@@ -206,7 +222,7 @@ export function estaEnIngreso() {
   expect(casilla('Contraseña').value).toBe('');
   expect(casilla('Código de 6 números').value).toBe('');
   const conCasillas = `${document.body.innerHTML} ${[...document.querySelectorAll('input')].map((i) => i.value).join(' ')}`;
-  for (const secreto of secretos) expect(conCasillas).not.toContain(secreto);
+  for (const secreto of [...secretos, ...codigosDePin()]) expect(conCasillas).not.toContain(secreto);
 }
 
 export function estaEnBodegas() {
@@ -216,7 +232,7 @@ export function estaEnBodegas() {
 
 /** Todo se usa con teclado: lo que se toca es un botón, un enlace o una casilla de verdad. */
 export function seUsaConTeclado() {
-  for (const rol of ['button', 'link', 'radio', 'textbox'] as const) {
+  for (const rol of ['button', 'link', 'radio', 'checkbox', 'textbox'] as const) {
     for (const cual of screen.queryAllByRole(rol)) {
       expect(['BUTTON', 'A', 'INPUT']).toContain(cual.tagName);
       if (rol !== 'radio') expect(cual.tabIndex).toBeGreaterThanOrEqual(0);

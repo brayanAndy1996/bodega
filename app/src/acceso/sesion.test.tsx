@@ -64,7 +64,9 @@ const verBienvenida = async () => {
 
 const verIngresoConAviso = async () => {
   expect(await screen.findByText(MENSAJE.sesionCerrada)).toBeOnTheScreen();
-  expect(screen.getByText('Hola de nuevo')).toBeOnTheScreen();
+  // Desde la 021, lo que pasó va en lugar del saludo (docs/diseno 20d).
+  expect(screen.getByRole('header', { name: 'Ingresar' })).toBeOnTheScreen();
+  await campo('Tu PIN');
   await campo('Tu celular');
   await campo('Tu PIN');
   expect(screen.queryByText('Leche inventada')).toBeNull();
@@ -363,6 +365,7 @@ describe('CA-20 (003) · un «sesion_cerrada» atrasado no borra nada ni cambia 
 
   function sinCambiarDePantalla() {
     expect(screen.queryByText('Hola de nuevo')).toBeNull();
+    expect(screen.queryByLabelText('Tu PIN')).toBeNull();
     expect(screen.queryByText(MENSAJE.sesionCerrada)).toBeNull();
     expect(screen.queryByText('Empezar')).toBeNull();
   }

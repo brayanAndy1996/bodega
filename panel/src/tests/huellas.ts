@@ -1,6 +1,18 @@
 // Lo único de `src/` que mira lo guardado en el navegador, para comprobar que el panel no guarda nada.
 import { expect, vi } from 'vitest';
 
+/** Un objeto, con lo que lleva dentro: `String` solo diría «[object Object]». */
+function enTexto(dato: unknown): string {
+  if (typeof dato === 'string') return dato;
+  if (dato instanceof Error) return `${dato.message} ${dato.stack}`;
+  try {
+    return JSON.stringify(dato) ?? '';
+  } catch {
+    // Uno que se contiene a sí mismo: lo de su primer nivel.
+    return Object.values(dato as object).filter((v) => typeof v === 'string').join(' ');
+  }
+}
+
 /** Todo lo que queda, o quedó, fuera de la memoria de la página. */
 export function vigilarHuellas() {
   const direcciones: string[] = [];
@@ -26,7 +38,7 @@ export function vigilarHuellas() {
         direccion: [...direcciones, window.location.href],
         historial: [...estados, window.history.state as unknown],
         titulo: document.title,
-        registros: registros.flatMap((registro) => registro.mock.calls.map((c) => c.map(String))),
+        registros: registros.flatMap((registro) => registro.mock.calls.map((c) => c.map(enTexto))),
       };
       for (const [lugar, contenido] of Object.entries(lugares)) {
         const escrito = [JSON.stringify(contenido) ?? ''];

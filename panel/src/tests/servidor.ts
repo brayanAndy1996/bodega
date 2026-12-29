@@ -10,9 +10,28 @@ import type {
 } from '@mi-bodega/cliente/panel';
 import { vi } from 'vitest';
 
-import { CLAVE, FECHAS, HOY, INGRESO_ANTERIOR, MENSAJE, TODAS, USUARIO } from './datos';
+import {
+  CLAVE,
+  CODIGOS,
+  FECHAS,
+  HOY,
+  INGRESO_ANTERIOR,
+  MENSAJE,
+  TODAS,
+  USUARIO,
+  VENCE,
+} from './datos';
 
-export type Operacion = 'ingresar' | 'salir' | 'buscar' | 'ver' | 'activar' | 'deshacer' | 'salud';
+export type Operacion =
+  | 'ingresar'
+  | 'salir'
+  | 'buscar'
+  | 'ver'
+  | 'activar'
+  | 'deshacer'
+  | 'crear_codigo'
+  | 'liberar'
+  | 'salud';
 
 export type Pedido = {
   operacion: Operacion | null;
@@ -60,6 +79,8 @@ const RUTAS: [string, RegExp, Operacion][] = [
   ['GET', /^\/v1\/panel\/bodegas\/([0-9a-f-]{36})$/, 'ver'],
   ['PUT', /^\/v1\/panel\/bodegas\/([0-9a-f-]{36})\/activaciones\/([0-9a-f-]{36})$/, 'activar'],
   ['DELETE', /^\/v1\/panel\/bodegas\/([0-9a-f-]{36})\/activaciones\/([0-9a-f-]{36})$/, 'deshacer'],
+  ['POST', /^\/v1\/panel\/bodegas\/([0-9a-f-]{36})\/codigos-de-pin$/, 'crear_codigo'],
+  ['PUT', /^\/v1\/panel\/bodegas\/([0-9a-f-]{36})\/liberacion$/, 'liberar'],
   ['GET', /^\/v1\/salud$/, 'salud'],
 ];
 
@@ -88,6 +109,9 @@ export function crearServidor(bodegas: readonly BodegaDelPanel[] = TODAS) {
     /** Pedidos que el contrato no permite. Al final de cada prueba está vacío. */
     violaciones: [] as string[],
     tokens: [] as string[],
+    /** Los códigos de PIN que creó, en orden, también si su respuesta se perdió (021). */
+    codigos: [] as string[],
+    vence: VENCE,
     porPagina: 50,
     anterior: INGRESO_ANTERIOR as number | null,
     de: (operacion: Operacion) => servidor.pedidos.filter((p) => p.operacion === operacion),
@@ -132,6 +156,7 @@ export function crearServidor(bodegas: readonly BodegaDelPanel[] = TODAS) {
       const guardada = guardadas.get(bodegaId)!;
       deshacer(guardada, guardada.pagos.find(({ pago }) => !pago.deshecha)!.pago.id);
     },
+    liberarDesdeOtraPestana: (bodegaId: string) => void liberar(guardadas.get(bodegaId)!),
     instalar: () => vi.stubGlobal('fetch', vi.fn(contestar)),
   };
 
@@ -160,6 +185,7 @@ export function crearServidor(bodegas: readonly BodegaDelPanel[] = TODAS) {
         ? { status: 200, cuerpo: conPagos(guardada) }
         : error(409, 'activacion_ya_guardada');
     }
+    if (!guardada.bodega.celular) return error(409, 'bodega_sin_dueno');
     const hasta = FECHAS[guardada.desde + datos.meses - 1];
     if (hasta !== datos.ultimo_dia) return error(409, 'bodega_cambiada');
     guardada.pagos.unshift({
@@ -188,6 +214,22 @@ export function crearServidor(bodegas: readonly BodegaDelPanel[] = TODAS) {
       guardada.bodega = cual.antes;
       guardada.desde -= cual.pago.meses;
     }
+    return { status: 200, cuerpo: conPagos(guardada) };
+  }
+
+  function crearCodigo({ bodega }: Guardada): Contesta {
+    if (!bodega.celular) return error(409, 'bodega_sin_dueno');
+    const codigo = CODIGOS[servidor.codigos.length];
+    if (!codigo) return error(429, 'demasiados_codigos', { espera_segundos: 3600 });
+    servidor.codigos.push(codigo);
+    return { status: 201, cuerpo: { codigo, vence: servidor.vence } };
+  }
+
+  /** Repetirlo no cambia nada. */
+  function liberar(guardada: Guardada): Contesta {
+    // También con uno deshecho.
+    if (guardada.pagos.length > 0) return error(409, 'bodega_activada');
+    guardada.bodega = { ...guardada.bodega, celular: null };
     return { status: 200, cuerpo: conPagos(guardada) };
   }
 
@@ -263,6 +305,10 @@ export function crearServidor(bodegas: readonly BodegaDelPanel[] = TODAS) {
     if (!guardada) return error(404, 'bodega_no_existe');
     if (operacion === 'ver') return { status: 200, cuerpo: conPagos(guardada) };
     if (operacion === 'deshacer') return deshacer(guardada, partes[1]!);
+    if (operacion === 'crear_codigo' || operacion === 'liberar') {
+      if (cuerpo !== null) servidor.violaciones.push(`${operacion} lleva un cuerpo`);
+      return operacion === 'liberar' ? liberar(guardada) : crearCodigo(guardada);
+    }
     const datos = cuerpo as DatosActivacion;
     const deMas = llavesDeMas(datos, ['plan', 'meses', 'monto', 'ultimo_dia']);
     if (deMas.length) servidor.violaciones.push(`activar envía de más: ${deMas.join()}`);

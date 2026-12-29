@@ -1,8 +1,9 @@
-// Apoyo común de las pruebas de la app (specs 002 a 019). No es una prueba: Jest no la ejecuta.
+// Apoyo común de las pruebas de la app (specs 002 a 021). No es una prueba: Jest no la ejecuta.
 // Simula lo que solo existe en un celular (almacén seguro, identificadores) y el servidor; lo
 // que este sabe de stock y costo está en `stock.ts`; lo de ventas, en `ventas.ts`; lo de clientes,
 // fiados y pagos, en `clientes.ts`; lo de celulares, en `celulares.ts`; lo de las ventas marcadas, en
-// `marcadas.ts`; lo de gastos y compras, en `gastos.ts`; y lo de fotos, en `fotos.ts`.
+// `marcadas.ts`; lo de gastos y compras, en `gastos.ts`; lo de fotos, en `fotos.ts`; y lo de crear un PIN
+// con un código, en `codigos.ts`.
 // El catálogo guardado y el archivo `catalogo.db` se manejan desde `productos/tests/`; la venta
 // a medias, la cola y `ventas.db`, desde `ventas/tests/`.
 import type {
@@ -34,6 +35,7 @@ import { camara, olvidarTomadas, permiso } from '../../tests/expo-camera';
 import { vaciarSqlite } from '../../tests/expo-sqlite';
 import { ESTE, libroDeCelulares, MENSAJE_CELULAR } from './celulares';
 import { libroDeClientes, MENSAJE_CLIENTE } from './clientes';
+import { libroDeCodigos, MENSAJE_PIN } from './codigos';
 import { libroDeFotos, MENSAJE_FOTO, noEsUnaFoto } from './fotos';
 import { type GastoDelServidor, libroDeGastos, MENSAJE_GASTO } from './gastos';
 import { libroDeMarcadas, type MarcadaDelServidor } from './marcadas';
@@ -163,6 +165,8 @@ export const MENSAJE = {
   ...MENSAJE_GASTO,
   // 019 · valores.md, «Errores nuevos».
   ...MENSAJE_FOTO,
+  // 021 · valores.md, «Errores nuevos».
+  ...MENSAJE_PIN,
   // 014 · valores.md, «Errores».
   fueraDePlazo:
     'Esta venta se hizo más de 3 días después de cerrarse la sesión de este celular.',
@@ -242,6 +246,9 @@ export type OperacionDeEtiquetas = 'crear_etiquetas';
 /** Las tres de la 019. */
 export type OperacionDeFotos = 'poner_foto' | 'quitar_foto' | 'ver_foto';
 
+/** Las dos de la 021 que pide la app. */
+export type OperacionDePin = 'ayuda' | 'crear_pin_con_codigo';
+
 /** Lo que contesta el servidor simulado en vez de un PDF de verdad: solo importa cómo empieza. */
 export const PDF = '%PDF-1.7 inventado';
 
@@ -257,7 +264,8 @@ export type CualOperacion =
   | OperacionDeGastos
   | OperacionDeNombres
   | OperacionDeEtiquetas
-  | OperacionDeFotos;
+  | OperacionDeFotos
+  | OperacionDePin;
 
 export type Pedido = {
   operacion: CualOperacion;
@@ -556,6 +564,16 @@ const REVISORES: Record<string, (nombre: string, d: Record<string, unknown>) => 
     ...(entre(d.monto, 1, MONTO_MAXIMO) ? [] : [`${nombre}: monto`]),
     ...(/^\d{4}-\d{2}-\d{2}$/.test(String(d.fecha)) ? [] : [`${nombre}: fecha`]),
   ],
+  // 021: la app manda el código limpio. Los 422 del celular y del PIN los dice el servidor.
+  PinConCodigo: (nombre, d) => [
+    ...(/^[0-9]{12}$/.test(String(d.codigo)) ? [] : [`${nombre}: codigo no son 12 cifras`]),
+    ...(/^[0-9]{6}$/.test(String(d.nuevo)) ? [] : [`${nombre}: nuevo no son 6 cifras`]),
+    ...(esUuid(d.dispositivo) ? [] : [`${nombre}: dispositivo no es un UUID`]),
+  ],
+  Ingreso: (nombre, d) =>
+    d.cerrar_los_demas == null || typeof d.cerrar_los_demas === 'boolean'
+      ? []
+      : [`${nombre}: cerrar_los_demas no es sí o no`],
   DatosRevision: (nombre, d) =>
     entre(d.hasta, 0, Number.MAX_SAFE_INTEGER) ? [] : [`${nombre}: hasta`],
 };
@@ -720,6 +738,14 @@ export function instalarServidor() {
       return servidor
         .de('vender')
         .map((p) => [p.ruta.split('/').pop()!, p.autorizacion?.replace('Bearer ', '')]);
+    },
+    /** El WhatsApp de quien alquila la app; `null`, sin configurar (021). */
+    contacto: '900000009' as string | null,
+    /** Uno de antes de la 021: sus dos rutas no existen y no dice `celulares_cerrados`. */
+    esAnterior: false,
+    /** El código que creó el administrador para ese celular, con sus 12 cifras juntas (021). */
+    crearCodigo(celular: string, codigo: string, creado: number) {
+      deCodigos.crear(celular, { codigo, creado });
     },
     /** Otro celular entra en la bodega, sin mirar el tope. */
     entraOtro(celular: CelularAbierto) {
@@ -1056,6 +1082,7 @@ export function instalarServidor() {
     }),
     nuevoId: () => uuid(500_000 + (movimientos += 1)),
   });
+  const deCodigos = libroDeCodigos();
   let codigosPropios = 0;
   let ajenos = 0;
   /** Los identificadores que ponen los otros celulares. */
@@ -1213,10 +1240,42 @@ export function instalarServidor() {
           },
         };
       case 'ingresar': {
+        const { cerrar_los_demas } = (pedido.cuerpo ?? {}) as { cerrar_los_demas?: unknown };
+        const loDice = cerrar_los_demas === true && !servidor.esAnterior;
+        const otros = servidor.celulares.filter((c) => !c.este);
+        const cierra = loDice && !servidor.entraUnVendedor;
+        if (cierra) servidor.celulares = servidor.celulares.filter((c) => c.este);
         const lleno = deCelulares.entrar(pedido.cuerpo ?? {});
         if (lleno) return lleno;
         ultimoToken = tokenNuevo();
-        return { status: 201, cuerpo: { token: ultimoToken, bodega: BODEGA } };
+        return {
+          status: 201,
+          cuerpo: {
+            token: ultimoToken,
+            bodega: BODEGA,
+            ...(loDice ? { celulares_cerrados: cierra ? otros.length : 0 } : {}),
+          },
+        };
+      }
+      case 'ayuda':
+        if (servidor.esAnterior) return { status: 404, texto: '' };
+        return { status: 200, cuerpo: { whatsapp: servidor.contacto } };
+      case 'crear_pin_con_codigo': {
+        if (servidor.esAnterior) return { status: 404, texto: '' };
+        const usado = deCodigos.usar(pedido.cuerpo ?? {});
+        if ('rechazo' in usado) return usado.rechazo;
+        // Se cierran, y ni entregan, todas las de esa persona; la de esta app también.
+        for (const suyo of [TOKEN, OTRO_TOKEN, ultimoToken]) {
+          cerrados.set(suyo, MENSAJE.pinRestablecido);
+          olvidados.add(suyo);
+        }
+        servidor.celulares = [];
+        deCelulares.entrar(pedido.cuerpo ?? {});
+        ultimoToken = tokenNuevo();
+        return {
+          status: 201,
+          cuerpo: { token: ultimoToken, bodega: BODEGA, restablecido: usado.creado },
+        };
       }
       case 'ver_celulares':
         return deCelulares.ver();
@@ -1635,11 +1694,16 @@ function textosExpuestos(): string[] {
   }
   for (const nodo of [arbol ?? []].flat()) andar(nodo);
 
-  for (const llamada of espias.flatMap((espia) => espia.mock.calls)) {
-    textos.push(llamada.map((a) => (a instanceof Error ? a.message : JSON.stringify(a))).join(' '));
-  }
-  return textos;
+  return [...textos, ...registrado()];
 }
+
+/** Lo que la app escribió en la consola o mostró en una ventana de aviso. */
+export const registrado = (): string[] =>
+  espias
+    .flatMap((espia) => espia.mock.calls)
+    .map((llamada) =>
+      llamada.map((a) => (a instanceof Error ? a.message : JSON.stringify(a))).join(' '),
+    );
 
 export function expuestoEnAlgunLado(secreto: string): string[] {
   return textosExpuestos().filter((t) => t.replace(/\s/g, '').includes(secreto));

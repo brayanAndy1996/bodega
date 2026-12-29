@@ -1,17 +1,28 @@
-// Las seis llamadas de `@mi-bodega/cliente/panel` (tarea F1), para CA-18, CA-20 y CA-21: el pedido del
-// contrato, y ninguna respuesta que no lo cumpla se da por buena.
+// Las ocho llamadas de `@mi-bodega/cliente/panel`, para CA-18, CA-20 y CA-21 de la 020 y CA-17 de la 021: el
+// pedido del contrato, y ninguna respuesta que no lo cumpla se da por buena.
 import {
   activarBodega,
   buscarBodegas,
+  crearCodigoDePin,
   deshacerActivacion,
   ingresarAlPanel,
+  liberarNumero,
   salirDelPanel,
   verBodega,
   type BodegaConPagos,
 } from '@mi-bodega/cliente/panel';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { idDeBodega, idDePago, INGRESO_ANTERIOR, MENSAJE, pago, ROSITA, SOL } from './datos';
+import {
+  idDeBodega,
+  idDePago,
+  INGRESO_ANTERIOR,
+  MENSAJE,
+  pago,
+  ROSITA,
+  SOL,
+  VENCE,
+} from './datos';
 import { error, respuesta } from './servidor';
 
 const URL_BASE = 'http://servidor.prueba';
@@ -93,6 +104,28 @@ const LLAMADAS: Record<string, Llamada> = {
     },
     exito: 200,
     bueno: conPagos,
+  },
+  crearCodigoDePin: {
+    pedir: () => crearCodigoDePin(URL_BASE, TOKEN, ID),
+    pedido: {
+      metodo: 'POST',
+      ruta: `/v1/panel/bodegas/${ID}/codigos-de-pin`,
+      token: true,
+      cuerpo: null,
+    },
+    exito: 201,
+    bueno: { codigo: '001234567890', vence: VENCE },
+  },
+  liberarNumero: {
+    pedir: () => liberarNumero(URL_BASE, TOKEN, ID),
+    pedido: {
+      metodo: 'PUT',
+      ruta: `/v1/panel/bodegas/${ID}/liberacion`,
+      token: true,
+      cuerpo: null,
+    },
+    exito: 200,
+    bueno: { ...conPagos, bodega: { ...ROSITA, celular: null }, activaciones: [], deshacer: null },
   },
 };
 const TODAS = Object.entries(LLAMADAS);
@@ -273,6 +306,29 @@ describe('un cuerpo que no cumple el contrato no se da por bueno', () => {
     }
   });
 
+  it.each<[string, unknown]>([
+    ['codigo', undefined],
+    ['codigo', 123456789012],
+    ['codigo', '12345678901'],
+    ['codigo', '1234 5678 9012'],
+    ['codigo', '1234567890123'],
+    ['codigo', '12345678901a'],
+    ['vence', undefined],
+    ['vence', '29/12/2026, 10:40'],
+    ['vence', 1.5],
+  ])('CA-17 (021) · un código de PIN con «%s»: %j', async (campo, valor) => {
+    contesta(201, { codigo: '123456789012', vence: VENCE, [campo]: valor });
+    await expect(LLAMADAS.crearCodigoDePin!.pedir()).resolves.toEqual(SIN_CONEXION);
+  });
+
+  it.each([...CON_PAGOS_MALOS, ...BODEGA_MALA.map(([campo, valor]): [string, object] => [
+    `una bodega con «${campo}»: ${JSON.stringify(valor)}`,
+    { bodega: { ...ROSITA, [campo]: valor } },
+  ])])('CA-17 (021) · al liberar, %s', async (_, cambio) => {
+    contesta(200, { ...conPagos, ...cambio });
+    await expect(LLAMADAS.liberarNumero!.pedir()).resolves.toEqual(SIN_CONEXION);
+  });
+
   it.each(CON_CUERPO)('%s, con otro 2xx', async (_, { pedir, exito, bueno }) => {
     contesta(exito === 200 ? 201 : 200, bueno);
     await expect(pedir()).resolves.toEqual(SIN_CONEXION);
@@ -400,4 +456,29 @@ describe.each(TODAS)('%s', (_, { pedir, exito, bueno }) => {
       await vi.waitFor(() => expect(termino).toEqual(SIN_CONEXION));
     },
   );
+});
+
+describe('CA-17 (021) · los errores nuevos llegan con su mensaje', () => {
+  it.each([
+    ['activarBodega', 409, 'bodega_sin_dueno'],
+    ['crearCodigoDePin', 409, 'bodega_sin_dueno'],
+    ['liberarNumero', 409, 'bodega_activada'],
+  ] as const)('%s, un %i «%s»', async (cual, status, codigo) => {
+    responder = () => respuesta(error(status, codigo));
+    await expect(LLAMADAS[cual]!.pedir()).resolves.toEqual({
+      estado: 'rechazado',
+      codigo,
+      mensaje: MENSAJE[codigo],
+    });
+  });
+
+  it('el tope de códigos trae cuánto falta', async () => {
+    responder = () => respuesta(error(429, 'demasiados_codigos', { espera_segundos: 7200 }));
+    await expect(LLAMADAS.crearCodigoDePin!.pedir()).resolves.toEqual({
+      estado: 'rechazado',
+      codigo: 'demasiados_codigos',
+      mensaje: MENSAJE.demasiados_codigos,
+      esperaSegundos: 7200,
+    });
+  });
 });

@@ -44,8 +44,6 @@ afterEach(() => {
 });
 
 const OTRO_CELULAR = '¿Usas la app en otro celular? Desde ese puedes entrar.';
-const OLVIDO =
-  'Escríbenos por WhatsApp desde tu número registrado y te enviaremos un PIN nuevo.';
 const LISTO = 'Ya puedes probar otra vez.';
 const enEspera = (tiempo: string) => `Podrás probar otra vez en ${tiempo}.`;
 
@@ -89,14 +87,15 @@ describe('CA-16 · «Espera un momento»', () => {
     for (const texto of ['Ingresar', MENSAJE.demasiados, OTRO_CELULAR, '¿Olvidaste tu PIN?']) {
       expect(screen.queryAllByText(texto).length ? texto : `falta: ${texto}`).toBe(texto);
     }
-    if (!screen.queryByText(OLVIDO)) await tocar('¿Olvidaste tu PIN?');
-    expect(screen.getByText(OLVIDO)).toBeOnTheScreen();
     expect(screen.queryByText('Hola de nuevo')).toBeNull();
     expect(screen.queryByLabelText('Tu PIN')).toBeNull();
     expect(screen.queryByLabelText('Tu celular')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Ingresar' })).toBeNull();
     expect(nombresTocables()).toContain('Volver');
     expect(sesionGuardada()).toBeUndefined();
+    // Desde la 021 abre otra pantalla: ya no se despliega.
+    await tocar('¿Olvidaste tu PIN?');
+    expect(await screen.findByRole('header', { name: 'Olvidé mi PIN' })).toBeOnTheScreen();
   });
 
   it.each(TABLA)('con %i segundos dice «en %s»', async (segundos, tiempo) => {

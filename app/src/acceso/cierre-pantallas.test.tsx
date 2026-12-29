@@ -1,10 +1,12 @@
 // CA-23 (spec 013): a un celular cerrado, con internet y la app abierta en cualquier pantalla, le sale
 // «Ingreso» en 60 segundos o menos con el mensaje del servidor; también si lo descubre «Salir». El
 // mensaje es uno que solo el servidor simulado conoce. Qué se borra lo prueba `cierre-guardado.test.ts`.
+import { screen } from 'expo-router/testing-library';
+
 import { CARMEN, CLIENTES } from '../clientes/tests/clientes';
 import { cerrarApp } from '../productos/tests/catalogo';
 import { olvidarRecados } from '../productos/recados';
-import { dice, noDice } from '../ventas/tests/anular';
+import { noDice } from '../ventas/tests/anular';
 import { arrancar, cerrar, irACobrar, lineas, pulsar, seLee, vender } from '../ventas/tests/pantallas';
 import { GASEOSA, irA, LECHE, TIENDA_POR_KILO } from '../ventas/tests/ventas';
 import {
@@ -58,7 +60,8 @@ const abrir = async (ruta?: string) => {
 /** «Ingreso» con ese aviso y ningún otro. */
 async function enIngresoCon(mensaje: string) {
   await seLee(mensaje);
-  dice('Hola de nuevo');
+  // Desde la 021, lo que pasó va en lugar del saludo (docs/diseno 20d).
+  expect(screen.getByRole('header', { name: 'Ingresar' })).toBeOnTheScreen();
   expect(avisos()).toEqual([mensaje]);
   await campo('Tu PIN');
   expect(almacen.has('sesion')).toBe(false);

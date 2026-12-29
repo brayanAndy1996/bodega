@@ -88,6 +88,11 @@ export const MENSAJE = {
   monto_invalido: 'El monto va de S/ 0.00 a S/ 99999.99.',
   no_disponible: 'El servidor está ocupado. Prueba de nuevo.',
   pedido_invalido: 'Ese pedido no se entiende.',
+  // 021.
+  bodega_sin_dueno: 'El número de esta bodega se liberó. Nadie entra con ella.',
+  bodega_activada:
+    'Esta bodega ya tuvo un pago anotado. Su número no se puede liberar.',
+  demasiados_codigos: 'Hoy se crearon 20 códigos. Por seguridad, hay que esperar.',
 } as const;
 
 export const SIN_CONEXION =
@@ -97,3 +102,8 @@ export const DESHECHO_LISTO = 'Listo. Ese pago ya no cuenta.';
 export const YA_DESHECHO = 'Ese pago ya se deshizo. Mira cómo quedó la bodega.';
 export const SE_CERRARA = 'Se cerrará en sus celulares, menos en el último que usó el dueño.';
 export const MONTO_MAL = 'Escribe cuánto te pagó, por ejemplo 30 o 30.50.';
+
+/** Los que da el servidor simulado, en orden: el primero, el de los dibujos 45 (021). */
+export const CODIGOS = ['123456789012', '222233334444', '001234567890'];
+/** «29/12/2026, 10:40» en Lima. No son 24 horas desde que se crea en las pruebas: el panel no suma. */
+export const VENCE = Date.UTC(2026, 11, 29, 15, 40);

@@ -29,7 +29,7 @@ use crate::codigos::{codigo_de_pin_nuevo, paso_del_codigo, segundos_desde_1970};
 use crate::conexion::Conexion;
 use crate::fallo::{Fallo, a_tiempo};
 use crate::filas::{Fila, con_filas};
-use crate::intentos::Contador;
+use crate::intentos::{Contador, Intentos};
 use crate::pines::{Espera, limite_de_espera};
 use crate::sesion::{huella_del_pedido, token_nuevo};
 
@@ -494,6 +494,49 @@ pub async fn deshacer(
     }))
 }
 
+/// Corre `hacer`, que cambia una bodega, en su turno y contándolo en `tope`; el 429 va al final.
+///
+/// `mirar` va antes de contar: si ya sabe qué responder, eso se responde. Lo que no se hizo se devuelve.
+async fn con_tope<T: Send + 'static>(
+    estado: Estado,
+    administra: Administra,
+    bodega: Uuid,
+    tope: fn(&Intentos, Uuid, &[u8; 16]) -> Contador,
+    mirar: impl Future<Output = Result<Option<Result<T, Fallo>>, datos::Error>> + Send + 'static,
+    hacer: impl Future<Output = Result<Result<T, Fallo>, datos::Error>> + Send + 'static,
+) -> Result<T, Fallo> {
+    // En una tarea aparte: si el pedido se corta, no queda contado lo que no se hizo.
+    let hecho = tokio::spawn(async move {
+        let intentos = &estado.intentos;
+        let mut contado = None;
+        let en_orden = async {
+            if let Some(respuesta) = mirar.await? {
+                return Ok(respuesta);
+            }
+            let quien = administra.quien;
+            let sal = estado.base.sal_del_administrador(quien).await?;
+            let tope = [tope(intentos, quien.administrador, &sal)];
+            if let Err(lleno) = intentos.contar_sin_plazo(&tope).await? {
+                return Ok(Err(lleno));
+            }
+            contado = Some(tope);
+            hacer.await
+        };
+        let turno = estado.en_turno_del_panel(administra, Some(bodega), en_orden);
+        let hecho = turno.await;
+        if let Some(tope) = contado
+            && !matches!(hecho, Ok(Ok(_)))
+        {
+            // No se espera: casi siempre es que falló la base.
+            intentos.devolver(&tope, vec![]);
+        }
+        hecho?
+    });
+    hecho
+        .await
+        .map_err(|_| Fallo::interno("se interrumpió algo con tope del panel"))?
+}
+
 /// Crea un código para que el dueño haga un PIN nuevo. El anterior deja de servir.
 ///
 /// No cambia el PIN ni cierra ningún celular. No se puede volver a pedir el mismo.
@@ -523,50 +566,33 @@ pub async fn crear_codigo_de_pin(
     let administra = administra?;
     let codigo =
         codigo_de_pin_nuevo().map_err(|_| Fallo::interno("el sistema no dio bytes al azar"))?;
-    // En una tarea aparte: si el pedido se corta, no queda contado un código que no se creó.
-    let creado = tokio::spawn(async move {
-        let (base, intentos) = (&estado.base, &estado.intentos);
-        let mut contado = None;
-        let guardar = async {
-            // Antes que el tope: el 429 va al final.
-            match base.bodega_del_panel(bodega).await? {
-                None => return Ok(Err(CodigoError::BodegaNoExiste.into())),
+    let (base, intentos) = (estado.base.clone(), estado.intentos.clone());
+    let mirar = {
+        let base = base.clone();
+        async move {
+            Ok(match base.bodega_del_panel(bodega).await? {
+                None => Some(Err(CodigoError::BodegaNoExiste.into())),
                 Some(vista) if vista.bodega.celular.is_none() => {
-                    return Ok(Err(CodigoError::BodegaSinDueno.into()));
+                    Some(Err(CodigoError::BodegaSinDueno.into()))
                 }
-                Some(_) => {}
-            }
-            let quien = administra.quien;
-            let sal = base.sal_del_administrador(quien).await?;
-            let tope = [intentos.de_codigos_de_pin(quien.administrador, &sal)];
-            if let Err(lleno) = intentos.contar_sin_plazo(&tope).await? {
-                return Ok(Err(lleno));
-            }
-            contado = Some(tope);
-            let huella = |persona| intentos.huella_de_codigo(persona, codigo.expose_secret());
-            let creado = base.guardar_codigo_de_pin(administra.into(), bodega, huella);
-            Ok(match creado.await? {
-                CodigoCreado::Guardado { vence } => Ok(vence),
-                CodigoCreado::SinDueno => Err(CodigoError::BodegaSinDueno.into()),
-                CodigoCreado::NoExiste => Err(CodigoError::BodegaNoExiste.into()),
+                Some(_) => None,
             })
-        };
-        let turno = estado.en_turno_del_panel(administra, Some(bodega), guardar);
-        let creado = turno.await;
-        if let Some(tope) = contado
-            && !matches!(creado, Ok(Ok(_)))
-        {
-            // No se espera: casi siempre es que falló la base.
-            intentos.devolver(&tope, vec![]);
         }
-        creado?.map(|vence| CodigoDePin {
-            codigo: codigo.expose_secret().to_owned(),
-            vence,
+    };
+    let crear = async move {
+        let huella = |persona| intentos.huella_de_codigo(persona, codigo.expose_secret());
+        let creado = base.guardar_codigo_de_pin(administra.into(), bodega, huella);
+        Ok(match creado.await? {
+            CodigoCreado::Guardado { vence } => Ok(CodigoDePin {
+                codigo: codigo.expose_secret().to_owned(),
+                vence,
+            }),
+            CodigoCreado::SinDueno => Err(CodigoError::BodegaSinDueno.into()),
+            CodigoCreado::NoExiste => Err(CodigoError::BodegaNoExiste.into()),
         })
-    });
-    let creado = creado
-        .await
-        .map_err(|_| Fallo::interno("se interrumpió crear un código de PIN"))??;
+    };
+    let tope = Intentos::de_codigos_de_pin;
+    let creado = con_tope(estado, administra, bodega, tope, mirar, crear).await?;
     Ok((StatusCode::CREATED, Json(creado)))
 }
 
@@ -586,6 +612,7 @@ pub async fn crear_codigo_de_pin(
         (status = 401, description = "sesion_cerrada", body = ErrorApi),
         (status = 404, description = "bodega_no_existe", body = ErrorApi),
         (status = 409, description = "bodega_activada", body = ErrorApi),
+        (status = 429, description = "demasiados_codigos", body = ErrorApi),
         (status = 503, description = "no_disponible", body = ErrorApi)
     )
 )]
@@ -596,11 +623,24 @@ pub async fn liberar_numero(
 ) -> Result<Json<BodegaConPagos>, Fallo> {
     let Path(bodega) = bodega?;
     let administra = administra?;
-    let libera = estado.base.liberar_numero(administra.into(), bodega);
-    let turno = estado.en_turno_del_panel(administra, Some(bodega), libera);
-    Ok(con_pagos(match turno.await? {
-        Liberada::Lista(vista) => vista,
-        Liberada::Activada => return Err(CodigoError::BodegaActivada.into()),
-        Liberada::NoExiste => return Err(CodigoError::BodegaNoExiste.into()),
-    }))
+    let base = estado.base.clone();
+    let mirar = {
+        let base = base.clone();
+        async move { Ok(base.nada_que_liberar(bodega).await?.map(al_liberar)) }
+    };
+    let liberar = async move {
+        let liberada = base.liberar_numero(administra.into(), bodega);
+        Ok(al_liberar(liberada.await?))
+    };
+    let tope = Intentos::de_numeros_liberados;
+    let vista = con_tope(estado, administra, bodega, tope, mirar, liberar).await?;
+    Ok(con_pagos(vista))
+}
+
+fn al_liberar(liberada: Liberada) -> Result<ConPagos, Fallo> {
+    match liberada {
+        Liberada::Lista(vista) => Ok(vista),
+        Liberada::Activada => Err(CodigoError::BodegaActivada.into()),
+        Liberada::NoExiste => Err(CodigoError::BodegaNoExiste.into()),
+    }
 }

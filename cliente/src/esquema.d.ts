@@ -4306,6 +4306,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorApi"];
                 };
             };
+            /** @description demasiados_codigos */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
             /** @description no_disponible */
             503: {
                 headers: {

@@ -98,7 +98,7 @@ La bodega y sus datos quedan, sin dueño. **`panel_activar` de la 020 mira lo mi
 | Códigos creados, por administrador | 20 en las últimas 24 horas, que se van corriendo. Un 404 o un 409 se devuelve |
 | Números liberados, por administrador | 20 en las últimas 24 horas, en un contador aparte. Un 404, un 409 o repetir una ya liberada no cuenta. Lleno: 429 `demasiados_codigos` con `espera_segundos` y el mensaje «Hoy se liberaron 20 números. Por seguridad, hay que esperar.» |
 
-El orden al liberar: 404; si ya estaba liberada, 200 sin contar; 409; contar; liberar. Si no terminó en liberada, se devuelve lo contado. Renovar la cuenta del administrador pone los dos contadores en cero.
+El orden al liberar: 404; 409; si ya estaba liberada, 200 sin contar; contar; liberar. Si no terminó en liberada, se devuelve lo contado. Renovar la cuenta del administrador pone los dos contadores en cero.
 
 | Dónde | `accion` | `objeto` |
 | --- | --- | --- |

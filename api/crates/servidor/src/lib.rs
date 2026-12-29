@@ -58,7 +58,7 @@ mod ventas;
 
 pub use administrador::{NoSeGuardo, crear_administrador};
 pub use archivos::{Archivos, Carpeta};
-pub use codigos::{paso_del_codigo, segundos_desde_1970, semilla};
+pub use codigos::{codigo_de_pin, paso_del_codigo, segundos_desde_1970, semilla};
 pub use fotos::rehacer;
 pub use nombres::Fuente;
 

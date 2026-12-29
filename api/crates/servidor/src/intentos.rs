@@ -36,6 +36,7 @@ enum Tipo {
     CodigoLargo,
     CodigoCorto,
     CodigosDePin,
+    NumerosLiberados,
 }
 
 /// Dónde se cuentan los intentos de alguien: qué tope y de quién.
@@ -52,7 +53,7 @@ impl Contador {
             Tipo::NumeroLargo | Tipo::CodigoLargo => (10, DIA, Some(DIA)),
             Tipo::Ingresos => (30, DIA, None),
             Tipo::Registros => (10, DIA, None),
-            Tipo::CodigosDePin => (20, DIA, None),
+            Tipo::CodigosDePin | Tipo::NumerosLiberados => (20, DIA, None),
             Tipo::Conexion => (30, 60 * MINUTO, None),
             Tipo::ConexionDelPanel => (10, 60 * MINUTO, None),
         };
@@ -64,8 +65,9 @@ impl Contador {
         }
     }
 
-    fn si_esta_lleno(&self) -> CodigoError {
-        match self.tipo {
+    /// El 429 de este tope.
+    fn si_esta_lleno(&self, espera: Duration) -> Fallo {
+        let codigo = match self.tipo {
             Tipo::Conocido
             | Tipo::NumeroLargo
             | Tipo::NumeroCorto
@@ -74,8 +76,10 @@ impl Contador {
             Tipo::Ingresos => CodigoError::DemasiadosIngresos,
             Tipo::Registros => CodigoError::RegistrosFrenados,
             Tipo::CodigosDePin => CodigoError::DemasiadosCodigos,
+            Tipo::NumerosLiberados => return Fallo::demasiados_numeros(espera),
             Tipo::Conexion | Tipo::ConexionDelPanel => CodigoError::ConexionFrenada,
-        }
+        };
+        Fallo::freno(codigo, espera)
     }
 }
 
@@ -115,6 +119,7 @@ impl Intentos {
             Tipo::CodigoLargo => "codigo_largo",
             Tipo::CodigoCorto => "codigo_corto",
             Tipo::CodigosDePin => "codigos_de_pin",
+            Tipo::NumerosLiberados => "numeros_liberados",
         };
         // Sin la clave del servidor, quien lea la base probaría todos los números.
         let clave = Sha256::new()
@@ -170,6 +175,11 @@ impl Intentos {
         self.contador(Tipo::CodigosDePin, &con_su_sal(administrador, sal))
     }
 
+    /// Los números que libera un administrador, aparte de sus códigos.
+    pub(crate) fn de_numeros_liberados(&self, administrador: Uuid, sal: &[u8; 16]) -> Contador {
+        self.contador(Tipo::NumerosLiberados, &con_su_sal(administrador, sal))
+    }
+
     /// Los topes de una persona en ese celular, que vuelven a cero cuando crea un PIN con un código.
     pub(crate) fn topes_de(
         &self,
@@ -203,9 +213,7 @@ impl Intentos {
         let topes: Vec<Tope> = contadores.iter().map(Contador::tope).collect();
         Ok(match self.base.contar_intento(&topes).await? {
             Conteo::Contado { bloquea } => Ok(bloquea),
-            Conteo::Rechazado { cual, espera } => {
-                Err(Fallo::freno(contadores[cual].si_esta_lleno(), espera))
-            }
+            Conteo::Rechazado { cual, espera } => Err(contadores[cual].si_esta_lleno(espera)),
         })
     }
 

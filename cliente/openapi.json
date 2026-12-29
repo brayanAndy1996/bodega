@@ -2865,6 +2865,16 @@
               }
             }
           },
+          "429": {
+            "description": "demasiados_codigos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
           "503": {
             "description": "no_disponible",
             "content": {

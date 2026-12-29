@@ -144,6 +144,16 @@ impl Fallo {
     }
 }
 
+impl Fallo {
+    /// El 429 de liberar números: el mismo código que el de crear códigos, con su texto.
+    pub(crate) fn demasiados_numeros(espera: Duration) -> Self {
+        Self {
+            mensaje: Some("Hoy se liberaron 20 números. Por seguridad, hay que esperar."),
+            ..Self::freno(CodigoError::DemasiadosCodigos, espera)
+        }
+    }
+}
+
 impl From<datos::Error> for Fallo {
     fn from(error: datos::Error) -> Self {
         Self::interno(&datos::motivo(&error))

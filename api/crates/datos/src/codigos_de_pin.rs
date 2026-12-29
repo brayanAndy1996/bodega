@@ -179,6 +179,24 @@ impl Base {
         Ok(Some(creado))
     }
 
+    /// Lo que respondería [`Base::liberar_numero`] si no va a cambiar nada. `None` si hay a quién sacar.
+    /// Lo decide ella, que lo mira otra vez con el candado.
+    pub async fn nada_que_liberar(&self, bodega: Uuid) -> Result<Option<Liberada>, sqlx::Error> {
+        let Some(vista) = self.bodega_del_panel(bodega).await? else {
+            return Ok(Some(Liberada::NoExiste));
+        };
+        if !vista.pagos.is_empty() {
+            return Ok(Some(Liberada::Activada));
+        }
+        let hay_alguien = sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT FROM usuarios WHERE bodega_id = $1 AND activo) AS "hay!""#,
+            bodega
+        )
+        .fetch_one(&self.plataforma)
+        .await?;
+        Ok((!hay_alguien).then_some(Liberada::Lista(vista)))
+    }
+
     /// Desactiva a las personas de una bodega que nunca tuvo un pago, y cierra sus sesiones. Todo o
     /// nada (`valores.md`, «Liberar»).
     pub async fn liberar_numero(

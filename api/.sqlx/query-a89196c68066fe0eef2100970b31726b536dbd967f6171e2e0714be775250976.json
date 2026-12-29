@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT FROM usuarios WHERE bodega_id = $1 AND activo) AS \"hay!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "hay!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a89196c68066fe0eef2100970b31726b536dbd967f6171e2e0714be775250976"
+}

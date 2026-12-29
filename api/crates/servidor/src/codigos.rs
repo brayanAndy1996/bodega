@@ -35,13 +35,18 @@ pub fn paso_del_codigo(semilla: &[u8; 20], codigo: &str, ahora: u64) -> Option<i
     i64::try_from(app.check(codigo, ahora)?).ok()
 }
 
-/// 12 cifras al azar para crear un PIN. Se sortean 40 bits y, si el número pasa de 12 cifras, otra vez:
-/// con el resto de una división, unos códigos saldrían más que otros.
+/// Las 12 cifras que salen de los 40 bits de arriba de `azar`. `None` si el número no cabe en 12 cifras y
+/// hay que sortear otra vez: con el resto de una división, unos códigos saldrían más que otros.
+pub fn codigo_de_pin(azar: u64) -> Option<SecretString> {
+    let numero = azar >> 24;
+    (numero < CODIGOS_DE_PIN).then(|| format!("{numero:012}").into())
+}
+
+/// 12 cifras al azar para crear un PIN.
 pub(crate) fn codigo_de_pin_nuevo() -> Result<SecretString, getrandom::Error> {
     loop {
-        let numero = getrandom::u64()? >> 24;
-        if numero < CODIGOS_DE_PIN {
-            return Ok(format!("{numero:012}").into());
+        if let Some(codigo) = codigo_de_pin(getrandom::u64()?) {
+            return Ok(codigo);
         }
     }
 }

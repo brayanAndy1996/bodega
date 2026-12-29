@@ -165,6 +165,8 @@ it('CA-23 · lo nuevo que se guarda son horas y si ya se anotó: ni costos ni el
     ['estado', ['bodega', 'desde', 'completo']],
     ['productos', ['id', 'version', 'datos']],
     ['conexion', ['bodega', 'lista', 'contacto', 'visto']],
+    // 022, «En el celular».
+    ['solo_ver', ['bodega', 'solo_ver']],
   ]);
   expect(tablasDe(rutaDeVentas())).toEqual({
     actual: ['bodega', 'datos'],

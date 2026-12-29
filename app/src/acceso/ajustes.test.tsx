@@ -47,6 +47,8 @@ const TEXTOS = [
   'Si pierdes o cambias tu celular, entra con tu número y tu PIN.',
   NOMBRE,
   'Nombre de tu bodega',
+  // 022, CA-19: la fila del plan. Su detalle, en `plan/mi-plan.test.tsx`.
+  'Mi plan',
   // 018, CA-17 y CA-21: los nombres automáticos y el tamaño de las etiquetas, que empieza en A4.
   'Nombres automáticos',
   'Los busca en internet por su código',
@@ -97,9 +99,10 @@ describe('CA-17 · Ajustes', () => {
 
   it('solo se tocan «Volver», las filas, menos la de la bodega, y los dos enlaces de la nota: ni una barra inferior', async () => {
     await irAAjustes();
-    // 018: «Nombres automáticos», «Tamaño de etiquetas» y los enlaces a la fuente y la licencia.
+    // 018: «Nombres automáticos», «Tamaño de etiquetas» y los enlaces a la fuente y la licencia. 022: «Mi
+    // plan».
     expect(nombresTocables().sort()).toEqual([
-      'Cambiar mi PIN', 'Celulares con tu cuenta', 'Nombres automáticos', 'ODbL', 'Open Food Facts',
+      'Cambiar mi PIN', 'Celulares con tu cuenta', 'Mi plan', 'Nombres automáticos', 'ODbL', 'Open Food Facts',
       'Salir', 'Tamaño de etiquetas', 'Tiquetera', 'Volver',
     ]);
   });

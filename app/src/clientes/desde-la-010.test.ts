@@ -86,6 +86,8 @@ const comoEstabanLosArchivos = () => {
     conexion: ['bodega', 'lista', 'contacto', 'visto'],
     clientes: ['id', 'version', 'datos'],
     estado_clientes: ['bodega', 'desde', 'completo'],
+    // 022: la única nueva, que la app de la 010 no mira.
+    solo_ver: ['bodega', 'solo_ver'],
   });
   expect(tablasDe(rutaDeVentas())).toEqual({
     actual: ['bodega', 'datos'],

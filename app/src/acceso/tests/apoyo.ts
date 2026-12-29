@@ -1,9 +1,9 @@
-// Apoyo común de las pruebas de la app (specs 002 a 021). No es una prueba: Jest no la ejecuta.
+// Apoyo común de las pruebas de la app (specs 002 a 022). No es una prueba: Jest no la ejecuta.
 // Simula lo que solo existe en un celular (almacén seguro, identificadores) y el servidor; lo
 // que este sabe de stock y costo está en `stock.ts`; lo de ventas, en `ventas.ts`; lo de clientes,
 // fiados y pagos, en `clientes.ts`; lo de celulares, en `celulares.ts`; lo de las ventas marcadas, en
-// `marcadas.ts`; lo de gastos y compras, en `gastos.ts`; lo de fotos, en `fotos.ts`; y lo de crear un PIN
-// con un código, en `codigos.ts`.
+// `marcadas.ts`; lo de gastos y compras, en `gastos.ts`; lo de fotos, en `fotos.ts`; lo de crear un PIN
+// con un código, en `codigos.ts`; y lo del plan y «Solo ver», en `plan.ts`.
 // El catálogo guardado y el archivo `catalogo.db` se manejan desde `productos/tests/`; la venta
 // a medias, la cola y `ventas.db`, desde `ventas/tests/`.
 import type {
@@ -20,6 +20,7 @@ import type {
   DatosProductoDueno,
   DatosVenta,
   MedioDeCobro,
+  MiSuscripcion,
   Producto,
   ProductoDueno,
   ResumenDueno,
@@ -39,6 +40,7 @@ import { libroDeCodigos, MENSAJE_PIN } from './codigos';
 import { libroDeFotos, MENSAJE_FOTO, noEsUnaFoto } from './fotos';
 import { type GastoDelServidor, libroDeGastos, MENSAJE_GASTO } from './gastos';
 import { libroDeMarcadas, type MarcadaDelServidor } from './marcadas';
+import { AL_DIA, ANOTAN, MENSAJE_PLAN } from './plan';
 import { costoMostrado, libroDeStock, MENSAJE_STOCK, unoDe } from './stock';
 import {
   calcular,
@@ -167,6 +169,8 @@ export const MENSAJE = {
   ...MENSAJE_FOTO,
   // 021 · valores.md, «Errores nuevos».
   ...MENSAJE_PIN,
+  // 022 · valores.md, «Errores».
+  ...MENSAJE_PLAN,
   // 014 · valores.md, «Errores».
   fueraDePlazo:
     'Esta venta se hizo más de 3 días después de cerrarse la sesión de este celular.',
@@ -249,6 +253,9 @@ export type OperacionDeFotos = 'poner_foto' | 'quitar_foto' | 'ver_foto';
 /** Las dos de la 021 que pide la app. */
 export type OperacionDePin = 'ayuda' | 'crear_pin_con_codigo';
 
+/** La de la 022. */
+export type OperacionDePlan = 'ver_suscripcion';
+
 /** Lo que contesta el servidor simulado en vez de un PDF de verdad: solo importa cómo empieza. */
 export const PDF = '%PDF-1.7 inventado';
 
@@ -265,7 +272,8 @@ export type CualOperacion =
   | OperacionDeNombres
   | OperacionDeEtiquetas
   | OperacionDeFotos
-  | OperacionDePin;
+  | OperacionDePin
+  | OperacionDePlan;
 
 export type Pedido = {
   operacion: CualOperacion;
@@ -743,6 +751,26 @@ export function instalarServidor() {
     contacto: '900000009' as string | null,
     /** Uno de antes de la 021: sus dos rutas no existen y no dice `celulares_cerrados`. */
     esAnterior: false,
+    /** Lo que `ver_suscripcion` le contesta al dueño (022). Sin decir otra, al día y lejos de vencer. */
+    suscripcion: AL_DIA,
+    /** La bodega está en «Solo ver»: va en la lista, y las operaciones que anotan dan 403. */
+    soloVer: false,
+    /** Uno de antes de la 022: no dice `solo_ver` y no tiene la ruta del plan. */
+    sinPlan: false,
+    /** Ya llegó al tope de marcadas: una venta nueva espera, con 429, mientras siga en «Solo ver». */
+    topeDeMarcadas: false,
+    /** Hechas más de 3 días después de quedar en «Solo ver»: 422 mientras siga (022). */
+    fueraDeSoloVer: new Set<string>(),
+    /** Vence: queda en «Solo ver», y su plan lo dice. */
+    vence(suscripcion: MiSuscripcion) {
+      servidor.suscripcion = suscripcion;
+      servidor.soloVer = true;
+    },
+    /** El administrador activa ese plan. */
+    activan(suscripcion: MiSuscripcion) {
+      servidor.suscripcion = suscripcion;
+      servidor.soloVer = false;
+    },
     /** El código que creó el administrador para ese celular, con sus 12 cifras juntas (021). */
     crearCodigo(celular: string, codigo: string, creado: number) {
       deCodigos.crear(celular, { codigo, creado });
@@ -1105,7 +1133,11 @@ export function instalarServidor() {
       .sort((a, b) => a.version - b.version);
     let cuantos = Math.min(servidor.porPagina, faltan.length);
     while (cuantos > 0 && faltan[cuantos]?.version === faltan[cuantos - 1]!.version) cuantos += 1;
-    return { productos: faltan.slice(0, cuantos), hay_mas: cuantos >= servidor.porPagina };
+    return {
+      productos: faltan.slice(0, cuantos),
+      hay_mas: cuantos >= servidor.porPagina,
+      ...(servidor.sinPlan || servidor.esAnterior ? {} : { solo_ver: servidor.soloVer }),
+    };
   }
 
   /** valores.md, «Al guardar», sin los 422 de forma: la app no debe llegar a enviar esos. */
@@ -1194,7 +1226,21 @@ export function instalarServidor() {
     if (!yaEntro && servidor.fueraDePlazo.has(id)) {
       return error(422, 'venta_invalida', MENSAJE.fueraDePlazo);
     }
+    // 022, «Ventas que llegan»: primero lo que no entra y al final lo que espera.
+    if (!yaEntro && servidor.soloVer && servidor.fueraDeSoloVer.has(id)) {
+      return error(422, 'venta_invalida', MENSAJE.tardeEnSoloVer);
+    }
+    if (!yaEntro && servidor.soloVer && servidor.topeDeMarcadas) {
+      return error(429, 'ventas_en_espera', MENSAJE.ventasEnEspera);
+    }
     return ventas.vender(id, datos);
+  }
+
+  /** Lo que ya entró antes de vencer da su 200 de siempre: un pago, y un gasto que sigue. */
+  function yaHabiaEntrado({ operacion, ruta }: Pedido): boolean {
+    const id = ruta.split('/').pop();
+    if (operacion === 'registrar_pago') return deClientes.movimientos().some((m) => m.id === id);
+    return operacion === 'anotar_gasto' && servidor.gastos.some((g) => g.id === id);
   }
 
   /** Lo que un token cerrado puede saber de su venta: que entró y por cuánto (014). */
@@ -1219,7 +1265,17 @@ export function instalarServidor() {
     if (servidor.esVendedor && esDeGastos.includes(pedido.operacion)) {
       return error(403, 'solo_dueno', MENSAJE.soloDueno);
     }
+    // El de verdad lo mira al final, después de sus 404, 409 y 422. Aquí no hace falta: la app no debe
+    // llegar a enviar eso.
+    if (servidor.soloVer && ANOTAN.includes(pedido.operacion) && !yaHabiaEntrado(pedido)) {
+      return error(403, 'solo_ver', MENSAJE.soloVer);
+    }
     switch (pedido.operacion) {
+      case 'ver_suscripcion':
+        if (servidor.sinPlan || servidor.esAnterior) return { status: 404, texto: '' };
+        return servidor.esVendedor
+          ? error(403, 'solo_dueno', MENSAJE.soloDueno)
+          : { status: 200, cuerpo: servidor.suscripcion };
       case 'anotar_gasto':
         return deGastos.anotar(
           pedido.ruta.split('/').pop()!,

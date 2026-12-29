@@ -417,6 +417,8 @@ describe('CA-33 · el `catalogo.db` de la app anterior', () => {
       conexion: ['bodega', 'lista', 'contacto', 'visto'],
       clientes: ['id', 'version', 'datos'],
       estado_clientes: ['bodega', 'desde', 'completo'],
+      // 022, «En el celular»: una tabla nueva, con su bodega.
+      solo_ver: ['bodega', 'solo_ver'],
     });
   });
 

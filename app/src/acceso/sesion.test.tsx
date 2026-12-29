@@ -85,10 +85,14 @@ describe('CA-13 · abrir la app', () => {
     await tocable('Ajustes');
     expect(screen.queryByText('Empezar')).toBeNull();
     // 010: después de los productos bajan también los clientes. 014: «Inicio» pide las marcadas. 015:
-    // y el resumen.
-    const pedidos = servidor.pedidos.filter(
-      (p) => !['listar_clientes', 'ver_ventas_marcadas', 'ver_resumen_dueno'].includes(p.operacion),
-    );
+    // y el resumen. 022: y el plan.
+    const deInicio = [
+      'listar_clientes',
+      'ver_ventas_marcadas',
+      'ver_resumen_dueno',
+      'ver_suscripcion',
+    ];
+    const pedidos = servidor.pedidos.filter((p) => !deInicio.includes(p.operacion));
     expect(servidor.de('ver_resumen_dueno')).toMatchObject([
       { metodo: 'GET', ruta: '/v1/dueno/resumen', autorizacion: `Bearer ${TOKEN}`, cuerpo: null },
     ]);

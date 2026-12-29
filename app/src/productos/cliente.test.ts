@@ -50,11 +50,10 @@ afterEach(() => {
 
 describe('bajarProductos', () => {
   it.each([0, 7, 9007199254740])('CA-13 · pide lo que cambió desde %i, con el token', async (desde) => {
-    servidor.responder('listar_productos', { status: 200, cuerpo: { productos: [], hay_mas: false } });
-    await expect(bajar(desde)).resolves.toEqual({
-      estado: 'listo',
-      datos: { productos: [], hay_mas: false },
-    });
+    // 022: la lista dice además si la bodega está en «Solo ver».
+    const datos = { productos: [], hay_mas: false, solo_ver: false };
+    servidor.responder('listar_productos', { status: 200, cuerpo: datos });
+    await expect(bajar(desde)).resolves.toEqual({ estado: 'listo', datos });
     expect(servidor.pedidos).toHaveLength(1);
     expect(servidor.pedidos[0]).toMatchObject({
       metodo: 'GET',
@@ -66,7 +65,7 @@ describe('bajarProductos', () => {
   });
 
   it.each([true, false])('CA-13 · entrega los productos y «hay_mas» %s', async (hay_mas) => {
-    const cuerpo = { productos: productos(2), hay_mas };
+    const cuerpo = { productos: productos(2), hay_mas, solo_ver: false };
     servidor.responder('listar_productos', { status: 200, cuerpo });
     await expect(bajar()).resolves.toStrictEqual({ estado: 'listo', datos: cuerpo });
   });

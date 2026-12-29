@@ -16,12 +16,11 @@ export function leerCodigo(texto: string): string | null {
  * borrar el de antes, vale el pegado. Mientras no haya uno, lo escrito queda como está.
  */
 export function agruparCodigo(antes: string, texto: string): string {
-  const codigo = codigoPegado(antes, texto) ?? leerCodigo(texto);
-  return codigo?.replace(/(....)(?=.)/g, '$1 ') ?? texto;
+  return codigoQueVale(antes, texto)?.replace(/(....)(?=.)/g, '$1 ') ?? texto;
 }
 
-/** El código que hay en lo que se agregó, sin las cifras que ya estaban a los lados. */
-function codigoPegado(antes: string, texto: string): string | null {
+/** Primero, el que hay en lo que se agregó, sin las cifras que ya estaban a los lados. */
+function codigoQueVale(antes: string, texto: string): string | null {
   const [largo, otro] = [antes.length, texto.length];
   let iguales = 0;
   while (iguales < largo && antes[iguales] === texto[iguales]) iguales += 1;
@@ -29,8 +28,13 @@ function codigoPegado(antes: string, texto: string): string | null {
   while (alFinal < largo && antes[largo - 1 - alFinal] === texto[otro - 1 - alFinal]) alFinal += 1;
 
   const primero = largo - alFinal;
-  // También se reemplazó algo de lo que había.
-  if (primero > iguales) return leerCodigo(texto.slice(iguales, otro - alFinal));
+  // También se reemplazó algo de lo que había: se lee con las cifras que tenga pegadas a los lados.
+  if (primero > iguales || otro <= largo) {
+    const aLaIzquierda = /[0-9]*$/.exec(texto.slice(0, iguales))![0];
+    const aLaDerecha = /^[0-9]*/.exec(texto.slice(otro - alFinal))![0];
+    const agregado = aLaIzquierda + texto.slice(iguales, otro - alFinal) + aLaDerecha;
+    return leerCodigo(agregado) ?? leerCodigo(texto);
+  }
 
   // Si lo pegado se parece a lo de al lado, pudo entrar en varios sitios: antes que nada, los extremos.
   const pegadoEn = (sitio: number) => texto.slice(sitio, sitio + otro - largo);
@@ -41,5 +45,9 @@ function codigoPegado(antes: string, texto: string): string | null {
     ...enMedio.filter((pegado) => EN_GRUPOS.test(pegado)),
     ...enMedio,
   ];
-  return posibles.map(leerCodigo).find((codigo) => codigo !== null) ?? null;
+  const pegado = posibles.map(leerCodigo).find((codigo) => codigo !== null);
+  if (pegado) return pegado;
+  // Juntar cifras del código que había con las que se pegaron no da un código.
+  const [viejo, entero] = [leerCodigo(antes), leerCodigo(texto)];
+  return viejo && entero !== viejo ? null : entero;
 }

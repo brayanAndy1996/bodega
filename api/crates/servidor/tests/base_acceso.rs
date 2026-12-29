@@ -410,12 +410,9 @@ async fn ca_07_el_pin_y_el_token_no_se_guardan(_: PgPoolOptions, conexion: PgCon
     assert_eq!(prueba.filas(guardadas).await, huellas);
 
     // Ni como texto ni como bytes, en ninguna columna de ninguna tabla.
-    let foto = prueba.foto(None).await.join("\n");
-    for secreto in [PIN, CLAVE, &a, &b] {
-        assert!(!foto.contains(secreto), "{secreto} está en la base");
-        let en_bytes = hexadecimal(secreto.as_bytes());
-        assert!(!foto.contains(&en_bytes), "{secreto} está en bytes");
-    }
+    let secretos = [PIN, CLAVE, &a, &b];
+    let nada = Vec::<String>::new();
+    assert_eq!(prueba.donde_estan(&secretos).await, nada);
 
     // Con otra clave, el PIN correcto no sirve; con la misma, sí.
     let otra_clave = prueba.servidor("otra-clave-inventada-para-pruebas");

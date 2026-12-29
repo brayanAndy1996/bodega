@@ -28,11 +28,6 @@ fn recien(espera: u64, esperada: u64) {
     );
 }
 
-/// El mismo servidor desde la conexión número `n`.
-fn desde_otra(app: &Router, n: usize) -> Router {
-    desde(app, &format!("198.51.{}.{}", 100 + n / 200, n % 200))
-}
-
 /// Códigos malos con la contraseña correcta, cada uno desde su conexión.
 async fn codigos_malos(app: &Router, cuenta: &Cuenta, conexiones: std::ops::Range<usize>) {
     for n in conexiones {
@@ -65,7 +60,8 @@ async fn ca_02_con_los_tres_datos_entra(_: PgPoolOptions, conexion: PgConnectOpt
     prueba.crea_al_administrador(OTRO).await;
     prueba.sesion_del_panel(OTRO, 7).await;
 
-    let primera = cuenta.entra(&app, &cuenta.codigo()).await;
+    let codigo = cuenta.codigo();
+    let primera = cuenta.entra(&app, &codigo).await;
     let token = primera.token(201);
     let es_token = token.len() == 64 && token.bytes().all(|b| b.is_ascii_hexdigit());
     assert!(es_token, "no son 64 cifras");
@@ -74,8 +70,11 @@ async fn ca_02_con_los_tres_datos_entra(_: PgPoolOptions, conexion: PgConnectOpt
         json!({ "token": token, "usuario": EJEMPLO, "anterior": null })
     );
     assert_eq!(ver_bodega(&app, &token, 1).await.par(), BODEGA_NO_EXISTE);
+    // El código, seis cifras, tampoco. Ni la contraseña.
+    let secretos = [&*token, &codigo, &cuenta.clave, CLAVE];
+    let nada = Vec::<String>::new();
+    assert_eq!(prueba.donde_estan(&secretos).await, nada);
     let foto = prueba.foto(None).await.join("\n");
-    assert!(!foto.contains(&token), "el token está en la base");
     let huella: String = Sha256::digest(&token)
         .iter()
         .map(|b| format!("{b:02x}"))
@@ -889,7 +888,7 @@ async fn ca_06_en_el_panel_solo_sirve_el_del_panel(_: PgPoolOptions, conexion: P
             assert_eq!(r.par(), SIN_SESION_DEL_PANEL, "{metodo} {ruta}, {caso}");
         }
     }
-    assert_eq!(rutas, 5);
+    assert_eq!(rutas, 7);
     assert_eq!(prueba.foto(None).await, antes);
     assert_eq!(ver_bodega(&app, &abierta, 1).await.par(), BODEGA_NO_EXISTE);
 }
@@ -1017,4 +1016,36 @@ async fn ca_06_sin_base_es_503() {
         "{:?}",
         inicio.elapsed()
     );
+}
+
+/// Si la base falla después de contar el intento, se responde enseguida: devolverlo sigue solo, y puede
+/// tardar lo que la base. Aquí falla cada vez que se prueba, con un segundo entre una y otra; esperarla
+/// serían 2.5 segundos más.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_06_si_la_base_falla_no_se_queda_esperando(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = Prueba::nueva(conexion);
+    let app = prueba.servidor(CLAVE);
+    // En caliente: la conexión con la base ya está abierta.
+    let r = entrar_al_panel(&app, ingreso_del_panel("nadie", CLAVE_ERRADA, "000000")).await;
+    assert_eq!(r.par(), CREDENCIALES_DEL_PANEL);
+    prueba
+        .sql("REVOKE SELECT ON administradores FROM mb_plataforma")
+        .await;
+    // Contar el primero de una conexión agrega su fila, y sale bien; devolverlo la cambia, y falla.
+    romper_cambios(&prueba, "intentos_ingreso").await;
+    let mut tardaron = Vec::new();
+    for n in 1..=3 {
+        let errado = ingreso_del_panel(EJEMPLO, CLAVE_ERRADA, "000000");
+        let inicio = Instant::now();
+        let r = entrar_al_panel(&desde_otra(&app, n), errado).await;
+        tardaron.push(inicio.elapsed());
+        assert_eq!(r.par(), NO_DISPONIBLE);
+    }
+    // Quedaron contados: se llegó hasta ahí, y devolverlos falló.
+    prueba.quedan_contados(1 + 3).await;
+    let mejor = tardaron.iter().min().unwrap();
+    assert!(*mejor < Duration::from_secs(2), "{tardaron:?}");
 }

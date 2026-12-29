@@ -5,6 +5,8 @@
 
 mod comun;
 
+use std::collections::BTreeMap;
+
 use argon2::password_hash::PasswordVerifier;
 use argon2::password_hash::phc::PasswordHash;
 use argon2::{Algorithm, Argon2, Params, Version};
@@ -150,6 +152,31 @@ async fn ca_01_cada_vez_es_otra_contrasena(_: PgPoolOptions, conexion: PgConnect
     vistas.dedup();
     assert_eq!(vistas.len(), 10, "una se repitió");
     assert_eq!(guardados(&prueba).await.len(), 5);
+}
+
+/// Los 32 signos salen por igual: en 200 contraseñas son 4 000 signos, 125 de cada uno. Con la mitad o el
+/// doble habría un error en cómo se eligen; por azar no pasa ni 1 vez en 100 millones. Nadie escribe el
+/// código, así que no se guarda ninguna ni se gasta un cálculo.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_01_los_32_signos_salen_por_igual(_: PgPoolOptions, conexion: PgConnectOptions) {
+    const SIGNOS: &str = "abcdefghijkmnpqrstuvwxyz23456789";
+    let prueba = Prueba::nueva(conexion);
+    let mut veces: BTreeMap<char, usize> = SIGNOS.chars().map(|signo| (signo, 0)).collect();
+    assert_eq!(veces.len(), 32);
+    for _ in 0..200 {
+        let corrida = prueba.orden("ejemplo", &[], HORA).await;
+        assert_eq!(corrida.resultado, Err(NoSeGuardo::SinCodigo));
+        let clave = corrida.pantalla.clave().replace('-', "");
+        assert_eq!(clave.len(), 20, "no son 20 signos");
+        for signo in clave.chars() {
+            let van = veces.get_mut(&signo);
+            *van.unwrap_or_else(|| panic!("{signo:?} no es de los 32")) += 1;
+        }
+    }
+    assert!(
+        veces.values().all(|van| (62..=250).contains(van)),
+        "no salen por igual: {veces:?}"
+    );
 }
 
 /// El reloj del celular puede ir corrido un paso; dos, no. Tras uno o dos errores todavía se puede.

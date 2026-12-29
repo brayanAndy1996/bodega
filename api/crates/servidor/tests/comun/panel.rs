@@ -22,7 +22,7 @@ use sqlx::Row;
 use totp_rs::Builder;
 use tower::ServiceExt;
 
-use super::{CLAVE, Fallo, Freno, HASH_DE_PIN, Prueba, Respuesta, ajustes, pedir};
+use super::{CLAVE, Fallo, Freno, HASH_DE_PIN, Prueba, Respuesta, ajustes, desde, pedir};
 
 /// El usuario de los ejemplos, y otro administrador.
 pub const EJEMPLO: &str = "ejemplo";
@@ -75,6 +75,19 @@ pub const MESES_INVALIDOS: Fallo = (
 pub const MONTO_INVALIDO: Fallo = (
     422,
     r#"{"codigo":"monto_invalido","mensaje":"El monto va de S/ 0.00 a S/ 99999.99."}"#,
+);
+/// Los de la spec 021.
+pub const BODEGA_SIN_DUENO: Fallo = (
+    409,
+    r#"{"codigo":"bodega_sin_dueno","mensaje":"El número de esta bodega se liberó. Nadie entra con ella."}"#,
+);
+pub const BODEGA_ACTIVADA: Fallo = (
+    409,
+    r#"{"codigo":"bodega_activada","mensaje":"Esta bodega ya tuvo un pago anotado. Su número no se puede liberar."}"#,
+);
+pub const DEMASIADOS_CODIGOS: Freno = (
+    "demasiados_codigos",
+    "Hoy se crearon 20 códigos. Por seguridad, hay que esperar.",
 );
 
 /// Lo que dice la orden (`valores.md`, «La cuenta del administrador»).
@@ -349,6 +362,11 @@ impl Cuenta {
     pub async fn entra(&self, app: &Router, codigo: &str) -> Respuesta {
         entrar_al_panel(app, self.ingreso(codigo)).await
     }
+}
+
+/// El mismo servidor desde la conexión número `n`.
+pub fn desde_otra(app: &Router, n: usize) -> Router {
+    desde(app, &format!("198.51.{}.{}", 100 + n / 200, n % 200))
 }
 
 /// Una contraseña con la forma de las de verdad, que no es de nadie.

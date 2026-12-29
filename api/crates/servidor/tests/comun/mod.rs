@@ -6,6 +6,7 @@
 
 pub mod fotos;
 pub mod panel;
+pub mod pin;
 
 use std::collections::BTreeSet;
 use std::fs::File;
@@ -229,6 +230,16 @@ pub const CERRADA_POR_EL_PLAN: Fallo = (
     r#"{"codigo":"sesion_cerrada","mensaje":"Tu plan ahora permite usar un solo celular. Para usar este, entra otra vez."}"#,
 );
 
+/// Se creó un PIN nuevo con un código, y se liberó el número de esa bodega (spec 021).
+pub const CERRADA_POR_PIN_RESTABLECIDO: Fallo = (
+    401,
+    r#"{"codigo":"sesion_cerrada","mensaje":"Se creó un PIN nuevo para tu cuenta con un código del administrador. Si no fuiste tú, escríbele."}"#,
+);
+pub const CERRADA_POR_NUMERO_LIBERADO: Fallo = (
+    401,
+    r#"{"codigo":"sesion_cerrada","mensaje":"Este número es de otra persona y ya no entra a esta bodega. Crea la tuya con tu propio número."}"#,
+);
+
 /// Los 429: código y mensaje. Su cuerpo lleva además la espera.
 pub type Freno = (&'static str, &'static str);
 pub const DEMASIADOS_INTENTOS: Freno = (
@@ -310,6 +321,7 @@ pub fn ajustes(clave: &str) -> Ajustes {
         proxy: None,
         nombres: None,
         archivos: fotos::Disco::nuevo(),
+        contacto: None,
     }
 }
 
@@ -1410,6 +1422,62 @@ impl Prueba {
             foto.extend(self.filas(&consulta).await);
         }
         foto
+    }
+}
+
+/// Desde este largo, un secreto no sale solo entre lo que es al azar.
+const YA_ES_LARGO: usize = 12;
+
+impl Prueba {
+    /// En qué tablas está alguno de esos secretos: `tabla: secreto`, o `tabla: secreto, en bytes`. Vacío:
+    /// en ninguna. Es la única forma de buscar un secreto en la base.
+    ///
+    /// Uno corto, como un PIN, se busca sin lo que es al azar: seis cifras cualesquiera salen solas de vez
+    /// en cuando en un identificador, una hora, una huella o un PIN cifrado (`HALLAZGOS.md`, 002). De un
+    /// texto se quita solo el cifrado, no lo que tenga al lado. Escritos en bytes son 12 signos o más: así,
+    /// y los largos de todas formas, se buscan en todo.
+    pub async fn donde_estan(&self, secretos: &[&str]) -> Vec<String> {
+        const CIFRADO: &str = r"\$argon2id\$v=[0-9]+\$m=[0-9]+,t=[0-9]+,p=[0-9]+\$[A-Za-z0-9+/]{22}\$[A-Za-z0-9+/]{43}";
+        // Lo legible de cada columna. Lo que falta es al azar: un identificador, una hora o unos bytes.
+        let consulta = format!(
+            "SELECT c.table_name::text,
+                    string_agg(CASE WHEN c.data_type = 'text'
+                                    THEN format('regexp_replace(%I, ''{CIFRADO}'', ''cifrado'', ''g'')',
+                                                c.column_name)
+                                    ELSE format('%I::text', c.column_name) END, ', ')
+                        FILTER (WHERE c.udt_name NOT IN ('uuid', '_uuid', 'timestamptz', '_timestamptz',
+                                                         'timestamp', 'time', 'bytea', '_bytea'))
+               FROM information_schema.columns c
+               JOIN information_schema.tables t USING (table_schema, table_name)
+              WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE'
+                AND c.table_name <> '_sqlx_migrations'
+              GROUP BY 1 ORDER BY 1"
+        );
+        let tablas = sqlx::query(AssertSqlSafe(consulta))
+            .fetch_all(&self.admin)
+            .await
+            .unwrap();
+        let mut hallados = Vec::new();
+        for fila in tablas {
+            let tabla: String = fila.get(0);
+            let legible: Option<String> = fila.get(1);
+            let legible = legible.map_or("''".to_owned(), |c| format!("concat_ws(' | ', {c})"));
+            let legible = format!("SELECT {legible} FROM {tabla}");
+            let legible = self.filas(&legible).await.join("\n");
+            let todo = format!("SELECT t::text FROM {tabla} t");
+            let todo = self.filas(&todo).await.join("\n");
+            for secreto in secretos {
+                let largo = secreto.len() >= YA_ES_LARGO;
+                if legible.contains(secreto) || (largo && todo.contains(secreto)) {
+                    hallados.push(format!("{tabla}: {secreto}"));
+                }
+                let en_bytes: String = secreto.bytes().map(|b| format!("{b:02x}")).collect();
+                if todo.contains(&en_bytes) {
+                    hallados.push(format!("{tabla}: {secreto}, en bytes"));
+                }
+            }
+        }
+        hallados
     }
 }
 
@@ -2963,6 +3031,7 @@ impl Programa {
             .env_remove("DATOS_DE_EJEMPLO")
             .env_remove("PROXY_DE_CONFIANZA")
             .env_remove("FOTOS_CARPETA")
+            .env_remove("CONTACTO_WHATSAPP")
             .env("PUERTO", puerto.to_string())
             .env("DATABASE_URL_TIENDA", tienda)
             .env("DATABASE_URL_PLATAFORMA", plataforma)

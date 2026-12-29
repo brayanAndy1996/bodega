@@ -145,6 +145,7 @@ impl Mundo {
             proxy: None,
             nombres: None,
             archivos: comun::fotos::Disco::nuevo(),
+            contacto: None,
         };
         Self {
             app: servidor::rutas(base, ajustes).unwrap(),

@@ -127,6 +127,7 @@ fn mundo(conexion: &PgConnectOptions) -> (Router, PgPool) {
         proxy: None,
         nombres: None,
         archivos: comun::fotos::Disco::nuevo(),
+        contacto: None,
     };
     let admin = PgPoolOptions::new()
         .max_connections(3)

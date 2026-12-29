@@ -14,13 +14,21 @@ use comun::panel::{
     BUSCAR, CLAVE_ERRADA, DEL_PANEL, EJEMPLO, INGRESO, SALIDA, SIN_SESION_DEL_PANEL, activacion_id,
     datos_de_activacion, ingreso_del_panel,
 };
+use comun::pin::{AYUDA, OLVIDADO, con_codigo};
 use comun::*;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
 /// Las únicas rutas que se usan sin haber entrado.
-const ABIERTAS: [&str; 4] = ["salud", "registrar_bodega", "ingresar", "panel_ingresar"];
+const ABIERTAS: [&str; 6] = [
+    "salud",
+    "registrar_bodega",
+    "ingresar",
+    "ayuda",
+    "crear_pin_con_codigo",
+    "panel_ingresar",
+];
 
 struct Pedido {
     metodo: &'static str,
@@ -29,9 +37,10 @@ struct Pedido {
 }
 
 impl Pedido {
-    /// La foto no va en JSON: su pedido no dice `cuerpo`, y aquí se le pone una que sirve.
+    /// La foto no va en JSON: su pedido no dice `cuerpo`, y aquí se le pone una que sirve. Liberar un
+    /// número tampoco lo dice, porque no lleva.
     async fn enviar(self, app: &Router, token: Option<&str>) -> Respuesta {
-        if self.metodo == "PUT" && self.cuerpo.is_none() {
+        if self.metodo == "PUT" && self.cuerpo.is_none() && self.ruta.contains("/foto/") {
             return mandar(app, "PUT", &self.ruta, token, jpeg(FOTO_DE_A)).await;
         }
         pedir(app, self.metodo, &self.ruta, token, self.cuerpo).await
@@ -189,6 +198,22 @@ fn ingresar_como(celular: &str, pin: &str) -> Pedido {
     }
 }
 
+/// Los códigos que el administrador les dio a A y a B (spec 021), y el PIN que A crea con el suyo.
+const CODIGO_DE_A: &str = "480216480216";
+const CODIGO_DE_B: &str = "480217480217";
+const PIN_CREADO: &str = "480220";
+
+fn crear_pin_como(celular: &str, codigo: &str) -> Pedido {
+    let mut cuerpo = con_codigo(celular, codigo, PIN_CREADO, 1);
+    // El dispositivo de B no da acceso a nada, como al ingresar. La bodega de B sobra.
+    cuerpo["dispositivo"] = json!(B.dispositivo);
+    Pedido {
+        metodo: "POST",
+        ruta: format!("{OLVIDADO}?bodega_id={}", B.id),
+        cuerpo: Some(cuerpo),
+    }
+}
+
 fn datos_de_producto(codigo: Value, edicion: Value) -> Value {
     json!({
         "codigo": codigo, "nombre": "Producto inventado", "se_vende_por": "unidad",
@@ -240,6 +265,24 @@ fn caso(operacion: &str) -> Option<Caso> {
                 ],
             }
         }
+        "ayuda" => Caso {
+            propio: (
+                Pedido {
+                    metodo: "GET",
+                    ruta: AYUDA.to_owned(),
+                    cuerpo: None,
+                },
+                200,
+            ),
+            ajenos: vec![],
+        },
+        "crear_pin_con_codigo" => Caso {
+            propio: (crear_pin_como(A.celular, CODIGO_DE_A), 201),
+            ajenos: vec![
+                ("celular", crear_pin_como(B.celular, CODIGO_DE_A)),
+                ("codigo", crear_pin_como(A.celular, CODIGO_DE_B)),
+            ],
+        },
         "ver_celulares" => Caso {
             propio: (
                 Pedido {
@@ -878,6 +921,21 @@ fn caso(operacion: &str) -> Option<Caso> {
                 ],
             }
         }
+        "panel_crear_codigo_de_pin" | "panel_liberar_numero" => {
+            let crea = operacion == "panel_crear_codigo_de_pin";
+            let pedir = |bodega: &str| Pedido {
+                metodo: if crea { "POST" } else { "PUT" },
+                ruta: format!(
+                    "{DEL_PANEL}bodegas/{bodega}/{}",
+                    if crea { "codigos-de-pin" } else { "liberacion" }
+                ),
+                cuerpo: None,
+            };
+            Caso {
+                propio: (pedir(A.id), 401),
+                ajenos: vec![("bodega_id", pedir(B.id))],
+            }
+        }
         _ => return None,
     };
     Some(caso)
@@ -994,7 +1052,7 @@ fn ca_08_una_ruta_o_un_identificador_nuevos_se_denuncian() {
 }
 
 #[sqlx::test(migrator = "datos::MIGRADOR")]
-async fn ca_08_sin_token_solo_hay_cuatro_rutas(_: PgPoolOptions, conexion: PgConnectOptions) {
+async fn ca_08_sin_token_solo_hay_seis_rutas(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
     let app = prueba.servidor(CLAVE);
     let contrato = contrato();
@@ -1118,6 +1176,9 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
             activacion_id(PAGO_DEL_PLAN_DE_B)
         ))
         .await;
+    // A los dos les dio un código para crear su PIN.
+    prueba.codigo_puesto(A.celular, CODIGO_DE_A).await;
+    prueba.codigo_puesto(B.celular, CODIGO_DE_B).await;
     // Su yuca tiene foto.
     let foto_de_b = foto_id(FOTO_DE_B);
     prueba.foto_puesta(B.id, B.producto, &foto_de_b).await;
@@ -1155,22 +1216,25 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
         CONCEPTO_DE_B,
         MONTO_DE_B,
         &foto_de_b,
+        CODIGO_DE_B,
     ];
     let filas_de_b = prueba.foto(Some(B.id)).await;
     assert_eq!(
         filas_de_b.len(),
-        20,
+        21,
         "bodega, dueño, sesión, producto, 2 del libro, costo, compra, 3 de bitácora, venta y línea; \
-         cliente, su fiado con su línea y su fila en la cuenta, su pago, su gasto y el pago de su plan"
+         cliente, su fiado con su línea y su fila en la cuenta, su pago, su gasto, el pago de su plan y \
+         su código"
     );
 
     let contrato = contrato();
     // Ver la venta de A y anularla van después de venderla, y anular el pago, después de anotarlo.
-    // Revisar va después; luego se pone una foto, se ve y se quita. Cambiar el PIN, al final: cierra sus
-    // otras sesiones, y las demás rutas usan el PIN de siempre.
+    // Revisar va después; luego se pone una foto, se ve y se quita. Cambiar el PIN y crear otro con el
+    // código, al final: cierran sus otras sesiones, y las demás rutas usan el PIN de siempre.
     let mut operaciones = operaciones(&contrato);
     operaciones.sort_by_key(
         |(_, _, operacion)| match operacion["operationId"].as_str() {
+            Some("crear_pin_con_codigo") => 7,
             Some("cambiar_pin") => 6,
             Some("quitar_foto") => 5,
             Some("ver_foto") => 4,
@@ -1224,10 +1288,10 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
             }
             assert_eq!(prueba.foto(Some(B.id)).await, filas_de_b, "{titulo}");
             assert_eq!(disco.hay(B.id), [foto_de_b.as_str()], "{titulo}");
-        }
-        if nombre == "cambiar_pin" {
-            // La única sesión de A que sigue abierta.
-            token_de_a = token;
+            if nombre == "crear_pin_con_codigo" && estado.is_some() {
+                // La única sesión de A que sigue abierta, también tras cambiar el PIN.
+                token_de_a = respuesta.token(201);
+            }
         }
     }
 

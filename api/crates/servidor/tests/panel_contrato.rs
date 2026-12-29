@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 const ABIERTA: &str = "panel_ingresar";
 
 /// Cada tipo que envía o recibe el panel, con todos sus campos.
-const CAMPOS: [(&str, &[&str]); 10] = [
+const CAMPOS: [(&str, &[&str]); 11] = [
     (
         "Activacion",
         &[
@@ -49,6 +49,7 @@ const CAMPOS: [(&str, &[&str]); 10] = [
         ],
     ),
     ("BuscarBodegas", &["filtro", "siguiente", "texto"]),
+    ("CodigoDePin", &["codigo", "vence"]),
     ("DatosActivacion", &["meses", "monto", "plan", "ultimo_dia"]),
     ("ErrorApi", &["codigo", "espera_segundos", "mensaje"]),
     ("IngresoDelPanel", &["clave", "codigo", "usuario"]),
@@ -152,7 +153,7 @@ fn ca_06_todo_el_panel_pide_su_sesion() {
         .filter(|(_, ruta, _)| ruta.starts_with(DEL_PANEL))
         .map(|(_, _, operacion)| operacion["operationId"].as_str().unwrap().to_owned())
         .collect();
-    assert_eq!(del_panel.len(), 6, "{del_panel:?}");
+    assert_eq!(del_panel.len(), 8, "{del_panel:?}");
     assert_eq!(mal_protegidas(&contrato), Vec::<String>::new());
 }
 

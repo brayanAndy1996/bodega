@@ -156,6 +156,7 @@ impl Mundo {
             proxy,
             nombres: None,
             archivos: comun::fotos::Disco::nuevo(),
+            contacto: None,
         };
         servidor::rutas(base.clone(), ajustes).unwrap()
     }

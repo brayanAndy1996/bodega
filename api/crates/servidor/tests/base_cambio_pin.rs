@@ -106,10 +106,9 @@ async fn ca_11_cambiar_el_pin_deja_solo_la_sesion_que_lo_cambio(
         hash.starts_with("$argon2id$v=19$m=19456,t=2,p=1$"),
         "{hash}"
     );
-    let foto = prueba.foto(None).await.join("\n");
-    for secreto in [PIN, NUEVO, ERRADO, &mia] {
-        assert!(!foto.contains(secreto), "{secreto} está en la base");
-    }
+    let secretos = [PIN, NUEVO, ERRADO, &mia];
+    let nada = Vec::<String>::new();
+    assert_eq!(prueba.donde_estan(&secretos).await, nada);
 }
 
 // --- CA-12 ---

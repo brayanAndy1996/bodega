@@ -16,7 +16,7 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, header};
 use comun::fotos::{PESO_MAXIMO, mandar as mandar_bytes, ruta_poner};
-use comun::panel::INGRESO;
+use comun::panel::{INGRESO, SIN_SESION_DEL_PANEL};
 use comun::*;
 use hyper::body::{Bytes, Frame};
 use serde_json::{Value, json};
@@ -121,6 +121,48 @@ async fn ca_13_un_cuerpo_que_no_es_un_objeto_da_400() {
     }
     assert!(con_cuerpo >= 9, "solo encontró {con_cuerpo}");
     assert!(aceptados.is_empty(), "{aceptados:#?}");
+}
+
+/// Sin cuerpo, vacío o solo con espacios, diga o no que es JSON: el mismo 400 donde hace falta uno. Las dos
+/// rutas del panel que no llevan pasan, y contestan que falta la sesión (spec 021, `plan.md`, «Ojo»).
+#[tokio::test]
+async fn ca_13_sin_cuerpo_es_400_solo_donde_hace_falta() {
+    let app = sin_base();
+    let contrato = contrato();
+    let (mut con_cuerpo, mut sin_cuerpo, mut mal) = (0, Vec::new(), Vec::new());
+    for (metodo, ruta, operacion) in operaciones(&contrato) {
+        let contenido = &operacion["requestBody"]["content"];
+        let es_json = !contenido["application/json"].is_null();
+        // La foto no es JSON: tiene su propia prueba.
+        if !matches!(&*metodo, "POST" | "PUT") || (!es_json && !contenido.is_null()) {
+            continue;
+        }
+        let camino: Vec<&str> = ruta
+            .split('/')
+            .map(|parte| if parte.starts_with('{') { ID } else { parte })
+            .collect();
+        let vacio = pedir(&app, &metodo, &camino.join("/"), None, None).await;
+        let mut respuestas = vec![vacio, mandar(&app, &metodo, &ruta, String::new()).await];
+        let esperado = if es_json {
+            con_cuerpo += 1;
+            respuestas.push(mandar(&app, &metodo, &ruta, " \r\n\t".to_owned()).await);
+            PEDIDO_INVALIDO
+        } else {
+            sin_cuerpo.push(operacion["operationId"].as_str().unwrap().to_owned());
+            SIN_SESION_DEL_PANEL
+        };
+        for r in respuestas {
+            if r.par() != esperado {
+                mal.push(format!("{metodo} {ruta}: {} {}", r.estado, r.texto));
+            }
+        }
+    }
+    assert!(con_cuerpo >= 20, "solo encontró {con_cuerpo}");
+    assert_eq!(
+        sin_cuerpo,
+        ["panel_crear_codigo_de_pin", "panel_liberar_numero"]
+    );
+    assert!(mal.is_empty(), "{mal:#?}");
 }
 
 #[tokio::test]

@@ -301,6 +301,7 @@ fn servidor(conexion: &PgConnectOptions) -> Router {
         proxy: None,
         nombres: None,
         archivos: comun::fotos::Disco::nuevo(),
+        contacto: None,
     };
     servidor::rutas(base, ajustes).unwrap()
 }

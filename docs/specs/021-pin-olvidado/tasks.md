@@ -27,7 +27,7 @@ Empieza cuando la 020 esté cerrada; P1 no espera. Cada agente **escribe solo en
 | V1 | tester | Opus · high | C1, I1 | — | — | no | hecha |
 | C2 | tester, frontend y backend | Opus · medium | V1, R1 | rojo, verde | — | no | hecha |
 | R1 | arquitecto | Opus · high | V1; otra vez tras C2 | — | — | no | hecha |
-| D1 | devops | Haiku · medium | R1 | — | — | no | en curso |
+| D1 | devops | Haiku · medium | R1 | — | — | no | hecha |
 
 ## Preparación
 

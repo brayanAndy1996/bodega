@@ -51,6 +51,7 @@ async fn hacer(base: Base, pedido: Pedido) -> Result<Sale, String> {
                 huella: &[n; 32],
                 modelo: None,
                 cerrar,
+                cerrar_los_demas: false,
             };
             base.abrir_sesion(entrada).await.map(Sale::Apertura)
         }
@@ -72,7 +73,7 @@ async fn hacer(base: Base, pedido: Pedido) -> Result<Sale, String> {
 }
 
 fn entro(sale: &Result<Sale, String>) -> bool {
-    matches!(sale, Ok(Sale::Apertura(Apertura::Abierta)))
+    matches!(sale, Ok(Sale::Apertura(Apertura::Abierta { cerrados: 0 })))
 }
 
 fn cerro(sale: &Result<Sale, String>) -> bool {

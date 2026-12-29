@@ -165,6 +165,7 @@ pub fn que_paso(activada: &Activada) -> &'static str {
         Activada::YaGuardada => "ya guardada",
         Activada::PasaDelTope => "pasa del tope",
         Activada::Cambiada => "cambiada",
+        Activada::SinDueno => "sin dueño",
         Activada::NoExiste => "no existe",
     }
 }

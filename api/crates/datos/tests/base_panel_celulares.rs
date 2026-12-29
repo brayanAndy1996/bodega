@@ -363,10 +363,11 @@ async fn ca_13_si_otro_entra_a_la_vez_tambien_queda_uno(
                             huella: &[9; 32],
                             modelo: None,
                             cerrar: None,
+                            cerrar_los_demas: false,
                         };
                         let entro = base.abrir_sesion(entrada).await;
                         return entro
-                            .map(|sale| sale == Apertura::Abierta)
+                            .map(|sale| sale == Apertura::Abierta { cerrados: 0 })
                             .map_err(|e| motivo(&e));
                     }
                     let quien = comun::panel::EJEMPLO;

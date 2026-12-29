@@ -26,9 +26,13 @@ pub async fn entrar(
         huella,
         modelo: None,
         cerrar: None,
+        cerrar_los_demas: false,
     };
     match base.abrir_sesion(entrada).await? {
-        Apertura::Abierta => Ok(true),
+        Apertura::Abierta { cerrados } => {
+            assert_eq!(cerrados, 0, "cerró celulares sin que se pidiera");
+            Ok(true)
+        }
         Apertura::NoEntra => Ok(false),
         Apertura::Llena(celulares) => panic!("no entró por el tope: {celulares:?}"),
     }

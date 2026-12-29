@@ -47,6 +47,7 @@ impl Prueba {
             huella: &[n; 32],
             modelo: None,
             cerrar,
+            cerrar_los_demas: false,
         };
         self.base.abrir_sesion(entrada).await.unwrap()
     }
@@ -137,7 +138,10 @@ async fn ca_01_entran_cinco_y_el_sexto_recibe_la_lista(
     prueba.sembrar().await;
     // Con el de siempre, cinco.
     for n in 1..=4 {
-        assert_eq!(prueba.entra(dueno(n), n, None).await, Apertura::Abierta);
+        assert_eq!(
+            prueba.entra(dueno(n), n, None).await,
+            Apertura::Abierta { cerrados: 0 }
+        );
     }
     let antes = prueba.foto().await;
     for n in [5, 6] {
@@ -152,7 +156,10 @@ async fn ca_01_entran_cinco_y_el_sexto_recibe_la_lista(
         assert!(!prueba.sirve(n).await);
     }
     // Volver a entrar desde uno de los cinco, y su sesión de antes sigue.
-    assert_eq!(prueba.entra(dueno(2), 7, None).await, Apertura::Abierta);
+    assert_eq!(
+        prueba.entra(dueno(2), 7, None).await,
+        Apertura::Abierta { cerrados: 0 }
+    );
     assert!(prueba.sirve(2).await && prueba.sirve(7).await);
     assert_eq!(prueba.lista(&HUELLA_A).await.celulares.len(), 5);
     // Los de B no cuentan para A.
@@ -160,7 +167,10 @@ async fn ca_01_entran_cinco_y_el_sexto_recibe_la_lista(
         dispositivo: dueno(6).dispositivo,
         ..QUIEN_B
     };
-    assert_eq!(prueba.entra(de_b, 8, None).await, Apertura::Abierta);
+    assert_eq!(
+        prueba.entra(de_b, 8, None).await,
+        Apertura::Abierta { cerrados: 0 }
+    );
 }
 
 /// La lista del 409 es la que ve el dueño, con cada dato, y al vendedor no se le dice nada.
@@ -200,6 +210,7 @@ async fn ca_01_la_lista_del_tope_va_solo_al_dueno(_: PgPoolOptions, conexion: Pg
         huella: &[6; 32],
         modelo: None,
         cerrar: None,
+        cerrar_los_demas: false,
     };
     let con_otro_pin = prueba.base.abrir_sesion(con_otro_pin).await.unwrap();
     assert_eq!(con_otro_pin, Apertura::NoEntra);
@@ -213,7 +224,7 @@ async fn ca_05_entrar_cerrando_uno(_: PgPoolOptions, conexion: PgConnectOptions)
     let prueba = preparar(conexion);
     let [de_siempre, uno, dos, tres, cuatro] = prueba.con_cinco().await;
     let abierta = prueba.entra(dueno(6), 6, Some(dos)).await;
-    assert_eq!(abierta, Apertura::Abierta);
+    assert_eq!(abierta, Apertura::Abierta { cerrados: 0 });
     assert!(prueba.sirve(6).await);
     assert!(!prueba.sirve(2).await);
     assert_eq!(prueba.por_que(2).await, Some(Cierre::Dueno));
@@ -228,7 +239,7 @@ async fn ca_05_entrar_cerrando_uno(_: PgPoolOptions, conexion: PgConnectOptions)
 
     // Se perdió la respuesta: repetirlo entra y no cierra otro.
     let repetida = prueba.entra(dueno(6), 7, Some(dos)).await;
-    assert_eq!(repetida, Apertura::Abierta);
+    assert_eq!(repetida, Apertura::Abierta { cerrados: 0 });
     let motivos = [
         "01|-",
         "02|cerrado_por_el_dueno",
@@ -256,7 +267,7 @@ async fn ca_05_cerrar_al_entrar_es_como_cerrarlo_desde_la_lista(
     prueba.abrir_a_mano(dueno(1), 2, None, HORA, HORA).await;
     prueba.abrir_a_mano(vendedor(1), 3, None, HORA, HORA).await;
     let abierta = prueba.entra(dueno(6), 6, Some(vieja)).await;
-    assert_eq!(abierta, Apertura::Abierta);
+    assert_eq!(abierta, Apertura::Abierta { cerrados: 0 });
     let motivos = [
         "01|salir",
         "02|cerrado_por_el_dueno",
@@ -299,7 +310,7 @@ async fn ca_05_ca_14_un_cerrar_que_no_vale_se_pasa_por_alto(
 
     // Con lugar, el vendedor entra y tampoco cierra nada.
     let entrada = prueba.entra(vendedor(4), 9, Some(abiertos[2])).await;
-    assert_eq!(entrada, Apertura::Abierta);
+    assert_eq!(entrada, Apertura::Abierta { cerrados: 0 });
     assert!(prueba.sirve(2).await);
     assert_eq!(prueba.en_orden().await[1..], ["a2|d4|ingreso|-"]);
 }
@@ -316,7 +327,10 @@ async fn ca_01_ca_05_con_seis_abiertos_se_entra(_: PgPoolOptions, conexion: PgCo
 
     // Cualquiera de los seis vuelve a entrar.
     for (n, quien) in [(0x21, dueno(1)), (0x22, vendedor(5))] {
-        assert_eq!(prueba.entra(quien, n, None).await, Apertura::Abierta);
+        assert_eq!(
+            prueba.entra(quien, n, None).await,
+            Apertura::Abierta { cerrados: 0 }
+        );
     }
     prueba
         .sql("DELETE FROM sesiones WHERE get_byte(huella, 0) IN (33, 34)")
@@ -324,14 +338,17 @@ async fn ca_01_ca_05_con_seis_abiertos_se_entra(_: PgPoolOptions, conexion: PgCo
     // Otro, no; pero al dueño le basta elegir uno.
     assert_eq!(llena(prueba.entra(dueno(6), 6, None).await), seis);
     let abierta = prueba.entra(dueno(6), 6, Some(uno)).await;
-    assert_eq!(abierta, Apertura::Abierta);
+    assert_eq!(abierta, Apertura::Abierta { cerrados: 0 });
     assert_eq!(prueba.lista(&HUELLA_A).await.celulares.len(), 6);
 
     // Con cinco otra vez, el tope es el de siempre; con cuatro hay lugar.
     assert_eq!(quedan(prueba.cierra(&HUELLA_A, dos).await).len(), 5);
     assert_eq!(llena(prueba.entra(dueno(7), 7, None).await).len(), 5);
     assert_eq!(quedan(prueba.cierra(&HUELLA_A, tres).await).len(), 4);
-    assert_eq!(prueba.entra(dueno(7), 7, None).await, Apertura::Abierta);
+    assert_eq!(
+        prueba.entra(dueno(7), 7, None).await,
+        Apertura::Abierta { cerrados: 0 }
+    );
 }
 
 /// Pedir que se cierre el mismo celular desde el que se entra no cierra nada.
@@ -344,7 +361,7 @@ async fn ca_05_cerrar_el_mismo_celular_al_entrar_se_pasa_por_alto(
     let [_, uno, ..] = prueba.con_cinco().await;
     assert_eq!(
         prueba.entra(dueno(1), 6, Some(uno)).await,
-        Apertura::Abierta
+        Apertura::Abierta { cerrados: 0 }
     );
     // Su sesión de antes sigue, como si no hubiera pedido nada.
     let motivos = ["01|-", "02|-", "03|-", "04|-", "06|-", "0a|-"];
@@ -371,6 +388,7 @@ async fn ca_03_en_basico_entrar_cierra_los_demas(_: PgPoolOptions, conexion: PgC
         huella: &[6; 32],
         modelo: None,
         cerrar: None,
+        cerrar_los_demas: false,
     };
     let con_otro_pin = prueba.base.abrir_sesion(con_otro_pin).await.unwrap();
     assert_eq!(con_otro_pin, Apertura::NoEntra);
@@ -379,7 +397,7 @@ async fn ca_03_en_basico_entrar_cierra_los_demas(_: PgPoolOptions, conexion: PgC
     // `cerrar` no cuenta: el otro sale por el plan, y sin fila.
     let de_siempre = prueba.sesion_de(&HUELLA_A).await;
     let abierta = prueba.entra(dueno(1), 4, Some(de_siempre)).await;
-    assert_eq!(abierta, Apertura::Abierta);
+    assert_eq!(abierta, Apertura::Abierta { cerrados: 0 });
     // Las del propio celular siguen, y lo ya cerrado conserva su motivo.
     let motivos = [
         "01|-",
@@ -399,7 +417,10 @@ async fn ca_03_en_basico_entrar_cierra_los_demas(_: PgPoolOptions, conexion: PgC
     assert_eq!((lista.celulares.len(), lista.tope), (1, 1));
 
     // El vendedor también saca al dueño (S4).
-    assert_eq!(prueba.entra(vendedor(5), 5, None).await, Apertura::Abierta);
+    assert_eq!(
+        prueba.entra(vendedor(5), 5, None).await,
+        Apertura::Abierta { cerrados: 0 }
+    );
     let abiertas = "cerrada_en IS NULL AND right(bodega_id::text, 1) = 'a'";
     assert_eq!(prueba.sesiones(abiertas).await, ["05"]);
 }
@@ -424,7 +445,10 @@ async fn ca_04_nace_en_negocio_y_el_plan_vale_desde_el_siguiente_ingreso(
     let lista = ver(HUELLA_A).await;
     assert_eq!((lista.celulares.len(), lista.tope), (1, 5));
     for n in 1..=4 {
-        assert_eq!(prueba.entra(desde(n), n, None).await, Apertura::Abierta);
+        assert_eq!(
+            prueba.entra(desde(n), n, None).await,
+            Apertura::Abierta { cerrados: 0 }
+        );
     }
 
     // Cambiarlo no cierra a nadie: salen todos, aunque sean más que el tope.
@@ -434,13 +458,19 @@ async fn ca_04_nace_en_negocio_y_el_plan_vale_desde_el_siguiente_ingreso(
     for n in [1, 2, 3, 4, 0xA] {
         assert!(prueba.sirve(n).await, "{n:x}");
     }
-    assert_eq!(prueba.entra(desde(2), 5, None).await, Apertura::Abierta);
+    assert_eq!(
+        prueba.entra(desde(2), 5, None).await,
+        Apertura::Abierta { cerrados: 0 }
+    );
     let lista = ver([5; 32]).await;
     assert_eq!((lista.celulares.len(), lista.tope), (1, 1));
     // De vuelta en Negocio, nadie revive y hay lugar para cuatro más.
     prueba.plan("negocio").await;
     for n in [6, 7, 8, 9] {
-        assert_eq!(prueba.entra(desde(n), n, None).await, Apertura::Abierta);
+        assert_eq!(
+            prueba.entra(desde(n), n, None).await,
+            Apertura::Abierta { cerrados: 0 }
+        );
     }
     let lista = ver([5; 32]).await;
     assert_eq!((lista.celulares.len(), lista.tope), (5, 5));
@@ -466,6 +496,7 @@ async fn ca_04_un_plan_que_no_se_conoce_es_una_falla(_: PgPoolOptions, conexion:
         huella: &[6; 32],
         modelo: None,
         cerrar: None,
+        cerrar_los_demas: false,
     };
     let entrada = prueba.base.abrir_sesion(entrada).await;
     assert!(entrada.is_err(), "entró: {entrada:?}");
@@ -598,7 +629,10 @@ async fn ca_10_lo_que_no_cuenta_como_abierto(_: PgPoolOptions, conexion: PgConne
     let lista = prueba.lista(&HUELLA_A).await.celulares;
     assert_eq!(ids(&lista), [de_siempre, del_vendedor, viva, casi]);
     // Son cuatro: entra uno más y el siguiente no.
-    assert_eq!(prueba.entra(dueno(7), 7, None).await, Apertura::Abierta);
+    assert_eq!(
+        prueba.entra(dueno(7), 7, None).await,
+        Apertura::Abierta { cerrados: 0 }
+    );
     assert_eq!(llena(prueba.entra(dueno(8), 8, None).await).len(), 5);
 
     prueba
@@ -607,7 +641,10 @@ async fn ca_10_lo_que_no_cuenta_como_abierto(_: PgPoolOptions, conexion: PgConne
     let lista = prueba.lista(&HUELLA_A).await.celulares;
     assert!(!ids(&lista).contains(&del_vendedor));
     assert_eq!(lista.len(), 4);
-    assert_eq!(prueba.entra(dueno(8), 8, None).await, Apertura::Abierta);
+    assert_eq!(
+        prueba.entra(dueno(8), 8, None).await,
+        Apertura::Abierta { cerrados: 0 }
+    );
 }
 
 // --- Cerrar un celular ---
@@ -724,7 +761,10 @@ async fn ca_04_cerrar_aparta_todas_sus_sesiones_y_la_primera_hora_queda(
     assert_eq!(prueba.textos(consulta).await, apartadas);
 
     // Vuelve a entrar: la nueva no hereda nada. Y se cierra otra vez.
-    assert_eq!(prueba.entra(dueno(3), 9, None).await, Apertura::Abierta);
+    assert_eq!(
+        prueba.entra(dueno(3), 9, None).await,
+        Apertura::Abierta { cerrados: 0 }
+    );
     assert_eq!(prueba.textos(consulta).await, apartadas);
     for _ in 0..2 {
         prueba.cierra(&HUELLA_A, tres).await;
@@ -755,11 +795,14 @@ async fn ca_04_al_ingresar_con_el_tope_lleno_se_aparta_y_al_salir_no(
                       WHERE apartada_en IS NOT NULL ORDER BY huella";
     assert_eq!(prueba.textos(apartadas).await, Vec::<String>::new());
     let entra = prueba.entra(dueno(6), 6, Some(uno)).await;
-    assert_eq!(entra, Apertura::Abierta);
+    assert_eq!(entra, Apertura::Abierta { cerrados: 0 });
     assert_eq!(prueba.textos(apartadas).await, ["01", "05"]);
 
     prueba.base.cerrar_sesion(&[2; 32], "salir").await.unwrap();
-    assert_eq!(prueba.entra(dueno(3), 7, None).await, Apertura::Abierta);
+    assert_eq!(
+        prueba.entra(dueno(3), 7, None).await,
+        Apertura::Abierta { cerrados: 0 }
+    );
     let cambio = NuevoPin {
         quien: QUIEN_A,
         sesion: &HUELLA_A,
@@ -829,7 +872,10 @@ async fn ca_07_con_el_identificador_de_antes_de_que_volviera_a_entrar(
     let vieja = prueba.abrir_a_mano(dueno(1), 1, None, DIA, HORA).await;
     let cerrado = prueba.cierra(&HUELLA_A, vieja).await;
     assert_eq!(quedan(cerrado), [de_siempre]);
-    assert_eq!(prueba.entra(dueno(1), 2, None).await, Apertura::Abierta);
+    assert_eq!(
+        prueba.entra(dueno(1), 2, None).await,
+        Apertura::Abierta { cerrados: 0 }
+    );
     let cerrado = prueba.cierra(&HUELLA_A, vieja).await;
     assert_eq!(quedan(cerrado), [de_siempre]);
     assert!(!prueba.sirve(2).await);
@@ -931,7 +977,7 @@ async fn ca_09_un_celular_cerrado_sigue_siendo_conocido_hasta_cambiar_el_pin(
     prueba.cierra(&HUELLA_A, uno).await;
     assert_eq!(
         prueba.entra(dueno(6), 6, Some(dos)).await,
-        Apertura::Abierta
+        Apertura::Abierta { cerrados: 0 }
     );
     for n in [1, 2] {
         assert!(!prueba.sirve(n).await, "{n}");
@@ -1050,9 +1096,10 @@ async fn ca_11_el_modelo_queda_en_la_sesion_y_no_en_la_bitacora(
             huella: &[n; 32],
             modelo: dice.as_ref(),
             cerrar: None,
+            cerrar_los_demas: false,
         };
         let abierta = prueba.base.abrir_sesion(entrada).await.unwrap();
-        assert_eq!(abierta, Apertura::Abierta);
+        assert_eq!(abierta, Apertura::Abierta { cerrados: 0 });
     };
     entra(1, Some("Redmi 23053RN02A")).await;
     entra(2, None).await;

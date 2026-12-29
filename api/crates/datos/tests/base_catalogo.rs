@@ -14,6 +14,7 @@ const TIENDA: &[&str] = &[
     "bitacora",
     "bodegas",
     "clientes",
+    "codigos_de_pin",
     "compras",
     "costos",
     "gastos",
@@ -199,6 +200,17 @@ async fn ca_08_el_libro_de_la_suscripcion_tiene_su_seguridad_por_fila(base: PgPo
     );
     let reglas = "SELECT string_agg(concat_ws(' ', policyname, roles, cmd, qual, with_check), '; ')
                     FROM pg_policies WHERE tablename = 'pagos_suscripcion'";
+    let reglas: String = sqlx::query(reglas).fetch_one(&base).await.unwrap().get(0);
+    assert_eq!(reglas, "todas_las_bodegas {mb_plataforma} ALL true true");
+}
+
+/// Spec 021, CA-13: los códigos cumplen todas las reglas de una tabla de tienda, pero su única política es
+/// la de `mb_plataforma`: a `mb_tienda` no le deja ver nada.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_13_los_codigos_de_pin_son_solo_para_mb_plataforma(base: PgPool) {
+    let _saldos = Saldos::de(&base.connect_options());
+    let reglas = "SELECT string_agg(concat_ws(' ', policyname, roles, cmd, qual, with_check), '; ')
+                    FROM pg_policies WHERE tablename = 'codigos_de_pin'";
     let reglas: String = sqlx::query(reglas).fetch_one(&base).await.unwrap().get(0);
     assert_eq!(reglas, "todas_las_bodegas {mb_plataforma} ALL true true");
 }

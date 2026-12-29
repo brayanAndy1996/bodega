@@ -6,6 +6,7 @@
 
 pub mod celulares;
 pub mod clientes;
+pub mod codigos;
 pub mod hechas;
 pub mod pagos;
 pub mod panel;

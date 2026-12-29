@@ -59,6 +59,12 @@ function tocar() {
   if (pase) anotarToque();
 }
 
+/**
+ * Al irse a otra página, el navegador puede guardar esta entera y traerla con «Atrás»: no debe quedar
+ * nada. Cambiar de pestaña, o abrir un enlace en otra, no es irse.
+ */
+const alIrse = () => cerrar();
+
 function abrir({ token, usuario, anterior }: SesionDelPanel) {
   cerrar();
   pase = { token };
@@ -69,6 +75,7 @@ function abrir({ token, usuario, anterior }: SesionDelPanel) {
   for (const toque of TOQUES) window.addEventListener(toque, tocar, true);
   for (const regreso of REGRESOS) window.addEventListener(regreso, revisar);
   document.addEventListener('visibilitychange', revisar);
+  window.addEventListener('pagehide', alIrse);
   cambiar({ estado: 'dentro', usuario, anterior });
 }
 
@@ -78,6 +85,7 @@ function cerrar(aviso?: string) {
   for (const toque of TOQUES) window.removeEventListener(toque, tocar, true);
   for (const regreso of REGRESOS) window.removeEventListener(regreso, revisar);
   document.removeEventListener('visibilitychange', revisar);
+  window.removeEventListener('pagehide', alIrse);
   olvidarHistorial();
   cambiar({ estado: 'fuera', aviso });
 }

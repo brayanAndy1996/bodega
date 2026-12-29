@@ -44,13 +44,14 @@ jobs:
         run: scripts/con-postgres.sh cargo nextest run --workspace --locked --no-fail-fast -E 'binary(/^(base|adversarial)_/)'
       - run: scripts/preparar-sql.sh --check
 
-  # En diez máquinas: la 018 trajo 297, y GitHub corta un trabajo a las 6 horas.
+  # En dieciocho máquinas: la 020 trajo 328, y GitHub corta un trabajo a las 6 horas. Corren 20 a la vez
+  # como máximo: quedan dos para lo demás.
   mutantes-parte:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        parte: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        parte: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
     outputs:
       parte_0: ${{ steps.probar.outputs.parte_0 }}
       parte_1: ${{ steps.probar.outputs.parte_1 }}
@@ -62,6 +63,14 @@ jobs:
       parte_7: ${{ steps.probar.outputs.parte_7 }}
       parte_8: ${{ steps.probar.outputs.parte_8 }}
       parte_9: ${{ steps.probar.outputs.parte_9 }}
+      parte_10: ${{ steps.probar.outputs.parte_10 }}
+      parte_11: ${{ steps.probar.outputs.parte_11 }}
+      parte_12: ${{ steps.probar.outputs.parte_12 }}
+      parte_13: ${{ steps.probar.outputs.parte_13 }}
+      parte_14: ${{ steps.probar.outputs.parte_14 }}
+      parte_15: ${{ steps.probar.outputs.parte_15 }}
+      parte_16: ${{ steps.probar.outputs.parte_16 }}
+      parte_17: ${{ steps.probar.outputs.parte_17 }}
     env:
       SQLX_OFFLINE: true
       PG_MODO: docker
@@ -79,14 +88,14 @@ jobs:
           tool: cargo-mutants@27.1.0
       - name: Mutantes sobre las líneas cambiadas
         id: probar
-        run: infra/ci/mutantes.sh ${{ matrix.parte }}/10
+        run: infra/ci/mutantes.sh ${{ matrix.parte }}/18
 
   mutantes:
     runs-on: ubuntu-latest
     needs: mutantes-parte
     steps:
       - uses: actions/checkout@v7.0.1
-      - name: Sumar las diez partes (mínimo 80 %)
+      - name: Sumar las dieciocho partes (mínimo 80 %)
         env:
           PARTE_0: ${{ needs.mutantes-parte.outputs.parte_0 }}
           PARTE_1: ${{ needs.mutantes-parte.outputs.parte_1 }}
@@ -98,10 +107,20 @@ jobs:
           PARTE_7: ${{ needs.mutantes-parte.outputs.parte_7 }}
           PARTE_8: ${{ needs.mutantes-parte.outputs.parte_8 }}
           PARTE_9: ${{ needs.mutantes-parte.outputs.parte_9 }}
+          PARTE_10: ${{ needs.mutantes-parte.outputs.parte_10 }}
+          PARTE_11: ${{ needs.mutantes-parte.outputs.parte_11 }}
+          PARTE_12: ${{ needs.mutantes-parte.outputs.parte_12 }}
+          PARTE_13: ${{ needs.mutantes-parte.outputs.parte_13 }}
+          PARTE_14: ${{ needs.mutantes-parte.outputs.parte_14 }}
+          PARTE_15: ${{ needs.mutantes-parte.outputs.parte_15 }}
+          PARTE_16: ${{ needs.mutantes-parte.outputs.parte_16 }}
+          PARTE_17: ${{ needs.mutantes-parte.outputs.parte_17 }}
         run: >-
           infra/ci/mutantes.sh sumar
           "$PARTE_0" "$PARTE_1" "$PARTE_2" "$PARTE_3" "$PARTE_4"
           "$PARTE_5" "$PARTE_6" "$PARTE_7" "$PARTE_8" "$PARTE_9"
+          "$PARTE_10" "$PARTE_11" "$PARTE_12" "$PARTE_13" "$PARTE_14"
+          "$PARTE_15" "$PARTE_16" "$PARTE_17"
 
   extremo:
     runs-on: ubuntu-latest

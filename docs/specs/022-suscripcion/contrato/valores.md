@@ -1,6 +1,6 @@
 # 022 · Valores exactos
 
-✔ = probado el 2026-12-28 con una sonda en PostgreSQL 16 sobre la 0017 de la 020 · ◐ = supuesto. Horas y días, de Lima. «Último día» y los cuatro estados son los de la 020. Lo que no está aquí sigue como en la 007, 014, 020 y 021.
+✔ = probado en PostgreSQL 16, el 2026-12-28 con una sonda y el 2026-12-29 con la 0019 ya sobre la 0018 definitiva · ◐ = supuesto. Horas y días, de Lima. «Último día» y los cuatro estados son los de la 020. Lo que no está aquí sigue como en la 007, 014, 020 y 021.
 
 ## Rutas
 
@@ -20,7 +20,9 @@
 | 422 | `venta_invalida`, ya existe | Esta venta se hizo más de 3 días después de que tu bodega quedó en «Solo ver». Anótala en tu cuaderno. Si se activa tu plan, toca «Probar otra vez». |
 
 - **El 403 `solo_ver` va al final**: 400, 401, 403 `solo_dueno`, 422, 404, 409 y recién ahí `solo_ver`. Repetir algo que ya entró antes de vencer da su 200 de siempre: no es nada nuevo.
-- Con `solo_ver` no se guarda nada, tampoco en el disco: poner una foto lo mira antes de escribir el archivo.
+- Con `solo_ver` no se guarda nada, tampoco en el disco: poner una foto lo mira antes de escribir el archivo, después de sus 409 y antes de borrar las que sobran. Con la foto que el producto ya tiene da 200, como hoy; si faltaba su archivo, lo escribe.
+- **Vender va en este orden**: 200 si es repetida, 409, 422 por el cierre del celular, 422 por «Solo ver», 404 y al final el 429. Así solo espera la que de verdad va a entrar.
+- **El 429 no trae `espera_segundos`**: nadie sabe cuándo se activará. El celular la vuelve a enviar solo, como a toda la que quedó esperando. Una app anterior no conoce el código y hace lo mismo.
 
 ## Desde cuándo
 
@@ -38,7 +40,7 @@ La segunda está por «Deshacer»: si se deshace el 20 un pago hecho el 12, «So
 | Ya vencida al deshacer su pago | ese momento ✔ |
 | Ya vencida al instalar esta versión | ese momento ✔ |
 
-- Manda el reloj del servidor, siempre. El del celular no decide nada.
+- Manda el reloj del servidor, siempre. El del celular no decide nada. Al guardar se mira la hora que es al conseguir el turno, no la de llegada del pedido.
 - **Al activar deja de estarlo en el acto**, sin tocar nada más. Nada se borró ni se movió.
 
 ## Qué se puede en «Solo ver»
@@ -49,12 +51,12 @@ Vale igual para el dueño y para un vendedor.
 | --- | --- |
 | **No entra**: 403 `solo_ver` | crear y editar un producto (las dos rutas) · poner y quitar una foto · llegó mercadería (las dos rutas) · corregir el stock · crear y corregir un cliente · **anotar y anular un pago de fiado** · anular una venta · anotar y quitar un gasto |
 | **Tiene su regla** | vender: «Ventas que llegan» |
-| **Sigue igual** | todo lo que solo lee · etiquetas · «Ya revisé» de las marcadas · entrar y salir · cambiar o restablecer el PIN · ver y cerrar celulares · todo el panel |
+| **Sigue igual** | todo lo que solo lee · etiquetas · «Ya revisé» de las marcadas · registrar una bodega · entrar y salir · cambiar el PIN, o crear otro con un código · ver y cerrar celulares · todo el panel |
 | **Lo que falta programar, decidido** | descargar los datos (025), borrar la cuenta (027), y anonimizar o entregar los datos de un cliente (026): sí. Ocultar (026) y crear un vendedor (023): no. Quitarle el acceso o restablecerle el PIN (023): sí |
 
 En la app, sin servidor, siguen: imprimir, enviar por WhatsApp y recordar una deuda.
 
-Son 14 operaciones en la primera fila ✔ (contadas en `cliente/openapi.json`). Una prueba exige que toda operación que escribe esté en una de las filas: una ruta nueva sin clasificar la hace fallar.
+Son 14 operaciones en la primera fila ✔ (contadas en `cliente/openapi.json`). De las 30 que no son GET, quedan vender y 15 que siguen igual ✔. Una prueba exige que toda operación que escribe esté en una de las filas: una ruta nueva sin clasificar la hace fallar.
 
 ## Ventas que llegan
 
@@ -79,6 +81,8 @@ Solo ver desde el 2027-01-12, 00:00:00 ✔:
 - **Un fiado** entra igual y sube la deuda.
 - La respuesta trae `productos` y `cliente` como siempre: quien mira puede verlos.
 - **Tope**: si ya llegaron 2 500 ventas marcadas desde que empezó «Solo ver», la siguiente recibe 429 `ventas_en_espera` y **sigue en la cola** del celular; al activar entra sola. Son cinco celulares con la cola llena (RNF-04 y S10): nadie de buena fe llega. Mirarlo toma 2 milisegundos con 200 000 ventas ✔.
+  - Solo espera la que llevaría la marca. Una hecha antes de quedar en «Solo ver» entra siempre.
+  - Cuentan las marcadas que llegaron desde `solo_ver_desde`. Si se activa y después se deshace, la cuenta empieza otra vez.
 
 ## `MiSuscripcion`
 
@@ -89,7 +93,7 @@ Solo ver desde el 2027-01-12, 00:00:00 ✔:
 | `quedan` | cuántos días faltan para `ultimo_dia`; 0 es hoy. Vacío en `gracia` y `solo_ver` |
 | `vende_hasta_hoy` | hoy es `vende_hasta` |
 | `celulares` | cuántos a la vez: 1 o 5, de `Plan` |
-| `cambio_hoy` | el administrador movió el plan hoy, y hay un pago que vale |
+| `cambio_hoy` | el administrador movió el plan hoy, y hay un pago que vale: `pago_hasta` no está vacío |
 
 | Hoy | Prueba hasta | Pagado hasta | `estado` | `vende_hasta` | `quedan` | `vende_hasta_hoy` |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -101,6 +105,8 @@ Solo ver desde el 2027-01-12, 00:00:00 ✔:
 | 2027-02-25 | 2027-01-06 | 2027-02-28 | `activa` | 2027-03-05 | 3 | no |
 
 Ni montos, ni pagos, ni quién lo anotó.
+
+El día en que se instala esta versión, `cambio_hoy` sale también en las bodegas que ya tenían un pago. Se deja así: lo que dice es cierto, y al día siguiente se va.
 
 ## Avisos antes de vencer
 

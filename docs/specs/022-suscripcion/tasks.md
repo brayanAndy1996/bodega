@@ -2,13 +2,17 @@
 
 Empieza cuando la 020 y la 021 estén cerradas; P1 no espera. Cada agente **escribe solo en las carpetas de su tarea**. Contexto de todos: `spec.md` y `contrato/valores.md`. Los commits los hace el orquestador; si tocan pruebas, van aparte como `test(022): …`. Pruebas de la app con `--maxWorkers=2`, y un proceso pesado a la vez. Nivel B: sin escenarios reservados, y un ataque corto.
 
+**El esqueleto está hecho sobre `790fb09`** y no trae pruebas, `cliente/`, `.sqlx/` ni dependencias. Trae ya hechos la migración, los códigos y sus mensajes, los 403 y el 429 del contrato, y que vender y «Ya revisé» usen `confirmar_aunque_solo_ver`. `GET /v1/dueno/suscripcion` da 401 y 403, y al dueño le llega a un `todo!()`. Lo que calla, en `plan.md`, «Ojo».
+
+**Tras K1 no compila ninguna prueba de `datos/`** hasta que T1 ponga `ahora: pedida.llega` en `comun/ventas.rs`: es lo primero. `servidor/` compila.
+
 **Ninguna imagen, texto ni prueba lleva un precio o un número de WhatsApp de verdad.** El contacto de ejemplo es `900 000 009`.
 
 | ID | Rol | Modelo · esfuerzo | Depende de | TDD | ADV | ∥ | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta T3 | hecha |
-| K0 | arquitecto | Opus · medium | 021 cerrada | — | — | ∥ P1 | pendiente |
-| K1 | orquestador | — | K0 | — | — | no | pendiente |
+| K0 | arquitecto | Opus · medium | 021 programada | — | — | ∥ P1 | hecha |
+| K1 | orquestador | — | K0, 021 cerrada | — | — | no | pendiente |
 | K2 | frontend | Sonnet · low | K1 | — | — | ∥ T1, T2 | pendiente |
 | T1 | tester | Opus · high | K1 | rojo | — | ∥ T2, T3 | pendiente |
 | T2 | tester | Sonnet · high | K1 | rojo | — | ∥ T1, T3 | pendiente |
@@ -32,9 +36,9 @@ Hacer: las 24 imágenes, con las piezas que ya hay. El aviso, en el gris de las 
 Hecho cuando: están la fuente, la imagen y su fila en el README, y «Pantallas que faltan» ya no nombra la suscripción.
 
 ### K0 · El esqueleto
-Contexto: `plan.md` («Contratos», «Ojo» y «Qué supone»), `contrato/openapi.json`, `api/crates/` con la 021 dentro
+Contexto: `plan.md` («Contratos», «Ojo» y «Qué usa»), `contrato/openapi.json`, `api/crates/` con la 021 dentro
 Escribe en: `docs/specs/022-suscripcion/contrato/`, desde un clon temporal
-Hacer: `esqueleto.patch`: tipos, dos códigos con su mensaje, migración, ruta y firmas con `todo!()`. `confirmar` se queda como está hasta B1, para que las suites corran. Correrlas y completar la tabla del final. Si lo programado difiere de «Qué supone», corregir esta spec antes.
+Hacer: `esqueleto.patch`: tipos, dos códigos con su mensaje, migración, ruta y firmas con `todo!()`. `confirmar` se queda como está hasta B1, para que las suites corran. Correrlas y completar la tabla del final. Si lo programado difiere de lo que usa esta spec, corregirla antes.
 Hecho cuando: calza con `git apply --3way`, compila y su OpenAPI trae lo de `openapi.json`.
 
 ### K1 · Aplicar el contrato
@@ -46,7 +50,7 @@ Hecho cuando: `cliente/openapi.json` tiene la operación nueva y no falta nada d
 ### K2 · El cliente
 Contexto: `cliente/src/acceso.ts`, `cliente/openapi.json`
 Escribe en: `cliente/src/acceso.ts`
-Hacer: los dos códigos en `CODIGOS`, los tipos, y la firma de `verSuscripcion`, que por ahora lanza «falta».
+Hacer: los dos códigos en `CODIGOS`, los tipos, `solo_ver: false` por ahora en lo que da `leerLista`, y la firma de `verSuscripcion`, que lanza «falta».
 Hecho cuando: `npm run tipos` en verde.
 
 ## Pruebas en rojo
@@ -54,13 +58,13 @@ Hecho cuando: `npm run tipos` en verde.
 ### T1 · Dominio y datos
 Contexto: la tabla del final, `plan.md` («Contratos» y «Ojo»), `valores.md` («Desde cuándo» a «`MiSuscripcion`»), `api/crates/{dominio,datos}/{src,tests}/`
 Escribe en: `api/crates/{dominio,datos}/tests/`
-Hacer: CA-1, CA-5 y CA-7 a CA-13. La columna y `Plazo::situacion`, comparadas en 400 fechas al azar. La carrera de CA-9, cien rondas. «Siempre cuadra» suma la marca nueva. Con 200 000 ventas, el tope no hace lenta la siguiente.
+Hacer: CA-1, CA-5 y CA-7 a CA-13. La columna y `Plazo::situacion`, comparadas en 400 fechas al azar. La carrera de CA-9, cien rondas. «Siempre cuadra» suma la marca nueva, y sus ventas se guardan con `confirmar_aunque_solo_ver`. A las bases viejas se les prestan las dos columnas, como hace `prestar_las_columnas_de_la_017`. Con 200 000 ventas, el tope no hace lenta la siguiente.
 Hecho cuando: todo compila, cada prueba nueva falla por su `todo!()` o por lo que falta, e informas cuáles viejas cambiaron y por qué.
 
 ### T2 · Servidor
 Contexto: `contrato/openapi.json`, `valores.md` («Errores» a «`MiSuscripcion`»), `api/crates/servidor/{src,tests}/`
 Escribe en: `api/crates/servidor/tests/`
-Hacer: CA-1 a CA-8 por la ruta. CA-2 y CA-3 recorren `openapi.json`: cada operación con un pedido que hoy entra, y la base y la carpeta de fotos comparadas antes y después. Aislamiento de la ruta nueva.
+Hacer: CA-1 a CA-8 por la ruta. CA-2 y CA-3 recorren `openapi.json`: cada operación con un pedido que hoy entra, y la base, menos `sesiones`, y la carpeta de fotos comparadas antes y después. Aislamiento de la ruta nueva.
 Hecho cuando: todo compila, cada prueba nueva falla por lo que falta, e informas cuáles viejas cambiaron y por qué.
 
 ### T3 · App
@@ -74,7 +78,7 @@ Hecho cuando: cada prueba nueva falla porque falta su función, su pantalla o su
 ### B1 · Servidor
 Contexto: `valores.md`, `plan.md`, ADR 0006, 0007 y 0016, `api/crates/datos/src/{lib,ventas,marcadas}.rs`, `api/crates/servidor/src/{fallo,ventas,marcadas,fotos,productos}.rs`
 Escribe en: `api/crates/{dominio,datos,servidor}/src/`, `api/.sqlx/` (con `scripts/preparar-sql.sh`)
-Hacer: los `todo!()`; que `confirmar` frene; y vender, con su regla, su marca y su tope, mirados con el candado. Las rutas que guardan no se tocan, menos `fotos.rs`, `marcadas.rs` y `ventas.rs`, y la descripción de su 403.
+Hacer: los `todo!()`; que `confirmar` frene; y vender, con su regla, su marca y su tope, mirados con el candado. Las rutas que guardan no se tocan, menos `fotos.rs`: el esqueleto ya trae sus respuestas. `hoy` y `leer_dia` de `datos`, y `escrito`, `plan_escrito` y `estado_de` de `panel.rs`, se comparten y no se copian.
 Hecho cuando: `scripts/con-postgres.sh cargo test --workspace` y clippy en verde, y `infra/ci/generados.sh` no cambia nada.
 
 ### F1 · Lo que no es pantalla
@@ -92,7 +96,7 @@ Hecho cuando: `npm run lint && npm run tipos && npm test` en verde y `npx expo e
 ### I1 · Entorno
 Contexto: `.github/workflows/nivel-2.yml`, `README.md`, los pasos de la 020 y la 021
 Escribe en: `.github/`, `README.md`
-Hacer: en nivel-2, vencer la bodega inventada en la base, comprobar un 403 al anotar un gasto y un 201 al vender, activarla con el panel y anotar el gasto. En README, cómo vencer y activar una bodega para probar.
+Hacer: en nivel-2, vencer la bodega inventada en la base (`prueba_hasta` y `suscripcion_en`, con `mb_migra`), comprobar un 403 al anotar un gasto y un 201 al vender, activarla con el panel y anotar el gasto. En README, cómo vencer y activar una bodega para probar.
 Hecho cuando: los pasos nuevos pasan con `docker compose` desde cero.
 
 ## Control
@@ -129,18 +133,23 @@ Hecho cuando: los dos niveles del CI en verde.
 
 ## Pruebas de specs anteriores que cambian
 
-**Por lectura, no medido**: lo completa K0 corriendo las suites con su esqueleto, y otra vez con `confirmar` frenando.
+Medido sobre `790fb09`. Rust, sin el esqueleto: 1 681 pasan. Con él, los pasos de K1 y el campo `ahora` puesto en `comun/ventas.rs`: 1 608 pasan y 73 fallan. Con B1 imitado y `confirmar` frenando serían 80: la fila 7 pasa y se suman las 8 de la 3. **Ninguna falla porque `confirmar` frene.**
+
+La app, con K1 y K2 hechos: 9 485 pasan y 5 fallan. El panel: 672 pasan. Las dos últimas filas son **por lectura**: dependen de F1 y F2.
 
 | Qué | Por qué | Tarea |
 | --- | --- | --- |
-| `datos/tests/adversarial_permisos.rs` | Dos columnas más en `bodegas`: se suman a lo que nadie puede escribir | T1 |
-| Las de `datos/tests/` que arman una `Venta`: `base_{ventas,por_kilo,fiar,anular,anular_fiado,lista,marcadas,entregas,migracion}.rs` y `comun/{ventas,resumen}.rs` | Un campo más, `ahora`: no compilan | T1 |
-| «Siempre cuadra», en `datos/tests/comun/` y `servidor/tests/comun/` | Una marca más | T1, T2 |
-| Las que comparan permisos o columnas antes y después de migrar | Migran hasta la 0018 | T1 |
+| No compila ninguna de `datos/tests/`: arma la venta `comun/ventas.rs`, y solo ahí | Un campo más, `ahora` | T1 |
+| Migran y comparan las filas, 23. En `datos/tests/`, 11: `adversarial_{anular,fiar,por_kilo}.rs` y 8 de `base_migracion.rs`. En `servidor/tests/`, 12: `adversarial_ventas.rs` y `base_{anulacion,cerrar_celular,escenarios_008,escenarios_009,fiados,marcadas,pagos_reglas,por_kilo,productos,stock,ventas}.rs` | Dos columnas más en `bodegas`. Una vale la hora de migrar: se quitan antes de comparar | T1, T2 |
+| Escriben en una base vieja con el código nuevo, 19. En `datos/tests/`, 9 de las de arriba y 8 que hoy pasan y **fallan recién con B1**: `base_{avisos,codigos_migracion,fotos,gastos,panel_migracion}.rs` y tres `ca_12_…` de `base_migracion.rs`. En `servidor/tests/`, `base_escenarios_{008,009}.rs` | `escribir` lee `solo_ver_desde`, que esa base no tiene. Se le presta antes y se quita al migrar | T1, T2 |
+| Comparan la lista de productos letra por letra, 37 en 14 archivos de `servidor/tests/`: casi todas, por `SIN_PRODUCTOS` de `comun/mod.rs`; además `base_{fotos,productos,stock,aislamiento}.rs` | Un campo más, `solo_ver`, el último | T2 |
 | `servidor/tests/base_aislamiento.rs`, sus cuatro `ca_08_…` | Una operación sin caso | T2 |
-| `servidor/tests/costos.rs`, `cuerpos.rs` y `base_token_cerrado.rs` | Recorren `openapi.json`: se mira que la ruta nueva pase | T2 |
-| Las de la 020 que venden o anotan con una bodega en «Solo ver», si hay | Ahora se frena | T2 |
-| `app/src/acceso/tests/apoyo.ts` y las que responden `/v1/productos` con todos sus campos, si alguna los compara | Un campo más | T3 |
+| `servidor/tests/costos.rs`: `ca_09_las_ventas_hechas_…`, `ca_10_vender_…` y `ca_15_toda_ruta_del_dueno_avisa_su_403`; `clientes.rs`: `ca_14_…` | Un 403 o un 429 más, y «solo_dueno o solo_ver» | T2 |
+| `servidor/tests/base_costos.rs`: `ca_15_un_vendedor_recibe_403_…` | Entra como dueño a la ruta nueva: espera a B1, sin cambiarla | — |
+| `servidor/tests/base_escenarios_021.rs`, 4 de 5 | Mueven toda columna con hora, y `solo_ver_desde` la calcula la base: se deja fuera, como `prueba_hasta` | T2 |
+| `adversarial_permisos.rs`, «Siempre cuadra» y las de la 020 pasan sin cambios | Se les agrega lo nuevo por CA-11 y CA-5 | T1, T2 |
+| `app/src/productos/cliente.test.ts`: `bajarProductos`, cinco de CA-13 | Comparan la lista entera: trae `solo_ver`. Quedan en rojo desde K2 | T3 |
+| `app/src/acceso/tests/apoyo.ts`: su servidor simulado | Responde la ruta nueva y manda `solo_ver` | T3 |
 | Las de «Ajustes» e «Inicio» que cuentan filas o pedidos | Una fila y un pedido más | T3 |
 
 ## Para `POR-PROBAR.md`

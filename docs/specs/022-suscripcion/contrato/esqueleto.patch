@@ -1,0 +1,664 @@
+diff --git a/api/crates/contratos/src/errores.rs b/api/crates/contratos/src/errores.rs
+index 1bcfaa2fdf5dea1c617bfade74f1bc866c245931..4602fe05368d98ec77ffb9743f3f785a35b2f8cf 100644
+--- a/api/crates/contratos/src/errores.rs
++++ b/api/crates/contratos/src/errores.rs
+@@ -51,6 +51,8 @@ pub enum CodigoError {
+     ProveedorInvalido,
+     /// 403: la ruta es solo para el dueño.
+     SoloDueno,
++    /// 403: la bodega está en «Solo ver». Se mira todo y no se guarda nada nuevo.
++    SoloVer,
+     /// 409: el stock se movió mientras la persona contaba. Va con el producto de ahora.
+     StockCambiado,
+     /// 409: el producto ya no se vende por unidad, o por kilo, como decía el pedido. Va con el
+@@ -62,6 +64,9 @@ pub enum CodigoError {
+     VentaInvalida,
+     /// 409: ese identificador ya es de otra venta. Queda la primera, sin cambios.
+     VentaYaGuardada,
++    /// 429: ya llegaron demasiadas ventas hechas en «Solo ver». No se guardó: la app la deja en la cola
++    /// y entra al activarse el plan.
++    VentasEnEspera,
+     /// 404: la bodega no tiene esa venta.
+     VentaNoExiste,
+     /// 409: otra persona, u otro celular, la anuló antes.
+diff --git a/api/crates/contratos/src/lib.rs b/api/crates/contratos/src/lib.rs
+index 1e4358912c16b187620d0a82a84438d56b03185b..4064103628571f1891c1e3b82c0f44de8fd562d8 100644
+--- a/api/crates/contratos/src/lib.rs
++++ b/api/crates/contratos/src/lib.rs
+@@ -32,6 +32,7 @@ mod panel;
+ mod productos;
+ mod resumen;
+ mod stock;
++mod suscripcion;
+ mod ventas;
+ 
+ pub use acceso::{
+@@ -68,6 +69,7 @@ pub use stock::{
+     Costo, DatosCorreccion, DatosLlegada, DatosLlegadaDueno, DatosProductoDueno, MotivoCorreccion,
+     ProductoDueno,
+ };
++pub use suscripcion::MiSuscripcion;
+ pub use ventas::{
+     AlAnular, DatosAnulacion, DatosVenta, LineaDeVenta, LineaGuardada, MedioDePago, Pago,
+     SumaDelDia, VentaAnulada, VentaDeLista, VentaDetalle, VentaGuardada, VentasDelDia,
+diff --git a/api/crates/contratos/src/marcadas.rs b/api/crates/contratos/src/marcadas.rs
+index 0bc41be4cb75872e3a9d45da3e27b91bcaa44ca5..f64ad23c58b2e1f79ae5196bcf6183a64e9e1480 100644
+--- a/api/crates/contratos/src/marcadas.rs
++++ b/api/crates/contratos/src/marcadas.rs
+@@ -26,7 +26,7 @@ pub struct VentaMarcada {
+     /// Todavía no la revisó el dueño.
+     pub nueva: bool,
+     /// Uno por cada marca, en el orden en que está escrito `Motivo`.
+-    #[schema(min_items = 1, max_items = 6)]
++    #[schema(min_items = 1, max_items = 7)]
+     pub motivos: Vec<Motivo>,
+ }
+ 
+@@ -69,6 +69,8 @@ pub enum Motivo {
+         #[schema(minimum = 0, example = 0)]
+         mas: i64,
+     },
++    /// Se hizo cuando la bodega ya estaba en «Solo ver».
++    EnSoloVer,
+ }
+ 
+ #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+diff --git a/api/crates/contratos/src/productos.rs b/api/crates/contratos/src/productos.rs
+index f93617cf4e679f4ce1b4d62484ed6de8209984c3..c077599ddfc9b5ea8e5a73e9cc6df4ee61968c9e 100644
+--- a/api/crates/contratos/src/productos.rs
++++ b/api/crates/contratos/src/productos.rs
+@@ -88,6 +88,8 @@ pub struct ListaProductos {
+     pub productos: Vec<Producto>,
+     /// Falta más: hay que pedir otra vez desde la `version` del último.
+     pub hay_mas: bool,
++    /// La bodega está en «Solo ver»: no se puede empezar una venta ni anotar nada. Va en cada página.
++    pub solo_ver: bool,
+ }
+ 
+ /// Cuerpo de los 409 al guardar un producto, su foto o su stock: un error con el producto que choca.
+diff --git a/api/crates/contratos/src/suscripcion.rs b/api/crates/contratos/src/suscripcion.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..efb3dec11502319cc96a7bbc9c30080d137e8a8e
+--- /dev/null
++++ b/api/crates/contratos/src/suscripcion.rs
+@@ -0,0 +1,29 @@
++//! Lo que el dueño ve de su plan (spec 022, RF-004). Aquí no hay montos ni pagos.
++
++use serde::{Deserialize, Serialize};
++use utoipa::ToSchema;
++
++use crate::{EstadoDeBodega, Plan};
++
++/// Lo que el dueño ve de su plan.
++#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++pub struct MiSuscripcion {
++    pub plan: Plan,
++    pub estado: EstadoDeBodega,
++    /// El último día de Lima cubierto por la prueba o por lo pagado.
++    #[schema(pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", example = "2027-02-06")]
++    pub ultimo_dia: String,
++    /// El último día de gracia: después queda en «Solo ver».
++    #[schema(pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", example = "2027-02-11")]
++    pub vende_hasta: String,
++    /// Días que faltan para `ultimo_dia`; 0 es hoy. Vacío si ya pasó.
++    #[schema(minimum = 0, example = 3)]
++    pub quedan: Option<i32>,
++    /// Hoy es `vende_hasta`.
++    pub vende_hasta_hoy: bool,
++    /// Cuántos pueden estar abiertos a la vez.
++    #[schema(minimum = 1, example = 5)]
++    pub celulares: i32,
++    /// El administrador movió el plan hoy, y hay un pago que vale.
++    pub cambio_hoy: bool,
++}
+diff --git a/api/crates/datos/migrations/0019_solo_ver.sql b/api/crates/datos/migrations/0019_solo_ver.sql
+new file mode 100644
+index 0000000000000000000000000000000000000000..ccc2c796e6f55d2ebb5b7d8c1ae3c1335b691087
+--- /dev/null
++++ b/api/crates/datos/migrations/0019_solo_ver.sql
+@@ -0,0 +1,37 @@
++-- Desde cuándo una bodega está en «Solo ver», y las ventas hechas estando así (spec 022; RF-005 y RF-087;
++-- ADR 0016).
++
++-- La última vez que el administrador movió el plan. En las que ya estaban, cuándo se instaló esto.
++ALTER TABLE bodegas ADD COLUMN suscripcion_en timestamptz NOT NULL DEFAULT now();
++
++-- Las 00:00 de Lima que siguen al último día de gracia, o `suscripcion_en` si fue después: al deshacer un
++-- pago no se rechaza lo que se vendió con derecho. Los 5 días son `DIAS_DE_GRACIA`, de `dominio`. Se suman
++-- en UTC porque la base solo guarda lo que no depende de la zona de nadie; en Lima un día dura siempre 24
++-- horas.
++ALTER TABLE bodegas ADD COLUMN solo_ver_desde timestamptz NOT NULL GENERATED ALWAYS AS (greatest(
++    (greatest(prueba_hasta, pago_hasta) AT TIME ZONE 'UTC' + interval '5 days') AT TIME ZONE 'UTC',
++    suscripcion_en)) STORED;
++
++-- La de la 0017, que ahora anota además cuándo se movió. Todo lo que no se repite aquí se pierde. El
++-- disparador y quién puede usarla siguen como estaban.
++CREATE OR REPLACE FUNCTION mover_suscripcion() RETURNS trigger LANGUAGE plpgsql
++    SECURITY DEFINER SET search_path = '' AS $$
++BEGIN
++    UPDATE public.bodegas SET plan = NEW.plan, pago_hasta = NEW.hasta, suscripcion_en = now()
++     WHERE id = NEW.bodega_id
++       AND (plan, pago_hasta) IS NOT DISTINCT FROM (NEW.plan_antes, NEW.hasta_antes);
++    IF NOT FOUND THEN
++        RAISE EXCEPTION 'el pago no parte de cómo está la bodega';
++    END IF;
++    RETURN NULL;
++END
++$$;
++
++ALTER TABLE ventas
++    DROP CONSTRAINT ventas_marcas_check,
++    ADD CONSTRAINT ventas_marcas_check CHECK (
++        marcas <@ ARRAY['total_distinto', 'precio_distinto', 'forma_cambiada', 'hora_corregida',
++                        'tras_un_cierre', 'llego_tras_contar', 'en_solo_ver']
++    );
++
++-- Ningún permiso nuevo: `mb_tienda` ya lee toda la fila de su bodega, y nadie escribe estas dos columnas.
+diff --git a/api/crates/datos/src/lib.rs b/api/crates/datos/src/lib.rs
+index ed4c52f33da66cc85c4bade3eca96802f753bc07..2102b4e2dfeeb5b8c2568eef3b46b2090fb15e5b 100644
+--- a/api/crates/datos/src/lib.rs
++++ b/api/crates/datos/src/lib.rs
+@@ -25,6 +25,7 @@ mod pagos;
+ mod permisos;
+ mod productos;
+ mod resumen;
++mod solo_ver;
+ mod stock;
+ mod suscripcion;
+ mod ventas;
+@@ -57,6 +58,7 @@ pub use marcadas::{
+ pub use pagos::{Pagado, PagoAnulado, PagoDeCliente};
+ pub use productos::{DatosProducto, Guardado, PAGINA, Producto};
+ pub use resumen::{DiaVendido, Ganancia, Ganancias, Gastado, MasVendido, Periodo, Resumen};
++pub use solo_ver::{Suscripcion, es_solo_ver};
+ pub use sqlx::Error;
+ pub use stock::{Correccion, DeCompra, Llegada, Motivo, Movido};
+ pub use suscripcion::{
+diff --git a/api/crates/datos/src/marcadas.rs b/api/crates/datos/src/marcadas.rs
+index b9d1c498d8373c03c42386038ea240bd472e10cf..a5fac48e2c1d5e916ed457b76d48d5857474ed14 100644
+--- a/api/crates/datos/src/marcadas.rs
++++ b/api/crates/datos/src/marcadas.rs
+@@ -38,6 +38,7 @@ pub enum PorQue {
+     PrecioDistinto(Varios<ConOtroPrecio>),
+     FormaCambiada(Varios<DeOtraForma>),
+     LlegoTrasContar(Varios<Contado>),
++    EnSoloVer,
+ }
+ 
+ /// Los primeros tres productos, sin repetir, y cuántos más hay.
+diff --git a/api/crates/datos/src/solo_ver.rs b/api/crates/datos/src/solo_ver.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..e87d9ec58b5b8d9be28e6310751e1ebd3ae4085e
+--- /dev/null
++++ b/api/crates/datos/src/solo_ver.rs
+@@ -0,0 +1,63 @@
++//! El plan de la bodega fijada, y si está en «Solo ver» (spec 022, RF-004 y RF-005; ADR 0016), con el rol
++//! `mb_tienda`. Lo que hace el administrador está en `suscripcion.rs`.
++
++use dominio::celulares::Plan;
++use dominio::dia::Dia;
++use dominio::suscripcion::Plazo;
++
++use crate::{Escritura, Lectura};
++
++/// La bodega está en «Solo ver»: no se guardó nada. Va dentro de un [`crate::Error`]; se reconoce con
++/// [`es_solo_ver`].
++#[derive(Debug)]
++struct EnSoloVer;
++
++impl std::fmt::Display for EnSoloVer {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        f.write_str("la bodega está en «Solo ver»")
++    }
++}
++
++impl std::error::Error for EnSoloVer {}
++
++/// Si algo no se guardó porque la bodega está en «Solo ver». No es una falla.
++pub fn es_solo_ver(error: &crate::Error) -> bool {
++    matches!(error, sqlx::Error::Decode(causa) if causa.is::<EnSoloVer>())
++}
++
++/// El plan de una bodega y hasta cuándo está cubierta.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct Suscripcion {
++    /// El de Lima, según la base.
++    pub hoy: Dia,
++    pub plan: Plan,
++    pub plazo: Plazo,
++    /// El administrador movió el plan hoy, y hay un pago que vale.
++    pub cambio_hoy: bool,
++}
++
++impl Lectura {
++    /// Si la bodega está ahora en «Solo ver», según el reloj de la base.
++    pub async fn esta_en_solo_ver(&mut self) -> Result<bool, sqlx::Error> {
++        todo!("spec 022, B1")
++    }
++
++    /// El plan de la bodega, como lo ve su dueño.
++    pub async fn suscripcion(&mut self) -> Result<Suscripcion, sqlx::Error> {
++        todo!("spec 022, B1")
++    }
++}
++
++impl Escritura {
++    /// Si la bodega estaba en «Solo ver» al tomar el candado. Es para lo que hace algo fuera de la base
++    /// antes de [`Escritura::confirmar`], como escribir una foto en el disco.
++    pub fn esta_en_solo_ver(&self) -> bool {
++        todo!("spec 022, B1")
++    }
++
++    /// Guarda los cambios aunque la bodega esté en «Solo ver». La usan solo vender, que tiene su regla, y
++    /// «Ya revisé».
++    pub async fn confirmar_aunque_solo_ver(self) -> Result<(), sqlx::Error> {
++        self.0.tx.commit().await
++    }
++}
+diff --git a/api/crates/datos/src/ventas.rs b/api/crates/datos/src/ventas.rs
+index a5b2ab8b7f51f3b99c780de82aa40cbdd0c0b819..6b16ba2b6ef5f114aaf3d75b292e40e2ca09e87c 100644
+--- a/api/crates/datos/src/ventas.rs
++++ b/api/crates/datos/src/ventas.rs
+@@ -26,6 +26,8 @@ pub struct Venta<'a> {
+     pub reloj: i64,
+     /// Cuándo se hizo, según el servidor. `None`: fuera de plazo.
+     pub momento: Option<Momento>,
++    /// Cuándo llegó, según el servidor. Con las dos de arriba dice si se hizo en «Solo ver».
++    pub ahora: i64,
+ }
+ 
+ /// Una línea de la venta, con su importe ya calculado.
+@@ -184,6 +186,10 @@ pub enum Vendido {
+     },
+     /// Se hizo cuando ya no se podía vender, y habían pasado más de 3 días.
+     FueraDePlazo,
++    /// Se hizo más de 3 días después de quedar la bodega en «Solo ver».
++    TardeEnSoloVer,
++    /// Ya llegaron demasiadas hechas en «Solo ver»: tiene que esperar en el celular.
++    EnEspera,
+     /// Ese identificador ya es de otra venta.
+     YaGuardada,
+     /// La bodega no tiene alguno de los productos.
+diff --git a/api/crates/dominio/src/horas.rs b/api/crates/dominio/src/horas.rs
+index bec6e2e8016e6b8fdb85c8bf57234812ca2882c3..f15acfcb5f797cc2cd747cc4fb90c12684f6e5b1 100644
+--- a/api/crates/dominio/src/horas.rs
++++ b/api/crates/dominio/src/horas.rs
+@@ -1,4 +1,4 @@
+-//! Cuándo se hizo una venta y si todavía se podía vender (RF-087 y RF-088, ADR 0006).
++//! Cuándo se hizo una venta y si todavía se podía vender (RF-087 y RF-088, ADR 0006 y 0016).
+ //!
+ //! Todas las horas son milisegundos desde 1970. El reloj de un celular no es de fiar: de él solo
+ //! se usa cuánto tiempo pasó entre vender y enviar.
+@@ -78,3 +78,13 @@ pub fn situar(relojes: Relojes, sesion: Tramo, apartado: Option<i64>) -> Option<
+         cierre: tras_su_cierre.or(apartado),
+     })
+ }
++
++/// Si una venta se hizo cuando la bodega ya estaba en «Solo ver», que empezó en `desde` (`valores.md` de
++/// la 022, «Ventas que llegan»). `None`: se hizo más de [`PLAZO`] después y no se acepta.
++///
++/// Se suma a [`situar`] y no la cambia. Aquí también se toleran [`TOLERANCIA`], y a un celular que
++/// corrigió su hora no se le mira el plazo.
++pub fn en_solo_ver(relojes: Relojes, desde: i64) -> Option<bool> {
++    let _ = (relojes, desde);
++    todo!("spec 022, B1")
++}
+diff --git a/api/crates/dominio/src/suscripcion.rs b/api/crates/dominio/src/suscripcion.rs
+index 89d7140807c750b0859b2f62522852d351b679fa..f08df69bba034fdca22d81ed778938c60712ccd4 100644
+--- a/api/crates/dominio/src/suscripcion.rs
++++ b/api/crates/dominio/src/suscripcion.rs
+@@ -52,6 +52,17 @@ impl Plazo {
+         fin.mas_dias(-1).unwrap_or(fin)
+     }
+ 
++    /// El último día en que todavía se vende: el último de la gracia.
++    pub fn vende_hasta(self) -> Dia {
++        todo!("spec 022, B1")
++    }
++
++    /// Cuántos días faltan para [`Plazo::ultimo_dia`]; 0 es ese mismo día. `None` si ya pasó.
++    pub fn quedan(self, hoy: Dia) -> Option<u32> {
++        let _ = hoy;
++        todo!("spec 022, B1")
++    }
++
+     /// El primer día que ya no cubre nada.
+     fn fin(self) -> Dia {
+         self.pago.map_or(self.prueba, |pago| pago.max(self.prueba))
+diff --git a/api/crates/servidor/src/clientes.rs b/api/crates/servidor/src/clientes.rs
+index b28cf87b6452a57d0f114eacfea4f2665887fc2a..ca2247a4d9937d274f597a9a567338c61668eb7c 100644
+--- a/api/crates/servidor/src/clientes.rs
++++ b/api/crates/servidor/src/clientes.rs
+@@ -130,6 +130,7 @@ pub async fn listar(
+         (status = 201, description = "Creado", body = Cliente),
+         (status = 400, description = "pedido_invalido", body = ErrorApi),
+         (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 403, description = "solo_ver", body = ErrorApi),
+         (status = 409, description = "cliente_ya_guardado", body = ChoqueCliente),
+         (status = 422, description = "nombre_de_cliente_invalido o celular_invalido", body = ErrorApi),
+         (status = 503, description = "no_disponible", body = ErrorApi)
+@@ -175,7 +176,7 @@ pub async fn crear(
+         (status = 200, description = "Corregido, o ya estaba así", body = Cliente),
+         (status = 400, description = "pedido_invalido", body = ErrorApi),
+         (status = 401, description = "sesion_cerrada", body = ErrorApi),
+-        (status = 403, description = "solo_dueno", body = ErrorApi),
++        (status = 403, description = "solo_dueno o solo_ver", body = ErrorApi),
+         (status = 404, description = "cliente_no_existe", body = ErrorApi),
+         (status = 409, description = "cliente_cambiado", body = ChoqueCliente),
+         (status = 422, description = "nombre_de_cliente_invalido o celular_invalido", body = ErrorApi),
+diff --git a/api/crates/servidor/src/fallo.rs b/api/crates/servidor/src/fallo.rs
+index 6b959092764cdeb339b5b5293a90b5aaa7c47cb9..3a0ef95d67496ce6e6e87d1a92013b975d2723a6 100644
+--- a/api/crates/servidor/src/fallo.rs
++++ b/api/crates/servidor/src/fallo.rs
+@@ -101,6 +101,16 @@ impl Fallo {
+         }
+     }
+ 
++    /// Lo mismo cuando la bodega ya estaba en «Solo ver», y con el mismo código por lo mismo.
++    pub(crate) fn tarde_en_solo_ver() -> Self {
++        Self {
++            mensaje: Some(
++                "Esta venta se hizo más de 3 días después de que tu bodega quedó en «Solo ver». Anótala en tu cuaderno. Si se activa tu plan, toca «Probar otra vez».",
++            ),
++            ..CodigoError::VentaInvalida.into()
++        }
++    }
++
+     /// El mismo fallo con el texto del panel, donde se entra con usuario, contraseña y código.
+     pub(crate) fn en_el_panel(self) -> Self {
+         let mensaje = match self.codigo {
+@@ -156,6 +166,10 @@ impl Fallo {
+ 
+ impl From<datos::Error> for Fallo {
+     fn from(error: datos::Error) -> Self {
++        // La base contestó: con un fallo interno se cerraría la fila de esa bodega.
++        if datos::es_solo_ver(&error) {
++            return CodigoError::SoloVer.into();
++        }
+         Self::interno(&datos::motivo(&error))
+     }
+ }
+@@ -309,6 +323,10 @@ impl IntoResponse for Fallo {
+                 "Escribe el proveedor con letras o números, 60 como máximo, o déjalo vacío.",
+             ),
+             C::SoloDueno => (StatusCode::FORBIDDEN, "Eso solo lo puede ver el dueño."),
++            C::SoloVer => (
++                StatusCode::FORBIDDEN,
++                "Tu bodega está en «Solo ver»: puedes mirar todo, pero no anotar nada nuevo.",
++            ),
+             C::StockCambiado => (
+                 StatusCode::CONFLICT,
+                 "El stock cambió mientras contabas. Revisa tu cuenta y guarda otra vez.",
+@@ -329,6 +347,10 @@ impl IntoResponse for Fallo {
+                 StatusCode::CONFLICT,
+                 "Esta venta ya se había guardado con otros datos. Vale la primera.",
+             ),
++            C::VentasEnEspera => (
++                StatusCode::TOO_MANY_REQUESTS,
++                "Hay muchas ventas por entrar. Siguen guardadas en este celular y entrarán cuando se active el plan.",
++            ),
+             C::VentaNoExiste => (StatusCode::NOT_FOUND, "Esa venta no está en tus cuentas."),
+             C::VentaYaAnulada => (
+                 StatusCode::CONFLICT,
+diff --git a/api/crates/servidor/src/fotos.rs b/api/crates/servidor/src/fotos.rs
+index 2c2fe0cd621d350a5c6e27c89ab6d0bcd38f4d8f..00743c12e663319f979bc1f18cb2077476a0b85b 100644
+--- a/api/crates/servidor/src/fotos.rs
++++ b/api/crates/servidor/src/fotos.rs
+@@ -310,6 +310,7 @@ impl Puesto<'_> {
+         (status = 200, description = "El producto con su foto, o ya la tenía", body = Producto),
+         (status = 400, description = "pedido_invalido", body = ErrorApi),
+         (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 403, description = "solo_ver", body = ErrorApi),
+         (status = 404, description = "producto_no_existe", body = ErrorApi),
+         (status = 409, description = "foto_cambiada o tope_de_fotos", body = ChoqueProducto),
+         (status = 422, description = "foto_invalida", body = ErrorApi),
+@@ -451,6 +452,7 @@ async fn recibir_y_poner(
+         (status = 200, description = "El producto sin foto, o ya no tenía", body = Producto),
+         (status = 400, description = "pedido_invalido", body = ErrorApi),
+         (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 403, description = "solo_ver", body = ErrorApi),
+         (status = 404, description = "producto_no_existe", body = ErrorApi),
+         (status = 409, description = "foto_cambiada", body = ChoqueProducto),
+         (status = 503, description = "no_disponible", body = ErrorApi)
+diff --git a/api/crates/servidor/src/gastos.rs b/api/crates/servidor/src/gastos.rs
+index 45a7e79496345b9c64aac04f42fbeb8b55c2a63e..ef5be28fb10288ddc36cc78eec364622be030121 100644
+--- a/api/crates/servidor/src/gastos.rs
++++ b/api/crates/servidor/src/gastos.rs
+@@ -149,7 +149,7 @@ pub async fn ver(
+         (status = 201, description = "Anotado", body = Gasto),
+         (status = 400, description = "pedido_invalido", body = ErrorApi),
+         (status = 401, description = "sesion_cerrada", body = ErrorApi),
+-        (status = 403, description = "solo_dueno", body = ErrorApi),
++        (status = 403, description = "solo_dueno o solo_ver", body = ErrorApi),
+         (status = 409, description = "gasto_ya_guardado", body = ErrorApi),
+         (status = 422, description = "concepto_invalido, gasto_invalido o fecha_invalida", body = ErrorApi),
+         (status = 503, description = "no_disponible", body = ErrorApi)
+@@ -204,7 +204,7 @@ pub async fn anotar(
+         (status = 200, description = "Quedó quitado, ahora o antes", body = Gasto),
+         (status = 400, description = "pedido_invalido", body = ErrorApi),
+         (status = 401, description = "sesion_cerrada", body = ErrorApi),
+-        (status = 403, description = "solo_dueno", body = ErrorApi),
++        (status = 403, description = "solo_dueno o solo_ver", body = ErrorApi),
+         (status = 404, description = "gasto_no_existe", body = ErrorApi),
+         (status = 503, description = "no_disponible", body = ErrorApi)
+     )
+diff --git a/api/crates/servidor/src/hechas.rs b/api/crates/servidor/src/hechas.rs
+index edd13f0872b4c54fe906e1aab9da9461f0491a05..863e6fb87782d284886eb48717e1c9bca02f48dd 100644
+--- a/api/crates/servidor/src/hechas.rs
++++ b/api/crates/servidor/src/hechas.rs
+@@ -207,6 +207,7 @@ pub async fn ver(
+         (status = 201, description = "Anulada", body = VentaAnulada),
+         (status = 400, description = "pedido_invalido", body = ErrorApi),
+         (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 403, description = "solo_ver", body = ErrorApi),
+         (status = 404, description = "venta_no_existe", body = ErrorApi),
+         (status = 409, description = "venta_ya_anulada", body = ErrorApi),
+         (status = 503, description = "no_disponible", body = ErrorApi)
+diff --git a/api/crates/servidor/src/lib.rs b/api/crates/servidor/src/lib.rs
+index d1abbf8abcdf5e7fd04c1540293af41b5d97290d..5930290b07ed96cca93a5d9b5080e631b9c5b96f 100644
+--- a/api/crates/servidor/src/lib.rs
++++ b/api/crates/servidor/src/lib.rs
+@@ -54,6 +54,7 @@ mod productos;
+ mod resumen;
+ mod sesion;
+ mod stock;
++mod suscripcion;
+ mod ventas;
+ 
+ pub use administrador::{NoSeGuardo, crear_administrador};
+@@ -234,6 +235,7 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
+         pin_olvidado::crear,
+         celulares::ver,
+         celulares::cerrar,
++        suscripcion::ver,
+         productos::listar,
+         productos::guardar,
+         fotos::poner,
+@@ -392,6 +394,7 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
+             "/v1/dueno/celulares/{celular_id}",
+             delete(celulares::cerrar),
+         )
++        .route("/v1/dueno/suscripcion", get(suscripcion::ver))
+         .route("/v1/productos", get(productos::listar))
+         .route("/v1/productos/{producto_id}", put(productos::guardar))
+         .route(
+diff --git a/api/crates/servidor/src/marcadas.rs b/api/crates/servidor/src/marcadas.rs
+index b7392b74d68ee90dd6ffe405bf2cb9d212bb84b1..4eded325b51d8712bb30eae212c987866f66dca1 100644
+--- a/api/crates/servidor/src/marcadas.rs
++++ b/api/crates/servidor/src/marcadas.rs
+@@ -65,6 +65,7 @@ fn motivo(por_que: PorQue) -> Motivo {
+                 mas: varios.mas,
+             }
+         }
++        PorQue::EnSoloVer => Motivo::EnSoloVer,
+     }
+ }
+ 
+@@ -152,7 +153,7 @@ pub async fn revisar(
+     let revisar = async {
+         let mut escritura = estado.base.escribir(quien.bodega).await?;
+         let nuevas = escritura.revisar_marcadas(hasta).await?;
+-        escritura.confirmar().await?;
++        escritura.confirmar_aunque_solo_ver().await?;
+         Ok(nuevas)
+     };
+     let nuevas = estado.en_su_turno(quien.bodega, revisar).await?;
+diff --git a/api/crates/servidor/src/pagos.rs b/api/crates/servidor/src/pagos.rs
+index bcaa3c3c742e9e685eb3cca16e1ea366c042854b..7b286cff6db1f25016f53bf18c7452097609ca57 100644
+--- a/api/crates/servidor/src/pagos.rs
++++ b/api/crates/servidor/src/pagos.rs
+@@ -44,6 +44,7 @@ fn el_pago(fila: DeCuenta, cliente: datos::Cliente) -> Json<PagoGuardado> {
+         (status = 201, description = "Anotado", body = PagoGuardado),
+         (status = 400, description = "pedido_invalido", body = ErrorApi),
+         (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 403, description = "solo_ver", body = ErrorApi),
+         (status = 404, description = "cliente_no_existe", body = ErrorApi),
+         (status = 409, description = "pago_ya_guardado o pago_mayor_que_la_deuda", body = ChoqueCliente),
+         (status = 422, description = "pago_invalido", body = ErrorApi),
+@@ -103,7 +104,7 @@ pub async fn pagar(
+         (status = 201, description = "Anulado", body = PagoGuardado),
+         (status = 400, description = "pedido_invalido", body = ErrorApi),
+         (status = 401, description = "sesion_cerrada", body = ErrorApi),
+-        (status = 403, description = "solo_dueno", body = ErrorApi),
++        (status = 403, description = "solo_dueno o solo_ver", body = ErrorApi),
+         (status = 404, description = "pago_no_existe", body = ErrorApi),
+         (status = 503, description = "no_disponible", body = ErrorApi)
+     )
+diff --git a/api/crates/servidor/src/productos.rs b/api/crates/servidor/src/productos.rs
+index 6bc4860bdc91bbdf07d60905be57787cae5fde44..135bce25e429fa0995e67e18868eefef697bff47 100644
+--- a/api/crates/servidor/src/productos.rs
++++ b/api/crates/servidor/src/productos.rs
+@@ -77,6 +77,8 @@ pub async fn listar(
+     Ok(Json(ListaProductos {
+         productos: productos.into_iter().map(para_la_app).collect(),
+         hay_mas,
++        // spec 022, B1: lo que diga la misma lectura.
++        solo_ver: false,
+     }))
+ }
+ 
+@@ -94,6 +96,7 @@ pub async fn listar(
+         (status = 201, description = "Creado", body = Producto),
+         (status = 400, description = "pedido_invalido", body = ErrorApi),
+         (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 403, description = "solo_ver", body = ErrorApi),
+         (status = 404, description = "producto_no_existe", body = ErrorApi),
+         (status = 409, description = "codigo_repetido o producto_cambiado", body = ChoqueProducto),
+         (status = 422, description = "codigo_invalido, codigo_de_otra_tienda, nombre_de_producto_invalido, precio_invalido, cantidad_invalida, minimo_invalido o vencimiento_invalido", body = ErrorApi),
+diff --git a/api/crates/servidor/src/stock.rs b/api/crates/servidor/src/stock.rs
+index f83e0256d6ca46da2e8bc664b93a7067cc357328..679e362be01fb4f36a87bedd505d57d21b1caea2 100644
+--- a/api/crates/servidor/src/stock.rs
++++ b/api/crates/servidor/src/stock.rs
+@@ -142,7 +142,7 @@ pub async fn ver_como_dueno(
+         (status = 201, description = "Creado", body = ProductoDueno),
+         (status = 400, description = "pedido_invalido", body = ErrorApi),
+         (status = 401, description = "sesion_cerrada", body = ErrorApi),
+-        (status = 403, description = "solo_dueno", body = ErrorApi),
++        (status = 403, description = "solo_dueno o solo_ver", body = ErrorApi),
+         (status = 404, description = "producto_no_existe", body = ErrorApi),
+         (status = 409, description = "codigo_repetido o producto_cambiado", body = ChoqueProducto),
+         (status = 422, description = "Los de guardar_producto, o costo_invalido", body = ErrorApi),
+@@ -178,6 +178,7 @@ pub async fn guardar_como_dueno(
+         (status = 201, description = "Sumado", body = Producto),
+         (status = 400, description = "pedido_invalido", body = ErrorApi),
+         (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 403, description = "solo_ver", body = ErrorApi),
+         (status = 404, description = "producto_no_existe", body = ErrorApi),
+         (status = 409, description = "forma_cambiada o ya_guardado", body = ChoqueProducto),
+         (status = 422, description = "cantidad_invalida, precio_invalido o vencimiento_invalido", body = ErrorApi),
+@@ -213,7 +214,7 @@ pub async fn recibir(
+         (status = 201, description = "Sumado", body = ProductoDueno),
+         (status = 400, description = "pedido_invalido", body = ErrorApi),
+         (status = 401, description = "sesion_cerrada", body = ErrorApi),
+-        (status = 403, description = "solo_dueno", body = ErrorApi),
++        (status = 403, description = "solo_dueno o solo_ver", body = ErrorApi),
+         (status = 404, description = "producto_no_existe", body = ErrorApi),
+         (status = 409, description = "forma_cambiada o ya_guardado", body = ChoqueProducto),
+         (status = 422, description = "cantidad_invalida, precio_invalido, vencimiento_invalido, costo_invalido o proveedor_invalido", body = ErrorApi),
+@@ -249,6 +250,7 @@ pub async fn recibir_como_dueno(
+         (status = 201, description = "Corregido", body = Producto),
+         (status = 400, description = "pedido_invalido", body = ErrorApi),
+         (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 403, description = "solo_ver", body = ErrorApi),
+         (status = 404, description = "producto_no_existe", body = ErrorApi),
+         (status = 409, description = "stock_cambiado, forma_cambiada o ya_guardado", body = ChoqueProducto),
+         (status = 422, description = "cantidad_invalida", body = ErrorApi),
+diff --git a/api/crates/servidor/src/suscripcion.rs b/api/crates/servidor/src/suscripcion.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..77beceba6b6ddf0af2c261d21a684b4d5f1ddfcd
+--- /dev/null
++++ b/api/crates/servidor/src/suscripcion.rs
+@@ -0,0 +1,33 @@
++//! El dueño ve qué plan tiene y hasta cuándo (spec 022, RF-004).
++
++use axum::Json;
++use axum::extract::State;
++use contratos::{ErrorApi, MiSuscripcion};
++
++use crate::Estado;
++use crate::fallo::Fallo;
++use crate::sesion::Dueno;
++
++/// El plan de la bodega y hasta cuándo vale. Solo el dueño.
++///
++/// No lleva montos ni pagos.
++#[utoipa::path(
++    get,
++    path = "/v1/dueno/suscripcion",
++    operation_id = "ver_suscripcion",
++    tag = "dueno",
++    security(("sesion" = [])),
++    responses(
++        (status = 200, description = "Cómo está hoy, según el servidor", body = MiSuscripcion),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 403, description = "solo_dueno", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn ver(
++    State(estado): State<Estado>,
++    Dueno(quien): Dueno,
++) -> Result<Json<MiSuscripcion>, Fallo> {
++    let _ = (estado, quien);
++    todo!("spec 022, B1")
++}
+diff --git a/api/crates/servidor/src/ventas.rs b/api/crates/servidor/src/ventas.rs
+index 2b767fa11e9b3a29784d5e07d59812da3aac86ec..8e0db7d0d8677ff4d35e1f672d794d11d9ffc690 100644
+--- a/api/crates/servidor/src/ventas.rs
++++ b/api/crates/servidor/src/ventas.rs
+@@ -121,7 +121,8 @@ fn revisar(pedido: &DatosVenta) -> Option<(Vec<LineaVendida>, datos::Pago, Cuent
+         (status = 401, description = "sesion_cerrada", body = ErrorApi),
+         (status = 404, description = "producto_no_existe o cliente_no_existe", body = ErrorApi),
+         (status = 409, description = "venta_ya_guardada", body = ErrorApi),
+-        (status = 422, description = "venta_invalida", body = ErrorApi),
++        (status = 422, description = "venta_invalida: también si se hizo más de 3 días después de quedar la bodega en «Solo ver»", body = ErrorApi),
++        (status = 429, description = "ventas_en_espera: la app la deja en la cola", body = ErrorApi),
+         (status = 503, description = "no_disponible", body = ErrorApi)
+     )
+ )]
+@@ -155,6 +156,7 @@ pub async fn vender(
+         hora: pedido.hora,
+         reloj: pedido.reloj,
+         momento: situar(relojes, sesion, entrega.apartado),
++        ahora: relojes.ahora,
+     };
+     let guardar = async {
+         let mut escritura = estado.base.escribir(quien.bodega).await?;
+@@ -164,7 +166,7 @@ pub async fn vender(
+             None => None,
+         };
+         if matches!(vendido, Vendido::Nueva(_)) {
+-            escritura.confirmar().await?;
++            escritura.confirmar_aunque_solo_ver().await?;
+         }
+         Ok((vendido, cliente))
+     };
+@@ -182,6 +184,8 @@ pub async fn vender(
+         }
+         Vendido::Repetida { total, productos } => (StatusCode::OK, total, productos),
+         Vendido::FueraDePlazo => return Err(Fallo::fuera_de_plazo()),
++        Vendido::TardeEnSoloVer => return Err(Fallo::tarde_en_solo_ver()),
++        Vendido::EnEspera => return Err(CodigoError::VentasEnEspera.into()),
+         Vendido::YaGuardada => return Err(CodigoError::VentaYaGuardada.into()),
+         Vendido::NoExiste => return Err(CodigoError::ProductoNoExiste.into()),
+         Vendido::ClienteNoExiste => return Err(CodigoError::ClienteNoExiste.into()),

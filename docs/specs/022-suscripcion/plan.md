@@ -5,16 +5,16 @@
 | Dónde | Qué |
 | --- | --- |
 | `api/crates/contratos/src/` | `suscripcion.rs`, nuevo; `productos.rs`, `marcadas.rs`, `errores.rs` (en el esqueleto) |
-| `api/crates/dominio/src/` | `horas.rs`, `suscripcion.rs` |
-| `api/crates/datos/` | `migrations/0019_solo_ver.sql`; `src/{lib,ventas,marcadas,suscripcion,productos}.rs` |
-| `api/crates/servidor/src/` | `suscripcion.rs`, nuevo; `fallo.rs`, `ventas.rs`, `marcadas.rs`, `fotos.rs`, `productos.rs`, `lib.rs` |
+| `api/crates/dominio/src/` | `horas.rs`, `suscripcion.rs`, `dia.rs` |
+| `api/crates/datos/` | `migrations/0019_solo_ver.sql`; `src/solo_ver.rs`, nuevo; `src/{lib,ventas,marcadas,suscripcion}.rs` |
+| `api/crates/servidor/src/` | `suscripcion.rs`, nuevo; `fallo.rs`, `ventas.rs`, `marcadas.rs`, `fotos.rs`, `productos.rs`, `panel.rs`, `lib.rs` |
 | `cliente/src/acceso.ts` | `verSuscripcion`, dos códigos, `solo_ver` y el motivo |
 | `app/src/plan/` | Nuevo: `plan.ts`, `usePlan.ts`, `textos.ts`, `AvisoDelPlan.tsx`, `TarjetaSoloVer.tsx`, `NoSeAnota.tsx` |
 | `app/src/` | `app/mi-plan.tsx`, nueva; `productos/catalogo.ts`; `ventas/{permiso,ventas,SinSenal}`; las pantallas de «Lo que se apaga» |
 
 ## Contratos
 
-`contrato/openapi.json`. La base, probada en PostgreSQL 16 sobre la 0017 del esqueleto; K0 lo repite sobre la definitiva:
+`contrato/openapi.json`. La base, probada en PostgreSQL 16 sobre la 0018:
 
 ```sql
 ALTER TABLE bodegas ADD COLUMN suscripcion_en timestamptz NOT NULL DEFAULT now();
@@ -30,9 +30,9 @@ ALTER TABLE bodegas ADD COLUMN solo_ver_desde timestamptz NOT NULL GENERATED ALW
 pub fn en_solo_ver(relojes: Relojes, desde: i64) -> Option<bool>     // None: pasó el plazo
 Plazo::{vende_hasta(self) -> Dia, quedan(self, hoy: Dia) -> Option<u32>}
 // datos · `Escritura` guarda `solo_ver_desde` si ya empezó: lo trae el UPDATE del candado
-Escritura::{confirmar, confirmar_aunque_solo_ver}
+Escritura::{confirmar, confirmar_aunque_solo_ver, esta_en_solo_ver}
 pub fn es_solo_ver(error: &Error) -> bool
-Lectura::{esta_en_solo_ver, suscripcion}
+Lectura::{esta_en_solo_ver() -> bool, suscripcion() -> Suscripcion { hoy, plan, plazo, cambio_hoy }}
 Venta.ahora: i64      Vendido::{TardeEnSoloVer, EnEspera}
 ```
 
@@ -43,21 +43,19 @@ usePlan(): { plan: MiSuscripcion | null; estado: 'cargando' | 'listo' | 'sin_con
 ```
 
 **Ojo: esto compila y dice mentira.**
-- Sin su rama en `From<datos::Error>`, el 403 sale como 503 y cierra la fila de la bodega.
-- `CREATE OR REPLACE` borra lo que no se repite: `SECURITY DEFINER` y `search_path` van otra vez. `mover_suscripcion` es ahora `AFTER` y compara con lo de antes: se le agrega la columna a ese `UPDATE`, y `pagos_suscripcion_antes` no se toca.
-- Una bodega se vence en una prueba moviendo `prueba_hasta` **y** `suscripcion_en`: con la segunda en hoy, empieza hoy.
-- `poner` una foto escribe el disco antes de `confirmar`: se mira en su primer paso, con el candado, y solo si la foto es nueva.
-- El dato vale después de esperar el candado, no antes: si no, una venta que esperaba al activar saldría marcada.
+- En el esqueleto, `solo_ver` sale siempre `false`, `confirmar` no frena y `en_solo_ver` no aparece entre los motivos. No fallan solos: los piden CA-1, CA-2 y CA-5.
+- La hora es `now()`, como en todo `datos`, y no `clock_timestamp()`: así vale el reloj de mentira de las pruebas. Con ese reloj no se vende: `recibida_en` sigue en la hora real.
+- Una bodega se vence en una prueba moviendo `prueba_hasta` **y** `suscripcion_en`: con la segunda en hoy, empieza hoy. `solo_ver_desde` no se escribe.
+- `poner` una foto escribe el disco antes de `confirmar`: se mira en su primer paso, con `Escritura::esta_en_solo_ver`, y solo si la foto es nueva.
+- `solo_ver_desde` vale después de esperar el candado, no antes: si no, una venta que esperaba al activar saldría marcada.
 - `confirmar_aunque_solo_ver` la usan solo vender y `revisar`.
 
-## Qué supone de la 020 y la 021
+## Qué usa de la 020 y la 021
 
-Que están cerradas y sin cambios en lo que usa:
+Comprobado el 2026-12-29 en el código ya cerrado. No pide cambiarlo:
 
-- 020: `Plazo` y sus cuatro estados, `mover_suscripcion`, `pagos_suscripcion`, y los tipos `Plan` y `EstadoDeBodega`. Desde la 021, `activar` y `deshacer` reciben `DesdeElPanel`, que mira la sesión del panel dentro de la transacción, y activar una bodega sin dueño da 409: las pruebas activan con dueño.
-- 021: `GET /v1/ayuda` y `verAyuda`. Su migración es la 0018.
-
-No pide cambiarlas. Mientras no existan, solo se puede dibujar. Si cambian, K0 corrige esta spec antes.
+- 020: `Plazo` y sus cuatro estados, `mover_suscripcion`, y los tipos `Plan` y `EstadoDeBodega`. `activar` y `deshacer` reciben `DesdeElPanel`, y activar una bodega sin dueño da 409: las pruebas activan con dueño.
+- 021: `GET /v1/ayuda`. Lo que va por `con_tope`, y los cinco motivos de cierre, no miran el plan.
 
 ## Pantallas
 

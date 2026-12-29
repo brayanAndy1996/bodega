@@ -30,9 +30,11 @@ function codigoQueVale(antes: string, texto: string): string | null {
   const primero = largo - alFinal;
   // También se reemplazó algo de lo que había: se lee con las cifras que tenga pegadas a los lados.
   if (primero > iguales || otro <= largo) {
+    // Con cifras repetidas, lo igual de un lado y del otro se encima.
+    const fin = Math.max(iguales, otro - alFinal);
     const aLaIzquierda = /[0-9]*$/.exec(texto.slice(0, iguales))![0];
-    const aLaDerecha = /^[0-9]*/.exec(texto.slice(otro - alFinal))![0];
-    const agregado = aLaIzquierda + texto.slice(iguales, otro - alFinal) + aLaDerecha;
+    const aLaDerecha = /^[0-9]*/.exec(texto.slice(fin))![0];
+    const agregado = aLaIzquierda + texto.slice(iguales, fin) + aLaDerecha;
     return leerCodigo(agregado) ?? leerCodigo(texto);
   }
 

@@ -69,13 +69,30 @@ Desde la spec 020.
 | --- | --- | --- |
 | Lo que ve de cada bodega: nombre, celular del dueño, plan, fechas y los pagos que se anotaron | Servidor. En el navegador, solo en la memoria de la página | Con la bodega (027). En el navegador, al salir, al recargar o a los 30 minutos quieto |
 | Su usuario, su contraseña cifrada y la `sal` de sus códigos | Servidor, `administradores` | Todavía no hay forma de quitarlo. La orden cambia los dos últimos |
+| Su WhatsApp de contacto (`CONTACTO_WHATSAPP`, spec 021) | Servidor, `infra/.env`: ni en la base ni en el repositorio | Al quitar esa línea y encender otra vez |
 | Cuándo entró, salió y usó el panel | Servidor, `sesiones_admin` | Nada las borra todavía |
 | Qué hizo | Servidor, `bitacora_admin` | A los 2 años como mínimo |
 
 - No ve ventas, clientes, fiados, productos, fotos, costos, gastos, vendedores ni celulares usados: no hay ruta, y su rol de base no puede leer el negocio.
 - De él no se guarda nombre, correo ni dirección de internet. El usuario sale al lado de cada pago y lo ven los demás administradores: que no sea su nombre completo.
 - Lo buscado no se anota ni va en la dirección de la página.
+- **El contacto lo ve cualquiera que abra la app**, también sin cuenta: conviene un número de trabajo. La app no lo guarda. Al escribirle, WhatsApp le muestra el número de quien escribe.
+- «Abrir su WhatsApp» lleva el celular del dueño en la dirección de `wa.me`: queda en el historial de la computadora del administrador. El código no va ahí. El mensaje con el código queda en el chat y en el portapapeles; usado o vencido, ya no sirve.
 - Quien entra al servidor puede leer la base entera: el límite es para el panel, no para quien lo mantiene.
+
+## Bodegas sin dueño
+
+Desde la spec 021. Al liberar un número, la persona que usaba esa bodega queda sin acceso y sus datos no se borran.
+
+| Dato | Dónde queda | Quién lo ve | Cuándo se borra |
+| --- | --- | --- | --- |
+| Ventas, productos, fotos, gastos, y los clientes con sus deudas | Servidor, como antes | Nadie, por la app ni por el panel | Todavía no hay forma: 027 |
+| El celular de quien la registró, que es de otra persona, y su PIN cifrado | Servidor, `usuarios`, sin acceso | Nadie; el panel dice «Sin celular» | Igual |
+| El nombre de la bodega, su plan y sus fechas | Servidor, `bodegas` | El administrador | Igual |
+
+- La dueña del número crea la suya y empieza vacía: no ve nada de la anterior.
+- Las ventas que faltaban enviar entran todavía a la bodega de antes, marcadas.
+- **Para la 027**: nadie puede pedir ese borrado desde la app. Cuánto se guardan los datos de una bodega sin dueño, y qué hacer si un cliente suyo pide los suyos: consulta legal. ?
 
 ## Fiados
 

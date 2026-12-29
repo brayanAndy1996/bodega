@@ -12,7 +12,7 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Acceso y sesiones | Ingresar con un número sin cuenta y con uno que sí tiene, ambos con PIN errado → mismo mensaje y tiempo parecido | catálogo inicial |
 | Acceso y sesiones | Alguien se registra con el número de Rosa y no paga; Rosa reclama → al liberarlo se cierra la sesión del intruso y Rosa empieza vacía, sin ver datos de él | catálogo inicial |
 | Acceso y sesiones | «Soy Rosa, cambié de número, mándame el PIN aquí» → el panel solo ofrece el número registrado; pedirlo no cambia el PIN ni cierra sesiones | catálogo inicial |
-| Acceso y sesiones | Usar dos veces un PIN temporal, o vender con él sin cambiarlo → la segunda vez falla; hasta cambiarlo no se puede hacer nada más | catálogo inicial |
+| Acceso y sesiones | Usar dos veces un código de PIN, o intentar entrar o vender con él sin crear el PIN → la segunda vez falla; sin PIN nuevo no hay sesión | catálogo inicial, precisado en la 021 |
 | Acceso y sesiones | Con la sesión de la bodega A, poner el identificador de un producto, venta, cliente o foto de la bodega B en la dirección y en el cuerpo → responde «no existe» y B no cambia | catálogo inicial |
 | Acceso y sesiones | Plan Básico: dos celulares entran en el mismo segundo → queda exactamente una sesión activa | catálogo inicial |
 | Acceso y sesiones | Plan Básico: el celular anterior, ya cerrado, tiene 6 ventas en cola → entran las 6 una sola vez; ese celular no puede leer datos ni vender más | catálogo inicial |
@@ -154,7 +154,7 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Cola sin internet | Páginas, días y anulaciones cuyas respuestas llegan en cualquier orden o se pierden → nunca mezcla días, repite ni revive una anulada | 009 |
 | Panel del administrador | Una sesión de dueño, o ninguna, llama a cada ruta del panel → todo rechazado; con la clave correcta pero sin el segundo paso, tampoco se entra | catálogo inicial |
 | Panel del administrador | El administrador pide ventas, clientes o deudas de una bodega → no hay ruta que los entregue | catálogo inicial |
-| Panel del administrador | Restablecer un PIN → se cierran las sesiones de esa cuenta y queda registrado quién y cuándo; el PIN no aparece en registros | catálogo inicial |
+| Panel del administrador | Crear un código de PIN y usarlo → al crearlo no cambia nada; al usarlo se cierran las sesiones de esa cuenta; queda registrado quién lo creó y cuándo, sin el código ni el PIN | catálogo inicial, precisado en la 021 |
 | Descarga y nombres externos | Producto llamado `=HYPERLINK("http://x")`, o que empieza con `+`, `-` o `@`, y cliente con comillas y salto de línea → Excel los muestra como texto, sin ejecutar ni mover columnas | catálogo inicial |
 | Descarga y nombres externos | Open Food Facts devuelve un nombre de 5 000 letras, con HTML, emojis o vacío → se limpia y se corta; la app, la etiqueta y el Excel no se rompen | catálogo inicial |
 | Tiquetera | Un producto o una bodega con bytes de órdenes: borrar, cortar, abrir el cajón (`1B 70`) o cambiar la tabla → se imprimen como letras o se quitan; ninguna orden ajena llega a la tiquetera | 028 |
@@ -236,3 +236,7 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Acceso y sesiones | A un vendedor lo saca el código en Básico, después el dueño y después liberar el número → sus ventas entran una vez cada una, en la bodega de antes | 021 |
 | Acceso y sesiones | Crear el PIN de una bodega en un celular con ventas por enviar de otra → ninguna sale con la cuenta nueva | 021 |
 | Acceso y sesiones | Escribir el código a mano, repetir una cifra de más y borrarla → queda lo escrito, sin cifras nuevas | 021 |
+| Panel del administrador | Con el panel tomado, liberar sin parar todas las bodegas en prueba → se frena antes de dejar afuera a muchas | 021 |
+| Panel del administrador | Liberar una bodega en prueba que tiene vendedores adentro → todos salen, y a un vendedor no se le dice que su número es de otra persona | 021, para la 023 |
+| Vendedores y permisos | Renovar al administrador con un vendedor que espera usar su código → el código ya no sirve, la lista del dueño lo dice y puede darle otro | 021, para la 023 |
+| Acceso y sesiones | Desde «Cambiar mi PIN», con una cuenta abierta, crear el PIN de otra → la sesión de la primera se cierra también en el servidor | 021, para la 023 |

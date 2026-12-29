@@ -103,8 +103,8 @@ Hacer: completar, anular y la lista; `llegada_id` en cada costo que nace de una 
 Hecho cuando: igual que B1, sin excepción.
 
 ### F1 · Lo que no es pantalla
-Contexto: `valores.md` («Salir», «Lo que no ve un vendedor» y «Salir y Ventas por enviar»), `app/src/acceso/{sesion,navegacion}.ts`, `app/src/app/{ajustes,ingreso,registro,por-enviar,productos}.tsx`, `app/src/resumen/resumen.ts`
-Escribe en: `cliente/src/`, `app/src/acceso/`, `app/src/resumen/`, `app/src/vendedores/*.ts`, `app/src/app/{ajustes,ingreso,registro,por-enviar,productos}.tsx`
+Contexto: `valores.md` («Salir», «Lo que no ve un vendedor» y «Salir y Ventas por enviar»), `app/src/acceso/{sesion,navegacion}.ts`, `app/src/app/{ajustes,ingreso,registro,crear-pin,por-enviar,productos}.tsx`, `app/src/resumen/resumen.ts`
+Escribe en: `cliente/src/`, `app/src/acceso/`, `app/src/resumen/`, `app/src/vendedores/*.ts`, `app/src/app/{ajustes,ingreso,registro,crear-pin,por-enviar,productos}.tsx`
 Hacer: las llamadas; el rol guardado y `esDueno`; las tres salidas sin `todas`; las cuatro filas de «Salir y Ventas por enviar».
 Hecho cuando: sus pruebas de T3, lint y tipos en verde.
 
@@ -184,7 +184,7 @@ Hecho cuando: los dos niveles del CI en verde.
 | 009 | `gap` en «Ventas por enviar» y «Productos» | CA-18 |
 | 017, 018, 019, 028 | Avisos, etiquetas, fotos y tiquetera, igual que el dueño | «Qué hace cada uno» |
 | 020 | Desactivar al bajar de plan | CA-9 |
-| 021 | PIN de un vendedor; «Olvidé mi PIN»; bodega liberada | CA-2; «Textos». En una liberada nadie entra a devolver un acceso |
+| 021 | PIN de un vendedor; «Olvidé mi PIN»; bodega liberada | CA-2; «Textos»; `numero_liberado` en «Errores nuevos». En una liberada nadie entra a devolver un acceso |
 | 022 | Crear en «Solo ver»; «Mi plan» | «Dar un código»; «Textos» |
 | 003 | Retirar a alguien impide `abrir_sesion` | Ya lo hace; CA-6 lo prueba |
 | 014 | Celular robado que sale e inventa ventas «de antes» | **Aceptado**: si era de un vendedor, quitarlo hace que entren marcadas; cambiar el PIN lo corta |

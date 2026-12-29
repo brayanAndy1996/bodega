@@ -52,9 +52,9 @@ Cuenta.{pin_hash: Option<String>, rol: Rol}
 
 ## Qué supone de la 020, 021 y 022
 
-Que están cerradas y sin cambios en lo que usa. No pide tocarlas antes; si difieren, K0 corrige esta spec.
+Que están cerradas. Si algo difiere, K0 corrige esta spec.
 
-- **020**: `dejar_uno`, que llaman `activar` y `deshacer`. Primero se quita a los vendedores: si no, puede quedar abierto uno.
+- **020**: `dejar_uno`, que llaman `activar` y `deshacer` (con `DesdeElPanel`, 021). Primero se quita a los vendedores: si no, puede quedar abierto uno.
 - **021**: `codigos_de_pin`, `POST /v1/pin/olvidado`, el lector del código y el permiso para cambiar `activo`. Esta spec lo abre a vendedores y cambia tres textos.
 - **022**: `solo_ver_desde`, `confirmar`, `NoSeAnota`, «Mi plan», y la prueba que obliga a clasificar cada ruta que escribe.
 

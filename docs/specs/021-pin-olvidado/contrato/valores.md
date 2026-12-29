@@ -96,6 +96,9 @@ La bodega y sus datos quedan, sin dueño. **`panel_activar` de la 020 mira lo mi
 | Tope | Cuánto |
 | --- | --- |
 | Códigos creados, por administrador | 20 en las últimas 24 horas, que se van corriendo. Un 404 o un 409 se devuelve |
+| Números liberados, por administrador | 20 en las últimas 24 horas, en un contador aparte. Un 404, un 409 o repetir una ya liberada no cuenta. Lleno: 429 `demasiados_codigos` con `espera_segundos` y el mensaje «Hoy se liberaron 20 números. Por seguridad, hay que esperar.» |
+
+El orden al liberar: 404; si ya estaba liberada, 200 sin contar; 409; contar; liberar. Si no terminó en liberada, se devuelve lo contado. Renovar la cuenta del administrador pone los dos contadores en cero.
 
 | Dónde | `accion` | `objeto` |
 | --- | --- | --- |
@@ -193,6 +196,7 @@ Un código errado no se anota: cualquiera llenaría la tabla.
 | | debajo | Pega el mensaje en ese chat y en ningún otro. Al salir de aquí no se vuelve a mostrar. |
 | | no se pudo copiar | Cópialo a mano, del recuadro. |
 | | sin respuesta | No sabemos si se creó. Toca «Crear código» otra vez: el de antes dejará de servir. |
+| Los dos topes | 429, en «Olvidó su PIN» y en «Liberar» | el mensaje del servidor y, en la línea de abajo, «Prueba otra vez en 5 horas.», escrito como en «Ingreso» |
 | Liberar | pregunta | ¿Liberar 900 000 001? · Hazlo solo si te escribieron desde ese número y dicen que no crearon esta bodega. Quien la usa ya no podrá entrar. Sus datos se guardan, pero nadie los verá. No se puede deshacer. |
 | | casilla y botones | Me escribieron desde 900 000 001 · Sí, liberar · No |
 | | listo | Listo. 900 000 001 ya puede crear su bodega. |

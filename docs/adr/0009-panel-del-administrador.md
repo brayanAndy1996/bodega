@@ -41,8 +41,16 @@ React con Vite, y contraseña larga más TOTP.
 
 ## Desde la spec 020
 
-- Hechas dos de las cuatro acciones: buscar y activar. Restablecer un PIN y liberar un número, en la 021; el PIN temporal pasó a ser un código (ADR 0015).
+- Hechas dos de las cuatro acciones: buscar y activar. Las otras dos, en la 021 (abajo).
 - Cómo nace la cuenta, qué bloquea a quien adivina y quién mueve el plan: ADR 0014.
 - La sesión vive en la memoria de la página: 30 minutos sin tocar nada, 8 horas como máximo.
 - «Sin permisos sobre ventas, clientes ni deudas» está comprobado, tabla por tabla. El rol sí lee cuentas y sesiones, porque sirve también al ingreso de las bodegas.
 - La red privada sigue abierta: se decide en la publicación, y debe cubrir también `/v1/panel/`, no solo la página.
+
+## Desde la spec 021
+
+- Hechas las cuatro acciones. **«Restablecer un PIN cierra las sesiones de esa cuenta» ya no vale tal cual**: el panel crea un código de 12 cifras, que no cambia nada; las sesiones se cierran cuando el dueño lo usa. No hay PIN temporal (ADR 0015).
+- El código se ve una vez, en la memoria de la página. Al irse de ella se cierra la sesión: si no, «Atrás» lo traía de vuelta.
+- **Todo lo que cambia una bodega mira otra vez la sesión dentro de su transacción** (`DesdeElPanel`). Antes, una acción en camino podía guardarse justo después de renovar la cuenta.
+- **Renovar la cuenta** (ADR 0014) anula además todos los códigos sin usar, de todas las bodegas. El tope de 20 al día lleva la sal de la cuenta: vuelve a cero.
+- Lo que el ladrón ya hizo no se deshace solo: está en `bitacora_admin`, que se lee desde el servidor con `mb_migra`.

@@ -199,8 +199,8 @@ Corregir a un cliente (RF-108) ya está: a la 026 le quedan ocultar, anonimizar 
 - **Quien escriba con `mb_plataforma` en datos de una bodega** empieza con `con_candado` y va en `en_su_turno`, en `en_turno_de_accesos` si corta un acceso, o en `en_turno_del_panel` si lo pide el administrador. «Qué es un celular abierto» vive en un solo lugar: `abiertos`.
 - **014**: `cerrada_en` y `motivo_cierre` dicen desde cuándo contar los 3 días, y el token cerrado prueba quién era. Con eso cambia la frase «Si le faltan ventas por enviar…».
 - **020**: activar Básico cierra todos menos el último celular del dueño, en la misma transacción que cambia el plan. Hecho: `dejar_uno`, en `celulares.rs`. No hizo falta permiso para el plan: lo mueve su libro (ADR 0014). Un plan nuevo se agrega en `Plan`: uno que no se conoce da 503.
-- **021**: escrito en su spec. Usar el código toma el candado, cierra todo y quita `conocido`, en la fila de accesos; crearlo no cambia nada (ADR 0015).
-- **021 · Requisito antes de publicar**: poder entrar cerrando los demás celulares en el mismo paso, y que la app lo ofrezca a quien acaban de sacar. Hoy un celular robado con la sesión del dueño y una app alterada le cierra cada sesión apenas la abre (`HALLAZGOS.md`, 013, media). `cerrar` ya cierra uno al entrar, pero la app solo lo ofrece con el tope lleno. Especificado en la 021 (`cerrar_los_demas`, CA-8); sigue pendiente hasta que se programe.
+- **021**: hecho. Usar el código toma el candado, cierra todo y quita `conocido`, en la fila de accesos; crearlo no cambia nada (ADR 0015).
+- **021 · Requisito antes de publicar**: hecho. Se entra cerrando los demás celulares en el mismo paso (`cerrar_los_demas`), y la app lo ofrece a quien acaban de sacar. Cierra la fila media de la 013 en `HALLAZGOS.md`.
 - **022**: el tope sale de `Plan`.
 - **023 · La fila de Ajustes**: un vendedor no la ve. Hoy la vería, y adentro leería «Eso solo lo puede ver el dueño.» con un «Probar de nuevo» que no sirve.
 - **023 · Quitar a alguien** cierra sus sesiones en la misma transacción, o al reactivarlo reviven. Quitarlo o cambiarle el rol toma el candado, y `cerrar_celular` vuelve a mirar el rol con él.
@@ -281,8 +281,8 @@ Corregir a un cliente (RF-108) ya está: a la 026 le quedan ocultar, anonimizar 
 ### Lo que la 020 deja listo, y para quién
 
 - **Quien cambie las consultas de `datos/src/{suscripcion,administradores}.rs` o la 0017**: los mutantes no tocan SQL. Se les ponen errores a mano y se ve que alguna prueba falle.
-- **Quien agregue una ruta al panel**: pide `Administra` y corre en `en_turno_del_panel`, que hace las filas y mira otra vez la sesión. Un campo más de una bodega es un cambio de la spec: lo frena una prueba.
-- **021**: «Bodega» recibe sus botones. «Nunca se activó» es no tener ninguna fila en `pagos_suscripcion`.
+- **Quien agregue una ruta al panel**: pide `Administra` y corre en `en_turno_del_panel`, que hace las filas y mira otra vez la sesión. Si cambia una bodega, su función de `datos` recibe `DesdeElPanel` y empieza con `con_candado_del_panel` (021). Un campo más de una bodega es un cambio de la spec: lo frena una prueba.
+- **021**: hecho. «Nunca se activó» es no tener ninguna fila en `pagos_suscripcion`.
 - **022**: `Plazo` sirve al dueño y `mb_tienda` ya lee `plan`, `prueba_hasta` y `pago_hasta`. Su migración cambia `mover_suscripcion`: parte de la definitiva, no de la del esqueleto.
 - **023**: a Básico se llega por dos lados, `activar` y `deshacer`, y los dos llaman a `dejar_uno`. Los vendedores se quitan **antes**: si el dueño no tiene ningún celular abierto, el que queda puede ser de uno. Las dos preguntas del panel llevan la frase de los vendedores.
 - **024**: lo del administrador está en `bitacora_admin`, que ningún rol del servidor lee. Si el dueño debe ver que le cambiaron el plan, sale de `pagos_suscripcion`, sin el usuario.
@@ -298,15 +298,18 @@ Corregir a un cliente (RF-108) ya está: a la 026 le quedan ocultar, anonimizar 
 
 ### Lo que la 021 deja listo, y para quién
 
-Escrita el 2026-12-28, sin programar. Va después de la 020.
-
+- **Quien cambie las consultas de `datos/src/codigos_de_pin.rs` o la 0018**: los mutantes no tocan SQL. Se les ponen errores a mano y se ve que alguna prueba falle.
+- **Quien corte accesos con `mb_plataforma`** toma primero el candado de la bodega, después la sesión del panel, si viene de ahí, y los topes al final. Otro orden puede trabarse.
 - **022**: restablecer y liberar no miran la suscripción: en «solo ver» también se puede.
-- **023 · PIN de un vendedor** (RF-100): el dueño crea el código con la misma tabla, `codigos_de_pin`. «Olvidé mi PIN» debe decirle al vendedor que se lo pida a su dueño.
+- **023 · PIN de un vendedor** (RF-100): el dueño crea el código con la misma tabla, `codigos_de_pin`. «Olvidé mi PIN» debe decirle al vendedor que se lo pida a su dueño. Renovar al administrador borra también esos códigos: el dueño da otro.
+- **023 · Bodega liberada con vendedores**: el mensaje de `numero_liberado` habla del dueño del número. Un vendedor necesita otro.
+- **023 · Entrar sin salir**: «Crear mi PIN nuevo» se abre también con una cuenta adentro. Si la nueva es otra, la de antes queda abierta en el servidor.
 - **023 · Reactivar**: nadie reactiva a una persona de una bodega liberada (`motivo_cierre` `numero_liberado`): su número ya puede ser de otra.
 - **024**: `pin_restablecido` y `celular_cerrado` salen en el historial.
-- **027**: una bodega liberada queda sin dueño y con sus datos: es de las primeras por borrar.
+- **027**: una bodega liberada queda sin dueño y con sus datos, también los de sus clientes: es de las primeras por borrar, y nadie puede pedirlo desde la app (`03b`, «Bodegas sin dueño»).
 - **Quien active una bodega** mira con el candado que tenga dueño: 409 `bodega_sin_dueno`.
 - **Publicación**: poner `CONTACTO_WHATSAPP`, que verá cualquiera. El servidor se actualiza antes que la app.
+- **Publicación · Si alguien tomó el panel**: escribir los pasos. Renovar la cuenta corta lo que sigue, no lo que ya pasó: en `bitacora_admin`, con `mb_migra`, se ve a qué bodegas les creó un código (se les da otro) y qué números liberó. Devolver uno liberado es a mano, en la base, y solo si nadie más registró ese número.
 
 ### Lo que la 022 deja listo, y para quién
 

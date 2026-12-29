@@ -1,6 +1,6 @@
 # ADR 0015 · Código para crear un PIN, y entrar cerrando los demás
 
-Estado: propuesto · 2026-12-28, con la spec 021. Precisa los ADR 0008 y 0009, y RF-003 y RF-106.
+Estado: aceptado · 2026-12-29, en la revisión final de la spec 021. Precisa los ADR 0008 y 0009, y RF-003 y RF-106.
 
 ## Contexto
 
@@ -31,3 +31,10 @@ Queda también el hueco del ADR 0008: un celular robado saca al dueño cada vez 
 - Quien tome el panel puede abrir hasta 20 bodegas al día, y queda anotado. Pedir otra vez el código de la app del administrador lo haría más difícil; se puede agregar.
 - El enlace se descartó: queda en historiales, y otra app puede abrirlo.
 - Perder la clave del servidor obliga a crear los códigos de nuevo, como todos los PIN.
+
+## Lo que cambió al construirlo
+
+- **Renovar la cuenta del administrador borra todos los códigos sin usar.** Sin eso, los que creó quien tomó el panel seguían abriendo bodegas por 24 horas. Se pierden también los buenos: hay que darlos de nuevo. Se prefirió a anotar quién creó cada uno, que casi nunca serviría.
+- **La sesión del panel se mira dentro de la transacción**, después del candado de la bodega, y queda tomada hasta guardar. Quien renueva toma las sesiones y después los códigos, y nunca una bodega: así no se traban, y un código en camino o se borra o no se guarda.
+- **Con la política por fila forzada**, el dueño de las tablas no borraba ningún código, sin avisar. Por eso `codigos_de_pin` tiene una segunda política, solo para que él los borre.
+- **Liberar no protege la carrera por el número**: quien lo usaba puede registrarlo otra vez antes que su dueña. Se libera de nuevo; el README pide hacerlo con ella en el chat.

@@ -54,7 +54,7 @@ usePlan(): { plan: MiSuscripcion | null; estado: 'cargando' | 'listo' | 'sin_con
 
 Que están cerradas y sin cambios en lo que usa:
 
-- 020: `Plazo` y sus cuatro estados, `mover_suscripcion`, `pagos_suscripcion`, y los tipos `Plan` y `EstadoDeBodega`.
+- 020: `Plazo` y sus cuatro estados, `mover_suscripcion`, `pagos_suscripcion`, y los tipos `Plan` y `EstadoDeBodega`. Desde la 021, `activar` y `deshacer` reciben `DesdeElPanel`, que mira la sesión del panel dentro de la transacción, y activar una bodega sin dueño da 409: las pruebas activan con dueño.
 - 021: `GET /v1/ayuda` y `verAyuda`. Su migración es la 0018.
 
 No pide cambiarlas. Mientras no existan, solo se puede dibujar. Si cambian, K0 corrige esta spec antes.

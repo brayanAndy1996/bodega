@@ -21,7 +21,7 @@ El dinero va en céntimos enteros y el peso en gramos enteros. «Redondear» es 
 
 - RF-001 La bodega se registra sola con nombre, celular y PIN de 6 cifras, y empieza su prueba. SP
 - RF-002 Se entra con celular y PIN. Un celular pertenece a una sola bodega (propuesto). SP
-- RF-003 Si se olvida el PIN, el administrador pone uno temporal, que se cambia al entrar (propuesto). Se entrega solo por WhatsApp al número registrado (S9). SP
+- RF-003 Si se olvida el PIN, el administrador pone uno temporal, que se cambia al entrar (propuesto). Se entrega solo por WhatsApp al número registrado (S9). SP. Precisado en la spec 021: no es un PIN temporal, es un código de 12 números con el que la persona crea su PIN nuevo; sin crearlo no entra.
 - RF-004 El dueño ve su plan, su estado y cuándo vence. SP
 - RF-005 Pasada la gracia, la bodega solo ve y descarga; al activarse, sigue donde se quedó. SP
 - RF-006 Las ventas hechas antes del bloqueo y aún en cola se aceptan (propuesto). SP
@@ -157,7 +157,7 @@ Verificados con un script. CO-07 depende de S6; la ganancia de CO-02, de S5.
 | S6 | Anular un fiado ya pagado en parte | Queda saldo a favor para su próximo fiado | Hay que registrar devoluciones de efectivo |
 | S7 | Los gastos en la ganancia | Se muestran aparte; no se restan | La ganancia del resumen baja con cada gasto |
 | S8 | Mercadería y productos sin costo | El vendedor registra solo la cantidad y el dueño completa lo pagado. Lo que no tiene costo no suma ganancia y el resumen lo avisa | El vendedor no registra mercadería, o verá lo que pagaste |
-| S9 | Comprobar de quién es un número, sin SMS | El administrador envía el PIN temporal solo por WhatsApp al número registrado, nunca a otro. Si alguien se registró con un número ajeno y no pagó, lo libera | Hay que pagar mensajes SMS o WhatsApp para verificar cada registro |
+| S9 | Comprobar de quién es un número, sin SMS | El administrador envía el código para crear un PIN (spec 021) solo por WhatsApp al número registrado, nunca a otro. Si alguien se registró con un número ajeno y no pagó, lo libera | Hay que pagar mensajes SMS o WhatsApp para verificar cada registro |
 | S10 | Tope del plan Negocio y plan de la prueba | Negocio: hasta 5 celulares, contando el del dueño. La prueba usa Negocio, para que conozcan todo | Cambia el número, o la prueba queda con un solo celular |
 
 ## Agregados aprobados en la Puerta 2
@@ -206,7 +206,7 @@ Cubren los huecos que halló el paso 0.2. «Origen» dice de dónde sale cada un
 
 - RF-104 El administrador entra con usuario, contraseña y un código de 6 cifras de una app autenticadora. Sin el código no entra. Su acceso es aparte del de las bodegas y no hay registro de administradores por web. SP. Origen: 03a riesgo 5, ADR 0009.
 - RF-105 Cada ingreso y cada acción del administrador quedan registrados con quién y cuándo. El registro no se puede editar y nunca contiene un PIN. Origen: 03a riesgo 5, 03b.
-- RF-106 Restablecer un PIN cierra todas las sesiones de esa cuenta. El PIN temporal sirve una vez y vence en 24 horas. Al entrar, el dueño ve «El administrador restableció tu PIN» con la fecha. Origen: ATAQUES. Precisa RF-003.
+- RF-106 Restablecer un PIN cierra todas las sesiones de esa cuenta. El PIN temporal sirve una vez y vence en 24 horas. Al entrar, el dueño ve «El administrador restableció tu PIN» con la fecha. Origen: ATAQUES. Precisa RF-003. Precisado en la spec 021: lo que sirve una vez y vence en 24 horas es el código, y las sesiones se cierran al usarlo, no al crearlo; hasta entonces el PIN y los celulares de antes siguen. Los códigos sin usar se anulan al renovar la cuenta del administrador.
 
 **Ocultar en vez de borrar**
 

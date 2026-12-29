@@ -32,7 +32,7 @@ Opción 3.
 
 - El dueño sigue entrando desde su celular durante un ataque. Con celular nuevo, necesita al administrador.
 - Cerrar un celular no impide volver a entrar en él a quien sabe el PIN. Si lo robaron con el PIN, el remedio es cambiarlo.
-- **Hueco hasta la 021**: un celular robado, abierto con la cuenta del dueño y con una app alterada, puede cerrarle cada sesión apenas la abre, sin saber el PIN. El dueño no llega a cambiarlo y a los 30 ingresos queda fuera 24 horas. En Básico no pasa. El servidor ya deja entrar cerrando ese celular (`cerrar`), pero la app no lo ofrece: la 021 debe permitir entrar cerrando todos los demás.
+- **Hueco cerrado en la 021**: un celular robado, abierto con la cuenta del dueño y con una app alterada, podía cerrarle cada sesión apenas la abría, sin saber el PIN, y a los 30 ingresos lo dejaba fuera 24 horas. Ahora el dueño entra cerrando todos los demás en el mismo paso, y la app lo ofrece a quien acaban de sacar (abajo).
 - Muchos clientes de un operador comparten conexión: por eso el límite cuenta solo fallos y es alto.
 - Perder la clave del servidor obliga a restablecer todos los PIN.
 - No comprobado: ver la conexión real del cliente depende del despliegue.
@@ -55,4 +55,11 @@ Opción 3.
 - **Aceptado**: tras «Salir», o en Básico tras entrar en otro celular, quien tenga el perdido y una app alterada puede inventar ventas «de antes», sin marca, hasta 90 días. No ve nada, el dueño las ve en «Ventas», y cambiar el PIN lo corta.
 - **En el celular**, cada pase dice su bodega. No se suelta el de una con ventas por enviar; son 10 como máximo.
 
-Precisado en las specs 003 (2026-12-22), 013 (2026-12-26) y 014 (2026-12-27). Los valores exactos están en su `contrato/valores.md`.
+## Entrar cerrando los demás, y crear el PIN con un código (spec 021)
+
+- **`cerrar_los_demas`** cierra todos los celulares de la bodega menos el que entra, de cualquier persona, bajo el mismo candado que abre la sesión. Solo vale si entra el dueño. No les quita lo de «conocido», como al cerrar uno: después hay que cambiar el PIN.
+- **Crear el PIN con un código** (ADR 0015) hace lo mismo que cambiarlo, cierra también la sesión que hubiera en ese celular y abre una nueva. Pone en cero los topes del número y de la persona. No mira el tope de cinco: si no, los celulares de otros dejarían afuera al dueño.
+- **Sus errores cuentan solo en la conexión**, junto con los de PIN de celulares desconocidos. Nunca en el número: nadie puede bloquear un código ajeno.
+- **Liberar un número** cierra todo con `numero_liberado`. Es el único motivo que se dice aunque la persona ya no esté activa: eso mismo la desactivó.
+
+Precisado en las specs 003 (2026-12-22), 013 (2026-12-26), 014 (2026-12-27) y 021 (2026-12-29). Los valores exactos están en su `contrato/valores.md`.

@@ -53,13 +53,14 @@ Nadie cambia de rol: ninguna ruta lo hace y la base no lo permite ✔.
 | 409 | `compra_anulada` | Esa compra ya está anulada. |
 | 409 | `compra_ya_completada` | Esa compra ya dice cuánto pagaste. Si está mal, anúlala y anótala otra vez. |
 
-`sesion_cerrada`, en la app. Los dos se dicen aunque la persona ya no tenga acceso:
+`sesion_cerrada`, en la app. Se dicen aunque la persona ya no tenga acceso, menos `pin_restablecido`:
 
 | `motivo_cierre` | `mensaje` |
 | --- | --- |
 | `retirado` | El dueño de la bodega te quitó el acceso. |
 | `cambio_de_plan`, a un vendedor | La bodega cambió de plan y sus vendedores ya no pueden entrar. Habla con el dueño. |
 | `pin_restablecido`, a un vendedor | Se creó un PIN nuevo para tu cuenta con un código del dueño. Si no fuiste tú, avísale. |
+| `numero_liberado` (021), a un vendedor | Esta bodega ya no se puede usar. Habla con el dueño. |
 
 **Orden**: 400; 401; 403 `solo_dueno`; 422 (nombre, celular, forma del PIN); 429 `demasiados_codigos`; el PIN del dueño (403 `pin_actual_errado` o 429 `demasiados_intentos`); y con el candado, 401 si ya no puede, 404, 409, y `solo_ver` al final. En compras: 400, 401, 403, 422, 404, 409, `solo_ver`.
 
@@ -83,12 +84,13 @@ Es el de la 021: 12 cifras, 24 horas, una vez, y nada cambia hasta usarlo. **Es 
 - **Usarlo** es `POST /v1/pin/olvidado` de la 021, que ahora acepta a un vendedor. Una diferencia: respeta el tope de cinco celulares, con 409 `tope_de_celulares` sin lista, y entonces no se gasta.
 - **Quien no tiene PIN** (`pin_hash` vacío) recibe al ingresar el mismo 401 que un número sin cuenta, con el mismo trabajo.
 - **Un número ocupado por error**: si un vendedor nunca creó su PIN y no tiene un código vivo, pierde el lugar cuando otra persona se registra con ese número o lo agregan en otra bodega ✔. Un PIN creado prueba que aceptó: ahí solo lo libera su dueño.
+- **Renovar la cuenta del administrador** (021) borra todos los códigos sin usar, también los de vendedores. Nadie pierde su acceso ni su PIN: el dueño da otro.
 
 | Tope | Cuánto |
 | --- | --- |
 | Vendedores con acceso | Básico 0 · Negocio y prueba 10 |
 | Celulares abiertos | los de la 013: 5, contando el del dueño |
-| Códigos por bodega | 20 en 24 horas. Un `numero_de_otra_cuenta` también cuenta: si no, serviría para averiguar números |
+| Códigos por bodega | 20 en 24 horas, aparte de los 20 del administrador. Un `numero_de_otra_cuenta` también cuenta: si no, serviría para averiguar números |
 
 ## La lista
 
@@ -96,7 +98,7 @@ Es el de la 021: 12 cifras, 24 horas, una vez, y nada cambia hasta usarlo. **Es 
 
 | `estado` | Cuándo |
 | --- | --- |
-| `por_entrar` | con acceso y sin PIN. `codigo_vence` va vacío si venció |
+| `por_entrar` | con acceso y sin PIN. `codigo_vence` va vacío si venció o se borró |
 | `con_acceso` | con PIN |
 | `sin_acceso` | se lo quitaron |
 | `sin_acceso_por_plan` | la bodega bajó a Básico |
@@ -146,7 +148,7 @@ Con `todas=si`, y con el candado, cierra con motivo `salir` todas las sesiones a
 | La app envía | Cuándo |
 | --- | --- |
 | con `todas=si` | la persona toca «Salir» |
-| sin el dato | descarta un ingreso que llegó tarde; no pudo guardar la sesión recién abierta; o alguien entró sin que el anterior saliera, con el token del anterior |
+| sin el dato | descarta un ingreso que llegó tarde; no pudo guardar la sesión recién abierta; o alguien entró sin que el anterior saliera, con el token del anterior. También si entró creando su PIN con un código (021), cuando la cuenta de antes era otra |
 
 Las tres últimas, una vez, sin esperar y sin decir nada si fallan.
 

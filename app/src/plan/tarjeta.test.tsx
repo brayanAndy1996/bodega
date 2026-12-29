@@ -1,13 +1,23 @@
 // La tarjeta de «Solo ver» en «Inicio» y «Escanear», y la venta a medias (spec 022, CA-14, CA-16, CA-17 y CA-19;
 // contrato/valores.md, «La app en «Solo ver»» y «Textos»; docs/diseno 02m y 03h).
-import { avanzar, error, MENSAJE, prepararCelular } from '../acceso/tests/apoyo';
+import { fireEvent, screen } from 'expo-router/testing-library';
+
+import {
+  avanzar,
+  elementosTocables,
+  error,
+  MENSAJE,
+  prepararCelular,
+} from '../acceso/tests/apoyo';
 import { AL_DIA, VENCIDA } from '../acceso/tests/plan';
 import { elMartes } from '../acceso/tests/resumen';
 import { cerrarApp } from '../productos/tests/catalogo';
 import { DIA, HORA } from '../productos/tests/conexion';
 import { camaraEncendida } from '../productos/tests/pantallas';
+import { nombreLeido } from '../productos/tests/stock';
 import { diceEnOrden, hayBoton, noDice } from '../ventas/tests/anular';
 import { colaDe, escribirVentasDeLa006 } from '../ventas/tests/archivos';
+import { TEXTO_014, unaMarcada } from '../ventas/tests/marcadas';
 import {
   arrancar,
   BARRA,
@@ -23,7 +33,7 @@ import {
   seLee,
   vender,
 } from '../ventas/tests/pantallas';
-import { hayCasilla, TEXTO_007 } from '../ventas/tests/sin-senal';
+import { hayCasilla, noAceptada, TEXTO_007 } from '../ventas/tests/sin-senal';
 import { GASEOSA, irA, LECHE, laVenta, TIENDA_POR_KILO } from '../ventas/tests/ventas';
 import { abrir, abrirVencida, abrirVencidaSinInternet, enterarse, T } from './tests/apoyo';
 
@@ -217,6 +227,50 @@ describe('CA-14 · «Faltan enviar N ventas» en «Inicio»', () => {
   });
 });
 
+describe('CA-14 · los otros avisos de ventas en «Inicio»', () => {
+  const NO_ENTRO = '1 venta de S/ 12.00 no entró a tus cuentas. Toca para verla.';
+  const POR_REVISAR = TEXTO_014.porRevisar(2);
+  const dosMarcadas = () =>
+    (servidor.marcadas = [1, 2].map((n) => unaMarcada(n, {}, [{ motivo: 'en_solo_ver' }])));
+
+  it.each<[string, string, string, () => void]>([
+    [
+      'las que no entraron a tus cuentas',
+      NO_ENTRO,
+      '/por-enviar',
+      () => escribirVentasDeLa006({ cola: [noAceptada(1, HOY)] }),
+    ],
+    ['las que hay por revisar', POR_REVISAR, '/marcadas', dosMarcadas],
+  ])('%s: debajo de la tarjeta, con el texto y el destino de siempre', async (_, texto, ruta, poner) => {
+    servidor.resumen = elMartes();
+    poner();
+    const app = await abrirVencida(servidor, '/inicio', LISTA);
+    diceEnOrden(T.titulo, T.probar, texto);
+    expect(botones(texto)).toHaveLength(1);
+    await pulsar(texto);
+    expect(app.getPathname()).toBe(ruta);
+  });
+
+  it('los tres a la vez, cada uno una vez', async () => {
+    servidor.topeDeMarcadas = true;
+    dosMarcadas();
+    escribirVentasDeLa006({ cola: [noAceptada(9, HOY), ...colaDe(3, GASEOSA, HOY)] });
+    await abrirVencida(servidor, '/inicio', LISTA);
+    await seLee(T.titulo);
+    for (const aviso of [NO_ENTRO, POR_REVISAR, /^Faltan enviar 3 ventas/]) {
+      expect([String(aviso), botones(aviso).length]).toEqual([String(aviso), 1]);
+    }
+  });
+
+  it('si no hay, no salen; tampoco con las marcadas ya revisadas', async () => {
+    dosMarcadas();
+    servidor.revisadasHasta = 2;
+    await abrirVencida(servidor, '/inicio', LISTA);
+    await seLee(T.titulo);
+    noDice('no entró', 'no entraron', 'por revisar');
+  });
+});
+
 describe('CA-14 · «Escanear»', () => {
   it('en lugar de la cámara, la tarjeta: ni se enciende ni lee', async () => {
     servidor.resumen = elMartes();
@@ -272,6 +326,48 @@ describe('CA-16 · vencer con una venta a medias', () => {
     await pulsar('Volver');
     await seLee(T.titulo);
     expect(laVenta().agregar(LECHE)).toBe('sin_permiso');
+  });
+
+  /** Ni él ni nada de lo que lo contiene se toca. */
+  const seToca = (texto: string) => {
+    const tocables = elementosTocables().map(nombreLeido);
+    return tocables.some((nombre) => nombre.includes(texto));
+  };
+  async function aMedias() {
+    const app = await abrir(servidor, '/inicio', LISTA);
+    await vender([LECHE, 1]);
+    servidor.vence(VENCIDA);
+    await enterarse();
+    await seLee(T.termina);
+    return app;
+  }
+
+  it('«Termina esta venta…» no es un botón ni lleva a otra pantalla', async () => {
+    const app = await aMedias();
+    expect([botones(/Termina esta venta/).length, seToca('Termina esta venta')]).toEqual([0, false]);
+    await fireEvent.press(screen.getByText(/^Termina esta venta/));
+    await avanzar(300);
+    expect(app.getPathname()).toBe('/inicio');
+  });
+
+  it.each([
+    ['con internet', false],
+    ['sin internet', true],
+  ])('con ventas por enviar, %s: tampoco, y «Faltan enviar» va aparte y sí las abre', async (_, cortado) => {
+    const cola = colaDe(3, GASEOSA, HOY);
+    cola.forEach(({ id }) => servidor.trabadas.add(id));
+    escribirVentasDeLa006({ cola });
+    const app = await aMedias();
+    servidor.cortado = cortado;
+    await enterarse();
+    await seLee(T.termina);
+    expect([botones(/Termina esta venta/).length, seToca('Termina esta venta')]).toEqual([0, false]);
+    await fireEvent.press(screen.getByText(/^Termina esta venta/));
+    await avanzar(300);
+    expect(app.getPathname()).toBe('/inicio');
+    expect(botones(/^Faltan enviar 3 ventas/)).toHaveLength(1);
+    await pulsar(/^Faltan enviar 3 ventas/);
+    expect(app.getPathname()).toBe('/por-enviar');
   });
 
   it('en «Escanear» se le sigue agregando', async () => {

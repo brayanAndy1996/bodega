@@ -143,7 +143,7 @@ Con un aviso a la vista, «Hoy vendiste» va más baja y sin la canasta (02m), p
 
 | Pantalla | Apagado | Sigue |
 | --- | --- | --- |
-| Inicio | la cuadrícula, «Lo más vendido» y buscar: en su lugar, la tarjeta | «Faltan enviar N ventas», si hay; «Hoy vendiste», «Ver ventas» y «Ver resumen», debajo |
+| Inicio | la cuadrícula, «Lo más vendido» y buscar: en su lugar, la tarjeta | los avisos de ventas de siempre, si tocan («Faltan enviar N ventas», las que no entraron a tus cuentas y las que hay por revisar); «Hoy vendiste», «Ver ventas» y «Ver resumen», debajo |
 | Escanear | la cámara: en su lugar, la tarjeta | |
 | Productos · Detalle | «Agregar» · «Editar», «Llegó más» y «Corregir» o «Contar» | buscar, filtros, etiqueta |
 | Fiados · Cuenta · Pago | «Cliente nuevo» · «Registrar pago» y el lápiz · «Anular pago» | «Recordar por WhatsApp» |
@@ -164,7 +164,7 @@ Con un aviso a la vista, «Hoy vendiste» va más baja y sin la canasta (02m), p
 | | su botón | Probar de nuevo |
 | | tocó «Probar de nuevo» y sigue | Todavía no está activo. |
 | | sin internet | Para saber si ya se activó, conéctate a internet. |
-| Inicio | con una venta a medias | Termina esta venta. Después no se podrá empezar otra: tu bodega está en «Solo ver». |
+| Inicio | con una venta a medias; no se toca, y los avisos de ventas van aparte | Termina esta venta. Después no se podrá empezar otra: tu bodega está en «Solo ver». |
 | Ventas por enviar | la última respuesta fue 429 `ventas_en_espera` | el mensaje del servidor |
 | Ventas por revisar | `en_solo_ver` | Se hizo cuando tu bodega ya estaba en «Solo ver». Está en tus cuentas. |
 | | la misma, anulada | Se hizo cuando tu bodega ya estaba en «Solo ver». |
@@ -188,6 +188,8 @@ Con un aviso a la vista, «Hoy vendiste» va más baja y sin la canasta (02m), p
 - La fila «Mi plan» de «Ajustes» está siempre, y se quita cuando un 403 del plan dice que no es el dueño.
 - El contacto es el de `GET /v1/ayuda` (021). Sin él, no hay botón.
 - Las fechas de los avisos van sin año, y las de «Mi plan», con año.
+
+- Un pago cuya respuesta se perdió no se repite desde la app en «Solo ver»: si entró, sale en la cuenta del cliente.
 
 ## En el celular
 

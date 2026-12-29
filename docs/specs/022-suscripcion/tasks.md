@@ -19,7 +19,7 @@ Empieza cuando la 020 y la 021 estén cerradas; P1 no espera. Cada agente **escr
 | T3 | tester | Opus · medium | K2, P1 | rojo | — | ∥ T1, T2, B1 | hecha |
 | B1 | backend | Opus · medium | T1, T2 | verde | — | ∥ T3, F1, F2 | hecha |
 | F1 | frontend | Opus · medium | T3 | verde | — | ∥ B1, I1, A1 | hecha |
-| F2 | frontend | Sonnet · high | F1 | verde | — | ∥ I1, A1 | en curso |
+| F2 | frontend | Sonnet · high | F1 | verde | — | ∥ I1, A1 | hecha |
 | I1 | devops | Haiku · medium | B1 | — | — | ∥ F1, F2, A1 | hecha; falta verla con Docker en GitHub |
 | A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ F2, I1 | hecha |
 | C1 | backend o frontend | Sonnet · high | A1, F2 | verde | — | no | en curso |

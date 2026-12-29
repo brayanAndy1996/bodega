@@ -14,7 +14,7 @@
 
 ## Contratos
 
-`contrato/openapi.json`. La base, probada en PostgreSQL 16 sobre la 0017 del esqueleto de la 020:
+`contrato/openapi.json`. La base, probada en PostgreSQL 16 sobre la 0017 definitiva, con sus dos disparadores:
 
 ```sql
 CREATE TABLE codigos_de_pin (
@@ -31,6 +31,7 @@ GRANT UPDATE (activo) ON usuarios TO mb_plataforma;
 
 ```rust
 Base::{guardar_codigo_de_pin, codigo_de_pin_sirve, crear_pin_con_codigo, liberar_numero}
+Activada::SinDueno   Cierre::{PinRestablecido, NumeroLiberado}
 Entrada.cerrar_los_demas: bool   Apertura::Abierta { cerrados: u32 }
 Ajustes.contacto: Option<Celular>
 ```
@@ -40,11 +41,12 @@ Ajustes.contacto: Option<Celular>
 - `por_que_se_cerro` pide que la persona siga activa: `numero_liberado` nunca se diría.
 - `NumeroLargo` sigue bloqueado si no se borra en la misma transacción.
 - `CodigoDePin` y `PinConCodigo`, sin `Debug`.
+- `recibir_cuerpo` da 400 a todo POST o PUT sin cuerpo, y las dos rutas nuevas del panel no llevan. Que deje pasar el vacío: donde hace falta, `Json` da el mismo 400.
 - `irSinVuelta` olvida los recados: el aviso de «Inicio» se deja después.
 
 ## Qué supone de la 020
 
-Que está cerrada: `Administra`, `bitacora_admin`, `en_turno_del_panel`, `en_el_panel`, `no-store`, «Bodega» y la regla de ESLint. No hay que cambiarla antes. La 021 le agrega un 409 a `panel_activar`, dos botones, y qué se lee cuando `celular` viene vacío, que la 020 no dice. La tarea que corre en ese turno solo falla con un error de la base: un 409 o un 429 se devuelve adentro, como en `activar`.
+Que está cerrada: `Administra`, `bitacora_admin`, `en_turno_del_panel`, `en_el_panel`, `no-store`, «Bodega» y la regla de ESLint. No hay que cambiarla antes. La 021 le agrega un 409 a `panel_activar`, dos botones, «Sin celular» donde hoy sale solo el plan, y los pedidos sin cuerpo. La tarea que corre en ese turno solo falla con un error de la base: un 409 o un 429 se devuelve adentro, como en `activar`.
 
 ## Pantallas
 

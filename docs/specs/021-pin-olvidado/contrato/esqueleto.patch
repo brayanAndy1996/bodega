@@ -1,0 +1,777 @@
+diff --git a/api/crates/contratos/src/acceso.rs b/api/crates/contratos/src/acceso.rs
+index 4a7864a0c16b6ca8ad8ed004b89a4d98dd932e06..4b559df54c7105334052845c1bcb9c54be24cd25 100644
+--- a/api/crates/contratos/src/acceso.rs
++++ b/api/crates/contratos/src/acceso.rs
+@@ -2,6 +2,8 @@ use serde::{Deserialize, Serialize};
+ use utoipa::ToSchema;
+ use uuid::Uuid;
+ 
++use crate::Secreto;
++
+ /// PIN que escribe la persona. Sin `Debug` ni `Serialize`: no se muestra ni se devuelve.
+ #[derive(Deserialize, ToSchema)]
+ #[schema(value_type = String, pattern = "^[0-9]{6}$")]
+@@ -64,6 +66,9 @@ pub struct Ingreso {
+     /// El celular que el dueño eligió cerrar para entrar en este, del 409 `tope_de_celulares`. Uno
+     /// que ya estaba cerrado, o que no es suyo, se pasa por alto.
+     pub cerrar: Option<Uuid>,
++    /// Con el PIN correcto, y si entra el dueño, cierra antes todos los demás celulares de la bodega.
++    /// Manda sobre `cerrar`. Con el PIN de un vendedor se pasa por alto.
++    pub cerrar_los_demas: Option<bool>,
+ }
+ 
+ /// Cuerpo de `PUT /v1/pin`.
+@@ -73,6 +78,42 @@ pub struct CambioPin {
+     pub nuevo: Pin,
+ }
+ 
++/// Respuesta de `GET /v1/ayuda`.
++#[derive(Serialize, Deserialize, ToSchema)]
++pub struct Ayuda {
++    /// El celular de quien alquila la app. Vacío si no se configuró.
++    #[schema(pattern = "^9[0-9]{8}$", example = "900000009")]
++    pub whatsapp: Option<String>,
++}
++
++/// Cuerpo de `POST /v1/pin/olvidado`.
++#[derive(Deserialize, ToSchema)]
++pub struct PinConCodigo {
++    #[schema(example = "900 000 001")]
++    pub celular: String,
++    /// Las 12 cifras, sin espacios. Con otra forma es un código errado.
++    #[schema(value_type = String, pattern = "^[0-9]{12}$", example = "123456789012")]
++    pub codigo: Secreto,
++    pub nuevo: Pin,
++    /// Identificador del celular físico; lo crea la app una sola vez.
++    pub dispositivo: Uuid,
++    /// Marca y modelo, para que el dueño lo reconozca. Se limpia y se corta en 40 letras; si no
++    /// sirve se pasa por alto.
++    #[schema(example = "Samsung SM-A145M")]
++    pub modelo: Option<String>,
++}
++
++/// Respuesta de `POST /v1/pin/olvidado`.
++#[derive(Serialize, Deserialize, ToSchema)]
++pub struct PinCreado {
++    /// Va en `Authorization: Bearer …`. Solo se entrega aquí.
++    pub token: Token,
++    pub bodega: BodegaPropia,
++    /// Cuándo creó el código el administrador: milisegundos desde 1970.
++    #[schema(example = 1798472400000_i64)]
++    pub restablecido: i64,
++}
++
+ /// Lo que ve cada persona de su bodega.
+ #[derive(Serialize, Deserialize, ToSchema)]
+ pub struct BodegaPropia {
+@@ -87,4 +128,8 @@ pub struct SesionAbierta {
+     /// Va en `Authorization: Bearer …`. Solo se entrega aquí.
+     pub token: Token,
+     pub bodega: BodegaPropia,
++    /// Cuántos estaban abiertos y se cerraron al entrar. Solo si el pedido traía `cerrar_los_demas`.
++    #[serde(skip_serializing_if = "Option::is_none")]
++    #[schema(nullable = false)]
++    pub celulares_cerrados: Option<u32>,
+ }
+diff --git a/api/crates/contratos/src/errores.rs b/api/crates/contratos/src/errores.rs
+index f111345621bb46872e0da443af641c1738168737..1bcfaa2fdf5dea1c617bfade74f1bc866c245931 100644
+--- a/api/crates/contratos/src/errores.rs
++++ b/api/crates/contratos/src/errores.rs
+@@ -122,6 +122,13 @@ pub enum CodigoError {
+     MesesInvalidos,
+     /// 422: lo que pagó una bodega no va de S/ 0.00 a S/ 99 999.99.
+     MontoInvalido,
++    /// 401: el código para crear un PIN está errado, venció o ya se usó, o no hay cuenta; no se dice
++    /// cuál.
++    CodigoDePinErrado,
++    /// 409: se liberó el número de esa bodega, y nadie entra con ella.
++    BodegaSinDueno,
++    /// 409: esa bodega tiene algún pago anotado, aunque esté deshecho. Su número no se libera.
++    BodegaActivada,
+     /// 429: demasiados PIN errados en esta cuenta desde este celular, o en este número desde
+     /// celulares que nunca entraron.
+     DemasiadosIntentos,
+@@ -131,6 +138,8 @@ pub enum CodigoError {
+     ConexionFrenada,
+     /// 429: demasiadas bodegas creadas desde una misma conexión.
+     RegistrosFrenados,
++    /// 429: el administrador ya creó los códigos de PIN que se permiten en un día.
++    DemasiadosCodigos,
+     /// 503: la base no responde o algo falló por dentro.
+     NoDisponible,
+ }
+diff --git a/api/crates/contratos/src/lib.rs b/api/crates/contratos/src/lib.rs
+index ac9b9ee5e607181efa57fe11ec58ecdc2a208404..1e4358912c16b187620d0a82a84438d56b03185b 100644
+--- a/api/crates/contratos/src/lib.rs
++++ b/api/crates/contratos/src/lib.rs
+@@ -34,7 +34,10 @@ mod resumen;
+ mod stock;
+ mod ventas;
+ 
+-pub use acceso::{BodegaPropia, CambioPin, Ingreso, Pin, Registro, SesionAbierta, Token};
++pub use acceso::{
++    Ayuda, BodegaPropia, CambioPin, Ingreso, Pin, PinConCodigo, PinCreado, Registro, SesionAbierta,
++    Token,
++};
+ pub use celulares::{CelularAbierto, CelularesAbiertos, TopeDeCelulares};
+ pub use clientes::{
+     ChoqueCliente, Cliente, CuentaCliente, DatosCliente, DatosClienteDueno, ListaClientes,
+@@ -53,8 +56,9 @@ pub use marcadas::{
+ pub use nombres::NombreEncontrado;
+ pub use pagos::{AnularPago, DatosPago, MedioDeCobro, PagoGuardado};
+ pub use panel::{
+-    Activacion, AlDeshacer, BodegaConPagos, BodegaDelPanel, BuscarBodegas, DatosActivacion,
+-    EstadoDeBodega, Filtro, IngresoDelPanel, ListaDeBodegas, Plan, Secreto, SesionDelPanel,
++    Activacion, AlDeshacer, BodegaConPagos, BodegaDelPanel, BuscarBodegas, CodigoDePin,
++    DatosActivacion, EstadoDeBodega, Filtro, IngresoDelPanel, ListaDeBodegas, Plan, Secreto,
++    SesionDelPanel,
+ };
+ pub use productos::{
+     Centimos, ChoqueProducto, DatosProducto, ListaProductos, Producto, SeVendePor,
+diff --git a/api/crates/contratos/src/panel.rs b/api/crates/contratos/src/panel.rs
+index b0061c229516f81d0d1d134d7fdfea6c75bc259e..cc6ba34e69309fe9283922e447ce5d332954c9b5 100644
+--- a/api/crates/contratos/src/panel.rs
++++ b/api/crates/contratos/src/panel.rs
+@@ -10,8 +10,8 @@ use crate::{Centimos, Token};
+ // Sin `Debug` en lo que lleva un secreto, el nombre o el celular de una bodega, o lo buscado: no debe
+ // llegar a un registro.
+ 
+-/// Contraseña o código que escribe el administrador. Sin `Debug` ni `Serialize`: no se muestra ni se
+-/// devuelve.
++/// Contraseña o código que escribe el administrador, o el código con que el dueño crea su PIN. Sin
++/// `Debug` ni `Serialize`: no se muestra ni se devuelve.
+ #[derive(Deserialize)]
+ pub struct Secreto(String);
+ 
+@@ -178,3 +178,13 @@ pub struct DatosActivacion {
+     #[schema(pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", example = "2027-03-06")]
+     pub ultimo_dia: String,
+ }
++
++/// Respuesta de `POST /v1/panel/bodegas/{bodega_id}/codigos-de-pin`. No se guarda ni se repite.
++#[derive(Serialize, Deserialize, ToSchema)]
++pub struct CodigoDePin {
++    #[schema(pattern = "^[0-9]{12}$", example = "123456789012")]
++    pub codigo: String,
++    /// Cuándo deja de servir: milisegundos desde 1970.
++    #[schema(example = 1798558800000_i64)]
++    pub vence: i64,
++}
+diff --git a/api/crates/datos/migrations/0018_pin_olvidado.sql b/api/crates/datos/migrations/0018_pin_olvidado.sql
+new file mode 100644
+index 0000000000000000000000000000000000000000..2afb5628a3f6f183e103d846db601c5b32e84735
+--- /dev/null
++++ b/api/crates/datos/migrations/0018_pin_olvidado.sql
+@@ -0,0 +1,23 @@
++-- El código con que el dueño crea un PIN nuevo, y liberar un número (spec 021; RF-003, RF-073 y RF-106;
++-- ADR 0015).
++
++-- Uno por persona: crear otro reemplaza la fila, y usarlo la borra. Se guarda su huella, hecha con la
++-- clave del servidor, nunca el código. Vale 24 horas desde `creado_en`.
++CREATE TABLE codigos_de_pin (
++    bodega_id uuid NOT NULL,
++    usuario_id uuid NOT NULL,
++    huella bytea NOT NULL CHECK (octet_length(huella) = 32),
++    creado_en timestamptz NOT NULL DEFAULT now(),
++    PRIMARY KEY (bodega_id, usuario_id),
++    FOREIGN KEY (bodega_id, usuario_id) REFERENCES usuarios ON DELETE CASCADE
++);
++ALTER TABLE codigos_de_pin ENABLE ROW LEVEL SECURITY;
++ALTER TABLE codigos_de_pin FORCE ROW LEVEL SECURITY;
++CREATE POLICY todas_las_bodegas ON codigos_de_pin TO mb_plataforma USING (true) WITH CHECK (true);
++
++-- Sin nada para `mb_tienda`.
++GRANT SELECT, INSERT (bodega_id, usuario_id, huella), UPDATE (huella, creado_en), DELETE
++    ON codigos_de_pin TO mb_plataforma;
++
++-- Liberar un número desactiva a las personas de esa bodega; no borra nada.
++GRANT UPDATE (activo) ON usuarios TO mb_plataforma;
+diff --git a/api/crates/datos/src/acceso.rs b/api/crates/datos/src/acceso.rs
+index 3765cac338a20acba6c40d97a6589aa8ce65c25a..a7aa36d9ca259e27233fecd8e2e80a69d63cf4fc 100644
+--- a/api/crates/datos/src/acceso.rs
++++ b/api/crates/datos/src/acceso.rs
+@@ -56,12 +56,15 @@ pub struct Entrada<'a> {
+     pub modelo: Option<&'a Modelo>,
+     /// El celular que se cierra para hacer lugar. Solo cuenta si entra el dueño.
+     pub cerrar: Option<Uuid>,
++    /// Cierra antes todos los demás de la bodega. También, solo si entra el dueño. Manda sobre `cerrar`.
++    pub cerrar_los_demas: bool,
+ }
+ 
+ /// Qué pasó al entrar. Solo con `Abierta` se guardó algo.
+ #[derive(Debug, PartialEq, Eq)]
+ pub enum Apertura {
+-    Abierta,
++    /// `cerrados`: cuántos celulares abiertos cerró `cerrar_los_demas`.
++    Abierta { cerrados: u32 },
+     /// La persona ya no está activa o su PIN ya no es el que se comparó.
+     NoEntra,
+     /// Plan Negocio con todos los celulares ocupados. Van solo si quien entra es el dueño.
+@@ -176,6 +179,9 @@ impl Base {
+     /// «Entrar»).
+     pub async fn abrir_sesion(&self, entrada: Entrada<'_>) -> Result<Apertura, sqlx::Error> {
+         let quien = entrada.quien;
++        if entrada.cerrar_los_demas {
++            todo!("spec 021, B1")
++        }
+         // Al salir sin confirmar, la transacción se deshace.
+         let (mut tx, plan) = self.con_candado(quien.bodega).await?;
+         let es_dueno = sqlx::query_scalar!(
+@@ -238,7 +244,7 @@ impl Base {
+         .await?;
+         insertar(&mut *tx, quien, Accion::Ingreso, Detalle::default()).await?;
+         tx.commit().await?;
+-        Ok(Apertura::Abierta)
++        Ok(Apertura::Abierta { cerrados: 0 })
+     }
+ 
+     /// La persona que hace el pedido, si sigue activa.
+diff --git a/api/crates/datos/src/celulares.rs b/api/crates/datos/src/celulares.rs
+index 7e8cefe604d5320a9f2b6cdf0f6c8ed2ab2a9f2c..0232ac1c2f14954c4ac831b7c4cf7e26a3fe2578 100644
+--- a/api/crates/datos/src/celulares.rs
++++ b/api/crates/datos/src/celulares.rs
+@@ -50,6 +50,10 @@ pub enum Cierre {
+     Dueno,
+     /// La bodega quedó en plan Básico desde el panel.
+     CambioDePlan,
++    /// Se creó un PIN nuevo con un código del administrador.
++    PinRestablecido,
++    /// El número era de otra persona y se liberó desde el panel.
++    NumeroLiberado,
+ }
+ 
+ /// Un celular abierto y su `dispositivo`, que no sale de este crate.
+@@ -264,6 +268,8 @@ impl Base {
+             Some("otro_celular") => Some(Cierre::OtroCelular),
+             Some("cerrado_por_el_dueno") => Some(Cierre::Dueno),
+             Some("cambio_de_plan") => Some(Cierre::CambioDePlan),
++            Some("pin_restablecido") => Some(Cierre::PinRestablecido),
++            Some("numero_liberado") => Some(Cierre::NumeroLiberado),
+             _ => None,
+         })
+     }
+diff --git a/api/crates/datos/src/codigos_de_pin.rs b/api/crates/datos/src/codigos_de_pin.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..e82084e017b963d5096796b1e9e14aeb2d888a26
+--- /dev/null
++++ b/api/crates/datos/src/codigos_de_pin.rs
+@@ -0,0 +1,92 @@
++//! El código con que el dueño crea un PIN nuevo, y liberar el número de una bodega (spec 021, RF-073 y
++//! RF-106; ADR 0015), con el rol `mb_plataforma`.
++
++use dominio::celulares::Modelo;
++use uuid::Uuid;
++
++use crate::{Base, ConPagos, Huella, Quien, QuienAdministra};
++
++/// Qué pasó al crear un código. Solo con `Guardado` se cambió algo.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum CodigoCreado {
++    /// Cuándo vence: milisegundos desde 1970.
++    Guardado { vence: i64 },
++    /// Nadie entra con esa bodega.
++    SinDueno,
++    /// No hay esa bodega.
++    NoExiste,
++}
++
++/// Lo que hace falta para crear un PIN con un código. Sin `Debug`: lleva el PIN cifrado.
++#[derive(Clone, Copy)]
++pub struct Restablecer<'a> {
++    pub quien: Quien,
++    pub codigo: &'a Huella,
++    pub pin_hash: &'a str,
++    /// La de la sesión que se abre.
++    pub sesion: &'a Huella,
++    pub modelo: Option<&'a Modelo>,
++    /// Los topes de la persona que vuelven a cero, como en [`crate::Tope`].
++    pub topes: &'a [Huella],
++}
++
++/// Qué pasó al liberar un número.
++#[derive(Clone, PartialEq, Eq)]
++pub enum Liberada {
++    /// Como está ahora. También si ya estaba liberada.
++    Lista(ConPagos),
++    /// Tiene algún pago anotado, aunque esté deshecho.
++    Activada,
++    /// No hay esa bodega.
++    NoExiste,
++}
++
++impl Base {
++    /// Guarda la huella de un código para el dueño activo de esa bodega, en lugar de la que tuviera, y
++    /// lo anota. `huella` la calcula con el identificador de esa persona. No cambia nada más.
++    pub async fn guardar_codigo_de_pin(
++        &self,
++        quien: QuienAdministra,
++        bodega: Uuid,
++        huella: impl FnOnce(Uuid) -> Huella,
++    ) -> Result<CodigoCreado, sqlx::Error> {
++        let _ = (quien, bodega, huella);
++        todo!("spec 021, B1")
++    }
++
++    /// Si ese código sirve ahora para esa persona. No lo gasta: eso lo hace
++    /// [`Base::crear_pin_con_codigo`], que lo mira otra vez.
++    pub async fn codigo_de_pin_sirve(
++        &self,
++        bodega: Uuid,
++        usuario: Uuid,
++        codigo: &Huella,
++    ) -> Result<bool, sqlx::Error> {
++        let _ = (bodega, usuario, codigo);
++        todo!("spec 021, B1")
++    }
++
++    /// Gasta el código, cambia el PIN, cierra las demás sesiones de la persona y abre una; todo o nada
++    /// (`valores.md`, «Usar el código»).
++    ///
++    /// Da cuándo se creó el código, en milisegundos desde 1970. `None`, sin cambiar nada, si el código
++    /// ya no sirve o la persona ya no está activa.
++    pub async fn crear_pin_con_codigo(
++        &self,
++        restablecer: Restablecer<'_>,
++    ) -> Result<Option<i64>, sqlx::Error> {
++        let _ = restablecer;
++        todo!("spec 021, B1")
++    }
++
++    /// Desactiva a las personas de una bodega que nunca tuvo un pago, y cierra sus sesiones. Todo o
++    /// nada (`valores.md`, «Liberar»).
++    pub async fn liberar_numero(
++        &self,
++        quien: QuienAdministra,
++        bodega: Uuid,
++    ) -> Result<Liberada, sqlx::Error> {
++        let _ = (quien, bodega);
++        todo!("spec 021, B1")
++    }
++}
+diff --git a/api/crates/datos/src/lib.rs b/api/crates/datos/src/lib.rs
+index 78762e66ccefb0de2f3947286f32cbe5eeca1472..1c40735fbaf93d58f656eb586b6c0c445a7cf802 100644
+--- a/api/crates/datos/src/lib.rs
++++ b/api/crates/datos/src/lib.rs
+@@ -14,6 +14,7 @@ mod administradores;
+ mod bitacora;
+ mod celulares;
+ mod clientes;
++mod codigos_de_pin;
+ mod entregas;
+ mod fotos;
+ mod gastos;
+@@ -41,6 +42,7 @@ pub use clientes::{
+     Cliente, ClienteGuardado, CuentaDeCliente, DatosCliente, DeCuenta, MOVIMIENTOS_POR_PAGINA,
+     TipoDeCuenta,
+ };
++pub use codigos_de_pin::{CodigoCreado, Liberada, Restablecer};
+ pub use entregas::Entrega;
+ pub use fotos::ConFoto;
+ pub use gastos::{
+diff --git a/api/crates/datos/src/suscripcion.rs b/api/crates/datos/src/suscripcion.rs
+index bff18e425fd29de183133c59fce25f86c3bdc8fd..089f2c5ffb71dca9e7baa5fdc78381556858947d 100644
+--- a/api/crates/datos/src/suscripcion.rs
++++ b/api/crates/datos/src/suscripcion.rs
+@@ -124,6 +124,8 @@ pub enum Activada {
+     PasaDelTope,
+     /// Ya no quedaría hasta el día que se vio.
+     Cambiada,
++    /// Se liberó su número: nadie entra con esa bodega.
++    SinDueno,
+     /// No hay esa bodega.
+     NoExiste,
+ }
+diff --git a/api/crates/servidor/src/acceso.rs b/api/crates/servidor/src/acceso.rs
+index 662bc16a6ded2a227665d98fc5dbd011bbd97941..447b0153ee2a2d6b480e20dffe61858c2cba42d9 100644
+--- a/api/crates/servidor/src/acceso.rs
++++ b/api/crates/servidor/src/acceso.rs
+@@ -28,6 +28,7 @@ fn abierta(token: Token, id: Uuid, nombre: String) -> Json<SesionAbierta> {
+     Json(SesionAbierta {
+         token,
+         bodega: BodegaPropia { id, nombre },
++        celulares_cerrados: None,
+     })
+ }
+ 
+@@ -45,6 +46,7 @@ struct Desde<'a> {
+     modelo: Option<&'a Modelo>,
+     /// El que se cierra para hacer lugar.
+     cerrar: Option<Uuid>,
++    cerrar_los_demas: bool,
+ }
+ 
+ /// Abre la sesión de quien acertó su PIN, mientras se devuelve su intento. Da un 429 si ya abrió
+@@ -64,6 +66,7 @@ async fn abrir(
+     let (base, intentos) = (estado.base.clone(), estado.intentos.clone());
+     let (pin_hash, huella) = (cuenta.pin_hash.clone(), *huella);
+     let (modelo, cerrar) = (desde.modelo.cloned(), desde.cerrar);
++    let cerrar_los_demas = desde.cerrar_los_demas;
+     // En una tarea aparte: si el pedido se corta, no queda contada una sesión que no se abrió.
+     let sesion = tokio::spawn(async move {
+         let ingresos = [intentos.de_ingresos(quien.usuario)];
+@@ -74,9 +77,10 @@ async fn abrir(
+             huella: &huella,
+             modelo: modelo.as_ref(),
+             cerrar,
++            cerrar_los_demas,
+         };
+         let abierta = a_tiempo(base.abrir_sesion(entrada)).await;
+-        if !matches!(abierta, Ok(Apertura::Abierta)) {
++        if !matches!(abierta, Ok(Apertura::Abierta { .. })) {
+             let devuelto = intentos.devolver(&ingresos, vec![]);
+             // Con un fallo no se espera: puede que lo que falle sea la base.
+             if abierta.is_ok() {
+@@ -166,9 +170,10 @@ pub async fn registrar(
+                 dispositivo: pedido.dispositivo,
+                 modelo: modelo.as_ref(),
+                 cerrar: None,
++                cerrar_los_demas: false,
+             };
+             match abrir(&estado, &cuenta, desde, &huella, devuelto).await? {
+-                Apertura::Abierta => {}
++                Apertura::Abierta { .. } => {}
+                 Apertura::NoEntra => return Err(CodigoError::CelularRegistrado.into()),
+                 Apertura::Llena(_) => return Err(CodigoError::TopeDeCelulares.into()),
+             }
+@@ -326,16 +331,18 @@ pub async fn ingresar(
+         dispositivo: pedido.dispositivo,
+         modelo: modelo.as_ref(),
+         cerrar: pedido.cerrar,
++        cerrar_los_demas: pedido.cerrar_los_demas == Some(true),
+     };
+-    match abrir(&estado, &cuenta, desde, &huella, devuelto).await? {
+-        Apertura::Abierta => {}
++    let cerrados = match abrir(&estado, &cuenta, desde, &huella, devuelto).await? {
++        Apertura::Abierta { cerrados } => cerrados,
+         Apertura::NoEntra => return Err(CodigoError::CredencialesInvalidas.into()),
+         Apertura::Llena(celulares) => {
+             let celulares = celulares.into_iter().map(para_la_app).collect();
+             return Err(Fallo::tope(celulares));
+         }
+-    }
+-    let respuesta = abierta(token, cuenta.bodega, cuenta.nombre_bodega);
++    };
++    let mut respuesta = abierta(token, cuenta.bodega, cuenta.nombre_bodega);
++    respuesta.celulares_cerrados = (pedido.cerrar_los_demas == Some(true)).then_some(cerrados);
+     Ok((StatusCode::CREATED, respuesta))
+ }
+ 
+diff --git a/api/crates/servidor/src/ayuda.rs b/api/crates/servidor/src/ayuda.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..e4d4028e341485ada962913449ddce2b80d47f62
+--- /dev/null
++++ b/api/crates/servidor/src/ayuda.rs
+@@ -0,0 +1,24 @@
++//! A quién escribirle si no se puede entrar (spec 021).
++
++use axum::Json;
++use axum::extract::State;
++use contratos::Ayuda;
++
++use crate::Estado;
++
++/// A quién escribirle si no se puede entrar.
++///
++/// Sin sesión, y no toca la base.
++#[utoipa::path(
++    get,
++    path = "/v1/ayuda",
++    operation_id = "ayuda",
++    tag = "acceso",
++    responses(
++        (status = 200, description = "El contacto, si hay", body = Ayuda)
++    )
++)]
++pub async fn ver(State(estado): State<Estado>) -> Json<Ayuda> {
++    let _ = estado.contacto;
++    todo!("spec 021, B1")
++}
+diff --git a/api/crates/servidor/src/fallo.rs b/api/crates/servidor/src/fallo.rs
+index f64eea0066f3e7840d7e54d7a4eca797e89b8104..57e6c8cff3c340364cc845e802abb4bd535d955c 100644
+--- a/api/crates/servidor/src/fallo.rs
++++ b/api/crates/servidor/src/fallo.rs
+@@ -203,6 +203,12 @@ impl IntoResponse for Fallo {
+                     Some(Cierre::CambioDePlan) => {
+                         "Tu plan ahora permite usar un solo celular. Para usar este, entra otra vez."
+                     }
++                    Some(Cierre::PinRestablecido) => {
++                        "Se creó un PIN nuevo para tu cuenta con un código del administrador. Si no fuiste tú, escríbele."
++                    }
++                    Some(Cierre::NumeroLiberado) => {
++                        "Este número es de otra persona y ya no entra a esta bodega. Crea la tuya con tu propio número."
++                    }
+                     None => "Vuelve a entrar con tu celular y tu PIN.",
+                 },
+             ),
+@@ -406,6 +412,22 @@ impl IntoResponse for Fallo {
+                 StatusCode::UNPROCESSABLE_ENTITY,
+                 "El monto va de S/ 0.00 a S/ 99999.99.",
+             ),
++            C::CodigoDePinErrado => (
++                StatusCode::UNAUTHORIZED,
++                "Ese código no sirve: está mal escrito, venció o ya se usó. Si ya creaste tu PIN nuevo, entra con él.",
++            ),
++            C::BodegaSinDueno => (
++                StatusCode::CONFLICT,
++                "El número de esta bodega se liberó. Nadie entra con ella.",
++            ),
++            C::BodegaActivada => (
++                StatusCode::CONFLICT,
++                "Esta bodega ya tuvo un pago anotado. Su número no se puede liberar.",
++            ),
++            C::DemasiadosCodigos => (
++                StatusCode::TOO_MANY_REQUESTS,
++                "Hoy se crearon 20 códigos. Por seguridad, hay que esperar.",
++            ),
+             C::NoDisponible => (
+                 StatusCode::SERVICE_UNAVAILABLE,
+                 "El servidor no responde. Prueba de nuevo en un minuto.",
+diff --git a/api/crates/servidor/src/lib.rs b/api/crates/servidor/src/lib.rs
+index f9bfb8ea54dadc4471a637d9e5116bbd78209792..4787ef8d0ebebf7720d97431fe914b53d4185327 100644
+--- a/api/crates/servidor/src/lib.rs
++++ b/api/crates/servidor/src/lib.rs
+@@ -13,6 +13,7 @@ use axum::routing::{delete, get, post, put};
+ use axum::{Json, Router};
+ use contratos::{CodigoError, EstadoBase, Salud};
+ use datos::Base;
++use dominio::acceso::Celular;
+ use secrecy::SecretString;
+ use tokio::sync::Semaphore;
+ use tokio::time::Instant;
+@@ -30,6 +31,7 @@ use crate::pines::{Pines, limite_de_espera};
+ mod acceso;
+ mod administrador;
+ mod archivos;
++mod ayuda;
+ mod celulares;
+ mod clientes;
+ mod codigos;
+@@ -46,6 +48,7 @@ mod marcadas;
+ mod nombres;
+ mod pagos;
+ mod panel;
++mod pin_olvidado;
+ mod pines;
+ mod productos;
+ mod resumen;
+@@ -89,6 +92,8 @@ pub struct Ajustes {
+     pub nombres: Option<Fuente>,
+     /// Dónde se guardan las fotos.
+     pub archivos: Arc<dyn Archivos>,
++    /// El WhatsApp de quien alquila la app, que ve cualquiera. `None` si no se configuró.
++    pub contacto: Option<Celular>,
+ }
+ 
+ /// La clave de los PIN tiene menos de 32 bytes.
+@@ -118,6 +123,7 @@ struct Estado {
+     /// Los turnos para rehacer fotos y para usar el disco, de todo el servidor.
+     rehechas: Arc<Semaphore>,
+     disco: Arc<Semaphore>,
++    contacto: Option<Celular>,
+ }
+ 
+ impl Estado {
+@@ -220,6 +226,8 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
+         acceso::ingresar,
+         acceso::salir,
+         acceso::cambiar_pin,
++        ayuda::ver,
++        pin_olvidado::crear,
+         celulares::ver,
+         celulares::cerrar,
+         productos::listar,
+@@ -257,7 +265,9 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
+         panel::buscar,
+         panel::ver,
+         panel::activar,
+-        panel::deshacer
++        panel::deshacer,
++        panel::crear_codigo_de_pin,
++        panel::liberar_numero
+     ),
+     modifiers(&Seguridad)
+ )]
+@@ -339,6 +349,7 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
+         archivos: ajustes.archivos,
+         rehechas: Arc::new(Semaphore::new(fotos::REHECHAS_A_LA_VEZ)),
+         disco: Arc::new(Semaphore::new(fotos::EN_EL_DISCO_A_LA_VEZ)),
++        contacto: ajustes.contacto,
+     };
+     Ok(Router::new()
+         .route("/v1/salud", get(salud))
+@@ -346,6 +357,8 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
+         .route("/v1/sesiones", post(acceso::ingresar))
+         .route("/v1/sesiones/actual", delete(acceso::salir))
+         .route("/v1/pin", put(acceso::cambiar_pin))
++        .route("/v1/pin/olvidado", post(pin_olvidado::crear))
++        .route("/v1/ayuda", get(ayuda::ver))
+         .route("/v1/dueno/celulares", get(celulares::ver))
+         .route(
+             "/v1/dueno/celulares/{celular_id}",
+@@ -401,6 +414,14 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
+             "/v1/panel/bodegas/{bodega_id}/activaciones/{activacion_id}",
+             put(panel::activar).delete(panel::deshacer),
+         )
++        .route(
++            "/v1/panel/bodegas/{bodega_id}/codigos-de-pin",
++            post(panel::crear_codigo_de_pin),
++        )
++        .route(
++            "/v1/panel/bodegas/{bodega_id}/liberacion",
++            put(panel::liberar_numero),
++        )
+         .layer(middleware::from_fn(recibir_cuerpo))
+         .layer(middleware::from_fn(sin_guardar))
+         // Después de las capas: su cuerpo no es JSON, y lo recibe la ruta cuando le toca su turno.
+diff --git a/api/crates/servidor/src/main.rs b/api/crates/servidor/src/main.rs
+index f43a5b10ddef8f51c98eb80264faa3d2d9f1ee81..992d5854415e8f47a3e2aa89c4e9244a7ec57d6e 100644
+--- a/api/crates/servidor/src/main.rs
++++ b/api/crates/servidor/src/main.rs
+@@ -126,6 +126,7 @@ async fn servir() -> Resultado {
+         proxy: proxy_de_confianza()?,
+         nombres: fuente_de_nombres()?,
+         archivos: Arc::new(carpeta_de_fotos()?),
++        contacto: None,
+     };
+     let rutas = servidor::rutas(base, ajustes)?;
+ 
+diff --git a/api/crates/servidor/src/panel.rs b/api/crates/servidor/src/panel.rs
+index 512573eae2471ee69b6776377dec39c8235828c4..5120bc6f891a2a096061eec2c42d9fea860d8050 100644
+--- a/api/crates/servidor/src/panel.rs
++++ b/api/crates/servidor/src/panel.rs
+@@ -7,7 +7,7 @@ use axum::extract::{FromRequestParts, Path, State};
+ use axum::http::StatusCode;
+ use axum::http::request::Parts;
+ use contratos::{
+-    AlDeshacer, BodegaConPagos, BodegaDelPanel, BuscarBodegas, Centimos, CodigoError,
++    AlDeshacer, BodegaConPagos, BodegaDelPanel, BuscarBodegas, Centimos, CodigoDePin, CodigoError,
+     DatosActivacion, ErrorApi, EstadoDeBodega, IngresoDelPanel, ListaDeBodegas, SesionDelPanel,
+ };
+ use datos::{Activada, Busqueda, ConPagos, Deshecha, Huella, Lugar, QuienAdministra, Suscrita};
+@@ -396,7 +396,7 @@ pub async fn ver(
+         (status = 400, description = "pedido_invalido", body = ErrorApi),
+         (status = 401, description = "sesion_cerrada", body = ErrorApi),
+         (status = 404, description = "bodega_no_existe", body = ErrorApi),
+-        (status = 409, description = "bodega_cambiada o activacion_ya_guardada", body = ErrorApi),
++        (status = 409, description = "bodega_cambiada, activacion_ya_guardada o bodega_sin_dueno", body = ErrorApi),
+         (status = 422, description = "meses_invalidos o monto_invalido", body = ErrorApi),
+         (status = 503, description = "no_disponible", body = ErrorApi)
+     )
+@@ -437,6 +437,7 @@ pub async fn activar(
+             Activada::YaGuardada => Err(CodigoError::ActivacionYaGuardada),
+             Activada::PasaDelTope => Err(CodigoError::MesesInvalidos),
+             Activada::Cambiada => Err(CodigoError::BodegaCambiada),
++            Activada::SinDueno => Err(CodigoError::BodegaSinDueno),
+             Activada::NoExiste => Err(CodigoError::BodegaNoExiste),
+         })
+     };
+@@ -480,3 +481,64 @@ pub async fn deshacer(
+         Deshecha::NoExiste => return Err(CodigoError::BodegaNoExiste.into()),
+     }))
+ }
++
++/// Crea un código para que el dueño haga un PIN nuevo. El anterior deja de servir.
++///
++/// No cambia el PIN ni cierra ningún celular. No se puede volver a pedir el mismo.
++#[utoipa::path(
++    post,
++    path = "/v1/panel/bodegas/{bodega_id}/codigos-de-pin",
++    operation_id = "panel_crear_codigo_de_pin",
++    tag = "panel",
++    security(("panel" = [])),
++    params(("bodega_id" = Uuid, Path, description = "La bodega")),
++    responses(
++        (status = 201, description = "El código, esta única vez", body = CodigoDePin),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 404, description = "bodega_no_existe", body = ErrorApi),
++        (status = 409, description = "bodega_sin_dueno", body = ErrorApi),
++        (status = 429, description = "demasiados_codigos", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn crear_codigo_de_pin(
++    State(estado): State<Estado>,
++    administra: Result<Administra, Fallo>,
++    bodega: Result<Path<Uuid>, PathRejection>,
++) -> Result<(StatusCode, Json<CodigoDePin>), Fallo> {
++    let Path(bodega) = bodega?;
++    let administra = administra?;
++    let _ = (estado, administra, bodega);
++    todo!("spec 021, B1")
++}
++
++/// Libera el número de una bodega que nunca tuvo un pago. Repetirlo no cambia nada.
++///
++/// Nadie vuelve a entrar con ella. Sus datos no se borran.
++#[utoipa::path(
++    put,
++    path = "/v1/panel/bodegas/{bodega_id}/liberacion",
++    operation_id = "panel_liberar_numero",
++    tag = "panel",
++    security(("panel" = [])),
++    params(("bodega_id" = Uuid, Path, description = "La bodega")),
++    responses(
++        (status = 200, description = "La bodega como quedó, sin `celular`", body = BodegaConPagos),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "sesion_cerrada", body = ErrorApi),
++        (status = 404, description = "bodega_no_existe", body = ErrorApi),
++        (status = 409, description = "bodega_activada", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn liberar_numero(
++    State(estado): State<Estado>,
++    administra: Result<Administra, Fallo>,
++    bodega: Result<Path<Uuid>, PathRejection>,
++) -> Result<Json<BodegaConPagos>, Fallo> {
++    let Path(bodega) = bodega?;
++    let administra = administra?;
++    let _ = (estado, administra, bodega);
++    todo!("spec 021, B1")
++}
+diff --git a/api/crates/servidor/src/pin_olvidado.rs b/api/crates/servidor/src/pin_olvidado.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..68c51d4224d2c6e0ba3a23f551ac53200243f5ac
+--- /dev/null
++++ b/api/crates/servidor/src/pin_olvidado.rs
+@@ -0,0 +1,39 @@
++//! Crear un PIN nuevo con el código que dio el administrador (spec 021, RF-106; ADR 0015).
++
++use axum::Json;
++use axum::extract::State;
++use axum::extract::rejection::JsonRejection;
++use axum::http::StatusCode;
++use contratos::{ErrorApi, PinConCodigo, PinCreado};
++
++use crate::Estado;
++use crate::conexion::Conexion;
++use crate::fallo::Fallo;
++
++/// Crea un PIN nuevo con el código que dio el administrador, y abre una sesión.
++///
++/// Cierra las demás sesiones de esa persona. El código sirve una vez.
++#[utoipa::path(
++    post,
++    path = "/v1/pin/olvidado",
++    operation_id = "crear_pin_con_codigo",
++    tag = "acceso",
++    request_body = PinConCodigo,
++    responses(
++        (status = 201, description = "PIN cambiado y sesión abierta", body = PinCreado),
++        (status = 400, description = "pedido_invalido", body = ErrorApi),
++        (status = 401, description = "codigo_de_pin_errado: no dice si hay cuenta, si hay código ni si venció", body = ErrorApi),
++        (status = 422, description = "celular_invalido, pin_invalido o pin_facil", body = ErrorApi),
++        (status = 429, description = "conexion_frenada", body = ErrorApi),
++        (status = 503, description = "no_disponible", body = ErrorApi)
++    )
++)]
++pub async fn crear(
++    State(estado): State<Estado>,
++    conexion: Conexion,
++    cuerpo: Result<Json<PinConCodigo>, JsonRejection>,
++) -> Result<(StatusCode, Json<PinCreado>), Fallo> {
++    let Json(pedido) = cuerpo?;
++    let _ = (estado, conexion, pedido);
++    todo!("spec 021, B1")
++}

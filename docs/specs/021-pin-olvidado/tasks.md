@@ -2,13 +2,17 @@
 
 Empieza cuando la 020 esté cerrada; P1 no espera. Cada agente **escribe solo en las carpetas de su tarea**. Contexto de todos: `spec.md` y `contrato/valores.md`. Los commits los hace el orquestador; si tocan pruebas, van aparte como `test(021): …`. Un proceso pesado a la vez.
 
+**El esqueleto está hecho sobre `45f65c1`** y no trae pruebas, `cliente/` ni dependencias. `POST /v1/pin/olvidado` da 400 y, si se entiende, llega a un `todo!()`; también `GET /v1/ayuda` e ingresar con `cerrar_los_demas: true`. Las dos del panel dan 400 siempre que no lleven cuerpo (`plan.md`, «Ojo»). Trae ya hechos los mensajes, los motivos, el 409 de `panel_activar` y el paso de `celulares_cerrados` a la respuesta.
+
+**Tras K1 no compila ninguna prueba de `datos/` ni de `servidor/`** hasta que T1 y T2 pongan los campos nuevos en `comun/`: es lo primero de cada una.
+
 **Ningún número de WhatsApp de verdad entra al repositorio ni a una captura.** El contacto de ejemplo es `900 000 009`; los celulares, `900 000 00x`; el código, `1234 5678 9012`.
 
 | ID | Rol | Modelo · esfuerzo | Depende de | TDD | ADV | ∥ | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F1 | hecha |
-| K0 | arquitecto | Opus · medium | 020 cerrada | — | — | ∥ P1 | pendiente |
-| K1 | orquestador | — | K0 | — | — | no | pendiente |
+| K0 | arquitecto | Opus · medium | 020 programada | — | — | ∥ P1 | hecha |
+| K1 | orquestador | — | K0, 020 cerrada | — | — | no | pendiente |
 | K2 | frontend | Sonnet · low | K1 | — | — | ∥ T1, T2, T5 | pendiente |
 | T1 | tester | Opus · high | K1 | rojo | — | ∥ T2, T3, T5 | pendiente |
 | T2 | tester | Opus · high | K1 | rojo | — | ∥ T1, T3, T5 | pendiente |
@@ -61,7 +65,7 @@ Hecho cuando: todo compila y cada prueba nueva falla por su `todo!()` o por lo q
 ### T2 · Servidor
 Contexto: `contrato/openapi.json`, `plan.md` («Ojo»), `api/crates/servidor/tests/`, ataques de `spec.md`
 Escribe en: `api/crates/servidor/tests/`
-Hacer: CA-1 a CA-15 por la ruta. Las 24 horas se mueven en la base, no se esperan. CA-5 con 100 direcciones por el proxy de prueba. CA-14 lee todo lo que escribe el servidor y busca el código en cada columna de la base. Aislamiento de las cuatro rutas. Lo suyo de la tabla.
+Hacer: CA-1 a CA-15 por la ruta. Las 24 horas se mueven en la base, no se esperan. CA-5 con 100 direcciones por el proxy de prueba. Las dos del panel, sin cuerpo. CA-14 lee todo lo que escribe el servidor y busca el código en cada columna de la base. Aislamiento de las cuatro rutas. Lo suyo de la tabla.
 Hecho cuando: todo compila, cada prueba nueva falla por lo que falta e informas cuáles viejas cambiaron y por qué.
 
 ### T3 · App y panel
@@ -81,7 +85,7 @@ Hecho cuando: compilan y nadie más conoce su contenido.
 ### B1 · Servidor
 Contexto: `valores.md`, `plan.md`, ADR 0008, 0014 y 0015, `api/crates/servidor/src/{lib,acceso,panel,intentos,pines,filas,main}.rs`, `api/crates/datos/src/{acceso,celulares,suscripcion,intentos}.rs`
 Escribe en: `api/crates/{datos,servidor}/src/`, `api/.sqlx/` (con `scripts/preparar-sql.sh`)
-Hacer: los `todo!()`, con el orden de «Usar el código». El intento se cuenta en tarea aparte, como `contar_aparte`. Código y contacto, en tipos sin `Debug`. `CONTACTO_WHATSAPP` en `main.rs`, como `NOMBRES_CONTACTO`.
+Hacer: los `todo!()`, con el orden de «Usar el código». Además, lo que el esqueleto no trae: el pedido sin cuerpo, que `activar` mire al dueño, `por_que_se_cerro` con `numero_liberado`, el tope de 20 y las tres acciones de bitácora. El intento se cuenta en tarea aparte, como `contar_aparte`. Código y contacto, en tipos sin `Debug`. `CONTACTO_WHATSAPP` en `main.rs`, como `NOMBRES_CONTACTO`.
 Hecho cuando: `scripts/con-postgres.sh cargo test --workspace` y clippy en verde, y `infra/ci/generados.sh` no cambia nada.
 
 ### I1 · Docker y GitHub
@@ -136,17 +140,18 @@ Hecho cuando: los dos niveles del CI en verde.
 
 ## Pruebas de specs anteriores que cambian
 
-**Por lectura, no medido**: lo completa K0 corriendo las suites con su esqueleto.
+Sale de aplicar el esqueleto en `45f65c1`, hacer los pasos de K1, poner en las pruebas solo los campos nuevos y correr todo. Sin el esqueleto, Rust: 1 545 pasan. Con él: 1 528 pasan y 17 fallan; con B1 imitado, 12, las de las filas 2 a 5. App: 9 162 pasan; panel: 487; ninguna falla. Las filas 7 y 8 salen de imitar F1 y F2.
 
 | Qué | Por qué | Tarea |
 | --- | --- | --- |
-| `datos/tests/adversarial_permisos.rs`: `los_permisos_son_exactamente_estos` | `codigos_de_pin`, con el primer `DELETE` de `mb_plataforma`, y `usuarios.activo` | T1 |
-| `datos/tests/base_catalogo.rs` | Una tabla de tienda más | T1 |
-| Las que comparan los permisos antes y después de migrar | Migran hasta la 0017 | T1 |
-| Las que arman `Entrada`, `Ajustes` o comparan `Apertura::Abierta` | Un campo más: no compilan | T1, T2 |
-| `servidor/tests/base_aislamiento.rs`, sus cuatro `ca_08_…` | Cuatro operaciones sin caso, dos de ellas abiertas | T2 |
-| Las de la 020 que activan una bodega sin dueño, si hay | Ahora es 409 | T2 |
-| `app/src/acceso/{pantallas,espera,medidas-entrega}.test.tsx` | «¿Olvidaste tu PIN?» ya no se despliega: abre otra pantalla | T3 |
+| No compilan. En `datos/tests/`: `comun/{celulares,panel}.rs`, `base_celulares{,_azar,_carreras}.rs` y `base_panel_celulares.rs`. En `servidor/tests/`: `comun/mod.rs` y `base_escenarios_{003,005,006,008,009,010}.rs` | `Entrada.cerrar_los_demas`, `Apertura::Abierta { cerrados }`, `Activada::SinDueno` y `Ajustes.contacto`. Con `comun` caen todas las demás | T1, T2 |
+| `datos/tests/adversarial_permisos.rs`: `los_permisos_son_exactamente_estos` | `codigos_de_pin`, con el primer `DELETE` de `mb_plataforma`, y `usuarios.activo`. Son tres listas: tablas, columnas que se cambian y columnas que se agregan | T1 |
+| `datos/tests/base_catalogo.rs`: `ca_08_el_libro_…`, `ca_09_una_clave_…`, `el_catalogo_cumple_las_reglas` y `una_tabla_suelta_se_denuncia` | `codigos_de_pin` va en `TIENDA`: cumple todas sus reglas | T1 |
+| `servidor/tests/base_aislamiento.rs`, sus cuatro `ca_08_…` | Cuatro operaciones sin caso, dos de ellas abiertas: ya son seis. Ahí, un PUT sin cuerpo manda una foto: `panel_liberar_numero` no la lleva | T2 |
+| `servidor/tests/panel_contrato.rs`: `ca_06_todo_el_panel_…` y `ca_07_los_campos_…`; `base_panel_ingreso.rs`: `ca_06_en_el_panel_solo_sirve_el_del_panel` | Cuentan las rutas del panel, 8 y 7 ahora, y sus campos: se suma `CodigoDePin` | T2 |
+| `servidor/tests/base_token_cerrado.rs`: `ca_05_las_demas_rutas_dan_401`; `base_cerrar_celular.rs`: `ca_12_el_motivo_…`; `base_costos.rs`: `ca_15_ninguna_ruta_de_todos_…`; `cuerpos.rs`: `ca_13_…` y `topes_solo_vender_llega_a_32_kb` | Esperan a B1, sin cambiarlas. Las dos primeras, por el pedido sin cuerpo | — |
+| `app/src/acceso/pantallas.test.tsx`: «¿Olvidaste tu PIN?» explica…; `espera.test.tsx`: «reemplaza al formulario…»; `medidas-entrega.test.tsx`: «en 360 × 640…» | Ya no se despliega: abre otra pantalla. Fallan con F1, no con K1 | T3 |
+| Ninguna del panel, ni de las que migran, ni de las que activan una bodega sin dueño | Dos botones y «Sin celular» no rompen nada; las que comparan permisos ya migran hasta la suya; ninguna activa sin dueño | — |
 
 ## Para `POR-PROBAR.md`
 

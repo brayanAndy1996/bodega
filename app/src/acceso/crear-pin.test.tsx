@@ -191,6 +191,18 @@ describe('CA-18 · pegar y escribir el código', () => {
     expect(await valorDe(T.codigo)).toBe(CODIGO_AGRUPADO);
   });
 
+  it('un segundo mensaje, pegado detrás del primer código, es el que se envía', async () => {
+    servidor.crearCodigo(CELULAR, '222233334444', CREADO);
+    const app = await enCrear();
+    await llenarCrear({ codigo: mensajeDelPanel() });
+    await escribir(T.codigo, `${await valorDe(T.codigo)}${mensajeDelPanel('2222 3333 4444')}`);
+    expect(await valorDe(T.codigo)).toBe('2222 3333 4444');
+    await pulsar(T.boton);
+    await avanzar(1000);
+    entro(app);
+    expect(pedidos().map(({ cuerpo }) => cuerpo!.codigo)).toEqual(['222233334444']);
+  });
+
   it('se puede escribir cifra por cifra, y corregir una', async () => {
     await enCrear();
     for (const cifra of CODIGO) await escribir(T.codigo, `${await valorDe(T.codigo)}${cifra}`);

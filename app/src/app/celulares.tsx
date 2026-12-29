@@ -25,7 +25,7 @@ import { Encabezado } from '../acceso/Encabezado';
 import { FilaDeCelular } from '../acceso/FilaDeCelular';
 import { Fondo } from '../acceso/Fondo';
 import { Icono } from '../acceso/Iconos';
-import { NO_PUDO_CERRAR, useSesion } from '../acceso/navegacion';
+import { NO_PUDO_CERRAR, useAvisoDelPin, useSesion } from '../acceso/navegacion';
 import { PreguntaCerrar } from '../acceso/PreguntaCerrar';
 import { estiloTarjeta } from '../acceso/Tarjeta';
 import { useCelulares } from '../acceso/useCelulares';
@@ -33,6 +33,7 @@ import { color, degradado, letra, lineal, tamanos } from '../diseno';
 import { NotaSinInternet } from '../productos/Destacado';
 import { useCatalogo } from '../productos/useCatalogo';
 import { useSinInternet } from '../productos/useSinInternet';
+import { Pie } from '../ventas/Pie';
 
 export default function Celulares() {
   const router = useRouter();
@@ -42,6 +43,7 @@ export default function Celulares() {
   const { lista, fallo, reintentar, cerrar } = useCelulares(sesion);
   // Como «Inicio»: si lo cerraron y no se pudo borrar la sesión, se dice y se prueba de nuevo.
   const { noPudoCerrar, reintentar: cerrarOtraVez } = useCatalogo();
+  const delPin = useAvisoDelPin();
   const [preguntando, setPreguntando] = useState<CelularAbierto | null>(null);
   const [cerrando, setCerrando] = useState(false);
   const [falloAlCerrar, setFalloAlCerrar] = useState<string | null>(null);
@@ -88,6 +90,11 @@ export default function Celulares() {
             alCerrar={() => void cerrarEse(preguntando)}
             alNo={decirQueNo}
           />
+        ) : delPin ? (
+          // Como en «Ajustes».
+          <Pie>
+            <Aviso {...delPin} />
+          </Pie>
         ) : undefined
       }
     >

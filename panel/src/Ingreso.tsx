@@ -2,17 +2,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import tienda from '../../docs/diseno/iconos/tienda.webp';
-import { enfocar, Principal, SinConexion } from './piezas';
+import { AvisoMal, enfocar, Principal, SinConexion } from './piezas';
 import { entrar, type Fallo } from './sesion';
-
-/** «15 minutos»; desde 2 horas, en horas. Siempre hacia arriba. */
-function cuanto(ms: number): string {
-  // En segundos enteros: el reloj de la pantalla va hasta un cuarto de segundo atrás.
-  const segundos = Math.floor(ms / 1000);
-  if (segundos >= 7200) return `${Math.ceil(segundos / 3600)} horas`;
-  const minutos = Math.max(1, Math.ceil(segundos / 60));
-  return minutos === 1 ? '1 minuto' : `${minutos} minutos`;
-}
 
 export function Ingreso({ aviso }: { aviso?: string }) {
   const [usuario, setUsuario] = useState('');
@@ -111,12 +102,7 @@ export function Ingreso({ aviso }: { aviso?: string }) {
           </p>
         </div>
         {mensaje && (
-          <div className="aviso mal" role="alert">
-            <p>{mensaje}</p>
-            {espera && (
-              <p className="espera">Prueba otra vez en {cuanto(espera.hasta - espera.ahora)}.</p>
-            )}
-          </div>
+          <AvisoMal mensaje={mensaje} espera={espera ? espera.hasta - espera.ahora : undefined} />
         )}
         {sinConexion ? (
           <SinConexion

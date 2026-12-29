@@ -26,6 +26,7 @@ import { Boton } from '../acceso/Boton';
 import { BotonRedondo } from '../acceso/Encabezado';
 import { Fondo } from '../acceso/Fondo';
 import { Icono } from '../acceso/Iconos';
+import { useAvisoDelPin } from '../acceso/navegacion';
 import { estiloTarjeta, Marco } from '../acceso/Tarjeta';
 import { Campana } from '../avisos/Campana';
 import { useAvisos } from '../avisos/useAvisos';
@@ -156,7 +157,13 @@ export default function Inicio() {
     width < 390 ? 72 : (width - 2 * espacio.margen - (COLUMNAS - 1) * ENTRE_COLUMNAS) / COLUMNAS;
 
   const alEntrar = useAlEntrar();
-  const deEntrada = alEntrar ? <AvisoAlEntrar aviso={alEntrar} /> : null;
+  const delPin = useAvisoDelPin();
+  const delAcceso = (
+    <>
+      {alEntrar ? <AvisoAlEntrar aviso={alEntrar} /> : null}
+      {delPin ? <Aviso {...delPin} /> : null}
+    </>
+  );
 
   const { permiso, porEnviar } = ventas;
   /** No se puede empezar otra venta: la tarjeta va en lugar de todo lo demás. */
@@ -167,7 +174,7 @@ export default function Inicio() {
   const notasArriba = !conTeclado && !buscando && !bajo;
   const notas = (
     <>
-      {deEntrada}
+      {delAcceso}
       <NotaDeConexion
         permiso={permiso}
         porEnviar={porEnviar}
@@ -230,7 +237,7 @@ export default function Inicio() {
             <Campana cuantos={cuantos} alTocar={() => router.navigate('/avisos')} />
           </View>
         </View>
-        {olvidada || bloqueo ? deEntrada : notasArriba ? notas : null}
+        {olvidada || bloqueo ? delAcceso : notasArriba ? notas : null}
         {olvidada || bloqueo ? null : (
           <View style={estilos.casilla}>
             <Icono nombre="lupa" tamano={21} color={color.tintaSuave} grosor={1.9} />

@@ -3,7 +3,7 @@ import { liberarNumero, type BodegaConPagos } from '@mi-bodega/cliente/panel';
 import { useRef, useState } from 'react';
 
 import { Hoja } from './Hoja';
-import { escribirCelular, Marcar } from './piezas';
+import { AvisoMal, escribirCelular, Marcar } from './piezas';
 import { conSesion } from './sesion';
 
 const EN_DUDA = 'No sabemos si se liberó. Toca «Sí, liberar» otra vez.';
@@ -26,6 +26,8 @@ export function Liberar({
   const [escribieron, setEscribieron] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [enDuda, setEnDuda] = useState(false);
+  /** El 429: hoy ya no se puede liberar otro. */
+  const [tope, setTope] = useState<{ mensaje: string; espera?: number } | null>(null);
   const enCurso = useRef(false);
   const hoja = useRef<HTMLDialogElement>(null);
   // Con espacios que no parten el número.
@@ -36,6 +38,7 @@ export function Liberar({
     enCurso.current = true;
     setEnviando(true);
     setEnDuda(false);
+    setTope(null);
     const r = await conSesion((url, token) => liberarNumero(url, token, bodegaId));
     enCurso.current = false;
     // Con la hoja ya cerrada, lo que llega tarde no cambia lo que se ve.
@@ -44,6 +47,10 @@ export function Liberar({
     if (r.estado === 'listo') return alLiberado(r.datos);
     // Un 503 puede llegar cuando la base se cayó al guardar.
     if (r.estado === 'sin_conexion' || r.codigo === 'no_disponible') return setEnDuda(true);
+    if (r.codigo === 'demasiados_codigos') {
+      const espera = r.esperaSegundos;
+      return setTope({ mensaje: r.mensaje, ...(espera ? { espera: espera * 1000 } : {}) });
+    }
     alCambiar(r.mensaje);
   }
 
@@ -73,6 +80,7 @@ export function Liberar({
           {EN_DUDA}
         </p>
       )}
+      {tope && <AvisoMal {...tope} />}
       <button
         type="button"
         className="boton peligro grande"

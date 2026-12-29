@@ -38,6 +38,25 @@ export function Principal({ children, ...otros }: ButtonHTMLAttributes<HTMLButto
   );
 }
 
+/** «15 minutos»; desde 2 horas, en horas. Siempre hacia arriba. */
+function cuanto(ms: number): string {
+  // En segundos enteros: el reloj de la pantalla va hasta un cuarto de segundo atrás.
+  const segundos = Math.floor(ms / 1000);
+  if (segundos >= 7200) return `${Math.ceil(segundos / 3600)} horas`;
+  const minutos = Math.max(1, Math.ceil(segundos / 60));
+  return minutos === 1 ? '1 minuto' : `${minutos} minutos`;
+}
+
+/** Lo que salió mal y, con `espera` en milisegundos, cuándo probar otra vez. */
+export function AvisoMal({ mensaje, espera }: { mensaje: string; espera?: number }) {
+  return (
+    <div className="aviso mal" role="alert">
+      <p>{mensaje}</p>
+      {espera !== undefined && <p className="espera">Prueba otra vez en {cuanto(espera)}.</p>}
+    </div>
+  );
+}
+
 export function SinConexion({ alProbar }: { alProbar: () => void }) {
   return (
     <div className="tarjeta sin-conexion" role="alert">

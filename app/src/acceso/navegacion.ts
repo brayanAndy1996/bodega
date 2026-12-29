@@ -1,6 +1,6 @@
 import type { SesionAbierta } from '@mi-bodega/cliente';
-import { type Href, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { type Href, useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 
 import { type AlEntrar, dejar, olvidarRecados } from '../productos/recados';
 import { leerSesion, olvidarSesion } from './sesion';
@@ -59,7 +59,7 @@ export function useSesion(): SesionAbierta | null {
 
 export type AvisoDelPin = { texto: string; bueno?: boolean };
 
-// En qué quedó el cambio de PIN, para que lo diga Ajustes: quien vuelve atrás sin esperar la
+// En qué quedó el cambio de PIN, para que lo diga la pantalla a la que se vuelve: quien vuelve atrás sin esperar la
 // respuesta también tiene que saberlo. No viaja en la dirección: un enlace ajeno podría ponerlo.
 let sinDecir: AvisoDelPin | null = null;
 let decir: ((aviso: AvisoDelPin) => void) | null = null;
@@ -69,12 +69,21 @@ export function dejarAvisoDelPin(aviso: AvisoDelPin) {
   else sinDecir = aviso;
 }
 
-/** Entrega lo que haya sin decir y, hasta que se llame a la función devuelta, lo que llegue. */
+/** Entrega lo que haya sin decir y, hasta que se llame a la función devuelta, lo que llegue. Ahí se quita. */
 export function recibirAvisoDelPin(alLlegar: (aviso: AvisoDelPin | null) => void) {
   alLlegar(sinDecir);
   sinDecir = null;
   decir = alLlegar;
   return () => {
-    decir = null;
+    // La pantalla nueva pudo empezar a recibir antes de que esta terminara.
+    if (decir === alLlegar) decir = null;
+    alLlegar(null);
   };
+}
+
+/** Para una pantalla que lo dice: una vez, mientras esté a la vista. */
+export function useAvisoDelPin(): AvisoDelPin | null {
+  const [aviso, setAviso] = useState<AvisoDelPin | null>(null);
+  useFocusEffect(useCallback(() => recibirAvisoDelPin(setAviso), []));
+  return aviso;
 }

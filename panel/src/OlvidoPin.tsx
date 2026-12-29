@@ -3,7 +3,7 @@ import { crearCodigoDePin, type BodegaDelPanel, type CodigoDePin } from '@mi-bod
 import { useRef, useState } from 'react';
 
 import { escribirDia, escribirMomento } from './fechas';
-import { enfocar, escribirCelular, Icono, Marcar, Principal } from './piezas';
+import { AvisoMal, enfocar, escribirCelular, Icono, Marcar, Principal } from './piezas';
 import { conSesion } from './sesion';
 
 const EN_DUDA = 'No sabemos si se creó. Toca «Crear código» otra vez: el de antes dejará de servir.';
@@ -35,7 +35,7 @@ export function OlvidoPin({
 }) {
   const [comprobado, setComprobado] = useState(false);
   const [enviando, setEnviando] = useState(false);
-  const [fallo, setFallo] = useState<string | null>(null);
+  const [fallo, setFallo] = useState<{ mensaje: string; espera?: number } | null>(null);
   const [creado, setCreado] = useState<CodigoDePin | null>(null);
   const enCurso = useRef(false);
 
@@ -55,9 +55,12 @@ export function OlvidoPin({
     setEnviando(false);
     if (r.estado === 'listo') return setCreado(r.datos);
     // Un 503 puede llegar cuando la base se cayó al guardar.
-    if (r.estado === 'sin_conexion' || r.codigo === 'no_disponible') return setFallo(EN_DUDA);
+    if (r.estado === 'sin_conexion' || r.codigo === 'no_disponible') {
+      return setFallo({ mensaje: EN_DUDA });
+    }
     if (r.codigo === 'bodega_sin_dueno') return alCambiar(r.mensaje);
-    setFallo(r.mensaje);
+    const espera = r.esperaSegundos;
+    setFallo({ mensaje: r.mensaje, ...(espera ? { espera: espera * 1000 } : {}) });
   }
 
   return (
@@ -116,11 +119,7 @@ export function OlvidoPin({
             </p>
           </div>
           <div className="botones">
-            {fallo && (
-              <p className="aviso mal" role="alert">
-                {fallo}
-              </p>
-            )}
+            {fallo && <AvisoMal {...fallo} />}
             <Principal disabled={enviando || !comprobado} onClick={() => void crear()}>
               {enviando ? 'Creando…' : 'Crear código'}
             </Principal>

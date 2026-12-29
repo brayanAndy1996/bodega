@@ -1244,7 +1244,7 @@ async fn ca_17_migrar_una_base_de_la_004(_: PgPoolOptions, conexion: PgConnectOp
     datos::MIGRADOR.run(&prueba.admin).await.unwrap();
 
     let antes = con_las_columnas_de_la_014(con_la_columna_de_la_013(antes));
-    assert_eq!(prueba.filas(todo).await, antes);
+    assert_eq!(sin_las_columnas_de_la_022(prueba.filas(todo).await), antes);
     let app = prueba.servidor(CLAVE);
     let queso = json!({
         "id": id(2), "codigo": "96385074", "nombre": "Queso inventado", "se_vende_por": "kilo",
@@ -1253,7 +1253,7 @@ async fn ca_17_migrar_una_base_de_la_004(_: PgPoolOptions, conexion: PgConnectOp
     for token in &tokens {
         assert_eq!(
             listar(&app, token).await.json(200),
-            json!({ "productos": [pan(Value::Null, 1), queso], "hay_mas": false })
+            json!({ "productos": [pan(Value::Null, 1), queso], "hay_mas": false, "solo_ver": false })
         );
         for (n, producto) in [(1, pan(Value::Null, 1)), (2, queso.clone())] {
             assert_eq!(

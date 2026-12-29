@@ -512,7 +512,7 @@ async fn ca_18_migrar_una_base_de_la_010(_: PgPoolOptions, conexion: PgConnectOp
 
     let antes = con_la_columna_de_la_013(con_las_columnas_de_la_011(antes));
     let antes = con_las_columnas_de_la_017(con_las_columnas_de_la_014(antes));
-    assert_eq!(prueba.foto(None).await, antes);
+    assert_eq!(sin_las_columnas_de_la_022(prueba.foto(None).await), antes);
     let app = prueba.servidor(CLAVE);
     let fila = |v: u32, cambio: i64, hora: i64| {
         json!({
@@ -529,7 +529,11 @@ async fn ca_18_migrar_una_base_de_la_010(_: PgPoolOptions, conexion: PgConnectOp
         let repetida = anular(&app, token, 3).await.json(200);
         assert_eq!(repetida.get("cliente"), None);
     }
-    assert_eq!(prueba.foto(None).await, antes, "leer cambió algo");
+    assert_eq!(
+        sin_las_columnas_de_la_022(prueba.foto(None).await),
+        antes,
+        "leer cambió algo"
+    );
     for token in &tokens {
         let pagado = pagar(&app, token, 1, 1, 1_850, "efectivo").await.json(201);
         assert_eq!(pagado["pago"]["redondeo"], 7);

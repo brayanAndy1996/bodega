@@ -7,6 +7,7 @@
 pub mod fotos;
 pub mod panel;
 pub mod pin;
+pub mod solo_ver;
 
 use std::collections::BTreeSet;
 use std::fs::File;
@@ -760,7 +761,8 @@ pub fn debe(cliente: &Value, deuda: i64, ultima_vez: &Value, version: i64) -> Va
 }
 
 /// La lista de una bodega sin productos.
-pub const SIN_PRODUCTOS: (u16, &str) = (200, r#"{"productos":[],"hay_mas":false}"#);
+pub const SIN_PRODUCTOS: (u16, &str) =
+    (200, r#"{"productos":[],"hay_mas":false,"solo_ver":false}"#);
 
 pub async fn salir(app: &Router, token: &str) -> Respuesta {
     pedir(app, "DELETE", "/v1/sesiones/actual", Some(token), None).await
@@ -1562,6 +1564,38 @@ pub fn con_las_columnas_de_la_017(mut foto: Vec<String>) -> Vec<String> {
     foto
 }
 
+/// La foto de una base migrada a la 022, sin las dos columnas que gana `bodegas`: una vale la hora de
+/// migrar, y ninguna otra columna cambia. Sirve para las filas como texto, `bodegas (…)`.
+pub fn sin_las_columnas_de_la_022(mut foto: Vec<String>) -> Vec<String> {
+    for fila in &mut foto {
+        if !fila.starts_with("bodegas (") {
+            continue;
+        }
+        assert_eq!(fila.pop(), Some(')'));
+        for _ in 0..2 {
+            let coma = fila.rfind(',').unwrap();
+            let ida = fila.split_off(coma);
+            assert!(ida.starts_with(",\"2") && ida.ends_with('"'), "{ida}");
+        }
+        fila.push(')');
+    }
+    foto
+}
+
+/// El servidor de hoy lee las columnas de la 0019. Para sembrar con él una base de antes, se le
+/// prestan, con un «Solo ver» que no llega. Hay que quitarlas antes de sacar la foto y de migrar.
+pub async fn prestar_las_columnas_de_la_022(admin: &PgPool) {
+    let orden = "ALTER TABLE bodegas
+                     ADD COLUMN suscripcion_en timestamptz NOT NULL DEFAULT now(),
+                     ADD COLUMN solo_ver_desde timestamptz NOT NULL DEFAULT '2999-01-01'";
+    sqlx::raw_sql(orden).execute(admin).await.unwrap();
+}
+
+pub async fn quitar_las_columnas_de_la_022(admin: &PgPool) {
+    let orden = "ALTER TABLE bodegas DROP COLUMN suscripcion_en, DROP COLUMN solo_ver_desde";
+    sqlx::raw_sql(orden).execute(admin).await.unwrap();
+}
+
 /// El servidor de hoy lee y escribe las columnas de la 0015 y la 0016. Para sembrar con él una base de
 /// antes, se le prestan, con sus permisos. Hay que quitarlas antes de migrar. Van al final de su fila:
 /// una foto sacada con ellas puestas, vacías, sirve para comparar después de migrar.
@@ -1772,7 +1806,10 @@ const VENTAS_QUE_NO_CUADRAN: &str = "
                          ('hora_corregida',
                           abs(extract(epoch FROM v.hora - v.hora_celular)) > 300),
                          ('tras_un_cierre', v.cierre IS NOT NULL),
-                         ('llego_tras_contar', t.id IS NOT NULL)
+                         ('llego_tras_contar', t.id IS NOT NULL),
+                         -- Depende de cómo estaba la bodega al llegar, y activar o deshacer lo
+                         -- cambia: aquí solo se admite. Cada caso lo comprueba su prueba (spec 022).
+                         ('en_solo_ver', 'en_solo_ver' = ANY (v.marcas))
                      ) AS tabla (marca, le_toca) WHERE le_toca ORDER BY 1) AS le_tocan
           FROM ventas v
           LEFT JOIN venta_lineas l ON l.bodega_id = v.bodega_id AND l.venta_id = v.id

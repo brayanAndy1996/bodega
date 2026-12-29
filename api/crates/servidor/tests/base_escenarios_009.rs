@@ -14,8 +14,8 @@ use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, header};
 use comun::{
-    Prueba, VentaVieja, prestar_las_columnas_de_la_017, quitar_las_columnas_de_la_017,
-    vender_a_mano,
+    Prueba, VentaVieja, prestar_las_columnas_de_la_017, prestar_las_columnas_de_la_022,
+    quitar_las_columnas_de_la_017, quitar_las_columnas_de_la_022, vender_a_mano,
 };
 use datos::{Base, MIGRADOR};
 use secrecy::SecretString;
@@ -668,7 +668,8 @@ impl Tienda {
                        WHERE table_schema = 'public' AND column_name = 'bodega_id'
                          AND table_name <> 'sesiones'";
         let mut consulta = format!(
-            "SELECT 'bodegas ' || to_jsonb(t)::text FROM bodegas t WHERE id = '{}'",
+            "SELECT 'bodegas ' || (to_jsonb(t) - 'suscripcion_en' - 'solo_ver_desde')::text
+               FROM bodegas t WHERE id = '{}'",
             self.bodega
         );
         for tabla in filas(&self.admin, tablas.to_owned()).await {
@@ -1589,6 +1590,7 @@ async fn lo_vendido_antes_de_actualizar(_: PgPoolOptions, conexion: PgConnectOpt
     let mundo = mundo(&conexion);
     MIGRADOR.run_to(7, &mundo.1).await.unwrap();
     prestar_las_columnas_de_la_017(&mundo.1).await;
+    prestar_las_columnas_de_la_022(&mundo.1).await;
     let t = tienda(&mundo, MIA, 1).await;
     let (dueno, vendedor) = (t.dueno.clone(), t.vendedor.clone());
     let harina = (1, "Harina inventada");
@@ -1661,6 +1663,7 @@ async fn lo_vendido_antes_de_actualizar(_: PgPoolOptions, conexion: PgConnectOpt
 
     let antes = t.foto().await;
     quitar_las_columnas_de_la_017(&t.admin).await;
+    quitar_las_columnas_de_la_022(&t.admin).await;
     MIGRADOR.run(&t.admin).await.unwrap();
     let antes = con_lo_de_la_014(antes);
     assert_eq!(ordenada(t.foto().await), antes, "migrar cambió una fila");

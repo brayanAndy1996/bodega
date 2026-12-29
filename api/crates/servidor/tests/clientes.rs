@@ -204,7 +204,7 @@ fn ca_14_los_clientes_solo_dicen_esto() {
         (
             "/v1/clientes/{cliente_id}",
             "put",
-            &["200", "201", "400", "401", "409", "422", "503"],
+            &["200", "201", "400", "401", "403", "409", "422", "503"],
         ),
         (
             "/v1/dueno/clientes/{cliente_id}",
@@ -219,7 +219,9 @@ fn ca_14_los_clientes_solo_dicen_esto() {
         (
             "/v1/clientes/{cliente_id}/pagos/{pago_id}",
             "put",
-            &["200", "201", "400", "401", "404", "409", "422", "503"],
+            &[
+                "200", "201", "400", "401", "403", "404", "409", "422", "503",
+            ],
         ),
         (
             "/v1/dueno/pagos/{pago_id}/anulacion",

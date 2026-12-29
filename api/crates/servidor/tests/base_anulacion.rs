@@ -1356,7 +1356,7 @@ async fn ca_14_migrar_una_base_de_la_008(_: PgPoolOptions, conexion: PgConnectOp
     let antes = con_la_columna_de_la_010(con_la_columna_de_la_009(antes));
     let antes =
         con_las_columnas_de_la_017(con_las_columnas_de_la_014(con_la_columna_de_la_013(antes)));
-    assert_eq!(prueba.foto(None).await, antes);
+    assert_eq!(sin_las_columnas_de_la_022(prueba.foto(None).await), antes);
     // La estructura cambió debajo de las conexiones abiertas: el servidor nuevo abre las suyas.
     let app = prueba.servidor(CLAVE);
     for token in &tokens {
@@ -1365,7 +1365,7 @@ async fn ca_14_migrar_una_base_de_la_008(_: PgPoolOptions, conexion: PgConnectOp
             let repetida = vender(&app, token, v, cuerpo.clone()).await.json(200);
             assert_eq!(repetida["total"], total, "{v}");
         }
-        assert_eq!(prueba.foto(None).await, antes);
+        assert_eq!(sin_las_columnas_de_la_022(prueba.foto(None).await), antes);
     }
     for token in &tokens {
         for (v, dice) in [

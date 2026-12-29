@@ -296,7 +296,7 @@ async fn formulario_corregido_y_mala_senal(admin: PgPool) -> R {
         "id": id_leche, "codigo": "7751271021975", "nombre": "Leche Gloria 400 g",
         "se_vende_por": "unidad", "precio": 450, "stock": 0, "contado": false, "version": 1,
         "edicion": 1
-    }], "hay_mas": false});
+    }], "hay_mas": false, "solo_ver": false});
     for token in &tokens {
         let respuesta = m.listar(token).await;
         assert_eq!(

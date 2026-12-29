@@ -106,7 +106,7 @@ async fn ca_01_crear_y_repetir(_: PgPoolOptions, conexion: PgConnectOptions) {
     }
     assert_eq!(
         listar(&app, &token).await.json(200),
-        json!({ "productos": [creado], "hay_mas": false })
+        json!({ "productos": [creado], "hay_mas": false, "solo_ver": false })
     );
 }
 
@@ -192,7 +192,7 @@ async fn ca_02_editar_y_chocar_desde_dos_celulares(_: PgPoolOptions, conexion: P
     assert_eq!(respuesta.json(200), final_);
     assert_eq!(
         listar(&app, &token).await.json(200),
-        json!({ "productos": [final_], "hay_mas": false })
+        json!({ "productos": [final_], "hay_mas": false, "solo_ver": false })
     );
     assert_eq!(estado(&prueba).await, "4|0|1|4");
 }
@@ -657,7 +657,7 @@ async fn ca_06_lo_que_no_vale_no_guarda_nada(_: PgPoolOptions, conexion: PgConne
     assert_eq!(prueba.foto(None).await, foto, "nada se guardó");
     assert_eq!(
         listar(&app, &token).await.json(200),
-        json!({ "productos": [la_leche, la_galleta], "hay_mas": false })
+        json!({ "productos": [la_leche, la_galleta], "hay_mas": false, "solo_ver": false })
     );
 }
 
@@ -1172,7 +1172,8 @@ async fn ca_09_registrarse_deja_la_lista_vacia(_: PgPoolOptions, conexion: PgCon
 async fn lo_demas(prueba: &Prueba) -> Vec<String> {
     prueba
         .filas(
-            "SELECT 'bodegas ' || (to_jsonb(t) - 'codigos_propios')::text FROM bodegas t
+            "SELECT 'bodegas ' || (to_jsonb(t) - 'codigos_propios' - 'suscripcion_en'
+                                  - 'solo_ver_desde')::text FROM bodegas t
              UNION ALL SELECT 'usuarios ' || t::text FROM usuarios t
              UNION ALL SELECT 'sesiones ' || t::text FROM sesiones t
              UNION ALL SELECT 'bitacora ' || t::text FROM bitacora t

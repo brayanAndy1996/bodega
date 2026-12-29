@@ -956,7 +956,7 @@ async fn ca_15_ca_25_migrar_una_base_de_la_011(_: PgPoolOptions, conexion: PgCon
     datos::MIGRADOR.run(&prueba.admin).await.unwrap();
 
     let antes = con_las_columnas_de_la_014(con_la_columna_de_la_013(antes));
-    assert_eq!(prueba.foto(None).await, antes);
+    assert_eq!(sin_las_columnas_de_la_022(prueba.foto(None).await), antes);
     let app = prueba.servidor(CLAVE);
     for (n, token) in (1..).zip(&tokens) {
         let esperado = if n <= 7 {

@@ -272,7 +272,9 @@ fn ca_10_vender_no_lleva_costos_ni_es_solo_del_dueno() {
     let estados: Vec<&String> = vender["responses"].as_object().unwrap().keys().collect();
     assert_eq!(
         estados,
-        ["200", "201", "400", "401", "404", "409", "422", "503"]
+        [
+            "200", "201", "400", "401", "404", "409", "422", "429", "503"
+        ]
     );
     let campos: Vec<&String> = contrato["components"]["schemas"]["VentaGuardada"]["properties"]
         .as_object()
@@ -416,7 +418,7 @@ fn ca_09_las_ventas_hechas_solo_dicen_esto() {
         (
             "/v1/ventas/{venta_id}/anulacion",
             "put",
-            &["200", "201", "400", "401", "404", "409", "503"],
+            &["200", "201", "400", "401", "403", "404", "409", "503"],
         ),
     ] {
         let respuestas = contrato["paths"][ruta][metodo]["responses"].as_object();
@@ -425,18 +427,37 @@ fn ca_09_las_ventas_hechas_solo_dicen_esto() {
     }
 }
 
-/// La app sabe por el contrato qué rutas pueden dar «solo el dueño».
+/// Las rutas del dueño que no entran en «Solo ver» (spec 022, `valores.md`).
+const DEL_DUENO_QUE_NO_ENTRAN: [&str; 6] = [
+    "PUT /v1/dueno/clientes/{cliente_id}",
+    "PUT /v1/dueno/gastos/{gasto_id}",
+    "PUT /v1/dueno/gastos/{gasto_id}/anulacion",
+    "PUT /v1/dueno/llegadas/{llegada_id}",
+    "PUT /v1/dueno/pagos/{pago_id}/anulacion",
+    "PUT /v1/dueno/productos/{producto_id}",
+];
+
+/// La app sabe por el contrato qué rutas pueden dar «solo el dueño», y en cuáles de ellas también
+/// «Solo ver» (spec 022, CA-2).
 #[test]
 fn ca_15_toda_ruta_del_dueno_avisa_su_403() {
     let contrato = contrato();
-    let mut del_dueno = 0;
+    let (mut del_dueno, mut sin_entrar) = (0, 0);
     for (metodo, ruta, operacion) in operaciones(&contrato) {
         if ruta.starts_with(DEL_DUENO) {
             let avisa = &operacion["responses"]["403"]["description"];
-            assert_eq!(avisa, "solo_dueno", "{metodo} {ruta}");
+            let pedido = format!("{metodo} {ruta}");
+            let esperado = if DEL_DUENO_QUE_NO_ENTRAN.contains(&pedido.as_str()) {
+                sin_entrar += 1;
+                "solo_dueno o solo_ver"
+            } else {
+                "solo_dueno"
+            };
+            assert_eq!(avisa, esperado, "{pedido}");
             assert!(!operacion["security"].is_null(), "{metodo} {ruta}");
             del_dueno += 1;
         }
     }
     assert!(del_dueno >= 3, "solo encontró {del_dueno}");
+    assert_eq!(sin_entrar, DEL_DUENO_QUE_NO_ENTRAN.len());
 }

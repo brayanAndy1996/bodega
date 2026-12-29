@@ -417,7 +417,7 @@ impl Mundo {
                JOIN information_schema.tables t USING (table_schema, table_name)
               WHERE table_schema = 'public' AND t.table_type = 'BASE TABLE'
                 AND c.udt_name IN ('timestamptz', '_timestamptz')
-                AND c.column_name NOT IN ('prueba_hasta', 'pago_hasta')
+                AND c.column_name NOT IN ('prueba_hasta', 'pago_hasta', 'solo_ver_desde')
                 AND c.table_name NOT IN ('_sqlx_migrations', 'administradores', 'sesiones_admin',
                                          'bitacora', 'bitacora_admin', 'pagos_suscripcion')
               GROUP BY c.table_name ORDER BY c.table_name"

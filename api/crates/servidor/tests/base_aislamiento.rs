@@ -283,6 +283,18 @@ fn caso(operacion: &str) -> Option<Caso> {
                 ("codigo", crear_pin_como(A.celular, CODIGO_DE_B)),
             ],
         },
+        // 022: el plan de A, aunque el pedido nombre a B.
+        "ver_suscripcion" => Caso {
+            propio: (
+                Pedido {
+                    metodo: "GET",
+                    ruta: format!("/v1/dueno/suscripcion?bodega_id={}", B.id),
+                    cuerpo: Some(json!({ "bodega_id": B.id })),
+                },
+                200,
+            ),
+            ajenos: vec![],
+        },
         "ver_celulares" => Caso {
             propio: (
                 Pedido {
@@ -1465,10 +1477,10 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
     ];
     assert_eq!(
         listar(&app, &token_de_a).await.json(200),
-        json!({ "productos": de_a, "hay_mas": false })
+        json!({ "productos": de_a, "hay_mas": false, "solo_ver": false })
     );
     assert_eq!(
         listar(&app, &tokens[1]).await.json(200),
-        json!({ "productos": [con_foto(sembrado(&B, 23_500, 8))], "hay_mas": false })
+        json!({ "productos": [con_foto(sembrado(&B, 23_500, 8))], "hay_mas": false, "solo_ver": false })
     );
 }

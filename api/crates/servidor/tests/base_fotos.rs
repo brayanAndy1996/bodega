@@ -83,7 +83,7 @@ async fn ca_01_el_dueno_y_el_vendedor_ponen_una_foto(_: PgPoolOptions, conexion:
         let lista = pedir(&t.app, "GET", &ruta, Some(otro), None).await;
         assert_eq!(
             lista.json(200),
-            json!({ "productos": [esperado], "hay_mas": false })
+            json!({ "productos": [esperado], "hay_mas": false, "solo_ver": false })
         );
         for quien in [token, otro] {
             let bajada = ver_foto(&t.app, quien, n).await;

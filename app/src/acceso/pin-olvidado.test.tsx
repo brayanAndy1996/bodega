@@ -6,7 +6,6 @@ import { Linking } from 'react-native';
 import { cerrarApp } from '../productos/tests/catalogo';
 import { dice, diceEnOrden, hayBoton, noDice, toqueSeco } from '../ventas/tests/anular';
 import { arrancar, boton, botones, leido, pulsar, seLee } from '../ventas/tests/pantallas';
-import { apagado } from '../ventas/tests/sin-senal';
 import { irA } from '../ventas/tests/ventas';
 import {
   avanzar,
@@ -66,6 +65,8 @@ const abiertos = () => abrir.mock.calls.map(([url]) => url as string);
 /** El de Android trae el enlace entero en su error. */
 const noAbre = () =>
   abrir.mockImplementation((url: string) => Promise.reject(new Error(`No se pudo: ${url}`)));
+/** Por muchas veces que lo pida. */
+const sinSenal = () => Array.from({ length: 50 }, () => 'sin_conexion' as const);
 const ANTES = 'te enviaremos un PIN nuevo';
 
 describe('CA-17 · «¿Olvidaste tu PIN?» abre «Olvidé mi PIN»', () => {
@@ -183,8 +184,10 @@ describe('CA-17 · «Olvidé mi PIN»', () => {
     servidor.cortado = true;
     await enOlvide();
     await seLee(T.sinInternet);
-    dice(T.teEnviaremos, T.conEse, T.perdisteElChip, T.noSePierden);
-    if (hayBoton(T.escribir)) expect(apagado(T.escribir)).toBe(true);
+    // Sin saber a quién escribirle, va como sin contacto.
+    sonLosPasos(PASOS_SIN_CONTACTO);
+    noDice(T.escribenos);
+    expect(hayBoton(T.escribir)).toBe(false);
     await pulsar(T.tengoCodigo);
     await campo(T.codigo);
   });
@@ -279,10 +282,12 @@ describe('CA-17 · «Registro» con un celular que ya tiene cuenta', () => {
   it.each<[string, () => void]>([
     ['sin contacto', () => (servidor.contacto = null)],
     ['con un servidor anterior', () => (servidor.esAnterior = true)],
-  ])('%s no hay botón de WhatsApp, y se puede entrar', async (_, poner) => {
+    ['si el contacto no llega', () => servidor.responder('ayuda', ...sinSenal())],
+  ])('%s dice a quién escribirle, no hay botón de WhatsApp, y se puede entrar', async (_, poner) => {
     poner();
     await enYaTiene(servidor);
-    dice(T.siEsTuya);
+    diceEnOrden(T.yaTiene, T.siEsTuya, T.siEsDeOtroSinContacto, T.tengoCuenta);
+    noDice(T.siEsDeOtro, 'escríbenos');
     expect(hayBoton(T.escribir)).toBe(false);
     await pulsar(T.tengoCuenta);
     await campo('Tu PIN');

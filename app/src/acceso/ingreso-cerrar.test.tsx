@@ -17,6 +17,7 @@ import {
   MENSAJE,
   prepararCelular,
   tocable,
+  volverDelFondo,
 } from './tests/apoyo';
 import { CINCO_AJENOS, EL_23, REDMI, SAMSUNG } from './tests/celulares';
 import { horasPartidas, opcionDe, TEXTO_013 } from './tests/pantallas-celulares';
@@ -294,6 +295,55 @@ describe('CA-17 · «Listo. Ya vale tu PIN nuevo.» en «Inicio»', () => {
     await crearElPin(servidor);
     dice(T.yaVale);
     await boton('Ajustes');
+  });
+});
+
+describe('CA-17 · los avisos de «Inicio» se van al pasar a otra pantalla', () => {
+  const conCerrados = async () => {
+    guardarSesion();
+    servidor.celulares = [{ ...SAMSUNG, este: true }];
+    const app = await loSacaron(servidor);
+    servidor.celulares = CINCO_AJENOS.slice(0, 2);
+    await marcar();
+    await entrarCon();
+    return app;
+  };
+  const AVISOS: [string, () => Promise<{ getPathname(): string }>, string][] = [
+    ['el PIN nuevo', () => crearElPin(servidor), T.yaVale],
+    ['los celulares cerrados', conCerrados, T.cerramos(2)],
+  ];
+
+  it.each(AVISOS)('%s: ir a «Productos» y volver', async (_, entrar, texto) => {
+    const app = await entrar();
+    dice(texto);
+    await pulsar('Productos');
+    expect(app.getPathname()).toBe('/productos');
+    noDice(texto);
+    await pulsar('Inicio');
+    expect(app.getPathname()).toBe('/inicio');
+    noDice(texto);
+  });
+
+  it.each(AVISOS)('%s: ir a «Ajustes» y «Volver»', async (_, entrar, texto) => {
+    const app = await entrar();
+    await pulsar('Ajustes');
+    await pulsar('Volver');
+    expect(app.getPathname()).toBe('/inicio');
+    noDice(texto);
+  });
+
+  it('tocar «Cambiar mi PIN» y «Volver» tampoco lo repite', async () => {
+    const app = await conCerrados();
+    await pulsar(T.cambiar);
+    await pulsar('Volver');
+    expect(app.getPathname()).toBe('/inicio');
+    noDice('Cerramos');
+  });
+
+  it.each(AVISOS)('%s: salir un momento de la app no es otra pantalla', async (_, entrar, texto) => {
+    await entrar();
+    await volverDelFondo(20);
+    dice(texto);
   });
 });
 

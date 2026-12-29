@@ -52,6 +52,8 @@ export const TEXTO_021 = {
   siEsTuya: 'Si la cuenta es tuya, entra con tu PIN.',
   siEsDeOtro:
     'Si otra persona usó tu número, escríbenos por WhatsApp desde ese celular. Lo revisamos y te avisamos cuando quede libre.',
+  siEsDeOtroSinContacto:
+    'Si otra persona usó tu número, escríbele por WhatsApp a quien te alquila la app, desde ese celular. Lo revisa y te avisa cuando quede libre.',
   tengoCuenta: 'Ya tengo cuenta',
   mensajeOlvide: 'Hola. Olvidé mi PIN de Mi Bodega.',
   mensajeAjena: 'Hola. Mi número ya tiene una cuenta en Mi Bodega y yo no la creé.',
@@ -67,6 +69,7 @@ export const TEXTO_021 = {
   boton: 'Crear mi PIN',
   distintos: 'Los dos PIN nuevos no son iguales.',
   docenumeros: 'El código tiene 12 números.',
+  crearSinInternet: 'Necesitas internet para crear tu PIN.',
   pedirOtro: 'Pedir otro código',
   sinRespuesta:
     'No hay conexión con el servidor. Prueba de nuevo. Si dice que el código no sirve, tu PIN ya cambió: entra con el nuevo.',

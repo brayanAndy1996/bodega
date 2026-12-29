@@ -93,6 +93,24 @@ const DE_AFUERA: Estado[] = [
     null,
   ],
   ['43 «Mi número ya tiene cuenta»', () => enYaTiene(servidor), T.escribir],
+  [
+    '43 «Mi número ya tiene cuenta» sin contacto',
+    async () => {
+      servidor.contacto = null;
+      await enYaTiene(servidor);
+      await seLee(T.siEsDeOtroSinContacto);
+    },
+    T.tengoCuenta,
+  ],
+  [
+    '44 sin internet',
+    async () => {
+      servidor.cortado = true;
+      await enCrear();
+      await seLee(T.crearSinInternet);
+    },
+    null,
+  ],
   // `tasks.md`, P1: en esta el botón sigue abajo, al desplazar.
   ['44 vacía', () => enCrear(), null],
   [

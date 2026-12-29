@@ -5,6 +5,7 @@ import { act } from 'expo-router/testing-library';
 
 import { cerrarApp } from '../productos/tests/catalogo';
 import { dice, diceEnOrden, hayBoton, noDice } from '../ventas/tests/anular';
+import { apagado } from '../ventas/tests/sin-senal';
 import { celularCerrado, enIngreso, IDS } from '../ventas/tests/marcadas';
 import { arrancar, boton, leido, pulsar, seLee } from '../ventas/tests/pantallas';
 import { irA } from '../ventas/tests/ventas';
@@ -351,6 +352,51 @@ describe('CA-18 · sin respuesta', () => {
     await avanzar(1_500);
     dice(T.sinRespuesta);
     expect(ocupados()).toEqual([]);
+  });
+});
+
+describe('CA-17 · «Crear mi PIN nuevo» sin internet', () => {
+  it('lo dice antes de que falle, con el botón apagado, y se puede ir escribiendo', async () => {
+    servidor.cortado = true;
+    await enCrear();
+    await avanzar(1000);
+    dice(T.crearSinInternet);
+    expect(apagado(T.boton)).toBe(true);
+    await llenarCrear({ codigo: mensajeDelPanel() });
+    expect(await loEscrito()).toEqual(LLENAS);
+    await pulsar(T.boton);
+    expect(pedidos()).toEqual([]);
+    noDice(T.sinRespuesta);
+  });
+
+  it('al volver la señal se enciende solo en 60 segundos o menos, sin perder lo escrito', async () => {
+    codigoCreado();
+    servidor.cortado = true;
+    const app = await enCrear();
+    await avanzar(1000);
+    await llenarCrear();
+    dice(T.crearSinInternet);
+    servidor.cortado = false;
+    await avanzar(60_000);
+    noDice(T.crearSinInternet);
+    expect(apagado(T.boton)).toBe(false);
+    expect(await loEscrito()).toEqual(LLENAS);
+    await pulsar(T.boton);
+    await avanzar(1000);
+    entro(app);
+  });
+
+  it('con internet, o con un servidor anterior, no lo dice', async () => {
+    await enCrear();
+    await avanzar(1000);
+    noDice(T.crearSinInternet);
+    expect(apagado(T.boton)).toBe(false);
+    await pulsar('Volver');
+    servidor.esAnterior = true;
+    await pulsar(T.tengoCodigo);
+    await avanzar(1000);
+    noDice(T.crearSinInternet);
+    expect(apagado(T.boton)).toBe(false);
   });
 });
 

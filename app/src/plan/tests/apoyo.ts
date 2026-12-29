@@ -37,6 +37,8 @@ function elModulo<T>(archivo: string, pedir: () => T): T {
 export type PlanQueSeVe = {
   plan: MiSuscripcion | null;
   estado: 'cargando' | 'listo' | 'sin_conexion' | 'no_es_dueno';
+  /** El del servidor, solo con `no_es_dueno`. */
+  mensaje: string | null;
   refrescar: () => void;
 };
 export const usarPlan = () =>

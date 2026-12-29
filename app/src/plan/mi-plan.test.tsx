@@ -5,11 +5,13 @@ import { Linking } from 'react-native';
 
 import {
   avanzar,
+  error,
   MENSAJE,
   nombresTocables,
   prepararCelular,
   volverDelFondo,
 } from '../acceso/tests/apoyo';
+import { SOLO_DEL_SERVIDOR } from '../acceso/tests/celulares';
 import {
   AL_DIA,
   EN_GRACIA,
@@ -147,6 +149,13 @@ describe('cuando no se puede ver', () => {
     noDice('Plan ', 'Negocio', 'febrero', T.incluye);
   });
 
+  it('CA-19 · con un 403, el mensaje es el que mande el servidor y no uno de la app', async () => {
+    servidor.responder('ver_suscripcion', error(403, 'solo_dueno', SOLO_DEL_SERVIDOR));
+    await abrir(servidor, RUTA);
+    await seLee(T.miPlan, SOLO_DEL_SERVIDOR);
+    noDice(MENSAJE.soloDueno, T.incluye, T.paraVer);
+  });
+
   it('por un enlace sin haber entrado no se ve ni se pide', async () => {
     servidor.suscripcion = TERMINA_PRONTO;
     const app = await arrancar(HOY, RUTA);
@@ -180,5 +189,25 @@ describe('CA-19 · la fila de «Ajustes»', () => {
     await pulsar(T.miPlan);
     expect(app.getPathname()).toBe(RUTA);
     await seLee(T.paraVer);
+  });
+
+  it('está aunque no se sepa si es el dueño, y se quita cuando un 403 dice que no lo es', async () => {
+    servidor.esVendedor = true;
+    const soltar = servidor.retener('ver_suscripcion');
+    await abrir(servidor, '/ajustes');
+    diceEnOrden('Nombre de tu bodega', T.miPlan, T.sinSaberlo, 'Nombres automáticos');
+    soltar('normal');
+    await avanzar(300);
+    expect(hayBoton(T.miPlan)).toBe(false);
+    noDice(T.miPlan, T.sinSaberlo);
+    // Las demás siguen.
+    expect([hayBoton('Cambiar mi PIN'), hayBoton('Salir')]).toEqual([true, true]);
+  });
+
+  it('un 503 no la quita', async () => {
+    servidor.responder('ver_suscripcion', error(503, 'no_disponible', MENSAJE.noDisponible));
+    await abrir(servidor, '/ajustes');
+    diceEnOrden(T.miPlan, T.sinSaberlo);
+    expect(hayBoton(T.miPlan)).toBe(true);
   });
 });

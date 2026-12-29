@@ -12,7 +12,7 @@ import { cerrarApp } from '../productos/tests/catalogo';
 import { noDice, TEXTO_009 } from '../ventas/tests/anular';
 import { yaVendida } from '../ventas/tests/hechas';
 import { unaMarcada } from '../ventas/tests/marcadas';
-import { boton, botones, HOY, pulsar, seLee } from '../ventas/tests/pantallas';
+import { boton, botones, cobrando, confirmar, HOY, pulsar, seLee } from '../ventas/tests/pantallas';
 import { apagado, hayCasilla, idDeVenta } from '../ventas/tests/sin-senal';
 import { efectivo, irA, LECHE, TIENDA_POR_KILO, VELA } from '../ventas/tests/ventas';
 import { abrir, abrirVencida, enterarse, T, veces } from './tests/apoyo';
@@ -186,6 +186,48 @@ describe.each(CADA_UNA)('CA-14 · %s', (_, pantalla) => {
     if (!conHoja) expect(veces(T.noSeAnota)).toBe(1);
     noDice(...noDiga);
     expect(await estanApagados(apagados)).toEqual(todos(apagados, true));
+  });
+});
+
+describe('CA-14 · Venta lista', () => {
+  const ANULAR = 'Anular venta';
+  /** Una leche recién cobrada, en «Venta registrada». */
+  async function recienCobrada() {
+    const app = await abrir(servidor);
+    await cobrando([LECHE, 1]);
+    await confirmar();
+    expect(app.getPathname()).toBe('/venta-lista');
+    return app;
+  }
+
+  it('se apaga al vencer, con una sola línea, y vuelve al activar; «Enviar» y «Nueva venta» siguen', async () => {
+    const app = await recienCobrada();
+    expect(apagado(ANULAR)).toBe(false);
+    noDice(T.noSeAnota);
+    servidor.vence(VENCIDA);
+    await enterarse();
+    expect(apagado(ANULAR)).toBe(true);
+    expect(veces(T.noSeAnota)).toBe(1);
+    for (const sigue of ['Enviar detalle por WhatsApp', 'Nueva venta', 'Volver al inicio']) {
+      expect([sigue, apagado(sigue)]).toEqual([sigue, false]);
+    }
+    await fireEvent.press(await boton(ANULAR));
+    await avanzar(300);
+    expect(app.getPathname()).toBe('/venta-lista');
+    servidor.activan(AL_DIA);
+    await enterarse();
+    expect(apagado(ANULAR)).toBe(false);
+    noDice(T.noSeAnota);
+  });
+
+  it('sin internet, esa línea una sola vez', async () => {
+    await recienCobrada();
+    servidor.vence(VENCIDA);
+    await enterarse();
+    servidor.cortado = true;
+    await enterarse();
+    expect(apagado(ANULAR)).toBe(true);
+    expect(veces(T.noSeAnota)).toBe(1);
   });
 });
 

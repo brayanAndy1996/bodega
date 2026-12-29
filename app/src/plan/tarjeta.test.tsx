@@ -7,9 +7,12 @@ import { cerrarApp } from '../productos/tests/catalogo';
 import { DIA, HORA } from '../productos/tests/conexion';
 import { camaraEncendida } from '../productos/tests/pantallas';
 import { diceEnOrden, hayBoton, noDice } from '../ventas/tests/anular';
+import { colaDe, escribirVentasDeLa006 } from '../ventas/tests/archivos';
 import {
+  arrancar,
   BARRA,
   botones,
+  cerrar,
   confirmar,
   escanear,
   HOY,
@@ -21,7 +24,7 @@ import {
   vender,
 } from '../ventas/tests/pantallas';
 import { hayCasilla, TEXTO_007 } from '../ventas/tests/sin-senal';
-import { irA, LECHE, laVenta, TIENDA_POR_KILO } from '../ventas/tests/ventas';
+import { GASEOSA, irA, LECHE, laVenta, TIENDA_POR_KILO } from '../ventas/tests/ventas';
 import { abrir, abrirVencida, abrirVencidaSinInternet, enterarse, T } from './tests/apoyo';
 
 jest.mock('expo-secure-store', () =>
@@ -101,6 +104,21 @@ describe('CA-14 · «Inicio»', () => {
     sinLoDeVender();
   });
 
+  it('mientras no se sabe si es el dueño, lo del dueño sin fecha; con el 403, lo otro', async () => {
+    servidor.esVendedor = true;
+    // Al enterarse de `solo_ver` se puede pedir otra vez: ninguno contesta todavía.
+    const pedidos = [1, 2, 3].map(() => servidor.retener('ver_suscripcion'));
+    await abrirVencida(servidor, '/inicio', LISTA);
+    await seLee(T.titulo, T.duenoSinFecha);
+    noDice(T.noEsDueno);
+    expect([hayBoton(T.verMiPlan), hayBoton(T.probar)]).toEqual([true, true]);
+    pedidos.forEach((soltar) => soltar('normal'));
+    await avanzar(300);
+    await seLee(T.titulo, T.noEsDueno);
+    noDice('Tu plan');
+    expect([hayBoton(T.verMiPlan), hayBoton(T.probar)]).toEqual([false, true]);
+  });
+
   it('sin ventas de hoy ni cifras, «Ver ventas» sigue', async () => {
     const app = await abrirVencida(servidor, '/inicio', LISTA);
     await seLee(T.titulo);
@@ -157,6 +175,45 @@ describe('CA-14 y CA-17 · abierta sin internet', () => {
     await abrirVencidaSinInternet(servidor, '/inicio', { lista: LISTA, ahora: HOY - 2 * DIA });
     await seLee(T.titulo, T.conectate);
     noDice(TEXTO_007.tituloReloj);
+  });
+});
+
+describe('CA-14 · «Faltan enviar N ventas» en «Inicio»', () => {
+  const FALTAN = /^Faltan enviar 3 ventas/;
+  const conCola = () => escribirVentasDeLa006({ cola: colaDe(3, GASEOSA, HOY) });
+
+  it.each([
+    ['con internet, esperando a que se active', false],
+    ['sin internet', true],
+  ])('%s: debajo de la tarjeta, y al tocarlo se abren', async (_, cortado) => {
+    servidor.resumen = elMartes();
+    servidor.topeDeMarcadas = true;
+    conCola();
+    const app = await abrirVencida(servidor, '/inicio', LISTA);
+    servidor.cortado = cortado;
+    await enterarse();
+    diceEnOrden(T.titulo, T.probar, 'Faltan enviar 3 ventas');
+    diceEnOrden(T.titulo, T.probar, 'Hoy vendiste');
+    expect(botones(FALTAN)).toHaveLength(1);
+    await pulsar(FALTAN);
+    expect(app.getPathname()).toBe('/por-enviar');
+  });
+
+  it('sin ninguna, no sale; cuando entran, se va', async () => {
+    await abrirVencida(servidor, '/inicio', LISTA);
+    await seLee(T.titulo);
+    noDice('enviar');
+    await cerrar();
+    conCola();
+    servidor.topeDeMarcadas = true;
+    await arrancar(HOY);
+    await enterarse();
+    expect(botones(FALTAN)).toHaveLength(1);
+    servidor.topeDeMarcadas = false;
+    await enterarse();
+    await seLee(T.titulo);
+    noDice('Faltan enviar');
+    expect(servidor.ventas()).toHaveLength(3);
   });
 });
 

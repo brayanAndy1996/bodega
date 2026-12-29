@@ -163,6 +163,24 @@ describe('cuando no llega', () => {
     expect(ultimo.estado).toBe('sin_conexion');
   });
 
+  it('`mensaje` es el del servidor, tal cual, y solo cuando no es el dueño', async () => {
+    const soltar = servidor.retener('ver_suscripcion');
+    await abrir();
+    expect(ultimo).toMatchObject({ estado: 'cargando', mensaje: null });
+    soltar(error(503, 'no_disponible', MENSAJE.noDisponible));
+    await correr();
+    expect(ultimo).toMatchObject({ estado: 'sin_conexion', mensaje: null });
+    await ir(() => ultimo.refrescar());
+    expect(ultimo).toMatchObject({ estado: 'listo', mensaje: null });
+    servidor.responder('ver_suscripcion', error(403, 'solo_dueno', SOLO_DEL_SERVIDOR));
+    await ir(() => ultimo.refrescar());
+    expect(ultimo).toMatchObject({
+      plan: null,
+      estado: 'no_es_dueno',
+      mensaje: SOLO_DEL_SERVIDOR,
+    });
+  });
+
   it('a quien no es el dueño no se le dice nada, y no se vuelve a pedir en esa sesión', async () => {
     servidor.esVendedor = true;
     await abrir();

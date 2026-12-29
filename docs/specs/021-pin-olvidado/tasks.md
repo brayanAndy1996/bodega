@@ -13,10 +13,10 @@ Empieza cuando la 020 esté cerrada; P1 no espera. Cada agente **escribe solo en
 | P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F1 | hecha |
 | K0 | arquitecto | Opus · medium | 020 programada | — | — | ∥ P1 | hecha |
 | K1 | orquestador | — | K0, 020 cerrada | — | — | no | hecha |
-| K2 | frontend | Sonnet · low | K1 | — | — | ∥ T1, T2, T5 | en curso |
+| K2 | frontend | Sonnet · low | K1 | — | — | ∥ T1, T2, T5 | hecha |
 | T1 | tester | Opus · high | K1 | rojo | — | ∥ T2, T3, T5 | en curso |
 | T2 | tester | Opus · high | K1 | rojo | — | ∥ T1, T3, T5 | en curso |
-| T3 | tester | Opus · high | K2, P1 | rojo | — | ∥ T1, T2, T5, B1 | pendiente |
+| T3 | tester | Opus · high | K2, P1 | rojo | — | ∥ T1, T2, T5, B1 | en curso |
 | T5 | tester | Opus · high | K1 | ocultos | — | ∥ T1, T2, T3 | pendiente |
 | B1 | backend | Opus · medium | T1, T2 | verde | — | ∥ T3, F1, F2 | pendiente |
 | I1 | devops | Sonnet · medium | B1 | — | — | ∥ F1, F2 | pendiente |

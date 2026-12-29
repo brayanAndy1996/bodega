@@ -18,6 +18,7 @@ export type AlDeshacer = components['schemas']['AlDeshacer'];
 export type DatosActivacion = components['schemas']['DatosActivacion'];
 export type EstadoDeBodega = components['schemas']['EstadoDeBodega'];
 export type Plan = components['schemas']['Plan'];
+export type CodigoDePin = components['schemas']['CodigoDePin'];
 
 // El tipo obliga a que estén todos los del contrato, y ninguno más.
 const PLANES: Record<Plan, true> = { basico: true, negocio: true };
@@ -192,3 +193,18 @@ export function deshacerActivacion(
     (cuerpo) => leerConPagos(bodegaId, cuerpo),
   );
 }
+
+const falta = () => Promise.reject(new Error('falta'));
+
+export const crearCodigoDePin: (
+  url: string,
+  token: string,
+  bodegaId: string,
+) => Promise<Resultado<CodigoDePin>> = falta;
+
+/** La bodega como quedó. Repetirlo no cambia nada. */
+export const liberarNumero: (
+  url: string,
+  token: string,
+  bodegaId: string,
+) => Promise<Resultado<BodegaConPagos>> = falta;

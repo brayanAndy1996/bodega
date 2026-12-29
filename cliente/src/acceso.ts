@@ -4,6 +4,9 @@ import { crearCliente } from './index';
 export type Registro = components['schemas']['Registro'];
 export type Ingreso = components['schemas']['Ingreso'];
 export type CambioPin = components['schemas']['CambioPin'];
+export type Ayuda = components['schemas']['Ayuda'];
+export type PinConCodigo = components['schemas']['PinConCodigo'];
+export type PinCreado = components['schemas']['PinCreado'];
 export type SesionAbierta = components['schemas']['SesionAbierta'];
 export type Producto = components['schemas']['Producto'];
 export type DatosProducto = components['schemas']['DatosProducto'];
@@ -149,6 +152,10 @@ const CODIGOS: Record<CodigoError, true> = {
   activacion_ya_guardada: true,
   meses_invalidos: true,
   monto_invalido: true,
+  codigo_de_pin_errado: true,
+  bodega_sin_dueno: true,
+  bodega_activada: true,
+  demasiados_codigos: true,
 };
 
 type Respuesta = { data?: unknown; error?: unknown; response: Response };
@@ -1261,3 +1268,14 @@ export function buscarNombre(
     leerNombre,
   );
 }
+
+const falta = () => Promise.reject(new Error('falta'));
+
+/** El contacto de quien alquila la app. */
+export const verAyuda: (url: string) => Promise<Resultado<Ayuda>> = falta;
+
+/** Con el código que dio el administrador: cambia el PIN y abre la sesión. */
+export const crearPinConCodigo: (
+  url: string,
+  datos: PinConCodigo,
+) => Promise<Resultado<PinCreado>> = falta;

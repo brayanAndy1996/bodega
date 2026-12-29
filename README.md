@@ -562,7 +562,7 @@ Usa datos inventados. El número de ejemplo es `900 000 009`: nadie contesta ah�
 5. En el celular, toca **Ya tengo mi código**. Escribe el celular de la bodega, el código de la pantalla del panel y un PIN nuevo dos veces. Toca **Crear mi PIN**.
 6. Sale **Inicio** con «Listo. Ya vale tu PIN nuevo.»
 7. Ve a **Ajustes**, toca **Salir** y luego **Ya tengo cuenta**: el PIN de antes ya no entra y el nuevo sí.
-8. Prueba el mismo código otra vez: la app dice que no sirve.
+8. Toca **Salir**, luego **Ya tengo cuenta**, **¿Olvidaste tu PIN?** y **Ya tengo mi código**. Prueba el mismo código otra vez: la app dice que no sirve. Vuelve e ingresa con tu PIN nuevo.
 9. Para liberar un número, toca **Salir** y registra otra bodega de prueba con otro celular inventado.
 10. En el panel, busca esa bodega, toca **Liberar número**, marca **Me escribieron desde** y toca **Sí, liberar**.
 11. En menos de un minuto, con la app abierta, el celular vuelve a **Ingresar**. Con ese mismo número se puede crear otra bodega: toca **Crear mi bodega**.

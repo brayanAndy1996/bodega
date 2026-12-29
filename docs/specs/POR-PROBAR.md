@@ -203,3 +203,9 @@ Lo que ninguna máquina comprueba. El usuario lo prueba cuando quiere; nada espe
 | 020 | El panel en un celular | En Chrome del celular con la letra en grande: ¿se lee la fecha completa y se alcanza «Salir»? | |
 | 020 | Gestor de contraseñas y lector de pantalla | ¿El navegador ofrece guardar bien la contraseña? ¿El lector dice los avisos? | |
 | 020 | Computadora suspendida | Dejar una bodega a la vista, suspender más de 30 minutos y volver: ¿sale «Ingreso»? ¿Los códigos siguen entrando? | |
+| 021 | Olvidar el PIN | Con dos celulares, uno como dueño: pedir el código, crearlo en el panel, copiar el mensaje, pegarlo y crear el PIN. ¿Se abre WhatsApp con el texto? ¿Se entiende sin ayuda? ¿Cuánto tomó? | |
+| 021 | Pegar el mensaje | Copiar el mensaje entero desde WhatsApp en Android y pegarlo: ¿quedan los 12 números? Pegar otro encima, sin borrar: ¿queda el último? | |
+| 021 | Comprobar quién es | En el panel, leer las dos cosas por comprobar: ¿te sirven con un cliente de verdad? | |
+| 021 | Celular perdido | Con dos abiertos, cerrar uno desde el otro. En el que salió, entrar marcando «Cerrar mi cuenta en los otros celulares» y tocar «Cambiar mi PIN» en el aviso. ¿Se nota que el PIN cambió? | |
+| 021 | Liberar | Registrar una bodega con el número de otra persona. Desde el celular bueno, tocar «Yo no creé esa cuenta» y volver con el botón de atrás. Liberarla y registrarla ahí | |
+| 021 | Botones y avisos nuevos | Con la letra grande del celular, mirar «Ingresar», «Olvidé mi PIN» y «Crear mi PIN nuevo». En el panel, los botones blancos miden 52 y no 48 como en el dibujo: ¿están bien? | |

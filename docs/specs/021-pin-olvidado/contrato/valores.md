@@ -38,7 +38,7 @@ El segundo se dice aunque la persona ya no esté activa; con los demás motivos 
 - **Se guarda solo su huella**: `SHA-256(clave del servidor | "|codigo_de_pin|" | id de la persona | "|" | las 12 cifras)`. Con la base robada no se saca.
 - **Uno por persona.** Crear otro reemplaza la fila; usarlo la borra ✔.
 - **Vale 24 horas exactas** desde que se creó, según el reloj de la base.
-- Es del dueño activo de esa bodega. No se vuelve a mostrar.
+- Es del dueño activo de esa bodega: de otro no sirve. No se vuelve a mostrar. Crearlo toma el candado de la bodega, para no cruzarse con «Liberar».
 - Lo escrito con espacios lo limpia la app. En el servidor, lo que no son 12 cifras es un código errado.
 
 **Adivinar**: 30 errores por hora y conexión. Con 1 000 conexiones sin parar las 24 horas son 720 000 pruebas contra 1 000 000 000 000: 7 de cada 10 millones ✔. Por eso un error **nunca** cuenta en el número: un extraño no puede bloquear a nadie con esta ruta.
@@ -55,6 +55,7 @@ El segundo se dice aunque la persona ya no esté activa; con los demás motivos 
 - **No mira el tope de Negocio**: podrían quedar seis (la 013 ya lo admite). Si no, cinco vendedores dejarían afuera al dueño.
 - `restablecido` es cuándo se creó el código.
 - Se puede poner el mismo PIN de antes: no se dice que era ese.
+- Las sesiones que ya estaban cerradas conservan su motivo y su hora.
 
 ## Qué pasa con cada cosa
 
@@ -71,7 +72,7 @@ Un código sin usar no cambia nada: al vencer, todo sigue como antes. Tampoco lo
 
 ## Entrar cerrando los demás
 
-Con `cerrar_los_demas: true`, el PIN correcto y si entra **el dueño**, antes de mirar el plan y el tope: a todo celular de la bodega con sesiones sin cerrar, menos este, se le hace lo de «Cerrar un celular» de la 013, de cualquier persona. Motivo `cerrado_por_el_dueno`, `apartada_en` y una fila `celular_cerrado` por cada uno que estaba abierto.
+Con `cerrar_los_demas: true`, el PIN correcto y si entra **el dueño**, antes de mirar el plan y el tope: a todo celular de la bodega con sesiones sin cerrar, menos este, se le hace lo de «Cerrar un celular» de la 013, de cualquier persona. Motivo `cerrado_por_el_dueno`, `apartada_en` y una fila `celular_cerrado` por cada uno que estaba abierto, con el mismo `objeto` que en la 013.
 
 - `celulares_cerrados`: cuántos estaban abiertos. 0 si no había, o si entra un vendedor.
 - Manda sobre `cerrar`. Cuenta en «Ingresos» como cualquier ingreso.

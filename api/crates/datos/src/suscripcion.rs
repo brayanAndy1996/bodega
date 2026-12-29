@@ -8,10 +8,10 @@ use dominio::suscripcion::{DIAS_DE_GRACIA, Plazo};
 use sqlx::{PgConnection, Postgres, Transaction};
 use uuid::Uuid;
 
-use crate::administradores::{Hecho, anotar_del_panel};
+use crate::administradores::{Hecho, anotar_del_panel, que_siga_abierta};
 use crate::celulares::{dejar_uno, leer_plan};
 use crate::gastos::escrito_el_dia;
-use crate::{Base, Detalle, QuienAdministra};
+use crate::{Base, DesdeElPanel, Detalle};
 
 /// Cuántas bodegas lleva cada página.
 pub const BODEGAS_POR_PAGINA: i64 = 50;
@@ -298,6 +298,19 @@ impl Base {
         }
     }
 
+    /// Lo mismo, para lo que cambia un administrador: además mira que su sesión siga abierta.
+    pub(crate) async fn con_candado_del_panel(
+        &self,
+        desde: DesdeElPanel,
+        bodega: Uuid,
+    ) -> Result<Option<(Transaction<'static, Postgres>, Plan)>, sqlx::Error> {
+        let mut tomado = self.con_candado_si_existe(bodega).await?;
+        if let (Some((tx, _)), Some(sesion)) = (&mut tomado, &desde.sesion) {
+            que_siga_abierta(tx, sesion).await?;
+        }
+        Ok(tomado)
+    }
+
     /// Una página de bodegas (`valores.md`, «Buscar»).
     pub async fn buscar_bodegas(&self, busqueda: Busqueda<'_>) -> Result<Pagina, sqlx::Error> {
         let mut tx = self
@@ -412,12 +425,13 @@ impl Base {
     /// lo anota en la bitácora. Todo o nada (`valores.md`, «Activar y deshacer»).
     pub async fn activar(
         &self,
-        quien: QuienAdministra,
+        quien: impl Into<DesdeElPanel>,
         bodega: Uuid,
         activacion: Activacion,
     ) -> Result<Activada, sqlx::Error> {
+        let desde = quien.into();
         // Al salir sin confirmar, la transacción se deshace.
-        let Some((mut tx, plan)) = self.con_candado_si_existe(bodega).await? else {
+        let Some((mut tx, plan)) = self.con_candado_del_panel(desde, bodega).await? else {
             return Ok(Activada::NoExiste);
         };
         // Con el candado ya tomado: si no, dos iguales a la vez no se verían.
@@ -465,7 +479,7 @@ impl Base {
                      $7::text::date::timestamp AT TIME ZONE 'America/Lima')",
             bodega,
             activacion.id,
-            quien.administrador,
+            desde.quien.administrador,
             activacion.meses as i32,
             activacion.monto.en_centimos(),
             activacion.plan.nombre(),
@@ -481,7 +495,7 @@ impl Base {
             despues: Some(activacion.monto.en_centimos()),
             ..Detalle::default()
         };
-        let (quien, hecho) = (quien.administrador, Hecho::BodegaActivada);
+        let (quien, hecho) = (desde.quien.administrador, Hecho::BodegaActivada);
         anotar_del_panel(&mut *tx, quien, hecho, Some(bodega), detalle).await?;
         Ok(Activada::Lista(terminar(tx, bodega).await?))
     }
@@ -489,12 +503,13 @@ impl Base {
     /// Deshace la última activación: vuelven el plan y la fecha de antes. Todo o nada.
     pub async fn deshacer(
         &self,
-        quien: QuienAdministra,
+        quien: impl Into<DesdeElPanel>,
         bodega: Uuid,
         activacion: Uuid,
     ) -> Result<Deshecha, sqlx::Error> {
+        let desde = quien.into();
         // Al salir sin confirmar, la transacción se deshace.
-        let Some((mut tx, plan)) = self.con_candado_si_existe(bodega).await? else {
+        let Some((mut tx, plan)) = self.con_candado_del_panel(desde, bodega).await? else {
             return Ok(Deshecha::NoExiste);
         };
         let deshecha = sqlx::query_scalar!(
@@ -526,7 +541,7 @@ impl Base {
              RETURNING plan",
             bodega,
             activacion,
-            quien.administrador
+            desde.quien.administrador
         )
         .fetch_optional(&mut *tx)
         .await?;
@@ -540,7 +555,7 @@ impl Base {
             objeto: Some(activacion),
             ..Detalle::default()
         };
-        let (quien, hecho) = (quien.administrador, Hecho::ActivacionDeshecha);
+        let (quien, hecho) = (desde.quien.administrador, Hecho::ActivacionDeshecha);
         anotar_del_panel(&mut *tx, quien, hecho, Some(bodega), detalle).await?;
         Ok(Deshecha::Lista(terminar(tx, bodega).await?))
     }

@@ -165,7 +165,8 @@ impl Estado {
     /// Corre `tarea`, que pide un administrador, cuando le toque: lo suyo va de uno en uno, y lo que
     /// cambia una bodega hace además la fila de accesos de esa. La espera es una sola para las dos.
     ///
-    /// Al tomar el turno se mira otra vez su sesión: mientras tanto pudo cerrarse.
+    /// Al tomar el turno se mira otra vez su sesión: mientras tanto pudo cerrarse. Lo que cambia una
+    /// bodega la mira además al guardar ([`datos::DesdeElPanel`]).
     async fn en_turno_del_panel<T>(
         &self,
         administra: Administra,
@@ -182,10 +183,13 @@ impl Estado {
         // Un solo plazo para las dos.
         let si_sigue_abierta = async {
             let abierta = self.base.sesion_del_panel(&administra.huella).await?;
-            Ok(match abierta {
-                Some(_) => Some(tarea.await?),
-                None => None,
-            })
+            if abierta.is_none() {
+                return Ok(None);
+            }
+            match tarea.await {
+                Err(error) if datos::se_cerro_el_panel(&error) => Ok(None),
+                hecho => hecho.map(Some),
+            }
         };
         let hecho = con_filas(&filas, a_tiempo(si_sigue_abierta)).await?;
         hecho.ok_or_else(sin_sesion)

@@ -35,6 +35,61 @@ pub struct QuienAdministra {
     pub administrador: Uuid,
 }
 
+/// Quién cambia una bodega, y con qué sesión del panel. La sesión se mira otra vez dentro de la misma
+/// transacción: así, lo que iba en camino cuando se cerró no queda guardado.
+#[derive(Clone, Copy)]
+pub struct DesdeElPanel {
+    pub quien: QuienAdministra,
+    /// Sin ella no se mira: es solo para probar este crate sin abrir una. El servidor la manda siempre.
+    pub sesion: Option<Huella>,
+}
+
+impl From<QuienAdministra> for DesdeElPanel {
+    fn from(quien: QuienAdministra) -> Self {
+        Self {
+            quien,
+            sesion: None,
+        }
+    }
+}
+
+/// La sesión del panel se cerró antes de guardar. Va dentro de un [`crate::Error`]; se reconoce con
+/// [`se_cerro_el_panel`].
+#[derive(Debug)]
+struct PanelCerrado;
+
+impl std::fmt::Display for PanelCerrado {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("la sesión del panel se cerró")
+    }
+}
+
+impl std::error::Error for PanelCerrado {}
+
+/// Si algo no se guardó porque la sesión del panel ya estaba cerrada. No es una falla.
+pub fn se_cerro_el_panel(error: &crate::Error) -> bool {
+    matches!(error, sqlx::Error::Decode(causa) if causa.is::<PanelCerrado>())
+}
+
+/// Falla si esa sesión del panel ya se cerró. Si no, nadie la cierra hasta que termine la transacción.
+///
+/// Va después del candado de la bodega. Quien renueva la cuenta toma las sesiones y después los
+/// códigos, y nunca una bodega: así no se traban.
+pub(crate) async fn que_siga_abierta(
+    conexion: &mut PgConnection,
+    sesion: &Huella,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "SELECT administrador_id FROM sesiones_admin
+          WHERE huella = $1 AND cerrada_en IS NULL FOR SHARE",
+        &sesion[..]
+    )
+    .fetch_optional(conexion)
+    .await?
+    .map(|_| ())
+    .ok_or_else(|| sqlx::Error::Decode(Box::new(PanelCerrado)))
+}
+
 /// Una sesión del panel recién abierta.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Entrado {
@@ -116,7 +171,8 @@ pub async fn hay_administrador(url: &SecretString, usuario: &str) -> Result<bool
 }
 
 /// Crea al administrador o, si ese usuario ya existe, le cambia la contraseña y la sal y cierra sus
-/// sesiones. Todo o nada, y queda anotado. Con el rol `mb_migra`.
+/// sesiones, y borra los códigos de PIN sin usar de todas las bodegas: quien tomó el panel no se queda con
+/// ninguno. Todo o nada, y queda anotado. Con el rol `mb_migra`.
 ///
 /// `true` si lo creó; `false` si lo renovó.
 pub async fn guardar_administrador(
@@ -145,6 +201,10 @@ pub async fn guardar_administrador(
             )
             .execute(&mut *tx)
             .await?;
+            // Después de las sesiones: uno que se estaba creando terminó antes, y ya se ve.
+            sqlx::query!("DELETE FROM codigos_de_pin")
+                .execute(&mut *tx)
+                .await?;
             (id, Hecho::AdministradorRenovado)
         }
         None => {
@@ -166,6 +226,11 @@ pub async fn guardar_administrador(
     Ok(renovado.is_none())
 }
 
+fn leer_sal(sal: &[u8]) -> Result<[u8; 16], sqlx::Error> {
+    sal.try_into()
+        .map_err(|_| sqlx::Error::Decode("la sal no tiene su forma".into()))
+}
+
 impl Base {
     /// La cuenta de ese usuario, si existe.
     pub async fn administrador(&self, usuario: &str) -> Result<Option<Administrador>, sqlx::Error> {
@@ -178,14 +243,26 @@ impl Base {
         let Some(cuenta) = cuenta else {
             return Ok(None);
         };
-        let sal = <[u8; 16]>::try_from(cuenta.sal.as_slice())
-            .map_err(|_| sqlx::Error::Decode("la sal no tiene su forma".into()))?;
         Ok(Some(Administrador {
             id: cuenta.id,
             usuario: usuario.to_owned(),
             clave_hash: cuenta.clave_hash,
-            sal,
+            sal: leer_sal(&cuenta.sal)?,
         }))
+    }
+
+    /// La sal de ese administrador: cambia al renovar su cuenta.
+    pub async fn sal_del_administrador(
+        &self,
+        quien: QuienAdministra,
+    ) -> Result<[u8; 16], sqlx::Error> {
+        let sal = sqlx::query_scalar!(
+            "SELECT sal FROM administradores WHERE id = $1",
+            quien.administrador
+        )
+        .fetch_one(&self.plataforma)
+        .await?;
+        leer_sal(&sal)
     }
 
     /// Gasta el código de ese `paso`, abre la sesión y lo anota; todo o nada.

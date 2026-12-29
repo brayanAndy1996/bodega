@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT administrador_id FROM sesiones_admin\n          WHERE huella = $1 AND cerrada_en IS NULL FOR SHARE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "administrador_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "sesiones_admin",
+            "name": "administrador_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f07baf371cf8d06d501ada09a1ba90cecea2b9685bda30384cbec5776b8d39b9"
+}

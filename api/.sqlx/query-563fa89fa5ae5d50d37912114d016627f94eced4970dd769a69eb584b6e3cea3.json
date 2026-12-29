@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT sal FROM administradores WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sal",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "administradores",
+            "name": "sal"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "563fa89fa5ae5d50d37912114d016627f94eced4970dd769a69eb584b6e3cea3"
+}

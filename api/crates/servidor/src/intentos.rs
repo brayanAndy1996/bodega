@@ -79,6 +79,11 @@ impl Contador {
     }
 }
 
+/// Un administrador hasta que renueva su cuenta.
+fn con_su_sal(administrador: Uuid, sal: &[u8; 16]) -> String {
+    format!("{administrador}|{}", hexadecimal(sal))
+}
+
 /// En qué terminó un intento que se llegó a comparar.
 pub(crate) enum Prueba {
     /// Es el PIN. El intento se está quitando de la cuenta.
@@ -150,7 +155,7 @@ impl Intentos {
     /// Los códigos de un administrador. Llevan su sal: al renovar la cuenta empiezan de cero. Primero
     /// el largo, como en [`Intentos::de_numero`].
     pub(crate) fn de_codigos(&self, cuenta: &Administrador) -> [Contador; 2] {
-        let de_quien = format!("{}|{}", cuenta.id, hexadecimal(&cuenta.sal));
+        let de_quien = con_su_sal(cuenta.id, &cuenta.sal);
         [Tipo::CodigoLargo, Tipo::CodigoCorto].map(|tipo| self.contador(tipo, &de_quien))
     }
 
@@ -159,9 +164,10 @@ impl Intentos {
         semilla(&self.clave, sal)
     }
 
-    /// Los códigos de PIN que crea un administrador.
-    pub(crate) fn de_codigos_de_pin(&self, administrador: Uuid) -> Contador {
-        self.contador(Tipo::CodigosDePin, &administrador.to_string())
+    /// Los códigos de PIN que crea un administrador. También llevan su sal: los de quien le robó el panel
+    /// no le quitan los suyos.
+    pub(crate) fn de_codigos_de_pin(&self, administrador: Uuid, sal: &[u8; 16]) -> Contador {
+        self.contador(Tipo::CodigosDePin, &con_su_sal(administrador, sal))
     }
 
     /// Los topes de una persona en ese celular, que vuelven a cero cuando crea un PIN con un código.

@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM codigos_de_pin",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "c87127ff20a62ab83afa5565e93bb34893faf3efdb217c73c8d431be2332814c"
+}

@@ -10,7 +10,7 @@ use crate::bitacora::insertar;
 use crate::celulares::dejar_solo_este;
 use crate::intentos::olvidar_todos;
 use crate::suscripcion::terminar;
-use crate::{Accion, Base, ConPagos, Detalle, Huella, Quien, QuienAdministra};
+use crate::{Accion, Base, ConPagos, DesdeElPanel, Detalle, Huella, Quien};
 
 /// Qué pasó al crear un código. Solo con `Guardado` se cambió algo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,12 +52,13 @@ impl Base {
     /// lo anota. `huella` la calcula con el identificador de esa persona. No cambia nada más.
     pub async fn guardar_codigo_de_pin(
         &self,
-        quien: QuienAdministra,
+        quien: impl Into<DesdeElPanel>,
         bodega: Uuid,
         huella: impl FnOnce(Uuid) -> Huella,
     ) -> Result<CodigoCreado, sqlx::Error> {
+        let desde = quien.into();
         // Al salir sin confirmar, la transacción se deshace. El candado es para no cruzarse con liberar.
-        let Some((mut tx, _)) = self.con_candado_si_existe(bodega).await? else {
+        let Some((mut tx, _)) = self.con_candado_del_panel(desde, bodega).await? else {
             return Ok(CodigoCreado::NoExiste);
         };
         let dueno = sqlx::query_scalar!(
@@ -87,7 +88,7 @@ impl Base {
             objeto: Some(dueno),
             ..Detalle::default()
         };
-        let (quien, hecho) = (quien.administrador, Hecho::CodigoDePinCreado);
+        let (quien, hecho) = (desde.quien.administrador, Hecho::CodigoDePinCreado);
         anotar_del_panel(&mut *tx, quien, hecho, Some(bodega), detalle).await?;
         tx.commit().await?;
         Ok(CodigoCreado::Guardado { vence })
@@ -183,11 +184,12 @@ impl Base {
     /// nada (`valores.md`, «Liberar»).
     pub async fn liberar_numero(
         &self,
-        quien: QuienAdministra,
+        quien: impl Into<DesdeElPanel>,
         bodega: Uuid,
     ) -> Result<Liberada, sqlx::Error> {
+        let desde = quien.into();
         // Al salir sin confirmar, la transacción se deshace.
-        let Some((mut tx, _)) = self.con_candado_si_existe(bodega).await? else {
+        let Some((mut tx, _)) = self.con_candado_del_panel(desde, bodega).await? else {
             return Ok(Liberada::NoExiste);
         };
         let pagada = sqlx::query_scalar!(
@@ -217,7 +219,7 @@ impl Base {
             sqlx::query!("DELETE FROM codigos_de_pin WHERE bodega_id = $1", bodega)
                 .execute(&mut *tx)
                 .await?;
-            let (quien, hecho) = (quien.administrador, Hecho::NumeroLiberado);
+            let (quien, hecho) = (desde.quien.administrador, Hecho::NumeroLiberado);
             let nada = Detalle::default();
             anotar_del_panel(&mut *tx, quien, hecho, Some(bodega), nada).await?;
         }

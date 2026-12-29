@@ -14,6 +14,9 @@ CREATE TABLE codigos_de_pin (
 ALTER TABLE codigos_de_pin ENABLE ROW LEVEL SECURITY;
 ALTER TABLE codigos_de_pin FORCE ROW LEVEL SECURITY;
 CREATE POLICY todas_las_bodegas ON codigos_de_pin TO mb_plataforma USING (true) WITH CHECK (true);
+-- Renovar al administrador los borra todos, como el dueño de las tablas. Si no es superusuario, sin esta
+-- regla no borraría ninguno, y sin avisar.
+CREATE POLICY al_renovar ON codigos_de_pin FOR DELETE TO CURRENT_USER USING (true);
 
 -- Sin nada para `mb_tienda`.
 GRANT SELECT, INSERT (bodega_id, usuario_id, huella), UPDATE (huella, creado_en), DELETE

@@ -33,8 +33,8 @@ pub use acceso::{
     Alta, Apertura, Cuenta, Entrada, Huella, NuevoPin, Persona, Quien, ResultadoAlta,
 };
 pub use administradores::{
-    Administrador, Entrado, NuevoAdministrador, QuienAdministra, guardar_administrador,
-    hay_administrador,
+    Administrador, DesdeElPanel, Entrado, NuevoAdministrador, QuienAdministra,
+    guardar_administrador, hay_administrador, se_cerro_el_panel,
 };
 pub use bitacora::{Accion, Detalle};
 pub use celulares::{Abiertos, CelularAbierto, Cerrado, Cierre};

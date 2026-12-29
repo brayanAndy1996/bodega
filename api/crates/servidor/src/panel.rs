@@ -11,8 +11,8 @@ use contratos::{
     DatosActivacion, ErrorApi, EstadoDeBodega, IngresoDelPanel, ListaDeBodegas, SesionDelPanel,
 };
 use datos::{
-    Activada, Busqueda, CodigoCreado, ConPagos, Deshecha, Huella, Liberada, Lugar, QuienAdministra,
-    Suscrita,
+    Activada, Busqueda, CodigoCreado, ConPagos, DesdeElPanel, Deshecha, Huella, Liberada, Lugar,
+    QuienAdministra, Suscrita,
 };
 use dominio::Dinero;
 use dominio::celulares::Plan;
@@ -43,6 +43,15 @@ const MONTO_MAXIMO: i64 = 9_999_999;
 pub(crate) struct Administra {
     pub(crate) quien: QuienAdministra,
     pub(crate) huella: Huella,
+}
+
+impl From<Administra> for DesdeElPanel {
+    fn from(administra: Administra) -> Self {
+        Self {
+            quien: administra.quien,
+            sesion: Some(administra.huella),
+        }
+    }
 }
 
 pub(crate) fn sin_sesion() -> Fallo {
@@ -434,7 +443,7 @@ pub async fn activar(
             monto: Dinero::centimos(monto),
             ultimo_dia,
         };
-        let activada = estado.base.activar(administra.quien, bodega, activacion);
+        let activada = estado.base.activar(administra, bodega, activacion);
         Ok(match activada.await? {
             Activada::Lista(vista) => Ok(vista),
             Activada::YaGuardada => Err(CodigoError::ActivacionYaGuardada),
@@ -475,7 +484,7 @@ pub async fn deshacer(
 ) -> Result<Json<BodegaConPagos>, Fallo> {
     let Path((bodega, activacion)) = ruta?;
     let administra = administra?;
-    let quitar = estado.base.deshacer(administra.quien, bodega, activacion);
+    let quitar = estado.base.deshacer(administra, bodega, activacion);
     let turno = estado.en_turno_del_panel(administra, Some(bodega), quitar);
     Ok(con_pagos(match turno.await? {
         Deshecha::Lista(vista) => vista,
@@ -517,8 +526,7 @@ pub async fn crear_codigo_de_pin(
     // En una tarea aparte: si el pedido se corta, no queda contado un código que no se creó.
     let creado = tokio::spawn(async move {
         let (base, intentos) = (&estado.base, &estado.intentos);
-        let tope = [intentos.de_codigos_de_pin(administra.quien.administrador)];
-        let mut contado = false;
+        let mut contado = None;
         let guardar = async {
             // Antes que el tope: el 429 va al final.
             match base.bodega_del_panel(bodega).await? {
@@ -528,12 +536,15 @@ pub async fn crear_codigo_de_pin(
                 }
                 Some(_) => {}
             }
+            let quien = administra.quien;
+            let sal = base.sal_del_administrador(quien).await?;
+            let tope = [intentos.de_codigos_de_pin(quien.administrador, &sal)];
             if let Err(lleno) = intentos.contar_sin_plazo(&tope).await? {
                 return Ok(Err(lleno));
             }
-            contado = true;
+            contado = Some(tope);
             let huella = |persona| intentos.huella_de_codigo(persona, codigo.expose_secret());
-            let creado = base.guardar_codigo_de_pin(administra.quien, bodega, huella);
+            let creado = base.guardar_codigo_de_pin(administra, bodega, huella);
             Ok(match creado.await? {
                 CodigoCreado::Guardado { vence } => Ok(vence),
                 CodigoCreado::SinDueno => Err(CodigoError::BodegaSinDueno.into()),
@@ -542,7 +553,9 @@ pub async fn crear_codigo_de_pin(
         };
         let turno = estado.en_turno_del_panel(administra, Some(bodega), guardar);
         let creado = turno.await;
-        if contado && !matches!(creado, Ok(Ok(_))) {
+        if let Some(tope) = contado
+            && !matches!(creado, Ok(Ok(_)))
+        {
             // No se espera: casi siempre es que falló la base.
             intentos.devolver(&tope, vec![]);
         }
@@ -583,7 +596,7 @@ pub async fn liberar_numero(
 ) -> Result<Json<BodegaConPagos>, Fallo> {
     let Path(bodega) = bodega?;
     let administra = administra?;
-    let libera = estado.base.liberar_numero(administra.quien, bodega);
+    let libera = estado.base.liberar_numero(administra, bodega);
     let turno = estado.en_turno_del_panel(administra, Some(bodega), libera);
     Ok(con_pagos(match turno.await? {
         Liberada::Lista(vista) => vista,

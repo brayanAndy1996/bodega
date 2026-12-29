@@ -69,6 +69,14 @@ type Abierto = {
   /** Termina cuando ya se leyó el archivo. */
   lectura: Promise<unknown>;
   bajada: Promise<void> | null;
+  /** La bajada en curso está enviando la cola, que puede tardar minutos. */
+  esperandoLaCola: boolean;
+  /** Termina cuando esa bajada empieza a esperar. */
+  empezoAEsperar: Promise<void>;
+  /** La pregunta por «Solo ver» que va aparte de la bajada. */
+  pregunta: Promise<void> | null;
+  /** Cuántos pedidos salieron, y cuál es el más nuevo que ya dijo cada cosa. */
+  pedidos: { salieron: number; conexion: number; soloVer: number };
   dejarDeSeguir: () => void;
 };
 
@@ -126,6 +134,10 @@ export function abrirCatalogo(
       clientes: listaVacia(),
       lectura: Promise.resolve(),
       bajada: null,
+      esperandoLaCola: false,
+      empezoAEsperar: Promise.resolve(),
+      pregunta: null,
+      pedidos: { salieron: 0, conexion: 0, soloVer: 0 },
       dejarDeSeguir: () => {},
     };
     abierto = mio;
@@ -136,24 +148,46 @@ export function abrirCatalogo(
   return actualizarCatalogo();
 }
 
-/** Baja lo que cambió, o espera a la bajada que ya está en curso. Nunca lanza. */
+/**
+ * Baja lo que cambió, o espera a la bajada que ya está en curso. Si esa está enviando la cola, pregunta
+ * aparte por «Solo ver». En «Solo ver» termina al saber si sigue, sin esperar a la cola. Nunca lanza.
+ */
 export function actualizarCatalogo(): Promise<void> {
   const mio = abierto;
   if (!mio) return Promise.resolve();
+  const { soloVer } = visto;
+  const respuesta = mio.esperandoLaCola ? preguntarSoloVer(mio) : null;
+  const bajada = bajarOEsperar(mio);
+  return soloVer ? (respuesta ?? Promise.race([mio.empezoAEsperar, bajada])) : bajada;
+}
+
+function bajarOEsperar(mio: Abierto): Promise<void> {
   mio.bajada ??= bajar(mio).finally(() => {
     mio.bajada = null;
   });
   return mio.bajada;
 }
 
-// La lista dice si está en «Solo ver»: se baja sin esperar a los 30 segundos. Si ya venía una en
-// camino, pudo salir antes de vencer.
+/** Una a la vez. Los productos que traiga no se miran: los pone la bajada, después de la cola. */
+function preguntarSoloVer(mio: Abierto): Promise<void> {
+  mio.pregunta ??= mio.lectura
+    .then(() => pedirPagina(mio, bajarProductos, mio.productos.desde))
+    .then(() => {})
+    .finally(() => {
+      mio.pregunta = null;
+    });
+  return mio.pregunta;
+}
+
+// La lista dice si está en «Solo ver»: se pide sin esperar a los 30 segundos. Lo que ya venía en
+// camino pudo salir antes de vencer.
 alNoDejarAnotar(() => {
   const mio = abierto;
-  const enCamino = mio?.bajada;
-  void actualizarCatalogo();
+  if (!mio?.bajada) return void actualizarCatalogo();
+  const enCamino = mio.pregunta;
+  void preguntarSoloVer(mio);
   void enCamino?.then(() => {
-    if (mio === abierto && !visto.soloVer) void actualizarCatalogo();
+    if (mio === abierto && !visto.soloVer) void preguntarSoloVer(mio);
   });
 });
 
@@ -163,7 +197,8 @@ export async function guardarEnCatalogo(token: string, ...productos: Producto[])
   if (mio?.sesion.token !== token) return;
   publicar({ productos: juntar(mio.productos, productos, visto.productos) });
   const escritura = escribir(mio, 'productos', productos);
-  void actualizarCatalogo();
+  // Sin preguntar aparte: cada venta de la cola pasa por aquí.
+  void bajarOEsperar(mio);
   await escritura;
 }
 
@@ -234,51 +269,89 @@ function seguir(mio: Abierto): () => void {
   };
 }
 
+/**
+ * Pide una página y anota lo que dice de la conexión y de «Solo ver», si no lo dijo ya un pedido más
+ * nuevo. `null`: falló, o ya es otra sesión. `sigue`: la misma bajada ya tuvo respuesta, y otra igual no
+ * dice nada nuevo de la conexión.
+ */
+async function pedirPagina<T extends { hay_mas: boolean; solo_ver?: boolean }>(
+  mio: Abierto,
+  pagina: (url: string, token: string, desde?: number) => Promise<Resultado<T>>,
+  desde: number,
+  sigue = false,
+): Promise<T | null> {
+  if (mio !== abierto) return null;
+  const { token } = mio.sesion;
+  const { pedidos } = mio;
+  const este = (pedidos.salieron += 1);
+  const resultado = await pagina(direccionDelServidor(), token, desde);
+  if (mio !== abierto) return null;
+  if (resultado.estado === 'rechazado' && resultado.codigo === 'sesion_cerrada') {
+    await perderSesion(token, resultado);
+    return null;
+  }
+  const cambios: Partial<Catalogo> = {};
+  const datos = resultado.estado === 'listo' ? resultado.datos : null;
+  if (este > pedidos.conexion) {
+    pedidos.conexion = este;
+    if (!sigue || visto.fallo || resultado.estado !== 'listo') {
+      const contesto = resultado.estado !== 'sin_conexion';
+      cambios.fallo = resultado.estado === 'listo' ? null : resultado;
+      cambios.conexion = trasIntentar(contesto);
+      haySenal(contesto);
+      void guardarConexion(mio, cambios.conexion);
+    }
+  }
+  if (datos?.solo_ver !== undefined && este > pedidos.soloVer) {
+    pedidos.soloVer = este;
+    cambios.soloVer = datos.solo_ver;
+    // Cada vez: si el celular estaba lleno, se guarda en cuanto haya lugar.
+    void guardarSoloVer(mio, datos.solo_ver);
+  }
+  // Antes de `antesDeVerse`, que con muchas ventas por enviar tarda minutos.
+  const cambia = cambios.conexion || (cambios.soloVer ?? visto.soloVer) !== visto.soloVer;
+  if (cambia) publicar(cambios);
+  return datos;
+}
+
 /** Primero los productos y luego los clientes: si estos fallan, igual se puede vender. */
 async function bajar(mio: Abierto): Promise<void> {
   publicar({ bajando: true });
+  let empezo = () => {};
+  mio.empezoAEsperar = new Promise((listo) => {
+    empezo = listo;
+  });
   await mio.lectura;
+  const esperarLaCola: Espera = async (cola) => {
+    mio.esperandoLaCola = true;
+    empezo();
+    await cola.finally(() => {
+      mio.esperandoLaCola = false;
+    });
+  };
   let contesto = false;
-  /** Pide una página. `null`: esta bajada ya no sigue. */
   async function pedir<T extends { hay_mas: boolean; solo_ver?: boolean }>(
     pagina: (url: string, token: string, desde?: number) => Promise<Resultado<T>>,
     desde: number,
   ): Promise<T | null> {
-    if (mio !== abierto) return null;
-    const { token } = mio.sesion;
-    const resultado = await pagina(direccionDelServidor(), token, desde);
-    if (mio !== abierto) return null;
-    if (resultado.estado === 'listo') {
-      const { solo_ver: soloVer = visto.soloVer } = resultado.datos;
-      if (contesto) {
-        if (soloVer !== visto.soloVer) publicar({ soloVer });
-      } else {
-        // Antes de `antesDeVerse`, que con muchas ventas por enviar tarda minutos.
-        contesto = true;
-        const conexion = trasIntentar(true);
-        publicar({ fallo: null, conexion, soloVer });
-        haySenal(true);
-        void guardarConexion(mio, conexion);
-      }
-      // Cada vez: si el celular estaba lleno, se guarda en cuanto haya lugar.
-      if (resultado.datos.solo_ver !== undefined) void guardarSoloVer(mio, soloVer);
-      return resultado.datos;
-    }
-    if (resultado.estado === 'rechazado' && resultado.codigo === 'sesion_cerrada') {
-      await perderSesion(token, resultado);
-    } else {
-      const conexion = trasIntentar(resultado.estado === 'rechazado');
-      publicar({ bajando: false, fallo: resultado, conexion });
-      haySenal(resultado.estado === 'rechazado');
-      void guardarConexion(mio, conexion);
-    }
-    return null;
+    const datos = await pedirPagina(mio, pagina, desde, contesto);
+    contesto = true;
+    if (!datos && mio === abierto) publicar({ bajando: false });
+    return datos;
   }
 
-  const productos = await bajarTodosLosProductos(mio, (desde) => pedir(bajarProductos, desde));
+  const productos = await bajarTodosLosProductos(
+    mio,
+    (desde) => pedir(bajarProductos, desde),
+    esperarLaCola,
+  );
   if (productos === 'corte') return;
   if (productos === 'entera') dejarSoloLasDe(() => visto.productos);
-  const clientes = await bajarTodosLosClientes(mio, (desde) => pedir(bajarClientes, desde));
+  const clientes = await bajarTodosLosClientes(
+    mio,
+    (desde) => pedir(bajarClientes, desde),
+    esperarLaCola,
+  );
   if (clientes === 'corte') return;
   if (productos === 'a_medias' || clientes === 'a_medias') return publicar({ bajando: false });
   const conexion = { ...(visto.conexion ?? trasIntentar(true)), lista: Date.now() };
@@ -287,6 +360,7 @@ async function bajar(mio: Abierto): Promise<void> {
 }
 
 type Pagina<T> = (desde: number) => Promise<T | null>;
+type Espera = (cola: Promise<void>) => Promise<void>;
 /**
  * `a_medias`: el servidor dice que hay más pero no avanza; se deja para la próxima, sin pedir sin
  * parar. `corte`: falló, o ya es otra sesión.
@@ -296,6 +370,7 @@ type Quedo = 'entera' | 'a_medias' | 'corte';
 async function bajarTodosLosProductos(
   mio: Abierto,
   pedir: Pagina<ListaProductos>,
+  esperar: Espera,
 ): Promise<Quedo> {
   const lista = mio.productos;
   for (;;) {
@@ -304,7 +379,7 @@ async function bajarTodosLosProductos(
     if (!pagina) return 'corte';
     const antesDeEsta = antesDeVerse();
     // Sin la primera lista no hay qué vender: esa no espera.
-    if (visto.completo) await antesDeEsta;
+    if (visto.completo) await esperar(antesDeEsta);
     if (mio !== abierto) return 'corte';
     const { productos, hay_mas } = pagina;
     const hasta = productos.at(-1)?.version ?? desde;
@@ -324,7 +399,11 @@ async function bajarTodosLosProductos(
   }
 }
 
-async function bajarTodosLosClientes(mio: Abierto, pedir: Pagina<ListaClientes>): Promise<Quedo> {
+async function bajarTodosLosClientes(
+  mio: Abierto,
+  pedir: Pagina<ListaClientes>,
+  esperar: Espera,
+): Promise<Quedo> {
   const lista = mio.clientes;
   for (;;) {
     const { desde } = lista;
@@ -333,7 +412,9 @@ async function bajarTodosLosClientes(mio: Abierto, pedir: Pagina<ListaClientes>)
     const { hay_mas } = pagina;
     // Pudo fiarse algo mientras bajaba. La primera lista no espera, y una página vacía no cambia
     // ninguna deuda: los productos ya movieron la cola en esta bajada.
-    if (visto.clientesCompletos && pagina.clientes.length > 0) await antesDeVerse();
+    if (visto.clientesCompletos && pagina.clientes.length > 0) {
+      await esperar(antesDeVerse());
+    }
     if (mio !== abierto) return 'corte';
     const clientes = conLoCorregido(lista, pagina.clientes);
     const hasta = clientes.at(-1)?.version ?? desde;

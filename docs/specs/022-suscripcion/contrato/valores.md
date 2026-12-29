@@ -81,7 +81,7 @@ Solo ver desde el 2027-01-12, 00:00:00 ✔:
 - **Un fiado** entra igual y sube la deuda.
 - La respuesta trae `productos` y `cliente` como siempre: quien mira puede verlos.
 - **Tope**: si ya llegaron 2 500 ventas marcadas desde que empezó «Solo ver», la siguiente recibe 429 `ventas_en_espera` y **sigue en la cola** del celular; al activar entra sola. Son cinco celulares con la cola llena (RNF-04 y S10): nadie de buena fe llega. Mirarlo toma 2 milisegundos con 200 000 ventas ✔.
-  - Solo espera la que llevaría la marca. Una hecha antes de quedar en «Solo ver» entra siempre.
+  - Solo espera la que llevaría la marca. Una hecha antes de quedar en «Solo ver» entra siempre, llegue cuando llegue: mentir en eso pide una app alterada, y se acepta (ADR 0016).
   - Cuentan las marcadas que llegaron desde `solo_ver_desde`. Si se activa y después se deshace, la cuenta empieza otra vez.
 
 ## `MiSuscripcion`
@@ -133,7 +133,7 @@ Con un aviso a la vista, «Hoy vendiste» va más baja y sin la canasta (02m), p
 | Llega `solo_ver: true` | no deja **empezar** otra venta. La que está a medias se termina y se cobra |
 | Sin internet cuando vence | sigue vendiendo, hasta los 3 días sin conexión de la 007. Al volver, lo vendido entra según la tabla |
 | Sin internet, y lo último que supo es `true` | sigue en «Solo ver», aunque se cierre la app |
-| Llega `solo_ver: false` | vuelve todo solo: con la app a la vista, en 30 segundos o menos |
+| Llega `solo_ver: false` | vuelve todo solo: con la app a la vista, en 30 segundos o menos, **también mientras todavía envía lo vendido sin señal**. «Probar de nuevo» pregunta en el momento |
 | Un 403 `solo_ver` al guardar | lo escrito queda en la pantalla, se dice el mensaje y se baja la lista enseguida |
 | Una respuesta de un servidor anterior, sin `solo_ver` | vale `false` |
 

@@ -85,7 +85,7 @@ En `04-backlog.md`, «Lo que la 022 deja listo».
 ## Riesgos
 
 - El reloj del servidor adelantado bloquea a todas: publicación.
-- Quien apaga el internet vende hasta 3 días más, y una app alterada, 2 500 ventas marcadas: ADR 0016.
+- Quien apaga el internet vende hasta 3 días más, y una app alterada vende sin fin si miente la hora: aceptado, ADR 0016.
 - Registrarse con otro número da otra prueba: lo ve el administrador.
 - El botón de WhatsApp quizá se quite para publicar: es una sola pieza.
 - Muchas pantallas cambian poco. Si no cabe, el corte es dejar las de anotar con su 403 y apagarlas después.

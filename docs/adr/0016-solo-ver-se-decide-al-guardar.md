@@ -26,6 +26,6 @@ Pasada la gracia, una bodega mira y no anota (RF-005). Hay 14 operaciones que gu
 - Los días de gracia están en dos lugares, `dominio` y esa columna: una prueba los compara. Cambiarlos pide una migración.
 - Quien no tiene internet cuando vence vende hasta 3 días más. Es S2, ya aceptado.
 - Quien activa estando sin internet espera a tener conexión.
-- Una app alterada puede vender hasta 2 500 veces, todo marcado.
+- Una app alterada que dice la hora de verdad puede vender hasta 2 500 veces, todo marcado. **Si miente y dice que vendió antes de vencer, vende sin marca y sin tope.** Se acepta, como en la 014: marcar lo que llega tarde le diría algo falso a quien de verdad vendió antes y estuvo días sin señal. Solo le sirve para vender: no anota productos, mercadería, clientes ni pagos.
 - Lo que usa el rol de plataforma (PIN, celulares, panel) no pasa por `confirmar`: por eso sigue, y es lo que se quería.
 - Si el reloj del servidor se adelanta, todas las bodegas pasan a «Solo ver»: se vigila en publicación.

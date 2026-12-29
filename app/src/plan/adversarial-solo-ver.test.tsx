@@ -115,8 +115,7 @@ describe('a quien ya activó', () => {
     await avanzar(5000);
     expect(soloVer()).toBe(true);
     servidor.activan(AL_DIA);
-    void app.catalogo.actualizarCatalogo();
-    await avanzar(1000);
+    expect(await terminar(app.catalogo.probarSiSeActivo())).toBeUndefined();
     expect(app.ventas.verVentas().porEnviar.length).toBeGreaterThan(40);
     expect(soloVer()).toBe(false);
     await avanzar(130_000);

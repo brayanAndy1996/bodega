@@ -3,25 +3,33 @@
 // crea que ya llegó la lista. Lo que tarda en enterarse está en `adversarial-solo-ver.test.tsx`.
 import type { Producto } from '@mi-bodega/cliente';
 
+import { fireEvent } from 'expo-router/testing-library';
+
 import { avanzar, error, MENSAJE, prepararCelular, type Puesta, uuid } from '../acceso/tests/apoyo';
 import { AL_DIA, VENCIDA } from '../acceso/tests/plan';
-import { cerrarApp, correr } from '../productos/tests/catalogo';
+import { verCatalogo } from '../productos/catalogo';
+import { AJENA, cerrarApp, correr } from '../productos/tests/catalogo';
 import { unProducto } from '../productos/tests/datos';
 import { LUNES } from '../productos/tests/conexion';
 import { noDice } from '../ventas/tests/anular';
 import { colaDe, escribirVentasDeLa006, filasDeCola } from '../ventas/tests/archivos';
 import {
+  boton,
+  botones,
   escanear,
   HOY,
+  HUEVO,
   irAEscanear,
   leido,
   lineas,
+  pulsar,
+  seLee,
   vender,
   vibraciones,
 } from '../ventas/tests/pantallas';
 import { encenderEntera, type Proceso } from '../ventas/tests/proceso';
-import { GASEOSA, irA, LECHE, TIENDA } from '../ventas/tests/ventas';
-import { abrir, enterarse, estaEnSoloVer } from './tests/apoyo';
+import { GASEOSA, irA, LECHE, terminar, TIENDA } from '../ventas/tests/ventas';
+import { abrir, abrirVencida, enterarse, estaEnSoloVer, T } from './tests/apoyo';
 
 jest.mock('expo-secure-store', () =>
   jest.requireActual<typeof import('../acceso/tests/apoyo')>('../acceso/tests/apoyo')
@@ -213,26 +221,146 @@ it.each(Array.from({ length: 12 }, (_, i) => i + 1))(
   },
 );
 
-it('«Probar de nuevo» mientras bajan los clientes: no contesta «todavía» sin haber preguntado', async () => {
+describe('«Probar de nuevo», con el botón de la tarjeta', () => {
+  afterEach(cerrarApp);
+  const LISTA = [...TIENDA, HUEVO];
+  const vende = () => {
+    noDice(T.titulo, T.todaviaNo);
+    expect(botones(/^Agregar Huevo/)).toHaveLength(1);
+  };
+  const vencida = async () => {
+    irA(HOY);
+    await abrirVencida(servidor, '/inicio', LISTA);
+    await seLee(T.titulo);
+  };
+  /** Vencida, y con la bajada detenida en una cola que demora más de un minuto. */
+  const enviando = async () => {
+    escribirVentasDeLa006({ cola: colaDe(50, GASEOSA, HOY) });
+    ventasLentas();
+    await vencida();
+    await enterarse();
+    expect(filasDeCola().length).toBeGreaterThan(25);
+  };
+
+  it('mientras sale la cola: si sigue, lo dice enseguida; si ya se activó, vuelve enseguida', async () => {
+    await enviando();
+    await pulsar(T.probar);
+    await seLee(T.todaviaNo);
+    servidor.activan(AL_DIA);
+    await pulsar(T.probar);
+    await correr();
+    vende();
+    expect(filasDeCola().length).toBeGreaterThan(20);
+  });
+
+  it('mientras bajan los clientes: pregunta de verdad, y vuelve enseguida', async () => {
+    await vencida();
+    const soltar = servidor.retener('listar_clientes');
+    await avanzar(30_000);
+    servidor.activan(AL_DIA);
+    await pulsar(T.probar);
+    await correr();
+    vende();
+    soltar('normal');
+    await enterarse();
+    vende();
+  });
+
+  it('sin ninguna bajada en curso: vuelve con lo que cambió, sin esperar a los 30 segundos', async () => {
+    await vencida();
+    servidor.otroCelular({ id: HUEVO.id, precio: 95 });
+    servidor.activan(AL_DIA);
+    await pulsar(T.probar);
+    await avanzar(500);
+    vende();
+    expect(verCatalogo().productos.find((p) => p.id === HUEVO.id)?.precio).toBe(95);
+    expect(verCatalogo().bajando).toBe(false);
+  });
+
+  it('una respuesta de antes de activar que llega después no la bloquea otra vez', async () => {
+    await vencida();
+    const soltar = servidor.retener('listar_productos');
+    await avanzar(30_000);
+    servidor.activan(AL_DIA);
+    await pulsar(T.probar);
+    await correr();
+    vende();
+    soltar({ status: 200, cuerpo: { productos: [], hay_mas: false, solo_ver: true } });
+    await avanzar(1000);
+    vende();
+  });
+
+  it('si se une a una pregunta de antes de activar, el toque siguiente ya vuelve', async () => {
+    await enviando();
+    const soltar = servidor.retener('listar_productos');
+    await avanzar(30_000);
+    servidor.activan(AL_DIA);
+    await pulsar(T.probar);
+    soltar({ status: 200, cuerpo: { productos: [], hay_mas: false, solo_ver: true } });
+    await correr();
+    await pulsar(T.probar);
+    await correr();
+    vende();
+  });
+
+  it('dos toques mientras sale la cola preguntan una vez', async () => {
+    await enviando();
+    servidor.pedidos.length = 0;
+    const soltar = servidor.retener('listar_productos');
+    const probar = await boton(T.probar);
+    await fireEvent.press(probar);
+    await fireEvent.press(probar);
+    soltar('normal');
+    await avanzar(500);
+    expect(servidor.de('listar_productos')).toHaveLength(1);
+  });
+
+  it('sin internet, o si nadie contesta, no dice que sigue vencida, y el botón vuelve a servir', async () => {
+    await vencida();
+    servidor.responder('listar_productos', 'colgado');
+    await pulsar(T.probar);
+    await avanzar(11_000);
+    await seLee(T.conectate);
+    noDice(T.todaviaNo);
+    servidor.cortado = true;
+    await pulsar(T.probar);
+    await correr();
+    await seLee(T.conectate);
+    noDice(T.todaviaNo);
+    servidor.cortado = false;
+    servidor.activan(AL_DIA);
+    await pulsar(T.probar);
+    await correr();
+    vende();
+  });
+
+  it('si el dueño cerró este celular, va a «Ingreso» con lo que dijo el servidor', async () => {
+    irA(HOY);
+    const app = await abrirVencida(servidor, '/inicio', LISTA);
+    servidor.cerrarEste('Motivo inventado 7043.');
+    await pulsar(T.probar);
+    await avanzar(1000);
+    expect(app.getPathname()).toBe('/ingreso');
+    await seLee('Motivo inventado 7043.');
+  });
+});
+
+it('si entra otra cuenta mientras pregunta, la respuesta no la bloquea ni le baja nada', async () => {
   servidor.vence(VENCIDA);
   const app = await encenderEntera();
-  const soltar = servidor.retener('listar_clientes');
-  void app.catalogo.actualizarCatalogo();
+  const soltar = servidor.retener('listar_productos');
+  const probando = app.catalogo.probarSiSeActivo();
   await correr();
   servidor.activan(AL_DIA);
+  void app.catalogo.abrirCatalogo(AJENA, app.ventas.abrirVentas(AJENA));
+  await correr();
   servidor.pedidos.length = 0;
-  let termino = false;
-  void app.catalogo.actualizarCatalogo().then(() => {
-    termino = true;
-  });
-  await avanzar(1000);
-  const quedo = { termino, soloVer: estaEnSoloVer(app.catalogo.verCatalogo()) };
-  soltar('normal');
-  await avanzar(31_000);
-  const despues = estaEnSoloVer(app.catalogo.verCatalogo());
+  soltar({ status: 200, cuerpo: { productos: [], hay_mas: false, solo_ver: true } });
+  const termino = await terminar(probando);
+  const soloVer = estaEnSoloVer(app.catalogo.verCatalogo());
   app.matar();
-  expect(despues).toBe(false);
-  expect(quedo).not.toEqual({ termino: true, soloVer: true });
+  expect({ termino, soloVer }).toEqual({ termino: undefined, soloVer: false });
+  expect(servidor.pedidos).toEqual([]);
 });
 
 describe('en «Escanear», con una venta a medias en «Solo ver»', () => {

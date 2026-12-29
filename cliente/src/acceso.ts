@@ -59,6 +59,7 @@ export type ComprasDelMes = components['schemas']['ComprasDelMes'];
 export type PedidoEtiquetas = components['schemas']['PedidoEtiquetas'];
 export type TamanoEtiquetas = components['schemas']['TamanoEtiquetas'];
 export type NombreEncontrado = components['schemas']['NombreEncontrado'];
+export type MiSuscripcion = components['schemas']['MiSuscripcion'];
 
 export type Resultado<T> =
   | {
@@ -121,6 +122,8 @@ const CODIGOS: Record<CodigoError, true> = {
   forma_cambiada: true,
   ya_guardado: true,
   venta_invalida: true,
+  solo_ver: true,
+  ventas_en_espera: true,
   venta_ya_guardada: true,
   venta_no_existe: true,
   venta_ya_anulada: true,
@@ -290,7 +293,8 @@ function leerLista(cuerpo: unknown): ListaProductos | undefined {
   if (!esObjeto(cuerpo) || !Array.isArray(cuerpo.productos)) return undefined;
   const { productos, hay_mas } = cuerpo as { productos: unknown[]; hay_mas: unknown };
   if (typeof hay_mas !== 'boolean' || !productos.every(esProducto)) return undefined;
-  return { productos, hay_mas };
+  // Falta: leer `solo_ver` de la respuesta.
+  return { productos, hay_mas, solo_ver: false };
 }
 
 const leerBytes = (cuerpo: unknown) =>
@@ -1302,3 +1306,9 @@ export function crearPinConCodigo(url: string, datos: PinConCodigo): Promise<Res
     leerPinCreado,
   );
 }
+
+/** El plan de la bodega y hasta cuándo vale. Solo el dueño. */
+export const verSuscripcion: (url: string, token: string) => Promise<Resultado<MiSuscripcion>> =
+  () => {
+    throw new Error('falta');
+  };

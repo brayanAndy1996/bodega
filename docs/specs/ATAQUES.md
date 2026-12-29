@@ -240,3 +240,9 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Panel del administrador | Liberar una bodega en prueba que tiene vendedores adentro → todos salen, y a un vendedor no se le dice que su número es de otra persona | 021, para la 023 |
 | Vendedores y permisos | Renovar al administrador con un vendedor que espera usar su código → el código ya no sirve, la lista del dueño lo dice y puede darle otro | 021, para la 023 |
 | Acceso y sesiones | Desde «Cambiar mi PIN», con una cuenta abierta, crear el PIN de otra → la sesión de la primera se cierra también en el servidor | 021, para la 023 |
+| Cola sin internet | Activar, o vencer, mientras el celular todavía envía 50 ventas con mala señal → la app se entera en 30 segundos, y «Probar de nuevo», en el momento | 022 |
+| Cola sin internet | Una app alterada dice, semanas después de vencer, que vendió «antes» → entra sin marca; aceptado, y no puede anotar nada más | 022 |
+| Cola sin internet | Dos bodegas en un celular, una vencida y en su tope → las ventas de la otra salen igual | 022 |
+| Suscripción | Repetir cada pedido viejo con la bodega ya vencida → la misma respuesta que al día, y nada cambia | 022 |
+| Suscripción | Una foto a medio escribir cuando vence → 403, y el producto conserva la suya | 022 |
+| Suscripción | Deshacer un pago mientras llegan ventas y otros guardados → cada venta entra una vez y ningún error del servidor | 022 |

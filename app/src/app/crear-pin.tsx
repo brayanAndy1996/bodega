@@ -159,7 +159,7 @@ export default function CrearPin() {
             ref={campoCodigo}
             rotulo="El código que te enviamos"
             value={codigo}
-            onChangeText={(texto) => setCodigo(agruparCodigo(texto))}
+            onChangeText={(texto) => setCodigo((antes) => agruparCodigo(antes, texto))}
             keyboardType="number-pad"
             autoComplete="off"
           />

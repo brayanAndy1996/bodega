@@ -75,6 +75,14 @@ describe('el primer código no sirvió y el administrador mandó otro', () => {
   });
 });
 
+it('borrar una cifra que se repitió de más no agrega otras', async () => {
+  // El código es 6115 1663 9915. Se teclea un 9 de más y se borra: quedan las diez de antes.
+  await enCrear();
+  await escribir(T.codigo, '61151663999');
+  await escribir(T.codigo, '6115166399');
+  expect((await valorDe(T.codigo)).replace(/ /g, '')).toBe('6115166399');
+});
+
 describe('la respuesta llega tarde', () => {
   it('ya se entró por «Ingreso»: esa sesión sigue, y la que sobra se cierra en el servidor', async () => {
     servidor.crearCodigo(CELULAR, CODIGO, CREADO);

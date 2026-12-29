@@ -565,3 +565,184 @@ async fn pesada_todo_a_la_vez(_: PgPoolOptions, conexion: PgConnectOptions) {
         prueba.olvidar_intentos().await;
     }
 }
+
+/// Los cuatro cambios que un administrador hace en una bodega. La 1 ya tiene un pago, el 1; las demás, no.
+fn los_cuatro(panel: &str) -> [(u32, Mandado); 4] {
+    let con_panel = |metodo, ruta, cuerpo| (metodo, ruta, Some(panel.to_owned()), cuerpo);
+    let pago = datos_de_activacion("negocio", 1, 3_000, "2027-02-06");
+    [
+        (1, con_panel("DELETE", ruta_activacion(1, 1), None)),
+        (2, con_panel("PUT", ruta_activacion(2, 2), Some(pago))),
+        (3, con_panel("POST", ruta_codigos(3), None)),
+        (4, con_panel("PUT", ruta_liberacion(4), None)),
+    ]
+}
+
+/// La foto sin las sesiones del panel, lo anotado de ellas, ni los topes.
+async fn sin_el_panel(prueba: &Prueba) -> Vec<String> {
+    let mut foto = prueba.foto_sin_intentos().await;
+    foto.retain(|fila| {
+        !["administradores ", "sesiones_admin ", "bitacora_admin "]
+            .iter()
+            .any(|tabla| fila.starts_with(tabla))
+    });
+    foto
+}
+
+/// Los cuatro van en camino, detenidos en el candado de su bodega, y entonces la sesión se cierra: con
+/// «Salir», o al renovar la cuenta. Ninguno se guarda, todos dan 401, y el código no gasta de los veinte.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn lo_que_iba_en_camino_al_cerrar_el_panel_no_se_guarda(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = Prueba::nueva(conexion);
+    let app = prueba.servidor(CLAVE);
+    let candados = fuera(&prueba).await;
+    let cuenta = prueba.crea_al_administrador(EJEMPLO).await;
+    let primera = cuenta.entra(&app, &cuenta.codigo()).await.token(201);
+    for n in 1..=4 {
+        prueba.con_dueno(n).await;
+    }
+    let r = activar_un_mes(&app, &primera, (1, 1), "negocio").await;
+    r.json(200);
+    let antes = sin_el_panel(&prueba).await;
+
+    for (vez, renueva) in (2..).zip([false, true]) {
+        let panel = prueba.sesion_del_panel(EJEMPLO, vez).await;
+        // Los cuatro a la vez: cada uno en un servidor, para que no hagan fila antes de la base.
+        let mut candado = candados.begin().await.unwrap();
+        sqlx::raw_sql("SELECT id FROM bodegas FOR UPDATE")
+            .execute(&mut *candado)
+            .await
+            .unwrap();
+        let mut en_camino = Vec::new();
+        for (_, (metodo, ruta, token, cuerpo)) in los_cuatro(&panel) {
+            let app = prueba.servidor(CLAVE);
+            en_camino.push(tokio::spawn(async move {
+                pedir(&app, metodo, &ruta, token.as_deref(), cuerpo).await
+            }));
+        }
+        let cruzados = esperan(&prueba, "mb_plataforma", 4, &en_camino).await;
+        if renueva {
+            let corrida = prueba.orden(EJEMPLO, &[Tecla::Codigo(0)], ahora()).await;
+            assert_eq!(corrida.resultado, Ok(()));
+        } else {
+            let r = pedir(&app, "DELETE", SALIDA, Some(&panel), None).await;
+            assert_eq!(r.estado, 204, "{}", r.texto);
+        }
+        candado.rollback().await.unwrap();
+        for (pedido, (n, _)) in en_camino.into_iter().zip(los_cuatro(&panel)) {
+            let r = pedido.await.unwrap();
+            // En una máquina muy lenta se agota la espera del candado: tampoco se guarda.
+            if cruzados && r.estado != 503 {
+                assert_eq!(r.par(), SIN_SESION_DEL_PANEL, "bodega {n}, {renueva}");
+            }
+        }
+        assert_eq!(sin_el_panel(&prueba).await, antes, "renueva: {renueva}");
+        prueba.quedan_contados(0).await;
+    }
+}
+
+/// Al revés: el código ya se guardó y le falta confirmar cuando empieza la renovación. Termina, y la
+/// renovación lo borra: no se traban, y a quien lo robó no le queda ninguno.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn renovar_borra_tambien_el_que_se_estaba_guardando(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = Prueba::nueva(conexion);
+    let app = prueba.servidor(CLAVE);
+    let afuera = fuera(&prueba).await;
+    let cuenta = prueba.crea_al_administrador(EJEMPLO).await;
+    let ladron = cuenta.entra(&app, &cuenta.codigo()).await.token(201);
+    prueba.con_dueno(1).await;
+
+    // Lo último que hace al crearlo es anotarlo: ahí se detiene.
+    let mut traba = afuera.begin().await.unwrap();
+    sqlx::raw_sql("LOCK TABLE bitacora_admin IN SHARE MODE")
+        .execute(&mut *traba)
+        .await
+        .unwrap();
+    let crea = {
+        let (app, ladron) = (app.clone(), ladron.clone());
+        vec![tokio::spawn(
+            async move { crear_codigo(&app, &ladron, 1).await },
+        )]
+    };
+    assert!(esperan(&prueba, "mb_plataforma", 1, &crea).await);
+    let renueva = prueba.orden(EJEMPLO, &[Tecla::Codigo(0)], ahora());
+    let suelta = async {
+        // La renovación llega a la base y espera a que el código termine.
+        let inicio = Instant::now();
+        while inicio.elapsed() < Duration::from_secs(2) && !crea[0].is_finished() {
+            let hay = "SELECT count(*)::text FROM pg_stat_activity
+                        WHERE datname = current_database() AND wait_event_type = 'Lock'";
+            if prueba.filas(hay).await != ["1"] {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(3)).await;
+        }
+        traba.rollback().await.unwrap();
+    };
+    let (corrida, ()) = tokio::join!(renueva, suelta);
+    assert_eq!(corrida.resultado, Ok(()));
+    for pedido in crea {
+        let r = pedido.await.unwrap();
+        assert!([201, 401, 503].contains(&r.estado), "{}", r.texto);
+        if r.estado == 201 {
+            let r = usar(&app, del_dueno(1, &las_cifras(&r), 9)).await;
+            assert_eq!(r.par(), CODIGO_DE_PIN_ERRADO);
+        }
+    }
+    assert_eq!(prueba.codigos().await, Vec::<String>::new());
+}
+
+/// Uso normal con dos pestañas de la misma sesión: mirar, buscar y cambiar varias bodegas a la vez, en tres
+/// servidores, mientras sus dueños entran. Nadie recibe 5xx, y nada se traba.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn usar_el_panel_en_dos_pestanas_no_se_traba(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let prueba = Prueba::nueva(conexion);
+    let servidores: Vec<Router> = (0..3).map(|_| prueba.servidor(CLAVE)).collect();
+    let panel = prueba.con_administrador().await;
+    for ronda in 0..10_u32 {
+        let (una, otra) = (2 * ronda + 1, 2 * ronda + 2);
+        for n in [una, otra] {
+            prueba.con_dueno(n).await;
+        }
+        // Que cada pedido quiera anotar que la usó, sobre la fila que miran los que guardan.
+        prueba.sin_mirar(&panel).await;
+        let con_panel = |metodo, ruta, cuerpo| (metodo, ruta, Some(panel.clone()), cuerpo);
+        let pago = datos_de_activacion("negocio", 1, 3_000, "2027-02-06");
+        let mut mandados: Vec<Mandado> = vec![
+            con_panel("PUT", ruta_activacion(una, una), Some(pago)),
+            con_panel("POST", ruta_codigos(una), None),
+            con_panel("PUT", ruta_liberacion(otra), None),
+            con_panel("DELETE", ruta_activacion(una, una), None),
+        ];
+        for n in [una, otra] {
+            mandados.push(con_panel("GET", ruta_bodega(n), None));
+            mandados.push(con_panel(
+                "POST",
+                BUSCAR.to_owned(),
+                Some(json!({ "filtro": "todas" })),
+            ));
+            let entra = json!({ "celular": celular_de(n), "pin": PIN, "dispositivo": aparato(n) });
+            mandados.push(("POST", "/v1/sesiones".to_owned(), None, Some(entra)));
+        }
+        let mut juntos = JoinSet::new();
+        for ((metodo, ruta, token, cuerpo), app) in
+            mandados.into_iter().zip(servidores.iter().cycle())
+        {
+            let app = app.clone();
+            juntos.spawn(async move {
+                let r = pedir(&app, metodo, &ruta, token.as_deref(), cuerpo).await;
+                (format!("{metodo} {ruta}"), r.estado, r.texto)
+            });
+        }
+        for (que, estado, texto) in juntos.join_all().await {
+            assert!(estado < 500, "{que}: {estado} {texto}");
+            assert!(!que.contains("/panel/") || estado != 401, "{que}: {texto}");
+        }
+    }
+}

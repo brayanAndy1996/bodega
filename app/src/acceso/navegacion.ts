@@ -2,7 +2,7 @@ import type { SesionAbierta } from '@mi-bodega/cliente';
 import { type Href, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 
-import { dejar, olvidarRecados } from '../productos/recados';
+import { type AlEntrar, dejar, olvidarRecados } from '../productos/recados';
 import { leerSesion, olvidarSesion } from './sesion';
 
 type Router = ReturnType<typeof useRouter>;
@@ -16,6 +16,13 @@ export function irSinVuelta(router: Router, destino: Href) {
   olvidarRecados();
   if (router.canDismiss()) router.dismissAll();
   router.replace(destino);
+}
+
+/** A «Inicio», ya con la sesión guardada, y con lo que tiene que decir una vez. */
+export function irAInicio(router: Router, aviso?: AlEntrar) {
+  irSinVuelta(router, '/inicio');
+  // Después: `irSinVuelta` olvida los recados.
+  if (aviso) dejar('alEntrar', aviso);
 }
 
 /**

@@ -16,6 +16,7 @@ import {
   NO_PUDO_CERRAR,
   useSesion,
 } from '../acceso/navegacion';
+import { Olvido } from '../acceso/Olvido';
 import { NotaDelCelular } from '../acceso/Tarjeta';
 import { direccionDelServidor } from '../conexion/direccion';
 import { color, letra, tamanos } from '../diseno';
@@ -89,7 +90,15 @@ export default function CambiarPin() {
       <View style={estilos.formulario}>
         <Encabezado titulo="Cambiar mi PIN" />
         {sinInternet ? <NotaSinInternet texto="Necesitas internet para cambiar tu PIN." /> : null}
-        <CampoPin ref={campoActual} rotulo="Tu PIN de ahora" valor={actual} alCambiar={setActual} />
+        <View style={estilos.conOlvido}>
+          <CampoPin
+            ref={campoActual}
+            rotulo="Tu PIN de ahora"
+            valor={actual}
+            alCambiar={setActual}
+          />
+          <Olvido aLaIzquierda />
+        </View>
         <View style={estilos.conAyuda}>
           <CampoPin ref={campoNuevo} rotulo="Tu PIN nuevo" valor={nuevo} alCambiar={setNuevo} />
           <Text style={estilos.ayuda}>No uses 123456, tu número ni números repetidos.</Text>
@@ -117,7 +126,8 @@ export default function CambiarPin() {
 }
 
 const estilos = StyleSheet.create({
-  formulario: { gap: 18 },
+  formulario: { gap: 16 },
+  conOlvido: { gap: 2 },
   conAyuda: { gap: 6 },
   ayuda: {
     fontFamily: letra.normal,

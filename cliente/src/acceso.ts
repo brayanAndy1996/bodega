@@ -1269,13 +1269,36 @@ export function buscarNombre(
   );
 }
 
-const falta = () => Promise.reject(new Error('falta'));
+/** Algo que no es un texto vale como no tenerlo. */
+const leerAyuda = (cuerpo: unknown): Ayuda | undefined =>
+  esObjeto(cuerpo)
+    ? { whatsapp: typeof cuerpo.whatsapp === 'string' ? cuerpo.whatsapp : null }
+    : undefined;
 
-/** El contacto de quien alquila la app. */
-export const verAyuda: (url: string) => Promise<Resultado<Ayuda>> = falta;
+/** El contacto de quien alquila la app. Un servidor anterior no tiene la ruta: es no tener contacto. */
+export function verAyuda(url: string): Promise<Resultado<Ayuda>> {
+  return pedir(
+    async (signal) => {
+      const respuesta = await crearCliente(url).GET('/v1/ayuda', { signal });
+      return respuesta.response.status === 404
+        ? { data: { whatsapp: null }, response: respuesta.response }
+        : respuesta;
+    },
+    [200, 404],
+    leerAyuda,
+  );
+}
+
+const leerPinCreado = (cuerpo: unknown): PinCreado | undefined =>
+  leerSesion(cuerpo) && esEntero((cuerpo as PinCreado).restablecido)
+    ? (cuerpo as PinCreado)
+    : undefined;
 
 /** Con el código que dio el administrador: cambia el PIN y abre la sesión. */
-export const crearPinConCodigo: (
-  url: string,
-  datos: PinConCodigo,
-) => Promise<Resultado<PinCreado>> = falta;
+export function crearPinConCodigo(url: string, datos: PinConCodigo): Promise<Resultado<PinCreado>> {
+  return pedir(
+    (signal) => crearCliente(url).POST('/v1/pin/olvidado', { body: datos, signal }),
+    [201],
+    leerPinCreado,
+  );
+}

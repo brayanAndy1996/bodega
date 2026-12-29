@@ -21,6 +21,7 @@ import canasta from '../../../docs/diseno/iconos/canasta.webp';
 import lechuga from '../../../docs/diseno/iconos/lechuga.webp';
 import tienda from '../../../docs/diseno/iconos/tienda.webp';
 import { Aviso } from '../acceso/Aviso';
+import { AvisoAlEntrar, useAlEntrar } from '../acceso/AvisoAlEntrar';
 import { Boton } from '../acceso/Boton';
 import { BotonRedondo } from '../acceso/Encabezado';
 import { Fondo } from '../acceso/Fondo';
@@ -154,6 +155,9 @@ export default function Inicio() {
   const anchoDeVarias =
     width < 390 ? 72 : (width - 2 * espacio.margen - (COLUMNAS - 1) * ENTRE_COLUMNAS) / COLUMNAS;
 
+  const alEntrar = useAlEntrar();
+  const deEntrada = alEntrar ? <AvisoAlEntrar aviso={alEntrar} /> : null;
+
   const { permiso, porEnviar } = ventas;
   /** No se puede empezar otra venta: la tarjeta va en lugar de todo lo demás. */
   const bloqueo = !olvidada && lineas.length === 0 && permiso.estado !== 'puede' ? permiso : null;
@@ -163,6 +167,7 @@ export default function Inicio() {
   const notasArriba = !conTeclado && !buscando && !bajo;
   const notas = (
     <>
+      {deEntrada}
       <NotaDeConexion
         permiso={permiso}
         porEnviar={porEnviar}
@@ -225,7 +230,7 @@ export default function Inicio() {
             <Campana cuantos={cuantos} alTocar={() => router.navigate('/avisos')} />
           </View>
         </View>
-        {olvidada || bloqueo ? null : notasArriba ? notas : null}
+        {olvidada || bloqueo ? deEntrada : notasArriba ? notas : null}
         {olvidada || bloqueo ? null : (
           <View style={estilos.casilla}>
             <Icono nombre="lupa" tamano={21} color={color.tintaSuave} grosor={1.9} />

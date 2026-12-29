@@ -45,7 +45,11 @@ export function Boton({
         {...lineal(degradado.boton, 350, tactil.boton)}
         style={[estilos.relleno, (icono || sinFlecha) && estilos.centrado]}
       >
-        {icono ? <Icono nombre={icono} tamano={21} color={color.blanco} grosor={1.9} /> : null}
+        {icono && ocupado ? (
+          <ActivityIndicator color={color.blanco} />
+        ) : icono ? (
+          <Icono nombre={icono} tamano={21} color={color.blanco} grosor={1.9} />
+        ) : null}
         <Text
           style={[estilos.texto, (icono || conNombre) && estilos.textoMenor]}
           numberOfLines={conNombre ? 1 : undefined}
@@ -133,6 +137,32 @@ export function BotonClaro({
   );
 }
 
+/** El botón blanco que va dentro de un aviso: «Pedir otro código». `rojo`: en uno de algo que salió mal. */
+export function BotonDeAviso({
+  texto,
+  icono,
+  rojo = false,
+  alTocar,
+}: {
+  texto: string;
+  icono?: NombreDeIcono;
+  rojo?: boolean;
+  alTocar: () => void;
+}) {
+  const suColor = rojo ? color.rojo : color.verde;
+  return (
+    <Pressable
+      onPress={alTocar}
+      accessibilityRole="button"
+      accessibilityLabel={texto}
+      style={({ pressed }) => [estilos.deAviso, pressed && estilos.apagado]}
+    >
+      {icono ? <Icono nombre={icono} tamano={20} color={suColor} grosor={1.9} /> : null}
+      <Text style={[estilos.textoEnlace, estilos.textoDeAviso, { color: suColor }]}>{texto}</Text>
+    </Pressable>
+  );
+}
+
 /** «Ya tengo cuenta», «Crear mi bodega». */
 export function Enlace({ texto, alTocar }: { texto: string; alTocar: () => void }) {
   return (
@@ -169,6 +199,18 @@ const estilos = StyleSheet.create({
     gap: 9,
   },
   alto: { minHeight: tactil.boton },
+  deAviso: {
+    minHeight: tactil.minimo,
+    paddingVertical: 4,
+    paddingHorizontal: 16,
+    borderRadius: tactil.minimo / 2,
+    backgroundColor: color.blanco,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 9,
+  },
+  textoDeAviso: { flexShrink: 1, textAlign: 'center' },
   compacto: { paddingHorizontal: 4, gap: 6 },
   textoCompacto: { flexShrink: 1, textAlign: 'center', fontSize: tamanos.detalle },
   encima: {

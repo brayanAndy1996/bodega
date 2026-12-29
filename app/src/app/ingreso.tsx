@@ -29,8 +29,9 @@ import { Encabezado } from '../acceso/Encabezado';
 import { avisoDe } from '../acceso/espera';
 import { Fondo } from '../acceso/Fondo';
 import { modeloDelCelular } from '../acceso/modelo';
-import { irSinVuelta } from '../acceso/navegacion';
+import { irAInicio } from '../acceso/navegacion';
 import { Olvido } from '../acceso/Olvido';
+import { OpcionCerrar } from '../acceso/OpcionCerrar';
 import { guardarSesion, leerDispositivo, leerPase, sesionGuardada } from '../acceso/sesion';
 import { TopeDeCelulares } from '../acceso/TopeDeCelulares';
 import { direccionDelServidor } from '../conexion/direccion';
@@ -59,6 +60,9 @@ export default function Ingreso() {
   const cierre = useRecado('cierre');
   const [porQueCerro] = useState(cierre ?? (cerrada === 'si' ? SESION_CERRADA : null));
   const [aviso, setAviso] = useState<string | null>(porQueCerro);
+  // Solo a quien sacó el servidor se le ofrece cerrar los demás, y siempre apagado: ningún enlace lo enciende.
+  const loSacaron = porQueCerro !== null;
+  const [cerrarDemas, setCerrarDemas] = useState(false);
   const [tope, setTope] = useState<Tope | null>(null);
   const [bloqueo, setBloqueo] = useState<{ mensaje: string; hasta: number } | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -138,6 +142,7 @@ export default function Ingreso() {
         ...(pase ? { pase } : {}),
         ...(modelo ? { modelo } : {}),
         ...(cerrar ? { cerrar } : {}),
+        ...(cerrarDemas ? { cerrar_los_demas: true } : {}),
       });
       if (resultado.estado === 'sin_conexion') return fallar(SIN_CONEXION);
       if (resultado.estado === 'rechazado') {
@@ -168,7 +173,9 @@ export default function Ingreso() {
         }
       }
       await guardarSesion(resultado.datos, celular);
-      irSinVuelta(router, '/inicio');
+      const cerrados = resultado.datos.celulares_cerrados;
+      const dijoCuantos = cerrarDemas && Number.isSafeInteger(cerrados) && cerrados! > 0;
+      irAInicio(router, dijoCuantos ? { cerrados: cerrados! } : undefined);
     } catch {
       fallar('Tu celular no pudo guardar los datos. Prueba de nuevo.');
     }
@@ -188,18 +195,18 @@ export default function Ingreso() {
     );
   }
 
-  // Con la tarjeta, por qué se cerró va arriba de ella; lo que salga al entrar, junto a las casillas.
-  const arriba = conVentas && aviso !== null && aviso === porQueCerro;
-  const olvido = <Olvido cerrada={conVentas} />;
+  // Por qué se cerró va en lugar del dibujo y del saludo; lo que salga al entrar, junto a las casillas.
+  const arriba = aviso !== null && aviso === porQueCerro;
+  const lleno = conVentas || loSacaron;
 
   return (
     <Fondo>
-      <View style={[estilos.formulario, conVentas && bajo && estilos.formularioBajo]}>
+      <View style={[estilos.formulario, lleno && bajo && estilos.formularioBajo]}>
         <Encabezado titulo="Ingresar" />
         {arriba ? <Aviso texto={aviso} /> : null}
         {ventas ? (
           <VentasDelCelular {...ventas} />
-        ) : (
+        ) : loSacaron ? null : (
           <View style={[estilos.saludo, bajo && estilos.saludoBajo]}>
             <View style={estilos.sombra}>
               <Image
@@ -215,14 +222,19 @@ export default function Ingreso() {
         )}
         <CampoCelular ref={campoCelular} valor={celular} alCambiar={setCelular} />
         <CampoPin ref={campoPin} rotulo="Tu PIN" valor={pin} alCambiar={setPin} />
+        {loSacaron ? (
+          <OpcionCerrar marcada={cerrarDemas} apagada={enviando} alCambiar={setCerrarDemas} />
+        ) : null}
         {aviso && !arriba ? <Aviso texto={aviso} /> : null}
-        {conVentas && bajo ? null : olvido}
+        {lleno && bajo ? null : <Olvido />}
       </View>
 
-      <View style={estilos.abajo}>
-        <Text style={estilos.internet}>Para entrar necesitas internet.</Text>
+      <View style={[estilos.abajo, loSacaron && bajo && estilos.abajoJunto]}>
+        {loSacaron && !conVentas ? null : (
+          <Text style={estilos.internet}>Para entrar necesitas internet.</Text>
+        )}
         <Boton texto="Ingresar" alTocar={() => void entrar()} ocupado={enviando} />
-        {conVentas && bajo ? olvido : null}
+        {lleno && bajo ? <Olvido /> : null}
         <View style={estilos.enlace}>
           <Enlace texto="Crear mi bodega" alTocar={() => router.replace('/registro')} />
         </View>
@@ -233,7 +245,7 @@ export default function Ingreso() {
 
 const estilos = StyleSheet.create({
   formulario: { gap: 15 },
-  formularioBajo: { gap: 9 },
+  formularioBajo: { gap: 8 },
   saludo: { alignItems: 'center', gap: 8, paddingTop: 12, paddingBottom: 4 },
   saludoBajo: { gap: 4, paddingTop: 0, paddingBottom: 0 },
   tienda: { width: 112, height: 112 },
@@ -243,6 +255,7 @@ const estilos = StyleSheet.create({
   },
   hola: { fontFamily: letra.negrita, fontSize: 25, color: color.tinta },
   abajo: { marginTop: 'auto', paddingTop: 16, paddingBottom: 10, gap: 12 },
+  abajoJunto: { paddingTop: 8, gap: 8 },
   internet: {
     textAlign: 'center',
     fontFamily: letra.normal,

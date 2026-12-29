@@ -20,7 +20,7 @@ Empieza cuando la 020 esté cerrada; P1 no espera. Cada agente **escribe solo en
 | T5 | tester | Opus · high | K1 | ocultos | — | ∥ T1, T2, T3 | hecha |
 | B1 | backend | Opus · medium | T1, T2 | verde | — | ∥ T3, F1, F2 | hecha |
 | I1 | devops | Sonnet · medium | B1 | — | — | ∥ F1, F2 | hecha |
-| F1 | frontend | Opus · medium | T3 | verde | — | ∥ B1, I1 | en curso |
+| F1 | frontend | Opus · medium | T3 | verde | — | ∥ B1, I1 | hecha |
 | F2 | frontend | Sonnet · high | T3, F1 | verde | — | ∥ B1, I1, A1 | hecha |
 | A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ F2 | en curso |
 | C1 | backend o frontend | Sonnet · high | A1, F2 | verde | — | no | pendiente |

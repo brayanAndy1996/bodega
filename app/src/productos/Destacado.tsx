@@ -12,20 +12,22 @@ const NOTA = {
   posiciones: [0, 1],
 };
 
-/** La nota de colores para algo que hay que saber. */
+/** La nota de colores para algo que hay que saber. `fija`: siempre está, y no se anuncia al abrir. */
 export function Destacado({
   style,
+  fija = false,
   children,
 }: {
   style: StyleProp<ViewStyle>;
+  fija?: boolean;
   children: ReactNode;
 }) {
   return (
     <LinearGradient
       {...lineal(NOTA, 350, 68)}
       style={[estilos.nota, style]}
-      accessibilityRole="alert"
-      accessibilityLiveRegion="polite"
+      accessibilityRole={fija ? undefined : 'alert'}
+      accessibilityLiveRegion={fija ? undefined : 'polite'}
     >
       {children}
     </LinearGradient>

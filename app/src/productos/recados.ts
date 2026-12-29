@@ -22,6 +22,9 @@ export type Vendida = {
   envio: Promise<void>;
 };
 
+/** Cuándo creó el administrador el código, o cuántos celulares se cerraron. */
+export type AlEntrar = { restablecido: number } | { cerrados: number };
+
 type Recados = {
   /** Del escáner al formulario nuevo: el código leído, o por qué va vacío. */
   nuevo?: { codigo?: string; aviso?: string };
@@ -41,6 +44,8 @@ type Recados = {
   nombreEscrito?: string;
   /** El mensaje con el que el servidor cerró la sesión, para «Ingreso». */
   cierre?: string;
+  /** Lo que «Inicio» dice una vez a quien entró con un código o cerrando los demás. */
+  alEntrar?: AlEntrar;
 };
 
 let recados: Recados = {};

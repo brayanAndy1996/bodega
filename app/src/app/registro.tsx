@@ -15,7 +15,8 @@ import { Encabezado } from '../acceso/Encabezado';
 import { avisoDe } from '../acceso/espera';
 import { Fondo } from '../acceso/Fondo';
 import { modeloDelCelular } from '../acceso/modelo';
-import { irSinVuelta } from '../acceso/navegacion';
+import { irAInicio } from '../acceso/navegacion';
+import { NumeroConCuenta } from '../acceso/NumeroConCuenta';
 import { guardarSesion, leerDispositivo, sesionGuardada } from '../acceso/sesion';
 import { direccionDelServidor } from '../conexion/direccion';
 import { color, degradado, letra, lineal, radio, tamanos } from '../diseno';
@@ -27,6 +28,10 @@ export default function Registro() {
   const [pin, setPin] = useState('');
   const [repetido, setRepetido] = useState('');
   const [aviso, setAviso] = useState<string | null>(null);
+  // Ese celular ya tiene cuenta, y la persona dice que no la creó.
+  const [yaTiene, setYaTiene] = useState(false);
+  const [esAjena, setEsAjena] = useState(false);
+  const alFormulario = useCallback(() => setEsAjena(false), []);
   const [enviando, setEnviando] = useState(false);
   // El estado tarda en pintarse; la referencia frena el segundo toque al instante.
   const ocupado = useRef(false);
@@ -60,11 +65,15 @@ export default function Registro() {
             ? campoRepetido
             : null;
     if (falta) return falta.current?.focus();
-    if (pin !== repetido) return setAviso('Los dos PIN no son iguales.');
+    if (pin !== repetido) {
+      setYaTiene(false);
+      return setAviso('Los dos PIN no son iguales.');
+    }
 
     ocupado.current = true;
     setEnviando(true);
     setAviso(null);
+    setYaTiene(false);
     const salida = salidas.current;
     const fallar = (mensaje: string) => {
       ocupado.current = false;
@@ -86,7 +95,10 @@ export default function Registro() {
         ...(modelo ? { modelo } : {}),
       });
       if (resultado.estado === 'sin_conexion') return fallar(SIN_CONEXION);
-      if (resultado.estado === 'rechazado') return fallar(avisoDe(resultado));
+      if (resultado.estado === 'rechazado') {
+        setYaTiene(resultado.codigo === 'celular_registrado');
+        return fallar(avisoDe(resultado));
+      }
       // Llegó tarde: se dejó la pantalla y ya se entró por otro lado.
       if (salidas.current !== salida) {
         if ((await sesionGuardada(resultado.datos.token)) === 'otra') {
@@ -97,15 +109,19 @@ export default function Registro() {
         }
       }
       await guardarSesion(resultado.datos, celular);
-      irSinVuelta(router, '/inicio');
+      irAInicio(router);
     } catch {
       fallar('Tu celular no pudo guardar los datos. Prueba de nuevo.');
     }
   }
 
+  const irAIngreso = () => router.replace('/ingreso');
+
+  if (esAjena) return <NumeroConCuenta alVolver={alFormulario} alIngresar={irAIngreso} />;
+
   return (
     <Fondo>
-      <View style={estilos.formulario}>
+      <View style={[estilos.formulario, yaTiene && estilos.junto]}>
         <Encabezado titulo="Crea tu bodega" />
         <LinearGradient {...lineal(degradado.destacado, 350, 80)} style={estilos.prueba}>
           <Image source={tienda} resizeMode="contain" style={estilos.tienda} />
@@ -140,12 +156,21 @@ export default function Registro() {
         </View>
       </View>
 
-      <View style={estilos.abajo}>
-        {aviso ? <Aviso texto={aviso} /> : null}
-        <Text style={estilos.internet}>Para crear tu cuenta necesitas internet.</Text>
+      <View style={[estilos.abajo, yaTiene && estilos.abajoJunto]}>
+        {aviso ? (
+          <View>
+            <Aviso texto={aviso} />
+            {yaTiene ? (
+              <Enlace texto="Yo no creé esa cuenta" alTocar={() => setEsAjena(true)} />
+            ) : null}
+          </View>
+        ) : null}
+        {yaTiene ? null : (
+          <Text style={estilos.internet}>Para crear tu cuenta necesitas internet.</Text>
+        )}
         <Boton texto="Crear mi bodega" alTocar={() => void crear()} ocupado={enviando} />
         <View style={estilos.enlace}>
-          <Enlace texto="Ya tengo cuenta" alTocar={() => router.replace('/ingreso')} />
+          <Enlace texto="Ya tengo cuenta" alTocar={irAIngreso} />
         </View>
       </View>
     </Fondo>
@@ -154,6 +179,8 @@ export default function Registro() {
 
 const estilos = StyleSheet.create({
   formulario: { gap: 13 },
+  // Con «Yo no creé esa cuenta» hay un renglón más.
+  junto: { gap: 11 },
   prueba: {
     paddingVertical: 14,
     paddingHorizontal: 16,
@@ -177,6 +204,7 @@ const estilos = StyleSheet.create({
   pegada: { marginTop: -4 },
   repetir: { gap: 6 },
   abajo: { marginTop: 'auto', paddingTop: 16, paddingBottom: 10, gap: 12 },
+  abajoJunto: { paddingTop: 11 },
   internet: {
     textAlign: 'center',
     fontFamily: letra.normal,

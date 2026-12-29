@@ -314,7 +314,7 @@ impl Drop for Saldos {
                 .unwrap()
                 .block_on(async {
                     let consulta = Self::descuadres(&conexion, vienen_de_antes);
-                    tokio::time::timeout(Duration::from_secs(10), consulta).await
+                    tokio::time::timeout(Duration::from_secs(60), consulta).await
                 })
         })
         .join();

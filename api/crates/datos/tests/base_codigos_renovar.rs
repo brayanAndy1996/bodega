@@ -19,7 +19,7 @@ use datos::{
 use dominio::celulares::Plan::Negocio;
 use secrecy::SecretString;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
-use sqlx::{AssertSqlSafe, Connection};
+use sqlx::{AssertSqlSafe, Connection, PgConnection};
 use uuid::Uuid;
 
 const RENOVADO: NuevoAdministrador<'static> = NuevoAdministrador {
@@ -309,6 +309,39 @@ async fn ca_12_una_falla_de_la_base_no_es_una_sesion_cerrada(
 
 // --- Renovar a la vez ---
 
+/// Renueva la cuenta y hace lo otro a la vez, en ese orden. `freno` no deja anotar: la que va primero queda
+/// a medias hasta que llega la otra, tarde lo que tarde. Da lo que salió de cada una.
+async fn en_ese_orden(
+    prueba: &Prueba,
+    freno: &mut PgConnection,
+    hace: impl Future<Output = String> + Send + 'static,
+    entra_antes: bool,
+) -> (Result<bool, String>, String) {
+    let tomar = AssertSqlSafe("BEGIN; LOCK TABLE bitacora_admin IN SHARE MODE");
+    sqlx::raw_sql(tomar).execute(&mut *freno).await.unwrap();
+    let url = prueba.url_de_migra();
+    let renovar = async move { guardar(&url, "ejemplo").await };
+    let (renueva, hace) = if entra_antes {
+        let hace = tokio::spawn(hace);
+        prueba.hasta_que_espere(&hace, 1).await;
+        let renueva = tokio::spawn(renovar);
+        prueba.hasta_que_espere(&renueva, 2).await;
+        (renueva, hace)
+    } else {
+        let renueva = tokio::spawn(renovar);
+        prueba.hasta_que_espere(&renueva, 1).await;
+        let hace = tokio::spawn(hace);
+        prueba.hasta_que_espere(&hace, 2).await;
+        (renueva, hace)
+    };
+    assert!(
+        !renueva.is_finished() && !hace.is_finished(),
+        "no se cruzaron"
+    );
+    sqlx::raw_sql("COMMIT").execute(freno).await.unwrap();
+    (renueva.await.unwrap(), hace.await.unwrap())
+}
+
 /// Los dos órdenes. La que va primero queda a medias, sin poder anotar, mientras llega la otra: si la
 /// acción va primero, renovar la espera; si va después, ya no entra.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
@@ -324,33 +357,16 @@ async fn ca_12_renovar_y_cada_accion_en_los_dos_ordenes(
             let (bodega, accion) = listas.nueva(&prueba, cual).await;
             let que = format!("{accion:?}, antes: {entra_antes}");
             let mut freno = prueba.directa("mb_migra").await;
-            let tomar = AssertSqlSafe("BEGIN; LOCK TABLE bitacora_admin IN SHARE MODE");
-            sqlx::raw_sql(tomar).execute(&mut freno).await.unwrap();
-            let url = prueba.url_de_migra();
-            let renovar = async move { guardar(&url, "ejemplo").await };
             let hace = hacer(prueba.base.clone(), desde(EJEMPLO), bodega, accion);
-            let (renueva, hace) = if entra_antes {
-                let hace = tokio::spawn(hace);
-                prueba.hasta_que_espere(&hace, 1).await;
-                let renueva = tokio::spawn(renovar);
-                prueba.hasta_que_espere(&renueva, 2).await;
-                (renueva, hace)
-            } else {
-                let renueva = tokio::spawn(renovar);
-                prueba.hasta_que_espere(&renueva, 1).await;
-                let hace = tokio::spawn(hace);
-                prueba.hasta_que_espere(&hace, 2).await;
-                (renueva, hace)
-            };
-            sqlx::raw_sql("COMMIT").execute(&mut freno).await.unwrap();
+            let (renueva, hace) = en_ese_orden(&prueba, &mut freno, hace, entra_antes).await;
             freno.close().await.unwrap();
-            assert_eq!(renueva.await.unwrap(), Ok(false), "{que}");
+            assert_eq!(renueva, Ok(false), "{que}");
             let debe = if entra_antes {
                 "sí"
             } else {
                 "se cerró el panel"
             };
-            assert_eq!(hace.await.unwrap(), debe, "{que}");
+            assert_eq!(hace, debe, "{que}");
             let queda = prueba.estado(bodega).await;
             assert_eq!(queda, debe_quedar(accion, entra_antes), "{que}");
             assert_eq!(prueba.codigos_guardados().await, Vec::<String>::new());
@@ -358,9 +374,10 @@ async fn ca_12_renovar_y_cada_accion_en_los_dos_ordenes(
     }
 }
 
-/// Cien rondas con cada una. La acción sale un poco después que la renovación, que antes tiene que
-/// conectarse: si entró, la siguiente sale más tarde; si no, más temprano. Así se cruzan siempre, vaya la
-/// máquina rápido o lento, y ninguna de las dos gana todas.
+/// Cien rondas con cada una. En la mitad se cruzan siempre, detenidas a mano y en los dos órdenes: ahí se
+/// sabe quién entra. En la otra mitad van sueltas, para lo que pasa entre un paso y otro: la acción sale un
+/// poco después que la renovación, que antes tiene que conectarse, y si entró, la siguiente sale más tarde;
+/// si no, más temprano. Quién gana esas depende de la máquina, y no se mira; lo que queda, siempre.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_12_cien_rondas_de_renovar_contra_cada_accion(
     _: PgPoolOptions,
@@ -369,19 +386,30 @@ async fn ca_12_cien_rondas_de_renovar_contra_cada_accion(
     let prueba = preparar(conexion);
     let mut listas = Listas::sembrar(&prueba).await;
     let url = prueba.url_de_migra();
+    let mut freno = prueba.directa("mb_migra").await;
     let mut espera = [Duration::from_millis(5); 4];
-    let mut entraron = [0; 4];
     for ronda in 0..100 {
-        for cual in 0..4 {
+        // `None`: sueltas.
+        let entra_antes = [Some(true), None, Some(false), None][ronda % 4];
+        for (cual, espera) in espera.iter_mut().enumerate() {
             prueba.otra_ronda().await;
             let (bodega, accion) = listas.nueva(&prueba, cual).await;
             let que = format!("ronda {ronda}: {accion:?}");
-            let hace = async {
-                tokio::time::sleep(espera[cual]).await;
-                hacer(prueba.base.clone(), desde(EJEMPLO), bodega, accion).await
+            let hace = hacer(prueba.base.clone(), desde(EJEMPLO), bodega, accion);
+            let juntas = async {
+                match entra_antes {
+                    Some(antes) => en_ese_orden(&prueba, &mut freno, hace, antes).await,
+                    None => {
+                        let hace = async {
+                            tokio::time::sleep(*espera).await;
+                            hace.await
+                        };
+                        tokio::join!(guardar(&url, "ejemplo"), hace)
+                    }
+                }
             };
-            let juntas = async { tokio::join!(guardar(&url, "ejemplo"), hace) };
-            let plazo = Duration::from_secs(20);
+            // Solo para no quedarse esperando si se traban.
+            let plazo = Duration::from_secs(90);
             let salen = tokio::time::timeout(plazo, juntas).await;
             let (renueva, hace) = salen.expect("se trabaron");
             assert_eq!(renueva, Ok(false), "{que}");
@@ -390,13 +418,16 @@ async fn ca_12_cien_rondas_de_renovar_contra_cada_accion(
                 "se cerró el panel" => false,
                 otra => panic!("{que}: {otra}"),
             };
-            entraron[cual] += u32::from(entro);
-            let paso = espera[cual] / 5 + Duration::from_micros(100);
-            espera[cual] = if entro {
-                espera[cual] + paso
+            if let Some(antes) = entra_antes {
+                assert_eq!(entro, antes, "{que}");
             } else {
-                espera[cual].saturating_sub(paso)
-            };
+                let paso = *espera / 5 + Duration::from_micros(100);
+                *espera = if entro {
+                    *espera + paso
+                } else {
+                    espera.saturating_sub(paso)
+                };
+            }
             let queda = prueba.estado(bodega).await;
             assert_eq!(queda, debe_quedar(accion, entro), "{que}");
             assert_eq!(
@@ -406,7 +437,7 @@ async fn ca_12_cien_rondas_de_renovar_contra_cada_accion(
             );
         }
     }
-    let parejas = entraron.iter().all(|n| (10..=90).contains(n));
-    assert!(parejas, "siempre ganó la misma: {entraron:?}");
     prueba.bitacora_y_libro_cuadran().await;
+    // Son 400 bodegas de golpe: sin esto, comprobar los saldos al final tarda mucho más.
+    prueba.sql("ANALYZE").await;
 }

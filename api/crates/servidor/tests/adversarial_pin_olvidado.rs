@@ -256,6 +256,8 @@ async fn cortar_en_cualquier_momento_es_todo_o_nada(_: PgPoolOptions, conexion: 
             .await
             .unwrap();
         candado.rollback().await.unwrap();
+        // Son 40 liberadas, y el tope de un administrador es de 20 al día.
+        prueba.olvidar_intentos().await;
         let quedo = prueba
             .filas(&format!(
                 "SELECT concat_ws('|',
@@ -610,7 +612,9 @@ async fn lo_que_iba_en_camino_al_cerrar_el_panel_no_se_guarda(
 
     for (vez, renueva) in (2..).zip([false, true]) {
         let panel = prueba.sesion_del_panel(EJEMPLO, vez).await;
-        // Los cuatro a la vez: cada uno en un servidor, para que no hagan fila antes de la base.
+        // Los cuatro a la vez: cada uno en un servidor, para que no hagan fila antes de la base. Ya miraron su
+        // sesión, y con el reloj detenido ninguno agota su espera: un 503 sería un error.
+        let mut reloj = RelojDetenido::nuevo();
         let mut candado = candados.begin().await.unwrap();
         sqlx::raw_sql("SELECT id FROM bodegas FOR UPDATE")
             .execute(&mut *candado)
@@ -623,7 +627,8 @@ async fn lo_que_iba_en_camino_al_cerrar_el_panel_no_se_guarda(
                 pedir(&app, metodo, &ruta, token.as_deref(), cuerpo).await
             }));
         }
-        let cruzados = esperan(&prueba, "mb_plataforma", 4, &en_camino).await;
+        let cruzados = reloj.se_detienen(&prueba, 4, &en_camino).await;
+        assert!(cruzados, "alguno terminó sin llegar al candado");
         if renueva {
             let corrida = prueba.orden(EJEMPLO, &[Tecla::Codigo(0)], ahora()).await;
             assert_eq!(corrida.resultado, Ok(()));
@@ -632,12 +637,9 @@ async fn lo_que_iba_en_camino_al_cerrar_el_panel_no_se_guarda(
             assert_eq!(r.estado, 204, "{}", r.texto);
         }
         candado.rollback().await.unwrap();
-        for (pedido, (n, _)) in en_camino.into_iter().zip(los_cuatro(&panel)) {
-            let r = pedido.await.unwrap();
-            // En una máquina muy lenta se agota la espera del candado: tampoco se guarda.
-            if cruzados && r.estado != 503 {
-                assert_eq!(r.par(), SIN_SESION_DEL_PANEL, "bodega {n}, {renueva}");
-            }
+        let respuestas = reloj.hasta_el_ultimo(&prueba, en_camino).await;
+        for (r, (n, _)) in respuestas.into_iter().zip(los_cuatro(&panel)) {
+            assert_eq!(r.par(), SIN_SESION_DEL_PANEL, "bodega {n}, {renueva}");
         }
         assert_eq!(sin_el_panel(&prueba).await, antes, "renueva: {renueva}");
         prueba.quedan_contados(0).await;

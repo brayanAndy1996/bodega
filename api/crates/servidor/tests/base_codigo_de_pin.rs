@@ -241,35 +241,40 @@ async fn ca_02_puede_ser_el_mismo_pin_de_antes(_: PgPoolOptions, conexion: PgCon
 }
 
 /// Veinte usos a la vez, desde veinte conexiones y en diez servidores: un 201 y 19 veces 401. Vale el PIN
-/// de quien ganó, y queda una sola sesión. Los primeros de cada servidor se detienen en el candado: ya
-/// vieron el código y les faltaba gastarlo. Cada servidor cifra los PIN de uno en uno: con dos en cada uno, nadie
-/// agota su espera.
+/// de quien ganó, y queda una sola sesión. En cada ronda se cruzan siempre: con el candado tomado a mano, uno
+/// de cada servidor llega a él, y ya vio el código y le falta gastarlo. El reloj está detenido, así que nadie
+/// agota su espera por lenta que sea la máquina.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_03_veinte_a_la_vez_y_sirve_uno(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
     let (app, admin) = montar(&prueba).await;
     let servidores: Vec<Router> = (0..10).map(|_| prueba.servidor(CLAVE)).collect();
     let candados = fuera(&prueba).await;
-    let mut cruces = 0;
     for ronda in 0..5 {
         prueba.sql("DELETE FROM sesiones").await;
         let codigo = las_cifras(&crear_codigo(&app, &admin, 1).await);
         // Cada uno con su PIN: 702910 a 702929.
         let pin = |n: usize| format!("7029{}", 10 + n);
-        let conexiones: Vec<Router> = (0..20)
-            .map(|n| desde_otra(&servidores[n % 10], n))
+        let mut reloj = RelojDetenido::nuevo();
+        let mut candado = candados.begin().await.unwrap();
+        sqlx::raw_sql("SELECT id FROM bodegas FOR UPDATE")
+            .execute(&mut *candado)
+            .await
+            .unwrap();
+        let juntos: Vec<_> = (0..20)
+            .map(|n| {
+                let app = desde_otra(&servidores[n % 10], n);
+                let cuerpo = con_otro_pin(del_dueno(1, &codigo, 1 + n as u32), &pin(n));
+                tokio::spawn(async move { usar(&app, cuerpo).await })
+            })
             .collect();
-        let cuerpo = |n: usize| con_otro_pin(del_dueno(1, &codigo, 1 + n as u32), &pin(n));
-        let pedidos = (0..20).map(|n| ("POST", OLVIDADO.to_owned(), None, Some(cuerpo(n))));
-        let (mut respuestas, cruzados) =
-            cruzar(&prueba, &candados, &conexiones, pedidos.collect(), 2).await;
-        // En una máquina muy cargada, alguno puede agotar su espera: 503 dice que pruebe de nuevo.
-        for (n, r) in respuestas.iter_mut().enumerate() {
-            if r.par() == NO_DISPONIBLE {
-                *r = usar(&conexiones[n], cuerpo(n)).await;
-            }
-        }
-        cruces += usize::from(cruzados);
+        let cruzados = reloj.se_detienen(&prueba, 10, &juntos).await;
+        candado.rollback().await.unwrap();
+        let respuestas = reloj.hasta_el_ultimo(&prueba, juntos).await;
+        assert!(
+            cruzados,
+            "ronda {ronda}: alguno terminó sin llegar al candado"
+        );
         let mut ganadores = Vec::new();
         for (n, r) in respuestas.iter().enumerate() {
             if r.estado == 201 {
@@ -294,7 +299,6 @@ async fn ca_03_veinte_a_la_vez_y_sirve_uno(_: PgPoolOptions, conexion: PgConnect
             .await
             .token(201);
     }
-    assert!(cruces >= 1, "ninguna ronda se cruzó");
 }
 
 /// Todo o nada: si la base falla a mitad, el código sigue sirviendo, el PIN es el de antes y nadie quedó

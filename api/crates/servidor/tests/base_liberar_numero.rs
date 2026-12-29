@@ -262,6 +262,8 @@ async fn ca_10_usar_un_codigo_mientras_se_libera(_: PgPoolOptions, conexion: PgC
         }
         prueba.con_dueno(n).await;
         prueba.codigo_puesto(&celular_de(n), CODIGO).await;
+        // El tope de un administrador es de 20 al día.
+        prueba.olvidar_intentos().await;
         let usa = (
             servidores[0].clone(),
             (
@@ -309,7 +311,12 @@ async fn ca_10_si_la_base_falla_no_cambia_nada(_: PgPoolOptions, conexion: PgCon
     let (app, admin) = montar(&prueba).await;
     let suya = prueba.abierta(DUENO, 1).await;
     let codigo = las_cifras(&crear_codigo(&app, &admin, 1).await);
-    let antes = foto(&prueba).await;
+    let sin_topes = async || {
+        let mut foto = foto(&prueba).await;
+        foto.retain(|fila| !fila.starts_with("intentos_ingreso "));
+        foto
+    };
+    let antes = sin_topes().await;
     for (tabla, al_cambiar) in [
         ("usuarios", true),
         ("sesiones", true),
@@ -323,7 +330,9 @@ async fn ca_10_si_la_base_falla_no_cambia_nada(_: PgPoolOptions, conexion: PgCon
         let r = liberar(&app, &admin, 1).await;
         assert_eq!(r.par(), NO_DISPONIBLE, "{tabla}");
         reparar(&prueba, tabla).await;
-        assert_eq!(foto(&prueba).await, antes, "{tabla}");
+        assert_eq!(sin_topes().await, antes, "{tabla}");
+        // Lo contado se devuelve: queda el del código.
+        prueba.quedan_contados(1).await;
     }
     assert_eq!(listar(&app, &suya).await.estado, 200);
     usar(&app, del_dueno(1, &codigo, 1)).await.token(201);
@@ -390,6 +399,8 @@ async fn pesada_ca_11_cien_rondas_de_liberar_contra_activar(
     let mut cruces = 0;
     for n in 1..=100 {
         prueba.con_dueno(n).await;
+        // Se liberan más de las 20 al día de un administrador.
+        prueba.olvidar_intentos().await;
         let suya = prueba.abierta(&celular_de(n), n).await;
         let vista = ver_bodega(&servidores[0], &admin, n).await.json(200);
         let ultimo = vista["si_activas"][0].as_str().unwrap();
@@ -433,4 +444,144 @@ async fn pesada_ca_11_cien_rondas_de_liberar_contra_activar(
                                 AND NOT EXISTS (SELECT FROM usuarios u
                                                  WHERE u.bodega_id = b.id AND u.activo)";
     assert_eq!(prueba.filas(liberada_y_pagada).await, [""; 0]);
+}
+
+// --- CA-12 ---
+
+/// Libera las bodegas de ese rango, que tienen que poderse.
+async fn libera_todas(app: &Router, admin: &str, cuales: std::ops::RangeInclusive<u32>) {
+    for n in cuales {
+        let r = liberar(app, admin, n).await;
+        assert_eq!(r.estado, 200, "la {n}: {}", r.texto);
+    }
+}
+
+/// El 21 en 24 horas da 429 y esa bodega sigue entrando. Un 404, un 409 o repetir una ya liberada no cuentan,
+/// y con el tope lleno lo siguen diciendo. El tope es de cada administrador, y se va corriendo.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_12_el_numero_21_del_dia_es_429(_: PgPoolOptions, conexion: PgConnectOptions) {
+    const PAGADA: u32 = 50;
+    const NO_ESTA: u32 = 99;
+    let prueba = Prueba::nueva(conexion);
+    let (app, admin) = montar(&prueba).await;
+    for n in (2..=23).chain([PAGADA]) {
+        prueba.con_dueno(n).await;
+    }
+    prueba.administrador(OTRO).await;
+    let otro = prueba.sesion_del_panel(OTRO, 2).await;
+    activar_un_mes(&app, &admin, (PAGADA, 1), "negocio")
+        .await
+        .json(200);
+
+    libera_todas(&app, &admin, 1..=1).await;
+    let no_cuentan = async |veces: usize| {
+        for _ in 0..veces {
+            let r = liberar(&app, &admin, NO_ESTA).await;
+            assert_eq!(r.par(), BODEGA_NO_EXISTE);
+            let r = liberar(&app, &admin, PAGADA).await;
+            assert_eq!(r.par(), BODEGA_ACTIVADA);
+            let r = liberar(&app, &admin, 1).await;
+            assert_eq!(r.json(200)["bodega"]["celular"], Value::Null);
+        }
+    };
+    no_cuentan(21).await;
+    prueba.quedan_contados(1).await;
+    prueba.pasan("1 hour").await;
+    libera_todas(&app, &admin, 2..=20).await;
+
+    let suya = prueba.abierta(&celular_de(21), 21).await;
+    prueba.codigo_puesto(&celular_de(21), CODIGO).await;
+    let anotados = prueba.bitacora_del_panel().await.len();
+    for _ in 0..2 {
+        let espera = liberar(&app, &admin, 21).await.espera(DEMASIADOS_NUMEROS);
+        // Lo que falta para que el primero cumpla su día. El minuto de menos es para máquinas lentas.
+        let falta = 23 * 60 * 60;
+        assert!((falta - 60..=falta).contains(&espera), "{espera}");
+    }
+    prueba.quedan_contados(20).await;
+    no_cuentan(1).await;
+    assert_eq!(prueba.bitacora_del_panel().await.len(), anotados);
+    // La 21 sigue como estaba: adentro, y entrando con su PIN o con su código.
+    assert_eq!(prueba.personas(21).await, ["900000021|dueno|t"]);
+    assert_eq!(listar(&app, &suya).await.estado, 200);
+    entrar_con(&app, (&celular_de(21), PIN), 22, json!({}))
+        .await
+        .token(201);
+    usar(&app, del_dueno(21, CODIGO, 23)).await.token(201);
+
+    // Otro administrador tiene los suyos. Y al cumplir su día el primero, cabe uno.
+    libera_todas(&app, &otro, 23..=23).await;
+    prueba.pasan("23 hours").await;
+    libera_todas(&app, &admin, 21..=21).await;
+    liberar(&app, &admin, 22).await.espera(DEMASIADOS_NUMEROS);
+    prueba.pasan("1 hour").await;
+    libera_todas(&app, &admin, 22..=22).await;
+}
+
+/// Treinta a la vez, cada una en su bodega y en seis servidores: se liberan 20, y las otras 10 siguen.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_12_treinta_a_la_vez_y_se_liberan_veinte(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let prueba = Prueba::nueva(conexion);
+    let admin = prueba.con_administrador().await;
+    for n in 1..=30 {
+        prueba.con_dueno(n).await;
+    }
+    let servidores: Vec<Router> = (0..6).map(|_| prueba.servidor(CLAVE)).collect();
+    // Así nadie agota su turno, por lenta que sea la máquina.
+    let reloj = RelojDetenido::nuevo();
+    let juntos: Vec<_> = (1..=30)
+        .map(|n| {
+            let (app, admin) = (servidores[n as usize % 6].clone(), admin.clone());
+            tokio::spawn(async move { (n, liberar(&app, &admin, n).await) })
+        })
+        .collect();
+    let respuestas = reloj.hasta_el_ultimo(&prueba, juntos).await;
+    let mut liberadas = 0;
+    for (n, r) in respuestas {
+        let activo = if r.estado == 200 {
+            liberadas += 1;
+            "f"
+        } else {
+            r.espera(DEMASIADOS_NUMEROS);
+            "t"
+        };
+        let queda = format!("{}|dueno|{activo}", celular_de(n));
+        assert_eq!(prueba.personas(n).await, [queda]);
+    }
+    assert_eq!(liberadas, 20);
+    let anotados = "SELECT accion || '|' || count(*) FROM bitacora_admin GROUP BY accion";
+    assert_eq!(prueba.filas(anotados).await, ["numero_liberado|20"]);
+}
+
+/// Los códigos y los números se cuentan aparte: con uno lleno, el otro está entero. Renovar la cuenta del
+/// administrador pone los dos en cero.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_12_dos_contadores_que_renovar_pone_en_cero(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    const CON_DUENO: u32 = 60;
+    let prueba = Prueba::nueva(conexion);
+    let app = prueba.servidor(CLAVE);
+    for n in (1..=22).chain([CON_DUENO]) {
+        prueba.con_dueno(n).await;
+    }
+    prueba.crea_al_administrador(EJEMPLO).await;
+    let admin = prueba.sesion_del_panel(EJEMPLO, 1).await;
+    for _ in 0..20 {
+        crear_codigo(&app, &admin, CON_DUENO).await.json(201);
+    }
+    crear_codigo(&app, &admin, CON_DUENO)
+        .await
+        .espera(DEMASIADOS_CODIGOS);
+    libera_todas(&app, &admin, 1..=20).await;
+    liberar(&app, &admin, 21).await.espera(DEMASIADOS_NUMEROS);
+    crear_codigo(&app, &admin, CON_DUENO)
+        .await
+        .espera(DEMASIADOS_CODIGOS);
+
+    prueba.crea_al_administrador(EJEMPLO).await;
+    let nueva = prueba.sesion_del_panel(EJEMPLO, 2).await;
+    libera_todas(&app, &nueva, 21..=22).await;
+    crear_codigo(&app, &nueva, CON_DUENO).await.json(201);
 }

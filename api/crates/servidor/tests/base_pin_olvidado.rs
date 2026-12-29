@@ -359,8 +359,8 @@ async fn reenviado(app: &Router, direccion: &str, ruta: &str, cuerpo: &Value) ->
 /// Con el número bloqueado por 24 horas, los 30 ingresos gastados y 1 000 códigos errados desde 100
 /// conexiones, el dueño usa el suyo a la primera desde otra. Desde ahí todos sus topes están en cero.
 ///
-/// Van 50 conexiones a la vez: cifrar el PIN antes de mirar el código, de uno en uno, dejaría a muchas sin
-/// turno.
+/// Van 50 conexiones a la vez. Que un código errado no gaste el turno de cifrar lo prueba
+/// [`ca_05_un_codigo_errado_no_cifra`].
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn pesada_ca_05_nadie_le_impide_usar_el_suyo(_: PgPoolOptions, conexion: PgConnectOptions) {
     let _turno = sin_vecinos();
@@ -419,6 +419,67 @@ async fn pesada_ca_05_nadie_le_impide_usar_el_suyo(_: PgPoolOptions, conexion: P
         .await
         .espera(DEMASIADOS_INGRESOS);
     assert_eq!(listar(&app, &token).await.estado, 200);
+}
+
+/// Un código que no sirve se contesta sin cifrar el PIN: si no, un extraño ocuparía el turno reservado del
+/// dueño. Aquí el único hilo que puede cifrar está ocupado, y no se suelta hasta que contestaron todos. Con el
+/// código bueno sí hace falta: espera a que se suelte.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_05_un_codigo_errado_no_cifra(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let corre = async {
+        let prueba = Prueba::nueva(conexion);
+        prueba.con_dueno(2).await;
+        prueba.con_dueno(3).await;
+        prueba.codigo_puesto(&celular_de(3), CODIGO).await;
+        prueba.creado_hace("24 hours").await;
+        let app = con_su_codigo(&prueba).await;
+        let mandar = |celular: &str, codigo: &str| {
+            let (app, cuerpo) = (app.clone(), con_codigo(celular, codigo, PIN_NUEVO, 1));
+            tokio::spawn(async move { usar(&app, cuerpo).await })
+        };
+        // El reloj se detiene con un hilo ocupado: es el único que hay.
+        let mut ocupado = RelojDetenido::nuevo();
+        for (caso, celular, codigo) in [
+            ("errado", DUENO, "999999999999"),
+            ("sin cuenta", "900000099", CODIGO),
+            ("sin código", "900000002", CODIGO),
+            ("vencido", "900000003", CODIGO),
+            ("no son 12 cifras", DUENO, "1234"),
+        ] {
+            let pedido = mandar(celular, codigo);
+            let inicio = Instant::now();
+            while !pedido.is_finished() {
+                // El tope es solo para no quedarse esperando: si cifra, no termina nunca.
+                assert!(
+                    inicio.elapsed() < Duration::from_secs(60),
+                    "{caso}: quiso cifrar"
+                );
+                ocupado.vuelta(&prueba).await;
+            }
+            let r = pedido.await.unwrap();
+            assert_eq!(r.par(), CODIGO_DE_PIN_ERRADO, "{caso}");
+        }
+        let bueno = mandar(DUENO, CODIGO);
+        for _ in 0..200 {
+            ocupado.vuelta(&prueba).await;
+        }
+        assert!(!bueno.is_finished(), "el bueno contestó sin cifrar");
+        drop(ocupado);
+        bueno.await.unwrap().token(201);
+    };
+    std::thread::scope(|hilos| {
+        let aparte = hilos.spawn(|| {
+            tokio::runtime::Builder::new_current_thread()
+                .max_blocking_threads(1)
+                .enable_all()
+                .build()
+                .unwrap()
+                .block_on(corre);
+        });
+        if let Err(fallo) = aparte.join() {
+            std::panic::resume_unwind(fallo);
+        }
+    });
 }
 
 /// Usarlo pone en cero los cuatro topes de la persona: los dos del número, «Ingresos» y el de ese celular

@@ -89,6 +89,11 @@ pub const DEMASIADOS_CODIGOS: Freno = (
     "demasiados_codigos",
     "Hoy se crearon 20 códigos. Por seguridad, hay que esperar.",
 );
+/// El mismo código, al liberar.
+pub const DEMASIADOS_NUMEROS: Freno = (
+    "demasiados_codigos",
+    "Hoy se liberaron 20 números. Por seguridad, hay que esperar.",
+);
 
 /// Lo que dice la orden (`valores.md`, «La cuenta del administrador»).
 pub const USUARIO_INVALIDO: &str =

@@ -3,12 +3,16 @@
 //!
 //! Las 24 horas no se esperan: se mueve la hora guardada ([`Prueba::creado_hace`]).
 
+use std::sync::mpsc::{Sender, channel};
+use std::time::{Duration, Instant};
+
 use axum::Router;
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use tokio::task::JoinHandle;
 
 use super::panel::{Sembrada, bodega_id, celular_de, inventada, ruta_bodega};
-use super::{CLAVE, Fallo, Mandado, PIN, Prueba, Respuesta, aparato, con, esperan, pedir};
+use super::{CLAVE, Fallo, Mandado, PIN, Prueba, Respuesta, aparato, con, pedir};
 
 pub const OLVIDADO: &str = "/v1/pin/olvidado";
 pub const AYUDA: &str = "/v1/ayuda";
@@ -156,9 +160,103 @@ impl Prueba {
     }
 }
 
+/// Mientras existe, no pasa el tiempo para el servidor de la prueba: ningún plazo vence, por lenta que sea la
+/// máquina. Con PostgreSQL se habla igual, pero no se puede dormir: quien espere algo le pregunta a la base.
+///
+/// Lo que detiene el reloj es un hilo ocupado: sin él, tokio adelantaría la hora al no tener qué hacer. Vale
+/// en el reactor de un solo hilo de `sqlx::test`.
+pub struct RelojDetenido {
+    suelta: Option<Sender<()>>,
+    /// Horas de verdad: cuándo se detuvo, y la última vez que se empujó.
+    inicio: Instant,
+    empujon: Instant,
+}
+
+impl RelojDetenido {
+    pub fn nuevo() -> Self {
+        tokio::time::pause();
+        let (suelta, espera) = channel::<()>();
+        // Termina al soltar `suelta`.
+        tokio::task::spawn_blocking(move || espera.recv());
+        Self {
+            suelta: Some(suelta),
+            inicio: Instant::now(),
+            empujon: Instant::now(),
+        }
+    }
+
+    /// Una vuelta de quien espera algo. Le pregunta algo a la base, para que los demás avancen. Si a
+    /// PostgreSQL no le quedan conexiones, el servidor duerme un poco antes de probar otra vez: por eso, cada
+    /// segundo de verdad el reloj avanza 15 milésimas. En los 2 minutos que se espera como máximo no llega a
+    /// los 2.5 segundos de ningún plazo.
+    pub async fn vuelta(&mut self, prueba: &Prueba) {
+        prueba.filas("SELECT ''").await;
+        assert!(
+            self.inicio.elapsed() < Duration::from_secs(120),
+            "nadie avanza"
+        );
+        if self.empujon.elapsed() > Duration::from_secs(1) {
+            tokio::time::advance(Duration::from_millis(15)).await;
+            self.empujon = Instant::now();
+        }
+    }
+
+    /// Espera a que todos los `pedidos` estén detenidos en un candado de la base, `cuantos` a la vez, o a que
+    /// no puedan estarlo porque alguno terminó. Da `true` en el primer caso.
+    pub async fn se_detienen<T>(
+        &mut self,
+        prueba: &Prueba,
+        cuantos: usize,
+        pedidos: &[JoinHandle<T>],
+    ) -> bool {
+        let detenidos = "SELECT count(*)::text FROM pg_stat_activity
+                          WHERE datname = current_database() AND usename = 'mb_plataforma'
+                            AND wait_event_type = 'Lock'";
+        loop {
+            // Primero estos: uno que terminó ya no está detenido.
+            let terminados = pedidos.iter().filter(|p| p.is_finished()).count();
+            let hay: usize = prueba.filas(detenidos).await[0].parse().unwrap();
+            if hay >= cuantos {
+                return true;
+            }
+            if hay + terminados >= cuantos {
+                return false;
+            }
+            self.vuelta(prueba).await;
+        }
+    }
+
+    /// Lo que responden todos, en su orden. El reloj sigue detenido hasta que termina el último.
+    pub async fn hasta_el_ultimo<T>(
+        mut self,
+        prueba: &Prueba,
+        pedidos: Vec<JoinHandle<T>>,
+    ) -> Vec<T> {
+        while !pedidos.iter().all(JoinHandle::is_finished) {
+            self.vuelta(prueba).await;
+        }
+        drop(self);
+        let mut respuestas = Vec::new();
+        for pedido in pedidos {
+            respuestas.push(pedido.await.unwrap());
+        }
+        respuestas
+    }
+}
+
+impl Drop for RelojDetenido {
+    fn drop(&mut self) {
+        // Antes que el hilo: si no, la hora saltaría.
+        if !std::thread::panicking() {
+            tokio::time::resume();
+        }
+        self.suelta.take();
+    }
+}
+
 /// Toma desde fuera el candado de la bodega `n` y manda los dos pedidos en ese orden: el segundo sale
-/// cuando el primero ya está detenido en él. Al soltarlo pasan como llegaron. Dice si se cruzaron: en
-/// una máquina muy lenta, el segundo puede no llegar a tiempo.
+/// cuando el primero ya está detenido en él. Al soltarlo pasan como llegaron. Dice si se cruzaron:
+/// no, si alguno terminó sin llegar al candado.
 ///
 /// Van a dos servidores que comparten la base: en uno solo harían fila antes de llegar a ella.
 pub async fn en_ese_orden(
@@ -176,18 +274,16 @@ pub async fn en_ese_orden(
         .execute(&mut *candado)
         .await
         .unwrap();
+    let mut reloj = RelojDetenido::nuevo();
     let (mut juntos, mut cruzados) = (Vec::new(), true);
     for (app, (metodo, ruta, token, cuerpo)) in pedidos {
         juntos.push(tokio::spawn(async move {
             pedir(&app, metodo, &ruta, token.as_deref(), cuerpo).await
         }));
-        cruzados &= esperan(prueba, "mb_plataforma", juntos.len(), &juntos).await;
+        cruzados &= reloj.se_detienen(prueba, juntos.len(), &juntos).await;
     }
     candado.rollback().await.unwrap();
-    let mut respuestas = Vec::new();
-    for pedido in juntos {
-        respuestas.push(pedido.await.unwrap());
-    }
+    let respuestas = reloj.hasta_el_ultimo(prueba, juntos).await;
     (respuestas.try_into().ok().unwrap(), cruzados)
 }
 

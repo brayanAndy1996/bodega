@@ -157,6 +157,24 @@ fn ca_06_todo_el_panel_pide_su_sesion() {
     assert_eq!(mal_protegidas(&contrato), Vec::<String>::new());
 }
 
+/// Las dos que llevan tope de 20 al día lo dicen (spec 021): el cliente generado sabe que puede esperar.
+#[test]
+fn ca_12_las_dos_con_tope_dicen_su_429() {
+    let contrato = contrato();
+    let con_429: Vec<String> = operaciones(&contrato)
+        .iter()
+        .filter(|(_, ruta, _)| ruta.starts_with(DEL_PANEL))
+        .filter(|(_, _, operacion)| {
+            let esquema = &operacion["responses"]["429"]["content"]["application/json"]["schema"];
+            esquema["$ref"] == "#/components/schemas/ErrorApi"
+        })
+        .map(|(_, _, operacion)| operacion["operationId"].as_str().unwrap().to_owned())
+        .collect();
+    let esperadas = [ABIERTA, "panel_crear_codigo_de_pin", "panel_liberar_numero"];
+    let en_orden: BTreeSet<String> = con_429.into_iter().collect();
+    assert_eq!(en_orden, esperadas.map(str::to_owned).into());
+}
+
 /// Si alguien agrega una abierta, o con la sesión de una bodega, se denuncia.
 #[test]
 fn ca_06_una_ruta_mal_protegida_se_denuncia() {

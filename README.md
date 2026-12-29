@@ -549,7 +549,7 @@ Hazlo cuando la dueña del número esté en el chat, lista para crear su bodega 
 2. Marca **Me escribieron desde** (sale el número) y toca **Sí, liberar**.
 3. Sale que ese número ya puede crear su bodega. Avísale por WhatsApp.
 
-Quien usaba esa bodega ya no puede entrar. Sus datos se guardan, pero nadie los ve.
+Quien usaba esa bodega ya no puede entrar. Sus datos se guardan, pero nadie los ve. Puedes liberar hasta 20 números en 24 horas.
 
 ## Cómo probar el PIN olvidado
 

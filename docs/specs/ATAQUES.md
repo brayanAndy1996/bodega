@@ -236,7 +236,7 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Acceso y sesiones | A un vendedor lo saca el código en Básico, después el dueño y después liberar el número → sus ventas entran una vez cada una, en la bodega de antes | 021 |
 | Acceso y sesiones | Crear el PIN de una bodega en un celular con ventas por enviar de otra → ninguna sale con la cuenta nueva | 021 |
 | Acceso y sesiones | Escribir el código a mano, repetir una cifra de más y borrarla → queda lo escrito, sin cifras nuevas | 021 |
-| Panel del administrador | Con el panel tomado, liberar sin parar todas las bodegas en prueba → se frena antes de dejar afuera a muchas | 021 |
+| Panel del administrador | Con el panel tomado, liberar sin parar todas las bodegas en prueba → a las 20 en 24 horas se frena con 429, y las demás siguen entrando | 021 |
 | Panel del administrador | Liberar una bodega en prueba que tiene vendedores adentro → todos salen, y a un vendedor no se le dice que su número es de otra persona | 021, para la 023 |
 | Vendedores y permisos | Renovar al administrador con un vendedor que espera usar su código → el código ya no sirve, la lista del dueño lo dice y puede darle otro | 021, para la 023 |
 | Acceso y sesiones | Desde «Cambiar mi PIN», con una cuenta abierta, crear el PIN de otra → la sesión de la primera se cierra también en el servidor | 021, para la 023 |

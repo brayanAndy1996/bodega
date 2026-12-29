@@ -52,5 +52,5 @@ React con Vite, y contraseña larga más TOTP.
 - Hechas las cuatro acciones. **«Restablecer un PIN cierra las sesiones de esa cuenta» ya no vale tal cual**: el panel crea un código de 12 cifras, que no cambia nada; las sesiones se cierran cuando el dueño lo usa. No hay PIN temporal (ADR 0015).
 - El código se ve una vez, en la memoria de la página. Al irse de ella se cierra la sesión: si no, «Atrás» lo traía de vuelta.
 - **Todo lo que cambia una bodega mira otra vez la sesión dentro de su transacción** (`DesdeElPanel`). Antes, una acción en camino podía guardarse justo después de renovar la cuenta.
-- **Renovar la cuenta** (ADR 0014) anula además todos los códigos sin usar, de todas las bodegas. El tope de 20 al día lleva la sal de la cuenta: vuelve a cero.
+- **Renovar la cuenta** (ADR 0014) anula además todos los códigos sin usar, de todas las bodegas. Los topes de 20 al día, el de códigos y el de números liberados, llevan la sal de la cuenta: vuelven a cero.
 - Lo que el ladrón ya hizo no se deshace solo: está en `bitacora_admin`, que se lee desde el servidor con `mb_migra`.

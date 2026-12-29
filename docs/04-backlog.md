@@ -281,7 +281,7 @@ Corregir a un cliente (RF-108) ya está: a la 026 le quedan ocultar, anonimizar 
 ### Lo que la 020 deja listo, y para quién
 
 - **Quien cambie las consultas de `datos/src/{suscripcion,administradores}.rs` o la 0017**: los mutantes no tocan SQL. Se les ponen errores a mano y se ve que alguna prueba falle.
-- **Quien agregue una ruta al panel**: pide `Administra` y corre en `en_turno_del_panel`, que hace las filas y mira otra vez la sesión. Si cambia una bodega, su función de `datos` recibe `DesdeElPanel` y empieza con `con_candado_del_panel` (021). Un campo más de una bodega es un cambio de la spec: lo frena una prueba.
+- **Quien agregue una ruta al panel**: pide `Administra` y corre en `en_turno_del_panel`, que hace las filas y mira otra vez la sesión. Si cambia una bodega, su función de `datos` recibe `DesdeElPanel` y empieza con `con_candado_del_panel` (021). Si desde el panel no se deshace, va con `con_tope`. Un campo más de una bodega es un cambio de la spec: lo frena una prueba.
 - **021**: hecho. «Nunca se activó» es no tener ninguna fila en `pagos_suscripcion`.
 - **022**: `Plazo` sirve al dueño y `mb_tienda` ya lee `plan`, `prueba_hasta` y `pago_hasta`. Su migración cambia `mover_suscripcion`: parte de la definitiva, no de la del esqueleto.
 - **023**: a Básico se llega por dos lados, `activar` y `deshacer`, y los dos llaman a `dejar_uno`. Los vendedores se quitan **antes**: si el dueño no tiene ningún celular abierto, el que queda puede ser de uno. Las dos preguntas del panel llevan la frase de los vendedores.

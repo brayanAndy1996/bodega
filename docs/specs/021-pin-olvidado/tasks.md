@@ -25,9 +25,9 @@ Empieza cuando la 020 esté cerrada; P1 no espera. Cada agente **escribe solo en
 | A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ F2 | hecha |
 | C1 | backend o frontend | Sonnet · high | A1, F2 | verde | — | no | hecha |
 | V1 | tester | Opus · high | C1, I1 | — | — | no | hecha |
-| C2 | tester y frontend | Opus · medium | V1 | rojo, verde | — | no | en curso |
-| R1 | arquitecto | Opus · high | V1 | — | — | no | pendiente |
-| D1 | devops | Haiku · medium | R1 | — | — | no | pendiente |
+| C2 | tester, frontend y backend | Opus · medium | V1, R1 | rojo, verde | — | no | hecha |
+| R1 | arquitecto | Opus · high | V1; otra vez tras C2 | — | — | no | hecha |
+| D1 | devops | Haiku · medium | R1 | — | — | no | en curso |
 
 ## Preparación
 
@@ -126,6 +126,12 @@ Contexto: `spec.md`, `docs/diseno/` de P1, los escenarios de T5
 Escribe en: `resultados.md`, `docs/specs/POR-PROBAR.md` (lo de abajo); al final, los reservados pasan a `api/crates/*/tests/`
 Hacer: evidencia de cada criterio, reservados con toda la suite, cobertura por archivo (90 % o más), mutantes (80 % o más) y errores a mano en el SQL de códigos y cierres. CA-20 con un navegador de verdad. Capturas de los 25 estados contra el diseño, con el código de ejemplo.
 Hecho cuando: ningún criterio queda sin comando y salida.
+
+### C2 · Lo que vieron V1 y R1
+Contexto: las filas 021 de `HALLAZGOS.md` que dicen C2; `valores.md`, «Topes y bitácoras»
+Escribe en: las pruebas primero; luego `api/crates/{datos,servidor}/src/`, `app/src/`, `panel/src/`
+Hacer: el tope de 20 números liberados, cuánto esperar en el panel, el aviso «Listo. Tu PIN cambió.» donde se vuelve y las pruebas débiles.
+Hecho cuando: toda la suite en verde y R1 aprueba el cambio.
 
 ### R1 · Revisión final
 Contexto: el diff completo desde `infra/ci/base-mutantes`, `spec.md`, `resultados.md`

@@ -54,6 +54,9 @@ pub(crate) enum Hecho {
     BodegaActivada,
     /// `objeto`: el pago deshecho.
     ActivacionDeshecha,
+    /// `objeto`: la persona. El código no se anota.
+    CodigoDePinCreado,
+    NumeroLiberado,
 }
 
 impl Hecho {
@@ -66,6 +69,8 @@ impl Hecho {
             Hecho::CodigoBloqueado => "codigo_bloqueado",
             Hecho::BodegaActivada => "bodega_activada",
             Hecho::ActivacionDeshecha => "activacion_deshecha",
+            Hecho::CodigoDePinCreado => "codigo_de_pin_creado",
+            Hecho::NumeroLiberado => "numero_liberado",
         }
     }
 }

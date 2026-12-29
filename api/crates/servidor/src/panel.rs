@@ -10,7 +10,10 @@ use contratos::{
     AlDeshacer, BodegaConPagos, BodegaDelPanel, BuscarBodegas, Centimos, CodigoDePin, CodigoError,
     DatosActivacion, ErrorApi, EstadoDeBodega, IngresoDelPanel, ListaDeBodegas, SesionDelPanel,
 };
-use datos::{Activada, Busqueda, ConPagos, Deshecha, Huella, Lugar, QuienAdministra, Suscrita};
+use datos::{
+    Activada, Busqueda, CodigoCreado, ConPagos, Deshecha, Huella, Liberada, Lugar, QuienAdministra,
+    Suscrita,
+};
 use dominio::Dinero;
 use dominio::celulares::Plan;
 use dominio::dia::Dia;
@@ -22,7 +25,7 @@ use uuid::Uuid;
 use crate::Estado;
 use crate::acceso::terminar;
 use crate::administrador::{limpiar_codigo, limpiar_contrasena, sirve_de_usuario};
-use crate::codigos::{paso_del_codigo, segundos_desde_1970};
+use crate::codigos::{codigo_de_pin_nuevo, paso_del_codigo, segundos_desde_1970};
 use crate::conexion::Conexion;
 use crate::fallo::{Fallo, a_tiempo};
 use crate::filas::{Fila, con_filas};
@@ -509,8 +512,49 @@ pub async fn crear_codigo_de_pin(
 ) -> Result<(StatusCode, Json<CodigoDePin>), Fallo> {
     let Path(bodega) = bodega?;
     let administra = administra?;
-    let _ = (estado, administra, bodega);
-    todo!("spec 021, B1")
+    let codigo =
+        codigo_de_pin_nuevo().map_err(|_| Fallo::interno("el sistema no dio bytes al azar"))?;
+    // En una tarea aparte: si el pedido se corta, no queda contado un código que no se creó.
+    let creado = tokio::spawn(async move {
+        let (base, intentos) = (&estado.base, &estado.intentos);
+        let tope = [intentos.de_codigos_de_pin(administra.quien.administrador)];
+        let mut contado = false;
+        let guardar = async {
+            // Antes que el tope: el 429 va al final.
+            match base.bodega_del_panel(bodega).await? {
+                None => return Ok(Err(CodigoError::BodegaNoExiste.into())),
+                Some(vista) if vista.bodega.celular.is_none() => {
+                    return Ok(Err(CodigoError::BodegaSinDueno.into()));
+                }
+                Some(_) => {}
+            }
+            if let Err(lleno) = intentos.contar_sin_plazo(&tope).await? {
+                return Ok(Err(lleno));
+            }
+            contado = true;
+            let huella = |persona| intentos.huella_de_codigo(persona, codigo.expose_secret());
+            let creado = base.guardar_codigo_de_pin(administra.quien, bodega, huella);
+            Ok(match creado.await? {
+                CodigoCreado::Guardado { vence } => Ok(vence),
+                CodigoCreado::SinDueno => Err(CodigoError::BodegaSinDueno.into()),
+                CodigoCreado::NoExiste => Err(CodigoError::BodegaNoExiste.into()),
+            })
+        };
+        let turno = estado.en_turno_del_panel(administra, Some(bodega), guardar);
+        let creado = turno.await;
+        if contado && !matches!(creado, Ok(Ok(_))) {
+            // No se espera: casi siempre es que falló la base.
+            intentos.devolver(&tope, vec![]);
+        }
+        creado?.map(|vence| CodigoDePin {
+            codigo: codigo.expose_secret().to_owned(),
+            vence,
+        })
+    });
+    let creado = creado
+        .await
+        .map_err(|_| Fallo::interno("se interrumpió crear un código de PIN"))??;
+    Ok((StatusCode::CREATED, Json(creado)))
 }
 
 /// Libera el número de una bodega que nunca tuvo un pago. Repetirlo no cambia nada.
@@ -539,6 +583,11 @@ pub async fn liberar_numero(
 ) -> Result<Json<BodegaConPagos>, Fallo> {
     let Path(bodega) = bodega?;
     let administra = administra?;
-    let _ = (estado, administra, bodega);
-    todo!("spec 021, B1")
+    let libera = estado.base.liberar_numero(administra.quien, bodega);
+    let turno = estado.en_turno_del_panel(administra, Some(bodega), libera);
+    Ok(con_pagos(match turno.await? {
+        Liberada::Lista(vista) => vista,
+        Liberada::Activada => return Err(CodigoError::BodegaActivada.into()),
+        Liberada::NoExiste => return Err(CodigoError::BodegaNoExiste.into()),
+    }))
 }

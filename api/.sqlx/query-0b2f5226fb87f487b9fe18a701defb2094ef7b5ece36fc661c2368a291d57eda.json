@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO codigos_de_pin (bodega_id, usuario_id, huella) VALUES ($1, $2, $3)\n               ON CONFLICT (bodega_id, usuario_id)\n                  DO UPDATE SET huella = excluded.huella, creado_en = now()\n               RETURNING floor(extract(epoch FROM creado_en + interval '24 hours') * 1000)::bigint\n                             AS \"vence!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "vence!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "0b2f5226fb87f487b9fe18a701defb2094ef7b5ece36fc661c2368a291d57eda"
+}

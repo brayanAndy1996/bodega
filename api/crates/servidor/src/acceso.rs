@@ -32,7 +32,7 @@ fn abierta(token: Token, id: Uuid, nombre: String) -> Json<SesionAbierta> {
     })
 }
 
-fn pin_rechazado(rechazo: PinRechazado) -> Fallo {
+pub(crate) fn pin_rechazado(rechazo: PinRechazado) -> Fallo {
     match rechazo {
         PinRechazado::Invalido => CodigoError::PinInvalido,
         PinRechazado::Facil => CodigoError::PinFacil,

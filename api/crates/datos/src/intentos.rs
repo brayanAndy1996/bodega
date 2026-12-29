@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use dominio::acceso::Celular;
-use sqlx::PgConnection;
+use sqlx::{PgConnection, PgExecutor};
 use uuid::Uuid;
 
 use crate::{Accion, Base, Huella};
@@ -80,13 +80,7 @@ impl Base {
 
     /// Deja una cuenta en cero.
     pub async fn olvidar_intentos(&self, clave: &Huella) -> Result<(), sqlx::Error> {
-        sqlx::query!(
-            "UPDATE intentos_ingreso SET fallos = '{}', bloqueado_hasta = NULL WHERE clave = $1",
-            &clave[..]
-        )
-        .execute(&self.plataforma)
-        .await?;
-        Ok(())
+        dejar_en_cero(&self.plataforma, clave).await
     }
 
     /// Anota un bloqueo en la cuenta activa de ese celular. Sin cuenta, no hace nada.
@@ -107,6 +101,30 @@ impl Base {
         .await?;
         Ok(())
     }
+}
+
+async fn dejar_en_cero(ejecutor: impl PgExecutor<'_>, clave: &Huella) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE intentos_ingreso SET fallos = '{}', bloqueado_hasta = NULL WHERE clave = $1",
+        &clave[..]
+    )
+    .execute(ejecutor)
+    .await?;
+    Ok(())
+}
+
+/// Deja varias cuentas en cero dentro de una transacción. Por orden de clave, como al contar: así no se
+/// traba con un intento.
+pub(crate) async fn olvidar_todos(
+    conexion: &mut PgConnection,
+    claves: &[Huella],
+) -> Result<(), sqlx::Error> {
+    let mut claves = claves.to_vec();
+    claves.sort_unstable();
+    for clave in &claves {
+        dejar_en_cero(&mut *conexion, clave).await?;
+    }
+    Ok(())
 }
 
 /// Cuenta el intento en una sola sentencia: la fila queda tomada mientras se mira y se suma.

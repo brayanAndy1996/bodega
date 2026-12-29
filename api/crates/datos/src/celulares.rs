@@ -127,10 +127,8 @@ pub(crate) async fn dispositivo_de(
     .await
 }
 
-/// Cierra todas las sesiones de `dispositivo` que nadie cerró, también las que ya no servían: si no,
-/// revivirían al activar a su persona. En todas las que tuvo, también las que ya estaban cerradas,
-/// queda cuándo se le quitó el acceso. Lo anota si `estaba_abierto`, con el identificador que se
-/// pidió. Necesita el candado de la bodega.
+/// Cierra todas las sesiones de `dispositivo` y lo anota si `estaba_abierto`, con el identificador que
+/// se pidió. Necesita el candado de la bodega.
 pub(crate) async fn cerrar_dispositivo(
     conexion: &mut PgConnection,
     quien: Quien,
@@ -138,32 +136,93 @@ pub(crate) async fn cerrar_dispositivo(
     pedido: Uuid,
     estaba_abierto: bool,
 ) -> Result<(), sqlx::Error> {
-    let cerradas = sqlx::query!(
-        "UPDATE sesiones SET cerrada_en = now(), motivo_cierre = 'cerrado_por_el_dueno'
-          WHERE bodega_id = $1 AND dispositivo = $2 AND cerrada_en IS NULL",
+    let abierto = estaba_abierto.then_some((dispositivo, pedido));
+    cerrar_dispositivos(conexion, quien, &[dispositivo], abierto.as_slice()).await?;
+    Ok(())
+}
+
+/// Cierra todas las sesiones de esos `dispositivos` que nadie cerró, también las que ya no servían: si
+/// no, revivirían al activar a su persona. En todas las que tuvieron, también las que ya estaban
+/// cerradas, queda cuándo se les quitó el acceso. Anota y cuenta los que estaban `abiertos`: cada uno va
+/// con el identificador que se anota. Necesita el candado de la bodega.
+async fn cerrar_dispositivos(
+    conexion: &mut PgConnection,
+    quien: Quien,
+    dispositivos: &[Uuid],
+    abiertos: &[(Uuid, Uuid)],
+) -> Result<u32, sqlx::Error> {
+    let cerrados = sqlx::query_scalar!(
+        r#"WITH cerradas AS (
+               UPDATE sesiones SET cerrada_en = now(), motivo_cierre = 'cerrado_por_el_dueno'
+                WHERE bodega_id = $1 AND dispositivo = ANY($2) AND cerrada_en IS NULL
+                RETURNING dispositivo)
+           SELECT DISTINCT dispositivo AS "dispositivo!" FROM cerradas"#,
         quien.bodega,
-        dispositivo
+        dispositivos
     )
-    .execute(&mut *conexion)
-    .await?
-    .rows_affected();
+    .fetch_all(&mut *conexion)
+    .await?;
     // Aparte: «Salir» pudo cerrar una mientras la primera orden esperaba su fila.
     sqlx::query!(
         "UPDATE sesiones SET apartada_en = now()
-          WHERE bodega_id = $1 AND dispositivo = $2 AND apartada_en IS NULL",
+          WHERE bodega_id = $1 AND dispositivo = ANY($2) AND apartada_en IS NULL",
         quien.bodega,
-        dispositivo
+        dispositivos
     )
     .execute(&mut *conexion)
     .await?;
-    // «Salir» no espera el candado: pudo cerrarla recién.
-    if estaba_abierto && cerradas > 0 {
-        let detalle = Detalle {
-            objeto: Some(pedido),
-            ..Detalle::default()
-        };
-        insertar(conexion, quien, Accion::CelularCerrado, detalle).await?;
+    let mut cuantos = 0;
+    for (dispositivo, pedido) in abiertos {
+        // «Salir» no espera el candado: pudo cerrarlo recién.
+        if cerrados.contains(dispositivo) {
+            let detalle = Detalle {
+                objeto: Some(*pedido),
+                ..Detalle::default()
+            };
+            insertar(&mut *conexion, quien, Accion::CelularCerrado, detalle).await?;
+            cuantos += 1;
+        }
     }
+    Ok(cuantos)
+}
+
+/// Cierra todos los celulares de la bodega menos el de `quien`, sean de quien sean, y da cuántos estaban
+/// abiertos. Necesita el candado de la bodega.
+pub(crate) async fn cerrar_los_demas(
+    conexion: &mut PgConnection,
+    quien: Quien,
+) -> Result<u32, sqlx::Error> {
+    let abiertos = abiertos(&mut *conexion, quien.bodega, None).await?;
+    let otros: Vec<(Uuid, Uuid)> = abiertos
+        .iter()
+        .filter(|a| a.dispositivo != quien.dispositivo)
+        .map(|a| (a.dispositivo, a.celular.id))
+        .collect();
+    // También los que ya no contaban como abiertos.
+    let sin_cerrar = sqlx::query_scalar!(
+        "SELECT DISTINCT dispositivo FROM sesiones
+          WHERE bodega_id = $1 AND dispositivo <> $2 AND cerrada_en IS NULL",
+        quien.bodega,
+        quien.dispositivo
+    )
+    .fetch_all(&mut *conexion)
+    .await?;
+    cerrar_dispositivos(conexion, quien, &sin_cerrar, &otros).await
+}
+
+/// En plan Básico, al entrar en un celular salen los demás. Necesita el candado de la bodega.
+pub(crate) async fn dejar_solo_este(
+    conexion: &mut PgConnection,
+    quien: Quien,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE sesiones SET cerrada_en = now(), motivo_cierre = 'otro_celular'
+          WHERE bodega_id = $1 AND dispositivo <> $2 AND cerrada_en IS NULL",
+        quien.bodega,
+        quien.dispositivo
+    )
+    .execute(conexion)
+    .await?;
     Ok(())
 }
 
@@ -194,7 +253,8 @@ pub(crate) async fn dejar_uno(
 
 impl Base {
     /// Una transacción con el candado de la bodega (ADR 0007) y el plan que tiene. Entrar, cerrar un
-    /// celular y cambiar el PIN empiezan aquí, antes de tocar otra fila: así no se traban.
+    /// celular, cambiar el PIN, crearlo con un código y liberar el número empiezan aquí, antes de tocar
+    /// otra fila: así no se traban.
     ///
     /// Falla con `RowNotFound` si la bodega no existe.
     pub(crate) async fn con_candado(
@@ -253,13 +313,14 @@ impl Base {
         }))
     }
 
-    /// Por qué ya no sirve ese token, si hay algo que contar y la persona sigue activa.
+    /// Por qué ya no sirve ese token, si hay algo que contar y la persona sigue activa. Que se liberó su
+    /// número se dice igual: eso mismo la desactivó.
     pub async fn por_que_se_cerro(&self, sesion: &Huella) -> Result<Option<Cierre>, sqlx::Error> {
         let motivo = sqlx::query_scalar!(
             "SELECT s.motivo_cierre
                FROM sesiones s
                JOIN usuarios u ON u.bodega_id = s.bodega_id AND u.id = s.usuario_id
-              WHERE s.huella = $1 AND u.activo",
+              WHERE s.huella = $1 AND (u.activo OR s.motivo_cierre = 'numero_liberado')",
             &sesion[..]
         )
         .fetch_optional(&self.plataforma)

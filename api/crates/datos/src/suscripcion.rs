@@ -273,8 +273,8 @@ async fn mirar(conexion: &mut PgConnection, id: Uuid) -> Result<Option<ConPagos>
     }))
 }
 
-/// Cierra una transacción que cambió el plan, o que encontró todo ya hecho, y da la bodega como queda.
-async fn terminar(
+/// Cierra una transacción que cambió la bodega, o que encontró todo ya hecho, y da la bodega como queda.
+pub(crate) async fn terminar(
     mut tx: Transaction<'static, Postgres>,
     bodega: Uuid,
 ) -> Result<ConPagos, sqlx::Error> {
@@ -287,7 +287,7 @@ async fn terminar(
 
 impl Base {
     /// Como [`Base::con_candado`], pero `None` si la bodega no existe.
-    async fn con_candado_si_existe(
+    pub(crate) async fn con_candado_si_existe(
         &self,
         bodega: Uuid,
     ) -> Result<Option<(Transaction<'static, Postgres>, Plan)>, sqlx::Error> {
@@ -445,6 +445,10 @@ impl Base {
         let vista = mirar(&mut tx, bodega)
             .await?
             .ok_or(sqlx::Error::RowNotFound)?;
+        // Se mira con el candado: si no, una que se está liberando quedaría pagada.
+        if vista.bodega.celular.is_none() {
+            return Ok(Activada::SinDueno);
+        }
         let plazo = vista.bodega.plazo;
         let Some(hasta) = plazo.al_activar(vista.hoy, activacion.meses) else {
             return Ok(Activada::PasaDelTope);

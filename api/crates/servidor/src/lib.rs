@@ -290,15 +290,39 @@ impl Modify for Seguridad {
     }
 }
 
+/// Crear un código de PIN y liberar un número: la ruta lo dice todo.
+fn no_lleva_cuerpo(ruta: &str) -> bool {
+    ruta.starts_with("/v1/panel/bodegas/")
+        && (ruta.ends_with("/codigos-de-pin") || ruta.ends_with("/liberacion"))
+}
+
+fn es_un_objeto(cuerpo: &[u8]) -> bool {
+    cuerpo.trim_ascii_start().starts_with(b"{")
+}
+
+/// Nada, o `{}`.
+fn es_vacio(cuerpo: &[u8]) -> bool {
+    let cuerpo = cuerpo.trim_ascii();
+    let adentro = cuerpo
+        .strip_prefix(b"{")
+        .and_then(|resto| resto.strip_suffix(b"}"));
+    adentro.unwrap_or(cuerpo).trim_ascii().is_empty()
+}
+
 /// Lee el cuerpo entero antes de atender el pedido, con tope de tamaño y de tiempo. Lo que se
 /// tarde después, por ejemplo esperando turno para un PIN, no cuenta.
 ///
 /// En las rutas con cuerpo tiene que ser un objeto: serde también llenaría un tipo con una lista sin
-/// nombres. Las demás no lo miran.
+/// nombres. En las dos del panel que no llevan, nada o un objeto vacío. Las demás no lo miran.
 async fn recibir_cuerpo(pedido: Request, siguiente: Next) -> Response {
     let (cabecera, cuerpo) = pedido.into_parts();
     let lleva_cuerpo = matches!(cabecera.method, Method::POST | Method::PUT);
     let ruta = cabecera.uri.path();
+    let sirve = if no_lleva_cuerpo(ruta) {
+        es_vacio
+    } else {
+        es_un_objeto
+    };
     let es_de_venta = ruta
         .strip_prefix("/v1/ventas/")
         .is_some_and(|id| !id.contains('/'));
@@ -312,7 +336,7 @@ async fn recibir_cuerpo(pedido: Request, siguiente: Next) -> Response {
         .get::<Limite>()
         .map_or_else(|| Instant::now() + PLAZO_DE_LLEGADA, |limite| limite.0);
     match tokio::time::timeout_at(limite, to_bytes(cuerpo, tope)).await {
-        Ok(Ok(cuerpo)) if lleva_cuerpo && !cuerpo.trim_ascii_start().starts_with(b"{") => {
+        Ok(Ok(cuerpo)) if lleva_cuerpo && !sirve(&cuerpo) => {
             Fallo::from(CodigoError::PedidoInvalido).into_response()
         }
         Ok(Ok(cuerpo)) => {

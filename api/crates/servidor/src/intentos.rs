@@ -1,5 +1,5 @@
 //! Topes de intentos (RF-080 a RF-082): cada PIN se cuenta antes de compararlo. Los valores son
-//! los de `contrato/valores.md` de la spec 003, y los del panel, los de la 020.
+//! los de `contrato/valores.md` de la spec 003, y los del panel, los de la 020 y la 021.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -13,7 +13,7 @@ use tokio::task::JoinHandle;
 use tokio::time::sleep;
 use uuid::Uuid;
 
-use crate::codigos::semilla;
+use crate::codigos::{huella_de_codigo, semilla};
 use crate::conexion::Conexion;
 use crate::fallo::{Fallo, a_tiempo};
 use crate::filas::{Fila, con_filas};
@@ -35,6 +35,7 @@ enum Tipo {
     ConexionDelPanel,
     CodigoLargo,
     CodigoCorto,
+    CodigosDePin,
 }
 
 /// Dónde se cuentan los intentos de alguien: qué tope y de quién.
@@ -51,6 +52,7 @@ impl Contador {
             Tipo::NumeroLargo | Tipo::CodigoLargo => (10, DIA, Some(DIA)),
             Tipo::Ingresos => (30, DIA, None),
             Tipo::Registros => (10, DIA, None),
+            Tipo::CodigosDePin => (20, DIA, None),
             Tipo::Conexion => (30, 60 * MINUTO, None),
             Tipo::ConexionDelPanel => (10, 60 * MINUTO, None),
         };
@@ -71,6 +73,7 @@ impl Contador {
             | Tipo::CodigoCorto => CodigoError::DemasiadosIntentos,
             Tipo::Ingresos => CodigoError::DemasiadosIngresos,
             Tipo::Registros => CodigoError::RegistrosFrenados,
+            Tipo::CodigosDePin => CodigoError::DemasiadosCodigos,
             Tipo::Conexion | Tipo::ConexionDelPanel => CodigoError::ConexionFrenada,
         }
     }
@@ -106,6 +109,7 @@ impl Intentos {
             Tipo::ConexionDelPanel => "conexion_del_panel",
             Tipo::CodigoLargo => "codigo_largo",
             Tipo::CodigoCorto => "codigo_corto",
+            Tipo::CodigosDePin => "codigos_de_pin",
         };
         // Sin la clave del servidor, quien lea la base probaría todos los números.
         let clave = Sha256::new()
@@ -155,16 +159,48 @@ impl Intentos {
         semilla(&self.clave, sal)
     }
 
+    /// Los códigos de PIN que crea un administrador.
+    pub(crate) fn de_codigos_de_pin(&self, administrador: Uuid) -> Contador {
+        self.contador(Tipo::CodigosDePin, &administrador.to_string())
+    }
+
+    /// Los topes de una persona en ese celular, que vuelven a cero cuando crea un PIN con un código.
+    pub(crate) fn topes_de(
+        &self,
+        celular: &Celular,
+        usuario: Uuid,
+        dispositivo: Uuid,
+    ) -> [Huella; 4] {
+        let [largo, corto] = self.de_numero(celular);
+        let ingresos = self.de_ingresos(usuario);
+        let conocido = self.de_conocido(usuario, dispositivo);
+        [largo, corto, ingresos, conocido].map(|contador| contador.clave)
+    }
+
+    /// La huella de un código de PIN de esa persona.
+    pub(crate) fn huella_de_codigo(&self, persona: Uuid, codigo: &str) -> Huella {
+        huella_de_codigo(&self.clave, persona, codigo)
+    }
+
     /// Suma uno a todos, o a ninguno si alguno está lleno: da el 429 del primero.
     /// `true` si con este empieza un bloqueo.
     pub(crate) async fn contar(&self, contadores: &[Contador]) -> Result<bool, Fallo> {
+        a_tiempo(self.contar_sin_plazo(contadores)).await?
+    }
+
+    /// Como [`Intentos::contar`], para quien ya le puso plazo a todo lo que hace. Falla solo si falla la
+    /// base: el 429 va adentro.
+    pub(crate) async fn contar_sin_plazo(
+        &self,
+        contadores: &[Contador],
+    ) -> Result<Result<bool, Fallo>, datos::Error> {
         let topes: Vec<Tope> = contadores.iter().map(Contador::tope).collect();
-        match a_tiempo(self.base.contar_intento(&topes)).await? {
+        Ok(match self.base.contar_intento(&topes).await? {
             Conteo::Contado { bloquea } => Ok(bloquea),
             Conteo::Rechazado { cual, espera } => {
                 Err(Fallo::freno(contadores[cual].si_esta_lleno(), espera))
             }
-        }
+        })
     }
 
     /// Quita el intento de esos contadores. Sigue aunque el pedido se corte. Las `filas` se
@@ -224,7 +260,7 @@ impl Intentos {
         })
     }
 
-    /// Cuenta un intento contra el PIN de `celular` y solo entonces corre `comparar`. `desde`
+    /// Cuenta un intento contra el PIN de `celular`, o contra su código, y solo entonces corre `comparar`. `desde`
     /// es el celular conocido, si lo es. Un fallo quiere decir que no se comparó, y nada queda
     /// contado.
     ///

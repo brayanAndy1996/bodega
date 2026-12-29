@@ -19,6 +19,6 @@ use crate::Estado;
     )
 )]
 pub async fn ver(State(estado): State<Estado>) -> Json<Ayuda> {
-    let _ = estado.contacto;
-    todo!("spec 021, B1")
+    let whatsapp = estado.contacto.map(|contacto| contacto.cifras().to_owned());
+    Json(Ayuda { whatsapp })
 }

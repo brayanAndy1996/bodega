@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM codigos_de_pin WHERE bodega_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c4435868773822ef56cf5f68ca91f79a583ad077cfdee4944f38c415ded84bc9"
+}

@@ -1,10 +1,16 @@
 //! El código con que el dueño crea un PIN nuevo, y liberar el número de una bodega (spec 021, RF-073 y
 //! RF-106; ADR 0015), con el rol `mb_plataforma`.
 
-use dominio::celulares::Modelo;
+use dominio::celulares::{Modelo, Plan};
 use uuid::Uuid;
 
-use crate::{Base, ConPagos, Huella, Quien, QuienAdministra};
+use crate::acceso::agregar_sesion;
+use crate::administradores::{Hecho, anotar_del_panel};
+use crate::bitacora::insertar;
+use crate::celulares::dejar_solo_este;
+use crate::intentos::olvidar_todos;
+use crate::suscripcion::terminar;
+use crate::{Accion, Base, ConPagos, Detalle, Huella, Quien, QuienAdministra};
 
 /// Qué pasó al crear un código. Solo con `Guardado` se cambió algo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,8 +56,41 @@ impl Base {
         bodega: Uuid,
         huella: impl FnOnce(Uuid) -> Huella,
     ) -> Result<CodigoCreado, sqlx::Error> {
-        let _ = (quien, bodega, huella);
-        todo!("spec 021, B1")
+        // Al salir sin confirmar, la transacción se deshace. El candado es para no cruzarse con liberar.
+        let Some((mut tx, _)) = self.con_candado_si_existe(bodega).await? else {
+            return Ok(CodigoCreado::NoExiste);
+        };
+        let dueno = sqlx::query_scalar!(
+            "SELECT id FROM usuarios WHERE bodega_id = $1 AND rol = 'dueno' AND activo
+              ORDER BY creado_en, id LIMIT 1",
+            bodega
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(dueno) = dueno else {
+            return Ok(CodigoCreado::SinDueno);
+        };
+        let huella = huella(dueno);
+        let vence = sqlx::query_scalar!(
+            r#"INSERT INTO codigos_de_pin (bodega_id, usuario_id, huella) VALUES ($1, $2, $3)
+               ON CONFLICT (bodega_id, usuario_id)
+                  DO UPDATE SET huella = excluded.huella, creado_en = now()
+               RETURNING floor(extract(epoch FROM creado_en + interval '24 hours') * 1000)::bigint
+                             AS "vence!""#,
+            bodega,
+            dueno,
+            &huella[..]
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        let detalle = Detalle {
+            objeto: Some(dueno),
+            ..Detalle::default()
+        };
+        let (quien, hecho) = (quien.administrador, Hecho::CodigoDePinCreado);
+        anotar_del_panel(&mut *tx, quien, hecho, Some(bodega), detalle).await?;
+        tx.commit().await?;
+        Ok(CodigoCreado::Guardado { vence })
     }
 
     /// Si ese código sirve ahora para esa persona. No lo gasta: eso lo hace
@@ -62,8 +101,18 @@ impl Base {
         usuario: Uuid,
         codigo: &Huella,
     ) -> Result<bool, sqlx::Error> {
-        let _ = (bodega, usuario, codigo);
-        todo!("spec 021, B1")
+        sqlx::query_scalar!(
+            r#"SELECT EXISTS (
+                   SELECT FROM codigos_de_pin c
+                     JOIN usuarios u ON u.bodega_id = c.bodega_id AND u.id = c.usuario_id
+                    WHERE c.bodega_id = $1 AND c.usuario_id = $2 AND c.huella = $3
+                      AND c.creado_en > now() - interval '24 hours' AND u.activo) AS "sirve!""#,
+            bodega,
+            usuario,
+            &codigo[..]
+        )
+        .fetch_one(&self.plataforma)
+        .await
     }
 
     /// Gasta el código, cambia el PIN, cierra las demás sesiones de la persona y abre una; todo o nada
@@ -75,8 +124,59 @@ impl Base {
         &self,
         restablecer: Restablecer<'_>,
     ) -> Result<Option<i64>, sqlx::Error> {
-        let _ = restablecer;
-        todo!("spec 021, B1")
+        let quien = restablecer.quien;
+        // Al salir sin confirmar, la transacción se deshace y el código no se gasta.
+        let Some((mut tx, plan)) = self.con_candado_si_existe(quien.bodega).await? else {
+            return Ok(None);
+        };
+        // De varios con el mismo código, los demás esperan el candado y ya no lo encuentran.
+        let creado = sqlx::query_scalar!(
+            r#"DELETE FROM codigos_de_pin
+                WHERE bodega_id = $1 AND usuario_id = $2 AND huella = $3
+                  AND creado_en > now() - interval '24 hours'
+               RETURNING floor(extract(epoch FROM creado_en) * 1000)::bigint AS "creado!""#,
+            quien.bodega,
+            quien.usuario,
+            &restablecer.codigo[..]
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(creado) = creado else {
+            return Ok(None);
+        };
+        let cambiados = sqlx::query!(
+            "UPDATE usuarios SET pin_hash = $3 WHERE bodega_id = $1 AND id = $2 AND activo",
+            quien.bodega,
+            quien.usuario,
+            restablecer.pin_hash
+        )
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        if cambiados == 0 {
+            return Ok(None);
+        }
+        // Las ya cerradas conservan cuándo y por qué, pero dejan de ser conocidas.
+        sqlx::query!(
+            "UPDATE sesiones
+                SET conocido = false,
+                    cerrada_en = coalesce(cerrada_en, now()),
+                    motivo_cierre = coalesce(motivo_cierre, 'pin_restablecido')
+              WHERE bodega_id = $1 AND usuario_id = $2",
+            quien.bodega,
+            quien.usuario
+        )
+        .execute(&mut *tx)
+        .await?;
+        // En Negocio no se mira el tope: si no, cinco vendedores dejarían afuera al dueño.
+        if plan == Plan::Basico {
+            dejar_solo_este(&mut tx, quien).await?;
+        }
+        agregar_sesion(&mut *tx, quien, restablecer.sesion, restablecer.modelo).await?;
+        insertar(&mut *tx, quien, Accion::PinRestablecido, Detalle::default()).await?;
+        olvidar_todos(&mut tx, restablecer.topes).await?;
+        tx.commit().await?;
+        Ok(Some(creado))
     }
 
     /// Desactiva a las personas de una bodega que nunca tuvo un pago, y cierra sus sesiones. Todo o
@@ -86,7 +186,41 @@ impl Base {
         quien: QuienAdministra,
         bodega: Uuid,
     ) -> Result<Liberada, sqlx::Error> {
-        let _ = (quien, bodega);
-        todo!("spec 021, B1")
+        // Al salir sin confirmar, la transacción se deshace.
+        let Some((mut tx, _)) = self.con_candado_si_existe(bodega).await? else {
+            return Ok(Liberada::NoExiste);
+        };
+        let pagada = sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT FROM pagos_suscripcion WHERE bodega_id = $1) AS "pagada!""#,
+            bodega
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        if pagada {
+            return Ok(Liberada::Activada);
+        }
+        let salen = sqlx::query!(
+            "UPDATE usuarios SET activo = false WHERE bodega_id = $1 AND activo",
+            bodega
+        )
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        if salen > 0 {
+            sqlx::query!(
+                "UPDATE sesiones SET cerrada_en = now(), motivo_cierre = 'numero_liberado'
+                  WHERE bodega_id = $1 AND cerrada_en IS NULL",
+                bodega
+            )
+            .execute(&mut *tx)
+            .await?;
+            sqlx::query!("DELETE FROM codigos_de_pin WHERE bodega_id = $1", bodega)
+                .execute(&mut *tx)
+                .await?;
+            let (quien, hecho) = (quien.administrador, Hecho::NumeroLiberado);
+            let nada = Detalle::default();
+            anotar_del_panel(&mut *tx, quien, hecho, Some(bodega), nada).await?;
+        }
+        Ok(Liberada::Lista(terminar(tx, bodega).await?))
     }
 }

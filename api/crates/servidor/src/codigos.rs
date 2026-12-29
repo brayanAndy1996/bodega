@@ -1,11 +1,18 @@
 //! Los códigos de 6 cifras de la app del administrador (TOTP, RFC 6238; ADR 0014). La clave no se
 //! guarda: sale de la clave del servidor y de la sal de su cuenta.
+//!
+//! Y los de 12 con que un dueño crea su PIN (ADR 0015): al azar, y se guarda solo su huella.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use datos::Huella;
 use secrecy::{ExposeSecret, SecretString};
 use sha2::{Digest, Sha256};
 use totp_rs::Builder;
+use uuid::Uuid;
+
+/// Cuántos códigos de PIN hay: 12 cifras.
+const CODIGOS_DE_PIN: u64 = 1_000_000_000_000;
 
 /// La clave de los códigos: los primeros 20 bytes de `SHA-256(clave | "|totp|" | sal)`.
 pub fn semilla(clave: &SecretString, sal: &[u8; 16]) -> [u8; 20] {
@@ -26,6 +33,28 @@ pub fn paso_del_codigo(semilla: &[u8; 20], codigo: &str, ahora: u64) -> Option<i
     // SHA-1, 6 cifras, 30 segundos y un paso a cada lado. Compara en tiempo constante.
     let app = Builder::new().with_secret(*semilla).build().ok()?;
     i64::try_from(app.check(codigo, ahora)?).ok()
+}
+
+/// 12 cifras al azar para crear un PIN. Se sortean 40 bits y, si el número pasa de 12 cifras, otra vez:
+/// con el resto de una división, unos códigos saldrían más que otros.
+pub(crate) fn codigo_de_pin_nuevo() -> Result<SecretString, getrandom::Error> {
+    loop {
+        let numero = getrandom::u64()? >> 24;
+        if numero < CODIGOS_DE_PIN {
+            return Ok(format!("{numero:012}").into());
+        }
+    }
+}
+
+/// Lo que guarda la base en lugar del código de esa persona. Lo que no son 12 cifras da una huella que no
+/// es la de ninguno: no hace falta revisarlo aparte.
+pub(crate) fn huella_de_codigo(clave: &SecretString, persona: Uuid, codigo: &str) -> Huella {
+    Sha256::new()
+        .chain_update(clave.expose_secret())
+        .chain_update(format!("|codigo_de_pin|{persona}|"))
+        .chain_update(codigo)
+        .finalize()
+        .into()
 }
 
 /// La hora de este servidor: la que se le pasa a [`paso_del_codigo`].

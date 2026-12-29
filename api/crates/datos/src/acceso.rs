@@ -2,10 +2,13 @@
 
 use dominio::acceso::{Celular, NombreBodega};
 use dominio::celulares::{Modelo, Plan};
+use sqlx::PgExecutor;
 use uuid::Uuid;
 
 use crate::bitacora::insertar;
-use crate::celulares::{a_la_vista, abiertos, cerrar_dispositivo, dispositivo_de};
+use crate::celulares::{
+    a_la_vista, abiertos, cerrar_dispositivo, cerrar_los_demas, dejar_solo_este, dispositivo_de,
+};
 use crate::{Accion, Base, CelularAbierto, Detalle};
 
 /// Huella SHA-256 de un token.
@@ -87,6 +90,27 @@ pub struct NuevoPin<'a> {
     pub nuevo: &'a str,
 }
 
+/// La fila de una sesión que se abre, dentro de la transacción que la abre.
+pub(crate) async fn agregar_sesion(
+    ejecutor: impl PgExecutor<'_>,
+    quien: Quien,
+    huella: &Huella,
+    modelo: Option<&Modelo>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella, modelo)
+         VALUES ($1, $2, $3, $4, $5)",
+        quien.bodega,
+        quien.usuario,
+        quien.dispositivo,
+        &huella[..],
+        modelo.map(Modelo::texto)
+    )
+    .execute(ejecutor)
+    .await?;
+    Ok(())
+}
+
 impl Base {
     /// Crea bodega, dueño y sesión, o nada.
     pub async fn dar_de_alta(&self, alta: Alta<'_>) -> Result<ResultadoAlta, sqlx::Error> {
@@ -115,22 +139,12 @@ impl Base {
         let Some(usuario) = usuario else {
             return Ok(ResultadoAlta::YaExiste);
         };
-        sqlx::query!(
-            "INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella, modelo)
-             VALUES ($1, $2, $3, $4, $5)",
-            alta.bodega,
-            usuario,
-            alta.dispositivo,
-            &alta.huella[..],
-            alta.modelo.map(Modelo::texto)
-        )
-        .execute(&mut *tx)
-        .await?;
         let quien = Quien {
             bodega: alta.bodega,
             usuario,
             dispositivo: alta.dispositivo,
         };
+        agregar_sesion(&mut *tx, quien, alta.huella, alta.modelo).await?;
         insertar(
             &mut *tx,
             quien,
@@ -176,12 +190,9 @@ impl Base {
     }
 
     /// Abre una sesión y lo anota, si el plan deja entrar a ese celular (`valores.md` de la 013,
-    /// «Entrar»).
+    /// «Entrar», y de la 021, «Entrar cerrando los demás»).
     pub async fn abrir_sesion(&self, entrada: Entrada<'_>) -> Result<Apertura, sqlx::Error> {
         let quien = entrada.quien;
-        if entrada.cerrar_los_demas {
-            todo!("spec 021, B1")
-        }
         // Al salir sin confirmar, la transacción se deshace.
         let (mut tx, plan) = self.con_candado(quien.bodega).await?;
         let es_dueno = sqlx::query_scalar!(
@@ -197,17 +208,13 @@ impl Base {
         let Some(es_dueno) = es_dueno else {
             return Ok(Apertura::NoEntra);
         };
+        let mut cerrados = 0;
         match plan {
-            Plan::Basico => {
-                sqlx::query!(
-                    "UPDATE sesiones SET cerrada_en = now(), motivo_cierre = 'otro_celular'
-                      WHERE bodega_id = $1 AND dispositivo <> $2 AND cerrada_en IS NULL",
-                    quien.bodega,
-                    quien.dispositivo
-                )
-                .execute(&mut *tx)
-                .await?;
+            // No queda otro celular: el plan y el tope no tienen qué mirar.
+            _ if es_dueno && entrada.cerrar_los_demas => {
+                cerrados = cerrar_los_demas(&mut tx, quien).await?;
             }
+            Plan::Basico => dejar_solo_este(&mut tx, quien).await?,
             Plan::Negocio => {
                 let abiertos = abiertos(&mut *tx, quien.bodega, None).await?;
                 let esta = |cual: Uuid| abiertos.iter().any(|a| a.dispositivo == cual);
@@ -231,20 +238,10 @@ impl Base {
                 }
             }
         }
-        sqlx::query!(
-            "INSERT INTO sesiones (bodega_id, usuario_id, dispositivo, huella, modelo)
-             VALUES ($1, $2, $3, $4, $5)",
-            quien.bodega,
-            quien.usuario,
-            quien.dispositivo,
-            &entrada.huella[..],
-            entrada.modelo.map(Modelo::texto)
-        )
-        .execute(&mut *tx)
-        .await?;
+        agregar_sesion(&mut *tx, quien, entrada.huella, entrada.modelo).await?;
         insertar(&mut *tx, quien, Accion::Ingreso, Detalle::default()).await?;
         tx.commit().await?;
-        Ok(Apertura::Abierta { cerrados: 0 })
+        Ok(Apertura::Abierta { cerrados })
     }
 
     /// La persona que hace el pedido, si sigue activa.

@@ -37,6 +37,8 @@ pub enum Accion {
     ClienteCorregido,
     /// El dueño cerró un celular. `objeto`: el identificador con el que lo pidió.
     CelularCerrado,
+    /// El dueño creó un PIN nuevo con un código del administrador, y entró.
+    PinRestablecido,
 }
 
 impl Accion {
@@ -59,6 +61,7 @@ impl Accion {
             Accion::ClienteCreado => "cliente_creado",
             Accion::ClienteCorregido => "cliente_corregido",
             Accion::CelularCerrado => "celular_cerrado",
+            Accion::PinRestablecido => "pin_restablecido",
         }
     }
 }

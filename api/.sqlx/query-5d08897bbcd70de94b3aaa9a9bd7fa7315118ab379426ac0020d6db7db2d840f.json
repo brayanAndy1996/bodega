@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n                   SELECT FROM codigos_de_pin c\n                     JOIN usuarios u ON u.bodega_id = c.bodega_id AND u.id = c.usuario_id\n                    WHERE c.bodega_id = $1 AND c.usuario_id = $2 AND c.huella = $3\n                      AND c.creado_en > now() - interval '24 hours' AND u.activo) AS \"sirve!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sirve!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "5d08897bbcd70de94b3aaa9a9bd7fa7315118ab379426ac0020d6db7db2d840f"
+}

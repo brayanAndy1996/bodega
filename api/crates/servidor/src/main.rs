@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use axum::{Extension, Router};
 use datos::Base;
+use dominio::acceso::Celular;
 use hyper::server::conn::http1;
 use hyper_util::rt::{TokioIo, TokioTimer};
 use hyper_util::server::graceful::GracefulShutdown;
@@ -102,6 +103,20 @@ fn fuente_de_nombres() -> Result<Option<Fuente>, String> {
     }
 }
 
+/// El WhatsApp de quien alquila la app. Sin la variable, o vacía, no hay. Mal escrito, no se arranca. Su
+/// valor no se muestra.
+fn contacto() -> Result<Option<Celular>, String> {
+    let celular = match std::env::var("CONTACTO_WHATSAPP") {
+        Err(std::env::VarError::NotPresent) => return Ok(None),
+        Ok(texto) if texto.trim().is_empty() => return Ok(None),
+        Ok(texto) => Celular::leer(&texto),
+        Err(_) => None,
+    };
+    celular
+        .map(Some)
+        .ok_or_else(|| "CONTACTO_WHATSAPP no sirve: escribe un celular de 9 números".to_owned())
+}
+
 /// Se prueba a escribir ahí antes de arrancar. Su valor no se muestra.
 fn carpeta_de_fotos() -> Result<Carpeta, String> {
     let ruta = std::env::var_os("FOTOS_CARPETA").ok_or("falta la variable FOTOS_CARPETA")?;
@@ -126,7 +141,7 @@ async fn servir() -> Resultado {
         proxy: proxy_de_confianza()?,
         nombres: fuente_de_nombres()?,
         archivos: Arc::new(carpeta_de_fotos()?),
-        contacto: None,
+        contacto: contacto()?,
     };
     let rutas = servidor::rutas(base, ajustes)?;
 

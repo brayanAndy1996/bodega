@@ -10,8 +10,8 @@ use crate::{Centimos, Token};
 // Sin `Debug` en lo que lleva un secreto, el nombre o el celular de una bodega, o lo buscado: no debe
 // llegar a un registro.
 
-/// Contraseña o código que escribe el administrador. Sin `Debug` ni `Serialize`: no se muestra ni se
-/// devuelve.
+/// Contraseña o código que escribe el administrador, o el código con que el dueño crea su PIN. Sin
+/// `Debug` ni `Serialize`: no se muestra ni se devuelve.
 #[derive(Deserialize)]
 pub struct Secreto(String);
 
@@ -177,4 +177,14 @@ pub struct DatosActivacion {
     /// El que se vio en `si_activas`. Si ya no es ese, 409 `bodega_cambiada`.
     #[schema(pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", example = "2027-03-06")]
     pub ultimo_dia: String,
+}
+
+/// Respuesta de `POST /v1/panel/bodegas/{bodega_id}/codigos-de-pin`. No se guarda ni se repite.
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct CodigoDePin {
+    #[schema(pattern = "^[0-9]{12}$", example = "123456789012")]
+    pub codigo: String,
+    /// Cuándo deja de servir: milisegundos desde 1970.
+    #[schema(example = 1798558800000_i64)]
+    pub vence: i64,
 }

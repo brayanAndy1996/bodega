@@ -124,6 +124,8 @@ pub enum Activada {
     PasaDelTope,
     /// Ya no quedaría hasta el día que se vio.
     Cambiada,
+    /// Se liberó su número: nadie entra con esa bodega.
+    SinDueno,
     /// No hay esa bodega.
     NoExiste,
 }

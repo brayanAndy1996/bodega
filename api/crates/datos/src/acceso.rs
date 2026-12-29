@@ -56,12 +56,15 @@ pub struct Entrada<'a> {
     pub modelo: Option<&'a Modelo>,
     /// El celular que se cierra para hacer lugar. Solo cuenta si entra el dueño.
     pub cerrar: Option<Uuid>,
+    /// Cierra antes todos los demás de la bodega. También, solo si entra el dueño. Manda sobre `cerrar`.
+    pub cerrar_los_demas: bool,
 }
 
 /// Qué pasó al entrar. Solo con `Abierta` se guardó algo.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Apertura {
-    Abierta,
+    /// `cerrados`: cuántos celulares abiertos cerró `cerrar_los_demas`.
+    Abierta { cerrados: u32 },
     /// La persona ya no está activa o su PIN ya no es el que se comparó.
     NoEntra,
     /// Plan Negocio con todos los celulares ocupados. Van solo si quien entra es el dueño.
@@ -176,6 +179,9 @@ impl Base {
     /// «Entrar»).
     pub async fn abrir_sesion(&self, entrada: Entrada<'_>) -> Result<Apertura, sqlx::Error> {
         let quien = entrada.quien;
+        if entrada.cerrar_los_demas {
+            todo!("spec 021, B1")
+        }
         // Al salir sin confirmar, la transacción se deshace.
         let (mut tx, plan) = self.con_candado(quien.bodega).await?;
         let es_dueno = sqlx::query_scalar!(
@@ -238,7 +244,7 @@ impl Base {
         .await?;
         insertar(&mut *tx, quien, Accion::Ingreso, Detalle::default()).await?;
         tx.commit().await?;
-        Ok(Apertura::Abierta)
+        Ok(Apertura::Abierta { cerrados: 0 })
     }
 
     /// La persona que hace el pedido, si sigue activa.

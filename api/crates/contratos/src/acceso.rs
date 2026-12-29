@@ -2,6 +2,8 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::Secreto;
+
 /// PIN que escribe la persona. Sin `Debug` ni `Serialize`: no se muestra ni se devuelve.
 #[derive(Deserialize, ToSchema)]
 #[schema(value_type = String, pattern = "^[0-9]{6}$")]
@@ -64,6 +66,9 @@ pub struct Ingreso {
     /// El celular que el dueño eligió cerrar para entrar en este, del 409 `tope_de_celulares`. Uno
     /// que ya estaba cerrado, o que no es suyo, se pasa por alto.
     pub cerrar: Option<Uuid>,
+    /// Con el PIN correcto, y si entra el dueño, cierra antes todos los demás celulares de la bodega.
+    /// Manda sobre `cerrar`. Con el PIN de un vendedor se pasa por alto.
+    pub cerrar_los_demas: Option<bool>,
 }
 
 /// Cuerpo de `PUT /v1/pin`.
@@ -71,6 +76,42 @@ pub struct Ingreso {
 pub struct CambioPin {
     pub actual: Pin,
     pub nuevo: Pin,
+}
+
+/// Respuesta de `GET /v1/ayuda`.
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct Ayuda {
+    /// El celular de quien alquila la app. Vacío si no se configuró.
+    #[schema(pattern = "^9[0-9]{8}$", example = "900000009")]
+    pub whatsapp: Option<String>,
+}
+
+/// Cuerpo de `POST /v1/pin/olvidado`.
+#[derive(Deserialize, ToSchema)]
+pub struct PinConCodigo {
+    #[schema(example = "900 000 001")]
+    pub celular: String,
+    /// Las 12 cifras, sin espacios. Con otra forma es un código errado.
+    #[schema(value_type = String, pattern = "^[0-9]{12}$", example = "123456789012")]
+    pub codigo: Secreto,
+    pub nuevo: Pin,
+    /// Identificador del celular físico; lo crea la app una sola vez.
+    pub dispositivo: Uuid,
+    /// Marca y modelo, para que el dueño lo reconozca. Se limpia y se corta en 40 letras; si no
+    /// sirve se pasa por alto.
+    #[schema(example = "Samsung SM-A145M")]
+    pub modelo: Option<String>,
+}
+
+/// Respuesta de `POST /v1/pin/olvidado`.
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct PinCreado {
+    /// Va en `Authorization: Bearer …`. Solo se entrega aquí.
+    pub token: Token,
+    pub bodega: BodegaPropia,
+    /// Cuándo creó el código el administrador: milisegundos desde 1970.
+    #[schema(example = 1798472400000_i64)]
+    pub restablecido: i64,
 }
 
 /// Lo que ve cada persona de su bodega.
@@ -87,4 +128,8 @@ pub struct SesionAbierta {
     /// Va en `Authorization: Bearer …`. Solo se entrega aquí.
     pub token: Token,
     pub bodega: BodegaPropia,
+    /// Cuántos estaban abiertos y se cerraron al entrar. Solo si el pedido traía `cerrar_los_demas`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub celulares_cerrados: Option<u32>,
 }

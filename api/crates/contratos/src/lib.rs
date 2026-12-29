@@ -34,7 +34,10 @@ mod resumen;
 mod stock;
 mod ventas;
 
-pub use acceso::{BodegaPropia, CambioPin, Ingreso, Pin, Registro, SesionAbierta, Token};
+pub use acceso::{
+    Ayuda, BodegaPropia, CambioPin, Ingreso, Pin, PinConCodigo, PinCreado, Registro, SesionAbierta,
+    Token,
+};
 pub use celulares::{CelularAbierto, CelularesAbiertos, TopeDeCelulares};
 pub use clientes::{
     ChoqueCliente, Cliente, CuentaCliente, DatosCliente, DatosClienteDueno, ListaClientes,
@@ -53,8 +56,9 @@ pub use marcadas::{
 pub use nombres::NombreEncontrado;
 pub use pagos::{AnularPago, DatosPago, MedioDeCobro, PagoGuardado};
 pub use panel::{
-    Activacion, AlDeshacer, BodegaConPagos, BodegaDelPanel, BuscarBodegas, DatosActivacion,
-    EstadoDeBodega, Filtro, IngresoDelPanel, ListaDeBodegas, Plan, Secreto, SesionDelPanel,
+    Activacion, AlDeshacer, BodegaConPagos, BodegaDelPanel, BuscarBodegas, CodigoDePin,
+    DatosActivacion, EstadoDeBodega, Filtro, IngresoDelPanel, ListaDeBodegas, Plan, Secreto,
+    SesionDelPanel,
 };
 pub use productos::{
     Centimos, ChoqueProducto, DatosProducto, ListaProductos, Producto, SeVendePor,

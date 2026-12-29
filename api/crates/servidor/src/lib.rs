@@ -13,6 +13,7 @@ use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use contratos::{CodigoError, EstadoBase, Salud};
 use datos::Base;
+use dominio::acceso::Celular;
 use secrecy::SecretString;
 use tokio::sync::Semaphore;
 use tokio::time::Instant;
@@ -30,6 +31,7 @@ use crate::pines::{Pines, limite_de_espera};
 mod acceso;
 mod administrador;
 mod archivos;
+mod ayuda;
 mod celulares;
 mod clientes;
 mod codigos;
@@ -46,6 +48,7 @@ mod marcadas;
 mod nombres;
 mod pagos;
 mod panel;
+mod pin_olvidado;
 mod pines;
 mod productos;
 mod resumen;
@@ -89,6 +92,8 @@ pub struct Ajustes {
     pub nombres: Option<Fuente>,
     /// Dónde se guardan las fotos.
     pub archivos: Arc<dyn Archivos>,
+    /// El WhatsApp de quien alquila la app, que ve cualquiera. `None` si no se configuró.
+    pub contacto: Option<Celular>,
 }
 
 /// La clave de los PIN tiene menos de 32 bytes.
@@ -118,6 +123,7 @@ struct Estado {
     /// Los turnos para rehacer fotos y para usar el disco, de todo el servidor.
     rehechas: Arc<Semaphore>,
     disco: Arc<Semaphore>,
+    contacto: Option<Celular>,
 }
 
 impl Estado {
@@ -220,6 +226,8 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
         acceso::ingresar,
         acceso::salir,
         acceso::cambiar_pin,
+        ayuda::ver,
+        pin_olvidado::crear,
         celulares::ver,
         celulares::cerrar,
         productos::listar,
@@ -257,7 +265,9 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
         panel::buscar,
         panel::ver,
         panel::activar,
-        panel::deshacer
+        panel::deshacer,
+        panel::crear_codigo_de_pin,
+        panel::liberar_numero
     ),
     modifiers(&Seguridad)
 )]
@@ -339,6 +349,7 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
         archivos: ajustes.archivos,
         rehechas: Arc::new(Semaphore::new(fotos::REHECHAS_A_LA_VEZ)),
         disco: Arc::new(Semaphore::new(fotos::EN_EL_DISCO_A_LA_VEZ)),
+        contacto: ajustes.contacto,
     };
     Ok(Router::new()
         .route("/v1/salud", get(salud))
@@ -346,6 +357,8 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
         .route("/v1/sesiones", post(acceso::ingresar))
         .route("/v1/sesiones/actual", delete(acceso::salir))
         .route("/v1/pin", put(acceso::cambiar_pin))
+        .route("/v1/pin/olvidado", post(pin_olvidado::crear))
+        .route("/v1/ayuda", get(ayuda::ver))
         .route("/v1/dueno/celulares", get(celulares::ver))
         .route(
             "/v1/dueno/celulares/{celular_id}",
@@ -400,6 +413,14 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
         .route(
             "/v1/panel/bodegas/{bodega_id}/activaciones/{activacion_id}",
             put(panel::activar).delete(panel::deshacer),
+        )
+        .route(
+            "/v1/panel/bodegas/{bodega_id}/codigos-de-pin",
+            post(panel::crear_codigo_de_pin),
+        )
+        .route(
+            "/v1/panel/bodegas/{bodega_id}/liberacion",
+            put(panel::liberar_numero),
         )
         .layer(middleware::from_fn(recibir_cuerpo))
         .layer(middleware::from_fn(sin_guardar))

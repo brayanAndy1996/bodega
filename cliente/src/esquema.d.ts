@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/v1/ayuda": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A quién escribirle si no se puede entrar.
+         * @description Sin sesión, y no toca la base.
+         */
+        get: operations["ayuda"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/bodegas/{bodega_id}": {
         parameters: {
             query?: never;
@@ -472,6 +492,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/panel/bodegas/{bodega_id}/codigos-de-pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Crea un código para que el dueño haga un PIN nuevo. El anterior deja de servir.
+         * @description No cambia el PIN ni cierra ningún celular. No se puede volver a pedir el mismo.
+         */
+        post: operations["panel_crear_codigo_de_pin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/panel/bodegas/{bodega_id}/liberacion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Libera el número de una bodega que nunca tuvo un pago. Repetirlo no cambia nada.
+         * @description Nadie vuelve a entrar con ella. Sus datos no se borran.
+         */
+        put: operations["panel_liberar_numero"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/panel/sesiones": {
         parameters: {
             query?: never;
@@ -517,6 +577,26 @@ export interface paths {
         /** Cambia el PIN de quien hace el pedido y cierra sus otras sesiones. */
         put: operations["cambiar_pin"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/pin/olvidado": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Crea un PIN nuevo con el código que dio el administrador, y abre una sesión.
+         * @description Cierra las demás sesiones de esa persona. El código sirve una vez.
+         */
+        post: operations["crear_pin_con_codigo"];
         delete?: never;
         options?: never;
         head?: never;
@@ -759,6 +839,14 @@ export interface components {
         };
         /** @description Cuerpo de `PUT /v1/dueno/pagos/{pago_id}/anulacion`: va vacío, `{}`. */
         AnularPago: Record<string, never>;
+        /** @description Respuesta de `GET /v1/ayuda`. */
+        Ayuda: {
+            /**
+             * @description El celular de quien alquila la app. Vacío si no se configuró.
+             * @example 900000009
+             */
+            whatsapp?: string | null;
+        };
         /** @description Una bodega, sus pagos y qué pasa si se activa o se deshace el último. */
         BodegaConPagos: {
             /** @description De la más nueva a la más vieja. */
@@ -913,11 +1001,22 @@ export interface components {
              */
             version: number;
         };
+        /** @description Respuesta de `POST /v1/panel/bodegas/{bodega_id}/codigos-de-pin`. No se guarda ni se repite. */
+        CodigoDePin: {
+            /** @example 123456789012 */
+            codigo: string;
+            /**
+             * Format: int64
+             * @description Cuándo deja de servir: milisegundos desde 1970.
+             * @example 1798558800000
+             */
+            vence: number;
+        };
         /**
          * @description Qué salió mal. La app decide con esto; el texto es para la persona.
          * @enum {string}
          */
-        CodigoError: "pedido_invalido" | "credenciales_invalidas" | "sesion_cerrada" | "pin_actual_errado" | "celular_registrado" | "nombre_invalido" | "celular_invalido" | "pin_invalido" | "pin_facil" | "pin_igual" | "nombre_de_producto_invalido" | "codigo_invalido" | "codigo_de_otra_tienda" | "precio_invalido" | "producto_no_existe" | "codigo_repetido" | "producto_cambiado" | "cantidad_invalida" | "minimo_invalido" | "vencimiento_invalido" | "costo_invalido" | "proveedor_invalido" | "solo_dueno" | "stock_cambiado" | "forma_cambiada" | "ya_guardado" | "venta_invalida" | "venta_ya_guardada" | "venta_no_existe" | "venta_ya_anulada" | "nombre_de_cliente_invalido" | "cliente_no_existe" | "cliente_ya_guardado" | "cliente_cambiado" | "pago_invalido" | "pago_no_existe" | "pago_ya_guardado" | "pago_mayor_que_la_deuda" | "tope_de_celulares" | "celular_no_existe" | "concepto_invalido" | "gasto_invalido" | "fecha_invalida" | "gasto_ya_guardado" | "gasto_no_existe" | "compra_no_existe" | "etiquetas_invalidas" | "foto_invalida" | "foto_no_existe" | "foto_cambiada" | "tope_de_fotos" | "sin_lugar_para_fotos" | "bodega_no_existe" | "bodega_cambiada" | "activacion_no_existe" | "activacion_ya_guardada" | "meses_invalidos" | "monto_invalido" | "demasiados_intentos" | "demasiados_ingresos" | "conexion_frenada" | "registros_frenados" | "no_disponible";
+        CodigoError: "pedido_invalido" | "credenciales_invalidas" | "sesion_cerrada" | "pin_actual_errado" | "celular_registrado" | "nombre_invalido" | "celular_invalido" | "pin_invalido" | "pin_facil" | "pin_igual" | "nombre_de_producto_invalido" | "codigo_invalido" | "codigo_de_otra_tienda" | "precio_invalido" | "producto_no_existe" | "codigo_repetido" | "producto_cambiado" | "cantidad_invalida" | "minimo_invalido" | "vencimiento_invalido" | "costo_invalido" | "proveedor_invalido" | "solo_dueno" | "stock_cambiado" | "forma_cambiada" | "ya_guardado" | "venta_invalida" | "venta_ya_guardada" | "venta_no_existe" | "venta_ya_anulada" | "nombre_de_cliente_invalido" | "cliente_no_existe" | "cliente_ya_guardado" | "cliente_cambiado" | "pago_invalido" | "pago_no_existe" | "pago_ya_guardado" | "pago_mayor_que_la_deuda" | "tope_de_celulares" | "celular_no_existe" | "concepto_invalido" | "gasto_invalido" | "fecha_invalida" | "gasto_ya_guardado" | "gasto_no_existe" | "compra_no_existe" | "etiquetas_invalidas" | "foto_invalida" | "foto_no_existe" | "foto_cambiada" | "tope_de_fotos" | "sin_lugar_para_fotos" | "bodega_no_existe" | "bodega_cambiada" | "activacion_no_existe" | "activacion_ya_guardada" | "meses_invalidos" | "monto_invalido" | "codigo_de_pin_errado" | "bodega_sin_dueno" | "bodega_activada" | "demasiados_intentos" | "demasiados_ingresos" | "conexion_frenada" | "registros_frenados" | "demasiados_codigos" | "no_disponible";
         /** @description Mercadería que anotó el dueño. */
         Compra: {
             /**
@@ -1328,6 +1427,11 @@ export interface components {
              */
             cerrar?: string | null;
             /**
+             * @description Con el PIN correcto, y si entra el dueño, cierra antes todos los demás celulares de la bodega.
+             *     Manda sobre `cerrar`. Con el PIN de un vendedor se pasa por alto.
+             */
+            cerrar_los_demas?: boolean | null;
+            /**
              * Format: uuid
              * @description Identificador del celular físico; lo crea la app una sola vez.
              */
@@ -1651,6 +1755,40 @@ export interface components {
         };
         /** @description PIN que escribe la persona. Sin `Debug` ni `Serialize`: no se muestra ni se devuelve. */
         Pin: string;
+        /** @description Cuerpo de `POST /v1/pin/olvidado`. */
+        PinConCodigo: {
+            /** @example 900 000 001 */
+            celular: string;
+            /**
+             * @description Las 12 cifras, sin espacios. Con otra forma es un código errado.
+             * @example 123456789012
+             */
+            codigo: string;
+            /**
+             * Format: uuid
+             * @description Identificador del celular físico; lo crea la app una sola vez.
+             */
+            dispositivo: string;
+            /**
+             * @description Marca y modelo, para que el dueño lo reconozca. Se limpia y se corta en 40 letras; si no
+             *     sirve se pasa por alto.
+             * @example Samsung SM-A145M
+             */
+            modelo?: string | null;
+            nuevo: components["schemas"]["Pin"];
+        };
+        /** @description Respuesta de `POST /v1/pin/olvidado`. */
+        PinCreado: {
+            bodega: components["schemas"]["BodegaPropia"];
+            /**
+             * Format: int64
+             * @description Cuándo creó el código el administrador: milisegundos desde 1970.
+             * @example 1798472400000
+             */
+            restablecido: number;
+            /** @description Va en `Authorization: Bearer …`. Solo se entrega aquí. */
+            token: components["schemas"]["Token"];
+        };
         /**
          * @description Lo que alquila una bodega.
          * @enum {string}
@@ -1789,6 +1927,11 @@ export interface components {
         /** @description Respuesta del registro y del ingreso. */
         SesionAbierta: {
             bodega: components["schemas"]["BodegaPropia"];
+            /**
+             * Format: int32
+             * @description Cuántos estaban abiertos y se cerraron al entrar. Solo si el pedido traía `cerrar_los_demas`.
+             */
+            celulares_cerrados?: number;
             /** @description Va en `Authorization: Bearer …`. Solo se entrega aquí. */
             token: components["schemas"]["Token"];
         };
@@ -1997,6 +2140,26 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    ayuda: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El contacto, si hay */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ayuda"];
+                };
+            };
+        };
+    };
     registrar_bodega: {
         parameters: {
             query?: never;
@@ -3910,7 +4073,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorApi"];
                 };
             };
-            /** @description bodega_cambiada o activacion_ya_guardada */
+            /** @description bodega_cambiada, activacion_ya_guardada o bodega_sin_dueno */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3990,6 +4153,151 @@ export interface operations {
                 };
             };
             /** @description bodega_cambiada: hay otra más nueva */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    panel_crear_codigo_de_pin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description La bodega */
+                bodega_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El código, esta única vez */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodigoDePin"];
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description bodega_no_existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description bodega_sin_dueno */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description demasiados_codigos */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    panel_liberar_numero: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description La bodega */
+                bodega_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description La bodega como quedó, sin `celular` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BodegaConPagos"];
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description bodega_no_existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description bodega_activada */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4162,6 +4470,75 @@ export interface operations {
                 };
             };
             /** @description demasiados_intentos */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    crear_pin_con_codigo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PinConCodigo"];
+            };
+        };
+        responses: {
+            /** @description PIN cambiado y sesión abierta */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PinCreado"];
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description codigo_de_pin_errado: no dice si hay cuenta, si hay código ni si venció */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description celular_invalido, pin_invalido o pin_facil */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description conexion_frenada */
             429: {
                 headers: {
                     [name: string]: unknown;

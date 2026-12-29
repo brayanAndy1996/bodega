@@ -122,6 +122,13 @@ pub enum CodigoError {
     MesesInvalidos,
     /// 422: lo que pagó una bodega no va de S/ 0.00 a S/ 99 999.99.
     MontoInvalido,
+    /// 401: el código para crear un PIN está errado, venció o ya se usó, o no hay cuenta; no se dice
+    /// cuál.
+    CodigoDePinErrado,
+    /// 409: se liberó el número de esa bodega, y nadie entra con ella.
+    BodegaSinDueno,
+    /// 409: esa bodega tiene algún pago anotado, aunque esté deshecho. Su número no se libera.
+    BodegaActivada,
     /// 429: demasiados PIN errados en esta cuenta desde este celular, o en este número desde
     /// celulares que nunca entraron.
     DemasiadosIntentos,
@@ -131,6 +138,8 @@ pub enum CodigoError {
     ConexionFrenada,
     /// 429: demasiadas bodegas creadas desde una misma conexión.
     RegistrosFrenados,
+    /// 429: el administrador ya creó los códigos de PIN que se permiten en un día.
+    DemasiadosCodigos,
     /// 503: la base no responde o algo falló por dentro.
     NoDisponible,
 }

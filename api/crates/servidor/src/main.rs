@@ -126,6 +126,7 @@ async fn servir() -> Resultado {
         proxy: proxy_de_confianza()?,
         nombres: fuente_de_nombres()?,
         archivos: Arc::new(carpeta_de_fotos()?),
+        contacto: None,
     };
     let rutas = servidor::rutas(base, ajustes)?;
 

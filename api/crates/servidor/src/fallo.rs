@@ -203,6 +203,12 @@ impl IntoResponse for Fallo {
                     Some(Cierre::CambioDePlan) => {
                         "Tu plan ahora permite usar un solo celular. Para usar este, entra otra vez."
                     }
+                    Some(Cierre::PinRestablecido) => {
+                        "Se creó un PIN nuevo para tu cuenta con un código del administrador. Si no fuiste tú, escríbele."
+                    }
+                    Some(Cierre::NumeroLiberado) => {
+                        "Este número es de otra persona y ya no entra a esta bodega. Crea la tuya con tu propio número."
+                    }
                     None => "Vuelve a entrar con tu celular y tu PIN.",
                 },
             ),
@@ -405,6 +411,22 @@ impl IntoResponse for Fallo {
             C::MontoInvalido => (
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "El monto va de S/ 0.00 a S/ 99999.99.",
+            ),
+            C::CodigoDePinErrado => (
+                StatusCode::UNAUTHORIZED,
+                "Ese código no sirve: está mal escrito, venció o ya se usó. Si ya creaste tu PIN nuevo, entra con él.",
+            ),
+            C::BodegaSinDueno => (
+                StatusCode::CONFLICT,
+                "El número de esta bodega se liberó. Nadie entra con ella.",
+            ),
+            C::BodegaActivada => (
+                StatusCode::CONFLICT,
+                "Esta bodega ya tuvo un pago anotado. Su número no se puede liberar.",
+            ),
+            C::DemasiadosCodigos => (
+                StatusCode::TOO_MANY_REQUESTS,
+                "Hoy se crearon 20 códigos. Por seguridad, hay que esperar.",
             ),
             C::NoDisponible => (
                 StatusCode::SERVICE_UNAVAILABLE,

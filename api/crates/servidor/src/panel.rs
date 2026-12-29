@@ -7,7 +7,7 @@ use axum::extract::{FromRequestParts, Path, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
 use contratos::{
-    AlDeshacer, BodegaConPagos, BodegaDelPanel, BuscarBodegas, Centimos, CodigoError,
+    AlDeshacer, BodegaConPagos, BodegaDelPanel, BuscarBodegas, Centimos, CodigoDePin, CodigoError,
     DatosActivacion, ErrorApi, EstadoDeBodega, IngresoDelPanel, ListaDeBodegas, SesionDelPanel,
 };
 use datos::{Activada, Busqueda, ConPagos, Deshecha, Huella, Lugar, QuienAdministra, Suscrita};
@@ -396,7 +396,7 @@ pub async fn ver(
         (status = 400, description = "pedido_invalido", body = ErrorApi),
         (status = 401, description = "sesion_cerrada", body = ErrorApi),
         (status = 404, description = "bodega_no_existe", body = ErrorApi),
-        (status = 409, description = "bodega_cambiada o activacion_ya_guardada", body = ErrorApi),
+        (status = 409, description = "bodega_cambiada, activacion_ya_guardada o bodega_sin_dueno", body = ErrorApi),
         (status = 422, description = "meses_invalidos o monto_invalido", body = ErrorApi),
         (status = 503, description = "no_disponible", body = ErrorApi)
     )
@@ -437,6 +437,7 @@ pub async fn activar(
             Activada::YaGuardada => Err(CodigoError::ActivacionYaGuardada),
             Activada::PasaDelTope => Err(CodigoError::MesesInvalidos),
             Activada::Cambiada => Err(CodigoError::BodegaCambiada),
+            Activada::SinDueno => Err(CodigoError::BodegaSinDueno),
             Activada::NoExiste => Err(CodigoError::BodegaNoExiste),
         })
     };
@@ -479,4 +480,65 @@ pub async fn deshacer(
         Deshecha::NoEsSuya => return Err(CodigoError::ActivacionNoExiste.into()),
         Deshecha::NoExiste => return Err(CodigoError::BodegaNoExiste.into()),
     }))
+}
+
+/// Crea un código para que el dueño haga un PIN nuevo. El anterior deja de servir.
+///
+/// No cambia el PIN ni cierra ningún celular. No se puede volver a pedir el mismo.
+#[utoipa::path(
+    post,
+    path = "/v1/panel/bodegas/{bodega_id}/codigos-de-pin",
+    operation_id = "panel_crear_codigo_de_pin",
+    tag = "panel",
+    security(("panel" = [])),
+    params(("bodega_id" = Uuid, Path, description = "La bodega")),
+    responses(
+        (status = 201, description = "El código, esta única vez", body = CodigoDePin),
+        (status = 400, description = "pedido_invalido", body = ErrorApi),
+        (status = 401, description = "sesion_cerrada", body = ErrorApi),
+        (status = 404, description = "bodega_no_existe", body = ErrorApi),
+        (status = 409, description = "bodega_sin_dueno", body = ErrorApi),
+        (status = 429, description = "demasiados_codigos", body = ErrorApi),
+        (status = 503, description = "no_disponible", body = ErrorApi)
+    )
+)]
+pub async fn crear_codigo_de_pin(
+    State(estado): State<Estado>,
+    administra: Result<Administra, Fallo>,
+    bodega: Result<Path<Uuid>, PathRejection>,
+) -> Result<(StatusCode, Json<CodigoDePin>), Fallo> {
+    let Path(bodega) = bodega?;
+    let administra = administra?;
+    let _ = (estado, administra, bodega);
+    todo!("spec 021, B1")
+}
+
+/// Libera el número de una bodega que nunca tuvo un pago. Repetirlo no cambia nada.
+///
+/// Nadie vuelve a entrar con ella. Sus datos no se borran.
+#[utoipa::path(
+    put,
+    path = "/v1/panel/bodegas/{bodega_id}/liberacion",
+    operation_id = "panel_liberar_numero",
+    tag = "panel",
+    security(("panel" = [])),
+    params(("bodega_id" = Uuid, Path, description = "La bodega")),
+    responses(
+        (status = 200, description = "La bodega como quedó, sin `celular`", body = BodegaConPagos),
+        (status = 400, description = "pedido_invalido", body = ErrorApi),
+        (status = 401, description = "sesion_cerrada", body = ErrorApi),
+        (status = 404, description = "bodega_no_existe", body = ErrorApi),
+        (status = 409, description = "bodega_activada", body = ErrorApi),
+        (status = 503, description = "no_disponible", body = ErrorApi)
+    )
+)]
+pub async fn liberar_numero(
+    State(estado): State<Estado>,
+    administra: Result<Administra, Fallo>,
+    bodega: Result<Path<Uuid>, PathRejection>,
+) -> Result<Json<BodegaConPagos>, Fallo> {
+    let Path(bodega) = bodega?;
+    let administra = administra?;
+    let _ = (estado, administra, bodega);
+    todo!("spec 021, B1")
 }

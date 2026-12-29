@@ -12,7 +12,7 @@ Empieza cuando la 020 esté cerrada; P1 no espera. Cada agente **escribe solo en
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta F1 | hecha |
 | K0 | arquitecto | Opus · medium | 020 programada | — | — | ∥ P1 | hecha |
-| K1 | orquestador | — | K0, 020 cerrada | — | — | no | pendiente |
+| K1 | orquestador | — | K0, 020 cerrada | — | — | no | hecha |
 | K2 | frontend | Sonnet · low | K1 | — | — | ∥ T1, T2, T5 | pendiente |
 | T1 | tester | Opus · high | K1 | rojo | — | ∥ T2, T3, T5 | pendiente |
 | T2 | tester | Opus · high | K1 | rojo | — | ∥ T1, T3, T5 | pendiente |

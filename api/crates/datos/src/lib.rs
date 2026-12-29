@@ -14,6 +14,7 @@ mod administradores;
 mod bitacora;
 mod celulares;
 mod clientes;
+mod codigos_de_pin;
 mod entregas;
 mod fotos;
 mod gastos;
@@ -41,6 +42,7 @@ pub use clientes::{
     Cliente, ClienteGuardado, CuentaDeCliente, DatosCliente, DeCuenta, MOVIMIENTOS_POR_PAGINA,
     TipoDeCuenta,
 };
+pub use codigos_de_pin::{CodigoCreado, Liberada, Restablecer};
 pub use entregas::Entrega;
 pub use fotos::ConFoto;
 pub use gastos::{

@@ -28,6 +28,7 @@ fn abierta(token: Token, id: Uuid, nombre: String) -> Json<SesionAbierta> {
     Json(SesionAbierta {
         token,
         bodega: BodegaPropia { id, nombre },
+        celulares_cerrados: None,
     })
 }
 
@@ -45,6 +46,7 @@ struct Desde<'a> {
     modelo: Option<&'a Modelo>,
     /// El que se cierra para hacer lugar.
     cerrar: Option<Uuid>,
+    cerrar_los_demas: bool,
 }
 
 /// Abre la sesión de quien acertó su PIN, mientras se devuelve su intento. Da un 429 si ya abrió
@@ -64,6 +66,7 @@ async fn abrir(
     let (base, intentos) = (estado.base.clone(), estado.intentos.clone());
     let (pin_hash, huella) = (cuenta.pin_hash.clone(), *huella);
     let (modelo, cerrar) = (desde.modelo.cloned(), desde.cerrar);
+    let cerrar_los_demas = desde.cerrar_los_demas;
     // En una tarea aparte: si el pedido se corta, no queda contada una sesión que no se abrió.
     let sesion = tokio::spawn(async move {
         let ingresos = [intentos.de_ingresos(quien.usuario)];
@@ -74,9 +77,10 @@ async fn abrir(
             huella: &huella,
             modelo: modelo.as_ref(),
             cerrar,
+            cerrar_los_demas,
         };
         let abierta = a_tiempo(base.abrir_sesion(entrada)).await;
-        if !matches!(abierta, Ok(Apertura::Abierta)) {
+        if !matches!(abierta, Ok(Apertura::Abierta { .. })) {
             let devuelto = intentos.devolver(&ingresos, vec![]);
             // Con un fallo no se espera: puede que lo que falle sea la base.
             if abierta.is_ok() {
@@ -166,9 +170,10 @@ pub async fn registrar(
                 dispositivo: pedido.dispositivo,
                 modelo: modelo.as_ref(),
                 cerrar: None,
+                cerrar_los_demas: false,
             };
             match abrir(&estado, &cuenta, desde, &huella, devuelto).await? {
-                Apertura::Abierta => {}
+                Apertura::Abierta { .. } => {}
                 Apertura::NoEntra => return Err(CodigoError::CelularRegistrado.into()),
                 Apertura::Llena(_) => return Err(CodigoError::TopeDeCelulares.into()),
             }
@@ -326,16 +331,18 @@ pub async fn ingresar(
         dispositivo: pedido.dispositivo,
         modelo: modelo.as_ref(),
         cerrar: pedido.cerrar,
+        cerrar_los_demas: pedido.cerrar_los_demas == Some(true),
     };
-    match abrir(&estado, &cuenta, desde, &huella, devuelto).await? {
-        Apertura::Abierta => {}
+    let cerrados = match abrir(&estado, &cuenta, desde, &huella, devuelto).await? {
+        Apertura::Abierta { cerrados } => cerrados,
         Apertura::NoEntra => return Err(CodigoError::CredencialesInvalidas.into()),
         Apertura::Llena(celulares) => {
             let celulares = celulares.into_iter().map(para_la_app).collect();
             return Err(Fallo::tope(celulares));
         }
-    }
-    let respuesta = abierta(token, cuenta.bodega, cuenta.nombre_bodega);
+    };
+    let mut respuesta = abierta(token, cuenta.bodega, cuenta.nombre_bodega);
+    respuesta.celulares_cerrados = (pedido.cerrar_los_demas == Some(true)).then_some(cerrados);
     Ok((StatusCode::CREATED, respuesta))
 }
 

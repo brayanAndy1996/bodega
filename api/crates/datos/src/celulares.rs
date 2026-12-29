@@ -50,6 +50,10 @@ pub enum Cierre {
     Dueno,
     /// La bodega quedó en plan Básico desde el panel.
     CambioDePlan,
+    /// Se creó un PIN nuevo con un código del administrador.
+    PinRestablecido,
+    /// El número era de otra persona y se liberó desde el panel.
+    NumeroLiberado,
 }
 
 /// Un celular abierto y su `dispositivo`, que no sale de este crate.
@@ -264,6 +268,8 @@ impl Base {
             Some("otro_celular") => Some(Cierre::OtroCelular),
             Some("cerrado_por_el_dueno") => Some(Cierre::Dueno),
             Some("cambio_de_plan") => Some(Cierre::CambioDePlan),
+            Some("pin_restablecido") => Some(Cierre::PinRestablecido),
+            Some("numero_liberado") => Some(Cierre::NumeroLiberado),
             _ => None,
         })
     }

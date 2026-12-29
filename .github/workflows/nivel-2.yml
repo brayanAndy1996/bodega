@@ -142,10 +142,10 @@ jobs:
         run: |
           docker compose -f infra/docker-compose.yml exec -T servidor sh -ceu \
             'test "$(id -un)" = servidor; test -r /etc/ssl/certs/ca-certificates.crt; test -s /etc/ssl/certs/ca-certificates.crt'
-      - name: Crear un administrador inventado, entrar al panel y activar una bodega inventada
-        # Datos inventados: usuario «ejemplo», bodega 0b0d0000-…-000000000021 y celular 900000001.
-        # El guion no imprime la contraseña, la clave de la app, el código ni los tokens, tampoco
-        # cuando falla. No le pongas «set -x» ni imprimas aquí lo que dice la orden.
+      - name: Entrar al panel, activar una bodega inventada, dar un código de PIN y liberar un número
+        # Datos inventados: usuario «ejemplo», bodegas 0b0d0000-…-000000000021 a 028 y celulares
+        # 900000001 a 003. El guion no imprime la contraseña, la clave de la app, los códigos, los PIN
+        # ni los tokens, tampoco cuando falla. No le pongas «set -x» ni imprimas aquí lo que dice la orden.
         run: >-
           node infra/ci/panel.mjs
           docker compose -f infra/docker-compose.yml run --rm -T administrador

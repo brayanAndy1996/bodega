@@ -1,6 +1,6 @@
 # Mi Bodega
 
-Aplicación para bodegas del Perú: ventas, stock y fiados desde el celular. Esta versión deja registrar una bodega, escanear y crear sus productos, llevar su stock y su costo, y vender y cobrar. También trae el panel web del administrador, para anotar los pagos de cada bodega.
+Aplicación para bodegas del Perú: ventas, stock y fiados desde el celular. Esta versión deja registrar una bodega, escanear y crear sus productos, llevar su stock y su costo, y vender y cobrar. También trae el panel web del administrador, para anotar los pagos de cada bodega y ayudar a quien olvidó su PIN.
 
 ## Lo que necesitas
 
@@ -48,7 +48,7 @@ Usa datos inventados. No escribas datos de una bodega real.
 3. Escribe un celular inventado y un PIN de 6 números que no sea fácil, por ejemplo que no sea 123456.
 4. Escribe el PIN otra vez y toca **Crear mi bodega**.
 
-Si el celular ya tiene una cuenta, toca **Ya tengo cuenta** y entra con tu PIN.
+Si el celular ya tiene una cuenta, toca **Ya tengo cuenta** y entra con tu PIN. Si tú no creaste esa cuenta, toca **Yo no creé esa cuenta** y escribe a quien te alquila la app.
 
 ## Cómo crear un producto escaneando su código
 
@@ -249,6 +249,31 @@ Si otro celular cambió el stock mientras contabas, la app te dice cuánto dice 
 
 Tus otros celulares tendrán que entrar con el PIN nuevo.
 
+## Si olvidaste tu PIN
+
+Necesitas internet. No borres la app: tus ventas por enviar no se pierden.
+
+1. En **Ingresar**, toca **¿Olvidaste tu PIN?**.
+2. Toca **Escribir por WhatsApp**. Escribe desde el celular con el que te registraste. Si no sale ese botón, escríbele por WhatsApp a quien te alquila la app.
+3. Te envían un código de 12 números. Toca **Ya tengo mi código**.
+4. Escribe tu celular, el código (puedes pegar el mensaje entero) y tu PIN nuevo dos veces.
+5. Toca **Crear mi PIN**.
+
+El código sirve una vez y vence a las 24 horas. Tu cuenta se cierra en tus otros celulares. Nunca te llamaremos para pedirte el código: no se lo des a nadie.
+
+¿Perdiste el chip? Pide a tu operador el mismo número: el código solo se envía a ese número.
+
+## Si te roban o pierdes el celular
+
+Hazlo desde otro celular, con internet.
+
+1. Entra con tu celular y tu PIN.
+2. Si te sacan apenas entras, en **Ingresar** marca **Cerrar mi cuenta en los otros celulares** y toca **Ingresar**. Esa opción sale cuando la app te sacó.
+3. Si no te sacan, ve a **Ajustes**, **Celulares con tu cuenta**, y toca **Cerrar** en el celular que perdiste y luego **Sí, cerrar**.
+4. Después cambia tu PIN, en **Ajustes**, **Cambiar mi PIN**.
+
+Si ya no puedes entrar con tu PIN, mira **Si olvidaste tu PIN**. Quien tenga tu celular desbloqueado puede leer tu WhatsApp: primero recupera tu número con tu operador.
+
 ## Si te equivocas con el PIN
 
 - Si escribes mal el PIN 5 veces, la app pide esperar 15 minutos.
@@ -270,7 +295,7 @@ Para cerrar uno, por ejemplo si lo perdiste o ya no lo usas:
 2. La app pregunta si quieres cerrarlo. Toca **Sí, cerrar**.
 3. Cuando ese celular tenga internet, dejará de ver tus ventas y tus datos. Para volver a entrar pedirá el PIN. Si le faltaban ventas por enviar, se enviarán solas cuando tenga internet.
 
-Si lo perdiste, cierra el celular y después cambia tu PIN, en **Ajustes**, **Cambiar mi PIN**.
+Si lo perdiste, cierra el celular y después cambia tu PIN. Mira **Si te roban o pierdes el celular**.
 
 Tu propio celular no tiene el botón **Cerrar**. Para salir de él, usa **Salir**.
 
@@ -400,6 +425,19 @@ El panel es una página web para quien alquila la aplicación. Desde ahí buscas
 
 Para entrar necesitas tres cosas: un usuario, una contraseña y una app de códigos en tu celular. Sirve cualquiera que haga códigos «basados en la hora» (TOTP), por ejemplo Google Authenticator, que es gratis. Cada 30 segundos muestra un código nuevo de 6 números.
 
+## Tu WhatsApp de contacto
+
+Es el número al que te escriben quienes olvidan su PIN. **Lo verá cualquiera que abra la app**, también quien no tiene cuenta: conviene usar un número de trabajo.
+
+1. Abre una terminal en la carpeta del proyecto.
+2. En Windows, corre `notepad infra\.env`. En Mac o Linux, abre `infra/.env` con un editor de texto. Si el archivo no existe, créalo.
+3. Agrega esta línea, con tu número en lugar del ejemplo: `CONTACTO_WHATSAPP=900000009`
+4. Guarda el archivo y corre `docker compose -f infra/docker-compose.yml up -d --build`.
+
+Es un celular del Perú, de 9 números. Si está mal escrito, el servidor no enciende: para ver el motivo, corre `docker compose -f infra/docker-compose.yml logs servidor`. Sin esa línea, la app no muestra el botón **Escribir por WhatsApp** y pide escribir a quien te alquila la app.
+
+El archivo `infra/.env` se queda en tu computadora: git lo ignora. No escribas tu número en otro archivo del proyecto ni compartas capturas donde se vea.
+
 ## Cómo crear la cuenta del administrador
 
 Se hace una vez, en la computadora donde corre el servidor. Nadie más debe estar mirando la pantalla.
@@ -480,6 +518,50 @@ En Básico se usa un celular a la vez: si entras en otro, el primero se cierra. 
 3. Se cierra la sesión en los celulares, menos en el último que usó el dueño. El otro, al usar la app con internet, vuelve a **Ingreso** y dice que tu plan permite usar un solo celular.
 4. Entra otra vez en ese celular: ahora se cierra el primero.
 5. Para volver a Negocio, toca **Deshacer** en ese pago. Los celulares que se cerraron tienen que entrar otra vez.
+
+## Cómo dar un código para un PIN nuevo
+
+Antes de crearlo, comprueba que es el dueño:
+
+- Te escribió por WhatsApp desde el celular de la bodega. Si fue desde otro número, no sigas.
+- Te dijo el nombre de su bodega y más o menos cuándo la registró.
+
+Si le robaron el celular, espera a que recupere su número con su operador: quien tiene ese celular puede escribirte desde su WhatsApp. Si dice que no creó esa bodega, no le des un código: vería datos de otra persona. Mira **Cómo liberar un número**.
+
+1. En el panel, busca la bodega, tócala y toca **Olvidó su PIN**.
+2. Marca **Ya comprobé las dos cosas** y toca **Crear código**.
+3. Toca **Copiar mensaje** y luego **Abrir su WhatsApp**. Pega el mensaje en ese chat y en ningún otro.
+4. Toca **Listo**. Al salir de ahí, el código no se vuelve a mostrar.
+
+El código sirve una vez y vence a las 24 horas. Si creas otro, el anterior deja de servir. Puedes crear hasta 20 códigos en 24 horas.
+
+## Cómo liberar un número
+
+Sirve cuando alguien registró una bodega con el celular de otra persona. Solo se puede si esa bodega nunca tuvo un pago anotado. **No se puede deshacer.**
+
+Hazlo solo si te escribieron desde ese número y dicen que no crearon la bodega.
+
+1. En el panel, busca la bodega, tócala y toca **Liberar número**.
+2. Marca **Me escribieron desde** (sale el número) y toca **Sí, liberar**.
+3. Sale que ese número ya puede crear su bodega. Avísale por WhatsApp.
+
+Quien usaba esa bodega ya no puede entrar. Sus datos se guardan, pero nadie los ve.
+
+## Cómo probar el PIN olvidado
+
+Usa datos inventados. El número de ejemplo es `900 000 009`: nadie contesta ahí.
+
+1. Pon `CONTACTO_WHATSAPP=900000009`, como en **Tu WhatsApp de contacto**, enciende el servidor y abre el panel.
+2. En el celular, registra una bodega de prueba. Luego ve a **Ajustes** y toca **Salir**.
+3. Toca **Ya tengo cuenta** y, en **Ingresar**, toca **¿Olvidaste tu PIN?**. Se ven los tres pasos y el botón **Escribir por WhatsApp**.
+4. En el panel, busca la bodega, toca **Olvidó su PIN**, marca **Ya comprobé las dos cosas** y toca **Crear código**.
+5. En el celular, toca **Ya tengo mi código**. Escribe el celular de la bodega, el código de la pantalla del panel y un PIN nuevo dos veces. Toca **Crear mi PIN**.
+6. Sale **Inicio** con «Listo. Ya vale tu PIN nuevo.»
+7. Ve a **Ajustes**, toca **Salir** y luego **Ya tengo cuenta**: el PIN de antes ya no entra y el nuevo sí.
+8. Prueba el mismo código otra vez: la app dice que no sirve.
+9. Para liberar un número, toca **Salir** y registra otra bodega de prueba con otro celular inventado.
+10. En el panel, busca esa bodega, toca **Liberar número**, marca **Me escribieron desde** y toca **Sí, liberar**.
+11. En menos de un minuto, con la app abierta, el celular vuelve a **Ingresar**. Con ese mismo número se puede crear otra bodega: toca **Crear mi bodega**.
 
 ## Para empezar de cero
 

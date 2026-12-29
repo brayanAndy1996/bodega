@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Prueba del panel contra un servidor encendido: crea un administrador inventado con su orden,
-// calcula el código de 6 cifras, entra y activa una bodega inventada.
+// calcula el código de 6 cifras, entra y activa una bodega inventada. Después, con dos bodegas sin
+// pagos: crea un código de PIN, lo usa y libera un número.
 //
 //   node infra/ci/panel.mjs docker compose -f infra/docker-compose.yml run --rm -T administrador
 //
@@ -19,6 +20,27 @@ const BODEGA = '0b0d0000-0000-4000-8000-000000000021';
 const ACTIVACION = '0b0d0000-0000-4000-8000-000000000022';
 const DISPOSITIVO = '0b0d0000-0000-4000-8000-000000000023';
 const NOMBRE = 'Bodega inventada del panel';
+// Las del PIN olvidado (spec 021), sin pagos. Cada una entra siempre desde su mismo celular.
+const OLVIDADIZA = {
+  id: '0b0d0000-0000-4000-8000-000000000024',
+  nombre: 'Bodega inventada sin PIN',
+  celular: '900000002',
+  dispositivo: '0b0d0000-0000-4000-8000-000000000025',
+};
+const AJENA = {
+  id: '0b0d0000-0000-4000-8000-000000000026',
+  nombre: 'Bodega inventada por liberar',
+  celular: '900000003',
+  dispositivo: '0b0d0000-0000-4000-8000-000000000027',
+};
+// La que registra el mismo número cuando ya quedó libre.
+const NUEVA_DUENA = {
+  ...AJENA,
+  id: '0b0d0000-0000-4000-8000-000000000028',
+  dispositivo: '0b0d0000-0000-4000-8000-000000000029',
+};
+const PIN_DE_ANTES = '480216';
+const PIN_NUEVO = '605318';
 const PIDE_EL_CODIGO = 'escribe el código de 6 números que ves:';
 
 /** Un fallo con una frase escrita aquí: la única clase de error que se imprime. */
@@ -131,6 +153,51 @@ async function pedir(que, metodo, ruta, esperado, { token, cuerpo } = {}) {
   return datos;
 }
 
+/** Registra una bodega inventada y devuelve el token de su sesión. */
+async function registrar({ id, nombre, celular, dispositivo }) {
+  const { token } = await pedir('registrar la bodega', 'PUT', `/v1/bodegas/${id}`, 201, {
+    cuerpo: { nombre, celular, pin: PIN_DE_ANTES, dispositivo },
+  });
+  return token;
+}
+
+/** Crea un código, lo usa y ve que solo entra el PIN nuevo. El código no sale de esta función. */
+async function crearPinConCodigo(token) {
+  const { celular, dispositivo } = OLVIDADIZA;
+  const deAntes = await registrar(OLVIDADIZA);
+  const ruta = `/v1/panel/bodegas/${OLVIDADIZA.id}/codigos-de-pin`;
+  const { codigo } = await pedir('crear el código de PIN', 'POST', ruta, 201, { token });
+  exigir(/^[0-9]{12}$/.test(codigo), 'el código de PIN no tiene 12 números');
+  console.log('Creó un código de PIN');
+
+  await pedir('crear el PIN nuevo', 'POST', '/v1/pin/olvidado', 201, {
+    cuerpo: { celular, codigo, nuevo: PIN_NUEVO, dispositivo },
+  });
+  await pedir('usar la sesión de antes', 'GET', '/v1/dueno/celulares', 401, { token: deAntes });
+  await pedir('entrar con el PIN de antes', 'POST', '/v1/sesiones', 401, {
+    cuerpo: { celular, pin: PIN_DE_ANTES, dispositivo },
+  });
+  await pedir('entrar con el PIN nuevo', 'POST', '/v1/sesiones', 201, {
+    cuerpo: { celular, pin: PIN_NUEVO, dispositivo },
+  });
+  console.log('Entra el PIN nuevo y no el de antes');
+}
+
+/** Libera el número de una bodega sin pagos, que otra registra, y no el de la que pagó. */
+async function liberarNumeros(token) {
+  const deAntes = await registrar(AJENA);
+  const liberacion = (id) => `/v1/panel/bodegas/${id}/liberacion`;
+  const quedo = await pedir('liberar el número', 'PUT', liberacion(AJENA.id), 200, { token });
+  exigir(!quedo.bodega.celular, 'la bodega liberada todavía tiene celular');
+  await pedir('usar la sesión liberada', 'GET', '/v1/dueno/celulares', 401, { token: deAntes });
+  await registrar(NUEVA_DUENA);
+  console.log('Liberó un número sin pagos y se pudo registrar otra vez');
+
+  const con = await pedir('liberar la que pagó', 'PUT', liberacion(BODEGA), 409, { token });
+  exigir(con.codigo === 'bodega_activada', 'no dijo que la bodega ya tuvo un pago');
+  console.log('El número de la bodega con un pago no se libera');
+}
+
 async function principal(orden) {
   exigir(orden.length > 0, 'uso: node infra/ci/panel.mjs ORDEN_DEL_ADMINISTRADOR...');
 
@@ -183,6 +250,9 @@ async function principal(orden) {
   });
   exigir(despues.tope === 1, 'el celular de la bodega no ve el plan Básico');
   console.log('La bodega quedó en Básico y el pago anotado');
+
+  await crearPinConCodigo(token);
+  await liberarNumeros(token);
 
   await pedir('salir del panel', 'DELETE', '/v1/panel/sesiones/actual', 204, { token });
   await pedir('usar el panel tras salir', 'GET', ruta, 401, { token });

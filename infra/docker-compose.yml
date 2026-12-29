@@ -65,6 +65,9 @@ services:
       # Correo o página de contacto para Open Food Facts. Vacía: nombres automáticos apagados.
       # Va en infra/.env, que git ignora (README.md, «Nombres automáticos»).
       NOMBRES_CONTACTO: ${NOMBRES_CONTACTO:-}
+      # Celular de WhatsApp de quien alquila la app: lo ve cualquiera que la abra. Vacío: no se ofrece.
+      # Va en infra/.env, que git ignora (README.md, «Tu WhatsApp de contacto»).
+      CONTACTO_WHATSAPP: ${CONTACTO_WHATSAPP:-}
     volumes:
       - claves:/run/claves:ro
       - fotos:/fotos

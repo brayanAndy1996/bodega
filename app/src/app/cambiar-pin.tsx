@@ -59,7 +59,7 @@ export default function CambiarPin() {
     setEnviando(true);
     setAviso(null);
     const fallar = (mensaje: string | null) => {
-      // Si la persona ya volvió atrás, se lo dice Ajustes.
+      // Si la persona ya volvió atrás, se lo dice la pantalla que abrió.
       if (mensaje && !navegacion.isFocused()) return dejarAvisoDelPin({ texto: mensaje });
       ocupado.current = false;
       setEnviando(false);

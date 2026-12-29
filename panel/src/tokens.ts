@@ -27,6 +27,7 @@ export function aplicarTokens(elemento: HTMLElement): void {
     '--tarjeta-borde': color.tarjetaBorde,
     '--fondo': lineal(degradado.fondo),
     '--fondo-boton': lineal(degradado.boton),
+    '--fondo-destacado': lineal(degradado.destacado),
     '--sombra-boton': degradado.boton.colores[1] ?? color.verdeOscuro,
     '--letra': `${letra.familia}, system-ui, sans-serif`,
     '--subtitulo': `${letra.tamanos.subtitulo}px`,

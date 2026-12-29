@@ -1,7 +1,7 @@
 // Lo que repiten las pantallas. Las medidas son las de los dibujos 39 a 42.
 import { SIN_CONEXION } from '@mi-bodega/cliente';
 import type { BodegaDelPanel, EstadoDeBodega, Plan } from '@mi-bodega/cliente/panel';
-import type { ButtonHTMLAttributes } from 'react';
+import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react';
 
 import { escribirDia } from './fechas';
 import type { Fallo } from './sesion';
@@ -10,6 +10,8 @@ const trazos = {
   arrow: 'M5 12h14M13 6l6 6-6 6',
   back: 'M15 5l-7 7 7 7',
   next: 'M9 5l7 7-7 7',
+  check: 'M4.5 12.5 10 18 20 6.5',
+  chat: 'M4 20l1.3-4A8 8 0 1 1 8.2 19L4 20Z',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20.5 20.5 16 16',
   exit: 'M10 4H6a1.5 1.5 0 0 0-1.5 1.5v13A1.5 1.5 0 0 0 6 20h4M15 8l4 4-4 4M19 12H9.5',
   offline:
@@ -89,11 +91,26 @@ const ESTADOS: Record<EstadoDeBodega, [etiqueta: string, frase: string]> = {
   solo_ver: ['Solo ver', 'Venció el'],
 };
 
-/** «900 000 001 · Negocio». */
+/** «900 000 001». */
+export const escribirCelular = (celular: string): string =>
+  /^\d{9}$/.test(celular) ? celular.replace(/\d{3}(?=\d)/g, '$& ') : celular;
+
+/** «900 000 001 · Negocio», o «Sin celular · Negocio» si su número se liberó. */
 export function celularYPlan({ celular, plan }: BodegaDelPanel): string {
-  if (!celular) return PLANES[plan];
-  const junto = /^\d{9}$/.test(celular) ? celular.replace(/\d{3}(?=\d)/g, '$& ') : celular;
-  return `${junto} · ${PLANES[plan]}`;
+  return `${celular ? escribirCelular(celular) : 'Sin celular'} · ${PLANES[plan]}`;
+}
+
+/** Lo que hay que marcar antes de tocar lo que no se deshace. */
+export function Marcar({
+  children,
+  ...otros
+}: InputHTMLAttributes<HTMLInputElement> & { children: ReactNode }) {
+  return (
+    <label className="tarjeta marcar">
+      <input type="checkbox" {...otros} />
+      <span>{children}</span>
+    </label>
+  );
 }
 
 /** La etiqueta y su frase. Va debajo del nombre: uno largo no la aplasta. */

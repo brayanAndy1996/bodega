@@ -194,17 +194,45 @@ export function deshacerActivacion(
   );
 }
 
-const falta = () => Promise.reject(new Error('falta'));
+function leerCodigo(cuerpo: unknown): CodigoDePin | undefined {
+  if (!esObjeto(cuerpo)) return undefined;
+  const { codigo, vence } = cuerpo;
+  const bien = typeof codigo === 'string' && /^\d{12}$/.test(codigo) && esEntero(vence);
+  return bien ? (cuerpo as CodigoDePin) : undefined;
+}
 
-export const crearCodigoDePin: (
+/** Cada vez que se crea, el anterior deja de servir. */
+export function crearCodigoDePin(
   url: string,
   token: string,
   bodegaId: string,
-) => Promise<Resultado<CodigoDePin>> = falta;
+): Promise<Resultado<CodigoDePin>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).POST('/v1/panel/bodegas/{bodega_id}/codigos-de-pin', {
+        headers: conSesion(token),
+        params: { path: { bodega_id: bodegaId } },
+        signal,
+      }),
+    [201],
+    leerCodigo,
+  );
+}
 
 /** La bodega como quedó. Repetirlo no cambia nada. */
-export const liberarNumero: (
+export function liberarNumero(
   url: string,
   token: string,
   bodegaId: string,
-) => Promise<Resultado<BodegaConPagos>> = falta;
+): Promise<Resultado<BodegaConPagos>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).PUT('/v1/panel/bodegas/{bodega_id}/liberacion', {
+        headers: conSesion(token),
+        params: { path: { bodega_id: bodegaId } },
+        signal,
+      }),
+    [200],
+    (cuerpo) => leerConPagos(bodegaId, cuerpo),
+  );
+}

@@ -1,4 +1,4 @@
-// Pantallas 41, y desde ella la 42.
+// Pantallas 41 y 41b, y desde ellas la 42, la 45 y la 46.
 import { verBodega, type Activacion, type BodegaConPagos } from '@mi-bodega/cliente/panel';
 import { useEffect, useRef, useState } from 'react';
 
@@ -6,10 +6,13 @@ import { Activar } from './Activar';
 import { Deshacer, type Pregunta } from './Deshacer';
 import { escribirDia } from './fechas';
 import { volverALaLista } from './historial';
+import { Liberar } from './Liberar';
+import { OlvidoPin } from './OlvidoPin';
 import {
   Cargando,
   celularYPlan,
   enfocar,
+  escribirCelular,
   Estado,
   Icono,
   NoSePudo,
@@ -22,13 +25,16 @@ import { escribirSoles } from './soles';
 /** `vuelta`: cuántas veces se pidió. Lo de una vuelta anterior no se muestra. */
 type Carga = { vuelta: number } & ({ datos: BodegaConPagos } | { fallo: Fallo });
 
-type Aviso = { tono: 'bien' | 'ojo' | 'mal'; texto: string };
+/** `marca`: con su visto, en un recuadro destacado. */
+type Aviso = { tono: 'bien' | 'ojo' | 'mal'; texto: string; marca?: boolean };
 
 export function Bodega({ id }: { id: string }) {
   const [vuelta, setVuelta] = useState(0);
   const [carga, setCarga] = useState<Carga | null>(null);
   const [aviso, setAviso] = useState<Aviso | null>(null);
-  const [activando, setActivando] = useState(false);
+  const [vista, setVista] = useState<'ficha' | 'activar' | 'olvido'>('ficha');
+  /** El celular por el que se pregunta, o `null`. */
+  const [liberando, setLiberando] = useState<string | null>(null);
   const [pregunta, setPregunta] = useState<Pregunta | null>(null);
 
   const anunciado = useRef<HTMLParagraphElement>(null);
@@ -57,7 +63,7 @@ export function Bodega({ id }: { id: string }) {
     setAviso({ tono: 'mal', texto: mensaje });
     recargar();
   };
-  const enFormulario = activando && datos !== null;
+  const enFormulario = vista !== 'ficha' && datos !== null;
 
   // El aviso no cambia de sitio entre la bodega y el formulario: así el lector de pantalla lo dice.
   return (
@@ -72,8 +78,13 @@ export function Bodega({ id }: { id: string }) {
       )}
       <div className="anuncio" role="status">
         {aviso && aviso.tono !== 'mal' && (
-          <p ref={anunciado} tabIndex={-1} className={`aviso ${aviso.tono}`}>
-            {aviso.texto}
+          <p
+            ref={anunciado}
+            tabIndex={-1}
+            className={`aviso ${aviso.marca ? 'destacado' : aviso.tono}`}
+          >
+            {aviso.marca && <Icono nombre="check" />}
+            <span>{aviso.texto}</span>
           </p>
         )}
       </div>
@@ -84,12 +95,12 @@ export function Bodega({ id }: { id: string }) {
       )}
       {!actual && <Cargando />}
       {actual && 'fallo' in actual && <NoSePudo fallo={actual.fallo} alProbar={recargar} />}
-      {datos && activando && (
+      {datos && vista === 'activar' && (
         <Activar
           datos={datos}
           alGuardar={(nuevos, deshecha) => {
             poner(nuevos);
-            setActivando(false);
+            setVista('ficha');
             setAviso(
               deshecha
                 ? {
@@ -103,26 +114,67 @@ export function Bodega({ id }: { id: string }) {
             );
           }}
           alCambiar={(mensaje) => {
-            setActivando(false);
+            setVista('ficha');
             cambio(mensaje);
           }}
           alCancelar={(enDuda) => {
-            setActivando(false);
+            setVista('ficha');
             if (enDuda) recargar();
           }}
         />
       )}
-      {datos && !activando && (
+      {datos && vista === 'olvido' && (
+        <OlvidoPin
+          bodega={datos.bodega}
+          alCambiar={(mensaje) => {
+            setVista('ficha');
+            cambio(mensaje);
+          }}
+          alSalir={() => setVista('ficha')}
+        />
+      )}
+      {datos && vista === 'ficha' && (
         <Ficha
           datos={datos}
           avisado={aviso !== null && aviso.tono !== 'mal'}
           alActivar={() => {
             setAviso(null);
-            setActivando(true);
+            setVista('activar');
+          }}
+          alOlvidar={() => {
+            setAviso(null);
+            setVista('olvido');
+          }}
+          alLiberar={(celular) => {
+            setAviso(null);
+            setLiberando(celular);
           }}
           alDeshacer={(nueva) => {
             setAviso(null);
             setPregunta(nueva);
+          }}
+        />
+      )}
+      {liberando !== null && (
+        <Liberar
+          bodegaId={id}
+          celular={liberando}
+          alLiberado={(nuevos) => {
+            setLiberando(null);
+            poner(nuevos);
+            setAviso({
+              tono: 'bien',
+              marca: true,
+              texto: `Listo. ${escribirCelular(liberando).replaceAll(' ', '\u00a0')} ya puede crear su bodega.`,
+            });
+          }}
+          alCambiar={(mensaje) => {
+            setLiberando(null);
+            cambio(mensaje);
+          }}
+          alCerrar={(enDuda) => {
+            setLiberando(null);
+            if (enDuda) recargar();
           }}
         />
       )}
@@ -153,14 +205,19 @@ function Ficha({
   datos: { bodega, si_activas, activaciones, deshacer },
   avisado,
   alActivar,
+  alOlvidar,
+  alLiberar,
   alDeshacer,
 }: {
   datos: BodegaConPagos;
   /** El teclado va al aviso, no al título. */
   avisado: boolean;
   alActivar: () => void;
+  alOlvidar: () => void;
+  alLiberar: (celular: string) => void;
   alDeshacer: (pregunta: Pregunta) => void;
 }) {
+  const { celular } = bodega;
   // Se decide al aparecer: quitar el aviso después no mueve el teclado.
   const [conTitulo] = useState(!avisado);
   return (
@@ -169,17 +226,33 @@ function Ficha({
         <h1 ref={conTitulo ? enfocar : undefined} tabIndex={-1} className="nombre">
           {bodega.nombre}
         </h1>
-        <span className="suave">{celularYPlan(bodega)}</span>
+        {!celular && <strong className="sin-celular">Sin celular: su número se liberó.</strong>}
+        <span className="suave">{celular ? celularYPlan(bodega) : PLANES[bodega.plan]}</span>
         <Estado bodega={bodega} />
         <span className="nota">Registrada el {escribirDia(bodega.registrada)}</span>
       </section>
-      {si_activas.length > 0 ? (
-        <Principal onClick={alActivar}>Activar o ampliar</Principal>
-      ) : (
-        <p className="aviso bien">
-          Ya está pagada hasta el {escribirDia(bodega.ultimo_dia)}. Por ahora no se puede ampliar
-          más.
-        </p>
+      {celular && (
+        <>
+          {si_activas.length > 0 ? (
+            <Principal onClick={alActivar}>Activar o ampliar</Principal>
+          ) : (
+            <p className="aviso bien">
+              Ya está pagada hasta el {escribirDia(bodega.ultimo_dia)}. Por ahora no se puede
+              ampliar más.
+            </p>
+          )}
+          <div className="acciones">
+            <button type="button" className="boton claro" onClick={alOlvidar}>
+              Olvidó su PIN
+            </button>
+            {/* Con un pago anotado, aunque esté deshecho, el número no se libera. */}
+            {activaciones.length === 0 && (
+              <button type="button" className="boton claro rojo" onClick={() => alLiberar(celular)}>
+                Liberar número
+              </button>
+            )}
+          </div>
+        </>
       )}
       <h2>Pagos anotados</h2>
       {activaciones.length === 0 ? (

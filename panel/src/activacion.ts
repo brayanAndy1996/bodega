@@ -47,7 +47,7 @@ export function crearActivacion(bodegaId: string) {
       return { estado: 'guardada', datos: resultado.datos, deshecha: suya?.deshecha ?? false };
     }
     const { codigo, mensaje } = resultado;
-    const cambio = codigo === 'bodega_cambiada' || codigo === 'activacion_ya_guardada';
+    const cambio = ['bodega_cambiada', 'activacion_ya_guardada', 'bodega_sin_dueno'].includes(codigo);
     return { estado: cambio ? 'cambiada' : 'rechazada', mensaje };
   }
 

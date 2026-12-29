@@ -1,9 +1,10 @@
-// La pregunta de la pantalla 41: la hoja de abajo.
+// La pregunta de la pantalla 41.
 import { SIN_CONEXION } from '@mi-bodega/cliente';
 import { deshacerActivacion, type AlDeshacer, type BodegaConPagos } from '@mi-bodega/cliente/panel';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { escribirDia } from './fechas';
+import { Hoja } from './Hoja';
 import { PLANES } from './piezas';
 import { conSesion } from './sesion';
 
@@ -28,15 +29,6 @@ export function Deshacer({
   const [enDuda, setEnDuda] = useState(false);
   const enCurso = useRef(false);
   const hoja = useRef<HTMLDialogElement>(null);
-  const no = useRef<HTMLButtonElement>(null);
-
-  useLayoutEffect(() => {
-    const dialogo = hoja.current!;
-    dialogo.showModal();
-    // Lo que no cambia nada queda a mano.
-    no.current?.focus();
-    return () => dialogo.close();
-  }, []);
 
   async function deshacer() {
     if (enCurso.current) return;
@@ -57,22 +49,13 @@ export function Deshacer({
   }
 
   return (
-    <dialog
+    <Hoja
       ref={hoja}
-      className="hoja"
-      role="alertdialog"
-      aria-labelledby="pregunta"
-      aria-describedby="que-pasa"
-      onCancel={(evento) => {
-        evento.preventDefault();
-        if (!enviando) alCerrar(enDuda);
-      }}
-      // Algunos navegadores la cierran aunque se pida que no.
-      onClose={() => {
-        if (hoja.current && !hoja.current.open) alCerrar(enDuda || enviando);
-      }}
+      titulo="¿Deshacer este pago?"
+      enviando={enviando}
+      enDuda={enDuda}
+      alCerrar={alCerrar}
     >
-      <h2 id="pregunta">¿Deshacer este pago?</h2>
       <div id="que-pasa">
         <p>
           Volverá al plan {PLANES[plan]}, hasta el {escribirDia(ultimo_dia)}. Los celulares que se
@@ -93,15 +76,6 @@ export function Deshacer({
       >
         {enviando ? 'Guardando…' : enDuda ? 'Probar de nuevo' : 'Sí, deshacer'}
       </button>
-      <button
-        ref={no}
-        type="button"
-        className="boton principal centrado"
-        disabled={enviando}
-        onClick={() => alCerrar(enDuda)}
-      >
-        No
-      </button>
-    </dialog>
+    </Hoja>
   );
 }

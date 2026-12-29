@@ -65,7 +65,7 @@ Hecho cuando: todo compila y cada prueba nueva falla por su `todo!()` o por lo q
 ### T2 · Servidor
 Contexto: `contrato/openapi.json`, `plan.md` («Ojo»), `api/crates/servidor/tests/`, ataques de `spec.md`
 Escribe en: `api/crates/servidor/tests/`
-Hacer: CA-1 a CA-15 por la ruta. Las 24 horas se mueven en la base, no se esperan. CA-5 con 100 direcciones por el proxy de prueba. Las dos del panel, sin cuerpo. CA-14 lee todo lo que escribe el servidor y busca el código en cada columna de la base. Aislamiento de las cuatro rutas. Lo suyo de la tabla.
+Hacer: CA-1 a CA-15 por la ruta. Las 24 horas se mueven en la base, no se esperan. CA-5 con 100 direcciones por el proxy de prueba. Las dos del panel, sin cuerpo. CA-14 lee todo lo que escribe el servidor y busca el código en cada columna de la base. Aislamiento de las cuatro rutas. Lo suyo de la tabla. Además, la foto de la base en que se busca un PIN o un código va sin lo que es al azar (identificadores, huellas, horas): seis cifras coinciden solas (`HALLAZGOS.md`, 002). Vale para `base_cambio_pin`, `base_acceso`, `base_panel_ingreso` y las nuevas, y se comprueba que un PIN guardado de verdad se nota.
 Hecho cuando: todo compila, cada prueba nueva falla por lo que falta e informas cuáles viejas cambiaron y por qué.
 
 ### T3 · App y panel

@@ -139,7 +139,7 @@ Con un aviso a la vista, «Hoy vendiste» va más baja y sin la canasta (02m), p
 
 «Solo ver» manda sobre «Conéctate para seguir vendiendo» y sobre el reloj.
 
-**Lo que se apaga**: el botón queda a la vista y apagado, con una línea por pantalla: «En «Solo ver» no se puede anotar.» También sin internet: esa línea, no la otra.
+**Lo que se apaga**: el botón queda a la vista y apagado, con una línea por pantalla: «En «Solo ver» no se puede anotar.» También sin internet: esa línea, no la otra. En «Venta» y «Venta lista», que además tienen WhatsApp, sin internet se suma «WhatsApp necesita internet», en vez de «WhatsApp y anular necesitan internet».
 
 | Pantalla | Apagado | Sigue |
 | --- | --- | --- |

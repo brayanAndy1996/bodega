@@ -215,11 +215,19 @@ async function pedirAlServidor<T>(
   }
 }
 
+let avisarSoloVer = () => {};
+
+/** Qué hacer cuando el servidor no deja anotar porque la bodega está en «Solo ver». */
+export function alNoDejarAnotar(hacer: () => void) {
+  avisarSoloVer = hacer;
+}
+
 /** Para la persona, una respuesta inesperada es lo mismo que no tener conexión. */
 export async function pedir<T>(
   ...pedido: Parameters<typeof pedirAlServidor<T>>
 ): Promise<Resultado<T>> {
   const resultado = await pedirAlServidor(...pedido);
+  if (resultado.estado === 'rechazado' && resultado.codigo === 'solo_ver') avisarSoloVer();
   return resultado.estado === 'inesperada' ? { estado: 'sin_conexion' } : resultado;
 }
 
@@ -292,9 +300,10 @@ function esCosto(v: unknown): v is Costo {
 function leerLista(cuerpo: unknown): ListaProductos | undefined {
   if (!esObjeto(cuerpo) || !Array.isArray(cuerpo.productos)) return undefined;
   const { productos, hay_mas } = cuerpo as { productos: unknown[]; hay_mas: unknown };
-  if (typeof hay_mas !== 'boolean' || !productos.every(esProducto)) return undefined;
-  // Falta: leer `solo_ver` de la respuesta.
-  return { productos, hay_mas, solo_ver: false };
+  // Un servidor anterior no lo dice.
+  const solo_ver = cuerpo.solo_ver ?? false;
+  if (typeof hay_mas !== 'boolean' || typeof solo_ver !== 'boolean') return undefined;
+  return productos.every(esProducto) ? { productos, hay_mas, solo_ver } : undefined;
 }
 
 const leerBytes = (cuerpo: unknown) =>
@@ -1307,8 +1316,41 @@ export function crearPinConCodigo(url: string, datos: PinConCodigo): Promise<Res
   );
 }
 
+// El tipo obliga a que estén todos los del contrato, y ninguno más.
+const PLANES: Record<MiSuscripcion['plan'], true> = { basico: true, negocio: true };
+const ESTADOS_DEL_PLAN: Record<MiSuscripcion['estado'], true> = {
+  prueba: true,
+  activa: true,
+  gracia: true,
+  solo_ver: true,
+};
+
+const esUno = (posibles: object, v: unknown) => typeof v === 'string' && Object.hasOwn(posibles, v);
+
+const esDia = (v: unknown) =>
+  typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
+
+function leerSuscripcion(cuerpo: unknown): MiSuscripcion | undefined {
+  if (!esObjeto(cuerpo)) return undefined;
+  const { plan, estado, ultimo_dia, vende_hasta, quedan, vende_hasta_hoy, celulares, cambio_hoy } =
+    cuerpo;
+  const bien =
+    esUno(PLANES, plan) &&
+    esUno(ESTADOS_DEL_PLAN, estado) &&
+    [ultimo_dia, vende_hasta].every(esDia) &&
+    (quedan == null || esEntero(quedan)) &&
+    esEntero(celulares) &&
+    typeof vende_hasta_hoy === 'boolean' &&
+    typeof cambio_hoy === 'boolean';
+  return bien ? (cuerpo as MiSuscripcion) : undefined;
+}
+
 /** El plan de la bodega y hasta cuándo vale. Solo el dueño. */
-export const verSuscripcion: (url: string, token: string) => Promise<Resultado<MiSuscripcion>> =
-  () => {
-    throw new Error('falta');
-  };
+export function verSuscripcion(url: string, token: string): Promise<Resultado<MiSuscripcion>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).GET('/v1/dueno/suscripcion', { headers: conSesion(token), signal }),
+    [200],
+    leerSuscripcion,
+  );
+}

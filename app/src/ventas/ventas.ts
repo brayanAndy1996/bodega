@@ -50,8 +50,10 @@ export type PorEnviar = {
   hora: number;
   /** La última vez el servidor contestó, pero ni la aceptó ni la rechazó. */
   trabada: boolean;
+  /** Si su última respuesta fue `ventas_en_espera`: lo que dijo el servidor. Va en lugar de lo de siempre. */
+  enEspera?: string;
 };
-export type NoAceptada = Omit<PorEnviar, 'trabada'> & {
+export type NoAceptada = Omit<PorEnviar, 'trabada' | 'enEspera'> & {
   mensaje: string;
   /** La persona ya la escribió en su cuaderno. */
   anotada: boolean;
@@ -95,6 +97,7 @@ type EnCola = Confirmada & {
   /** Por qué no la aceptó el servidor. `null`: falta enviarla. */
   rechazo: string | null;
   trabada: boolean;
+  enEspera?: string;
   /** Se guarda en `datos`, como `enCuentas`. */
   anotada: boolean;
   enCuentas?: true;
@@ -227,7 +230,7 @@ const colaQueSeVe = ({ cola }: Abierto) => ({
 function cambiarEnCola(
   mio: Abierto,
   id: string,
-  cambios: Partial<Pick<EnCola, 'rechazo' | 'trabada' | 'anotada' | 'enCuentas'>>,
+  cambios: Partial<Pick<EnCola, 'rechazo' | 'trabada' | 'enEspera' | 'anotada' | 'enCuentas'>>,
 ) {
   mio.cola = mio.cola.map((venta) => (venta.id === id ? { ...venta, ...cambios } : venta));
   publicar(mio, colaQueSeVe(mio));
@@ -491,8 +494,8 @@ suscribirCatalogo(revisarPermiso);
 function revisarPermiso() {
   const mio = conSesion();
   if (!mio) return;
-  const { conexion, fallo } = verCatalogo();
-  const permiso = permisoDe(conexion, fallo?.estado === 'sin_conexion', Date.now());
+  const { conexion, fallo, soloVer } = verCatalogo();
+  const permiso = permisoDe(conexion, fallo?.estado === 'sin_conexion', Date.now(), soloVer);
   if (JSON.stringify(permiso) !== JSON.stringify(visto.permiso)) publicar(mio, { permiso });
 }
 
@@ -712,6 +715,7 @@ async function recorrer(mio: Abierto): Promise<boolean> {
       cambiarEnCola(mio, venta.id, {
         rechazo,
         trabada: false,
+        enEspera: undefined,
         ...(enCuentas ? { enCuentas } : {}),
       });
       await enFila(async () => {
@@ -732,18 +736,30 @@ async function recorrer(mio: Abierto): Promise<boolean> {
       // Quedan en el celular. Las de otra bodega pueden salir con el suyo.
       mio.entrega.noSirven.add(token);
       // Con ese token ya no se prueba ninguna.
-      mio.cola = mio.cola.map((v) => (tokenDe(mio, v) ? v : { ...v, trabada: false }));
+      mio.cola = mio.cola.map((v) =>
+        tokenDe(mio, v) ? v : { ...v, trabada: false, enEspera: undefined },
+      );
       publicar(mio, colaQueSeVe(mio));
     } else {
       mio.fallaron = [...mio.fallaron.filter((id) => id !== venta.id), venta.id];
       const trabada = resultado.estado !== 'sin_conexion';
-      if (trabada !== venta.trabada) cambiarEnCola(mio, venta.id, { trabada });
+      // Sin conexión no hubo respuesta: vale la de antes.
+      const enEspera = trabada ? esperaDe(resultado) : venta.enEspera;
+      if (trabada !== venta.trabada || enEspera !== venta.enEspera) {
+        cambiarEnCola(mio, venta.id, { trabada, enEspera });
+      }
       if (!trabada) return true;
       fallosSeguidos += 1;
     }
   }
   return false;
 }
+
+/** Con `ventas_en_espera`, lo que dijo el servidor: entrará cuando se active el plan. */
+const esperaDe = (resultado: Awaited<ReturnType<typeof vender>>) =>
+  resultado.estado === 'rechazado' && resultado.codigo === 'ventas_en_espera'
+    ? resultado.mensaje
+    : undefined;
 
 /** Primero la más antigua de las que nunca fallaron; si no hay, la que falló hace más. */
 function siguiente(mio: Abierto, probadas: Set<string>): EnCola | undefined {

@@ -108,7 +108,8 @@ export function escribirHora(instante: number): string {
   return `${h % 12 || 12}:${minutos}\u00a0${h < 12 ? 'a.\u00a0m.' : 'p.\u00a0m.'}`;
 }
 
-const diaYMes = (fecha: Date) => `${fecha.getUTCDate()} de ${MESES[fecha.getUTCMonth()]}`;
+/** «6 de febrero». */
+export const diaYMes = (fecha: Date) => `${fecha.getUTCDate()} de ${MESES[fecha.getUTCMonth()]}`;
 
 /** «hoy, 10:42 a. m.», «ayer, …», «mañana, …» o «20 de diciembre, …». */
 export function escribirCuando(instante: number): string {
@@ -400,6 +401,8 @@ function explicar(motivo: Motivo, venta: Venta): string {
         : 'Si al contar ya no estaban, corrige el stock.';
       return `Se hizo antes de que contaras y llegó después: restó ${cuanto}. ${queHacer}`;
     }
+    case 'en_solo_ver':
+      return `Se hizo cuando tu bodega ya estaba en «Solo ver».${anulada ? '' : ' Está en tus cuentas.'}`;
     default:
       return 'Revísala: la app no sabe decir por qué. Actualiza la app.';
   }

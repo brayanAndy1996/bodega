@@ -1,6 +1,7 @@
 // Los productos y los clientes de la bodega: las dos listas viven en memoria y `catalogo.db` las
 // conserva (valores.md de la 004, «Catálogo guardado», y de la 010, «En el celular»).
 import {
+  alNoDejarAnotar,
   bajarClientes,
   bajarProductos,
   type Cliente,
@@ -48,6 +49,8 @@ export type Catalogo = {
   fallo: Exclude<Resultado<unknown>, { estado: 'listo' }> | null;
   /** `null`: todavía no se sabe. */
   conexion: Conexion | null;
+  /** Lo último que dijo el servidor: si es `true`, no se empieza una venta ni se anota nada. */
+  soloVer: boolean;
 };
 
 type ConVersion = { id: string; version: number };
@@ -79,6 +82,7 @@ const VACIO: Catalogo = {
   perdido: false,
   fallo: null,
   conexion: null,
+  soloVer: false,
 };
 
 let visto = VACIO;
@@ -141,6 +145,17 @@ export function actualizarCatalogo(): Promise<void> {
   });
   return mio.bajada;
 }
+
+// La lista dice si está en «Solo ver»: se baja sin esperar a los 30 segundos. Si ya venía una en
+// camino, pudo salir antes de vencer.
+alNoDejarAnotar(() => {
+  const mio = abierto;
+  const enCamino = mio?.bajada;
+  void actualizarCatalogo();
+  void enCamino?.then(() => {
+    if (mio === abierto && !visto.soloVer) void actualizarCatalogo();
+  });
+});
 
 /** Lo que devolvió un `PUT`. Termina cuando está en el celular, sin esperar a la bajada. */
 export async function guardarEnCatalogo(token: string, ...productos: Producto[]): Promise<void> {
@@ -225,7 +240,7 @@ async function bajar(mio: Abierto): Promise<void> {
   await mio.lectura;
   let contesto = false;
   /** Pide una página. `null`: esta bajada ya no sigue. */
-  async function pedir<T>(
+  async function pedir<T extends { hay_mas: boolean; solo_ver?: boolean }>(
     pagina: (url: string, token: string, desde?: number) => Promise<Resultado<T>>,
     desde: number,
   ): Promise<T | null> {
@@ -234,14 +249,19 @@ async function bajar(mio: Abierto): Promise<void> {
     const resultado = await pagina(direccionDelServidor(), token, desde);
     if (mio !== abierto) return null;
     if (resultado.estado === 'listo') {
-      if (!contesto) {
+      const { solo_ver: soloVer = visto.soloVer } = resultado.datos;
+      if (contesto) {
+        if (soloVer !== visto.soloVer) publicar({ soloVer });
+      } else {
         // Antes de `antesDeVerse`, que con muchas ventas por enviar tarda minutos.
         contesto = true;
         const conexion = trasIntentar(true);
-        publicar({ fallo: null, conexion });
+        publicar({ fallo: null, conexion, soloVer });
         haySenal(true);
         void guardarConexion(mio, conexion);
       }
+      // Cada vez: si el celular estaba lleno, se guarda en cuanto haya lugar.
+      if (resultado.datos.solo_ver !== undefined) void guardarSoloVer(mio, soloVer);
       return resultado.datos;
     }
     if (resultado.estado === 'rechazado' && resultado.codigo === 'sesion_cerrada') {
@@ -376,6 +396,9 @@ const TABLAS = `
 const TABLA_CONEXION = `
   CREATE TABLE IF NOT EXISTS conexion (bodega TEXT PRIMARY KEY, lista INTEGER, contacto INTEGER NOT NULL, visto INTEGER NOT NULL)
 `;
+const TABLA_SOLO_VER = `
+  CREATE TABLE IF NOT EXISTS solo_ver (bodega TEXT PRIMARY KEY, solo_ver INTEGER NOT NULL)
+`;
 const TABLAS_DE_CLIENTES = `
   CREATE TABLE IF NOT EXISTS clientes (id TEXT PRIMARY KEY, version INTEGER NOT NULL, datos TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS estado_clientes (bodega TEXT PRIMARY KEY, desde INTEGER NOT NULL, completo INTEGER NOT NULL);
@@ -402,7 +425,7 @@ function leerLoGuardado(mio: Abierto, antes: Promise<unknown>): Promise<unknown>
         return leerArchivo(mio.sesion.bodega.id);
       });
       if (mio !== abierto) return;
-      const { productos, completo, conexion, losClientes } = guardado;
+      const { productos, completo, conexion, soloVer, losClientes } = guardado;
       mio.productos.desde = guardado.desde;
       mio.clientes.desde = losClientes.desde;
       publicar({
@@ -411,6 +434,7 @@ function leerLoGuardado(mio: Abierto, antes: Promise<unknown>): Promise<unknown>
         clientes: juntar(mio.clientes, losClientes.clientes, visto.clientes),
         clientesCompletos: losClientes.completo,
         conexion,
+        soloVer,
       });
     } finally {
       if (perdido && mio === abierto) publicar({ perdido });
@@ -430,6 +454,7 @@ async function leerArchivo(bodega: string) {
   await db.execAsync(TABLAS);
   // Aparte: si el disco está lleno y no se puede crear, la lista que ya había sigue sirviendo.
   await db.execAsync(TABLA_CONEXION).catch(() => {});
+  await db.execAsync(TABLA_SOLO_VER).catch(() => {});
   const hayDeClientes = await db.execAsync(TABLAS_DE_CLIENTES).then(
     () => true,
     () => false,
@@ -441,10 +466,12 @@ async function leerArchivo(bodega: string) {
       if (hayDeClientes) await db.execAsync(SIN_CLIENTES);
       await db.runAsync('INSERT INTO estado VALUES (?, 0, 0)', bodega);
     });
+    // Aparte: si la tabla no se pudo crear, no hay qué borrar.
+    await db.runAsync('DELETE FROM solo_ver').catch(() => {});
   }
   const losClientes = hayDeClientes ? await leerClientes(db, bodega) : NINGUNO;
   if (estado?.bodega !== bodega) {
-    return { desde: 0, completo: false, productos: [], conexion: null, losClientes };
+    return { desde: 0, completo: false, productos: [], conexion: null, soloVer: false, losClientes };
   }
   const filas = await db.getAllAsync<{ datos: string }>('SELECT datos FROM productos');
   const productos = filas.map(({ datos }) => JSON.parse(datos) as Producto);
@@ -458,11 +485,18 @@ async function leerArchivo(bodega: string) {
       bodega,
     )
     .catch(() => null);
+  const soloVer = await db
+    .getFirstAsync<{ solo_ver: number }>(
+      'SELECT solo_ver FROM solo_ver WHERE bodega = ?',
+      bodega,
+    )
+    .catch(() => null);
   return {
     desde: estado.desde,
     completo: estado.completo === 1,
     productos,
     conexion,
+    soloVer: soloVer?.solo_ver === 1,
     losClientes,
   };
 }
@@ -501,6 +535,17 @@ function guardarConexion(mio: Abierto, { lista, contacto, visto: hora }: Conexio
       lista,
       contacto,
       hora,
+    );
+  });
+}
+
+function guardarSoloVer(mio: Abierto, soloVer: boolean) {
+  return enFila(async () => {
+    if (mio !== abierto) return;
+    await base?.runAsync(
+      'INSERT OR REPLACE INTO solo_ver VALUES (?, ?)',
+      mio.sesion.bodega.id,
+      soloVer ? 1 : 0,
     );
   });
 }

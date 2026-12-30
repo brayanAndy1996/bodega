@@ -133,6 +133,7 @@ export function TopeDeCelulares({
                   <TextosDeCelular
                     nombre={nombreDe(celular)}
                     lineas={[cuandoSeUso(celular), cuandoEntro(celular)]}
+                    persona={celular.persona}
                   />
                 </View>
                 <View style={[estilos.circulo, marcada && estilos.circuloLleno]}>

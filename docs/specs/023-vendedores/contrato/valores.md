@@ -76,14 +76,14 @@ Es el de la 021: 12 cifras, 24 horas, una vez, y nada cambia hasta usarlo. **Es 
 | Con acceso | `POST` | igual. Su PIN de antes vale hasta que use el código |
 | Sin acceso | `POST` | con acceso. También puede entrar con su PIN de antes |
 | Sin acceso, y su número ya es de otra cuenta | `POST` | 409 `numero_de_otra_cuenta` |
-| Básico | sin acceso, `PUT` o `POST` | 409 `plan_sin_vendedores` |
-| «Solo ver» | crear o devolver el acceso: 403 `solo_ver` | a quien ya tiene acceso: sí |
+| Básico | sin acceso, `PUT` o `POST` | 409 `plan_sin_vendedores`, antes que `vendedor_ya_guardado` |
+| «Solo ver» | crear o devolver el acceso: 403 `solo_ver` | a quien ya tiene acceso: sí, también al repetir su `PUT` |
 | El `id` del dueño, o de otra bodega | `POST`, `DELETE` | 404 |
 
 - **Nombre**: se limpia como el de un cliente (010), de 1 a 40. **Celular**: el de la 002. Dos vendedores pueden llamarse igual; en la lista se ve su número.
 - **Usarlo** es `POST /v1/pin/olvidado` de la 021, que ahora acepta a un vendedor. Una diferencia: respeta el tope de cinco celulares, con 409 `tope_de_celulares` con `celulares: []`, y entonces no se gasta.
 - **Quien no tiene PIN** (`pin_hash` vacío) recibe al ingresar el mismo 401 que un número sin cuenta, con el mismo trabajo.
-- **Un número ocupado por error**: si un vendedor nunca creó su PIN y no tiene un código vivo, pierde el lugar cuando otra persona se registra con ese número o lo agregan en otra bodega ✔: queda `sin_acceso`. Un PIN creado prueba que aceptó: ahí solo lo libera su dueño.
+- **Un número ocupado por error**: si un vendedor nunca creó su PIN y no tiene un código vivo, pierde el lugar cuando otra persona se registra con ese número, o cuando una bodega, también la misma con otro `id`, lo agrega o devuelve el acceso a quien lo tenía ✔: queda `sin_acceso`. Un PIN creado prueba que aceptó: ahí solo lo libera su dueño.
 - **Renovar la cuenta del administrador** (021) borra todos los códigos sin usar, también los de vendedores. Nadie pierde su acceso ni su PIN: el dueño da otro.
 
 | Tope | Cuánto |
@@ -102,6 +102,8 @@ Es el de la 021: 12 cifras, 24 horas, una vez, y nada cambia hasta usarlo. **Es 
 | `con_acceso` | con PIN |
 | `sin_acceso` | se lo quitaron |
 | `sin_acceso_por_plan` | la bodega bajó a Básico |
+
+`nombre`: uno puesto a mano antes de la 023 no tiene; sale «Vendedor».
 
 `usado`: el uso más nuevo de cualquiera de sus sesiones, o vacío.
 
@@ -143,7 +145,7 @@ Si una venta es de otra persona que la que la envía, `ventas.entrego_id` dice q
 
 ## Salir
 
-Con `todas=si`, y con el candado, cierra con motivo `salir` todas las sesiones abiertas de ese celular en esa bodega, de cualquier persona. Una fila `salida`, de quien salió. El celular deja su lugar en el acto.
+Con `todas=si`, y con el candado, cierra con motivo `salir` todas las sesiones abiertas de ese celular en esa bodega, de cualquier persona. También las que ya vencieron sin cerrarse. Una fila `salida`, de quien salió, si cerró alguna. El celular deja su lugar en el acto.
 
 | La app envía | Cuándo |
 | --- | --- |

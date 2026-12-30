@@ -16,7 +16,7 @@ Empieza cuando la 020, la 021 y la 022 estén cerradas; P1 no espera. Cada agent
 | K0 | arquitecto | Opus · medium | 022 cerrada | — | — | ∥ P1 | hecha |
 | K1 | orquestador | — | K0 | — | — | no | hecha |
 | K2 | frontend | Sonnet · low | K1 | — | — | ∥ T1, T2, T5 | hecha |
-| T1 | tester | Opus · high | K1 | rojo | — | ∥ T2, T3, T5 | en curso |
+| T1 | tester | Opus · high | K1 | rojo | — | ∥ T2, T3, T5 | hecha |
 | T2 | tester | Opus · high | K1 | rojo | — | ∥ T1, T3, T5 | en curso |
 | T3 | tester | Opus · high | K2, P1 | rojo | — | ∥ T1, T2, B1 | en curso |
 | T5 | tester | Opus · high | K1 | ocultos | — | ∥ T1, T2, T3 | hecha |

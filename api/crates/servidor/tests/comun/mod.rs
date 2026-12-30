@@ -2658,16 +2658,34 @@ pub async fn desde_fuera(prueba: &Prueba) -> sqlx::Transaction<'static, sqlx::Po
     fuera.begin().await.unwrap()
 }
 
-/// Espera a que `cuantos` pedidos estén detenidos en un candado, o a que alguno termine. Da
-/// `true` en el primer caso.
+/// Cuántos con ese rol esperan un candado que tiene la prueba, directamente o detrás de otro que lo espera. La prueba
+/// entra como `mb_migra`, y mientras lo tiene no hace nada más. `mb_%`: con cualquier rol.
+///
+/// No basta con que esperen algo: la limpieza automática de PostgreSQL toma un momento una tabla entera al
+/// achicarla, y quien va a escribir ahí se detiene mucho antes de llegar al candado.
+pub async fn tras_un_candado(prueba: &Prueba, rol: &str) -> usize {
+    let detenidos = format!(
+        "WITH RECURSIVE fila (pid, espera) AS (
+             SELECT pid, false FROM pg_stat_activity
+              WHERE datname = current_database() AND usename = 'mb_migra'
+                AND state = 'idle in transaction'
+             UNION
+             SELECT a.pid, true FROM fila f, pg_stat_activity a
+              WHERE a.datname = current_database() AND a.wait_event_type = 'Lock'
+                AND f.pid = ANY (pg_blocking_pids(a.pid)))
+         SELECT count(DISTINCT pid)::text FROM fila JOIN pg_stat_activity a USING (pid)
+          WHERE espera AND a.usename LIKE '{rol}'"
+    );
+    prueba.filas(&detenidos).await[0].parse().unwrap()
+}
+
+/// Espera a que `cuantos` pedidos de la tienda estén [`tras_un_candado`], o a que alguno termine. Da `true` en el
+/// primer caso.
 pub async fn detenidos<T>(prueba: &Prueba, cuantos: usize, pedidos: &[JoinHandle<T>]) -> bool {
-    let consulta = "SELECT count(*)::text FROM pg_stat_activity
-                     WHERE datname = current_database() AND usename = 'mb_tienda'
-                       AND wait_event_type = 'Lock'";
     let inicio = Instant::now();
     // Menos que el plazo de la base: al soltar, los detenidos todavía esperan.
     while inicio.elapsed() < Duration::from_secs(2) {
-        if prueba.filas(consulta).await[0].parse::<usize>().unwrap() >= cuantos {
+        if tras_un_candado(prueba, "mb_tienda").await >= cuantos {
             return true;
         }
         if pedidos.iter().any(JoinHandle::is_finished) {
@@ -2936,21 +2954,16 @@ pub async fn cruzar(
     (respuestas, cruzados)
 }
 
-/// Si en un segundo llega a haber `cuantos` pedidos de ese rol detenidos en un candado, sin que antes
-/// terminen todos.
+/// Si en un segundo llega a haber `cuantos` pedidos de ese rol [`tras_un_candado`], sin que antes terminen todos.
 pub async fn esperan<T>(
     prueba: &Prueba,
     rol: &str,
     cuantos: usize,
     pedidos: &[JoinHandle<T>],
 ) -> bool {
-    let consulta = format!(
-        "SELECT count(*)::text FROM pg_stat_activity
-          WHERE datname = current_database() AND usename LIKE '{rol}' AND wait_event_type = 'Lock'"
-    );
     let inicio = Instant::now();
     while inicio.elapsed() < Duration::from_secs(1) {
-        if prueba.filas(&consulta).await[0].parse::<usize>().unwrap() >= cuantos {
+        if tras_un_candado(prueba, rol).await >= cuantos {
             return true;
         }
         if pedidos.iter().all(JoinHandle::is_finished) {

@@ -678,9 +678,7 @@ async fn renovar_borra_tambien_el_que_se_estaba_guardando(
         // La renovación llega a la base y espera a que el código termine.
         let inicio = Instant::now();
         while inicio.elapsed() < Duration::from_secs(2) && !crea[0].is_finished() {
-            let hay = "SELECT count(*)::text FROM pg_stat_activity
-                        WHERE datname = current_database() AND wait_event_type = 'Lock'";
-            if prueba.filas(hay).await != ["1"] {
+            if tras_un_candado(&prueba, "mb_%").await != 1 {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(3)).await;

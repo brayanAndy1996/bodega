@@ -235,11 +235,9 @@ async fn migrar_con_una_venta_de_la_009_a_medias(_: PgPoolOptions, conexion: PgC
         .unwrap();
     let migra = PgPoolOptions::new().connect_lazy_with(aparte);
     let (migrada, ()) = tokio::join!(MIGRADOR.run(&migra), async {
-        let espera = "SELECT count(*)::text FROM pg_stat_activity
-                       WHERE datname = current_database() AND wait_event_type = 'Lock'
-                         AND query LIKE '%CREATE TABLE clientes%'";
+        let espera = "CREATE TABLE clientes";
         for _ in 0..500 {
-            if prueba.texto(espera).await == "1" {
+            if prueba.tras_un_candado("mb_tienda", espera).await == 1 {
                 tx.commit().await.unwrap();
                 return;
             }

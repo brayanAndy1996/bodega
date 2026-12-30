@@ -176,12 +176,10 @@ async fn cortar_un_ingreso_bueno_no_deja_afuera(_: PgPoolOptions, conexion: PgCo
     }
 }
 
-/// Espera a que haya tantos detenidos en un candado de la base, del servidor o de la orden.
+/// Espera a que haya tantos detrás del candado de la prueba, del servidor o de la orden.
 async fn esperan_candado(prueba: &Prueba, cuantos: usize) {
-    let detenidos = "SELECT count(*)::text FROM pg_stat_activity
-                      WHERE datname = current_database() AND wait_event_type = 'Lock'";
     let inicio = Instant::now();
-    while prueba.filas(detenidos).await != [cuantos.to_string()] {
+    while tras_un_candado(prueba, "mb_%").await != cuantos {
         assert!(inicio.elapsed() < Duration::from_secs(2), "no se cruzaron");
         tokio::time::sleep(Duration::from_millis(2)).await;
     }

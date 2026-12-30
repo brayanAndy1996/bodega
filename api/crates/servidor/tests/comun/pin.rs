@@ -16,7 +16,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::task::JoinHandle;
 
 use super::panel::{Sembrada, bodega_id, celular_de, inventada, ruta_bodega};
-use super::{CLAVE, Fallo, Mandado, PIN, Prueba, Respuesta, aparato, con, pedir};
+use super::{CLAVE, Fallo, Mandado, PIN, Prueba, Respuesta, aparato, con, pedir, tras_un_candado};
 
 pub const OLVIDADO: &str = "/v1/pin/olvidado";
 pub const AYUDA: &str = "/v1/ayuda";
@@ -265,26 +265,6 @@ impl Drop for RelojDetenido {
         }
         self.suelta.take();
     }
-}
-
-/// Cuántos del servidor, con ese rol, esperan un candado que tomó la prueba, que entra como `mb_migra`, directamente
-/// o detrás de otro que lo espera.
-///
-/// No basta con que esperen algo: la limpieza automática de PostgreSQL toma un momento una tabla entera al
-/// achicarla, y quien va a escribir ahí se detiene mucho antes de llegar al candado.
-pub async fn tras_un_candado(prueba: &Prueba, rol: &str) -> usize {
-    let detenidos = format!(
-        "WITH RECURSIVE fila AS (
-             SELECT pid FROM pg_stat_activity
-              WHERE datname = current_database() AND usename = 'mb_migra'
-             UNION
-             SELECT a.pid FROM fila f, pg_stat_activity a
-              WHERE a.datname = current_database() AND a.wait_event_type = 'Lock'
-                AND f.pid = ANY (pg_blocking_pids(a.pid)))
-         SELECT count(*)::text FROM fila JOIN pg_stat_activity a USING (pid)
-          WHERE a.usename LIKE '{rol}' AND a.usename <> 'mb_migra'"
-    );
-    prueba.filas(&detenidos).await[0].parse().unwrap()
 }
 
 /// Toma desde fuera el candado de la bodega `n` y manda los dos pedidos en ese orden: el segundo sale

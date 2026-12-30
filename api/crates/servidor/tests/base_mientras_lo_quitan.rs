@@ -16,7 +16,6 @@ use comun::fotos::{Disco, Paso, Vez, foto_id, jpeg, poniendo, ruta_foto};
 use comun::panel::{DEL_PANEL, bodega_id, celular_de, inventada, ruta_bodega};
 use comun::pin::{
     CODIGO_DE_PIN_ERRADO, OLVIDADO, OTRO_PIN, PIN_NUEVO, RelojDetenido, con_codigo, fuera,
-    tras_un_candado,
 };
 use comun::vendedores::*;
 use comun::*;

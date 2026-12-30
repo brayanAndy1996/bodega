@@ -1465,10 +1465,7 @@ async fn ca_14_si_la_base_no_responde_nadie_espera_de_mas(
     assert!(detenidos(&prueba, 1, &ventas).await);
     // Aunque sean ocho, ocupan una sola conexión de la bodega.
     tokio::time::sleep(Duration::from_millis(150)).await;
-    let ocupadas = "SELECT count(*)::text FROM pg_stat_activity
-                     WHERE datname = current_database() AND usename = 'mb_tienda'
-                       AND wait_event_type = 'Lock'";
-    assert_eq!(prueba.filas(ocupadas).await, ["1"]);
+    assert_eq!(tras_un_candado(&prueba, "mb_tienda").await, 1);
     for venta in ventas {
         let (respuesta, tardo) = venta.await.unwrap();
         assert_eq!(respuesta.par(), NO_DISPONIBLE);

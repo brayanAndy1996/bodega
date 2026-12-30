@@ -666,16 +666,41 @@ impl Prueba {
             .unwrap()
     }
 
-    /// Vuelve cuando `tarea` terminó o cuando hay `cuantas` consultas esperando un candado.
+    /// Cuántas consultas que dicen `texto` esperan un candado que tiene la prueba con el rol `de`, directamente o detrás
+    /// de otra que lo espera. Mientras lo tiene, esa conexión no hace nada más.
+    ///
+    /// No basta con que esperen algo: la limpieza automática de PostgreSQL toma un momento una tabla entera al
+    /// achicarla, y quien va a escribir ahí se detiene mucho antes de llegar al candado.
+    pub async fn tras_un_candado(&self, de: &str, texto: &str) -> i64 {
+        let consulta = "WITH RECURSIVE fila (pid, espera) AS (
+                 SELECT pid, false FROM pg_stat_activity
+                  WHERE datname = current_database() AND usename = $1
+                    AND state = 'idle in transaction'
+                 UNION
+                 SELECT a.pid, true FROM fila f, pg_stat_activity a
+                  WHERE a.datname = current_database() AND a.wait_event_type = 'Lock'
+                    AND f.pid = ANY (pg_blocking_pids(a.pid)))
+             SELECT count(DISTINCT pid) FROM fila JOIN pg_stat_activity a USING (pid)
+              WHERE espera AND position($2 IN a.query) > 0";
+        sqlx::query(consulta)
+            .bind(de)
+            .bind(texto)
+            .fetch_one(&self.admin)
+            .await
+            .unwrap()
+            .get(0)
+    }
+
+    /// Vuelve cuando `tarea` terminó o cuando hay `cuantas` consultas detrás de un candado de la prueba, que lo tomó
+    /// como `mb_migra`.
     pub async fn hasta_que_espere<T>(&self, tarea: &JoinHandle<T>, cuantas: i64) {
-        let consulta = "SELECT count(*) FROM pg_stat_activity
-                         WHERE datname = current_database() AND wait_event_type = 'Lock'";
+        self.hasta_que_espere_a("mb_migra", tarea, cuantas).await;
+    }
+
+    /// Lo mismo, si la prueba lo tomó con otro rol.
+    pub async fn hasta_que_espere_a<T>(&self, de: &str, tarea: &JoinHandle<T>, cuantas: i64) {
         for _ in 0..3000 {
-            let esperando: i64 = sqlx::query(consulta)
-                .fetch_one(&self.admin)
-                .await
-                .unwrap()
-                .get(0);
+            let esperando = self.tras_un_candado(de, "").await;
             if tarea.is_finished() || esperando >= cuantas {
                 return;
             }

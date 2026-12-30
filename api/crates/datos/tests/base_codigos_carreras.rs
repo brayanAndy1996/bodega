@@ -409,7 +409,8 @@ async fn ca_05_usar_un_codigo_no_se_traba_con_un_intento(
         };
         base.crear_pin_con_codigo(con).await.map_err(|e| motivo(&e))
     });
-    prueba.hasta_que_espere(&usa, 1).await;
+    // Lo detiene `contando`, que entra como el servidor.
+    prueba.hasta_que_espere_a("mb_plataforma", &usa, 1).await;
     assert!(!usa.is_finished(), "no esperó la fila del tope");
     let segunda = sqlx::raw_sql(tomar("72")).execute(&mut *tx).await;
     assert!(segunda.is_ok(), "se trabó: {segunda:?}");

@@ -136,10 +136,8 @@ async fn sin_el_candado_dos_sesiones_tampoco_restan_de_mas(
         fijar(&mut b).await;
         assert_eq!(hacer(&mut a, agregar(&primera)).await, None, "{caso}");
         let (salio, ()) = tokio::join!(hacer(&mut b, agregar(&segunda)), async {
-            let espera = "SELECT count(*)::text FROM pg_stat_activity
-                           WHERE datname = current_database() AND wait_event_type = 'Lock'";
             for _ in 0..500 {
-                if prueba.texto(espera).await == "1" {
+                if prueba.tras_un_candado("mb_tienda", "").await == 1 {
                     a.commit().await.unwrap();
                     return;
                 }
@@ -295,11 +293,9 @@ async fn migrar_con_un_fiado_de_la_010_a_medias(_: PgPoolOptions, conexion: PgCo
     assert_eq!(hacer(&mut tx, fia(0x91)).await, None);
     let migra = PgPoolOptions::new().connect_lazy_with(aparte);
     let (migrada, ()) = tokio::join!(MIGRADOR.run(&migra), async {
-        let espera = "SELECT count(*)::text FROM pg_stat_activity
-                       WHERE datname = current_database() AND wait_event_type = 'Lock'
-                         AND query LIKE '%ALTER TABLE movimientos_cuenta%'";
+        let espera = "ALTER TABLE movimientos_cuenta";
         for _ in 0..500 {
-            if prueba.texto(espera).await == "1" {
+            if prueba.tras_un_candado("mb_tienda", espera).await == 1 {
                 tx.commit().await.unwrap();
                 return;
             }

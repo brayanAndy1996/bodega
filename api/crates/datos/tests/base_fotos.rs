@@ -326,7 +326,8 @@ async fn ca_08_fotos_en_uso_espera_a_la_que_se_estaba_confirmando(
         assert!(matches!(puesta, ConFoto::Lista(_)), "{puesta:?}");
         let otra = ancha.clone();
         let tarea = tokio::spawn(async move { en_uso(&otra, A, leche).await });
-        prueba.hasta_que_espere(&tarea, 1).await;
+        // La detiene la escritura a medias, que es de la tienda.
+        prueba.hasta_que_espere_a("mb_tienda", &tarea, 1).await;
         assert!(!tarea.is_finished(), "no esperó a la que se confirmaba");
         if confirma {
             a_medias.confirmar().await.unwrap();

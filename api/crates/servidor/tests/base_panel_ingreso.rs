@@ -583,12 +583,9 @@ async fn ca_04_veinte_codigos_a_la_vez_se_miran_cinco(
 /// Espera a que el pedido se detenga en la base. Antes calcula la contraseña, y eso tarda lo que tarde la
 /// máquina: [`esperan`] da un segundo, y aquí no alcanza. `false` si terminó sin detenerse.
 async fn se_detiene<T>(prueba: &Prueba, pedido: &tokio::task::JoinHandle<T>) -> bool {
-    let detenidos = "SELECT count(*)::text FROM pg_stat_activity
-                      WHERE datname = current_database() AND usename = 'mb_plataforma'
-                        AND wait_event_type = 'Lock'";
     let inicio = Instant::now();
     while !pedido.is_finished() && inicio.elapsed() < Duration::from_secs(30) {
-        if prueba.filas(detenidos).await != ["0"] {
+        if tras_un_candado(prueba, "mb_plataforma").await > 0 {
             return true;
         }
         tokio::time::sleep(Duration::from_millis(3)).await;

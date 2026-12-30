@@ -1218,10 +1218,7 @@ async fn cortar_al_dibujar(conexion: PgConnectOptions, token: &str, lista: &[(u3
     );
 
     // El siguiente de la bodega llega a leer solo cuando ese dibujo terminó.
-    let leyendo = "SELECT count(*)::text FROM pg_stat_activity
-                    WHERE datname = current_database() AND usename = 'mb_tienda'
-                      AND wait_event_type = 'Lock'";
-    while prueba.filas(leyendo).await[0] == "0" {
+    while tras_un_candado(&prueba, "mb_tienda").await == 0 {
         assert!(!siguiente.is_finished(), "respondió sin leer");
         assert!(
             empieza.elapsed() < Duration::from_secs(20),

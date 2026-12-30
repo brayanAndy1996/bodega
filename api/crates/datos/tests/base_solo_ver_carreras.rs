@@ -240,7 +240,8 @@ async fn ca_09_lo_que_empezo_antes_de_solo_ver_entra_aunque_espere_su_turno(
     let a_medias: Vec<(bool, bool)> = sqlx::query_as(
         "SELECT s.xact_start < b.solo_ver_desde, clock_timestamp() > b.solo_ver_desde
            FROM pg_stat_activity s, bodegas b
-          WHERE b.id = $1 AND s.datname = current_database() AND s.wait_event_type = 'Lock'",
+          WHERE b.id = $1 AND s.datname = current_database() AND s.wait_event_type = 'Lock'
+            AND pg_backend_pid() = ANY (pg_blocking_pids(s.pid))",
     )
     .bind(A)
     .fetch_all(&mut *tx)

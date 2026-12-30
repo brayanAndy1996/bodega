@@ -542,13 +542,10 @@ async fn ca_12_una_bodega_trabada_no_ocupa_las_conexiones(
         for token in &admins {
             prueba.la_miraron(token).await;
         }
-        let detenidos = "SELECT count(*)::text FROM pg_stat_activity
-                          WHERE datname = current_database() AND usename = 'mb_plataforma'
-                            AND wait_event_type = 'Lock'";
-        let detenidos = prueba.filas(detenidos).await;
+        let detenidos = tras_un_candado(&prueba, "mb_plataforma").await;
         let lista = listar(&app, &vecina).await;
         candado.rollback().await.unwrap();
-        assert_eq!(detenidos, ["1"], "{metodo}: esperan en la base");
+        assert_eq!(detenidos, 1, "{metodo}: esperan en la base");
         assert_eq!(lista.par(), SIN_PRODUCTOS, "{metodo}: la vecina");
         // Al soltarse pasan todos, uno detrás del otro.
         let respuestas = insisten.join_all().await;

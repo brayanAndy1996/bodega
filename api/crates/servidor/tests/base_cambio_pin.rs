@@ -6,7 +6,6 @@ mod comun;
 use std::time::Duration;
 
 use comun::*;
-use sqlx::PgConnection;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use tokio::task::JoinSet;
 
@@ -249,22 +248,11 @@ async fn ca_12_ca_04_veinte_cambios_errados_a_la_vez(_: PgPoolOptions, conexion:
 
 // --- CA-13 ---
 
-/// Espera a que haya `cuantas` consultas detenidas por el candado que tiene `candado`.
-async fn detenidas(candado: &mut PgConnection, cuantas: i64) {
+/// Espera a que haya `cuantas` consultas del servidor detrás del candado de la prueba.
+async fn detenidas(prueba: &Prueba, cuantas: usize) {
     let mut hay = 0;
     for _ in 0..400 {
-        // Sin esto, dentro de una transacción se vería siempre lo mismo.
-        sqlx::query("SELECT pg_stat_clear_snapshot()")
-            .execute(&mut *candado)
-            .await
-            .unwrap();
-        hay = sqlx::query_scalar(
-            "SELECT count(*) FROM pg_stat_activity
-              WHERE datname = current_database() AND wait_event_type = 'Lock'",
-        )
-        .fetch_one(&mut *candado)
-        .await
-        .unwrap();
+        hay = tras_un_candado(prueba, "mb_plataforma").await;
         if hay == cuantas {
             return;
         }
@@ -320,14 +308,14 @@ async fn ca_13_un_ingreso_con_el_pin_viejo_no_sobrevive_al_cambio(
         } else {
             [CAMBIO, cruzado]
         };
-        let mut candado = prueba.admin.begin().await.unwrap();
+        let mut candado = desde_fuera(&prueba).await;
         sqlx::query("SELECT id FROM usuarios FOR UPDATE")
             .execute(&mut *candado)
             .await
             .unwrap();
         for (n, cuantas) in orden.into_iter().zip(1..) {
             enviar(n);
-            detenidas(&mut candado, cuantas).await;
+            detenidas(&prueba, cuantas).await;
         }
         for n in (0..CAMBIO).filter(|n| *n != cruzado) {
             enviar(n);

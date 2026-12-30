@@ -580,10 +580,10 @@ async fn seguir_la_lista_cuando_anulan_la_pagina_entera(
 
 // --- Corregir una compra ---
 
-/// Queda escrito, no aprobado: es lo que hoy pasa al hacer lo que dice `compra_ya_completada` («Si está mal,
-/// anúlala y anótala otra vez.»). El dueño escribió S/ 100.00 en vez de S/ 10.00 y se da cuenta después de que
-/// contaron los 96 panes y de que llegó otra entrega. Anular no resta, porque ya contaron; anotar otra vez sí suma:
-/// la app dice 50 panes que no existen. Y el costo de hoy pasa a ser el de la entrega vieja, que se anotó última.
+/// Lo decidido al corregir un monto (`valores.md`, «Anular»). El dueño escribió S/ 100.00 en vez de S/ 10.00 y se da
+/// cuenta después de que contaron los 96 panes y de que llegó otra entrega. Anular no resta, porque ya contaron, y
+/// anotar otra vez sí suma: por eso la app avisa que después hay que corregir cuánto hay. El costo de hoy pasa a ser
+/// el de la que se anotó última, aunque la entrega sea vieja: se aceptó, y se corrige en «Editar».
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn corregir_un_monto_despues_de_contar_duplica_el_stock(
     _: PgPoolOptions,
@@ -608,6 +608,6 @@ async fn corregir_un_monto_despues_de_contar_duplica_el_stock(
         (&json!(false), &json!(146))
     );
     t.compra(3, PAN, 50, 1_000).await;
-    // Hay 146, y la app dice 196.
+    // Hay 146, y la app dice 196 hasta que lo corrijan.
     assert_eq!(t.como_esta(PAN).await, (196, true, Some((1_000, 50))));
 }

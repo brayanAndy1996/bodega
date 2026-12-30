@@ -231,9 +231,9 @@ it('se anula mientras baja la segunda página: ninguna sale dos veces, ni vuelve
   dice('S/ 118.00', '118 compras');
 });
 
-// HALLAZGO (A2c). «Está mal: anúlala y anótala otra vez.» La llegada quedó sin respuesta y sí había entrado; el
-// dueño la ve en «Compras», la anula y la anota de nuevo con «Llegó más». La hoja recuerda la de antes y la envía
-// con el mismo identificador: el servidor contesta 200 sin sumar, y la app dice que «ya estaba guardado».
+// «Está mal: anúlala y anótala otra vez.» La llegada quedó sin respuesta y sí había entrado; el dueño la ve en
+// «Compras», la anula y la anota de nuevo con «Llegó más». Antes, la hoja la enviaba con el mismo identificador: el
+// servidor contestaba 200 sin sumar, y la app decía que «ya estaba guardado».
 it('después de anular una llegada que quedó en duda, anotarla otra vez es otra llegada', async () => {
   servidor.comprasDelDueno = [];
   await abrirCon(servidor, `/producto/${PAN.id}`, HOY, conPanes(46));
@@ -267,8 +267,7 @@ it('después de anular una llegada que quedó en duda, anotarla otra vez es otra
   expect(enElCelular(PAN.id)).toBe(96);
 });
 
-// HALLAZGO (A2c). La casilla deja borrar a quién se le compró, y al guardar vuelve sin decirlo. Después la
-// compra ya no se puede corregir: solo anularla.
+// La casilla deja borrar a quién se le compró. Antes, al guardar volvía sin decirlo, y ya no se podía corregir.
 it('si borra a quién le compró, no se guarda ese nombre a sus espaldas', async () => {
   await verCompras();
   await abrirCompra(/^Jabón/);
@@ -300,4 +299,75 @@ it('la hoja abierta sin monto, completada en otro celular: anular dice lo que pa
   expect(enElCelular(PAN.id)).toBe(46);
   await pulsar('Volver');
   expect(botones(C.si)).toEqual([]);
+});
+
+/** Llegan 50 panes por la hoja, y la respuesta se pierde o no. Da el identificador que salió. */
+async function llegan50(operacion: 'recibir_mercaderia' | 'recibir_mercaderia_dueno', perdida: boolean) {
+  await ir(`/producto/${PAN.id}`);
+  await ir(`/llegada/${PAN.id}`);
+  await escribir('¿Cuánto llegó?', '50');
+  if (perdida) servidor.responder(operacion, 'se_pierde');
+  await tocarY('Sumar 50 al stock');
+  await avanzar(500);
+  if (perdida) await tocarY('Cerrar');
+  return idDeRuta(servidor.de(operacion).at(-1)!);
+}
+
+const losPanes = (id: string) => [
+  { ...lasCompras()[0]!, id, producto_id: PAN.id, cantidad: 50, pagado: 1000 },
+];
+
+it('la anulación del dueño llega con María adentro: no olvida la llegada que ella tiene pendiente', async () => {
+  servidor.vendedores = [MARIA];
+  servidor.comprasDelDueno = losPanes(LOS_PANES);
+  await verCompras(conPanes(96));
+  const soltar = servidor.retener('anular_compra');
+  await abrirCompra(/^Pan francés/);
+  await preguntarSiAnula();
+  await tocarY(C.si);
+  await ir('/ingreso');
+  await llenarIngreso(MARIA.celular, '135790');
+  await tocar('Ingresar');
+  await avanzar(1000);
+  const suya = await llegan50('recibir_mercaderia', true);
+  soltar({ status: 201, cuerpo: { producto: { ...PAN, stock: 46, version: 2 }, resto: true } });
+  await avanzar(1000);
+  expect(await llegan50('recibir_mercaderia', false)).toBe(suya);
+  dice('Ya estaba guardado de antes');
+  // Sumó una sola vez.
+  expect(enElCelular(PAN.id)).toBe(146);
+});
+
+it('se perdieron la respuesta de la llegada y la de anularla: el segundo intento ya la suma', async () => {
+  servidor.comprasDelDueno = [];
+  await abrirCon(servidor, `/producto/${PAN.id}`, HOY, conPanes(46));
+  const primera = await llegan50('recibir_mercaderia_dueno', true);
+  servidor.comprasDelDueno = losPanes(primera);
+  await ir('/gastos');
+  await lado('Compras');
+  await abrirCompra(/^Pan francés/);
+  await preguntarSiAnula();
+  servidor.responder('anular_compra', 'se_pierde');
+  await tocarY(C.si);
+  await tocarY(C.no);
+  // Aceptado: este celular no sabe que se anuló. Lo dice y ofrece anotarla otra vez.
+  expect(await llegan50('recibir_mercaderia_dueno', false)).toBe(primera);
+  dice('Ya estaba guardado de antes', 'toca «Llegó más» otra vez');
+  expect(enElCelular(PAN.id)).toBe(46);
+  expect(await llegan50('recibir_mercaderia_dueno', false)).not.toBe(primera);
+  dice('Listo. Ahora hay 96.');
+});
+
+// HALLAZGO (A2c, segunda ronda). Sin el nombre quiere decir «sin él» la primera vez, y «el que haya» al repetir.
+it('se guardó sin respuesta, borra a quién le compró y repite: no dice «Listo.» si el nombre quedó', async () => {
+  await verCompras();
+  await abrirCompra(/^Jabón/);
+  await escribir(C.cuanto, '10');
+  servidor.responder('completar_compra', 'se_pierde');
+  await tocarY(C.guardar);
+  dice(C.sinRespuestaAlGuardar);
+  await escribir(C.aQuien, '');
+  await tocarY(C.guardar);
+  const quedo = servidor.comprasDelDueno.find((c) => c.nombre === 'Jabón')!.proveedor;
+  if (quedo !== null) noDice('Listo.');
 });

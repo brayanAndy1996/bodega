@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT rol, activo FROM usuarios WHERE bodega_id = $1 AND id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rol",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "usuarios",
+            "name": "rol"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "activo",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "usuarios",
+            "name": "activo"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "cb97599c549a983506cfeb8c898bb33dff5a84c7f52c3a11d6a420ea7618bc09"
+}

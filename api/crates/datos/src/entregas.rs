@@ -36,7 +36,8 @@ impl Base {
                       floor(extract(epoch FROM s.cerrada_en) * 1000)::bigint AS cierre,
                       floor(extract(epoch FROM coalesce(s.apartada_en,
                           CASE WHEN s.motivo_cierre IN ('cerrado_por_el_dueno', 'retirado')
-                                    OR NOT u.activo
+                                    -- Bajar de plan no es un despido: lo que ya vendió no se marca.
+                                    OR NOT (u.activo OR u.por_plan)
                                THEN s.cerrada_en END)) * 1000)::bigint AS apartado,
                       floor(extract(epoch FROM now()) * 1000)::bigint AS "ahora!"
                  FROM sesiones s

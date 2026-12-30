@@ -1,35 +1,34 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT celular, pin_hash FROM usuarios WHERE bodega_id = $1 AND id = $2 AND activo",
+  "query": "SELECT bodega_id, id FROM usuarios\n          WHERE celular = $1 AND activo AND pin_hash IS NULL FOR NO KEY UPDATE",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "celular",
-        "type_info": "Text",
+        "name": "bodega_id",
+        "type_info": "Uuid",
         "origin": {
           "Table": {
             "table": "usuarios",
-            "name": "celular"
+            "name": "bodega_id"
           }
         }
       },
       {
         "ordinal": 1,
-        "name": "pin_hash",
-        "type_info": "Text",
+        "name": "id",
+        "type_info": "Uuid",
         "origin": {
           "Table": {
             "table": "usuarios",
-            "name": "pin_hash"
+            "name": "id"
           }
         }
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Uuid"
+        "Text"
       ]
     },
     "nullable": [
@@ -37,5 +36,5 @@
       false
     ]
   },
-  "hash": "ea8a7671f315bfac7c903652b2e56a814020b2d1ea41d5b392545114757cb58b"
+  "hash": "458307ebd8bf8173fe4d6e4f6b2d4dbe21274790a0942e72e5e40f8454e47ebb"
 }

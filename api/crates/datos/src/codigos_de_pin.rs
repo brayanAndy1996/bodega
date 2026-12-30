@@ -2,12 +2,13 @@
 //! RF-106; ADR 0015), con el rol `mb_plataforma`.
 
 use dominio::celulares::{Modelo, Plan};
+use sqlx::PgExecutor;
 use uuid::Uuid;
 
 use crate::acceso::agregar_sesion;
 use crate::administradores::{Hecho, anotar_del_panel};
 use crate::bitacora::insertar;
-use crate::celulares::dejar_solo_este;
+use crate::celulares::{abiertos, dejar_solo_este};
 use crate::intentos::olvidar_todos;
 use crate::suscripcion::terminar;
 use crate::{Accion, Base, ConPagos, DesdeElPanel, Detalle, Huella, Quien};
@@ -58,6 +59,27 @@ pub enum Liberada {
     NoExiste,
 }
 
+/// Guarda la huella de un código para esa persona, en lugar de la que tuviera. Da cuándo vence.
+pub(crate) async fn guardar_huella(
+    ejecutor: impl PgExecutor<'_>,
+    bodega: Uuid,
+    persona: Uuid,
+    huella: &Huella,
+) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"INSERT INTO codigos_de_pin (bodega_id, usuario_id, huella) VALUES ($1, $2, $3)
+           ON CONFLICT (bodega_id, usuario_id)
+              DO UPDATE SET huella = excluded.huella, creado_en = now()
+           RETURNING floor(extract(epoch FROM creado_en + interval '24 hours') * 1000)::bigint
+                         AS "vence!""#,
+        bodega,
+        persona,
+        &huella[..]
+    )
+    .fetch_one(ejecutor)
+    .await
+}
+
 impl Base {
     /// Guarda la huella de un código para el dueño activo de esa bodega, en lugar de la que tuviera, y
     /// lo anota. `huella` la calcula con el identificador de esa persona. No cambia nada más.
@@ -81,19 +103,7 @@ impl Base {
         let Some(dueno) = dueno else {
             return Ok(CodigoCreado::SinDueno);
         };
-        let huella = huella(dueno);
-        let vence = sqlx::query_scalar!(
-            r#"INSERT INTO codigos_de_pin (bodega_id, usuario_id, huella) VALUES ($1, $2, $3)
-               ON CONFLICT (bodega_id, usuario_id)
-                  DO UPDATE SET huella = excluded.huella, creado_en = now()
-               RETURNING floor(extract(epoch FROM creado_en + interval '24 hours') * 1000)::bigint
-                             AS "vence!""#,
-            bodega,
-            dueno,
-            &huella[..]
-        )
-        .fetch_one(&mut *tx)
-        .await?;
+        let vence = guardar_huella(&mut *tx, bodega, dueno, &huella(dueno)).await?;
         let detalle = Detalle {
             objeto: Some(dueno),
             ..Detalle::default()
@@ -137,6 +147,22 @@ impl Base {
         let Some((mut tx, plan)) = self.con_candado_si_existe(quien.bodega).await? else {
             return Ok(Restablecido::NoSirve);
         };
+        // La persona, antes que su código: otra bodega puede estar soltando su número sin este candado.
+        let es_dueno = sqlx::query_scalar!(
+            r#"SELECT rol = 'dueno' AS "es_dueno!" FROM usuarios
+                WHERE bodega_id = $1 AND id = $2 AND activo FOR NO KEY UPDATE"#,
+            quien.bodega,
+            quien.usuario
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(es_dueno) = es_dueno else {
+            return Ok(Restablecido::NoSirve);
+        };
+        // En Básico no entra ningún vendedor.
+        if !es_dueno && plan.tope_de_vendedores() == 0 {
+            return Ok(Restablecido::NoSirve);
+        }
         // De varios con el mismo código, los demás esperan el candado y ya no lo encuentran.
         let creado = sqlx::query_scalar!(
             r#"DELETE FROM codigos_de_pin
@@ -152,18 +178,15 @@ impl Base {
         let Some(creado) = creado else {
             return Ok(Restablecido::NoSirve);
         };
-        let cambiados = sqlx::query!(
-            "UPDATE usuarios SET pin_hash = $3 WHERE bodega_id = $1 AND id = $2 AND activo",
+        sqlx::query!(
+            "UPDATE usuarios SET pin_hash = $3 WHERE bodega_id = $1 AND id = $2",
             quien.bodega,
             quien.usuario,
             restablecer.pin_hash
         )
         .execute(&mut *tx)
-        .await?
-        .rows_affected();
-        if cambiados == 0 {
-            return Ok(Restablecido::NoSirve);
-        }
+        .await?;
+        let habia = abiertos(&mut *tx, quien.bodega, None).await?.len();
         // Las ya cerradas conservan cuándo y por qué, pero dejan de ser conocidas.
         sqlx::query!(
             "UPDATE sesiones
@@ -176,9 +199,17 @@ impl Base {
         )
         .execute(&mut *tx)
         .await?;
-        // En Negocio no se mira el tope: si no, cinco vendedores dejarían afuera al dueño.
         if plan == Plan::Basico {
             dejar_solo_este(&mut tx, quien).await?;
+        } else if !es_dueno {
+            // Al dueño no se le mira el tope: si no, cinco vendedores lo dejarían afuera. Los que tenía esta
+            // persona ya no cuentan y, como al entrar, si había de más no se empeora.
+            let quedan = abiertos(&mut *tx, quien.bodega, None).await?;
+            let este = quedan.iter().any(|a| a.dispositivo == quien.dispositivo);
+            let quedarian = quedan.len() + usize::from(!este);
+            if quedarian > plan.tope_de_celulares() as usize && quedarian > habia {
+                return Ok(Restablecido::Llena);
+            }
         }
         agregar_sesion(&mut *tx, quien, restablecer.sesion, restablecer.modelo).await?;
         insertar(&mut *tx, quien, Accion::PinRestablecido, Detalle::default()).await?;

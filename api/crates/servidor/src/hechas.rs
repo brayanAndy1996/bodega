@@ -11,7 +11,7 @@ use contratos::{
     AlAnular, Centimos, CodigoError, DatosAnulacion, ErrorApi, LineaGuardada, MedioDePago, Pago,
     SumaDelDia, VentaAnulada, VentaDeLista, VentaDetalle, VentasDelDia,
 };
-use datos::{Anulada, DelDia, EnLista, Hecha, LineaHecha, Modo};
+use datos::{Anulada, DelDia, EnLista, Hecha, LineaHecha, Modo, Puede};
 use dominio::Dinero;
 use dominio::dia::Dia;
 use dominio::ventas::Medio;
@@ -226,7 +226,7 @@ pub async fn anular(
     }
     let quien = sesion?.quien;
     let anular = async {
-        let mut escritura = estado.base.escribir(quien.bodega).await?;
+        let mut escritura = estado.base.escribir_como(quien, Puede::Cualquiera).await?;
         let anulada = escritura.anular(quien, id, hora).await?;
         // A quién se le fió, como quedó: se lee antes de soltar el candado.
         let de_quien = match &anulada {

@@ -90,7 +90,7 @@ pub struct SumaDeGastos {
 }
 
 /// Una llegada, con lo que se pagó si se sabe.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct CompraHecha {
     pub id: Uuid,
     pub producto: Uuid,
@@ -105,6 +105,21 @@ pub struct CompraHecha {
     pub dia: String,
     /// El nombre del vendedor que la anotó. Vacío si fue el dueño.
     pub anoto: Option<String>,
+}
+
+// A mano, como en `Gasto`: `anoto` es el nombre de una persona, y el proveedor puede serlo.
+impl fmt::Debug for CompraHecha {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("CompraHecha")
+            .field("id", &self.id)
+            .field("producto", &self.producto)
+            .field("nombre", &self.nombre)
+            .field("por_kilo", &self.por_kilo)
+            .field("cantidad", &self.cantidad)
+            .field("pagado", &self.pagado)
+            .field("dia", &self.dia)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Las compras de un mes. No trae lo que anotó un vendedor.

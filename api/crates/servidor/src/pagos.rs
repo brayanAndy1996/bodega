@@ -8,7 +8,7 @@ use axum::http::StatusCode;
 use contratos::{
     AnularPago, ChoqueCliente, CodigoError, DatosPago, ErrorApi, MedioDeCobro, PagoGuardado,
 };
-use datos::{DeCuenta, Pagado, PagoAnulado, PagoDeCliente};
+use datos::{DeCuenta, Pagado, PagoAnulado, PagoDeCliente, Puede};
 use dominio::pagos::monto_de_pago;
 use dominio::ventas::Medio;
 use uuid::Uuid;
@@ -72,7 +72,7 @@ pub async fn pagar(
         medio,
     };
     let anotar = async {
-        let mut escritura = estado.base.escribir(quien.bodega).await?;
+        let mut escritura = estado.base.escribir_como(quien, Puede::Cualquiera).await?;
         let pagado = escritura.pagar(quien, pago).await?;
         if matches!(pagado, Pagado::Nuevo(..)) {
             escritura.confirmar().await?;
@@ -119,7 +119,7 @@ pub async fn anular(
     let Json(AnularPago {}) = cuerpo?;
     let Dueno(quien) = dueno?;
     let anular = async {
-        let mut escritura = estado.base.escribir(quien.bodega).await?;
+        let mut escritura = estado.base.escribir_como(quien, Puede::Dueno).await?;
         let anulado = escritura.anular_pago(quien, id).await?;
         if matches!(anulado, PagoAnulado::Nuevo(..)) {
             escritura.confirmar().await?;

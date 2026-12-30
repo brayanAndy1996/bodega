@@ -8,7 +8,7 @@ use contratos::{
     BodegaPropia, CambioPin, CodigoError, ErrorApi, Ingreso, Registro, Rol, SesionAbierta, Todas,
     Token, TopeDeCelulares,
 };
-use datos::{Alta, Apertura, Cuenta, Entrada, Huella, NuevoPin, Quien, ResultadoAlta};
+use datos::{Alta, Apertura, Cuenta, Entrada, Huella, NuevoPin, Persona, Quien, ResultadoAlta};
 use dominio::acceso::{Celular, NombreBodega, PinRechazado, revisar_pin_nuevo, tiene_forma_de_pin};
 use dominio::celulares::Modelo;
 use tokio::task::JoinHandle;
@@ -401,6 +401,51 @@ pub async fn salir(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// La persona que hace el pedido, con su celular ya leído.
+pub(crate) async fn con_su_celular(
+    estado: &Estado,
+    quien: Quien,
+) -> Result<(Persona, Celular), Fallo> {
+    let persona = a_tiempo(estado.base.persona(quien)).await?;
+    let persona = persona.ok_or(CodigoError::SesionCerrada)?;
+    let celular = Celular::leer(&persona.celular)
+        .ok_or_else(|| Fallo::interno("un celular guardado no tiene su forma"))?;
+    Ok((persona, celular))
+}
+
+/// Compara el PIN que escribió quien ya tiene su sesión abierta, y lo cuenta (spec 003, «Cambiar mi PIN»).
+/// Errado, es un 403; si acertó, su intento se está devolviendo.
+pub(crate) async fn probar_su_pin(
+    estado: &Estado,
+    conexion: &Conexion,
+    quien: Quien,
+    (persona, celular): (&Persona, &Celular),
+    pin: &str,
+    espera: Espera,
+) -> Result<JoinHandle<()>, Fallo> {
+    let filas = estado
+        .filas
+        .tomar_las_dos(conexion, celular, true, espera.limite)
+        .await?;
+    let contadores = [estado
+        .intentos
+        .de_conocido(quien.usuario, quien.dispositivo)];
+    let prueba = estado.intentos.probar(
+        filas,
+        (celular, Some(quien.dispositivo)),
+        &contadores,
+        &[],
+        estado.pines.coincide(pin, Some(&persona.pin_hash), espera),
+    );
+    match prueba.await? {
+        Prueba::Acierto(devuelto) => Ok(devuelto),
+        Prueba::Error(anotado) => {
+            anotado?;
+            Err(CodigoError::PinActualErrado.into())
+        }
+    }
+}
+
 /// Cambia el PIN de quien hace el pedido y cierra sus otras sesiones.
 #[utoipa::path(
     put,
@@ -434,39 +479,15 @@ pub async fn cambiar_pin(
     if actual == nuevo {
         return Err(CodigoError::PinIgual.into());
     }
-    let persona = a_tiempo(estado.base.persona(quien)).await?;
-    let persona = persona.ok_or(CodigoError::SesionCerrada)?;
-    let celular = Celular::leer(&persona.celular)
-        .ok_or_else(|| Fallo::interno("un celular guardado no tiene su forma"))?;
+    let (persona, celular) = con_su_celular(&estado, quien).await?;
     revisar_pin_nuevo(nuevo, &celular).map_err(pin_rechazado)?;
 
     let espera = Espera {
         reservado: true,
         limite: limite_de_espera(),
     };
-    let filas = estado
-        .filas
-        .tomar_las_dos(&conexion, &celular, true, espera.limite)
-        .await?;
-    let contadores = [estado
-        .intentos
-        .de_conocido(quien.usuario, quien.dispositivo)];
-    let prueba = estado.intentos.probar(
-        filas,
-        (&celular, Some(quien.dispositivo)),
-        &contadores,
-        &[],
-        estado
-            .pines
-            .coincide(actual, Some(&persona.pin_hash), espera),
-    );
-    let devuelto = match prueba.await? {
-        Prueba::Acierto(devuelto) => devuelto,
-        Prueba::Error(anotado) => {
-            anotado?;
-            return Err(CodigoError::PinActualErrado.into());
-        }
-    };
+    let suyo = (&persona, &celular);
+    let devuelto = probar_su_pin(&estado, &conexion, quien, suyo, actual, espera).await?;
     let nuevo = estado.pines.cifrar(nuevo, espera).await?;
     let nuevo = NuevoPin {
         quien,

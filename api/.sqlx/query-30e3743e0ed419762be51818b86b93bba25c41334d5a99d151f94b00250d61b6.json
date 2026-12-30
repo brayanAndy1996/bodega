@@ -1,0 +1,71 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.dispositivo,\n                  (array_agg(s.id ORDER BY s.creada_en DESC, s.id DESC))[1] AS \"id!\",\n                  (array_agg(s.modelo ORDER BY s.creada_en DESC, s.id DESC))[1] AS modelo,\n                  floor(extract(epoch FROM max(s.creada_en)) * 1000)::bigint AS \"entro!\",\n                  floor(extract(epoch FROM max(s.usada_en)) * 1000)::bigint AS \"usado!\",\n                  coalesce(bool_or(s.huella = $2), false) AS \"este!\",\n                  (array_agg(CASE WHEN u.rol = 'vendedor' THEN coalesce(u.nombre, 'Vendedor') END\n                             ORDER BY s.creada_en DESC, s.id DESC))[1] AS persona\n             FROM sesiones s\n             JOIN usuarios u ON u.bodega_id = s.bodega_id AND u.id = s.usuario_id\n            WHERE s.bodega_id = $1 AND s.cerrada_en IS NULL AND u.activo\n              AND s.usada_en > now() - interval '90 days'\n            GROUP BY s.dispositivo\n            ORDER BY 6 DESC, 5 DESC, 4 DESC, 2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "dispositivo",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "sesiones",
+            "name": "dispositivo"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "modelo",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "entro!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "usado!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "este!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "persona",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "30e3743e0ed419762be51818b86b93bba25c41334d5a99d151f94b00250d61b6"
+}

@@ -45,7 +45,10 @@ impl Plan {
 
     /// Cuántos vendedores pueden tener acceso a la vez (RF-102).
     pub fn tope_de_vendedores(self) -> u32 {
-        todo!("spec 023, B1")
+        match self {
+            Self::Basico => 0,
+            Self::Negocio => 10,
+        }
     }
 }
 

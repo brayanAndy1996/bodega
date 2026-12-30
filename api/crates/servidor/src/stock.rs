@@ -8,7 +8,7 @@ use contratos::{
     Centimos, ChoqueProducto, CodigoError, Costo, DatosCorreccion, DatosLlegada, DatosLlegadaDueno,
     DatosProductoDueno, ErrorApi, MotivoCorreccion, Producto, ProductoDueno, SeVendePor,
 };
-use datos::{Correccion, DeCompra, Llegada, Motivo, Movido, Quien};
+use datos::{Correccion, DeCompra, Llegada, Motivo, Movido, Puede, Quien};
 use dominio::productos::precio_de_venta;
 use dominio::stock::{Compra, Proveedor, cantidad_contada, cantidad_que_llega, lo_pagado};
 use uuid::Uuid;
@@ -53,6 +53,10 @@ async fn anotar_llegada(
     pedido: DatosLlegada,
     del_dueno: Option<(Option<Centimos>, Option<String>)>,
 ) -> Result<(StatusCode, ProductoDueno), Fallo> {
+    let puede = match del_dueno {
+        Some(_) => Puede::Dueno,
+        None => Puede::Cualquiera,
+    };
     let por_kilo = pedido.se_vende_por == SeVendePor::Kilo;
     let cantidad =
         cantidad_que_llega(pedido.cantidad, por_kilo).ok_or(CodigoError::CantidadInvalida)?;
@@ -82,7 +86,7 @@ async fn anotar_llegada(
         }),
     };
     let guardar = async {
-        let mut escritura = estado.base.escribir(quien.bodega).await?;
+        let mut escritura = estado.base.escribir_como(quien, puede).await?;
         let movido = escritura.recibir(quien, llegada).await?;
         let visto = escritura.producto_con_costo(llegada.producto).await?;
         if matches!(movido, Movido::Nuevo(_)) {
@@ -159,8 +163,8 @@ pub async fn guardar_como_dueno(
     let Json(pedido) = cuerpo?;
     let datos = sin_stock_al_editar(pedido.datos)?;
     let Dueno(quien) = dueno?;
-    let (http, guardado) =
-        guardar_producto(&estado, quien, id, datos, pedido.costo, pedido.costo_visto).await?;
+    let costo = Some((pedido.costo, pedido.costo_visto));
+    let (http, guardado) = guardar_producto(&estado, quien, id, datos, costo).await?;
     Ok((http, Json(guardado)))
 }
 
@@ -285,7 +289,7 @@ pub async fn corregir(
         motivo,
     };
     let guardar = async {
-        let mut escritura = estado.base.escribir(quien.bodega).await?;
+        let mut escritura = estado.base.escribir_como(quien, Puede::Cualquiera).await?;
         let movido = escritura.corregir_stock(quien, datos).await?;
         if matches!(movido, Movido::Nuevo(_)) {
             escritura.confirmar().await?;

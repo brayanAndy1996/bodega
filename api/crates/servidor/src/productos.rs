@@ -8,7 +8,7 @@ use contratos::{
     Centimos, ChoqueProducto, CodigoError, Costo, DatosProducto, ErrorApi, ListaProductos,
     Producto, ProductoDueno, SeVendePor,
 };
-use datos::{Guardado, Quien};
+use datos::{Guardado, Puede, Quien};
 use dominio::dia::Dia;
 use dominio::productos::{Codigo, NombreProducto, precio_de_venta};
 use dominio::stock::{Compra, cantidad_contada, cantidad_de_aviso, lo_pagado};
@@ -116,7 +116,7 @@ pub async fn guardar(
     let Json(pedido) = cuerpo?;
     let pedido = sin_stock_al_editar(pedido)?;
     let quien = sesion?.quien;
-    let (http, guardado) = guardar_producto(&estado, quien, id, pedido, None, None).await?;
+    let (http, guardado) = guardar_producto(&estado, quien, id, pedido, None).await?;
     Ok((http, Json(guardado.producto)))
 }
 
@@ -146,16 +146,20 @@ pub(crate) fn fecha_de_vencimiento(vence: Option<&str>) -> Result<Option<Dia>, F
     Ok(vence)
 }
 
-/// Lo que comparten las dos rutas de guardar: revisa lo escrito y lo guarda. El costo que
-/// devuelve solo puede salir por `/v1/dueno/`.
+/// Lo que comparten las dos rutas de guardar: revisa lo escrito y lo guarda. `del_dueno` es el
+/// costo y el que se veía; `None` en la ruta de todos. El que devuelve solo puede salir por `/v1/dueno/`.
 pub(crate) async fn guardar_producto(
     estado: &Estado,
     quien: Quien,
     id: Uuid,
     pedido: DatosProducto,
-    costo: Option<Centimos>,
-    costo_visto: Option<Costo>,
+    del_dueno: Option<(Option<Centimos>, Option<Costo>)>,
 ) -> Result<(StatusCode, ProductoDueno), Fallo> {
+    let puede = match del_dueno {
+        Some(_) => Puede::Dueno,
+        None => Puede::Cualquiera,
+    };
+    let (costo, costo_visto) = del_dueno.unwrap_or_default();
     let codigo = match &pedido.codigo {
         Some(texto) => Some(Codigo::leer(texto).ok_or(CodigoError::CodigoInvalido)?),
         None => None,
@@ -195,7 +199,7 @@ pub(crate) async fn guardar_producto(
     };
     // Un solo plazo para toda la transacción: al vencer, o sin confirmar, se deshace.
     let guardar = async {
-        let mut escritura = estado.base.escribir(quien.bodega).await?;
+        let mut escritura = estado.base.escribir_como(quien, puede).await?;
         let guardado = escritura.guardar_producto(quien, datos).await?;
         let visto = escritura.producto_con_costo(id).await?;
         if matches!(guardado, Guardado::Creado(_) | Guardado::Editado(_)) {

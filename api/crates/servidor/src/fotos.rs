@@ -14,7 +14,7 @@ use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use contratos::{ChoqueProducto, CodigoError, ErrorApi, Producto};
-use datos::ConFoto;
+use datos::{ConFoto, Puede};
 use image::codecs::jpeg::{JpegDecoder, JpegEncoder};
 use image::{DynamicImage, ImageDecoder, Limits};
 use tokio::sync::Semaphore;
@@ -372,7 +372,10 @@ async fn recibir_y_poner(
 
     // Se suelta sin confirmar: solo se mira, con el candado.
     let mirar = async {
-        let mut escritura = estado.base.escribir(bodega).await?;
+        let mut escritura = estado
+            .base
+            .escribir_como(sesion.quien, Puede::Cualquiera)
+            .await?;
         let solo_ver = escritura.esta_en_solo_ver();
         Ok((escritura.fotos_en_uso(producto).await?, solo_ver))
     };
@@ -409,7 +412,10 @@ async fn recibir_y_poner(
         .await?;
 
     let anotar = async {
-        let mut escritura = estado.base.escribir(bodega).await?;
+        let mut escritura = estado
+            .base
+            .escribir_como(sesion.quien, Puede::Cualquiera)
+            .await?;
         let puesta = match escritura.poner_foto(producto, foto, antes).await {
             // Otro producto la tomó mientras se escribía el archivo.
             Err(datos::Error::Database(error)) if error.constraint() == Some("productos_foto") => {
@@ -479,7 +485,10 @@ pub async fn quitar(
     };
     puesto.sigue_abierta(&sesion).await?;
     let quitar = async {
-        let mut escritura = estado.base.escribir(bodega).await?;
+        let mut escritura = estado
+            .base
+            .escribir_como(sesion.quien, Puede::Cualquiera)
+            .await?;
         let quitada = escritura.quitar_foto(producto, foto).await?;
         let (_, en_uso) = escritura.fotos_en_uso(producto).await?;
         if matches!(quitada, ConFoto::Lista(_)) {

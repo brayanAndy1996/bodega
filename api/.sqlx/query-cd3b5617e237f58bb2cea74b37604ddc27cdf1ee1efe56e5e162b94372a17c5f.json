@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE sesiones s SET cerrada_en = now(), motivo_cierre = 'cambio_de_plan'\n           FROM usuarios u\n          WHERE s.bodega_id = $1 AND s.cerrada_en IS NULL\n            AND u.bodega_id = s.bodega_id AND u.id = s.usuario_id AND u.rol = 'vendedor'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cd3b5617e237f58bb2cea74b37604ddc27cdf1ee1efe56e5e162b94372a17c5f"
+}

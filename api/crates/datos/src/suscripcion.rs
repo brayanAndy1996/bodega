@@ -11,6 +11,7 @@ use uuid::Uuid;
 use crate::administradores::{Hecho, anotar_del_panel, que_siga_abierta};
 use crate::celulares::{dejar_uno, leer_plan};
 use crate::gastos::escrito_el_dia;
+use crate::vendedores::quitar_por_plan;
 use crate::{Base, DesdeElPanel, Detalle};
 
 /// Cuántas bodegas lleva cada página.
@@ -421,8 +422,8 @@ impl Base {
         Ok(vista)
     }
 
-    /// Anota el pago, que mueve el plan y la fecha; al quedar en Básico cierra los demás celulares, y
-    /// lo anota en la bitácora. Todo o nada (`valores.md`, «Activar y deshacer»).
+    /// Anota el pago, que mueve el plan y la fecha; al quedar en Básico les quita el acceso a los
+    /// vendedores y cierra los demás celulares, y lo anota en la bitácora. Todo o nada (`valores.md`, «Activar y deshacer»).
     pub async fn activar(
         &self,
         desde: DesdeElPanel,
@@ -487,6 +488,7 @@ impl Base {
         .execute(&mut *tx)
         .await?;
         if (plan, activacion.plan) == (Plan::Negocio, Plan::Basico) {
+            quitar_por_plan(&mut tx, bodega).await?;
             dejar_uno(&mut tx, bodega).await?;
         }
         let detalle = Detalle {
@@ -547,6 +549,7 @@ impl Base {
             return Ok(Deshecha::Cambiada);
         };
         if (plan, leer_plan(&vuelve_a)?) == (Plan::Negocio, Plan::Basico) {
+            quitar_por_plan(&mut tx, bodega).await?;
             dejar_uno(&mut tx, bodega).await?;
         }
         let detalle = Detalle {

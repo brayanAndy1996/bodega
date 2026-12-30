@@ -1,0 +1,93 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH suyos AS (\n               SELECT u.*, row_number() OVER (PARTITION BY activo ORDER BY creado_en DESC, id DESC) AS puesto\n                 FROM usuarios u\n                WHERE bodega_id = $1 AND rol = 'vendedor' AND ($2::uuid IS NULL OR id = $2))\n           SELECT u.id AS \"id!\", coalesce(u.nombre, 'Vendedor') AS \"nombre!\", u.celular AS \"celular!\",\n                  u.activo AS \"activo!\", u.por_plan AS \"por_plan!\",\n                  u.pin_hash IS NOT NULL AS \"tiene_pin!\",\n                  (SELECT floor(extract(epoch FROM c.creado_en + interval '24 hours') * 1000)::bigint\n                     FROM codigos_de_pin c\n                    WHERE c.bodega_id = u.bodega_id AND c.usuario_id = u.id AND u.activo\n                      AND c.creado_en > now() - interval '24 hours') AS codigo_vence,\n                  (SELECT floor(extract(epoch FROM max(s.usada_en)) * 1000)::bigint\n                     FROM sesiones s\n                    WHERE s.bodega_id = u.bodega_id AND s.usuario_id = u.id) AS usado\n             FROM suyos u\n            WHERE u.activo OR u.puesto <= 20\n            ORDER BY u.activo DESC, CASE WHEN NOT u.activo THEN u.puesto END,\n                     lower(regexp_replace(normalize(u.nombre, NFD), '[\\u0300-\\u036f]', '', 'g')),\n                     u.creado_en, u.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "usuarios",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "nombre!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "celular!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "usuarios",
+            "name": "celular"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "activo!",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "usuarios",
+            "name": "activo"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "por_plan!",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "usuarios",
+            "name": "por_plan"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "tiene_pin!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "codigo_vence",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "usado",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      false,
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "e17dc0786b53cb0bc151a0c161a382603b313d90abe0289c72b99677fab6c173"
+}

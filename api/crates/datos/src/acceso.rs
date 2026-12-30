@@ -9,6 +9,7 @@ use crate::bitacora::insertar;
 use crate::celulares::{
     a_la_vista, abiertos, cerrar_dispositivo, cerrar_los_demas, dejar_solo_este, dispositivo_de,
 };
+use crate::vendedores::soltar_numero;
 use crate::{Accion, Base, CelularAbierto, Detalle, Rol};
 
 /// Huella SHA-256 de un token.
@@ -70,7 +71,7 @@ pub struct Entrada<'a> {
 pub enum Apertura {
     /// `cerrados`: cuántos celulares abiertos cerró `cerrar_los_demas`.
     Abierta { cerrados: u32 },
-    /// La persona ya no está activa o su PIN ya no es el que se comparó.
+    /// La persona ya no está activa, su PIN ya no es el que se comparó, o es un vendedor en Básico.
     NoEntra,
     /// Plan Negocio con todos los celulares ocupados. Van solo si quien entra es el dueño.
     Llena(Vec<CelularAbierto>),
@@ -129,6 +130,7 @@ impl Base {
         if bodegas == 0 {
             return Ok(ResultadoAlta::YaExiste);
         }
+        soltar_numero(&mut tx, alta.celular.cifras()).await?;
         let usuario = sqlx::query_scalar!(
             "INSERT INTO usuarios (bodega_id, celular, rol, pin_hash)
              VALUES ($1, $2, 'dueno', $3) ON CONFLICT DO NOTHING RETURNING id",
@@ -161,7 +163,7 @@ impl Base {
     /// La cuenta activa de un celular, si tiene.
     pub async fn cuenta(&self, celular: &Celular) -> Result<Option<Cuenta>, sqlx::Error> {
         let fila = sqlx::query!(
-            "SELECT u.bodega_id AS bodega, b.nombre AS nombre_bodega, u.id AS usuario, u.pin_hash
+            "SELECT u.bodega_id AS bodega, b.nombre AS nombre_bodega, u.id AS usuario, u.pin_hash, u.rol
                FROM usuarios u
                JOIN bodegas b ON b.id = u.bodega_id
               WHERE u.celular = $1 AND u.activo",
@@ -169,23 +171,12 @@ impl Base {
         )
         .fetch_optional(&self.plataforma)
         .await?;
-        // Spec 023, B1: que `rol` salga de la misma consulta, y que `pin_hash` pueda venir vacío. Sin cuenta se
-        // pregunta igual, por nadie: así hace el mismo trabajo.
-        let (bodega, usuario) = fila.as_ref().map_or((Uuid::nil(), Uuid::nil()), |fila| {
-            (fila.bodega, fila.usuario)
-        });
-        let quien = Quien {
-            bodega,
-            usuario,
-            dispositivo: Uuid::nil(),
-        };
-        let es_dueno = self.es_dueno(quien).await?;
         Ok(fila.map(|fila| Cuenta {
-            bodega,
+            bodega: fila.bodega,
             nombre_bodega: fila.nombre_bodega,
-            usuario,
-            pin_hash: Some(fila.pin_hash),
-            rol: if es_dueno { Rol::Dueno } else { Rol::Vendedor },
+            usuario: fila.usuario,
+            pin_hash: fila.pin_hash,
+            rol: Rol::leer(&fila.rol),
         }))
     }
 
@@ -227,6 +218,10 @@ impl Base {
         let Some(es_dueno) = es_dueno else {
             return Ok(Apertura::NoEntra);
         };
+        // En Básico no entra ningún vendedor. Se mira antes de cerrar nada: si no, sacaría al dueño.
+        if !es_dueno && plan.tope_de_vendedores() == 0 {
+            return Ok(Apertura::NoEntra);
+        }
         let mut cerrados = 0;
         match plan {
             // No queda otro celular: el plan y el tope no tienen qué mirar.
@@ -267,7 +262,9 @@ impl Base {
     pub async fn persona(&self, quien: Quien) -> Result<Option<Persona>, sqlx::Error> {
         sqlx::query_as!(
             Persona,
-            "SELECT celular, pin_hash FROM usuarios WHERE bodega_id = $1 AND id = $2 AND activo",
+            // Quien tiene una sesión ya creó su PIN.
+            r#"SELECT celular, pin_hash AS "pin_hash!" FROM usuarios
+                WHERE bodega_id = $1 AND id = $2 AND activo AND pin_hash IS NOT NULL"#,
             quien.bodega,
             quien.usuario
         )

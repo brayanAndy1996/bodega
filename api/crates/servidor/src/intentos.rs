@@ -175,6 +175,11 @@ impl Intentos {
         self.contador(Tipo::CodigosDePin, &con_su_sal(administrador, sal))
     }
 
+    /// Los que crea el dueño de una bodega para sus vendedores, aparte de los del administrador.
+    pub(crate) fn de_codigos_de_vendedores(&self, bodega: Uuid) -> Contador {
+        self.contador(Tipo::CodigosDePin, &bodega.to_string())
+    }
+
     /// Los números que libera un administrador, aparte de sus códigos.
     pub(crate) fn de_numeros_liberados(&self, administrador: Uuid, sal: &[u8; 16]) -> Contador {
         self.contador(Tipo::NumerosLiberados, &con_su_sal(administrador, sal))

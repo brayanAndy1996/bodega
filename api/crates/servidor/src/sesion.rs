@@ -80,9 +80,9 @@ impl Vista {
 }
 
 impl Sesion {
-    /// Pregunta otra vez, para quien esperó su turno: mientras tanto pudieron cerrar la sesión o, si
-    /// la ruta es `del_dueno`, cambiarle el rol. Da con qué responder si ya no puede. Quien llama
-    /// pone el plazo.
+    /// Pregunta otra vez, para quien esperó su turno: mientras tanto pudieron cerrar la sesión o
+    /// quitarle el acceso. Si la ruta es `del_dueno`, mira también que lo sea. Da con qué responder si ya
+    /// no puede. Quien llama pone el plazo.
     pub(crate) async fn ya_no_puede(
         &self,
         estado: &Estado,
@@ -122,7 +122,6 @@ impl FromRequestParts<Estado> for Dueno {
 
     async fn from_request_parts(pedido: &mut Parts, estado: &Estado) -> Result<Self, Fallo> {
         let quien = Sesion::from_request_parts(pedido, estado).await?.quien;
-        // Se mira en cada pedido: el rol puede cambiar con la sesión abierta.
         if !a_tiempo(estado.base.es_dueno(quien)).await? {
             return Err(CodigoError::SoloDueno.into());
         }

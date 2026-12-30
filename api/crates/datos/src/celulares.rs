@@ -1,15 +1,17 @@
 //! Los celulares con la sesión abierta en una bodega, con el rol `mb_plataforma` (spec 013,
 //! ADR 0008). Un celular es un `dispositivo`, aunque tenga varias sesiones o entren varias personas.
 
+use std::fmt;
+
 use dominio::celulares::Plan;
 use sqlx::{PgConnection, PgExecutor, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::bitacora::insertar;
-use crate::{Accion, Base, Detalle, Huella, Quien};
+use crate::{Accion, Base, Detalle, Huella, Quien, Rol};
 
 /// Un celular con alguna sesión que sirve. No dice su `dispositivo`: quien lo copie entraría como él.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct CelularAbierto {
     /// El de su sesión más nueva.
     pub id: Uuid,
@@ -22,6 +24,19 @@ pub struct CelularAbierto {
     pub este: bool,
     /// El vendedor de esa sesión. Vacío si es el dueño.
     pub persona: Option<String>,
+}
+
+// A mano: el nombre del vendedor no debe llegar a un registro.
+impl fmt::Debug for CelularAbierto {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("CelularAbierto")
+            .field("id", &self.id)
+            .field("modelo", &self.modelo)
+            .field("entro", &self.entro)
+            .field("usado", &self.usado)
+            .field("este", &self.este)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Los de una bodega, como los ve el dueño: primero el suyo y después del último usado al más
@@ -66,6 +81,23 @@ pub enum Cierre {
     Retirado,
 }
 
+/// Qué contarle a esa persona de un cierre. A quien ya no tiene acceso, solo lo que se lo quitó.
+pub(crate) fn leer_cierre(motivo: Option<&str>, rol: Rol, activo: bool) -> Option<Cierre> {
+    match (motivo?, rol) {
+        ("retirado", _) => Some(Cierre::Retirado),
+        ("numero_liberado", Rol::Dueno) => Some(Cierre::NumeroLiberado),
+        ("numero_liberado", Rol::Vendedor) => Some(Cierre::BodegaLiberada),
+        ("cambio_de_plan", Rol::Vendedor) => Some(Cierre::PlanSinVendedores),
+        _ if !activo => None,
+        ("cambio_de_plan", Rol::Dueno) => Some(Cierre::CambioDePlan),
+        ("otro_celular", _) => Some(Cierre::OtroCelular),
+        ("cerrado_por_el_dueno", _) => Some(Cierre::Dueno),
+        ("pin_restablecido", Rol::Dueno) => Some(Cierre::PinRestablecido),
+        ("pin_restablecido", Rol::Vendedor) => Some(Cierre::PinDeVendedor),
+        _ => None,
+    }
+}
+
 /// Un celular abierto y su `dispositivo`, que no sale de este crate.
 pub(crate) struct Abierto {
     pub(crate) dispositivo: Uuid,
@@ -97,7 +129,9 @@ pub(crate) async fn abiertos(
                   (array_agg(s.modelo ORDER BY s.creada_en DESC, s.id DESC))[1] AS modelo,
                   floor(extract(epoch FROM max(s.creada_en)) * 1000)::bigint AS "entro!",
                   floor(extract(epoch FROM max(s.usada_en)) * 1000)::bigint AS "usado!",
-                  coalesce(bool_or(s.huella = $2), false) AS "este!"
+                  coalesce(bool_or(s.huella = $2), false) AS "este!",
+                  (array_agg(CASE WHEN u.rol = 'vendedor' THEN coalesce(u.nombre, 'Vendedor') END
+                             ORDER BY s.creada_en DESC, s.id DESC))[1] AS persona
              FROM sesiones s
              JOIN usuarios u ON u.bodega_id = s.bodega_id AND u.id = s.usuario_id
             WHERE s.bodega_id = $1 AND s.cerrada_en IS NULL AND u.activo
@@ -117,8 +151,7 @@ pub(crate) async fn abiertos(
             entro: fila.entro,
             usado: fila.usado,
             este: fila.este,
-            // Spec 023, B1.
-            persona: None,
+            persona: fila.persona,
         },
     });
     Ok(abiertos.collect())
@@ -264,9 +297,9 @@ pub(crate) async fn dejar_uno(
 }
 
 impl Base {
-    /// Una transacción con el candado de la bodega (ADR 0007) y el plan que tiene. Entrar, cerrar un
-    /// celular, cambiar el PIN, crearlo con un código y liberar el número empiezan aquí, antes de tocar
-    /// otra fila: así no se traban.
+    /// Una transacción con el candado de la bodega (ADR 0007) y el plan que tiene. Entrar, salir de todo un
+    /// celular, cerrar uno, cambiar el PIN, crearlo con un código, liberar el número y dar o quitar acceso
+    /// empiezan aquí, antes de tocar otra fila: así no se traban.
     ///
     /// Falla con `RowNotFound` si la bodega no existe.
     pub(crate) async fn con_candado(
@@ -325,25 +358,18 @@ impl Base {
         }))
     }
 
-    /// Por qué ya no sirve ese token, si hay algo que contar y la persona sigue activa. Que se liberó su
-    /// número se dice igual: eso mismo la desactivó.
+    /// Por qué ya no sirve ese token, si hay algo que contarle a su persona.
     pub async fn por_que_se_cerro(&self, sesion: &Huella) -> Result<Option<Cierre>, sqlx::Error> {
-        let motivo = sqlx::query_scalar!(
-            "SELECT s.motivo_cierre
+        let sesion = sqlx::query!(
+            "SELECT s.motivo_cierre, u.rol, u.activo
                FROM sesiones s
                JOIN usuarios u ON u.bodega_id = s.bodega_id AND u.id = s.usuario_id
-              WHERE s.huella = $1 AND (u.activo OR s.motivo_cierre = 'numero_liberado')",
+              WHERE s.huella = $1",
             &sesion[..]
         )
         .fetch_optional(&self.plataforma)
         .await?;
-        Ok(match motivo.flatten().as_deref() {
-            Some("otro_celular") => Some(Cierre::OtroCelular),
-            Some("cerrado_por_el_dueno") => Some(Cierre::Dueno),
-            Some("cambio_de_plan") => Some(Cierre::CambioDePlan),
-            Some("pin_restablecido") => Some(Cierre::PinRestablecido),
-            Some("numero_liberado") => Some(Cierre::NumeroLiberado),
-            _ => None,
-        })
+        Ok(sesion
+            .and_then(|s| leer_cierre(s.motivo_cierre.as_deref(), Rol::leer(&s.rol), s.activo)))
     }
 }

@@ -11,7 +11,7 @@ use contratos::{
     CodigoError, Compra, ComprasDelMes, DatosGasto, ErrorApi, Gasto, GastosDelMes, QuitarGasto,
     SeVendePor, SumaDeCompras, SumaDeGastos,
 };
-use datos::{Anotado, GastoNuevo, Quitado};
+use datos::{Anotado, GastoNuevo, Puede, Quitado};
 use dominio::dia::{Dia, Mes};
 use dominio::gasto::{Concepto, monto_de_gasto};
 use uuid::Uuid;
@@ -176,7 +176,7 @@ pub async fn anotar(
         fecha,
     };
     let anotar = async {
-        let mut escritura = estado.base.escribir(quien.bodega).await?;
+        let mut escritura = estado.base.escribir_como(quien, Puede::Dueno).await?;
         let hoy = escritura.hoy().await?;
         let anotado = escritura.anotar_gasto(quien, hoy, nuevo).await?;
         if matches!(anotado, Anotado::Nuevo(_)) {
@@ -220,7 +220,7 @@ pub async fn quitar(
     let Json(QuitarGasto {}) = cuerpo?;
     let Dueno(quien) = dueno?;
     let quitar = async {
-        let mut escritura = estado.base.escribir(quien.bodega).await?;
+        let mut escritura = estado.base.escribir_como(quien, Puede::Dueno).await?;
         let quitado = escritura.quitar_gasto(quien, id).await?;
         if matches!(quitado, Quitado::Ahora(_)) {
             escritura.confirmar().await?;

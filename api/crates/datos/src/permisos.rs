@@ -1,5 +1,6 @@
 //! Qué puede hacer cada persona de una bodega (RF-061, ADR 0008 y 0017).
 
+use crate::celulares::leer_cierre;
 use crate::{Base, Cierre, Escritura, Quien};
 
 /// Qué es una persona en su bodega. Nadie cambia de rol.
@@ -7,6 +8,17 @@ use crate::{Base, Cierre, Escritura, Quien};
 pub enum Rol {
     Dueno,
     Vendedor,
+}
+
+impl Rol {
+    /// Como está guardado: la base solo admite esos dos.
+    pub(crate) fn leer(texto: &str) -> Self {
+        if texto == "dueno" {
+            Self::Dueno
+        } else {
+            Self::Vendedor
+        }
+    }
 }
 
 /// Quién puede guardar algo. Lo dice cada ruta al empezar a guardar.
@@ -59,8 +71,47 @@ impl Base {
         quien: Quien,
         puede: Puede,
     ) -> Result<Escritura, sqlx::Error> {
-        let _ = (quien, puede, no_se_guarda as fn(NoPuede) -> sqlx::Error);
-        todo!("spec 023, B1")
+        let mut escritura = self.escribir(quien.bodega).await?;
+        // Aparte del candado: así se ve lo que guardó quien lo tenía.
+        let persona = sqlx::query!(
+            "SELECT rol, activo FROM usuarios WHERE bodega_id = $1 AND id = $2",
+            quien.bodega,
+            quien.usuario
+        )
+        .fetch_optional(&mut *escritura.0.tx)
+        .await?;
+        let rol = persona.filter(|p| p.activo).map(|p| Rol::leer(&p.rol));
+        match (rol, puede) {
+            (Some(Rol::Dueno), _) | (Some(Rol::Vendedor), Puede::Cualquiera) => Ok(escritura),
+            (Some(Rol::Vendedor), Puede::Dueno) => {
+                escritura.0.tx.rollback().await?;
+                Err(no_se_guarda(NoPuede::NoEsDueno))
+            }
+            (None, _) => {
+                // Primero se suelta: con la transacción abierta, pedir otra conexión agotaría el grupo.
+                escritura.0.tx.rollback().await?;
+                let cierre = self.ultimo_cierre(quien).await?;
+                Err(no_se_guarda(NoPuede::SinAcceso(cierre)))
+            }
+        }
+    }
+
+    /// Por qué se cerró la última sesión que tuvo esa persona en ese celular.
+    async fn ultimo_cierre(&self, quien: Quien) -> Result<Option<Cierre>, sqlx::Error> {
+        let sesion = sqlx::query!(
+            "SELECT s.motivo_cierre, u.rol, u.activo
+               FROM sesiones s
+               JOIN usuarios u ON u.bodega_id = s.bodega_id AND u.id = s.usuario_id
+              WHERE s.bodega_id = $1 AND s.usuario_id = $2 AND s.dispositivo = $3
+              ORDER BY s.creada_en DESC, s.id DESC LIMIT 1",
+            quien.bodega,
+            quien.usuario,
+            quien.dispositivo
+        )
+        .fetch_optional(&self.plataforma)
+        .await?;
+        Ok(sesion
+            .and_then(|s| leer_cierre(s.motivo_cierre.as_deref(), Rol::leer(&s.rol), s.activo)))
     }
 
     /// `true` si es el dueño y sigue activo.

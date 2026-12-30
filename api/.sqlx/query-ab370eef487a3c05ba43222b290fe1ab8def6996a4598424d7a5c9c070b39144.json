@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE usuarios SET activo = false\n          WHERE bodega_id = $1 AND id = $2\n            AND NOT EXISTS (SELECT FROM codigos_de_pin\n                             WHERE bodega_id = $1 AND usuario_id = $2\n                               AND creado_en > now() - interval '24 hours')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ab370eef487a3c05ba43222b290fe1ab8def6996a4598424d7a5c9c070b39144"
+}

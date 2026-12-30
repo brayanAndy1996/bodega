@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE usuarios SET pin_hash = $3 WHERE bodega_id = $1 AND id = $2 AND activo",
+  "query": "UPDATE usuarios SET pin_hash = $3 WHERE bodega_id = $1 AND id = $2",
   "describe": {
     "columns": [],
     "parameters": {
@@ -12,5 +12,5 @@
     },
     "nullable": []
   },
-  "hash": "2429d4547acdf51a7befc4197183354f196cfdc171ab5b3730b6426313661874"
+  "hash": "fad1f37a98635db6ff9cc4c0a256555a48d7b842cd6d56ba7ba5382b6a5dcd10"
 }

@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n               SELECT FROM sesiones s\n                 JOIN usuarios u ON u.bodega_id = s.bodega_id AND u.id = s.usuario_id\n                WHERE s.huella = $1 AND s.bodega_id = $2 AND s.usuario_id = $3\n                  AND s.cerrada_en IS NULL AND s.usada_en > now() - interval '90 days'\n                  AND u.rol = 'dueno' AND u.activo) AS \"sigue!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sigue!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "86eb9ad5db0a8e1f13bbcb4b75dd0fd31d22d60e6b094040a7a25bfef8b70cb1"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM codigos_de_pin c USING usuarios u\n          WHERE c.bodega_id = $1\n            AND u.bodega_id = c.bodega_id AND u.id = c.usuario_id AND u.rol = 'vendedor'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d1262807644ded9ae0078da0e800a45119ad87c3e1ce623cf8359ba2cc8ea928"
+}

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO usuarios (bodega_id, id, celular, rol, nombre)\n             VALUES ($1, $2, $3, 'vendedor', $4) ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4f64040fec01fcade25beb860c25c1b14fa81f9be03166d6770a92cc32397292"
+}

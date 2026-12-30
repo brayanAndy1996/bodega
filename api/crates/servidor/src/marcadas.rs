@@ -9,7 +9,7 @@ use contratos::{
     CodigoError, ConOtroPrecio, Contado, DatosRevision, DeOtraForma, ErrorApi, Motivo, Revisadas,
     SeVendePor, VentaMarcada, VentasMarcadas,
 };
-use datos::{Marcada, PorQue};
+use datos::{Marcada, PorQue, Puede};
 use uuid::Uuid;
 
 use crate::Estado;
@@ -151,7 +151,7 @@ pub async fn revisar(
     }
     let Dueno(quien) = dueno?;
     let revisar = async {
-        let mut escritura = estado.base.escribir(quien.bodega).await?;
+        let mut escritura = estado.base.escribir_como(quien, Puede::Dueno).await?;
         let nuevas = escritura.revisar_marcadas(hasta).await?;
         escritura.confirmar_aunque_solo_ver().await?;
         Ok(nuevas)

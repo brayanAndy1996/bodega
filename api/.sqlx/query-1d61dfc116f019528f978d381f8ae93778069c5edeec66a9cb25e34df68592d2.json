@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.bodega_id, s.usuario_id, s.dispositivo,\n                      ceil(extract(epoch FROM s.creada_en) * 1000)::bigint AS \"inicio!\",\n                      floor(extract(epoch FROM s.cerrada_en) * 1000)::bigint AS cierre,\n                      floor(extract(epoch FROM coalesce(s.apartada_en,\n                          CASE WHEN s.motivo_cierre IN ('cerrado_por_el_dueno', 'retirado')\n                                    OR NOT u.activo\n                               THEN s.cerrada_en END)) * 1000)::bigint AS apartado,\n                      floor(extract(epoch FROM now()) * 1000)::bigint AS \"ahora!\"\n                 FROM sesiones s\n                 JOIN usuarios u ON u.bodega_id = s.bodega_id AND u.id = s.usuario_id\n                WHERE s.huella = $1 AND s.usada_en > now() - interval '90 days'\n                  AND CASE WHEN s.cerrada_en IS NULL THEN u.activo ELSE s.conocido END",
+  "query": "SELECT s.bodega_id, s.usuario_id, s.dispositivo,\n                      ceil(extract(epoch FROM s.creada_en) * 1000)::bigint AS \"inicio!\",\n                      floor(extract(epoch FROM s.cerrada_en) * 1000)::bigint AS cierre,\n                      floor(extract(epoch FROM coalesce(s.apartada_en,\n                          CASE WHEN s.motivo_cierre IN ('cerrado_por_el_dueno', 'retirado')\n                                    -- Bajar de plan no es un despido: lo que ya vendió no se marca.\n                                    OR NOT (u.activo OR u.por_plan)\n                               THEN s.cerrada_en END)) * 1000)::bigint AS apartado,\n                      floor(extract(epoch FROM now()) * 1000)::bigint AS \"ahora!\"\n                 FROM sesiones s\n                 JOIN usuarios u ON u.bodega_id = s.bodega_id AND u.id = s.usuario_id\n                WHERE s.huella = $1 AND s.usada_en > now() - interval '90 days'\n                  AND CASE WHEN s.cerrada_en IS NULL THEN u.activo ELSE s.conocido END",
   "describe": {
     "columns": [
       {
@@ -76,5 +76,5 @@
       null
     ]
   },
-  "hash": "b3393c8345da1aaaf88cef76dbea8bb01b9584853af08c63cf1a78e11edaafab"
+  "hash": "1d61dfc116f019528f978d381f8ae93778069c5edeec66a9cb25e34df68592d2"
 }

@@ -1,0 +1,54 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.motivo_cierre, u.rol, u.activo\n               FROM sesiones s\n               JOIN usuarios u ON u.bodega_id = s.bodega_id AND u.id = s.usuario_id\n              WHERE s.bodega_id = $1 AND s.usuario_id = $2 AND s.dispositivo = $3\n              ORDER BY s.creada_en DESC, s.id DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "motivo_cierre",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sesiones",
+            "name": "motivo_cierre"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "rol",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "usuarios",
+            "name": "rol"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "activo",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "usuarios",
+            "name": "activo"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "2568b0be91ac49eecc8eae56f624d9f6b643b5eebd6e446c561bae43378348d7"
+}

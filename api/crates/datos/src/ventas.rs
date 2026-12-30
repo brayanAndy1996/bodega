@@ -440,13 +440,13 @@ impl Escritura {
             "INSERT INTO ventas
                  (bodega_id, id, usuario_id, dispositivo, medio, monto_exacto, redondeo, total,
                   total_declarado, paga_con, cliente_id, hora_celular, reloj_celular, hora, cierre,
-                  marcas, version)
+                  marcas, entrego_id, version)
              SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
                     timestamptz 'epoch' + $12::bigint * interval '1 millisecond',
                     timestamptz 'epoch' + $13::bigint * interval '1 millisecond',
                     timestamptz 'epoch' + $14::bigint * interval '1 millisecond',
                     timestamptz 'epoch' + $15::bigint * interval '1 millisecond',
-                    $16, version
+                    $16, $17, version
                FROM bodegas WHERE id = $1",
             self.0.bodega,
             venta.id,
@@ -463,7 +463,8 @@ impl Escritura {
             venta.reloj,
             momento.hora,
             momento.cierre,
-            marcas
+            marcas,
+            (venta.entrego != quien.usuario).then_some(venta.entrego)
         )
         .execute(&mut *self.0.tx)
         .await?;

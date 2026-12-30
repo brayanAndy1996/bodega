@@ -11,7 +11,7 @@ use contratos::{
     Centimos, ChoqueCliente, Cliente, CodigoError, CuentaCliente, DatosCliente, DatosClienteDueno,
     ErrorApi, ListaClientes, MedioDeCobro, MovimientoDeCuenta, Saldo, TipoDeMovimiento,
 };
-use datos::{ClienteGuardado, TipoDeCuenta};
+use datos::{ClienteGuardado, Puede, TipoDeCuenta};
 use dominio::acceso::Celular;
 use dominio::clientes::NombreCliente;
 use dominio::ventas::Medio;
@@ -152,7 +152,7 @@ pub async fn crear(
         celular: celular.as_ref(),
     };
     let guardar = async {
-        let mut escritura = estado.base.escribir(quien.bodega).await?;
+        let mut escritura = estado.base.escribir_como(quien, Puede::Cualquiera).await?;
         let guardado = escritura.crear_cliente(quien, datos).await?;
         if matches!(guardado, ClienteGuardado::Creado(_)) {
             escritura.confirmar().await?;
@@ -199,7 +199,7 @@ pub async fn corregir(
         celular: celular.as_ref(),
     };
     let guardar = async {
-        let mut escritura = estado.base.escribir(quien.bodega).await?;
+        let mut escritura = estado.base.escribir_como(quien, Puede::Dueno).await?;
         let guardado = escritura
             .corregir_cliente(quien, datos, pedido.edicion)
             .await?;

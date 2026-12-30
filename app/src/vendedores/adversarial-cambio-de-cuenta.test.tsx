@@ -66,7 +66,7 @@ afterEach(async () => {
 });
 
 const MONTOS = [987654, 123457, 87654, 76543, 6543];
-const LEIDOS = ['9876.54', '1234.57', '876.54', '765.43', '65.43', 'Topacio'];
+const LEIDOS = ['9876.54', '1234.57', '876.54', '765.43', '65.43', 'Topacio', 'Maximiliano'];
 
 const ir = async (ruta: string) => {
   await act(() => router.navigate(ruta));
@@ -90,6 +90,7 @@ const EN_CAMINO = [
   ['ver_producto_dueno', `/producto/${LECHE.id}`, `/v1/dueno/productos/${LECHE.id}`],
   ['ver_resumen_dueno', '/resumen', '/v1/dueno/resumen'],
   ['ver_gastos', '/gastos', '/v1/dueno/gastos?mes=2026-12'],
+  ['ver_vendedores', '/vendedores', '/v1/dueno/vendedores'],
 ] as const;
 
 /** Lo que el servidor le contestaría ahora al dueño. */

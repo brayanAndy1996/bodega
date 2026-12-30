@@ -61,7 +61,7 @@ Comprobado el 2026-12-29 en el código ya cerrado. No pide cambiarlo:
 
 ## Pantallas
 
-Con ▫, también a 360 × 640. 24 imágenes:
+Con ▫, también a 360 × 640. 25 imágenes:
 
 - **47 Mi plan**, 8: prueba; Negocio ▫; Básico, sin contacto; gracia; solo ver ▫; sin internet.
 - **02m Inicio**, 8: aviso a 5 días ▫; gracia; plan recién cambiado; solo ver, dueño ▫; quien no es dueño; sin internet.

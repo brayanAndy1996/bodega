@@ -209,3 +209,12 @@ Lo que ninguna máquina comprueba. El usuario lo prueba cuando quiere; nada espe
 | 021 | Celular perdido | Con dos abiertos, cerrar uno desde el otro. En el que salió, entrar marcando «Cerrar mi cuenta en los otros celulares» y tocar «Cambiar mi PIN» en el aviso. ¿Se nota que el PIN cambió? | |
 | 021 | Liberar | Registrar una bodega con el número de otra persona. Desde el celular bueno, tocar «Yo no creé esa cuenta» y volver con el botón de atrás. Liberarla y registrarla ahí | |
 | 021 | Botones y avisos nuevos | Con la letra grande del celular, mirar «Ingresar», «Olvidé mi PIN» y «Crear mi PIN nuevo». En el panel, los botones blancos miden 52 y no 48 como en el dibujo: ¿están bien? | |
+| 022 | Los avisos del plan | Con una bodega a 5 días, a 1 y en gracia (README, «Cómo probar «Solo ver»», la tabla de números): vender como siempre. ¿Estorban? ¿Asustan? | |
+| 022 | Quedar en «Solo ver» | Vencerla con una venta a medias. ¿Se entiende qué pasó y qué hacer? | |
+| 022 | Vencer sin internet | Modo avión, vencerla, vender dos veces y volver a la señal: ¿entran, y las ves en «Ventas por revisar»? En «Inicio», el aviso de esas ventas sale al volver a la pantalla, no solo | |
+| 022 | Activar | Con el celular en la mano, activarla desde el panel: ¿vuelve solo en medio minuto? Prueba también con la pantalla apagada y encendiéndola | |
+| 022 | Hora mal puesta | Adelantar el celular un año con el plan al día: no debe bloquearse | |
+| 022 | Cambiar de plan | Pasarla a Básico: ¿«Mi plan» y los celulares quedan como esperabas? | |
+| 022 | Escribir por WhatsApp desde «Mi plan» | Con `CONTACTO_WHATSAPP` puesto, tocar el botón: ¿se abre el chat con el mensaje escrito? | |
+| 022 | Letra grande y lector de pantalla | Con la letra al máximo, mirar la tarjeta de «Solo ver», «Mi plan» y «Producto nuevo». Con el lector: ¿dice que los botones están apagados y por qué? | |
+| 022 | Las pantallas nuevas | Mirar los dibujos 47, 02m, 03h, 09i, 10h, 11h, 15e, 18g, 26f y 34b en `docs/diseno/pantallas/`, que nadie aprobó todavía | |

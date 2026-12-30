@@ -32,7 +32,7 @@ Empieza cuando la 020 y la 021 estén cerradas; P1 no espera. Cada agente **escr
 ### P1 · Dibujar las pantallas
 Contexto: `plan.md` («Pantallas»), `valores.md` («Avisos», «La app en «Solo ver»» y «Textos»), `docs/diseno/README.md`, `docs/diseno/generar/`, pantallas 02i, 02l, 03e, 09h, 10g, 11g, 15d, 18f, 26e, 34 y 43
 Escribe en: `docs/diseno/`
-Hacer: las 24 imágenes, con las piezas que ya hay. El aviso, en el gris de las notas y nunca en rojo; la tarjeta, como la de los 3 días. Si a 360 × 640 algo no cabe, avisar antes de cambiar un texto.
+Hacer: las 25 imágenes, con las piezas que ya hay. El aviso, en el gris de las notas y nunca en rojo; la tarjeta, como la de los 3 días. Si a 360 × 640 algo no cabe, avisar antes de cambiar un texto.
 Hecho cuando: están la fuente, la imagen y su fila en el README, y «Pantallas que faltan» ya no nombra la suscripción.
 
 ### K0 · El esqueleto
@@ -116,7 +116,7 @@ Hecho cuando: toda la suite en verde.
 ### V1 · Verificar
 Contexto: `spec.md`, `docs/diseno/` de P1
 Escribe en: `resultados.md`, `docs/specs/POR-PROBAR.md` (lo de abajo)
-Hacer: evidencia de cada criterio, cobertura por archivo (90 % o más), mutantes (80 % o más) y errores a mano en la migración y el tope: los mutantes no tocan SQL. En la versión web, contra el servidor real: vencer con ventas en la cola, activar y deshacer. Capturas de las 24 contra el diseño. Una base de la 021, actualizada.
+Hacer: evidencia de cada criterio, cobertura por archivo (90 % o más), mutantes (80 % o más) y errores a mano en la migración y el tope: los mutantes no tocan SQL. En la versión web, contra el servidor real: vencer con ventas en la cola, activar y deshacer. Capturas de las 25 contra el diseño. Una base de la 021, actualizada.
 Hecho cuando: ningún criterio queda sin comando y salida.
 
 ### E1 · Documentos

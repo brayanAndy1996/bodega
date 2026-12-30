@@ -56,24 +56,14 @@ pub struct PideElDueno<'a> {
 #[derive(Clone, Copy)]
 pub struct ConSuPin<'a> {
     pide: PideElDueno<'a>,
-    /// Vacío: no se mira. El servidor siempre lo dice.
-    anterior: Option<&'a str>,
+    anterior: &'a str,
 }
 
 impl<'a> PideElDueno<'a> {
     pub fn con_su_pin(self, anterior: &'a str) -> ConSuPin<'a> {
         ConSuPin {
             pide: self,
-            anterior: Some(anterior),
-        }
-    }
-}
-
-impl<'a> From<PideElDueno<'a>> for ConSuPin<'a> {
-    fn from(pide: PideElDueno<'a>) -> Self {
-        Self {
-            pide,
-            anterior: None,
+            anterior,
         }
     }
 }
@@ -219,15 +209,12 @@ async fn que_sea_su_pin(
     conexion: &mut PgConnection,
     con_pin: ConSuPin<'_>,
 ) -> Result<(), sqlx::Error> {
-    let Some(anterior) = con_pin.anterior else {
-        return Ok(());
-    };
     let es_el_suyo = sqlx::query_scalar!(
         r#"SELECT EXISTS (SELECT FROM usuarios
                            WHERE bodega_id = $1 AND id = $2 AND pin_hash = $3) AS "es_el_suyo!""#,
         con_pin.pide.quien.bodega,
         con_pin.pide.quien.usuario,
-        anterior
+        con_pin.anterior
     )
     .fetch_one(conexion)
     .await?;
@@ -321,8 +308,7 @@ async fn esta_lleno(
 }
 
 /// Se mira antes de dar un acceso nuevo, y antes que el número: si no, serviría para averiguar cuáles
-/// tienen cuenta. `con_candado` no dice si la bodega está en «Solo ver», y
-/// aquí nadie pasa por `Escritura::confirmar`.
+/// tienen cuenta. `con_candado` no lo dice, y aquí nadie pasa por `Escritura::confirmar`.
 async fn en_solo_ver(conexion: &mut PgConnection, bodega: Uuid) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar!(
         r#"SELECT solo_ver_desde <= now() AS "ya!" FROM bodegas WHERE id = $1"#,
@@ -370,11 +356,10 @@ impl Base {
     /// los mismos datos cambia solo el código.
     pub async fn agregar_vendedor(
         &self,
-        pide: impl Into<ConSuPin<'_>>,
+        con_pin: ConSuPin<'_>,
         nuevo: NuevoVendedor<'_>,
         codigo: &Huella,
     ) -> Result<ConCodigo, sqlx::Error> {
-        let con_pin = pide.into();
         let quien = con_pin.pide.quien;
         // Al salir sin confirmar, la transacción se deshace: tampoco se suelta ningún número.
         let (mut tx, plan) = self.con_candado(quien.bodega).await?;
@@ -433,11 +418,10 @@ impl Base {
     /// lo devuelve.
     pub async fn dar_codigo(
         &self,
-        pide: impl Into<ConSuPin<'_>>,
+        con_pin: ConSuPin<'_>,
         vendedor: Uuid,
         codigo: &Huella,
     ) -> Result<ConCodigo, sqlx::Error> {
-        let con_pin = pide.into();
         let quien = con_pin.pide.quien;
         // Al salir sin confirmar, la transacción se deshace: tampoco se suelta ningún número.
         let (mut tx, plan) = self.con_candado(quien.bodega).await?;

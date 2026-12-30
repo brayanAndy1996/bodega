@@ -23,8 +23,8 @@ Empieza cuando la 020 y la 021 estén cerradas; P1 no espera. Cada agente **escr
 | I1 | devops | Haiku · medium | B1 | — | — | ∥ F1, F2, A1 | hecha; falta verla con Docker en GitHub |
 | A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ F2, I1 | hecha |
 | C1 | backend o frontend | Sonnet · high | A1, F2 | verde | — | no | hecha |
-| V1 | tester | Sonnet · high | C1, I1 | — | — | no | en curso |
-| E1 | arquitecto | Sonnet · medium | V1 | — | — | no | pendiente |
+| V1 | tester | Sonnet · high | C1, I1 | — | — | no | hecha |
+| E1 | arquitecto | Sonnet · medium | V1 | — | — | no | en curso |
 | D1 | devops | Haiku · medium | E1 | — | — | no | pendiente |
 
 ## Preparación

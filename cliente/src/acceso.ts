@@ -7,7 +7,9 @@ export type CambioPin = components['schemas']['CambioPin'];
 export type Ayuda = components['schemas']['Ayuda'];
 export type PinConCodigo = components['schemas']['PinConCodigo'];
 export type PinCreado = components['schemas']['PinCreado'];
-export type SesionAbierta = components['schemas']['SesionAbierta'];
+export type Rol = components['schemas']['Rol'];
+/** Una guardada antes de que hubiera vendedores no dice el `rol`: es de un dueño. */
+export type SesionAbierta = Omit<components['schemas']['SesionAbierta'], 'rol'> & { rol?: Rol };
 export type Producto = components['schemas']['Producto'];
 export type DatosProducto = components['schemas']['DatosProducto'];
 export type ListaProductos = components['schemas']['ListaProductos'];
@@ -60,6 +62,15 @@ export type PedidoEtiquetas = components['schemas']['PedidoEtiquetas'];
 export type TamanoEtiquetas = components['schemas']['TamanoEtiquetas'];
 export type NombreEncontrado = components['schemas']['NombreEncontrado'];
 export type MiSuscripcion = components['schemas']['MiSuscripcion'];
+export type Vendedor = components['schemas']['Vendedor'];
+export type EstadoDeVendedor = components['schemas']['EstadoDeVendedor'];
+export type ListaVendedores = components['schemas']['ListaVendedores'];
+export type DatosVendedor = components['schemas']['DatosVendedor'];
+export type ConfirmaConPin = components['schemas']['ConfirmaConPin'];
+export type VendedorConCodigo = components['schemas']['VendedorConCodigo'];
+export type DatosDeCompra = components['schemas']['DatosDeCompra'];
+export type CompraAnulada = components['schemas']['CompraAnulada'];
+export type DatosLlegada = components['schemas']['DatosLlegada'];
 
 export type Resultado<T> =
   | {
@@ -143,6 +154,8 @@ const CODIGOS: Record<CodigoError, true> = {
   gasto_ya_guardado: true,
   gasto_no_existe: true,
   compra_no_existe: true,
+  compra_anulada: true,
+  compra_ya_completada: true,
   etiquetas_invalidas: true,
   foto_invalida: true,
   foto_no_existe: true,
@@ -159,6 +172,12 @@ const CODIGOS: Record<CodigoError, true> = {
   bodega_sin_dueno: true,
   bodega_activada: true,
   demasiados_codigos: true,
+  nombre_de_vendedor_invalido: true,
+  vendedor_no_existe: true,
+  vendedor_ya_guardado: true,
+  plan_sin_vendedores: true,
+  tope_de_vendedores: true,
+  numero_de_otra_cuenta: true,
 };
 
 type Respuesta = { data?: unknown; error?: unknown; response: Response };
@@ -564,10 +583,15 @@ export function ingresar(url: string, ingreso: Ingreso): Promise<Resultado<Sesio
   );
 }
 
-export function salir(url: string, token: string): Promise<Resultado<null>> {
+/** Con `todas`, cierra también las demás de ese celular en esa bodega: cuando la persona toca «Salir». */
+export function salir(url: string, token: string, todas?: boolean): Promise<Resultado<null>> {
   return pedir(
     (signal) =>
-      crearCliente(url).DELETE('/v1/sesiones/actual', { headers: conSesion(token), signal }),
+      crearCliente(url).DELETE('/v1/sesiones/actual', {
+        headers: conSesion(token),
+        params: { query: { todas: todas ? 'si' : undefined } },
+        signal,
+      }),
     [204],
     () => null,
   );
@@ -1354,3 +1378,67 @@ export function verSuscripcion(url: string, token: string): Promise<Resultado<Mi
     leerSuscripcion,
   );
 }
+
+/** Los vendedores y cuántos permite el plan. Solo el dueño. */
+export const verVendedores: (url: string, token: string) => Promise<Resultado<ListaVendedores>> =
+  () => {
+    throw new Error('falta');
+  };
+
+/** `id` nace en el celular: repetirlo no crea otro. Solo el dueño. */
+export const agregarVendedor: (
+  url: string,
+  token: string,
+  id: string,
+  datos: DatosVendedor,
+) => Promise<Resultado<VendedorConCodigo>> = () => {
+  throw new Error('falta');
+};
+
+/** Un código para crear su PIN; también le devuelve el acceso. Solo el dueño. */
+export const darCodigoAVendedor: (
+  url: string,
+  token: string,
+  id: string,
+  datos: ConfirmaConPin,
+) => Promise<Resultado<VendedorConCodigo>> = () => {
+  throw new Error('falta');
+};
+
+/** Le quita el acceso; repetirlo no cambia nada. Solo el dueño. */
+export const quitarVendedor: (
+  url: string,
+  token: string,
+  id: string,
+) => Promise<Resultado<Vendedor>> = () => {
+  throw new Error('falta');
+};
+
+/** Escribe lo pagado en una compra que no lo dice. Solo el dueño. */
+export const completarCompra: (
+  url: string,
+  token: string,
+  id: string,
+  datos: DatosDeCompra,
+) => Promise<Resultado<Compra>> = () => {
+  throw new Error('falta');
+};
+
+/** Anula una compra; repetirlo no cambia nada. Solo el dueño. */
+export const anularCompra: (
+  url: string,
+  token: string,
+  id: string,
+) => Promise<Resultado<CompraAnulada>> = () => {
+  throw new Error('falta');
+};
+
+/** Como `recibirMercaderia`, sin costo ni proveedor: la que usa un vendedor. */
+export const anotarLlegada: (
+  url: string,
+  token: string,
+  id: string,
+  datos: DatosLlegada,
+) => Promise<Resultado<Producto>> = () => {
+  throw new Error('falta');
+};

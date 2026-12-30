@@ -257,7 +257,7 @@ Con `rol: vendedor` en la sesión, la app no pide ninguna ruta del dueño. **Una
 | María | con acceso | Crear un código para su PIN · Quitarle el acceso |
 | | sin acceso | Volver a darle acceso (en Básico, nada más: ya no entra) |
 | | sin respuesta al crear el código | No sabemos si se creó el código. Toca otra vez: te damos otro. |
-| | un enlace a quien no está | Ese vendedor no está en tu bodega. · Volver |
+| | un enlace a quien no está | Ese vendedor no está en tu bodega. · Volver (a la pantalla anterior; si no hay, a «Vendedores») |
 | | pedir el PIN | Escribe tu PIN |
 | Quitar | pregunta | ¿Quitarle el acceso a María? · Su celular se cierra apenas tenga internet. Lo que ya vendió se queda en tus cuentas, y lo que le falte enviar entrará para que lo revises. |
 | | botones | Sí, quitar · No · Quitando… |

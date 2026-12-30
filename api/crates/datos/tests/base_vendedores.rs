@@ -10,15 +10,16 @@ use comun::celulares::{DIA, HORA, MINUTO, entrar};
 use comun::codigos::{CODIGO, OTRO_CODIGO, crear_codigo, en, restablecer};
 use comun::panel::poner_plan;
 use comun::vendedores::{
-    COMO_MARIA, DE_MARIA, MARIA, PIDE_A, agregar, con_codigo, dar_codigo, intentar_agregar, listo,
-    quitado, quitar, sin_acceso, visto,
+    COMO_MARIA, DE_MARIA, MARIA, PIDE_A, agregar, agregar_con, con_codigo, dar_codigo,
+    intentar_agregar, listo, quitado, quitar, sin_acceso, visto,
 };
 use comun::{
     A, B, CELULAR_A, CELULAR_B, DUENO_A, DUENO_B, HUELLA_A, HUELLA_B, PIN_HASH, PIN_NUEVO, Prueba,
     QUIEN_A, QUIEN_B, alta, celular, preparar,
 };
 use datos::{
-    Apertura, CodigoCreado, Entrada, PideElDueno, Quien, Restablecido, ResultadoAlta, Rol,
+    Apertura, CodigoCreado, Entrada, NuevoPin, PideElDueno, Quien, Restablecido, ResultadoAlta,
+    Rol, cambio_el_pin, es_solo_ver, ya_no_puede,
 };
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use uuid::Uuid;
@@ -330,8 +331,9 @@ async fn ca_02_en_basico_nadie_recibe_acceso(_: PgPoolOptions, conexion: PgConne
     assert_eq!(base.vendedores(B).await.unwrap().tope, 10);
 }
 
-/// «Solo ver»: nadie recibe un acceso nuevo; a quien ya lo tiene, sí se le da un código, y se quita. Es lo
-/// último que se mira: los demás errores van antes.
+/// «Solo ver»: nadie recibe un acceso nuevo; a quien ya lo tiene, sí se le da un código, y se quita. Va
+/// después de saber quién es y antes que el tope y el número: con uno ajeno responde lo mismo que con uno
+/// libre, y así no sirve para averiguar cuáles tienen cuenta.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_02_en_solo_ver_no_se_da_un_acceso_nuevo(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = preparar(conexion);
@@ -359,7 +361,7 @@ async fn ca_02_en_solo_ver_no_se_da_un_acceso_nuevo(_: PgPoolOptions, conexion: 
         (
             "agregar con un número ajeno",
             agregar(base, PIDE_A, nueva, "Ana", CELULAR_B, &CODIGO).await,
-            "número ajeno",
+            "solo ver",
         ),
         (
             "agregar con el identificador de José",
@@ -384,6 +386,86 @@ async fn ca_02_en_solo_ver_no_se_da_un_acceso_nuevo(_: PgPoolOptions, conexion: 
     assert_eq!(prueba.codigos_guardados().await, ["a|a2|c1"]);
     let maria = quitado(quitar(base, PIDE_A, MARIA).await);
     assert_eq!(visto(&maria), "a2|María|900000002|sin acceso|no|no");
+}
+
+/// Lleno y en «Solo ver» a la vez: se dice «Solo ver», al agregar y al devolver.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_10_en_solo_ver_no_se_dice_que_esta_lleno(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let prueba = preparar(conexion);
+    prueba.sembrar_con_maria().await;
+    let base = &prueba.base;
+    prueba.sin_acceso_a_mano(MARIA, false).await;
+    prueba.llenar_de_vendedores(A, 10).await;
+    let probar = async |debe: &str| {
+        let antes = prueba.foto_entera().await;
+        let sale = agregar(base, PIDE_A, JOSE, "José", DE_JOSE, &CODIGO).await;
+        assert_eq!(con_codigo(&sale), debe);
+        let sale = dar_codigo(base, PIDE_A, MARIA, &CODIGO).await;
+        assert_eq!(con_codigo(&sale), debe);
+        assert_eq!(prueba.foto_entera().await, antes);
+    };
+    probar("lleno").await;
+    prueba.vencer(A, prueba.ahora().await - HORA).await;
+    probar("solo ver").await;
+}
+
+/// El dueño cambió su PIN después de que se comparó: con el de antes nadie recibe acceso ni otro código, ni
+/// se entera de quién existe. La sesión va antes que el PIN. Quitar no lo pide.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_02_con_el_pin_de_antes_no_se_da_acceso(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let prueba = preparar(conexion);
+    prueba.sembrar_con_maria().await;
+    let base = &prueba.base;
+    prueba.sembrar_sin_pin(A, JOSE, "José", DE_JOSE).await;
+    prueba.sin_acceso_a_mano(JOSE, false).await;
+    let nueva = Uuid::from_u128(0xA4);
+    let cambio = NuevoPin {
+        quien: QUIEN_A,
+        sesion: &HUELLA_A,
+        anterior: PIN_HASH,
+        nuevo: PIN_NUEVO,
+    };
+    assert!(base.cambiar_pin(cambio).await.unwrap());
+    let antes = prueba.foto_entera().await;
+    // El PIN de María es el mismo que tenía el dueño: tiene que ser el de quien lo pide.
+    assert_eq!(prueba.hash_de(COMO_MARIA).await, PIN_HASH);
+    for pin in [PIN_HASH, ""] {
+        let pide = PIDE_A.con_su_pin(pin);
+        let mut salen = Vec::new();
+        for (id, nombre, numero) in [
+            (nueva, "Ana", LIBRE),
+            (nueva, "Ana", CELULAR_B),
+            (MARIA, "María", DE_MARIA),
+            (JOSE, "José", DE_JOSE),
+        ] {
+            salen.push(agregar_con(base, pide, id, nombre, numero, &CODIGO).await);
+            salen.push(base.dar_codigo(pide, id, &CODIGO).await);
+        }
+        for (n, sale) in salen.into_iter().enumerate() {
+            let error = sale.map(|sale| con_codigo(&sale)).unwrap_err();
+            assert!(cambio_el_pin(&error), "{n}: {error:?}");
+            assert_eq!(ya_no_puede(&error), None);
+            assert!(!es_solo_ver(&error));
+        }
+    }
+    assert_eq!(prueba.foto_entera().await, antes);
+    assert!(!cambio_el_pin(&datos::Error::RowNotFound));
+    // Sin su sesión no se le dice ni eso.
+    let cerrada = PideElDueno {
+        sesion: &[9; 32],
+        ..PIDE_A
+    };
+    let sale = base.dar_codigo(cerrada.con_su_pin(PIN_HASH), MARIA, &CODIGO);
+    assert_eq!(con_codigo(&sale.await.unwrap()), "sesión cerrada");
+
+    let pide = PIDE_A.con_su_pin(PIN_NUEVO);
+    listo(base.dar_codigo(pide, JOSE, &CODIGO).await.unwrap());
+    listo(
+        agregar_con(base, pide, nueva, "Ana", LIBRE, &CODIGO)
+            .await
+            .unwrap(),
+    );
+    quitado(quitar(base, PIDE_A, MARIA).await);
 }
 
 /// Quien pide tiene que seguir siendo el dueño, con esa misma sesión abierta: se mira antes que nada, y no
@@ -446,7 +528,9 @@ async fn ca_02_sin_su_fila_no_se_guarda_nada(_: PgPoolOptions, conexion: PgConne
     let agregada = intentar_agregar(base, PIDE_A, ana, "Ana", LIBRE, &OTRO_CODIGO).await;
     assert!(agregada.is_err(), "agregar no avisó");
     for id in [MARIA, JOSE] {
-        let dado = base.dar_codigo(PIDE_A, id, &OTRO_CODIGO).await;
+        let dado = base
+            .dar_codigo(PIDE_A.con_su_pin(PIN_HASH), id, &OTRO_CODIGO)
+            .await;
         assert!(dado.is_err(), "dar un código no avisó");
     }
     assert_eq!(prueba.foto_entera().await, antes);

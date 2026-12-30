@@ -24,7 +24,7 @@ use comun::{
 };
 use datos::{
     Apertura, Base, Cierre, Entrada, Huella, NoPuede, NuevoPin, PideElDueno, Puede, Quien,
-    Restablecido, ResultadoAlta, Vendido, motivo, ya_no_puede,
+    Restablecido, ResultadoAlta, Vendido, cambio_el_pin, motivo, ya_no_puede,
 };
 use dominio::celulares::Plan::Basico;
 use sqlx::AssertSqlSafe;
@@ -53,6 +53,8 @@ enum Pedido {
     /// María, con su PIN del principio.
     Entra(u8),
     CambiaPin,
+    /// El dueño cambia el suyo desde su celular, que sigue abierto.
+    CambiaElDelDueno,
     /// Desde el celular de María, donde también entró el dueño.
     Sale,
     /// La app descarta la sesión de María.
@@ -76,7 +78,9 @@ async fn hacer(base: Base, pedido: Pedido) -> String {
             sale.map(|sale| sin_acceso(&sale))
         }
         Pedido::DaCodigo(codigo) => {
-            let sale = base.dar_codigo(PIDE_A, MARIA, &codigo).await;
+            let sale = base
+                .dar_codigo(PIDE_A.con_su_pin(PIN_HASH), MARIA, &codigo)
+                .await;
             sale.map(|sale| con_codigo(&sale))
         }
         Pedido::Agrega(codigo) => {
@@ -114,6 +118,15 @@ async fn hacer(base: Base, pedido: Pedido) -> String {
             };
             base.cambiar_pin(cambio).await.map(si_o_no)
         }
+        Pedido::CambiaElDelDueno => {
+            let cambio = NuevoPin {
+                quien: QUIEN_A,
+                sesion: &HUELLA_A,
+                anterior: PIN_HASH,
+                nuevo: "pin-cambiado",
+            };
+            base.cambiar_pin(cambio).await.map(si_o_no)
+        }
         Pedido::Sale => {
             let sale = base.salir_del_celular(maria).await;
             sale.map(|()| "sí")
@@ -142,7 +155,11 @@ async fn hacer(base: Base, pedido: Pedido) -> String {
             sale.map(|sale| que_paso_al_liberar(&sale))
         }
     };
-    sale.map_or_else(|error| motivo(&error), str::to_owned)
+    match sale {
+        Ok(sale) => sale.to_owned(),
+        Err(error) if cambio_el_pin(&error) => "cambió el PIN".to_owned(),
+        Err(error) => motivo(&error),
+    }
 }
 
 /// Como una ruta: mira quién es, y con el candado crea un cliente.
@@ -488,6 +505,32 @@ async fn ca_02_ocho_veces_a_la_vez_agregan_una(_: PgPoolOptions, conexion: PgCon
     );
 }
 
+/// El dueño cambia su PIN mientras un pedido con el de antes espera el candado: ese ya no da acceso ni otro
+/// código, y no cambia nada de María. Si el pedido había entrado antes, vale.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_02_el_pin_cambia_mientras_el_pedido_espera(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = preparar(conexion);
+    prueba.sembrar_con_maria().await;
+    let codigos = "SELECT encode(substr(huella, 1, 1), 'hex') FROM codigos_de_pin";
+    for pide in [Pedido::Agrega(OTRO_CODIGO), Pedido::DaCodigo(OTRO_CODIGO)] {
+        prueba.de_nuevo().await;
+        let salen = uno_y_otro(&prueba, [Pedido::CambiaElDelDueno, pide]).await;
+        assert_eq!(salen, ["sí", "cambió el PIN"], "{pide:?}");
+        assert_eq!(prueba.textos(codigos).await, ["c0"], "{pide:?}");
+        assert_eq!(prueba.como_esta_maria().await, "t|1|t", "{pide:?}");
+        let anotado = prueba.anotado_en(A).await;
+        assert_eq!(anotado.last().unwrap(), "a1|0d|pin_cambiado|-", "{pide:?}");
+
+        prueba.de_nuevo().await;
+        let salen = uno_y_otro(&prueba, [pide, Pedido::CambiaElDelDueno]).await;
+        assert_eq!(salen, ["listo", "sí"], "{pide:?}");
+        assert_eq!(prueba.textos(codigos).await, ["c1"], "{pide:?}");
+    }
+}
+
 /// Con nueve, seis a la vez y distintos: entra uno. El tope se mira con el candado.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_10_con_nueve_seis_a_la_vez_y_entra_uno(_: PgPoolOptions, conexion: PgConnectOptions) {
@@ -646,7 +689,8 @@ async fn ca_03_dar_un_codigo_mientras_otro_ocupa_el_numero(
             },
             async {
                 salida.wait().await;
-                base.dar_codigo(PIDE_B, en_b, &CODIGO).await
+                base.dar_codigo(PIDE_B.con_su_pin(PIN_HASH), en_b, &CODIGO)
+                    .await
             }
         );
         let salen = [agrega, da]

@@ -18,7 +18,7 @@ mod comun;
 use comun::celulares::{DIA, HORA, MINUTO};
 use comun::codigos::que_paso_al_liberar;
 use comun::panel::{EJEMPLO, activacion, activada, activar, desde, deshecha, fin, que_paso, ver};
-use comun::vendedores::{agregar, con_codigo, dar_codigo, quitar, sin_acceso};
+use comun::vendedores::{agregar_con, con_codigo, quitar, sin_acceso};
 use comun::{Prueba, celular, preparar};
 use datos::{
     Apertura, CelularAbierto, Cerrado, Cierre, CodigoCreado, Entrada, EstadoDeVendedor, Huella,
@@ -839,7 +839,10 @@ impl Bodega<'_> {
             sesion: &desde.huella,
         };
         let id = self.persona(persona);
-        let sale = agregar(&self.prueba.base, pide, id, nombre, &numero, &huella).await;
+        let pin = self.pin_de(DUENO);
+        let pide = pide.con_su_pin(&pin);
+        let sale = agregar_con(&self.prueba.base, pide, id, nombre, &numero, &huella).await;
+        let sale = sale.unwrap();
         let debe = if !self.debe.sirve(&desde) {
             self.veces.pidio_sin_sesion += 1;
             "sesión cerrada"
@@ -886,7 +889,14 @@ impl Bodega<'_> {
             quien: self.quien_es(&desde),
             sesion: &desde.huella,
         };
-        let sale = dar_codigo(&self.prueba.base, pide, self.persona(persona), &huella).await;
+        let pin = self.pin_de(DUENO);
+        let pide = pide.con_su_pin(&pin);
+        let sale = self
+            .prueba
+            .base
+            .dar_codigo(pide, self.persona(persona), &huella)
+            .await;
+        let sale = sale.unwrap();
         let quien = self.debe.personas[persona].clone();
         let debe = if !self.debe.sirve(&desde) {
             self.veces.pidio_sin_sesion += 1;

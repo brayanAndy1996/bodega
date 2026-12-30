@@ -1,15 +1,15 @@
 //! Los vendedores (spec 023): agregarlos, darles un código y quitarlos, y lo que quedó de cada uno.
 
 use datos::{
-    Base, ConCodigo, EstadoDeVendedor, Huella, NuevoVendedor, PideElDueno, Quien, SinAcceso,
-    Vendedor, Vendido,
+    Base, ConCodigo, ConSuPin, EstadoDeVendedor, Huella, NuevoVendedor, PideElDueno, Quien,
+    SinAcceso, Vendedor, Vendido,
 };
 use dominio::clientes::NombreCliente;
 use dominio::horas::{Relojes, situar};
 use uuid::Uuid;
 
 use super::ventas::{Cuando, DeVenta, YAPE, entregar_en, otro, venta};
-use super::{DISPOSITIVO, HUELLA_A, Prueba, QUIEN_A, celular};
+use super::{DISPOSITIVO, HUELLA_A, PIN_HASH, Prueba, QUIEN_A, celular};
 
 /// María, en A. Su número y su nombre son inventados.
 pub const MARIA: Uuid = Uuid::from_u128(0xA2);
@@ -21,7 +21,7 @@ pub const COMO_MARIA: Quien = Quien {
     ..QUIEN_A
 };
 
-/// El dueño de A, con la sesión que siembra [`Prueba::sembrar`].
+/// Lo que pide el dueño de A, con la sesión que siembra [`Prueba::sembrar`].
 pub const PIDE_A: PideElDueno<'static> = PideElDueno {
     quien: Quien {
         dispositivo: DISPOSITIVO,
@@ -34,9 +34,23 @@ pub fn nombre(texto: &str) -> NombreCliente {
     NombreCliente::leer(texto).unwrap()
 }
 
+/// Con el PIN que se siembra, que es el del dueño mientras la prueba no lo cambie. Igual que [`agregar`] y
+/// [`dar_codigo`].
 pub async fn intentar_agregar(
     base: &Base,
     pide: PideElDueno<'_>,
+    id: Uuid,
+    como: &str,
+    numero: &str,
+    codigo: &Huella,
+) -> Result<ConCodigo, datos::Error> {
+    agregar_con(base, pide.con_su_pin(PIN_HASH), id, como, numero, codigo).await
+}
+
+/// Con el PIN cifrado que se diga.
+pub async fn agregar_con(
+    base: &Base,
+    pide: ConSuPin<'_>,
     id: Uuid,
     como: &str,
     numero: &str,
@@ -69,6 +83,7 @@ pub async fn dar_codigo(
     vendedor: Uuid,
     codigo: &Huella,
 ) -> ConCodigo {
+    let pide = pide.con_su_pin(PIN_HASH);
     base.dar_codigo(pide, vendedor, codigo).await.unwrap()
 }
 

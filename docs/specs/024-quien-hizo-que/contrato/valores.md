@@ -152,6 +152,7 @@ Quedan seis hechos ese día, y `anuladas` 1, `bajas` 1. «Inicio» dice: «Tus v
 | --- | --- | --- |
 | Inicio, nota ámbar | una anulada | María anuló una venta de S/ 17.00. Toca para verla. |
 | | una baja | María bajó un precio: Leche Gloria 400 g, de S/ 4.50 a S/ 0.50. Toca para verlo. |
+| | una baja, con «Ventas por revisar» también a la vista | María bajó el precio de Leche Gloria 400 g. Toca para verlo. |
 | | varias anuladas | Tus vendedores anularon 2 ventas. Toca para verlas. |
 | | varias bajas | Tus vendedores bajaron 3 precios. Toca para verlos. |
 | | de las dos | Tus vendedores anularon 2 ventas y bajaron 1 precio. Toca para ver. |
@@ -180,6 +181,7 @@ Quedan seis hechos ese día, y `anuladas` 1, `bajas` 1. «Inicio» dice: «Tus v
 | Historial o De tus vendedores, un vendedor por un enlace | | Eso solo lo puede ver el dueño. · «Volver» |
 
 - El número del botón es `anuladas` más `bajas`, no cuántas se ven. Lo que marca un toque es lo que se veía un segundo antes, como en la 014.
+- En «Inicio», con una nota ámbar a la vista, «Hoy vendiste» va sin canasta, como en 02m; vale también con «Ventas por revisar» sola.
 - «Ya lo vi» no se toca solo: ni al abrir la pantalla ni con un enlace.
 - «Inicio» lo pide con «Ventas por revisar», una vez por minuto como máximo. Nada de esto se guarda en el celular: se olvida con la sesión.
 

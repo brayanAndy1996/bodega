@@ -6,7 +6,7 @@ Empieza cuando la 023 esté cerrada; P1 no espera. Cada agente **escribe solo en
 
 | ID | Rol | Modelo · esfuerzo | Depende de | TDD | ADV | ∥ | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta T3 | pendiente |
+| P1 | quien dibuja | Opus · high | — | — | — | ∥ todo hasta T3 | hecha |
 | K0 | arquitecto | Opus · medium | 023 cerrada | — | — | ∥ P1 | pendiente |
 | K1 | orquestador | — | K0 | — | — | no | pendiente |
 | K2 | frontend | Sonnet · low | K1 | — | — | ∥ T1, T2, T4 | pendiente |

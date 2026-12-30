@@ -108,7 +108,7 @@ Hecho cuando: igual que B1, sin excepción.
 
 ### F1 · Lo que no es pantalla
 Contexto: `valores.md` («Salir», «Lo que no ve un vendedor» y «Salir y Ventas por enviar»), `app/src/acceso/{sesion,navegacion}.ts`, las cinco que piden algo del dueño sin que nadie toque: `plan/plan.ts`, `ventas/marcadas.ts`, `gastos/useMes.ts`, `resumen/resumen.ts`, `productos/useCosto.ts`
-Escribe en: `cliente/src/`, `app/src/{acceso,resumen,plan,vendedores}/*.ts`, las cinco, `app/src/app/{ajustes,ingreso,registro,crear-pin,por-enviar}.tsx`
+Escribe en: `cliente/src/`, `app/src/{acceso,resumen,plan,vendedores}/*.ts`, las cinco, `app/src/app/{ajustes,ingreso,registro,crear-pin,por-enviar}.tsx`, `app/src/ventas/ventas.ts` (solo en qué terminó el último envío)
 Hacer: las llamadas; el rol guardado (`guardarSesion` hoy lo bota) y `esDueno`; que esas cinco no pidan nada a un vendedor; las salidas sin `todas`; las cuatro filas de «Salir y Ventas por enviar».
 Hecho cuando: sus pruebas de T3, lint y tipos en verde.
 

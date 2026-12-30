@@ -212,7 +212,7 @@ Salen todas las llegadas del mes que no estén anuladas, también las de un vend
 
 ## Lo que no ve un vendedor
 
-Con `rol: vendedor` en la sesión, la app no pide ninguna ruta del dueño. **Una sesión guardada sin `rol` es de un dueño**: antes de esta spec no había vendedores. Si el servidor igual dice `solo_dueno`, vale lo del servidor.
+Con `rol: vendedor` en la sesión, la app no pide ninguna ruta del dueño. **Una sesión guardada sin `rol` es de un dueño**: antes de esta spec no había vendedores. Uno que la app no conoce vale como `vendedor`: ante la duda, no enseña nada del dueño. Si el servidor igual dice `solo_dueno`, vale lo del servidor.
 
 | Pantalla | Un vendedor |
 | --- | --- |
@@ -225,7 +225,7 @@ Con `rol: vendedor` en la sesión, la app no pide ninguna ruta del dueño. **Una
 | Ventas | sin la fila «Ventas por revisar» |
 | Cuenta · Pago | sin lápiz · sin «Anular pago» |
 | Ajustes | sin «Vendedores», «Celulares con tu cuenta» ni «Mi plan» |
-| Una de esas por un enlace | el mensaje del servidor y «Volver»; **sin «Probar de nuevo»** |
+| Una de esas por un enlace | «Eso solo lo puede ver el dueño.», escrito en la app y sin pedir nada, y «Volver»; **sin «Probar de nuevo»** |
 
 ## Textos
 
@@ -234,6 +234,7 @@ Con `rol: vendedor` en la sesión, la app no pide ninguna ruta del dueño. **Una
 | Ajustes, dueño | fila | Vendedores · 2 con acceso (0: «Dales acceso sin mostrar tus ganancias»; sin internet: «Necesita internet») |
 | Vendedores | arriba | 2 vendedores · Hasta 5 celulares a la vez, contando el tuyo. |
 | | ninguno | Todavía no tienes vendedores. Venderán con su celular y no verán tus costos, ganancias ni gastos. |
+| | nadie con acceso, y sí sin acceso | Ningún vendedor tiene acceso ahora. |
 | | botón | Agregar vendedor |
 | | una fila | María · 900 000 002 · y debajo una de estas |
 | | `con_acceso` | Usó la app hoy, 10:40 a. m. · nunca: Tiene acceso |
@@ -254,7 +255,9 @@ Con `rol: vendedor` en la sesión, la app no pide ninguna ruta del dueño. **Una
 | | debajo | Al salir de aquí no se vuelve a mostrar. Si lo pierde, crea otro. |
 | | no se abre | Tu celular no pudo abrir WhatsApp. Díctale el código. |
 | María | con acceso | Crear un código para su PIN · Quitarle el acceso |
-| | sin acceso | Volver a darle acceso |
+| | sin acceso | Volver a darle acceso (en Básico, nada más: ya no entra) |
+| | sin respuesta al crear el código | No sabemos si se creó el código. Toca otra vez: te damos otro. |
+| | un enlace a quien no está | Ese vendedor no está en tu bodega. · Volver |
 | | pedir el PIN | Escribe tu PIN |
 | Quitar | pregunta | ¿Quitarle el acceso a María? · Su celular se cierra apenas tenga internet. Lo que ya vendió se queda en tus cuentas, y lo que le falte enviar entrará para que lo revises. |
 | | botones | Sí, quitar · No · Quitando… |
@@ -263,6 +266,7 @@ Con `rol: vendedor` en la sesión, la app no pide ninguna ruta del dueño. **Una
 | Celulares | una fila de un vendedor | Redmi 23053RN02A · María · Se usó ayer… |
 | Bienvenida | enlace nuevo | Tengo un código |
 | Olvidé mi PIN | se agrega | ¿Eres vendedor? Pídele un código al dueño: lo crea en «Ajustes», «Vendedores». |
+| Crear mi PIN nuevo (021) | la casilla, para todos | El código que te dieron |
 | Inicio, una vez | un vendedor entró con código | Listo. Ya vale tu PIN. |
 | Cuenta, vendedor | el cliente no tiene celular | Para recordarle, pídele al dueño que agregue su celular. |
 | Mi plan | «Qué incluye», tras la línea de los celulares: Negocio · Básico | Hasta 10 vendedores · Sin vendedores. Los que tenías quedan sin acceso. |
@@ -287,6 +291,7 @@ Abre la app, toca «Tengo un código» y crea tu PIN.
 No se lo des a nadie.
 ```
 
+- Si el nombre lleva algún número, empieza «Hola. Este es…», sin él: el lector podría tomarlo por el código.
 - Se abre con `whatsapp://send` ◐ y no con `wa.me`: sin WhatsApp, un enlace web dejaría el código en el historial del navegador.
 - En las imágenes, siempre `1234 5678 9012`, María y `900 000 002`.
 

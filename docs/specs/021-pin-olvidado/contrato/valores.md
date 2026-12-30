@@ -157,7 +157,7 @@ Un código errado no se anota: cualquiera llenaría la tabla.
 | WhatsApp | se abre con | Hola. Olvidé mi PIN de Mi Bodega. · Hola. Mi número ya tiene una cuenta en Mi Bodega y yo no la creé. |
 | | no se abre | Tu celular no pudo abrir WhatsApp. Escríbenos al 900 000 009. |
 | Crear mi PIN nuevo | título | Crear mi PIN nuevo |
-| | casillas | Tu celular · El código que te enviamos · Tu PIN nuevo · Repite tu PIN nuevo |
+| | casillas | Tu celular · El código que te dieron (cambiado en la 023) · Tu PIN nuevo · Repite tu PIN nuevo |
 | | bajo el código | Puedes pegar el mensaje entero. |
 | | bajo el PIN | No uses 123456, tu número ni números repetidos. |
 | | nota | Se cerrará tu cuenta en tus otros celulares. Nunca te llamaremos para pedirte este código. |

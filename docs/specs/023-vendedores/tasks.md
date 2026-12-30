@@ -25,11 +25,11 @@ Empieza cuando la 020, la 021 y la 022 estén cerradas; P1 no espera. Cada agent
 | F2 | frontend | Sonnet · high | F1 | verde | — | ∥ A1, T4c, B2c | hecha |
 | I1 | devops | Sonnet · medium | B1 | — | — | ∥ F1, F2 | hecha; falta verla con Docker en GitHub |
 | A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ F2 | hecha |
-| C1 | backend o frontend | Sonnet · high | A1, F2 | verde | — | no | en curso |
-| T4c | tester | Opus · high | B1 | rojo | — | ∥ F2 | en curso |
-| B2c | backend | Opus · medium | T4c, C1 | verde | — | ∥ F3c | pendiente |
-| F3c | frontend | Sonnet · high | T4c, C1 | verde | — | ∥ B2c | pendiente |
-| A2c | adversario | Opus · high | B2c | — | sí | ∥ F3c | pendiente |
+| C1 | backend o frontend | Sonnet · high | A1, F2 | verde | — | no | hecha |
+| T4c | tester | Opus · high | B1 | rojo | — | ∥ F2 | hecha |
+| B2c | backend | Opus · medium | T4c, C1 | verde | — | ∥ F3c | en curso |
+| F3c | frontend | Sonnet · high | T4c, C1 | verde | — | ∥ B2c | en curso |
+| A2c | adversario | Opus · high | B2c | — | sí | ∥ F3c | en curso |
 | V1 | tester | Opus · high | C1, A2c, I1 | — | — | no | pendiente |
 | R1 | arquitecto | Opus · high | V1 | — | — | no | pendiente |
 | D1 | devops | Haiku · medium | R1 | — | — | no | pendiente |

@@ -209,6 +209,53 @@ async fn ca_09_cien_rondas_de_activar_mientras_se_vende(
     }
 }
 
+/// Lo que empezó a guardarse antes de «Solo ver» entra, aunque tome su turno después; lo que empieza
+/// después, no. El límite se pone cuando el pedido ya espera el candado, con la hora de ese momento: así
+/// queda siempre entre que empezó y que le toca, sin depender de cuánto tarde la máquina.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_09_lo_que_empezo_antes_de_solo_ver_entra_aunque_espere_su_turno(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = preparar(conexion);
+    prueba.abrir().await;
+    let mut directa = prueba.directa("mb_migra").await;
+    let mut tx = directa.begin().await.unwrap();
+    sqlx::query("SELECT FROM bodegas WHERE id = $1 FOR UPDATE")
+        .bind(A)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let espera = tokio::spawn(hacer(prueba.base.clone(), Pedido::CreaCliente(0xC1)));
+    prueba.hasta_que_espere(&espera, 1).await;
+    sqlx::query(
+        "UPDATE bodegas SET prueba_hasta = h - interval '40 days', suscripcion_en = h
+           FROM (SELECT clock_timestamp() AS h) AS en WHERE id = $1",
+    )
+    .bind(A)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    // Empezó antes del límite, sigue esperando, y la hora de la base ya lo pasó.
+    let a_medias: Vec<(bool, bool)> = sqlx::query_as(
+        "SELECT s.xact_start < b.solo_ver_desde, clock_timestamp() > b.solo_ver_desde
+           FROM pg_stat_activity s, bodegas b
+          WHERE b.id = $1 AND s.datname = current_database() AND s.wait_event_type = 'Lock'",
+    )
+    .bind(A)
+    .fetch_all(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(a_medias, [(true, true)]);
+    tx.commit().await.unwrap();
+
+    assert_eq!(espera.await.unwrap(), "guardado");
+    let tarde = hacer(prueba.base.clone(), Pedido::CreaCliente(0xC2)).await;
+    assert_eq!(tarde, "solo ver");
+    let clientes = "SELECT string_agg(right(id::text, 2), ' ') FROM clientes";
+    assert_eq!(prueba.texto(clientes).await, "c1");
+}
+
 /// CA-12: con A en «Solo ver», B vende y anota igual: con A quieta, con A trabada por otro, y con las dos
 /// vendiendo a la vez.
 #[sqlx::test(migrator = "datos::MIGRADOR")]

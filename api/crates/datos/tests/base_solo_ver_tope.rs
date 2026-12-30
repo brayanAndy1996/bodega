@@ -132,6 +132,35 @@ async fn ca_08_la_2501_espera_y_al_activar_entra(_: PgPoolOptions, conexion: PgC
     assert_eq!(cuantas(&prueba, A).await, "2563 2531");
 }
 
+/// Las que llegaron desde que empezó «Solo ver» marcadas por otra cosa no llenan el tope: con 2 499 de las
+/// suyas y 30 de otras, entra una más, y la siguiente espera.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_08_las_marcadas_por_otra_cosa_no_llenan_el_tope(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = preparar(conexion);
+    let llega = con_marcadas(&prueba, TOPE - 1).await;
+    // Se hicieron antes de «Solo ver» y llegaron después. Su celular dijo otro total.
+    let horas = [llega - 11 * HORA, llega - HORA];
+    prueba
+        .sembrar_ventas_a_mano(QUIEN_A, 2, 30, "{}", horas)
+        .await;
+    prueba
+        .sql("UPDATE ventas SET total_declarado = 90, marcas = '{total_distinto}' WHERE marcas = '{}'")
+        .await;
+    let de_otra_cosa = "SELECT count(*)::text FROM ventas v JOIN bodegas b ON b.id = v.bodega_id
+                         WHERE marcas = '{total_distinto}' AND recibida_en >= solo_ver_desde";
+    assert_eq!(prueba.texto(de_otra_cosa).await, "30");
+
+    let [la_2500, la_2501] = [0x91, 0x92].map(|id| hecha(id, llega, llega - 4 * MINUTO));
+    let sale = vender(&prueba.base, QUIEN_A, &la_2500).await;
+    assert_eq!(sale, Vendido::Nueva(vec![]), "la 2 500");
+    let sale = vender(&prueba.base, QUIEN_A, &la_2501).await;
+    assert_eq!(sale, Vendido::EnEspera, "la 2 501");
+    assert_eq!(cuantas(&prueba, A).await, "2530 2500");
+}
+
 /// Con las que llegan a la vez tampoco pasa del tope: de diez que hacen fila, entra una.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_08_de_diez_a_la_vez_entra_solo_la_2500(_: PgPoolOptions, conexion: PgConnectOptions) {

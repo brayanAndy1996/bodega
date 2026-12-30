@@ -221,3 +221,13 @@ Lo que ninguna máquina comprueba. El usuario lo prueba cuando quiere; nada espe
 | 022 | Las pantallas nuevas | Mirar los dibujos 47, 02m, 03h, 09i, 10h, 11h, 15e, 18g, 26f y 34b en `docs/diseno/pantallas/`, que nadie aprobó todavía | |
 | 023 | El código y las apps recientes | Con un código de vendedor a la vista, abrir la lista de apps recientes de Android: ¿se lee el código en la miniatura? | |
 | 023 | Una compra que ya tiene monto | En «Compras», tocar una que diga cuánto pagaste. La hoja con «Ver el producto» y «Anular compra» no tenía dibujo: ¿está bien así? | |
+| 023 | Dar acceso | Con dos celulares: agregar un vendedor, enviarle el código por WhatsApp, pegarlo y crear su PIN. ¿Se entiende sin ayuda? ¿WhatsApp se abre directo, en el chat correcto y con el texto? | |
+| 023 | Sin WhatsApp | Lo mismo en un celular que no lo tiene: ¿avisa y se puede dictar? | |
+| 023 | Que no vea | Con el vendedor, recorrer todas las pantallas: ¿hay algún costo, ganancia o gasto? | |
+| 023 | Compartir un celular | Vender como dueño, salir, entrar como vendedor, vender y volver: ¿cada venta por enviar salió? | |
+| 023 | Quitarlo | Con su app abierta y una venta en modo avión: quitarlo, y volver a la señal. ¿Sale en 1 minuto? ¿La venta está en «Ventas por revisar»? | |
+| 023 | Completar y anular | El vendedor anota mercadería y tú completas lo pagado; después anota una de más y anúlala. ¿Cuadran el stock y «te cuesta»? | |
+| 023 | El código con letra grande | En un celular chico y con la letra al máximo, crear un código: ¿se ven los 12 números enteros? | |
+| 023 | El botón de atrás | En «¿Quitarle el acceso…?» y «¿Anular esta compra?», tocar el botón de atrás de Android: ¿se cierra solo la pregunta? | |
+| 023 | Lector de pantalla | «Vendedores», el código y la hoja «Compra»: ¿se leen completos y en orden? | |
+| 023 | Las pantallas nuevas | Mirar los dibujos 48 a 52, 18h, 32c, 01d, 10i, 11i, 12e, 16d y 35b en `docs/diseno/pantallas/`, que nadie aprobó todavía | |

@@ -1,0 +1,835 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Mi Bodega",
+    "description": "Solo lo que agrega la spec 024: cuatro operaciones y ocho tipos. `DatosRevision`, `Revisadas` y los demás ya existen y no cambian. No hay códigos de error nuevos.",
+    "license": {
+      "name": ""
+    },
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/v1/dueno/historial": {
+      "get": {
+        "tags": [
+          "dueno"
+        ],
+        "summary": "Quién hizo qué en la bodega, primero lo más nuevo. Solo el dueño.",
+        "description": "Vender no sale aquí: lo dice cada venta.",
+        "operationId": "ver_historial",
+        "parameters": [
+          {
+            "name": "despues_de",
+            "in": "query",
+            "description": "El `siguiente` de la respuesta anterior, sin cambiarlo",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 60
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Hasta 20 hechos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Historial"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "solo_dueno",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/v1/dueno/historial/por-ver": {
+      "get": {
+        "tags": [
+          "dueno"
+        ],
+        "summary": "Las ventas que anularon y los precios que bajaron los vendedores. Solo el dueño.",
+        "operationId": "ver_por_ver",
+        "parameters": [
+          {
+            "name": "antes_de",
+            "in": "query",
+            "description": "El `siguiente` de la respuesta anterior",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Hasta 20, y cuántos falta ver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PorVer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "solo_dueno",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/v1/dueno/historial/por-ver/revision": {
+      "put": {
+        "tags": [
+          "dueno"
+        ],
+        "summary": "El dueño ya vio lo que tenía delante. Lo que se guardó después sigue nuevo.",
+        "description": "Repetirlo, o enviar un `hasta` más viejo, no cambia nada. Vale también en «Solo ver». Solo el dueño.",
+        "operationId": "marcar_vistos",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosRevision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Cuántos falta ver todavía",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Revisadas"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "solo_dueno",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/v1/dueno/ventas/{venta_id}/quien": {
+      "get": {
+        "tags": [
+          "dueno"
+        ],
+        "summary": "Quién vendió, envió y anuló una venta, y desde qué celular. Solo el dueño.",
+        "operationId": "ver_quien_vendio",
+        "parameters": [
+          {
+            "name": "venta_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Quién",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuienVendio"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "solo_dueno",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "venta_no_existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AccionAnotada": {
+        "type": "string",
+        "description": "Qué se hizo. `otra`: una que esta versión no conoce.",
+        "enum": [
+          "venta_anulada",
+          "precio_cambiado",
+          "producto_creado",
+          "nombre_cambiado",
+          "codigo_cambiado",
+          "forma_de_venta_cambiada",
+          "mercaderia_recibida",
+          "stock_corregido",
+          "costo_cambiado",
+          "compra_completada",
+          "compra_anulada",
+          "cliente_creado",
+          "cliente_corregido",
+          "pago_recibido",
+          "pago_anulado",
+          "vendedor_creado",
+          "vendedor_con_codigo",
+          "vendedor_quitado",
+          "celular_cerrado",
+          "ingreso",
+          "salida",
+          "pin_cambiado",
+          "pin_restablecido",
+          "ingreso_bloqueado",
+          "bodega_registrada",
+          "otra"
+        ]
+      },
+      "MotivoAnotado": {
+        "type": "string",
+        "description": "Por qué cambió el stock en una corrección.",
+        "enum": [
+          "conteo",
+          "se_malogro",
+          "se_perdio",
+          "uso_propio",
+          "mal_anotado",
+          "primer_conteo",
+          "cambio_de_forma"
+        ]
+      },
+      "Hecho": {
+        "type": "object",
+        "description": "Algo que alguien hizo en la bodega. Se reconoce por `accion` junto con `id`. Qué campos lleva cada acción: `valores.md`, «Qué sale». Nunca lleva un costo ni lo pagado en una compra.",
+        "required": [
+          "id",
+          "accion",
+          "en"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accion": {
+            "$ref": "#/components/schemas/AccionAnotada"
+          },
+          "en": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cuándo se guardó: milisegundos desde 1970, en UTC.",
+            "example": 1797940000000
+          },
+          "persona": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "El vendedor que lo hizo. Vacío: el dueño. En `ingreso_bloqueado`, de quién es la cuenta.",
+            "example": "María"
+          },
+          "objeto": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "El producto o la venta, si se puede abrir.",
+            "format": "uuid"
+          },
+          "nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cómo se llama ahora el producto, el cliente o el vendedor; o el modelo del celular.",
+            "example": "Leche Gloria 400 g"
+          },
+          "antes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Céntimos, unidades o gramos, según la acción.",
+            "format": "int64",
+            "example": 450
+          },
+          "despues": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Igual que `antes`.",
+            "format": "int64",
+            "example": 50
+          },
+          "se_vende_por": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SeVendePor",
+                "description": "En qué se cuentan `antes` y `despues` del stock, o la forma nueva."
+              }
+            ]
+          },
+          "motivo": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MotivoAnotado",
+                "description": "Solo en `stock_corregido`."
+              }
+            ]
+          },
+          "monto": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Centimos",
+                "description": "El total de la venta anulada, o lo que se pagó de un fiado."
+              }
+            ]
+          },
+          "medio": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MedioDePago",
+                "description": "Con qué se pagó esa venta o ese fiado."
+              }
+            ]
+          },
+          "vendida": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Solo en `venta_anulada`: la hora de la venta, en milisegundos desde 1970.",
+            "format": "int64",
+            "example": 1797936400000
+          },
+          "vendio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Solo en `venta_anulada`: el vendedor que la vendió. Vacío: el dueño.",
+            "example": "Luis"
+          }
+        }
+      },
+      "Historial": {
+        "type": "object",
+        "description": "Respuesta de `GET /v1/dueno/historial`: primero lo más nuevo.",
+        "required": [
+          "hechos"
+        ],
+        "properties": {
+          "hechos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Hecho"
+            },
+            "maxItems": 20
+          },
+          "siguiente": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Lo que se envía en `despues_de` para seguir. Vacío: no hay más.",
+            "example": "1797940000000000.0b0de6a0-0000-4000-8000-0000000000e1"
+          }
+        }
+      },
+      "HechoPorVer": {
+        "type": "object",
+        "required": [
+          "hecho",
+          "nuevo"
+        ],
+        "properties": {
+          "hecho": {
+            "$ref": "#/components/schemas/Hecho"
+          },
+          "nuevo": {
+            "type": "boolean",
+            "description": "El dueño todavía no lo vio."
+          }
+        }
+      },
+      "PorVer": {
+        "type": "object",
+        "description": "Respuesta de `GET /v1/dueno/historial/por-ver`: ventas que anularon y precios que bajaron los vendedores, primero lo último que se guardó.",
+        "required": [
+          "hechos",
+          "anuladas",
+          "bajas",
+          "hasta"
+        ],
+        "properties": {
+          "hechos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HechoPorVer"
+            },
+            "maxItems": 20
+          },
+          "anuladas": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cuántas ventas anuladas falta ver, entre todas.",
+            "minimum": 0,
+            "example": 1
+          },
+          "bajas": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cuántas bajas de precio falta ver, entre todas.",
+            "minimum": 0,
+            "example": 1
+          },
+          "hasta": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Lo que se envía al marcar lo visto. Sin ninguno, 0.",
+            "minimum": 0,
+            "example": 1284
+          },
+          "siguiente": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Lo que se envía en `antes_de` para seguir. Vacío: no hay más.",
+            "format": "int64",
+            "minimum": 0,
+            "example": 1190
+          }
+        }
+      },
+      "Autor": {
+        "type": "object",
+        "description": "Quién, desde qué celular y cuándo.",
+        "required": [
+          "en"
+        ],
+        "properties": {
+          "persona": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "El vendedor. Vacío: el dueño.",
+            "example": "María"
+          },
+          "celular": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Marca y modelo, según el celular. Vacío: no lo dijo.",
+            "example": "Redmi 23053RN02A"
+          },
+          "en": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cuándo: milisegundos desde 1970, en UTC.",
+            "example": 1797940000000
+          }
+        }
+      },
+      "QuienVendio": {
+        "type": "object",
+        "description": "Respuesta de `GET /v1/dueno/ventas/{venta_id}/quien`.",
+        "required": [
+          "vendio"
+        ],
+        "properties": {
+          "vendio": {
+            "$ref": "#/components/schemas/Autor"
+          },
+          "envio": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Autor",
+                "description": "Quien la envió, si no fue quien la vendió. `en`: cuándo llegó."
+              }
+            ]
+          },
+          "anulo": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Autor",
+                "description": "Quien la anuló. Vacío: no está anulada."
+              }
+            ]
+          }
+        }
+      },
+      "SeVendePor": {
+        "type": "string",
+        "enum": [
+          "unidad",
+          "kilo"
+        ]
+      },
+      "MedioDePago": {
+        "type": "string",
+        "description": "Con qué se pagó, sin los montos.",
+        "enum": [
+          "efectivo",
+          "yape_plin",
+          "tarjeta",
+          "fiado"
+        ]
+      },
+      "Centimos": {
+        "type": "integer",
+        "format": "int64",
+        "description": "Dinero en céntimos enteros.",
+        "example": 450,
+        "minimum": 0
+      },
+      "DatosRevision": {
+        "type": "object",
+        "description": "Cuerpo de `PUT /v1/dueno/ventas-marcadas/revision`.",
+        "required": [
+          "hasta"
+        ],
+        "properties": {
+          "hasta": {
+            "type": "integer",
+            "format": "int64",
+            "description": "El `hasta` de la lista que vio. Una que llegó después sigue sin revisar.",
+            "example": 1284,
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "Revisadas": {
+        "type": "object",
+        "description": "Ya están revisadas.",
+        "required": [
+          "nuevas"
+        ],
+        "properties": {
+          "nuevas": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cuántas faltan revisar todavía.",
+            "example": 0,
+            "minimum": 0
+          }
+        }
+      },
+      "ErrorApi": {
+        "type": "object",
+        "description": "Cuerpo de toda respuesta de error.",
+        "required": [
+          "codigo",
+          "mensaje"
+        ],
+        "properties": {
+          "codigo": {
+            "$ref": "#/components/schemas/CodigoError"
+          },
+          "espera_segundos": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Cuánto falta para poder probar otra vez. Solo en los 429.",
+            "minimum": 1
+          },
+          "mensaje": {
+            "type": "string",
+            "description": "Texto listo para mostrar."
+          }
+        }
+      },
+      "CodigoError": {
+        "type": "string",
+        "description": "Qué salió mal. La app decide con esto; el texto es para la persona.",
+        "enum": [
+          "pedido_invalido",
+          "credenciales_invalidas",
+          "sesion_cerrada",
+          "pin_actual_errado",
+          "celular_registrado",
+          "nombre_invalido",
+          "celular_invalido",
+          "pin_invalido",
+          "pin_facil",
+          "pin_igual",
+          "nombre_de_producto_invalido",
+          "codigo_invalido",
+          "codigo_de_otra_tienda",
+          "precio_invalido",
+          "producto_no_existe",
+          "codigo_repetido",
+          "producto_cambiado",
+          "cantidad_invalida",
+          "minimo_invalido",
+          "vencimiento_invalido",
+          "costo_invalido",
+          "proveedor_invalido",
+          "solo_dueno",
+          "solo_ver",
+          "stock_cambiado",
+          "forma_cambiada",
+          "ya_guardado",
+          "venta_invalida",
+          "venta_ya_guardada",
+          "ventas_en_espera",
+          "venta_no_existe",
+          "venta_ya_anulada",
+          "nombre_de_cliente_invalido",
+          "cliente_no_existe",
+          "cliente_ya_guardado",
+          "cliente_cambiado",
+          "pago_invalido",
+          "pago_no_existe",
+          "pago_ya_guardado",
+          "pago_mayor_que_la_deuda",
+          "tope_de_celulares",
+          "celular_no_existe",
+          "concepto_invalido",
+          "gasto_invalido",
+          "fecha_invalida",
+          "gasto_ya_guardado",
+          "gasto_no_existe",
+          "compra_no_existe",
+          "compra_anulada",
+          "compra_ya_completada",
+          "etiquetas_invalidas",
+          "foto_invalida",
+          "foto_no_existe",
+          "foto_cambiada",
+          "tope_de_fotos",
+          "sin_lugar_para_fotos",
+          "bodega_no_existe",
+          "bodega_cambiada",
+          "activacion_no_existe",
+          "activacion_ya_guardada",
+          "meses_invalidos",
+          "monto_invalido",
+          "codigo_de_pin_errado",
+          "bodega_sin_dueno",
+          "bodega_activada",
+          "nombre_de_vendedor_invalido",
+          "vendedor_no_existe",
+          "vendedor_ya_guardado",
+          "plan_sin_vendedores",
+          "tope_de_vendedores",
+          "numero_de_otra_cuenta",
+          "demasiados_intentos",
+          "demasiados_ingresos",
+          "conexion_frenada",
+          "registros_frenados",
+          "demasiados_codigos",
+          "no_disponible"
+        ]
+      }
+    },
+    "securitySchemes": {
+      "sesion": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
+}

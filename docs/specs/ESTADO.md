@@ -46,7 +46,7 @@ El 2026-12-23 el usuario autorizó seguir con las que faltan, en este orden: 009
 | 021 PIN olvidado | A | hecha | — | Lo que falta probar, en `POR-PROBAR.md` |
 | 022 Suscripción | B | hecha | — | Lo que falta probar, en `POR-PROBAR.md` |
 | 023 Vendedores | A | en curso | V1 | Etapa 5. Pantallas dibujadas |
-| 024 Quién hizo qué | A | pendiente | — | Etapa 5 |
+| 024 Quién hizo qué | A | aprobada | P1 | Etapa 5. Va después de la 023 |
 | 025 Descargar mis datos | A | pendiente | — | Etapa 6 |
 | 026 Ocultar y corregir | A | pendiente | — | Etapa 6 |
 | 027 Privacidad y borrar cuenta | A | pendiente | — | Etapa 6 |

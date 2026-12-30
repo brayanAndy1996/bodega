@@ -153,6 +153,11 @@ jobs:
         # Datos inventados: bodega 0b0d0000-…-000000000031, celular 900000004. La vence en la base con
         # mb_migra. Usa las piezas de panel.mjs y, como ese guion, no imprime secretos: sin «set -x».
         run: node infra/ci/solo-ver.mjs docker compose -f infra/docker-compose.yml
+      - name: Agregar un vendedor, vender con él, negarle el resumen, quitarlo y darle 401
+        # Datos inventados: bodega 0b0d0000-…-000000000041, celulares 900000005 y 006. Va antes de los
+        # pasos con curl y usa su propia bodega: no cambia sus celulares abiertos, topes ni plan.
+        # No imprime el código, los PIN ni los tokens, tampoco cuando falla: sin «set -x».
+        run: node infra/ci/vendedores.mjs
       - name: Registrar una bodega inventada, ver la lista vacía y fallar un ingreso
         run: |
           url=http://127.0.0.1:8080

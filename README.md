@@ -1,6 +1,6 @@
 # Mi Bodega
 
-Aplicación para bodegas del Perú: ventas, stock y fiados desde el celular. Esta versión deja registrar una bodega, escanear y crear sus productos, llevar su stock y su costo, y vender y cobrar. También trae el panel web del administrador, para anotar los pagos de cada bodega y ayudar a quien olvidó su PIN.
+Aplicación para bodegas del Perú: ventas, stock y fiados desde el celular. Esta versión deja registrar una bodega, escanear y crear sus productos, llevar su stock y su costo, vender y cobrar, y dar acceso a tus vendedores. También trae el panel web del administrador, para anotar los pagos de cada bodega y ayudar a quien olvidó su PIN.
 
 ## Lo que necesitas
 
@@ -214,6 +214,30 @@ Necesitas internet para guardar. Si no hay, el botón queda apagado.
 
 La app dice cuánto te costó cada uno y cuánto ganas.
 
+Un vendedor anota cuánto llegó, sin lo que se pagó ni a quién se compró. Tú completas lo pagado después.
+
+## Cómo completar lo que pagaste y anular una compra
+
+Solo el dueño puede hacerlo. Necesitas internet.
+
+Para ver tus compras, toca **Resumen**, baja a **Gastos**, toca **Ver gastos** (o **Anotar un gasto**) y luego **Compras**. La que anotó un vendedor dice quién fue, como **La anotó María**.
+
+Para completar lo que pagaste:
+
+1. Toca la compra que dice **Falta lo que pagaste. Toca para escribirlo.**
+2. Escribe en **¿Cuánto pagaste por todo?** y, si quieres, en **¿A quién le compraste? (opcional)**.
+3. Toca **Guardar**. Sale, por ejemplo, «Listo. Pagaste S/ 42.00 por 10 de Leche Gloria 400 g.»
+
+Vale para lo que vendas desde ahora. Lo ya vendido no cambia. Si la compra ya dice cuánto pagaste y está mal, anúlala y anótala otra vez.
+
+Para anular una compra:
+
+1. Toca la compra y, abajo, **Anular compra**.
+2. La app pregunta **¿Anular esta compra?** Toca **Sí, anular**. Si no era, toca **No**.
+3. Sale «Listo. Ahora la app dice que hay 46. Si no es así, corrígelo en el producto.», con tu número. Si sale «Listo. El stock no cambió: lo contaron después, o ahora se vende de otra forma.», el stock quedó como estaba.
+
+Al anular, se resta del stock, salvo que alguien lo haya contado después, y el costo vuelve al de antes. No cambian el precio ni lo ya vendido. **No se puede deshacer.** Si sale «No hay conexión con el servidor. Toca «Sí, anular» otra vez.», hazlo.
+
 ## Cómo corregir el stock
 
 Usa esto cuando contaste y el número no coincide con lo que dice la app.
@@ -237,8 +261,13 @@ Si otro celular cambió el stock mientras contabas, la app te dice cuánto dice 
 
 ## Cómo salir
 
+Necesitas internet para salir.
+
 1. En **Inicio**, toca **Ajustes**, arriba a la derecha.
-2. Toca **Salir**. La app intenta enviar primero las ventas que quedan. Si alguna no se envió, sale «Hay ventas que todavía no se enviaron. Si sales, se enviarán solas cuando haya internet. No borres la app.» Toca **Salir** otra vez para salir.
+2. Toca **Salir**. La app intenta enviar primero las ventas que quedan. Si alguna no se envió, sale «Hay ventas que todavía no se enviaron. Si sales, se enviarán solas cuando haya internet. No borres la app. Toca «Salir» otra vez para salir.» Toca **Salir** otra vez para salir.
+3. Si mientras tanto se envían todas, el aviso cambia, en verde, a «Ya se enviaron. Toca «Salir» para salir.»
+
+Al salir, en ese celular no queda abierta la cuenta de nadie. Sirve igual para el dueño y para un vendedor.
 
 ## Cómo cambiar el PIN
 
@@ -253,10 +282,14 @@ Tus otros celulares tendrán que entrar con el PIN nuevo.
 
 Necesitas internet. No borres la app: tus ventas por enviar no se pierden.
 
+Si eres vendedor, pídele un código al dueño: lo crea en **Ajustes**, **Vendedores**. Con él, toca **Tengo un código** en la primera pantalla y sigue desde el paso 4.
+
+Si eres el dueño:
+
 1. En **Ingresar**, toca **¿Olvidaste tu PIN?**.
 2. Toca **Escribir por WhatsApp**. Escribe desde el celular con el que te registraste. Si no sale ese botón, escríbele por WhatsApp a quien te alquila la app.
 3. Te envían un código de 12 números. Toca **Ya tengo mi código**.
-4. Escribe tu celular, el código (puedes pegar el mensaje entero) y tu PIN nuevo dos veces.
+4. Escribe tu celular, **El código que te dieron** (puedes pegar el mensaje entero) y tu PIN nuevo dos veces.
 5. Toca **Crear mi PIN**.
 
 El código sirve una vez y vence a las 24 horas. Tu cuenta se cierra en tus otros celulares. Nunca te llamaremos para pedirte el código: no se lo des a nadie.
@@ -272,6 +305,8 @@ Hazlo desde otro celular, con internet.
 3. Si no te sacan, ve a **Ajustes**, **Celulares con tu cuenta**, y toca **Cerrar** en el celular que perdiste y luego **Sí, cerrar**.
 4. Después cambia tu PIN, en **Ajustes**, **Cambiar mi PIN**.
 
+Si el celular perdido es de un vendedor, quítale el acceso o cierra ese celular (mira **Cómo dar acceso a un vendedor**).
+
 Si ya no puedes entrar con tu PIN, mira **Si olvidaste tu PIN**. Quien tenga tu celular desbloqueado puede leer tu WhatsApp: primero recupera tu número con tu operador.
 
 ## Si te equivocas con el PIN
@@ -282,7 +317,7 @@ Si ya no puedes entrar con tu PIN, mira **Si olvidaste tu PIN**. Quien tenga tu 
 
 ## Cómo ver y cerrar tus celulares
 
-Tu cuenta puede estar abierta en varios celulares a la vez. En el plan Negocio son hasta 5. En el plan Básico, solo 1.
+Tu bodega puede estar abierta en varios celulares a la vez. En el plan Negocio son hasta 5, contando el tuyo y los de tus vendedores. En el plan Básico, solo 1. Esta lista la ve solo el dueño; los celulares de un vendedor llevan su nombre.
 
 Para verlos:
 
@@ -299,7 +334,47 @@ Si lo perdiste, cierra el celular y después cambia tu PIN. Mira **Si te roban o
 
 Tu propio celular no tiene el botón **Cerrar**. Para salir de él, usa **Salir**.
 
-Si ya tienes 5 celulares abiertos y entras desde otro, la app te muestra la lista para que elijas uno y lo cierres. Después entra el nuevo.
+Si ya tienes 5 celulares abiertos y entras desde otro, la app te muestra la lista para que elijas uno y lo cierres. Después entra el nuevo. Un vendedor que usa su código no ve la lista: tú tienes que cerrar uno, y su código sigue sirviendo.
+
+## Cómo dar acceso a un vendedor
+
+Tu vendedor usa su propio celular. Vende, cobra, fía y anota la mercadería que llega, pero **no ve tus costos, ganancias ni gastos**. Los dos necesitan internet. El plan Negocio (y la prueba gratis) permite hasta 10 vendedores; el Básico, ninguno.
+
+En tu celular:
+
+1. En **Inicio**, toca **Ajustes** y luego **Vendedores**.
+2. Toca **Agregar vendedor**.
+3. Escribe **Su nombre**, **Su celular** y **Tu PIN**. Te pedimos tu PIN para que nadie dé acceso sin ti. Su número no puede tener ya una cuenta en Mi Bodega.
+4. Toca **Crear su código**. Sale **Código para María**, con 12 números. Vence en 24 horas y sirve una vez.
+5. Toca **Enviar por WhatsApp**: se abre su chat con el mensaje escrito y lo envías tú. O díctale el código.
+6. Toca **Listo**. Al salir de ahí el código no se vuelve a mostrar. Si lo pierde, crea otro.
+
+En el celular de tu vendedor:
+
+7. Abre la app y toca **Tengo un código**.
+8. Escribe su celular, **El código que te dieron** (puede pegar el mensaje entero) y un PIN nuevo dos veces. Toca **Crear mi PIN**. Sale **Inicio** con «Listo. Ya vale tu PIN.»
+
+Después, en **Vendedores**, toca su nombre:
+
+- **Crear un código para su PIN**: si olvidó su PIN. Mientras no use el código, vale su PIN de antes.
+- **Quitarle el acceso**: la app pregunta «¿Quitarle el acceso a María?». Toca **Sí, quitar**. Su celular se cierra apenas tenga internet. Lo que ya vendió se queda en tus cuentas, y lo que le falte enviar entrará para que lo revises. Si sabe tu PIN, toca **Cambiar mi PIN**.
+- **Volver a darle acceso**: sale en los que están bajo **Sin acceso**. También te pide tu PIN y le da un código.
+
+## Cómo probar los vendedores con dos celulares
+
+Usa datos inventados. Los dos celulares tienen que estar en el mismo wifi que tu computadora. `900 000 002` no debe tener ya una cuenta en tu base de prueba.
+
+1. Levanta el servidor con `docker compose -f infra/docker-compose.yml up -d --build` y corre `npm run app`, como en **Cómo empezar**. Escanea el código QR con los dos.
+2. En el primero, entra con tu bodega de prueba. Ten un producto con su costo anotado.
+3. En el primero, ve a **Ajustes**, **Vendedores**, **Agregar vendedor**. Escribe María, `900 000 002` y tu PIN, y toca **Crear su código**.
+4. En el segundo, si tiene una cuenta abierta, ve a **Ajustes** y toca **Salir**. Toca **Tengo un código**, escribe `900 000 002`, el código que ves en el primero y un PIN nuevo dos veces. Toca **Crear mi PIN**.
+5. En el segundo sale «Listo. Ya vale tu PIN.» Abre el producto: se ve el stock y nada del costo. En **Resumen** no salen la ganancia ni **Gastos**. En **Ajustes** no están **Vendedores**, **Celulares con tu cuenta** ni **Mi plan**.
+6. En el segundo, vende algo. En el primero, en **Inicio**, toca **Ver ventas**: ahí está.
+7. En el segundo, abre el producto, toca **Llegó más**, escribe 6 y súmalo al stock: no pregunta cuánto se pagó.
+8. En el primero, abre **Compras** (mira **Cómo completar lo que pagaste y anular una compra**). La compra dice **La anotó María**. Complétala con 15.00 y después anúlala.
+9. En el primero, ve a **Ajustes**, **Celulares con tu cuenta**: el segundo celular lleva el nombre María.
+10. En el primero, ve a **Vendedores**, toca **María**, **Quitarle el acceso** y **Sí, quitar**. Sale «María ya no puede entrar.»
+11. Mira el segundo, con la app abierta. En menos de un minuto debe volver a **Ingresar** y decir «El dueño de la bodega te quitó el acceso.»
 
 ## Cómo probar con dos celulares
 
@@ -375,7 +450,7 @@ Sirve para anotar y quitar gastos, ver tus compras y ver que **Resumen** los cue
 6. Debajo dice «No están restados de tu ganancia ni de tu efectivo.». Tu ganancia no cambió.
 7. Toca **Ver gastos** y toca el de **Pasajes**. Sale **¿Quitar este gasto?**. Toca **No**: sigue ahí. Tócalo otra vez y toca **Sí, quitar**. Sale «Quitaste el gasto.» y la suma baja.
 8. Anota una compra: vuelve a **Resumen**, toca **Productos**, toca un producto y toca **Llegó más**. Llena **¿Cuánto llegó?**, **¿Cuánto pagaste por todo? (opcional)** y **¿A quién le compraste? (opcional)**. Toca **Sumar N al stock** (N es lo que llegó).
-9. En **Resumen**, en **Gastos**, toca **Ver gastos** (o **Anotar un gasto**) y luego **Compras**. Arriba, **Compraste** dice lo que pagaste. Una compra sin monto sale con «—» y se cuenta como «sin lo que pagaste». Las compras no suman en **Gastos**.
+9. En **Resumen**, en **Gastos**, toca **Ver gastos** (o **Anotar un gasto**) y luego **Compras**. Arriba, **Compraste** dice lo que pagaste. Una compra sin monto sale con «—» y **Falta lo que pagaste. Toca para escribirlo.**, y se cuenta como «sin lo que pagaste». Las compras no suman en **Gastos**.
 10. Las flechas junto a **Este mes** llevan a otros meses que tengan algo.
 11. Con la lista a la vista, pon el modo avión, sal de la app y vuelve. Sale «Sin internet. Puede faltar lo último que anotaste.» y bajo **Anotar gasto** dice «Necesita internet». Si entras sin haber visto la lista, dice «Para ver tus gastos necesitas internet.».
 
@@ -521,6 +596,8 @@ En Básico se usa un celular a la vez: si entras en otro, el primero se cierra. 
 4. Entra otra vez en ese celular: ahora se cierra el primero.
 5. Para volver a Negocio, toca **Deshacer** en ese pago. Los celulares que se cerraron tienen que entrar otra vez.
 
+Los vendedores quedan sin acceso al pasar a Básico, y sus celulares se cierran: les sale «La bodega cambió de plan y sus vendedores ya no pueden entrar. Habla con el dueño.» Al volver a Negocio siguen sin acceso: en **Vendedores**, dale a cada uno **Volver a darle acceso**.
+
 ## Cómo dar un código para un PIN nuevo
 
 Antes de crearlo, comprueba que es el dueño:
@@ -584,6 +661,8 @@ docker compose -f infra/docker-compose.yml exec db psql -U mb_migra -d mi_bodega
 4. Abre la app en el celular, con internet, y espera medio minuto.
 5. En **Inicio** sale **Tu bodega está en «Solo ver»**: «Tu plan terminó el (fecha). Puedes ver todo lo tuyo, pero no vender ni anotar. Tus datos siguen guardados.» Tiene los botones **Ver mi plan** y **Probar de nuevo**. Si tenías una venta a medias, la puedes terminar.
 6. Toca **Ajustes** y luego **Mi plan**. Sale tu plan con la etiqueta **Solo ver** y «Terminó el (fecha). Puedes ver todo lo tuyo, pero no vender ni anotar. Tus datos siguen guardados.»
+
+Un vendedor ve en **Inicio** «Por ahora no se puede vender ni anotar. Avísale al dueño.», sin **Ver mi plan**. El dueño no puede agregar vendedores mientras tanto.
 
 Para ver los avisos de antes, corre el mismo comando con otro número en lugar de `- 6`. Cierra la app y ábrela otra vez: el aviso sale en **Inicio**.
 

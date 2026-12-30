@@ -15,6 +15,7 @@ import { avisoDe } from '../../acceso/espera';
 import { Fondo } from '../../acceso/Fondo';
 import { cerradaPorElServidor, NO_PUDO_CERRAR, useSesion } from '../../acceso/navegacion';
 import { esDueno } from '../../acceso/rol';
+import { ultimasNueve } from '../../acceso/sesion';
 import { SoloDueno } from '../../acceso/SoloDueno';
 import { direccionDelServidor } from '../../conexion/direccion';
 import { color, letra, tamanos } from '../../diseno';
@@ -24,9 +25,6 @@ import { useSinVolver } from '../../productos/useEnvio';
 import { Codigo } from '../../vendedores/Codigo';
 import * as T from '../../vendedores/textos';
 import { useVendedores } from '../../vendedores/useVendedores';
-
-/** «900000002» y «900 000 002» son el mismo. */
-const cifras = (celular: string) => celular.replace(/[^0-9]/g, '');
 
 export default function Nuevo() {
   const sesion = useSesion();
@@ -95,7 +93,7 @@ function Formulario({ sesion }: { sesion: ReturnType<typeof useSesion> }) {
     if (!celular.trim()) return campoCelular.current?.focus();
     if (pin.length < LARGO_PIN) return campoPin.current?.focus();
     const suyo = lista?.vendedores.find(
-      (v) => v.id !== id && cifras(v.celular) === cifras(celular),
+      (v) => v.id !== id && ultimasNueve(v.celular) === ultimasNueve(celular),
     );
     if (suyo) return setAviso(T.yaEsDe(suyo.nombre));
 

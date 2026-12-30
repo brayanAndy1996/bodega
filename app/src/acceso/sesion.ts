@@ -165,7 +165,8 @@ async function ponerBodegaEnElPase(token: string) {
   }
 }
 
-const ultimasNueve = (celular: string) => celular.replace(/[^0-9]/g, '').slice(-9);
+/** El número sin el 51 ni separadores. */
+export const ultimasNueve = (celular: string) => celular.replace(/[^0-9]/g, '').slice(-9);
 
 /** El de un pase que se agregó al cerrarse la sesión: ya no se sabe con qué número entró. */
 const SIN_NUMERO = '';

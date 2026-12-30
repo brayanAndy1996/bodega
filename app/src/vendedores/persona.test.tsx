@@ -1,5 +1,6 @@
 // CA-15 (spec 023) · la pantalla de un vendedor y la pregunta de quitarle el acceso, caso por caso
 // (contrato/valores.md, «Textos»: «María» y «Quitar»; docs/diseno 51 y 48 «recién quitada»).
+import { router } from 'expo-router';
 import { fireEvent } from 'expo-router/testing-library';
 
 import {
@@ -16,6 +17,7 @@ import {
 import { VENCIDA } from '../acceso/tests/plan';
 import { EL_28, MARIA, MAXIMILIANO, ROSA } from '../acceso/tests/vendedores';
 import { cerrarApp } from '../productos/tests/catalogo';
+import { teclaAtras } from '../productos/tests/stock';
 import { diceEnOrden, hayBoton, noDice, toqueSeco } from '../ventas/tests/anular';
 import { boton, pulsar, seLee } from '../ventas/tests/pantallas';
 import { apagado } from '../ventas/tests/sin-senal';
@@ -188,6 +190,18 @@ describe('«Crear un código para su PIN» y «Volver a darle acceso»', () => {
     await avanzar(300);
     await seLee(T.codigo);
   });
+
+  it('si la sesión del dueño ya no vale, va al ingreso con el motivo y sin código', async () => {
+    const app = await enPersona(servidor);
+    servidor.responder('dar_codigo_a_vendedor', error(401, 'sesion_cerrada', MENSAJE.pinRestablecido));
+    await escribir(T.escribeTuPin, PIN);
+    await pulsar(T.crearOtro);
+    await avanzar(1000);
+    expect(app.getPathname()).toBe('/ingreso');
+    expect(avisos()).toEqual([MENSAJE.pinRestablecido]);
+    noDice(T.codigo);
+    expect([dados().length, router.canGoBack()]).toEqual([1, false]);
+  });
 });
 
 describe('«Quitarle el acceso»', () => {
@@ -203,6 +217,31 @@ describe('«Quitarle el acceso»', () => {
     noDice(T.pregunta('María'));
     expect([quitados(), estadoDe(MARIA.id)]).toEqual([[], 'con_acceso']);
     await boton(T.quitar);
+  });
+
+  it('el botón de atrás del celular la cierra como «No»: sin salir de María ni quitarla', async () => {
+    const atras = teclaAtras();
+    const app = await preguntando(servidor);
+    await atras();
+    noDice(T.pregunta('María'), T.si);
+    expect(app.getPathname()).toBe(`/vendedores/${MARIA.id}`);
+    expect([quitados(), estadoDe(MARIA.id)]).toEqual([[], 'con_acceso']);
+    await pulsar(T.quitar);
+    await seLee(T.pregunta('María'));
+  });
+
+  it('mientras se quita, el botón de atrás no hace nada: después se sabe en qué quedó', async () => {
+    const atras = teclaAtras();
+    const app = await preguntando(servidor);
+    const soltar = servidor.retener('quitar_vendedor');
+    await pulsar(T.si);
+    await atras();
+    await seLee(T.pregunta('María'), T.quitando);
+    expect(app.getPathname()).toBe(`/vendedores/${MARIA.id}`);
+    soltar('normal');
+    await avanzar(500);
+    await seLee(T.yaNoEntra('María'));
+    expect(quitados()).toHaveLength(1);
   });
 
   it('dos toques seguidos en «Quitarle el acceso» solo preguntan', async () => {

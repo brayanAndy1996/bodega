@@ -854,7 +854,71 @@ async fn ca_10_si_no_ocupa_otro_lugar_si_entra(_: PgPoolOptions, conexion: PgCon
     }
 }
 
+/// Con más de cinco abiertos, de antes del tope, también se puede mientras no queden más que los que había.
+/// Al que no tenía ninguno se le dice que no hay lugar.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_10_con_mas_de_cinco_entra_si_no_se_empeora(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = preparar(conexion);
+    prueba.sembrar_con_maria().await;
+    let base = &prueba.base;
+    // Siempre hay seis: del 1 al 5, del dueño; el 6, de quien se diga.
+    for (caso, del_seis, donde, entra) in [
+        ("en el que ya tenía", COMO_MARIA, 6, true),
+        ("cambia el suyo por otro", COMO_MARIA, 9, true),
+        ("no tenía, y es uno de los seis", QUIEN_A, 6, true),
+        ("no tenía, y es otro", QUIEN_A, 9, false),
+    ] {
+        prueba
+            .sql(&format!("DELETE FROM sesiones WHERE bodega_id = '{A}'"))
+            .await;
+        for n in 1..=5 {
+            prueba
+                .abrir_a_mano(en(QUIEN_A, n), n, None, DIA, HORA)
+                .await;
+        }
+        prueba
+            .abrir_a_mano(en(del_seis, 6), 6, None, DIA, HORA)
+            .await;
+        prueba.sembrar_codigo(COMO_MARIA, &CODIGO, "1 hour").await;
+        let con = restablecer(en(COMO_MARIA, donde), &CODIGO, PIN_NUEVO, &[9; 32]);
+        let usado = base.crear_pin_con_codigo(con).await.unwrap();
+        if entra {
+            assert!(
+                matches!(usado, Restablecido::Listo { .. }),
+                "{caso}: {usado:?}"
+            );
+        } else {
+            assert_eq!(usado, Restablecido::Llena, "{caso}");
+        }
+        let suya = entra.then_some(con.quien);
+        assert_eq!(base.sesion(&[9; 32]).await.unwrap(), suya, "{caso}");
+        assert_eq!(prueba.celulares_sin_cerrar().await.len(), 6, "{caso}");
+        // El código se gasta solo si entró.
+        let quedan = usize::from(!entra);
+        assert_eq!(prueba.codigos_guardados().await.len(), quedan, "{caso}");
+    }
+}
+
 // --- La lista ---
+
+/// Por nombre como en un cuaderno, sin mirar tildes ni mayúsculas: «Ángela» va con la A y «berta» antes que
+/// «Carlos». Se agregan al revés, para que ni el identificador ni la hora los ordenen.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_02_la_lista_no_mira_tildes_ni_mayusculas(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let prueba = preparar(conexion);
+    prueba.sembrar().await;
+    let en_orden = ["Ana", "Ángela", "berta", "Carlos", "maría", "Óscar", "Rosa"];
+    for (n, nombre) in (1..).zip(en_orden.iter().rev()) {
+        let (id, numero) = (Uuid::from_u128(0xA10 + n), format!("90000001{n}"));
+        prueba.sembrar_sin_pin(A, id, nombre, &numero).await;
+    }
+    let lista = prueba.base.vendedores(A).await.unwrap();
+    let nombres: Vec<_> = lista.vendedores.iter().map(|v| v.nombre.as_str()).collect();
+    assert_eq!(nombres, en_orden);
+}
 
 /// Primero los que tienen acceso, por nombre; después, los 20 últimos sin él, el más nuevo primero. Cada
 /// uno con su estado, hasta cuándo sirve su código y cuándo se usó. Mirarla no escribe nada.

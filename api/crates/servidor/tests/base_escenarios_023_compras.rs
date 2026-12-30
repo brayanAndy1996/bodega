@@ -450,7 +450,8 @@ impl Mundo {
         assert_eq!(r.json(200)["stock"], stock, "la llegada {l}");
     }
 
-    /// El dueño escribe lo que pagó por una llegada. Da el estado, que es el del cuaderno.
+    /// El dueño escribe lo que pagó por una llegada. Si no dice el proveedor queda sin él, aunque tuviera uno.
+    /// Da el estado, que es el del cuaderno.
     async fn completa(
         &mut self,
         dueno: &Alguien,
@@ -461,12 +462,12 @@ impl Mundo {
         let r = self.pide_completar(dueno, l, pagado, proveedor).await;
         let suya = self.cuaderno.llegadas.get_mut(&l).unwrap();
         let caso = format!("la llegada {l}");
-        let mismo_proveedor = proveedor.is_none() || proveedor == suya.proveedor;
+        let mismo_proveedor = proveedor == suya.proveedor;
         if suya.anulada.is_some() {
             assert_eq!(r.par(), COMPRA_ANULADA, "{caso}");
         } else if suya.pagado.is_none() {
             suya.pagado = Some(pagado);
-            suya.proveedor = proveedor.or(suya.proveedor);
+            suya.proveedor = proveedor;
             assert_eq!(sin_dia(r.json(201)), self.cuaderno.compra(l), "{caso}");
         } else if suya.pagado == Some(pagado) && mismo_proveedor {
             assert_eq!(sin_dia(r.json(200)), self.cuaderno.compra(l), "{caso}");
@@ -801,6 +802,9 @@ async fn una_semana_de_mercaderia(_: PgPoolOptions, conexion: PgConnectOptions) 
     m.llega(&maria, 6, (LECHE, 10), NADA).await;
     m.llega(&dueno, 7, (LECHE, 10), (Some(4_100), None)).await;
     assert_eq!(m.completa(&dueno, 6, 4_500, Some(DISTRIBUIDORA)).await, 201);
+    // Repetirlo igual vale; sin decir el proveedor ya no es lo mismo.
+    assert_eq!(m.completa(&dueno, 6, 4_500, Some(DISTRIBUIDORA)).await, 200);
+    assert_eq!(m.completa(&dueno, 6, 4_500, None).await, 409);
     assert_eq!(m.costo(&dueno, LECHE).await, Some((4_100, 10)));
     assert_eq!(m.anula(&dueno, 7).await, (true, 34));
     assert_eq!(m.costo(&dueno, LECHE).await, Some((4_500, 10)));
@@ -818,6 +822,7 @@ async fn una_semana_de_mercaderia(_: PgPoolOptions, conexion: PgConnectOptions) 
     m.cuadra(&dueno).await;
 
     // El sexto. Doce jabones del dueño que no decían cuánto. Se completan una vez: repetir vale, cambiar no.
+    // Al completarlos no dice a quién se los compró, y la compra se queda sin proveedor.
     m.pasa(DIA + 20 * HORA).await;
     m.llega(&dueno, 9, (JABON, 12), (None, Some(DISTRIBUIDORA)))
         .await;
@@ -825,7 +830,7 @@ async fn una_semana_de_mercaderia(_: PgPoolOptions, conexion: PgConnectOptions) 
     assert_eq!(m.suma_de_compras(), [5, 13_400, 1]);
     assert_eq!(m.completa(&dueno, 9, 1_000, None).await, 201);
     assert_eq!(m.completa(&dueno, 9, 1_000, None).await, 200);
-    assert_eq!(m.completa(&dueno, 9, 1_000, Some(DISTRIBUIDORA)).await, 200);
+    assert_eq!(m.completa(&dueno, 9, 1_000, Some(DISTRIBUIDORA)).await, 409);
     assert_eq!(m.completa(&dueno, 9, 1_100, None).await, 409);
     assert_eq!(m.completa(&dueno, 9, 1_000, Some(MOLINO)).await, 409);
     // Tres juntos cuestan 2.50, y uno, 0.83.

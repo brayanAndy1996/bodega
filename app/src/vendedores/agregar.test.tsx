@@ -167,6 +167,19 @@ describe('CA-15 · «Agregar vendedor»', () => {
     expect([idsAgregados().length, uno === dos, servidor.vendedores!.length]).toEqual([2, true, 1]);
   });
 
+  it('si la sesión del dueño ya no vale, va al ingreso con el motivo y no se agrega a nadie', async () => {
+    const app = await agregando(servidor);
+    servidor.responder('agregar_vendedor', error(401, 'sesion_cerrada', MENSAJE.pinRestablecido));
+    await llenarVendedor();
+    await pulsar(T.crearCodigo);
+    await avanzar(1000);
+    expect(app.getPathname()).toBe('/ingreso');
+    expect(avisos()).toEqual([MENSAJE.pinRestablecido]);
+    noDice(T.codigo, 'María');
+    expect([agregados().length, servidor.vendedores]).toEqual([1, []]);
+    expect(router.canGoBack()).toBe(false);
+  });
+
   it('dos toques son un pedido, y mientras espera se dice ocupado', async () => {
     const soltar = servidor.retener('agregar_vendedor');
     await agregando(servidor);

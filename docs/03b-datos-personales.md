@@ -106,6 +106,24 @@ Desde la spec 022. En «Solo ver» no se borra ni se mueve nada.
 - En el celular lo único nuevo que se guarda es si la bodega está en «Solo ver». El plan vive en memoria.
 - **Por decidir**: cuánto se guardan los datos de quien no renueva (usuario y consulta legal), y qué hacer si un cliente pide corregir los suyos estando en «Solo ver». Anonimizarlos y entregarlos (026) sí se podrá. ?
 
+## Dónde están los datos de un vendedor
+
+Desde la spec 023. Los escribe su dueño, no él.
+
+| Dato | Dónde | Quién lo ve | Cuándo se borra |
+| --- | --- | --- | --- |
+| Nombre y celular | Servidor, `usuarios` | Su dueño, en «Vendedores»: los que tienen acceso y los 20 últimos sin él. El nombre, también en «Celulares con tu cuenta» y en cada compra que anotó | Con la bodega. Quitarle el acceso no los borra |
+| PIN cifrado | Servidor, `usuarios` | Nadie | Igual |
+| Su código | Servidor, `codigos_de_pin`: solo la huella | El dueño, una vez | Al usarlo, al quitarlo o al bajar a Básico |
+| Qué hizo y desde qué celular | Servidor: ventas, libros y `bitacora`, con su identificador | Todavía nadie; el dueño, desde la 024 | Con la bodega; la bitácora, a los 2 años como mínimo |
+| La lista de vendedores | Celular del dueño, solo en memoria | El dueño | Al salir de la pantalla |
+
+- Ni su nombre, ni su celular, ni su código van a direcciones de la app, registros, errores o la bitácora.
+- El mensaje con el código queda en el chat de WhatsApp. Usado o vencido, ya no sirve.
+- El panel no lo muestra: no hay ruta. Su rol de base sí puede leer `usuarios`, porque también sirve para ingresar.
+- **Un número ajeno**: una bodega puede agregar el de otra persona, que entonces no puede registrarse. Se resuelve antes de publicar: 027.
+- **Para la 027**: un vendedor no puede irse solo ni borrar sus datos. Cuánto se guardan los de quien ya no trabaja, y quién responde por ellos si los escribió su dueño: usuario y consulta legal. ?
+
 ## Fiados
 
 - Anotar una deuda no parece requerir consentimiento, porque es parte de la relación con el cliente. ◐ ?

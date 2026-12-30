@@ -60,6 +60,17 @@ Opción 3.
 - **`cerrar_los_demas`** cierra todos los celulares de la bodega menos el que entra, de cualquier persona, bajo el mismo candado que abre la sesión. Solo vale si entra el dueño. No les quita lo de «conocido», como al cerrar uno: después hay que cambiar el PIN.
 - **Crear el PIN con un código** (ADR 0015) hace lo mismo que cambiarlo, cierra también la sesión que hubiera en ese celular y abre una nueva. Pone en cero los topes del número y de la persona. No mira el tope de cinco: si no, los celulares de otros dejarían afuera al dueño.
 - **Sus errores cuentan solo en la conexión**, junto con los de PIN de celulares desconocidos. Nunca en el número: nadie puede bloquear un código ajeno.
-- **Liberar un número** cierra todo con `numero_liberado`. Es el único motivo que se dice aunque la persona ya no esté activa: eso mismo la desactivó.
+- **Liberar un número** cierra todo con `numero_liberado`. Se dice aunque la persona ya no esté activa: eso mismo la desactivó. Desde la 023, igual `retirado` y, a un vendedor, `cambio_de_plan`.
 
-Precisado en las specs 003 (2026-12-22), 013 (2026-12-26), 014 (2026-12-27) y 021 (2026-12-29). Los valores exactos están en su `contrato/valores.md`.
+## Vendedores (spec 023)
+
+- **Quitar a alguien** cierra sus sesiones con `retirado` y pone `apartada_en` en todas las que tuvo. Devolverle el acceso no revive ninguna.
+- **Al bajar a Básico** sus vendedores salen antes de elegir qué celular queda abierto. Lo que ya vendieron entra sin marca: `por_plan` los distingue de quien fue quitado.
+- **En Básico no entra ningún vendedor**, y se mira antes de cerrar nada: si no, sacaría al dueño.
+- **«Salir» cierra todas las sesiones de ese celular en esa bodega**, de quien sean, y toma el candado. Descartar un ingreso que llegó tarde cierra solo la suya.
+- **Entrar sin que el anterior saliera** cierra la de él: lo hace la app con el token que tenía guardado.
+- **Quien no creó su PIN** recibe lo mismo que un número sin cuenta, con el mismo trabajo.
+- **La sesión lleva el rol**, que no cambia. La app elige con él qué pedir; el permiso lo da siempre el servidor.
+- **Aceptado**: a quien le quitaron el acceso, «Ingresar» le ofrece igual «Cerrar mi cuenta en los otros celulares». Sale apagada y le sirve a otra persona que entre ahí.
+
+Precisado en las specs 003 (2026-12-22), 013 (2026-12-26), 014 (2026-12-27), 021 (2026-12-29) y 023 (2026-12-30). Los valores exactos están en su `contrato/valores.md`.

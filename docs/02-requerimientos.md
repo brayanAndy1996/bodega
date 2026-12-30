@@ -35,7 +35,7 @@ El dinero va en céntimos enteros y el peso en gramos enteros. «Redondear» es 
 - RF-013 Dos productos de una bodega no comparten código. P11
 - RF-014 Sin código, la app crea uno propio. P11
 - RF-015 Un código nuevo trae su nombre de Open Food Facts, si existe; se puede corregir y apagar. P11, P18
-- RF-016 Al llegar mercadería sube el stock; si escribes lo pagado, cambia el costo. P12
+- RF-016 Al llegar mercadería sube el stock; si escribes lo pagado, cambia el costo. P12. Precisado en la spec 023: el dueño puede escribirlo después, una vez, y no pisa el costo de una compra posterior; o anular la compra, y el costo vuelve al de antes. Lo ya vendido no cambia.
 - RF-017 Corregir el stock guarda cantidad anterior, nueva y motivo (motivo propuesto). SP
 - RF-018 Las etiquetas salen en PDF para A4, carta o etiquetera de 50×25 mm, con nombre, precio y código. P13
 
@@ -64,7 +64,7 @@ El dinero va en céntimos enteros y el peso en gramos enteros. «Redondear» es 
 - RF-041 Avisa 15 días antes del vencimiento. P17
 - RF-042 La lista de compras se envía por WhatsApp. P17
 - RF-043 El resumen de hoy, 7 días y mes muestra vendido, ganancia, número de ventas, más vendidos y efectivo recibido, incluidos pagos de fiados (propuesto). P16
-- RF-044 Se registran gastos y compras, con su proveedor. SP
+- RF-044 Se registran gastos y compras, con su proveedor. SP. Precisado en la spec 023: la lista trae también lo que anotó un vendedor, con su nombre, y no lo anulado.
 
 **Sin internet**
 
@@ -75,7 +75,7 @@ El dinero va en céntimos enteros y el peso en gramos enteros. «Redondear» es 
 
 **Vendedores (plan Negocio)**
 
-- RF-060 El dueño crea vendedores y les quita el acceso. SP
+- RF-060 El dueño crea vendedores y les quita el acceso. SP. Precisado en la spec 023: dar o devolver un acceso pide su PIN; quitarlo, no.
 - RF-061 El vendedor nunca recibe costos ni ganancias, en ninguna pantalla. SP
 - RF-062 **(propuesto)** Queda registrado quién hizo cada venta, anulación, cambio de precio y corrección de stock; lo ve el dueño. SP
 
@@ -197,9 +197,9 @@ Cubren los huecos que halló el paso 0.2. «Origen» dice de dónde sale cada un
 **Vendedores**
 
 - RF-099 El vendedor ve lo vendido, los más vendidos y el efectivo recibido, pero nunca la ganancia ni los costos. Origen: decisión del usuario del 2026-12-22, que se mantiene. Alternativa del paso 0.2: que el vendedor no tenga resumen, para que no sepa cuánto mueve la bodega.
-- RF-100 El dueño restablece el PIN de sus vendedores: pone uno temporal, que se cambia al entrar, y se cierran las sesiones de ese vendedor. SP. Origen: paso 0.2. **Ojo: precisa RF-003 y RF-072**: el administrador solo restablece el PIN de dueños.
-- RF-101 Al quitar a un vendedor, su número queda libre para otra bodega y su nombre sigue en el historial. Origen: paso 0.2. Precisa RF-002.
-- RF-102 Al bajar de Negocio a Básico los vendedores quedan desactivados, no borrados. Se cierran sus sesiones y queda abierto solo el último celular del dueño. Al volver a Negocio, el dueño los reactiva. Origen: paso 0.2.
+- RF-100 El dueño restablece el PIN de sus vendedores: pone uno temporal, que se cambia al entrar, y se cierran las sesiones de ese vendedor. SP. Origen: paso 0.2. **Ojo: precisa RF-003 y RF-072**: el administrador solo restablece el PIN de dueños. Precisado en la spec 023: no hay PIN temporal. El dueño da un código de 12 cifras, que sirve una vez y vence en 24 horas, y el vendedor crea su PIN con él. Sus sesiones se cierran al usarlo, no al crearlo. Con el mismo código entra la primera vez y vuelve quien fue quitado. El dueño nunca sabe el PIN de otro (ADR 0017).
+- RF-101 Al quitar a un vendedor, su número queda libre para otra bodega y su nombre sigue en el historial. Origen: paso 0.2. Precisa RF-002. Precisado en la spec 023: quien nunca creó su PIN y ya no tiene un código que sirva pierde el número cuando otra persona lo pide.
+- RF-102 Al bajar de Negocio a Básico los vendedores quedan desactivados, no borrados. Se cierran sus sesiones y queda abierto solo el último celular del dueño. Al volver a Negocio, el dueño los reactiva. Origen: paso 0.2. Precisado en la spec 023: los reactiva uno por uno, con un código. Lo que vendieron antes de bajar entra sin marca. En Negocio y en la prueba son 10 con acceso como máximo.
 - RF-103 Al abrir la app, el dueño ve las anulaciones y las bajas de precio que hicieron sus vendedores desde su última visita: quién, cuándo y cuánto. SP. Origen: 03a riesgo 3.
 
 **Administrador**

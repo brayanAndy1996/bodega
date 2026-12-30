@@ -56,6 +56,15 @@ Lo que se sabe sin mirar la deuda lo exige la tabla: un pago en efectivo termina
 - **Una anulación lleva la `hora` de lo que devuelve**: corregir un error no cambia la última vez, y la función no necesita saberlo.
 - **Lo que no decide**: qué redondeos se van con una anulación. Eso lo hace una sola consulta, `devolver`, en `datos/src/pagos.rs`. Un error ahí deja a favor unos céntimos de más y la base no lo nota: lo cuidan «Siempre cuadra», 2 000 cuentas al azar y los casos escritos a mano. Los mutantes de GitHub no tocan SQL: quien cambie esa consulta le pone errores a mano.
 
+## Completar y anular una compra (spec 023)
+
+- **Anular agrega dos filas y no toca ninguna**: una en `compras_anuladas`, que impide la segunda vez, y otra `anulacion` en el libro. La del libro no va si alguien contó o corrigió después, o si cambió la forma de venta: ese número ya manda.
+- **El costo de una compra anulada lo esconde la base**, con una política de lectura sobre `costos` (`valen`). Ninguna consulta de `mb_tienda` tiene que acordarse, y vuelve solo el de la compra anterior. Lo ya vendido guardó el suyo y no cambia.
+- **`costos.llegada_id`** dice de qué llegada es un costo. Vacío, lo escribió el dueño en el producto.
+- **Completar es la única excepción a «solo se agrega»**: `mb_tienda` escribe `pagado` y `proveedor` en `compras`, y la base lo deja solo donde `pagado` está vacío (`se_completa`). El costo entra con la `version` de su llegada: no pisa el de una posterior.
+- **Quién guarda se mira con el candado ya tomado** (`escribir_como`, ADR 0017): quitarle el acceso a alguien espera el mismo candado.
+- Los mutantes de GitHub no tocan SQL: quien cambie `vendedores.rs`, `compras.rs`, la 0020 o la 0021 les pone errores a mano.
+
 ## Consecuencias
 
 - Comprobado: dos pagos simultáneos de S/ 15.00 contra S/ 20.00: entra uno, el otro se rechaza y quedan S/ 5.00.

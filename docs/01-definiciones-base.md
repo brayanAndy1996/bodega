@@ -11,7 +11,7 @@ En una bodega se vende rápido y se anota poco. El dueño no sabe con certeza cu
 ## Actores y permisos
 
 - **Dueño**: registra la bodega y paga la suscripción.
-- **Vendedor**: atiende con su propio celular y PIN. Solo existe en el plan Negocio.
+- **Vendedor**: atiende con su propio celular y PIN, que crea con un código que le da el dueño. Solo existe en el plan Negocio.
 - **Administrador**: tú, que alquilas la app. Trabaja desde un panel web.
 - **Cliente**: compra en la bodega. No usa la app; solo recibe mensajes de WhatsApp.
 
@@ -24,7 +24,7 @@ En una bodega se vende rápido y se anota poco. El dueño no sabe con certeza cu
 | Anular un pago de fiado mal anotado | Sí | No | No |
 | Ver costos y ganancias | Sí | **No** | No |
 | Registrar mercadería | Sí | Solo la cantidad (S8) | No |
-| Ver gastos y compras a proveedores | Sí | No (propuesto) | No |
+| Ver gastos y compras a proveedores, completar lo pagado y anular una compra | Sí | No (propuesto) | No |
 | Ver quién hizo cada cosa | Sí (propuesto) | No | No |
 | Crear y quitar vendedores | Sí | No (propuesto) | No |
 | Descargar los datos, cambiar ajustes | Sí | No (propuesto) | No |
@@ -40,7 +40,7 @@ El administrador ve el nombre, el celular, el plan y el estado de cada bodega. N
 - **Total cobrado**: lo que se le cobra al cliente. En efectivo es el monto exacto menos el redondeo. Con Yape, Plin, tarjeta o fiado es igual al monto exacto.
 - **Redondeo**: lo que se perdona en efectivo para bajar a la decena de céntimos. Va de S/ 0.00 a S/ 0.09.
 - **Vuelto**: lo que entrega el cliente menos el total cobrado. Solo en efectivo.
-- **Costo**: lo que pagaste en la última compra del producto, repartido entre lo que llegó. Si aún no hay compras, el que escribiste al crearlo. Cada venta guarda su costo; una compra posterior no lo cambia.
+- **Costo**: lo que pagaste en la última compra del producto, repartido entre lo que llegó. Vale el de la compra más nueva que no esté anulada, aunque lo pagado se escriba después. El que escribes en el producto vale desde ahí. Cada venta guarda su costo: ni una compra posterior, ni completarla, ni anularla lo cambian.
 - **Ganancia**: total cobrado menos el costo de lo vendido, menos el redondeo de los pagos de fiados, el día del pago (S5). No descuenta gastos (S7). Lo que no tiene costo no suma (S8). Puede ser negativa. Un fiado gana el día de la venta.
 - **Efectivo recibido**: lo que entró en billetes y monedas: ventas en efectivo no anuladas y pagos de fiados en efectivo, cada uno en su día. Puede pasar de lo vendido. No resta lo devuelto por ventas de antes: eso se dice aparte.
 - **Vendido**: suma de los totales cobrados, sin ventas anuladas. Un fiado cuenta el día de la venta, no el del pago (propuesto).
@@ -52,14 +52,15 @@ El administrador ve el nombre, el celular, el plan y el estado de cada bodega. N
 - **Venta por peso**: escribes los gramos y la app calcula el importe.
 - **Venta por monto**: escribes los soles y la app calcula los gramos. El importe no cambia.
 - **Otro monto**: línea con importe y sin producto. No mueve stock ni tiene costo.
-- **Anulación**: deja la venta sin efecto. No la borra: queda marcada.
+- **Anulación**: deja la venta sin efecto. No la borra: queda marcada. La de una compra, en «Stock».
 - **Tiquetera**: impresora chica de papel en rollo. Imprime el detalle de una venta, que no es boleta ni factura.
 
 **Stock**
 
 - **Stock**: cuánto queda según la app, en unidades o en gramos. Puede ser negativo: significa que falta registrar mercadería.
 - **Movimiento de stock**: cada cambio del stock, con fecha y motivo: venta, anulación, llegada o corrección.
-- **Compra**: mercadería que llega de un proveedor. Suma stock y puede cambiar el costo.
+- **Compra**: mercadería que llega de un proveedor. Suma stock y puede cambiar el costo. La que anotó un vendedor, o una sin monto, la completa el dueño.
+- **Anular una compra**: el dueño dice «me equivoqué». Se resta del stock, salvo que alguien lo haya contado después, y el costo vuelve al de antes. No se deshace.
 - **Gasto**: dinero que sale y no es mercadería, como luz o alquiler.
 - **Código propio**: código de barras de 13 cifras, empieza en 2, que la app crea para un producto sin código. No se repite dentro de la bodega, y lleva cifras propias de ella. Un código en 2 hecho por otra tienda no se acepta.
 

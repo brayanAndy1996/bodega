@@ -140,7 +140,7 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Acceso y sesiones | Un ingreso o un registro que llega tarde, con otra bodega ya abierta → no cambia la sesión, y la que sobra se cierra en el servidor | 013 |
 | Acceso y sesiones | Cerrar un celular mientras cobra, mira una cuenta o cambia su PIN → va a «Ingreso» y dice por qué; la venta a medias sigue | 013 |
 | Acceso y sesiones | Cerrar un celular que no puede borrar su sesión guardada → lo avisa y deja probar de nuevo | 013 |
-| Acceso y sesiones | Perder la respuesta de un ingreso, entrar al segundo intento y tocar «Salir» → ese celular no queda en la lista ni ocupa lugar. Hoy queda | 013, para la 023 |
+| Acceso y sesiones | Perder la respuesta de un ingreso, entrar al segundo intento y tocar «Salir» → ese celular no queda en la lista ni ocupa lugar | 013, cerrado en la 023 |
 | Cola sin internet | La misma venta llega dos veces al mismo tiempo, y otra vez con el total cambiado → queda solo la primera, intacta | catálogo inicial |
 | Cola sin internet | El celular se apaga tras enviar 20 de 50 ventas, sin recibir la última respuesta → al volver hay 50 exactas y el stock cuadra | catálogo inicial |
 | Cola sin internet | Venta con el celular adelantado 2 años → entra, pero no queda con fecha del futuro | catálogo inicial |
@@ -271,3 +271,5 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Gastos y compras | Con 120 compras, anular la última recibida y toda la página siguiente → no se salta ni se repite ninguna | 023 |
 | Gastos y compras | Seguir hasta el final el consejo de un mensaje de error, y mirar cómo quedan el stock, el costo y el mes → descubrió que corregir un monto tras contar sumaba dos veces | 023 |
 | Gastos y compras | Anular algo que otra hoja todavía recuerda como pendiente → descubrió que no se podía volver a anotar | 023 |
+| Gastos y compras | Guardar lo pagado, borrar a quién se le compró y guardar otra vez tras perder la respuesta → 409, y nunca «Listo.» con el nombre todavía guardado | 023 |
+| Stock y costo | Anotar una llegada con costo con el programa anterior sobre la base ya migrada, y anularla con el nuevo → el costo no vuelve; se previene apagando el anterior antes de migrar, y se arregla repitiendo la unión de la 0021 | 023 |

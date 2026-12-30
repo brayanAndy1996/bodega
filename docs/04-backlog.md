@@ -49,7 +49,7 @@ Pruebas cada etapa cuando quieras: el desarrollo no espera por ti.
 | 024 Quién hizo qué | 5 | A | Historial y aviso de anulaciones y bajas de precio | 062, 103 | — | 009, 023 | ✎ |
 | 025 Descargar mis datos | 6 | A | Excel con productos, ventas, fiados y gastos | 005*, 007 | — | 011, 016, 022 | P18 ✎ |
 | 026 Ocultar y corregir | 6 | A | Ocultar productos y clientes; anonimizar o entregar los datos de un cliente | 107, 109, 110 | — | 011, 025 | P10, P15 ✎ |
-| 027 Privacidad y borrar cuenta | 6 | A | Aviso de privacidad y borrado de cuenta desde la app o la web | 111, 112 | — | 019, 022 | P18 ✎ |
+| 027 Privacidad y borrar cuenta | 6 | A | Aviso de privacidad y borrado de cuenta desde la app o la web; soltar un número ajeno que ocupa una bodega | 111, 112 | — | 019, 022, 023 | P18 ✎ |
 
 **Casos de oro**: 005, 008 y 009 en la spec 006; 010 en la 007; 001 a 004 en la 008; 006 y 007 en la 011.
 
@@ -327,17 +327,17 @@ Cierra lo que le dejaron la 009, 011, 013, 014, 015, 016, 019, 020 y 021; la tab
 - **025**: descargar solo lee: sirve en «Solo ver» sin hacer nada, y se ofrece en la tarjeta y en «Mi plan».
 - **026**: en «Solo ver» sí se anonimiza y se entregan los datos de un cliente; ocultar, no. Falta la consulta legal sobre corregirlos.
 - **027**: borrar la cuenta no mira el plan. Cuánto se guardan los datos de quien no renueva: pregunta al usuario y consulta legal.
-- **Corregir el monto de una compra sin anularla** (lo vio A2c de la 023): hoy se anula y se anota otra vez; tras un conteo suma dos veces, y el costo de una compra vieja pasa a ser el de hoy. La app lo avisa. Sin spec: decidir si hace falta cuando haya uso real.
-- **027, antes de publicar · Un número ajeno ocupado por una bodega** (lo vio A1 de la 023): el panel busca también por el número de un vendedor y suelta solo a esa persona, con la prueba de que el número es de quien lo reclama. Hoy no lo encuentra, y «Liberar» saca a toda la bodega y no vale si ya pagó.
 - **Publicación · Tiendas**: preguntar al usuario por las reglas de Google Play sobre pagos; quizá haya que quitar el botón de WhatsApp de «Mi plan».
 - **Publicación · Reloj**: si el del servidor se adelanta, todas las bodegas quedan en «Solo ver»: vigilarlo.
 - **Publicación**: el tope de escrituras de una bodega que sí paga sigue pendiente; el de «Solo ver» ya está. El servidor se actualiza antes que la app.
 
 ### Lo que la 023 deja listo, y para quién
 
-Escrita el 2026-12-28, sin programar. Va después de la 022. Recoge todo lo marcado «**023**» más arriba; dónde quedó cada cosa, en su `tasks.md`, «Lo que otras specs dejaron para esta». Tiene dos partes, Vendedores y Compras: si no caben juntas, la segunda sale como spec aparte con sus tareas (las que terminan en «c»).
+Programada entera, con sus dos partes, Vendedores y Compras. Resolvió todo lo marcado «**023**» más arriba; dónde quedó cada cosa, en su `tasks.md`, «Lo que otras specs dejaron para esta».
 
-- **Quien agregue una ruta que guarda** dice quién puede: `escribir_como`. Mira a la persona ya con el candado (ADR 0017). `escribir` queda solo para vender.
+- **Quien agregue una ruta que guarda** dice quién puede: `escribir_como`. Mira a la persona ya con el candado (ADR 0017). `escribir` queda solo para vender: lo exige una prueba, no el compilador.
+- **Quien cambie las consultas de `datos/src/{vendedores,permisos,entregas,compras}.rs`, la 0020 o la 0021**: los mutantes no tocan SQL. Se les ponen errores a mano.
+- **Quien tome el candado con `con_candado`** (`mb_plataforma`) no pasa por `escribir_como` ni por «Solo ver»: mira a mano quién pide y si puede.
 - **Quien agregue una pantalla o un dato del dueño**: la ruta va en `/v1/dueno/` y en la app se esconde con `esDueno`.
 - **Quien lea `costos`**: la base ya esconde los de una compra anulada, pero solo a `mb_tienda`.
 - **024**:
@@ -347,9 +347,12 @@ Escrita el 2026-12-28, sin programar. Va después de la 022. Recoge todo lo marc
 - **025**: las compras sin las anuladas (`compras_anuladas`), también las de un vendedor, con quién las anotó. Un nombre de vendedor que empieza en `=` es un ataque del catálogo.
 - **026**: ocultar y anonimizar, solo el dueño.
 - **027**:
+  - **Antes de publicar · Un número ajeno ocupado por una bodega** (lo vio A1): alguien lo agrega como vendedor y usa él mismo el código; su dueña ya no puede registrarse. El panel busca también por el número de un vendedor y suelta solo a esa persona, con la prueba de que el número es de quien lo reclama. Hoy no lo encuentra, y «Liberar» saca a toda la bodega y no vale si ya pagó.
   - Un vendedor que quiere irse o borrar sus datos: hoy solo su dueño libera su número. Google Play pide poder borrar la cuenta desde la app.
   - Cuánto se guardan el nombre y el celular de quien ya no trabaja: pregunta al usuario y consulta legal.
 - **Publicación**: el servidor se actualiza antes que la app. Una app anterior a la 023 no conoce el rol y a un vendedor le mostraría errores al guardar un producto.
+- **Publicación · Migrar con el programa anterior apagado.** Una llegada con costo que él anote sobre la base ya migrada no queda unida a su costo, y al anularla el costo no vuelve. Si pasó, o si se volvió a la versión anterior, se corre otra vez el `UPDATE costos` de la 0021, con sus cuatro `ALTER`. Probado: repetirlo no cambia lo ya unido, y arregla también la que ya se anuló.
+- **Corregir el monto de una compra sin anularla** (lo vio A2c de la 023): hoy se anula y se anota otra vez; tras un conteo suma dos veces, y el costo de una compra vieja pasa a ser el de hoy. La app lo avisa. Sin spec: decidir si hace falta cuando haya uso real.
 
 ## Qué puede ir en paralelo
 

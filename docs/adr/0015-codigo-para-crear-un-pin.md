@@ -39,3 +39,10 @@ Queda también el hueco del ADR 0008: un celular robado saca al dueño cada vez 
 - **Con la política por fila forzada**, el dueño de las tablas no borraba ningún código, sin avisar. Por eso `codigos_de_pin` tiene una segunda política, solo para que él los borre.
 - **Liberar también tiene tope**: 20 números en 24 horas por administrador, en un contador aparte del de códigos. Sin él, quien tomara el panel dejaba afuera en minutos a todas las bodegas que nunca pagaron, y eso no se deshace desde ahí.
 - **Liberar no protege la carrera por el número**: quien lo usaba puede registrarlo otra vez antes que su dueña. Se libera de nuevo; el README pide hacerlo con ella en el chat.
+
+## El mismo código, para un vendedor (spec 023, ADR 0017)
+
+- Lo crea su dueño, desde la app y con su PIN. El administrador sigue sin ver ni ayudar a un vendedor.
+- Son 20 por bodega en 24 horas, aparte de los del administrador.
+- **Se comparte la tabla**: renovar la cuenta del administrador borra también los de los vendedores. Nadie pierde su acceso ni su PIN, y el dueño da otro.
+- **La app sí arma el enlace con el código**, a diferencia del panel: `whatsapp://send`, que abre la app y no pasa por el navegador. Con `wa.me`, sin WhatsApp, quedaría en su historial.

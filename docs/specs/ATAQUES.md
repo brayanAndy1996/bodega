@@ -257,3 +257,6 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Vendedores y permisos | El costo, el resumen o un código del dueño llegan con María ya adentro del mismo celular → no se ven ni quedan guardados | 023 |
 | Vendedores y permisos | Quitan a María con 3 ventas por enviar y entra el dueño en su celular → entran las 3 | 023 |
 | Vendedores y permisos | Agregar un número ajeno y usar uno mismo su código → esa persona ya no puede registrarse; aceptado hasta la 027 | 023 |
+| Vendedores y permisos | Averiguar números en «Solo ver», en Básico o con los 10 vendedores puestos → la misma respuesta con cuenta o sin ella, y nada contado | 023 |
+| Vendedores y permisos | Pedir códigos y agregar números ajenos a la vez, en dos servidores y cerca del tope → entre todos cuentan 20 | 023 |
+| Vendedores y permisos | La base falla con el PIN ya comparado y el código ya contado → 503, nadie recibe acceso y se devuelve | 023 |

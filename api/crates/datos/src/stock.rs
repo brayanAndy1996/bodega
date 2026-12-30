@@ -109,7 +109,7 @@ pub(crate) struct Movimiento {
     pub vence: Option<Dia>,
 }
 
-/// Una fila del libro, con su compra si la anotó el dueño.
+/// Una fila del libro, con lo que se sabe de su compra.
 struct Anotado {
     producto_id: Uuid,
     tipo: String,
@@ -117,28 +117,30 @@ struct Anotado {
     por_kilo: bool,
     cambio: i64,
     vence: Option<String>,
-    con_compra: bool,
     pagado: Option<i64>,
     proveedor: Option<String>,
 }
 
 impl Anotado {
     fn es_llegada(&self, llegada: &Llegada<'_>) -> bool {
-        let compra = self
-            .con_compra
-            .then_some((self.pagado, self.proveedor.as_deref()));
-        let pedida = llegada.compra.map(|c| {
-            (
-                c.pagado.map(Costo::en_centimos),
-                c.proveedor.map(Proveedor::texto),
-            )
-        });
         self.tipo == "llegada"
             && self.producto_id == llegada.producto
             && self.por_kilo == llegada.por_kilo
             && self.cambio == llegada.cantidad
             && self.vence == llegada.vence.map(escrito_el_dia)
-            && compra == pedida
+            && llegada.compra.is_none_or(|compra| self.dice_eso(compra))
+    }
+
+    /// Solo se compara lo que el pedido dice. Si no trae el monto y ya se completó, tampoco el proveedor:
+    /// pudo corregirse entonces.
+    fn dice_eso(&self, compra: DeCompra<'_>) -> bool {
+        let mismo_proveedor = compra
+            .proveedor
+            .is_none_or(|p| self.proveedor.as_deref() == Some(p.texto()));
+        match compra.pagado {
+            Some(pagado) => self.pagado == Some(pagado.en_centimos()) && mismo_proveedor,
+            None => self.pagado.is_some() || mismo_proveedor,
+        }
     }
 
     /// `diferencia` es lo que hay menos lo que había. Solo una corrección lleva motivo.
@@ -206,8 +208,7 @@ impl Lectura {
             Anotado,
             r#"SELECT m.producto_id, m.tipo, m.motivo, m.por_kilo, m.cambio,
                       to_char(m.vence, 'YYYY-MM-DD') AS vence,
-                      c.id IS NOT NULL AS "con_compra!", c.pagado AS "pagado?",
-                      c.proveedor AS "proveedor?"
+                      c.pagado AS "pagado?", c.proveedor AS "proveedor?"
                  FROM movimientos_stock m
                  LEFT JOIN compras c ON c.bodega_id = m.bodega_id AND c.id = m.id
                 WHERE m.bodega_id = $1 AND m.id = $2"#,
@@ -284,11 +285,7 @@ impl Escritura {
         if let Some(compra) = llegada.compra {
             self.agregar_compra(llegada.id, compra).await?;
             if let Some(pagado) = compra.pagado {
-                let compra = Compra {
-                    pagado,
-                    cantidad: llegada.cantidad,
-                };
-                self.agregar_costo(quien, antes.id, llegada.por_kilo, compra)
+                self.agregar_costo_de_llegada(quien, llegada.id, pagado)
                     .await?;
             }
         }
@@ -389,7 +386,7 @@ impl Escritura {
         Ok(())
     }
 
-    /// Desde aquí vale este costo, contado en esa forma de venta.
+    /// Desde aquí vale este costo, que se escribió en el producto, contado en esa forma de venta.
     pub(crate) async fn agregar_costo(
         &mut self,
         quien: Quien,
@@ -406,6 +403,29 @@ impl Escritura {
             compra.pagado.en_centimos(),
             compra.cantidad,
             por_kilo,
+            quien.usuario
+        )
+        .execute(&mut *self.0.tx)
+        .await?;
+        Ok(())
+    }
+
+    /// El costo de esa llegada, copiado de su fila en el libro. Lleva su `version`: si se completa después,
+    /// no pisa uno posterior.
+    pub(crate) async fn agregar_costo_de_llegada(
+        &mut self,
+        quien: Quien,
+        llegada: Uuid,
+        pagado: Costo,
+    ) -> Result<(), sqlx::Error> {
+        sqlx::query!(
+            "INSERT INTO costos
+                 (bodega_id, producto_id, pagado, cantidad, por_kilo, version, usuario_id, llegada_id)
+             SELECT bodega_id, producto_id, $3, cambio, por_kilo, version, $4, id
+               FROM movimientos_stock WHERE bodega_id = $1 AND id = $2 AND tipo = 'llegada'",
+            self.0.bodega,
+            llegada,
+            pagado.en_centimos(),
             quien.usuario
         )
         .execute(&mut *self.0.tx)

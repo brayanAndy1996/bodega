@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.producto_id, a.id IS NOT NULL AS \"anulada!\", d.id IS NOT NULL AS \"restada!\"\n                 FROM movimientos_stock m\n                 LEFT JOIN compras_anuladas a ON a.bodega_id = m.bodega_id AND a.id = m.id\n                 LEFT JOIN movimientos_stock d ON d.bodega_id = m.bodega_id AND d.anula = m.id\n                WHERE m.bodega_id = $1 AND m.id = $2 AND m.tipo = 'llegada'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "producto_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "movimientos_stock",
+            "name": "producto_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "anulada!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "restada!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "742ae19b4b176b3dca06d1199617f90271061bcb34e8379a15cbc9a9b167cedc"
+}

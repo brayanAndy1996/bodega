@@ -58,6 +58,25 @@ fn los_gastos(del_mes: datos::GastosDelMes) -> GastosDelMes {
     }
 }
 
+/// Solo para lo que responden las rutas `/v1/dueno/`.
+pub(crate) fn la_compra(compra: datos::CompraHecha) -> Compra {
+    Compra {
+        id: compra.id,
+        producto_id: compra.producto,
+        nombre: compra.nombre,
+        se_vende_por: if compra.por_kilo {
+            SeVendePor::Kilo
+        } else {
+            SeVendePor::Unidad
+        },
+        cantidad: compra.cantidad,
+        pagado: compra.pagado.map(centimos),
+        proveedor: compra.proveedor,
+        dia: compra.dia,
+        anoto: compra.anoto,
+    }
+}
+
 fn las_compras(del_mes: datos::ComprasDelMes) -> ComprasDelMes {
     ComprasDelMes {
         mes: del_mes.mes,
@@ -69,25 +88,7 @@ fn las_compras(del_mes: datos::ComprasDelMes) -> ComprasDelMes {
             pagado: centimos(del_mes.suma.pagado),
             sin_monto: del_mes.suma.sin_monto,
         },
-        compras: del_mes
-            .compras
-            .into_iter()
-            .map(|compra| Compra {
-                id: compra.id,
-                producto_id: compra.producto,
-                nombre: compra.nombre,
-                se_vende_por: if compra.por_kilo {
-                    SeVendePor::Kilo
-                } else {
-                    SeVendePor::Unidad
-                },
-                cantidad: compra.cantidad,
-                pagado: compra.pagado.map(centimos),
-                proveedor: compra.proveedor,
-                dia: compra.dia,
-                anoto: compra.anoto,
-            })
-            .collect(),
+        compras: del_mes.compras.into_iter().map(la_compra).collect(),
         hay_mas: del_mes.hay_mas,
     }
 }

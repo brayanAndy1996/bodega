@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO costos\n                 (bodega_id, producto_id, pagado, cantidad, por_kilo, version, usuario_id, llegada_id)\n             SELECT bodega_id, producto_id, $3, cambio, por_kilo, version, $4, id\n               FROM movimientos_stock WHERE bodega_id = $1 AND id = $2 AND tipo = 'llegada'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "479aaded23029d338e20155aac22b56d5d74f23b293a40179f92f8d3ce096cf3"
+}

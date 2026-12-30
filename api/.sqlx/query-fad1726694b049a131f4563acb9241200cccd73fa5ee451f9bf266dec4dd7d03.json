@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (SELECT to_char(m.en AT TIME ZONE 'America/Lima', 'YYYY-MM')\n                       FROM movimientos_stock m\n                      WHERE m.bodega_id = $1 AND m.tipo = 'llegada'\n                        AND m.en < $2::text::date::timestamp AT TIME ZONE 'America/Lima'\n                        AND NOT EXISTS (SELECT FROM compras_anuladas a\n                                         WHERE a.bodega_id = $1 AND a.id = m.id)\n                      ORDER BY m.en DESC LIMIT 1) AS anterior,\n                    (SELECT to_char(m.en AT TIME ZONE 'America/Lima', 'YYYY-MM')\n                       FROM movimientos_stock m\n                      WHERE m.bodega_id = $1 AND m.tipo = 'llegada'\n                        AND m.en >= ($2::text::date + interval '1 month')\n                                    AT TIME ZONE 'America/Lima'\n                        AND NOT EXISTS (SELECT FROM compras_anuladas a\n                                         WHERE a.bodega_id = $1 AND a.id = m.id)\n                      ORDER BY m.en LIMIT 1) AS siguiente",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "anterior",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "siguiente",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "fad1726694b049a131f4563acb9241200cccd73fa5ee451f9bf266dec4dd7d03"
+}

@@ -122,7 +122,7 @@ impl fmt::Debug for CompraHecha {
     }
 }
 
-/// Las compras de un mes. No trae lo que anotó un vendedor.
+/// Las llegadas de un mes, también las que anotó un vendedor, sin las anuladas.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ComprasDelMes {
     pub mes: String,
@@ -253,7 +253,7 @@ impl Lectura {
         }))
     }
 
-    /// Lo mismo con las compras. `None` si la bodega no tiene la compra `despues_de`.
+    /// Lo mismo con las compras. `None` si la bodega no tiene la llegada `despues_de`.
     pub async fn compras_del_mes(
         &mut self,
         hoy: Dia,
@@ -262,7 +262,8 @@ impl Lectura {
     ) -> Result<Option<ComprasDelMes>, sqlx::Error> {
         let sigue = sqlx::query_scalar!(
             r#"SELECT $2::uuid IS NULL
-                      OR EXISTS (SELECT FROM compras WHERE bodega_id = $1 AND id = $2) AS "sigue!""#,
+                      OR EXISTS (SELECT FROM movimientos_stock
+                                  WHERE bodega_id = $1 AND id = $2 AND tipo = 'llegada') AS "sigue!""#,
             self.bodega,
             despues_de
         )
@@ -278,16 +279,16 @@ impl Lectura {
                        FROM movimientos_stock m
                       WHERE m.bodega_id = $1 AND m.tipo = 'llegada'
                         AND m.en < $2::text::date::timestamp AT TIME ZONE 'America/Lima'
-                        AND EXISTS (SELECT FROM compras c
-                                     WHERE c.bodega_id = $1 AND c.id = m.id)
+                        AND NOT EXISTS (SELECT FROM compras_anuladas a
+                                         WHERE a.bodega_id = $1 AND a.id = m.id)
                       ORDER BY m.en DESC LIMIT 1) AS anterior,
                     (SELECT to_char(m.en AT TIME ZONE 'America/Lima', 'YYYY-MM')
                        FROM movimientos_stock m
                       WHERE m.bodega_id = $1 AND m.tipo = 'llegada'
                         AND m.en >= ($2::text::date + interval '1 month')
                                     AT TIME ZONE 'America/Lima'
-                        AND EXISTS (SELECT FROM compras c
-                                     WHERE c.bodega_id = $1 AND c.id = m.id)
+                        AND NOT EXISTS (SELECT FROM compras_anuladas a
+                                         WHERE a.bodega_id = $1 AND a.id = m.id)
                       ORDER BY m.en LIMIT 1) AS siguiente",
             self.bodega,
             desde
@@ -298,8 +299,10 @@ impl Lectura {
             r#"SELECT count(*) AS "compras!", coalesce(sum(c.pagado), 0)::bigint AS "pagado!",
                       count(*) FILTER (WHERE c.pagado IS NULL) AS "sin_monto!"
                  FROM movimientos_stock m
-                 JOIN compras c ON c.bodega_id = m.bodega_id AND c.id = m.id
-                WHERE m.bodega_id = $1 AND c.bodega_id = $1 AND m.tipo = 'llegada'
+                 LEFT JOIN compras c ON c.bodega_id = $1 AND c.id = m.id
+                WHERE m.bodega_id = $1 AND m.tipo = 'llegada'
+                  AND NOT EXISTS (SELECT FROM compras_anuladas a
+                                   WHERE a.bodega_id = $1 AND a.id = m.id)
                   AND m.en >= $2::text::date::timestamp AT TIME ZONE 'America/Lima'
                   AND m.en < ($2::text::date + interval '1 month') AT TIME ZONE 'America/Lima'"#,
             self.bodega,
@@ -307,15 +310,20 @@ impl Lectura {
         )
         .fetch_one(&mut *self.tx)
         .await?;
-        // Una de más, para saber si falta otra página. El nombre se busca después, solo para las de la
-        // página: con filas viejas sin limpiar, buscarlo para todo el mes pasa del medio segundo.
+        // Una de más, para saber si falta otra página. Los nombres se buscan después, solo para las de
+        // la página: con filas viejas sin limpiar, buscarlos para todo el mes pasa del medio segundo.
         let mut filas = sqlx::query!(
-            r#"SELECT v.id, v.producto_id, p.nombre, v.por_kilo, v.cambio, v.pagado, v.proveedor,
-                      to_char(v.en AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS "dia!"
-                 FROM (SELECT m.id, m.producto_id, m.por_kilo, m.cambio, m.en, c.pagado, c.proveedor
+            r#"SELECT v.id, v.producto_id, p.nombre, v.por_kilo, v.cambio,
+                      v.pagado AS "pagado?", v.proveedor AS "proveedor?",
+                      to_char(v.en AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS "dia!",
+                      CASE WHEN u.rol = 'vendedor' THEN coalesce(u.nombre, 'Vendedor') END AS anoto
+                 FROM (SELECT m.id, m.producto_id, m.por_kilo, m.cambio, m.en, m.usuario_id,
+                              c.pagado, c.proveedor
                          FROM movimientos_stock m
-                         JOIN compras c ON c.bodega_id = m.bodega_id AND c.id = m.id
-                        WHERE m.bodega_id = $1 AND c.bodega_id = $1 AND m.tipo = 'llegada'
+                         LEFT JOIN compras c ON c.bodega_id = $1 AND c.id = m.id
+                        WHERE m.bodega_id = $1 AND m.tipo = 'llegada'
+                          AND NOT EXISTS (SELECT FROM compras_anuladas a
+                                           WHERE a.bodega_id = $1 AND a.id = m.id)
                           AND m.en >= $2::text::date::timestamp AT TIME ZONE 'America/Lima'
                           AND m.en < ($2::text::date + interval '1 month') AT TIME ZONE 'America/Lima'
                           AND ($3::uuid IS NULL
@@ -323,6 +331,7 @@ impl Lectura {
                                                    WHERE bodega_id = $1 AND id = $3))
                         ORDER BY m.en DESC, m.id DESC LIMIT $4) AS v
                  JOIN productos p ON p.bodega_id = $1 AND p.id = v.producto_id
+                 JOIN usuarios u ON u.bodega_id = $1 AND u.id = v.usuario_id
                 ORDER BY v.en DESC, v.id DESC"#,
             self.bodega,
             desde,
@@ -353,11 +362,48 @@ impl Lectura {
                     pagado: fila.pagado.map(Dinero::centimos),
                     proveedor: fila.proveedor,
                     dia: fila.dia,
-                    // Spec 023, B2c.
-                    anoto: None,
+                    anoto: fila.anoto,
                 })
                 .collect(),
             hay_mas,
+        }))
+    }
+
+    /// La llegada `id` como sale en la lista, y si la anularon.
+    pub(crate) async fn compra(
+        &mut self,
+        id: Uuid,
+    ) -> Result<Option<(CompraHecha, bool)>, sqlx::Error> {
+        let fila = sqlx::query!(
+            r#"SELECT m.producto_id, p.nombre, m.por_kilo, m.cambio,
+                      c.pagado AS "pagado?", c.proveedor AS "proveedor?",
+                      to_char(m.en AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS "dia!",
+                      CASE WHEN u.rol = 'vendedor' THEN coalesce(u.nombre, 'Vendedor') END AS anoto,
+                      a.id IS NOT NULL AS "anulada!"
+                 FROM movimientos_stock m
+                 JOIN productos p ON p.bodega_id = m.bodega_id AND p.id = m.producto_id
+                 JOIN usuarios u ON u.bodega_id = m.bodega_id AND u.id = m.usuario_id
+                 LEFT JOIN compras c ON c.bodega_id = m.bodega_id AND c.id = m.id
+                 LEFT JOIN compras_anuladas a ON a.bodega_id = m.bodega_id AND a.id = m.id
+                WHERE m.bodega_id = $1 AND m.id = $2 AND m.tipo = 'llegada'"#,
+            self.bodega,
+            id
+        )
+        .fetch_optional(&mut *self.tx)
+        .await?;
+        Ok(fila.map(|fila| {
+            let compra = CompraHecha {
+                id,
+                producto: fila.producto_id,
+                nombre: fila.nombre,
+                por_kilo: fila.por_kilo,
+                cantidad: fila.cambio,
+                pagado: fila.pagado.map(Dinero::centimos),
+                proveedor: fila.proveedor,
+                dia: fila.dia,
+                anoto: fila.anoto,
+            };
+            (compra, fila.anulada)
         }))
     }
 

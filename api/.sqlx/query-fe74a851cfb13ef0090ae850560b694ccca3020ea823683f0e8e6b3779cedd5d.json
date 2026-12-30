@@ -1,0 +1,110 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.producto_id, p.nombre, m.por_kilo, m.cambio,\n                      c.pagado AS \"pagado?\", c.proveedor AS \"proveedor?\",\n                      to_char(m.en AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS \"dia!\",\n                      CASE WHEN u.rol = 'vendedor' THEN coalesce(u.nombre, 'Vendedor') END AS anoto,\n                      a.id IS NOT NULL AS \"anulada!\"\n                 FROM movimientos_stock m\n                 JOIN productos p ON p.bodega_id = m.bodega_id AND p.id = m.producto_id\n                 JOIN usuarios u ON u.bodega_id = m.bodega_id AND u.id = m.usuario_id\n                 LEFT JOIN compras c ON c.bodega_id = m.bodega_id AND c.id = m.id\n                 LEFT JOIN compras_anuladas a ON a.bodega_id = m.bodega_id AND a.id = m.id\n                WHERE m.bodega_id = $1 AND m.id = $2 AND m.tipo = 'llegada'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "producto_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "movimientos_stock",
+            "name": "producto_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "nombre",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "productos",
+            "name": "nombre"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "por_kilo",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "movimientos_stock",
+            "name": "por_kilo"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "cambio",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "movimientos_stock",
+            "name": "cambio"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "pagado?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "compras",
+            "name": "pagado"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "proveedor?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "compras",
+            "name": "proveedor"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "dia!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "anoto",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "anulada!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "fe74a851cfb13ef0090ae850560b694ccca3020ea823683f0e8e6b3779cedd5d"
+}

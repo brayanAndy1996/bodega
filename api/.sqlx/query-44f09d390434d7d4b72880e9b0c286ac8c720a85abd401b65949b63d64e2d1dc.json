@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"compras!\", coalesce(sum(c.pagado), 0)::bigint AS \"pagado!\",\n                      count(*) FILTER (WHERE c.pagado IS NULL) AS \"sin_monto!\"\n                 FROM movimientos_stock m\n                 LEFT JOIN compras c ON c.bodega_id = $1 AND c.id = m.id\n                WHERE m.bodega_id = $1 AND m.tipo = 'llegada'\n                  AND NOT EXISTS (SELECT FROM compras_anuladas a\n                                   WHERE a.bodega_id = $1 AND a.id = m.id)\n                  AND m.en >= $2::text::date::timestamp AT TIME ZONE 'America/Lima'\n                  AND m.en < ($2::text::date + interval '1 month') AT TIME ZONE 'America/Lima'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "compras!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "pagado!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "sin_monto!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "44f09d390434d7d4b72880e9b0c286ac8c720a85abd401b65949b63d64e2d1dc"
+}

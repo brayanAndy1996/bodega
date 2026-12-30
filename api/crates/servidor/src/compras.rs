@@ -5,11 +5,15 @@ use axum::Json;
 use axum::extract::rejection::{JsonRejection, PathRejection};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use contratos::{AnularCompra, Compra, CompraAnulada, DatosDeCompra, ErrorApi};
+use contratos::{AnularCompra, CodigoError, Compra, CompraAnulada, DatosDeCompra, ErrorApi};
+use datos::{Completada, LoPagado, Puede};
+use dominio::stock::{Proveedor, lo_pagado};
 use uuid::Uuid;
 
 use crate::Estado;
 use crate::fallo::Fallo;
+use crate::gastos::la_compra;
+use crate::productos::para_la_app;
 use crate::sesion::Dueno;
 
 /// Escribe lo que costó una llegada que no lo decía.
@@ -36,15 +40,39 @@ use crate::sesion::Dueno;
     )
 )]
 pub async fn completar(
-    State(_estado): State<Estado>,
+    State(estado): State<Estado>,
     dueno: Result<Dueno, Fallo>,
     compra: Result<Path<Uuid>, PathRejection>,
     cuerpo: Result<Json<DatosDeCompra>, JsonRejection>,
 ) -> Result<(StatusCode, Json<Compra>), Fallo> {
-    let Path(_id) = compra?;
-    let Json(_pedido) = cuerpo?;
-    let Dueno(_quien) = dueno?;
-    todo!("spec 023, B2c")
+    let Path(id) = compra?;
+    let Json(pedido) = cuerpo?;
+    let Dueno(quien) = dueno?;
+    let pagado = lo_pagado(pedido.pagado.0).ok_or(CodigoError::CostoInvalido)?;
+    let proveedor = pedido
+        .proveedor
+        .map(|texto| Proveedor::leer(&texto).ok_or(CodigoError::ProveedorInvalido))
+        .transpose()?;
+    let lo_pagado = LoPagado {
+        id,
+        pagado,
+        proveedor: proveedor.as_ref(),
+    };
+    let completar = async {
+        let mut escritura = estado.base.escribir_como(quien, Puede::Dueno).await?;
+        let completada = escritura.completar_compra(quien, lo_pagado).await?;
+        if matches!(completada, Completada::Ahora(_)) {
+            escritura.confirmar().await?;
+        }
+        Ok(completada)
+    };
+    match estado.en_su_turno(quien.bodega, completar).await? {
+        Completada::Ahora(compra) => Ok((StatusCode::CREATED, Json(la_compra(compra)))),
+        Completada::Antes(compra) => Ok((StatusCode::OK, Json(la_compra(compra)))),
+        Completada::ConOtrosDatos => Err(CodigoError::CompraYaCompletada.into()),
+        Completada::Anulada => Err(CodigoError::CompraAnulada.into()),
+        Completada::NoExiste => Err(CodigoError::CompraNoExiste.into()),
+    }
 }
 
 /// Deja sin efecto una compra mal anotada. No se puede deshacer.
@@ -69,13 +97,27 @@ pub async fn completar(
     )
 )]
 pub async fn anular(
-    State(_estado): State<Estado>,
+    State(estado): State<Estado>,
     dueno: Result<Dueno, Fallo>,
     compra: Result<Path<Uuid>, PathRejection>,
     cuerpo: Result<Json<AnularCompra>, JsonRejection>,
 ) -> Result<(StatusCode, Json<CompraAnulada>), Fallo> {
-    let Path(_id) = compra?;
+    let Path(id) = compra?;
     let Json(AnularCompra {}) = cuerpo?;
-    let Dueno(_quien) = dueno?;
-    todo!("spec 023, B2c")
+    let Dueno(quien) = dueno?;
+    let anular = async {
+        let mut escritura = estado.base.escribir_como(quien, Puede::Dueno).await?;
+        let anulada = escritura.anular_compra(quien, id).await?;
+        if matches!(anulada, datos::CompraAnulada::Ahora { .. }) {
+            escritura.confirmar().await?;
+        }
+        Ok(anulada)
+    };
+    let (http, producto, resto) = match estado.en_su_turno(quien.bodega, anular).await? {
+        datos::CompraAnulada::Ahora { producto, resto } => (StatusCode::CREATED, producto, resto),
+        datos::CompraAnulada::Antes { producto, resto } => (StatusCode::OK, producto, resto),
+        datos::CompraAnulada::NoExiste => return Err(CodigoError::CompraNoExiste.into()),
+    };
+    let producto = para_la_app(producto);
+    Ok((http, Json(CompraAnulada { producto, resto })))
 }

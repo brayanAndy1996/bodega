@@ -105,6 +105,8 @@ export const C = {
   aQuien: '¿A quién le compraste? (opcional)',
   vale: 'Vale para lo que vendas desde ahora. Lo ya vendido no cambia.',
   guardar: 'Guardar',
+  sinRespuestaAlGuardar: 'No hay conexión con el servidor. Toca «Guardar» otra vez.',
+  verProducto: 'Ver el producto',
   anular: 'Anular compra',
   pregunta: '¿Anular esta compra?',
   quePasa:

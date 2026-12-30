@@ -79,10 +79,12 @@ impl Prueba {
         .await
     }
 
-    /// Lo anotado en la bitácora de completar y anular: `acción|quién|llegada`.
+    /// Lo anotado en la bitácora de completar y anular: `acción|quién|llegada|antes|después`. Los dos últimos
+    /// van siempre vacíos: `-`.
     pub async fn anotado_de_compras(&self) -> Vec<String> {
         self.filas(
-            "SELECT concat_ws('|', b.accion, u.celular, right(b.objeto::text, 2))
+            "SELECT concat_ws('|', b.accion, u.celular, right(b.objeto::text, 2),
+                              coalesce(b.antes::text, '-'), coalesce(b.despues::text, '-'))
                FROM bitacora b JOIN usuarios u ON u.bodega_id = b.bodega_id AND u.id = b.usuario_id
               WHERE b.accion LIKE 'compra%' ORDER BY b.ctid",
         )
@@ -93,8 +95,8 @@ impl Prueba {
 // --- Siempre cuadra ---
 
 /// Cada fila `anulacion` del libro que devuelve una llegada es de una compra anulada: la resta entera, en esa
-/// versión y de quien la anuló. La hay solo si nadie contó ese producto entre las dos, y falta solo si alguien
-/// contó o si cambió de forma.
+/// versión y de quien la anuló. La hay si, y solo si, entre las dos nadie contó ese producto ni le cambió la
+/// forma, aunque haya vuelto a la de antes.
 const COMPRAS_QUE_NO_CUADRAN: &str = "
     WITH restan AS (
         SELECT d.bodega_id, d.id, d.cambio, d.version, d.usuario_id, d.producto_id, d.por_kilo,
@@ -105,17 +107,13 @@ const COMPRAS_QUE_NO_CUADRAN: &str = "
           LEFT JOIN compras_anuladas n ON n.bodega_id = m.bodega_id AND n.id = m.id
          WHERE d.tipo = 'anulacion'
     ), anuladas AS (
-        SELECT n.id, m.tipo, r.id AS resta, (p.se_vende_por = 'kilo') = m.por_kilo AS como_llego,
-               (SELECT coalesce(bool_or(c.motivo NOT IN ('al_recibir', 'cambio_de_forma')), false)
+        SELECT n.id, m.tipo, r.id AS resta,
+               (SELECT coalesce(bool_or(c.motivo <> 'al_recibir'), false)
                   FROM movimientos_stock c
                  WHERE c.bodega_id = m.bodega_id AND c.producto_id = m.producto_id
-                   AND c.tipo = 'correccion' AND c.version > m.version AND c.version < n.version) AS contaron,
-               EXISTS (SELECT FROM movimientos_stock c
-                        WHERE c.bodega_id = m.bodega_id AND c.producto_id = m.producto_id
-                          AND c.motivo = 'cambio_de_forma' AND c.version > m.version) AS cambio_de_forma
+                   AND c.tipo = 'correccion' AND c.version > m.version AND c.version < n.version) AS contaron
           FROM compras_anuladas n
           JOIN movimientos_stock m ON m.bodega_id = n.bodega_id AND m.id = n.id
-          JOIN productos p ON p.bodega_id = m.bodega_id AND p.id = m.producto_id
           LEFT JOIN restan r ON r.bodega_id = n.bodega_id AND r.llegada = n.id
     )
     SELECT concat_ws(' ', 'el libro resta', cambio, 'de', right(producto_id::text, 2),
@@ -136,11 +134,11 @@ const COMPRAS_QUE_NO_CUADRAN: &str = "
     UNION ALL
     SELECT 'compra ' || right(id::text, 2) || ': es una ' || tipo FROM anuladas WHERE tipo <> 'llegada'
     UNION ALL
-    SELECT 'compra ' || right(id::text, 2) || ': se restó, y alguien contó después'
+    SELECT 'compra ' || right(id::text, 2) || ': se restó, y lo contaron o cambió de forma después'
       FROM anuladas WHERE resta IS NOT NULL AND contaron
     UNION ALL
-    SELECT 'compra ' || right(id::text, 2) || ': no se restó, y nadie contó después'
-      FROM anuladas WHERE resta IS NULL AND NOT contaron AND como_llego AND NOT cambio_de_forma
+    SELECT 'compra ' || right(id::text, 2) || ': no se restó, y ni lo contaron ni cambió de forma después'
+      FROM anuladas WHERE resta IS NULL AND NOT contaron
      ORDER BY 1";
 
 /// Una base que no llegó a la 0021 no tiene compras anuladas.

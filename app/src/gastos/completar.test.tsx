@@ -15,7 +15,7 @@ import { elMartes } from '../acceso/tests/resumen';
 import { medidasDeSiempre, medirDe } from '../clientes/tests/pantallas';
 import { cumpleLosLimites } from '../clientes/tests/pantallas-pagos';
 import { cerrarApp } from '../productos/tests/catalogo';
-import { nombreLeido, teclaAtras } from '../productos/tests/stock';
+import { nombreLeido, PAN, teclaAtras } from '../productos/tests/stock';
 import { abrirCon } from '../resumen/tests/apoyo';
 import { dice, diceEnOrden, noDice, toqueSeco } from '../ventas/tests/anular';
 import { boton, botones, HOY, pulsar } from '../ventas/tests/pantallas';
@@ -166,9 +166,29 @@ describe('completar (52)', () => {
   it('una que ya dice cuánto se pagó no lo pide otra vez: solo se anula', async () => {
     await verCompras();
     await abrirCompra(/^Pan francés/);
-    diceEnOrden(C.titulo, 'Pan francés', '· 50', C.anular);
-    noDice(C.cuanto, C.vale);
+    diceEnOrden(
+      C.titulo, 'Pan francés', '· 50', 'Hoy', 'Panadería San Juan', 'S/ 10.00',
+      C.verProducto, C.anular,
+    );
+    noDice(C.cuanto, C.aQuien, C.vale);
     expect(botones(C.guardar)).toEqual([]);
+  });
+
+  it('«Ver el producto» lleva a su producto, sin pedir nada de la compra', async () => {
+    const app = await abrirGastos(servidor);
+    await lado('Compras');
+    await abrirCompra(/^Pan francés/);
+    await tocarY(C.verProducto);
+    expect(app.getPathname()).toBe(`/producto/${PAN.id}`);
+    expect([...servidor.de('completar_compra'), ...servidor.de('anular_compra')]).toEqual([]);
+  });
+
+  it('en «Solo ver», una con monto deja ver su producto y no anular', async () => {
+    servidor.soloVer = true;
+    await verCompras();
+    await abrirCompra(/^Pan francés/);
+    expect(apagado(await boton(C.verProducto))).toBe(false);
+    expect(apagado(await boton(C.anular))).toBe(true);
   });
 
   it('dos toques seguidos piden una vez, y mientras se guarda no se cierra', async () => {
@@ -193,7 +213,7 @@ describe('completar (52)', () => {
       await conQuince();
       servidor.responder('completar_compra', falla);
       await tocarY(C.guardar);
-      dice('No hay conexión con el servidor.');
+      dice(C.sinRespuestaAlGuardar);
       noDice('Listo.');
       expect(await escrito(C.cuanto)).toBe('15');
       await tocarY(C.guardar);

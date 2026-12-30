@@ -510,8 +510,8 @@ async fn ca_20_anular_deja_todo_como_estaba(_: PgPoolOptions, conexion: PgConnec
     // Los demás celulares se enteran del stock.
     assert_eq!(bajar(base, A, 3).await, (vec![quedo], false));
     let anotado = prueba.anotado().await;
-    let de_anular = "a|a1|e|compra_anulada|71|";
-    let suyas = anotado.iter().filter(|f| f.starts_with(de_anular)).count();
+    let de_anular = "a|a1|e|compra_anulada|71|-|-";
+    let suyas = anotado.iter().filter(|f| *f == de_anular).count();
     assert_eq!((anotado.len(), suyas), (bitacora + 1, 1), "{anotado:?}");
 }
 
@@ -671,10 +671,10 @@ async fn ca_20_lo_que_cambio_de_forma_no_se_resta(_: PgPoolOptions, conexion: Pg
     assert_eq!(como_esta(&prueba, PAN).await, (0, Some((600, 1000))));
 }
 
-/// «No cuentan `al_recibir` ni `cambio_de_forma`»: fue a kilo y volvió, y nadie contó. La base lo dejó en 0 y
-/// sin contar, y la llegada se resta igual, como hace una venta anulada en la 009.
+/// Fue a kilo y volvió, y nadie contó: el cambio ya lo dejó en 0, así que anular no resta. Tampoco si después
+/// llegó más: esa sí se resta, porque entre ella y su anulación no cambió nada.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
-async fn ca_20_ir_a_kilo_y_volver_no_es_contar(_: PgPoolOptions, conexion: PgConnectOptions) {
+async fn ca_20_ir_a_kilo_y_volver_tampoco_resta(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = sembrada(conexion).await;
     let base = &prueba.base;
     creado(base, QUIEN_A, PAN).await;
@@ -687,10 +687,21 @@ async fn ca_20_ir_a_kilo_y_volver_no_es_contar(_: PgPoolOptions, conexion: PgCon
     let vuelve = cambia_de_forma(&prueba, PAN, 2, None).await;
     assert_eq!((vuelve.stock, vuelve.contado), (0, false));
     let (producto, resto) = compra_anulada(base, QUIEN_A, 0x71).await;
-    assert_eq!(
-        (producto.stock, producto.contado, resto),
-        (-50, false, true)
+    assert_eq!((producto.stock, producto.contado, resto), (0, false, false));
+    let libro = prueba.libro().await;
+    assert!(
+        !libro.iter().any(|f| f.contains("|anulacion|")),
+        "{libro:?}"
     );
+    assert!(matches!(
+        anular_compra(base, QUIEN_A, 0x71).await,
+        CompraAnulada::Antes { resto: false, .. }
+    ));
+
+    llega(&prueba, QUIEN_A, 0x72, PAN, 20, pagada(400)).await;
+    llega(&prueba, QUIEN_A, 0x73, PAN, 30, pagada(600)).await;
+    let (producto, resto) = compra_anulada(base, QUIEN_A, 0x72).await;
+    assert_eq!((producto.stock, resto), (30, true));
 }
 
 /// Anular no devuelve el precio, el vencimiento ni `contado`.
@@ -1039,18 +1050,25 @@ async fn ca_21_cada_descuadre_de_una_compra_hace_fallar_la_prueba(
         (
             format!("{restada} motivo = 'cambio_de_forma' WHERE motivo = 'conteo'"),
             format!("{restada} motivo = 'conteo' WHERE motivo = 'cambio_de_forma'"),
-            // De la que cambió de forma en medio no se dice nada: pudo restarse o no.
+            // Cambiar de forma en medio vale lo mismo que contar.
             String::new(),
+        ),
+        (
+            format!(
+                "{restada} motivo = 'cambio_de_forma', version = 6 WHERE motivo = 'conteo'"
+            ),
+            format!("{restada} motivo = 'conteo', version = 4 WHERE motivo = 'cambio_de_forma'"),
+            "a|73: se restó, y lo contaron o cambió de forma después de llegar".to_owned(),
         ),
         (
             format!("{restada} version = 2 WHERE motivo = 'conteo'"),
             format!("{restada} version = 4 WHERE motivo = 'conteo'"),
-            "a|72: no se restó, nadie contó después y se vende como llegó".to_owned(),
+            "a|72: no se restó, y ni lo contaron ni cambió de forma después de llegar".to_owned(),
         ),
         (
             format!("{restada} version = 6 WHERE motivo = 'conteo'"),
             format!("{restada} version = 4 WHERE motivo = 'conteo'"),
-            "a|73: se restó, y alguien contó después de la llegada".to_owned(),
+            "a|73: se restó, y lo contaron o cambió de forma después de llegar".to_owned(),
         ),
         (
             format!("UPDATE compras_anuladas SET id = '{}' WHERE version = 6", uid(0x81)),
@@ -1134,7 +1152,23 @@ async fn ca_22_el_dueno_repite_una_llegada(_: PgPoolOptions, conexion: PgConnect
     let base = &prueba.base;
     creado(base, QUIEN_A, LECHE).await;
     llega(&prueba, COMO_MARIA, 0x71, LECHE, 10, None).await;
-    llega(&prueba, QUIEN_A, 0x72, LECHE, 10, SIN_DECIR).await;
+    // El dueño dijo a quién y no cuánto; al completarla corrige el proveedor.
+    let con_molino = Some((None, Some(MOLINO)));
+    llega(&prueba, QUIEN_A, 0x72, LECHE, 10, con_molino).await;
+    // Mientras no dice cuánto, otro proveedor es otro pedido.
+    for (compra, es_la_misma) in [
+        (con_molino, true),
+        (SIN_DECIR, true),
+        (Some((None, Some(DISTRIBUIDORA))), false),
+        (pagada(4200), false),
+    ] {
+        let sale = recibir(base, QUIEN_A, llego(0x72, LECHE, 10, compra)).await;
+        assert_eq!(
+            matches!(sale, Movido::Repetido(_)),
+            es_la_misma,
+            "{compra:?}: {sale:?}"
+        );
+    }
     for id in [0x71, 0x72] {
         completar(base, QUIEN_A, id, 4200, Some(DISTRIBUIDORA)).await;
     }
@@ -1151,7 +1185,8 @@ async fn ca_22_el_dueno_repite_una_llegada(_: PgPoolOptions, conexion: PgConnect
                 (Some((None, Some(DISTRIBUIDORA))), true),
                 (Some((Some(4200), Some(DISTRIBUIDORA))), true),
                 (pagada(4201), false),
-                (Some((None, Some(MOLINO))), false),
+                // Sin monto no se mira a quién: pudo corregirse al completar.
+                (con_molino, true),
                 (Some((Some(4200), Some(MOLINO))), false),
                 (Some((Some(4201), Some(DISTRIBUIDORA))), false),
             ] {

@@ -133,7 +133,7 @@ async fn ca_19_completar_repetir_y_cambiar_de_idea(_: PgPoolOptions, conexion: P
     assert_eq!(prueba.sin_sesiones().await, antes);
     assert_eq!(
         prueba.anotado_de_compras().await,
-        [format!("compra_completada|{}|02", celular_de(1))]
+        [format!("compra_completada|{}|02|-|-", celular_de(1))]
     );
 
     // La de antes, completada tarde, no cambia lo que cuesta hoy.
@@ -347,8 +347,8 @@ async fn co_08_ca_20_anular_por_la_ruta(_: PgPoolOptions, conexion: PgConnectOpt
     assert_eq!(
         prueba.anotado_de_compras().await,
         [
-            format!("compra_completada|{dueno}|01"),
-            format!("compra_anulada|{dueno}|01")
+            format!("compra_completada|{dueno}|01|-|-"),
+            format!("compra_anulada|{dueno}|01|-|-")
         ]
     );
     let antes = prueba.sin_sesiones().await;
@@ -525,17 +525,18 @@ async fn ca_22_maria_no_lo_nota(_: PgPoolOptions, conexion: PgConnectOptions) {
     choque(&otra, YA_GUARDADO, &r);
 }
 
-/// El dueño repite la suya sin monto por su ruta, ya completada y ya anulada: 200, sin sumar otra vez. Con otro
-/// monto, 409 `ya_guardado`.
+/// El dueño repite la suya sin monto por su ruta, ya completada con otro proveedor y ya anulada: 200, sin sumar
+/// otra vez. Con otro monto, o con el monto y otro proveedor, 409 `ya_guardado`.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_22_el_dueno_repite_la_suya(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
     let t = Tienda::nueva(&prueba).await;
-    let sin_monto = compra(llegada(PAN, 50), None, None);
+    let sin_monto = compra(llegada(PAN, 50), None, Some("Molino inventado"));
     let repite = async |cuerpo: Value| comprar(&t.app, &t.dueno, 1, cuerpo).await;
     repite(sin_monto.clone()).await.json(201);
     t.completa(1, 1_000, Some(DISTRIBUIDORA)).await.json(201);
-    let con_monto = |pagado| con(sin_monto.clone(), "pagado", pagado);
+    let con_monto = |pagado| compra(llegada(PAN, 50), Some(pagado), None);
+    let corregido = con(sin_monto.clone(), "pagado", 1_000);
     let r = repite(sin_monto.clone()).await.json(200);
     assert_eq!(
         (&r["producto"]["stock"], &r["costo"]),
@@ -543,6 +544,11 @@ async fn ca_22_el_dueno_repite_la_suya(_: PgPoolOptions, conexion: PgConnectOpti
     );
     assert_eq!(repite(con_monto(1_000)).await.json(200), r);
     choque(&repite(con_monto(1_100)).await, YA_GUARDADO, &r["producto"]);
+    choque(
+        &repite(corregido.clone()).await,
+        YA_GUARDADO,
+        &r["producto"],
+    );
 
     let anulada = t.anula(1).await.json(201);
     let antes = prueba.sin_sesiones().await;
@@ -551,8 +557,9 @@ async fn ca_22_el_dueno_repite_la_suya(_: PgPoolOptions, conexion: PgConnectOpti
         assert_eq!(r["producto"], anulada["producto"]);
         assert_eq!(r["costo"], json!(null), "ese costo ya no vale");
     }
-    let r = repite(con_monto(1_100)).await;
-    choque(&r, YA_GUARDADO, &anulada["producto"]);
+    for cuerpo in [con_monto(1_100), corregido] {
+        choque(&repite(cuerpo).await, YA_GUARDADO, &anulada["producto"]);
+    }
     assert_eq!(prueba.sin_sesiones().await, antes);
 }
 

@@ -84,23 +84,17 @@ async fn hay_compras_anuladas(directa: &mut PgConnection) -> Result<bool, sqlx::
 
 /// Lo que «Siempre cuadra» agrega con las compras anuladas, en todas las bodegas. La fila `anulacion` de una
 /// llegada es de una compra anulada: entera, de esa versión y de quien la anuló. La hay si, y solo si, nadie
-/// contó ese producto entre las dos y se vende como llegó. No se dice nada de la que no la tiene y cambió de
-/// forma en medio. Lo anulado es una llegada, y un costo de una llegada es el suyo.
+/// contó ese producto ni le cambió la forma entre las dos, aunque haya vuelto a la de antes. Lo anulado es una llegada, y un costo de una llegada es el suyo.
 const DESCUADRES: &str = "
     WITH anuladas AS MATERIALIZED (
         SELECT a.bodega_id, a.id, a.version, a.usuario_id, m.tipo, m.producto_id, m.por_kilo, m.cambio,
-               (p.se_vende_por = 'kilo') = m.por_kilo AS como_llego,
                (SELECT count(*) FROM movimientos_stock c
                  WHERE c.bodega_id = m.bodega_id AND c.producto_id = m.producto_id
                    AND c.version > m.version AND c.version < a.version AND c.tipo = 'correccion'
-                   AND c.motivo NOT IN ('al_recibir', 'cambio_de_forma')) AS conteos,
-               EXISTS (SELECT FROM movimientos_stock c
-                        WHERE c.bodega_id = m.bodega_id AND c.producto_id = m.producto_id
-                          AND c.version > m.version AND c.motivo = 'cambio_de_forma') AS cambio_de_forma,
+                   AND c.motivo <> 'al_recibir') AS conteos,
                d.id AS resta
           FROM compras_anuladas a
           JOIN movimientos_stock m ON m.bodega_id = a.bodega_id AND m.id = a.id
-          JOIN productos p ON p.bodega_id = m.bodega_id AND p.id = m.producto_id
           LEFT JOIN movimientos_stock d ON d.bodega_id = a.bodega_id AND d.anula = a.id
     )
     SELECT format('%s|%s: la anulación de %s de %s, por kilo %s, en la %s y de %s, resta una llegada de %s de %s, por kilo %s, de una compra anulada en la %s por %s',
@@ -117,9 +111,9 @@ const DESCUADRES: &str = "
     SELECT format('%s|%s: %s', right(a.bodega_id::text, 1), right(a.id::text, 2), falla.dice)
       FROM anuladas a, LATERAL (VALUES
            (a.tipo <> 'llegada', format('se anuló como compra y es una %s', a.tipo)),
-           (a.resta IS NOT NULL AND a.conteos > 0, 'se restó, y alguien contó después de la llegada'),
-           (a.resta IS NULL AND a.conteos = 0 AND a.como_llego AND NOT a.cambio_de_forma,
-            'no se restó, nadie contó después y se vende como llegó')
+           (a.resta IS NOT NULL AND a.conteos > 0, 'se restó, y lo contaron o cambió de forma después de llegar'),
+           (a.resta IS NULL AND a.conteos = 0,
+            'no se restó, y ni lo contaron ni cambió de forma después de llegar')
       ) AS falla (pasa, dice)
      WHERE falla.pasa
     UNION ALL

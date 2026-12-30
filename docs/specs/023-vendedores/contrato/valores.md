@@ -81,7 +81,7 @@ Es el de la 021: 12 cifras, 24 horas, una vez, y nada cambia hasta usarlo. **Es 
 | El `id` del dueño, o de otra bodega | `POST`, `DELETE` | 404 |
 
 - **Nombre**: se limpia como el de un cliente (010), de 1 a 40. **Celular**: el de la 002. Dos vendedores pueden llamarse igual; en la lista se ve su número.
-- **Usarlo** es `POST /v1/pin/olvidado` de la 021, que ahora acepta a un vendedor. Una diferencia: respeta el tope de cinco celulares, con 409 `tope_de_celulares` sin lista, y entonces no se gasta.
+- **Usarlo** es `POST /v1/pin/olvidado` de la 021, que ahora acepta a un vendedor. Una diferencia: respeta el tope de cinco celulares, con 409 `tope_de_celulares` con `celulares: []`, y entonces no se gasta.
 - **Quien no tiene PIN** (`pin_hash` vacío) recibe al ingresar el mismo 401 que un número sin cuenta, con el mismo trabajo.
 - **Un número ocupado por error**: si un vendedor nunca creó su PIN y no tiene un código vivo, pierde el lugar cuando otra persona se registra con ese número o lo agregan en otra bodega ✔: queda `sin_acceso`. Un PIN creado prueba que aceptó: ahí solo lo libera su dueño.
 - **Renovar la cuenta del administrador** (021) borra todos los códigos sin usar, también los de vendedores. Nadie pierde su acceso ni su PIN: el dueño da otro.
@@ -94,7 +94,7 @@ Es el de la 021: 12 cifras, 24 horas, una vez, y nada cambia hasta usarlo. **Es 
 
 ## La lista
 
-`ListaVendedores`: `vendedores` y `tope` (0 o 10). Primero los que tienen acceso, por nombre; después, los 20 últimos que se crearon entre los que no.
+`ListaVendedores`: `vendedores` y `tope` (0 o 10). Primero los que tienen acceso, por nombre; después, los 20 últimos que se crearon entre los que no, el más nuevo primero.
 
 | `estado` | Cuándo |
 | --- | --- |
@@ -116,7 +116,7 @@ Con el candado, en la fila de accesos y todo o nada:
 | Todas las que tuvo | con `apartada_en`; las ya cerradas conservan su hora y su motivo |
 | Su código | borrado |
 | Un pedido suyo que hacía fila | si no había entrado, 401 y no guarda nada ✔ |
-| Sus ventas por enviar | entran marcadas, a su nombre, si las hizo hasta 3 días después (014). Él no recibe datos |
+| Sus ventas por enviar | entran marcadas, a su nombre, si las hizo hasta 3 días después (014). Él no recibe datos. Las que hizo antes y envía otra persona, con su sesión abierta en ese celular, entran **sin marca**: manda la sesión que envía, como en la 014 |
 | Lo que ya hizo: ventas, anulaciones, pagos, stock | igual, a su nombre. **El nombre no se borra**: es el que tenía. Lo verá el dueño en «Vendedores» y, desde la 024, en cada venta |
 | Su número | libre para otra bodega, o para registrar la suya |
 | Su celular, con internet | sale en 1 minuto o menos. Sin internet, vende hasta 3 días (S2) |
@@ -185,7 +185,7 @@ Lo vendido antes de completar sigue sin costo: no suma ganancia, y el resumen lo
 
 - **Si alguien contó o corrigió después, el stock no se toca**: ya dijeron cuánto hay. `resto` lo dice. No cuentan `al_recibir` ni `cambio_de_forma`.
 - No vuelven el precio, el vencimiento ni `contado`. Tampoco cambia el costo de lo ya vendido.
-- **Repetir la llegada** después: 200, sin sumar otra vez. En la ruta de todos ya no se mira si hay compra: así un vendedor no nota que la completaron.
+- **Repetir la llegada** después: 200, sin sumar otra vez. En la ruta de todos ya no se mira si hay compra: así un vendedor no nota que la completaron. En la del dueño, lo que el pedido no dice (`pagado` o `proveedor`) no se compara: repetir una llegada sin monto, ya completada o anulada, es 200. Si dice otro monto, 409 `ya_guardado` (005).
 
 ## La lista de compras
 

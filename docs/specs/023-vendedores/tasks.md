@@ -19,7 +19,7 @@ Empieza cuando la 020, la 021 y la 022 estén cerradas; P1 no espera. Cada agent
 | T1 | tester | Opus · high | K1 | rojo | — | ∥ T2, T3, T5 | en curso |
 | T2 | tester | Opus · high | K1 | rojo | — | ∥ T1, T3, T5 | en curso |
 | T3 | tester | Opus · high | K2, P1 | rojo | — | ∥ T1, T2, B1 | en curso |
-| T5 | tester | Opus · high | K1 | ocultos | — | ∥ T1, T2, T3 | en curso |
+| T5 | tester | Opus · high | K1 | ocultos | — | ∥ T1, T2, T3 | hecha |
 | B1 | backend | Opus · high | T1, T2 | verde | — | ∥ T3, F1, F2 | pendiente |
 | F1 | frontend | Opus · medium | T3 | verde | — | ∥ B1, A1 | pendiente |
 | F2 | frontend | Sonnet · high | F1 | verde | — | ∥ A1, T4c, B2c | pendiente |
@@ -83,7 +83,7 @@ Hecho cuando: cada prueba nueva falla porque falta su función, su pantalla o su
 ### T4c · Compras
 Contexto: `valores.md` («Completar» a «Permisos»), `plan.md` («Ojo»), `api/crates/*/tests/base_{stock,costos,gastos}.rs`, `app/src/gastos/`, `docs/diseno/` de P1
 Escribe en: `api/crates/{datos,servidor}/tests/`, `app/src/gastos/*.test.tsx`
-Hacer: CA-19 a CA-23 en datos, por la ruta y en la app; las dos rutas, aisladas y en `fila_de`: no entran. 200 bodegas al azar de llegadas, ventas, conteos, completar y anular contra una segunda implementación del stock y del costo. «Siempre cuadra» suma que ninguna consulta de `mb_tienda` ve un costo anulado. CO-08.
+Hacer: CA-19 a CA-23 en datos, por la ruta y en la app; las dos rutas, aisladas y en `fila_de`: no entran. 200 bodegas al azar de llegadas, ventas, conteos, completar y anular contra una segunda implementación del stock y del costo. «Siempre cuadra» suma que ninguna consulta de `mb_tienda` ve un costo anulado. `ANULACIONES_QUE_NO_CUADRAN` (`servidor/tests/comun/mod.rs`) supone que toda fila `anulacion` del libro es de una venta: que acepte también las de `compras_anuladas`, y solo esas. CO-08.
 Hecho cuando: todo compila, cada prueba nueva falla por lo que falta, e informas cuáles viejas cambiaron y por qué.
 
 ### T5 · Escenarios reservados

@@ -117,7 +117,7 @@ export const C = {
   hay: (cuanto: string) =>
     `Listo. Ahora la app dice que hay ${cuanto}. Si no es así, corrígelo en el producto.`,
   sinRestar:
-    'Listo. El stock no cambió: lo contaron después, o ahora se vende de otra forma.',
+    'Listo. El stock no cambió: lo contaron después, o ahora se vende de otra forma. Si la anotas otra vez, se va a sumar: después corrige cuánto hay.',
   sinRespuesta: 'No hay conexión con el servidor. Toca «Sí, anular» otra vez.',
 };
 

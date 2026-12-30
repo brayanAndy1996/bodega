@@ -355,7 +355,8 @@ impl Bodega<'_> {
         if antes.anulada.is_none() && antes.pagado.is_none() {
             let llegada = &mut self.libreta.llegadas[n];
             llegada.pagado = Some(pagado);
-            llegada.proveedor = proveedor.or(antes.proveedor);
+            // Sin decirlo queda sin proveedor, aunque antes tuviera uno.
+            llegada.proveedor = proveedor;
         }
         let como_esta = self.libreta.en_la_lista(n);
         let esperado = match (antes.anulada, antes.pagado) {

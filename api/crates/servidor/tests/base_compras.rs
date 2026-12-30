@@ -136,6 +136,14 @@ async fn ca_19_completar_repetir_y_cambiar_de_idea(_: PgPoolOptions, conexion: P
         [format!("compra_completada|{}|02|-|-", celular_de(1))]
     );
 
+    // Una del dueño que decía a quién y no cuánto: al completarla sin decirlo, queda sin proveedor.
+    let a_quien = compra(llegada(PAN, 20), None, Some(DISTRIBUIDORA));
+    comprar(&t.app, &t.dueno, 5, a_quien).await.json(201);
+    let sin_el = t.completa(5, 700, None).await.json(201);
+    assert_eq!(sin_el["proveedor"], json!(null));
+    assert_eq!(t.completa(5, 700, None).await.json(200), sin_el);
+    assert!(prueba.compras().await.contains(&"05|-|700".to_owned()));
+
     // La de antes, completada tarde, no cambia lo que cuesta hoy.
     t.anota(3, PAN, 50).await;
     t.compra(4, PAN, 50, 1_100).await;

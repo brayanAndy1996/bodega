@@ -127,7 +127,7 @@ export function libroDeGastos(mundo: {
           ? { status: 200, cuerpo: actual }
           : mal(409, 'compra_ya_completada', MENSAJE_GASTO.compraYaCompletada);
       }
-      const completa = { ...actual, pagado, proveedor: proveedor ?? actual.proveedor };
+      const completa = { ...actual, pagado, proveedor: proveedor ?? null };
       mundo.ponerCompras(mundo.compras().map((c) => (c.id === id ? completa : c)));
       return { status: 201, cuerpo: completa };
     },

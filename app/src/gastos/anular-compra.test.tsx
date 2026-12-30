@@ -238,6 +238,18 @@ it('el «Resumen» que se había visto se pide otra vez, sin esperar', async () 
 it.each([
   [360, 640],
   [390, 844],
+])('a %i × %i el aviso de que no se restó cumple los límites', async (ancho, alto) => {
+  medirDe(ancho, alto);
+  servidor.contadosDespues.add(PAN.id);
+  await preguntarPor();
+  await tocarY(C.si);
+  dice(C.sinRestar);
+  cumpleLosLimites();
+});
+
+it.each([
+  [360, 640],
+  [390, 844],
 ])('a %i × %i la pregunta cumple los límites, también sin respuesta', async (ancho, alto) => {
   medirDe(ancho, alto);
   servidor.comprasDelDueno = [

@@ -143,6 +143,21 @@ describe('completar (52)', () => {
     dice(LISTO);
   });
 
+  it.each([
+    ['como estaba', null, 'Distribuidora de ejemplo'],
+    ['cambiado', 'Molino inventado', 'Molino inventado'],
+    ['solo espacios', '   ', null],
+  ])('la casilla trae a quién se le compró, y se manda lo que dice: %s', async (_, escrita, va) => {
+    await verCompras();
+    await abrirCompra(/^Jabón/);
+    expect(await escrito(C.aQuien)).toBe('Distribuidora de ejemplo');
+    if (escrita !== null) await escribir(C.aQuien, escrita);
+    await escribir(C.cuanto, '10');
+    await tocarY(C.guardar);
+    expect(completados()).toEqual([[`PUT /v1/dueno/compras/${uuid(400_004)}/pagado`, 1000, va]]);
+    expect(servidor.comprasDelDueno.find((c) => c.nombre === 'Jabón')!.proveedor).toBe(va);
+  });
+
   it('una por kilo dice sus kilos', async () => {
     const papa = servidor.comprasDelDueno[3]!;
     servidor.comprasDelDueno = [{ ...papa, pagado: null }];

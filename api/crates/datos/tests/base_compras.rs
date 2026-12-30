@@ -294,8 +294,8 @@ async fn ca_19_no_pisa_lo_que_vino_despues(_: PgPoolOptions, conexion: PgConnect
     assert_eq!(como_esta(&prueba, PAN).await, (90, Some((900, 40))));
 }
 
-/// 12 jabones del dueño, sin monto, por S/ 10.00: cada uno sale a S/ 0.83. Sin decir a quién, queda el que
-/// había; diciéndolo, el nuevo.
+/// 12 jabones del dueño, sin monto, por S/ 10.00: cada uno sale a S/ 0.83. Sin decir a quién, queda
+/// sin proveedor, aunque antes tuviera uno; diciéndolo, ese.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_19_doce_jabones_a_83_centimos(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = sembrada(conexion).await;
@@ -309,14 +309,24 @@ async fn ca_19_doce_jabones_a_83_centimos(_: PgPoolOptions, conexion: PgConnectO
     // Lo vendido antes de completar no tenía costo, y sigue sin él.
     vendida(base, COMO_MARIA, &venta(0x91, &[(JABON.id, 1, 300)], YAPE)).await;
     for (id, dice, queda) in [
-        (0x71, None, Some(DISTRIBUIDORA)),
+        (0x71, None, None),
         (0x72, Some(MOLINO), Some(MOLINO)),
         (0x73, None, None),
     ] {
         let sale = completar(base, QUIEN_A, id, 1000, dice).await;
         let esperada = hecha(id, JABON, 12, (Some(1000), queda), (EL_DIA, None));
-        assert_eq!(sale, Completada::Ahora(esperada), "{id:x}");
+        assert_eq!(sale, Completada::Ahora(esperada.clone()), "{id:x}");
+        // Otra vez sin decirlo, también la que quedó con el suyo: es la misma.
+        let sale = completar(base, QUIEN_A, id, 1000, None).await;
+        assert_eq!(sale, Completada::Antes(esperada), "{id:x}");
     }
+    assert_eq!(
+        prueba.compras().await,
+        ["a|71|-|1000", "a|72|Molino inventado|1000", "a|73|-|1000"]
+    );
+    // El que se borró al completar ya no es el suyo.
+    let sale = completar(base, QUIEN_A, 0x71, 1000, Some(DISTRIBUIDORA)).await;
+    assert_eq!(sale, Completada::ConOtrosDatos);
     assert_eq!(como_esta(&prueba, JABON).await, (35, Some((1000, 12))));
     vendida(base, COMO_MARIA, &venta(0x92, &[(JABON.id, 1, 300)], YAPE)).await;
     assert_eq!(

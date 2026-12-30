@@ -80,7 +80,7 @@ El administrador ve el nombre, el celular, el plan y el estado de cada bodega. N
 - **Plan Básico**: un celular. **Plan Negocio**: varios celulares y vendedores.
 - **Prueba**: días gratis desde el registro.
 - **Gracia**: días después del vencimiento en que todo sigue funcionando.
-- **Solo ver**: estado sin pago tras la gracia. Se pueden ver y descargar los datos, nada más. Al pagar, sigue donde se quedó.
+- **Solo ver**: estado sin pago tras la gracia. Se pueden ver y descargar los datos; no se vende ni se anota nada nuevo. Siguen las etiquetas, imprimir, enviar por WhatsApp, marcar las ventas como revisadas y lo que cuida la cuenta: entrar, salir, cambiar el PIN y cerrar celulares. Lo vendido antes entra aunque llegue después. Al pagar, sigue donde se quedó.
 
 ## Alcance de la versión 1
 

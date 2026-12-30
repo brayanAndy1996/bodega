@@ -1,6 +1,6 @@
 # ADR 0016 · «Solo ver» se decide al guardar
 
-Estado: propuesto · 2026-12-28, con la spec 022. Precisa los ADR 0006, 0007 y 0014; no los cambia.
+Estado: aceptado · 2026-12-30, construido en la spec 022. Precisa los ADR 0006, 0007 y 0014; no los cambia.
 
 ## Contexto
 
@@ -18,8 +18,9 @@ Pasada la gracia, una bodega mira y no anota (RF-005). Hay 14 operaciones que gu
 - **`confirmar` no guarda en «Solo ver»**, y dice 403. Tomar el candado ya trae el dato, sin otra consulta. Una ruta nueva queda frenada sin que nadie se acuerde. Quien sí puede lo pide con otro nombre: vender y «ya revisé».
 - **Va al final y no al principio**: así, repetir lo que ya había entrado contesta 200, y la app no cree que se perdió.
 - **`bodegas.solo_ver_desde`** la calcula la base: el fin de la gracia, o la última vez que se movió el plan si fue después. Sin lo segundo, deshacer un pago dejaría fuera ventas hechas con derecho.
-- **El celular obedece al servidor**: la lista de productos, que baja cada 30 segundos, trae `solo_ver`, y se guarda.
-- **Las ventas**: 3 días para hacerlas, con su marca propia. Con 2 500 marcadas desde que empezó, las demás esperan en el celular.
+- **Qué hora vale**: la de empezar a guardar (`now()`), así que lo que empezó antes de la medianoche todavía entra. `solo_ver_desde` se lee ya con el candado, por si se activó mientras esperaba.
+- **El celular obedece al servidor**: la lista de productos, que baja cada 30 segundos, trae `solo_ver`, y se guarda. Mientras envía la cola lo pregunta aparte: si no, quien ya activó seguía bloqueado hasta que saliera toda.
+- **Las ventas**: 3 días para hacerlas, con su marca propia. Con 2 500 marcadas desde que empezó, las que llevarían la marca esperan en el celular.
 
 ## Consecuencias
 

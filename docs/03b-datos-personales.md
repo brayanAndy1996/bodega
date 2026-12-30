@@ -19,7 +19,7 @@ Normas: Ley 29733 y su [reglamento, DS 016-2024-JUS](https://cdn.www.gob.pe/uplo
 | Registro de accesos y acciones, conservado 2 años como mínimo ✔ | Obligación | Bitácora (RF-062) y, desde el panel, `bitacora_admin` (RF-105). Buscar y mirar una bodega no se anota; ¿hace falta? ? |
 | Respaldo semanal como mínimo, con verificación ✔ | Obligación | Etapa de publicación |
 | Conexión cifrada | Obligación ◐ | Servidor |
-| Corregir y borrar o anonimizar a un cliente que lo pida (10 días hábiles) | Obligación ◐ | Corregir: RF-108, hecho en la 010. Anonimizar: RF-109, en la 026 |
+| Corregir y borrar o anonimizar a un cliente que lo pida (10 días hábiles) | Obligación ◐ | Corregir: RF-108, hecho en la 010; en «Solo ver» no se puede. ? Anonimizar: RF-109, en la 026 |
 | Entregar a un cliente sus datos (20 días hábiles) | Obligación ◐ | RF-110, en la 026 |
 | Borrar los datos de una bodega que se va; máximo 2 años si autoriza conservarlos ✔ | Obligación | RF-112, en la 027 |
 | Borrar la cuenta desde la app y desde una web | [Exigencia de Google Play](https://support.google.com/googleplay/android-developer/answer/13327111?hl=en) ✔ | RF-112, en la 027 |
@@ -93,6 +93,18 @@ Desde la spec 021. Al liberar un número, la persona que usaba esa bodega queda 
 - La dueña del número crea la suya y empieza vacía: no ve nada de la anterior.
 - Las ventas que faltaban enviar entran todavía a la bodega de antes, marcadas.
 - **Para la 027**: nadie puede pedir ese borrado desde la app. Cuánto se guardan los datos de una bodega sin dueño, y qué hacer si un cliente suyo pide los suyos: consulta legal. ?
+
+## Bodegas que no renuevan
+
+Desde la spec 022. En «Solo ver» no se borra ni se mueve nada.
+
+| Dato | Quién lo ve | Cuándo se borra |
+| --- | --- | --- |
+| Todo lo de la bodega, también los clientes con su celular y su deuda | El dueño y sus vendedores, como antes. El panel, solo lo de su tabla | Todavía no hay plazo ni forma: 027 |
+
+- Siguen «Recordar por WhatsApp» y lo que cuida la cuenta.
+- En el celular lo único nuevo que se guarda es si la bodega está en «Solo ver». El plan vive en memoria.
+- **Por decidir**: cuánto se guardan los datos de quien no renueva (usuario y consulta legal), y qué hacer si un cliente pide corregir los suyos estando en «Solo ver». Anonimizarlos y entregarlos (026) sí se podrá. ?
 
 ## Fiados
 

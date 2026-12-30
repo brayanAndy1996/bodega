@@ -216,7 +216,7 @@ Corregir a un cliente (RF-108) ya está: a la 026 le quedan ocultar, anonimizar 
 
 - **Quien cambie las consultas de `datos/src/{entregas,marcadas}.rs`**: los mutantes no tocan SQL. Se les ponen errores a mano y se ve que alguna prueba falle.
 - **015**: `dia` ya es confiable, y una marcada cuenta como las demás.
-- **022**: el fin de la gracia entra a `situar` como otro cierre; vale el primero. Decide su frase, y si «solo ver» recibe `productos` al vender: esa sesión sigue abierta.
+- **022**: hecho, de otra forma: no entra a `situar` como un cierre. Tiene su regla, `en_solo_ver`, y su marca; con la sesión abierta, vender recibe `productos` como siempre.
 - **023 · Retirar a alguien** cierra sus sesiones con motivo `retirado` y pone `apartada_en` en todas, también en las ya cerradas: así siguen marcando si lo reactivan, y con la hora buena.
 - **023 · Quién hizo la venta** ya lo dice el servidor, por celular y hora. Conviene guardar también quién la entregó: una app alterada puede elegir la hora de otro.
 - **024**: `ventas.dispositivo` y `sesiones.modelo` dicen de qué celular vino una marcada.
@@ -303,7 +303,7 @@ Corregir a un cliente (RF-108) ya está: a la 026 le quedan ocultar, anonimizar 
 - **022**: restablecer y liberar no miran la suscripción: en «solo ver» también se puede.
 - **023 · PIN de un vendedor** (RF-100): el dueño crea el código con la misma tabla, `codigos_de_pin`. «Olvidé mi PIN» debe decirle al vendedor que se lo pida a su dueño. Renovar al administrador borra también esos códigos: el dueño da otro.
 - **023 · Bodega liberada con vendedores**: el mensaje de `numero_liberado` habla del dueño del número. Un vendedor necesita otro.
-- **023 · Entrar sin salir**: «Crear mi PIN nuevo» se abre también con una cuenta adentro. Si la nueva es otra, la de antes queda abierta en el servidor.
+- **023 · Entrar sin salir**: «Crear mi PIN nuevo» se abre también con una cuenta adentro. Si la nueva es otra, la de antes queda abierta en el servidor. Ya está en el `valores.md` de la 023, «Salir».
 - **023 · Reactivar**: nadie reactiva a una persona de una bodega liberada (`motivo_cierre` `numero_liberado`): su número ya puede ser de otra.
 - **024**: `pin_restablecido` y `celular_cerrado` salen en el historial.
 - **027**: una bodega liberada queda sin dueño y con sus datos, también los de sus clientes: es de las primeras por borrar, y nadie puede pedirlo desde la app (`03b`, «Bodegas sin dueño»).
@@ -313,13 +313,16 @@ Corregir a un cliente (RF-108) ya está: a la 026 le quedan ocultar, anonimizar 
 
 ### Lo que la 022 deja listo, y para quién
 
-Escrita el 2026-12-28, sin programar. Va después de la 021. Cierra lo que le dejaron la 009, 011, 013, 014, 015, 016, 019, 020 y 021; la tabla es «Qué se puede en «Solo ver»», en su `valores.md`.
+Cierra lo que le dejaron la 009, 011, 013, 014, 015, 016, 019, 020 y 021; la tabla es «Qué se puede en «Solo ver»», en su `valores.md`.
 
-- **Quien agregue una ruta que guarda**: `confirmar` ya la frena en «Solo ver» (ADR 0016). Una prueba pide clasificarla. Si debe seguir, usa `confirmar_aunque_solo_ver` y se decide en su spec.
+- **Quien agregue una ruta que guarda**: `confirmar` ya la frena en «Solo ver» (ADR 0016). Una prueba pide clasificarla. Si debe seguir, usa `confirmar_aunque_solo_ver` y se decide en su spec. Lo que escribe con `mb_plataforma` no pasa por ahí: se mira a mano.
 - **Quien agregue un botón que anota**: se apaga con `NoSeAnota`, donde se apaga sin internet.
+- **Quien cambie las consultas de `datos/src/{solo_ver,ventas}.rs` o la 0019**: los mutantes no tocan SQL. Se les ponen errores a mano y se ve que alguna prueba falle.
 - **023**:
   - En «Solo ver» no se crea un vendedor; quitarle el acceso o restablecerle el PIN, sí.
   - Un vendedor recibe solo `solo_ver`. Con el rol en la sesión, no ve la fila «Mi plan».
+  - La tarjeta de «Solo ver» debe saber desde el ingreso si es el dueño. Hoy lo sabe recién con el 403 de «Mi plan»; mientras tanto, o sin internet, dice lo del dueño.
+  - La sesión que queda abierta al crear el PIN de otra cuenta: en «Lo que la 021 deja listo».
   - «Mi plan» suma lo de los vendedores en Negocio y, en Básico, que quedan desactivados.
 - **025**: descargar solo lee: sirve en «Solo ver» sin hacer nada, y se ofrece en la tarjeta y en «Mi plan».
 - **026**: en «Solo ver» sí se anonimiza y se entregan los datos de un cliente; ocultar, no. Falta la consulta legal sobre corregirlos.

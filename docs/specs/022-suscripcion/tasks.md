@@ -24,7 +24,7 @@ Empieza cuando la 020 y la 021 estén cerradas; P1 no espera. Cada agente **escr
 | A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ F2, I1 | hecha |
 | C1 | backend o frontend | Sonnet · high | A1, F2 | verde | — | no | hecha |
 | V1 | tester | Sonnet · high | C1, I1 | — | — | no | hecha |
-| E1 | arquitecto | Sonnet · medium | V1 | — | — | no | en curso |
+| E1 | arquitecto | Sonnet · medium | V1 | — | — | no | hecha |
 | D1 | devops | Haiku · medium | E1 | — | — | no | pendiente |
 
 ## Preparación

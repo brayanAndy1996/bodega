@@ -55,6 +55,12 @@ Opción 2.
 - **Un rechazo que la app no conoce** (4xx con `codigo` y `mensaje`, menos 401 y 429) vale como `venta_invalida`: queda en «no aceptadas» y no trabada.
 - **Si el celular iba adelantado y corrige su hora antes de enviar**, no se sabe cuándo vendió: vale la hora en que llega. Con la sesión cerrada va marcada como hecha tras el cierre, y no se le mira el plazo: no se rechaza por un descuadre del reloj.
 
+## Qué agrega «Solo ver» (spec 022)
+
+- **Con la bodega en «Solo ver» hay plazo aunque la sesión siga abierta**: 3 días para hacer la venta, con su marca `en_solo_ver`; después, 422 `venta_invalida`, que toda app conoce. Se suma a lo de una sesión cerrada (ADR 0016).
+- **Un motivo nuevo para esperar**: pasadas 2 500 marcadas, 429 `ventas_en_espera`. La venta sigue en la cola y entra sola al activar. Una app anterior no conoce el código y hace lo mismo.
+- **En el celular**, lo último que dijo el servidor manda sobre los 3 días y el reloj: no se empieza otra venta. La que está a medias se termina y se cobra.
+
 ## Consecuencias
 
 - El camino sin internet se ejercita en cada venta, no solo cuando falla la señal.

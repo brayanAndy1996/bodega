@@ -1330,7 +1330,7 @@
       },
       "ComprasDelMes": {
         "type": "object",
-        "description": "Respuesta de `GET /v1/dueno/compras`. No trae lo que anotó un vendedor.",
+        "description": "Respuesta de `GET /v1/dueno/compras`. Trae también lo que anotó un vendedor, y no lo anulado.",
         "required": [
           "mes",
           "hoy",

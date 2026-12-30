@@ -1,6 +1,6 @@
 # 023 · Valores exactos
 
-✔ = probado el 2026-12-28 con una sonda en PostgreSQL 16 sobre la 0018 de la 021 · ◐ = supuesto. Lo que no está aquí sigue como en la 005, 013, 014, 016, 020, 021 y 022.
+✔ = probado el 2026-12-28 con una sonda en PostgreSQL 16 sobre la 0018 · ◐ = supuesto. Lo que no está aquí sigue como en la 005, 013, 014, 016, 020, 021 y 022.
 
 ## Qué hace cada uno
 
@@ -83,14 +83,14 @@ Es el de la 021: 12 cifras, 24 horas, una vez, y nada cambia hasta usarlo. **Es 
 - **Nombre**: se limpia como el de un cliente (010), de 1 a 40. **Celular**: el de la 002. Dos vendedores pueden llamarse igual; en la lista se ve su número.
 - **Usarlo** es `POST /v1/pin/olvidado` de la 021, que ahora acepta a un vendedor. Una diferencia: respeta el tope de cinco celulares, con 409 `tope_de_celulares` sin lista, y entonces no se gasta.
 - **Quien no tiene PIN** (`pin_hash` vacío) recibe al ingresar el mismo 401 que un número sin cuenta, con el mismo trabajo.
-- **Un número ocupado por error**: si un vendedor nunca creó su PIN y no tiene un código vivo, pierde el lugar cuando otra persona se registra con ese número o lo agregan en otra bodega ✔. Un PIN creado prueba que aceptó: ahí solo lo libera su dueño.
+- **Un número ocupado por error**: si un vendedor nunca creó su PIN y no tiene un código vivo, pierde el lugar cuando otra persona se registra con ese número o lo agregan en otra bodega ✔: queda `sin_acceso`. Un PIN creado prueba que aceptó: ahí solo lo libera su dueño.
 - **Renovar la cuenta del administrador** (021) borra todos los códigos sin usar, también los de vendedores. Nadie pierde su acceso ni su PIN: el dueño da otro.
 
 | Tope | Cuánto |
 | --- | --- |
 | Vendedores con acceso | Básico 0 · Negocio y prueba 10 |
 | Celulares abiertos | los de la 013: 5, contando el del dueño |
-| Códigos por bodega | 20 en 24 horas, aparte de los 20 del administrador. Un `numero_de_otra_cuenta` también cuenta: si no, serviría para averiguar números |
+| Códigos por bodega | 20 en 24 horas, aparte de los 20 del administrador. Un `numero_de_otra_cuenta` también cuenta: si no, serviría para averiguar números. Lo demás que no crea un código se devuelve |
 
 ## La lista
 
@@ -137,7 +137,7 @@ En Básico nunca hay un vendedor con acceso. Si uno llegara a ingresar, recibe 4
 
 ## Al guardar
 
-Toda ruta que guarda mira otra vez, ya con el candado, que la persona siga con acceso y, en `/v1/dueno/`, que sea el dueño. Si no: 401 con su motivo o 403, y no se guarda ni se responde nada más. Cuesta 0.1 milisegundos ✔. **Vender no lo mira**: entrega también lo de quien ya no está (014).
+Toda ruta que guarda mira otra vez, ya con el candado, que la persona siga con acceso y, en `/v1/dueno/`, que sea el dueño. Si no: 401 con su motivo o 403, y no se guarda ni se responde nada más. El motivo es el de la última sesión que tuvo en ese celular; solo se busca cuando ya no puede. Mirar cuesta 0.1 milisegundos ✔. **Vender no lo mira**: entrega también lo de quien ya no está (014).
 
 Si una venta es de otra persona que la que la envía, `ventas.entrego_id` dice quién la envió. No sale por ninguna ruta hasta la 024.
 
@@ -148,7 +148,7 @@ Con `todas=si`, y con el candado, cierra con motivo `salir` todas las sesiones a
 | La app envía | Cuándo |
 | --- | --- |
 | con `todas=si` | la persona toca «Salir» |
-| sin el dato | descarta un ingreso que llegó tarde; no pudo guardar la sesión recién abierta; o alguien entró sin que el anterior saliera, con el token del anterior. También si entró creando su PIN con un código (021), cuando la cuenta de antes era otra |
+| sin el dato | descarta un ingreso que llegó tarde; no pudo guardar la sesión recién abierta; o alguien entró sin que el anterior saliera, con el token del anterior. También si entró creando su PIN con un código (021): si la cuenta de antes era la misma, el servidor ya la cerró y no pasa nada |
 
 Las tres últimas, una vez, sin esperar y sin decir nada si fallan.
 
@@ -163,7 +163,7 @@ Las tres últimas, una vez, sin esperar y sin decir nada si fallan.
 | María anota 10; después el dueño escribe S/ 3.90 en «Editar» | S/ 42.00 | S/ 3.90 |
 | 12 jabones tuyos, sin monto | S/ 10.00 | S/ 0.83 |
 | Panes por unidad, que hoy van por kilo | S/ 10.00 | el del kilo no cambia |
-| Ya completada, con los mismos datos | — | 200, igual |
+| Ya completada, con los mismos datos, o sin decir el proveedor | — | 200, igual |
 | Ya completada, con otros | — | 409 `compra_ya_completada` |
 | Anulada | — | 409 `compra_anulada` |
 
@@ -215,6 +215,7 @@ Con `rol: vendedor` en la sesión, la app no pide ninguna ruta del dueño. **Una
 | Pantalla | Un vendedor |
 | --- | --- |
 | Inicio | sin «Ventas por revisar» ni avisos del plan |
+| Inicio y Escanear, en «Solo ver» (022) | la tarjeta dice desde el ingreso «Por ahora no se puede vender ni anotar. Avísale al dueño.», sin «Ver mi plan». Hoy lo sabe recién con el 403 del plan |
 | Detalle | solo el cuadro del stock, a todo lo ancho; nada de costo |
 | Producto nuevo · Editar | sin «Te costó» ni «Ganas…». Guarda por `/v1/productos/` |
 | Llegó mercadería | sin «¿Cuánto pagaste…?», «¿A quién…?» ni su nota. Guarda por `/v1/llegadas/` |
@@ -262,7 +263,7 @@ Con `rol: vendedor` en la sesión, la app no pide ninguna ruta del dueño. **Una
 | Olvidé mi PIN | se agrega | ¿Eres vendedor? Pídele un código al dueño: lo crea en «Ajustes», «Vendedores». |
 | Inicio, una vez | un vendedor entró con código | Listo. Ya vale tu PIN. |
 | Cuenta, vendedor | el cliente no tiene celular | Para recordarle, pídele al dueño que agregue su celular. |
-| Mi plan | Negocio · Básico | suma «Hasta 10 vendedores» · «Sin vendedores. Los que tenías quedan sin acceso.» |
+| Mi plan | «Qué incluye», tras la línea de los celulares: Negocio · Básico | Hasta 10 vendedores · Sin vendedores. Los que tenías quedan sin acceso. |
 | Panel, Activar y Deshacer | pasa a Básico, tras lo de los celulares | Si tiene vendedores, quedarán sin acceso. |
 | Compras | una sin monto | — · Falta lo que pagaste. Toca para escribirlo. |
 | | la anotó un vendedor | Gaseosa · 6 · — · 20 de diciembre · La anotó María |
@@ -294,7 +295,7 @@ No se lo des a nadie.
 | Salió el aviso de «Salir» y enseguida entraron todas | el aviso se borraba solo | cambia, en verde: Ya se enviaron. Toca «Salir» para salir. |
 | Tras el aviso, otra venta vuelve a la cola con «Probar otra vez» | el segundo toque salía sin decirlo | avisa otra vez: solo sale si todas las que faltan estaban en el aviso |
 | Con sesión, tocó «Enviar ahora» sin red y después la app probó sola | seguía «Prende los datos…» | dice cómo le fue al último intento, como ya hace sin sesión (014) |
-| Lista de 500 en la versión web | `gap` descuadra el alto | separador entre filas, como en «Ventas». También en «Productos» |
+| Lista de 500 en la versión web | `gap` descuadra el alto | separador entre filas, como en «Ventas». «Productos» ya lo tiene, desde la 017 |
 
 ## Un dato, dos programas
 

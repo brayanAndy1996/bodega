@@ -4,59 +4,48 @@
 
 | Dónde | Qué |
 | --- | --- |
-| `api/crates/contratos/src/` | `vendedores.rs`, nuevo; `acceso.rs`, `celulares.rs`, `gastos.rs`, `errores.rs` (en el esqueleto) |
-| `api/crates/datos/` | `migrations/{0020_vendedores,0021_compras}.sql`; `src/{vendedores,compras}.rs`, nuevos; `src/{lib,permisos,acceso,celulares,entregas,codigos_de_pin,suscripcion,stock,gastos,ventas}.rs` |
-| `api/crates/servidor/src/` | `{vendedores,compras}.rs`, nuevos; `sesion.rs`, `fallo.rs`, `acceso.rs`, `pin_olvidado.rs`, `lib.rs`, y las que guardan |
-| `cliente/src/acceso.ts` | seis llamadas, ocho códigos, tres campos |
-| `app/src/` | `vendedores/`, `acceso/rol.ts`, `app/vendedores/`, `gastos/HojaCompra.tsx`, nuevos; las de «Lo que no ve un vendedor»; `acceso/sesion.ts`, `app/{ajustes,por-enviar,productos,index}.tsx` |
+| Los dos esqueletos | tipos, códigos, migraciones `0020_vendedores` y `0021_compras`, rutas y firmas |
+| `api/crates/dominio/src/celulares.rs` | cuántos vendedores lleva cada plan |
+| `api/crates/datos/src/` | `{vendedores,compras}.rs`, nuevos; `{permisos,acceso,celulares,entregas,codigos_de_pin,suscripcion,stock,gastos,ventas}.rs` |
+| `api/crates/servidor/src/` | `{vendedores,compras}.rs`, nuevos; `intentos.rs`, `fotos.rs` y las que guardan |
+| `cliente/src/acceso.ts` | seis llamadas y la de `/v1/llegadas/`, que faltaba; ocho códigos |
+| `app/src/` | `vendedores/`, `acceso/rol.ts`, `app/vendedores/`, `gastos/HojaCompra.tsx`, nuevos; `plan/`; las de «Lo que no ve un vendedor»; `acceso/sesion.ts`, `app/{ajustes,ingreso,registro,crear-pin,por-enviar,index}.tsx` |
 | `panel/src/` | una frase en «Activar» y «Deshacer» |
 
 ## Contratos
 
-`contrato/openapi.json`. La base, probada en PostgreSQL 16:
-
-```sql
--- 0020 · vacío: el dueño no tiene nombre, y un vendedor nuevo no tiene PIN (dos CHECK lo exigen)
-ALTER TABLE usuarios ADD COLUMN nombre text CHECK (char_length(nombre) BETWEEN 1 AND 40),
-    ADD COLUMN por_plan boolean NOT NULL DEFAULT false, ALTER COLUMN pin_hash DROP NOT NULL,
-    ADD CHECK (NOT (activo AND por_plan));
-GRANT UPDATE (por_plan) ON usuarios TO mb_plataforma;
-GRANT SELECT (bodega_id, id, rol, activo, nombre) ON usuarios TO mb_tienda;
-ALTER TABLE ventas ADD COLUMN entrego_id uuid CHECK (entrego_id <> usuario_id);
--- 0021 · compras_anuladas(bodega_id, id, usuario_id, en, version), solo se agrega
-ALTER TABLE costos ADD COLUMN llegada_id uuid;   -- las de antes, por producto y version
-CREATE POLICY valen ON costos AS RESTRICTIVE FOR SELECT TO mb_tienda USING (llegada_id IS NULL
-    OR NOT EXISTS (SELECT FROM compras_anuladas a WHERE a.bodega_id = costos.bodega_id AND a.id = llegada_id));
-CREATE POLICY se_completa ON compras AS RESTRICTIVE FOR UPDATE TO mb_tienda
-    USING (pagado IS NULL) WITH CHECK (pagado IS NOT NULL);
-```
+`contrato/openapi.json`, y las firmas en los esqueletos:
 
 ```rust
 Base::escribir_como(quien, Puede::{Cualquiera, Dueno})   // `escribir` queda solo para vender
-pub fn ya_no_puede(error: &Error) -> Option<NoPuede>     // SinAcceso: 401 · NoEsDueno: 403
+pub fn ya_no_puede(error: &Error) -> Option<NoPuede>     // SinAcceso(motivo): 401 · NoEsDueno: 403
 Base::{vendedores, agregar_vendedor, dar_codigo, quitar_vendedor, salir_del_celular}
-pub(crate) fn quitar_por_plan(tx, bodega)                // antes de `dejar_uno` (020)
+crear_pin_con_codigo -> Restablecido::{Listo, NoSirve, Llena}
+pub(crate) fn quitar_por_plan(tx, bodega)                // la crea B1; antes de `dejar_uno` (020)
 Escritura::{completar_compra, anular_compra}
-Cuenta.{pin_hash: Option<String>, rol: Rol}
+Venta.entrego · Cuenta.{pin_hash: Option<String>, rol}
 ```
 
 **Ojo: esto compila y dice mentira.**
+- El esqueleto calla: `persona` y `anoto` salen vacíos, `entrego` no se guarda y `por_que_se_cerro` no da los cuatro motivos nuevos.
+- `Cuenta` y `Persona` leen `pin_hash` como si nunca faltara: sin rehacer `.sqlx`, quien no tiene PIN recibe 503 y no 401.
 - `entrega` marca lo de quien no está activo: hay que excluir `por_plan`, o todo lo vendido antes de bajar de plan sale marcado.
 - `por_que_se_cerro` pide que la persona siga activa: `retirado` nunca se diría.
-- Sin su rama en `From<datos::Error>`, `ya_no_puede` sale como 503 y cierra la fila de la bodega.
-- Crear un vendedor no pasa por `confirmar`: «Solo ver» se mira a mano, con el candado.
+- Crear un vendedor no pasa por `confirmar`, y `con_candado` no dice si está en «Solo ver»: se mira a mano, al final.
 - `abrir_sesion` en Básico cierra a los demás antes de mirar el rol.
 - «Salir» toca ahora varias filas de `sesiones`: sin candado, se traba con «Quitar».
-- `mb_migra` ve los costos anulados: la política es para `mb_tienda`. Las pruebas leen con ese rol.
-- Las fotos preguntan por la persona al tomar su turno; también con el candado.
+- Soltar un número toca otra bodega: sin su candado, con `FOR UPDATE` en esa persona y mirando su código en otra orden.
+- `mb_migra` ve los costos anulados: las pruebas leen con `mb_tienda`.
+- Las fotos preguntan por la persona al tomar su turno; también con el candado, las dos veces.
+- Pedir otra conexión con una transacción abierta agota el grupo: el motivo de `SinAcceso` se busca después de soltarla.
 
-## Qué supone de la 020, 021 y 022
+## Qué usa de la 020, 021 y 022
 
-Que están cerradas. Si algo difiere, K0 corrige esta spec.
+Comparado con lo programado, en `f66ce2e`:
 
-- **020**: `dejar_uno`, que llaman `activar` y `deshacer` (con `DesdeElPanel`, 021). Primero se quita a los vendedores: si no, puede quedar abierto uno.
-- **021**: `codigos_de_pin`, `POST /v1/pin/olvidado`, el lector del código y el permiso para cambiar `activo`. Esta spec lo abre a vendedores y cambia tres textos.
-- **022**: `solo_ver_desde`, `confirmar`, `NoSeAnota`, «Mi plan», y la prueba que obliga a clasificar cada ruta que escribe.
+- **020**: `dejar_uno`, que llaman `activar` y `deshacer`. Primero se quita a los vendedores: si no, puede quedar abierto uno.
+- **021**: la tabla `codigos_de_pin`, `huella_de_codigo` y `POST /v1/pin/olvidado`. `guardar_codigo_de_pin` y su tope son del administrador: el dueño lleva los suyos.
+- **022**: `confirmar` frena lo de compras; `base_solo_ver.rs` obliga a clasificar las seis. `TarjetaSoloVer` y `usePlan` saben si es el dueño por un 403: ahora, por la sesión.
 
 ## Pantallas
 
@@ -79,6 +68,8 @@ Sin dibujo, por ser solo un texto: lo demás.
 - **Borrar o cambiar la fila de `costos`**: es un libro.
 - **Agregar una fila con el costo anterior**: sin compra anterior no hay qué poner.
 - **Una pantalla aparte para lo que falta completar**: la lista de compras ya lo dice.
+- **`escribir` sigue pública**: una prueba exige que solo la llame `ventas.rs`. Esconderla cambiaría 50 llamadas de las pruebas.
+- **Quien no tiene PIN lleva nombre**: una sola regla en la base. Los vendedores puestos a mano antes siguen valiendo.
 - Sin dependencias nuevas.
 
 ## Listo para lo que sigue

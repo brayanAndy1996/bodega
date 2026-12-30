@@ -1,9 +1,10 @@
-// Apoyo común de las pruebas de la app (specs 002 a 022). No es una prueba: Jest no la ejecuta.
+// Apoyo común de las pruebas de la app (specs 002 a 023). No es una prueba: Jest no la ejecuta.
 // Simula lo que solo existe en un celular (almacén seguro, identificadores) y el servidor; lo
 // que este sabe de stock y costo está en `stock.ts`; lo de ventas, en `ventas.ts`; lo de clientes,
 // fiados y pagos, en `clientes.ts`; lo de celulares, en `celulares.ts`; lo de las ventas marcadas, en
 // `marcadas.ts`; lo de gastos y compras, en `gastos.ts`; lo de fotos, en `fotos.ts`; lo de crear un PIN
-// con un código, en `codigos.ts`; y lo del plan y «Solo ver», en `plan.ts`.
+// con un código, en `codigos.ts`; lo del plan y «Solo ver», en `plan.ts`; y lo de vendedores, en
+// `vendedores.ts`.
 // El catálogo guardado y el archivo `catalogo.db` se manejan desde `productos/tests/`; la venta
 // a medias, la cola y `ventas.db`, desde `ventas/tests/`.
 import type {
@@ -24,6 +25,8 @@ import type {
   Producto,
   ProductoDueno,
   ResumenDueno,
+  Rol,
+  Vendedor,
   VentasDelDia,
 } from '@mi-bodega/cliente';
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
@@ -49,6 +52,7 @@ import {
   type LineaQueLlega,
   MENSAJE_VENTA,
 } from './ventas';
+import { libroDeVendedores, MENSAJE_VENDEDOR } from './vendedores';
 
 // ---------------------------------------------------------------- expo-secure-store
 
@@ -171,14 +175,17 @@ export const MENSAJE = {
   ...MENSAJE_PIN,
   // 022 · valores.md, «Errores».
   ...MENSAJE_PLAN,
+  // 023 · valores.md, «Errores nuevos».
+  ...MENSAJE_VENDEDOR,
   // 014 · valores.md, «Errores».
   fueraDePlazo:
     'Esta venta se hizo más de 3 días después de cerrarse la sesión de este celular.',
 };
 
-export function guardarSesion() {
+/** Sin `rol`, como la dejaba la app hasta la 022. */
+export function guardarSesion(rol?: Rol) {
   almacen.set('dispositivo', DISPOSITIVO);
-  almacen.set('sesion', JSON.stringify({ token: TOKEN, bodega: BODEGA }));
+  almacen.set('sesion', JSON.stringify({ token: TOKEN, bodega: BODEGA, rol }));
 }
 
 export const sesionGuardada = (): unknown => {
@@ -256,6 +263,13 @@ export type OperacionDePin = 'ayuda' | 'crear_pin_con_codigo';
 /** La de la 022. */
 export type OperacionDePlan = 'ver_suscripcion';
 
+/** Las cuatro de vendedores de la 023. */
+export type OperacionDeVendedores =
+  | 'ver_vendedores'
+  | 'agregar_vendedor'
+  | 'dar_codigo_a_vendedor'
+  | 'quitar_vendedor';
+
 /** Lo que contesta el servidor simulado en vez de un PDF de verdad: solo importa cómo empieza. */
 export const PDF = '%PDF-1.7 inventado';
 
@@ -273,7 +287,8 @@ export type CualOperacion =
   | OperacionDeEtiquetas
   | OperacionDeFotos
   | OperacionDePin
-  | OperacionDePlan;
+  | OperacionDePlan
+  | OperacionDeVendedores;
 
 export type Pedido = {
   operacion: CualOperacion;
@@ -582,12 +597,22 @@ const REVISORES: Record<string, (nombre: string, d: Record<string, unknown>) => 
     d.cerrar_los_demas == null || typeof d.cerrar_los_demas === 'boolean'
       ? []
       : [`${nombre}: cerrar_los_demas no es sí o no`],
+  // 023: los 422 del nombre y del celular los dice el servidor; el PIN va entero.
+  DatosVendedor: (nombre, d) => [
+    ...(typeof d.nombre === 'string' && typeof d.celular === 'string'
+      ? []
+      : [`${nombre}: nombre o celular no es texto`]),
+    ...(/^[0-9]{6}$/.test(String(d.pin)) ? [] : [`${nombre}: pin no son 6 cifras`]),
+  ],
+  ConfirmaConPin: (nombre, d) =>
+    /^[0-9]{6}$/.test(String(d.pin)) ? [] : [`${nombre}: pin no son 6 cifras`],
   DatosRevision: (nombre, d) =>
     entre(d.hasta, 0, Number.MAX_SAFE_INTEGER) ? [] : [`${nombre}: hasta`],
 };
 
 /** Lo que admite la consulta de cada operación. */
 const CONSULTAS: Partial<Record<CualOperacion, Record<string, (valor: string) => boolean>>> = {
+  salir: { todas: (valor) => valor === 'si' },
   listar_productos: { desde: (valor) => /^\d+$/.test(valor) },
   listar_clientes: { desde: (valor) => /^\d+$/.test(valor) },
   ver_cuenta: { despues_de: esUuid },
@@ -614,7 +639,7 @@ function revisar(pedido: Pedido, ruta: Ruta): string[] {
   const nombre = `${pedido.metodo} ${pedido.ruta}`;
   const conSesion = Boolean(ruta.security?.length);
   // En estas rutas el tramo que sigue es un identificador.
-  const conId = /\/(?:productos|llegadas|correcciones|ventas|clientes|pagos|celulares|gastos|fotos?)\/([^/]*)/g;
+  const conId = /\/(?:productos|llegadas|correcciones|ventas|clientes|pagos|celulares|gastos|vendedores|fotos?)\/([^/]*)/g;
   if ([...pedido.ruta.matchAll(conId)].some(([, id]) => !esUuid(id))) {
     fallas.push(`${nombre}: el identificador no es un UUID`);
   }
@@ -770,6 +795,23 @@ export function instalarServidor() {
     activan(suscripcion: MiSuscripcion) {
       servidor.suscripcion = suscripcion;
       servidor.soloVer = false;
+    },
+    /**
+     * Los vendedores de la bodega (023). Se pone la lista y ya. `null`: un servidor de antes, que no dice el
+     * `rol` al entrar; la lista que da está vacía.
+     */
+    vendedores: null as Vendedor[] | null,
+    /** Cuántos con acceso permite el plan: 10 o, en Básico, 0. */
+    topeDeVendedores: 10,
+    /** El que piden «Agregar» y «Dar un código». */
+    pinDelDueno: '480216',
+    /** Números que ya tienen cuenta en otra bodega. */
+    conOtraCuenta: new Set<string>(),
+    /** Los pedidos a rutas del dueño, como «GET /v1/dueno/resumen»: la app de un vendedor no hace ninguno. */
+    delDueno() {
+      return servidor.pedidos
+        .filter((p) => p.ruta.startsWith('/v1/dueno/'))
+        .map((p) => `${p.metodo} ${p.ruta}`);
     },
     /** El código que creó el administrador para ese celular, con sus 12 cifras juntas (021). */
     crearCodigo(celular: string, codigo: string, creado: number) {
@@ -1111,6 +1153,29 @@ export function instalarServidor() {
     nuevoId: () => uuid(500_000 + (movimientos += 1)),
   });
   const deCodigos = libroDeCodigos();
+  /** Los tokens de un vendedor: con ellos, las rutas del dueño dan 403. */
+  const tokensDeVendedor = new Set<string>();
+  const deVendedores = libroDeVendedores({
+    lista: () => servidor.vendedores ?? [],
+    poner(vendedores) {
+      servidor.vendedores = vendedores;
+    },
+    tope: () => servidor.topeDeVendedores,
+    pin: () => servidor.pinDelDueno,
+    pinErrado: () => error(403, 'pin_actual_errado', MENSAJE.pinActualErrado),
+    ajenos: servidor.conOtraCuenta,
+    soloVer: () => servidor.soloVer,
+    enSoloVer: () => error(403, 'solo_ver', MENSAJE.soloVer),
+    crearCodigo: (celular, codigo) => deCodigos.crear(celular, { codigo, creado: Date.now() }),
+  });
+  /** El `rol` de quien abre esa sesión; un servidor de antes no lo dice. */
+  function rolAlEntrar(suToken: string, celular = ''): { rol?: Rol } {
+    if (servidor.vendedores === null) return {};
+    const esDueno = !deVendedores.de(celular);
+    if (esDueno) tokensDeVendedor.delete(suToken);
+    else tokensDeVendedor.add(suToken);
+    return { rol: esDueno ? 'dueno' : 'vendedor' };
+  }
   let codigosPropios = 0;
   let ajenos = 0;
   /** Los identificadores que ponen los otros celulares. */
@@ -1261,6 +1326,12 @@ export function instalarServidor() {
         recibirVenta(pedido.ruta.split('/').pop()!, pedido.cuerpo as unknown as DatosVenta),
       );
     }
+    // Las de las specs de antes miran `esVendedor` una por una, más abajo.
+    const esVendedor =
+      tokensDeVendedor.has(suToken) || (servidor.esVendedor && servidor.vendedores !== null);
+    if (esVendedor && pedido.ruta.startsWith('/v1/dueno/')) {
+      return error(403, 'solo_dueno', MENSAJE.soloDueno);
+    }
     const esDeGastos = ['anotar_gasto', 'quitar_gasto', 'ver_gastos', 'ver_compras'];
     if (servidor.esVendedor && esDeGastos.includes(pedido.operacion)) {
       return error(403, 'solo_dueno', MENSAJE.soloDueno);
@@ -1271,6 +1342,16 @@ export function instalarServidor() {
       return error(403, 'solo_ver', MENSAJE.soloVer);
     }
     switch (pedido.operacion) {
+      case 'ver_vendedores':
+        return servidor.esVendedor
+          ? error(403, 'solo_dueno', MENSAJE.soloDueno)
+          : deVendedores.ver();
+      case 'agregar_vendedor':
+        return deVendedores.agregar(pedido.ruta.split('/').pop()!, pedido.cuerpo ?? {});
+      case 'dar_codigo_a_vendedor':
+        return deVendedores.darCodigo(pedido.ruta.split('/').at(-2)!, pedido.cuerpo ?? {});
+      case 'quitar_vendedor':
+        return deVendedores.quitar(pedido.ruta.split('/').pop()!);
       case 'ver_suscripcion':
         if (servidor.sinPlan || servidor.esAnterior) return { status: 404, texto: '' };
         return servidor.esVendedor
@@ -1293,6 +1374,7 @@ export function instalarServidor() {
           cuerpo: {
             token: TOKEN,
             bodega: { id: pedido.ruta.split('/').pop(), nombre: pedido.cuerpo?.nombre },
+            ...rolAlEntrar(TOKEN),
           },
         };
       case 'ingresar': {
@@ -1309,6 +1391,7 @@ export function instalarServidor() {
           cuerpo: {
             token: ultimoToken,
             bodega: BODEGA,
+            ...rolAlEntrar(ultimoToken, pedido.cuerpo?.celular),
             ...(loDice ? { celulares_cerrados: cierra ? otros.length : 0 } : {}),
           },
         };
@@ -1320,17 +1403,26 @@ export function instalarServidor() {
         if (servidor.esAnterior) return { status: 404, texto: '' };
         const usado = deCodigos.usar(pedido.cuerpo ?? {});
         if ('rechazo' in usado) return usado.rechazo;
-        // Se cierran, y ni entregan, todas las de esa persona; la de esta app también.
+        // Se cierran, y ni entregan, todas las de esa persona; la de esta app también, si es suya.
+        const celular = pedido.cuerpo?.celular;
+        const esDeUnVendedor = deVendedores.de(celular ?? '') !== undefined;
         for (const suyo of [TOKEN, OTRO_TOKEN, ultimoToken]) {
+          if (esDeUnVendedor && !tokensDeVendedor.has(suyo)) continue;
           cerrados.set(suyo, MENSAJE.pinRestablecido);
           olvidados.add(suyo);
         }
-        servidor.celulares = [];
+        if (!esDeUnVendedor) servidor.celulares = [];
+        deVendedores.entro(celular ?? '');
         deCelulares.entrar(pedido.cuerpo ?? {});
         ultimoToken = tokenNuevo();
         return {
           status: 201,
-          cuerpo: { token: ultimoToken, bodega: BODEGA, restablecido: usado.creado },
+          cuerpo: {
+            token: ultimoToken,
+            bodega: BODEGA,
+            restablecido: usado.creado,
+            ...rolAlEntrar(ultimoToken, celular),
+          },
         };
       }
       case 'ver_celulares':

@@ -102,7 +102,10 @@ describe('vuelve a entrar a su bodega y su pase nuevo no se guarda: nada sale co
     entraYVende(async (app) => {
       demora.ms = 100;
       void laSesion(app).guardarSesion(NUEVA, NUMERO);
-      await avanzar(150);
+      // 023: antes de guardarla puede leer la que había. Muere apenas quedó escrita, sean los pasos que sean.
+      const guardada = () => almacen.get('sesion')?.includes(OTRO_TOKEN) ?? false;
+      for (let ms = 0; ms < 2000 && !guardada(); ms += 10) await avanzar(10);
+      expect([guardada(), almacen.get('pases')?.includes(OTRO_TOKEN)]).toEqual([true, false]);
       app.matar();
       demora.ms = 0;
       return encenderSola();

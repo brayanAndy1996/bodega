@@ -327,6 +327,7 @@ Cierra lo que le dejaron la 009, 011, 013, 014, 015, 016, 019, 020 y 021; la tab
 - **025**: descargar solo lee: sirve en «Solo ver» sin hacer nada, y se ofrece en la tarjeta y en «Mi plan».
 - **026**: en «Solo ver» sí se anonimiza y se entregan los datos de un cliente; ocultar, no. Falta la consulta legal sobre corregirlos.
 - **027**: borrar la cuenta no mira el plan. Cuánto se guardan los datos de quien no renueva: pregunta al usuario y consulta legal.
+- **027, antes de publicar · Un número ajeno ocupado por una bodega** (lo vio A1 de la 023): el panel busca también por el número de un vendedor y suelta solo a esa persona, con la prueba de que el número es de quien lo reclama. Hoy no lo encuentra, y «Liberar» saca a toda la bodega y no vale si ya pagó.
 - **Publicación · Tiendas**: preguntar al usuario por las reglas de Google Play sobre pagos; quizá haya que quitar el botón de WhatsApp de «Mi plan».
 - **Publicación · Reloj**: si el del servidor se adelanta, todas las bodegas quedan en «Solo ver»: vigilarlo.
 - **Publicación**: el tope de escrituras de una bodega que sí paga sigue pendiente; el de «Solo ver» ya está. El servidor se actualiza antes que la app.

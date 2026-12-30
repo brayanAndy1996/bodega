@@ -246,3 +246,14 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Suscripción | Repetir cada pedido viejo con la bodega ya vencida → la misma respuesta que al día, y nada cambia | 022 |
 | Suscripción | Una foto a medio escribir cuando vence → 403, y el producto conserva la suya | 022 |
 | Suscripción | Deshacer un pago mientras llegan ventas y otros guardados → cada venta entra una vez y ningún error del servidor | 022 |
+| Vendedores y permisos | Una vendedora entra con «cerrar» o «cerrar los demás» → no saca al dueño ni ve sus celulares | 023 |
+| Vendedores y permisos | 25 pedidos de código cortados a mitad → no gastan ninguno de los 20 del dueño | 023 |
+| Vendedores y permisos | Agregar, dar código o quitar con el identificador o el número del dueño → 409 o 404, y su acceso sigue igual | 023 |
+| Vendedores y permisos | Ingresar con un número sin cuenta, uno quitado, uno por entrar y uno fuera por el plan → respuestas iguales | 023 |
+| Vendedores y permisos | Quitar y cambiar de plan en varios órdenes, con ventas de antes y después → cada una entra una vez, a su nombre y con su marca | 023 |
+| Vendedores y permisos | Rutas del dueño con `HEAD`, mayúsculas, `%64`, `//`, `..` o `?rol=dueno` → nada para una vendedora | 023 |
+| Vendedores y permisos | Tres bodegas sueltan números cruzados mientras se da un código y se usa otro justo al vencer → ningún error del servidor y un número por cuenta | 023 |
+| Vendedores y permisos | «Salir» con el token de una quitada → no cierra al dueño que entró después en ese celular | 023 |
+| Vendedores y permisos | El costo, el resumen o un código del dueño llegan con María ya adentro del mismo celular → no se ven ni quedan guardados | 023 |
+| Vendedores y permisos | Quitan a María con 3 ventas por enviar y entra el dueño en su celular → entran las 3 | 023 |
+| Vendedores y permisos | Agregar un número ajeno y usar uno mismo su código → esa persona ya no puede registrarse; aceptado hasta la 027 | 023 |

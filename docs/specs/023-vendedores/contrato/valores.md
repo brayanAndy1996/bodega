@@ -62,7 +62,7 @@ Nadie cambia de rol: ninguna ruta lo hace y la base no lo permite ✔.
 | `pin_restablecido`, a un vendedor | Se creó un PIN nuevo para tu cuenta con un código del dueño. Si no fuiste tú, avísale. |
 | `numero_liberado` (021), a un vendedor | Esta bodega ya no se puede usar. Habla con el dueño. |
 
-**Orden**: 400; 401; 403 `solo_dueno`; 422 (nombre, celular, forma del PIN); 429 `demasiados_codigos`; el PIN del dueño (403 `pin_actual_errado` o 429 `demasiados_intentos`); y con el candado, 401 si ya no puede, 404, 409, y `solo_ver` al final. En compras: 400, 401, 403, 422, 404, 409, `solo_ver`.
+**Orden**: 400; 401; 403 `solo_dueno`; 422 (nombre, celular, forma del PIN); el PIN del dueño (403 `pin_actual_errado` o 429 `demasiados_intentos`); 429 `demasiados_codigos`; y con el candado, 401 si ya no puede, 403 `pin_actual_errado` si el PIN cambió mientras esperaba, 404, 409 `plan_sin_vendedores` y `vendedor_ya_guardado`, 403 `solo_ver`, 409 `tope_de_vendedores` y `numero_de_otra_cuenta`. **`solo_ver` va antes de mirar el número**: si no, serviría para averiguar cuáles tienen cuenta. **El código se cuenta después del PIN**: quien no lo sabe no ocupa los 20 del dueño. En compras: 400, 401, 403, 422, 404, 409, `solo_ver`.
 
 ## Dar un código
 
@@ -83,7 +83,7 @@ Es el de la 021: 12 cifras, 24 horas, una vez, y nada cambia hasta usarlo. **Es 
 - **Nombre**: se limpia como el de un cliente (010), de 1 a 40. **Celular**: el de la 002. Dos vendedores pueden llamarse igual; en la lista se ve su número.
 - **Usarlo** es `POST /v1/pin/olvidado` de la 021, que ahora acepta a un vendedor. Una diferencia: respeta el tope de cinco celulares, con 409 `tope_de_celulares` con `celulares: []`, y entonces no se gasta.
 - **Quien no tiene PIN** (`pin_hash` vacío) recibe al ingresar el mismo 401 que un número sin cuenta, con el mismo trabajo.
-- **Un número ocupado por error**: si un vendedor nunca creó su PIN y no tiene un código vivo, pierde el lugar cuando otra persona se registra con ese número, o cuando una bodega, también la misma con otro `id`, lo agrega o devuelve el acceso a quien lo tenía ✔: queda `sin_acceso`. Un PIN creado prueba que aceptó: ahí solo lo libera su dueño.
+- **Un número ocupado por error**: si un vendedor nunca creó su PIN y no tiene un código vivo, pierde el lugar cuando otra persona se registra con ese número, o cuando una bodega, también la misma con otro `id`, lo agrega o devuelve el acceso a quien lo tenía ✔: queda `sin_acceso`. Con un PIN creado, solo lo libera su dueño. **No prueba que esa persona aceptó**: el código se le muestra a quien la agregó, que puede usarlo. Quien ocupe así un número ajeno lo bloquea; se aceptó por ahora (backlog, 027).
 - **Renovar la cuenta del administrador** (021) borra todos los códigos sin usar, también los de vendedores. Nadie pierde su acceso ni su PIN: el dueño da otro.
 
 | Tope | Cuánto |

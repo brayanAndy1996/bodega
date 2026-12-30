@@ -24,8 +24,8 @@ Empieza cuando la 020, la 021 y la 022 estén cerradas; P1 no espera. Cada agent
 | F1 | frontend | Opus · medium | T3 | verde | — | ∥ B1, A1 | hecha |
 | F2 | frontend | Sonnet · high | F1 | verde | — | ∥ A1, T4c, B2c | en curso |
 | I1 | devops | Sonnet · medium | B1 | — | — | ∥ F1, F2 | hecha; falta verla con Docker en GitHub |
-| A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ F2 | en curso |
-| C1 | backend o frontend | Sonnet · high | A1, F2 | verde | — | no | pendiente |
+| A1 | adversario | Opus · high | B1, F1 | — | sí | ∥ F2 | hecha |
+| C1 | backend o frontend | Sonnet · high | A1, F2 | verde | — | no | en curso |
 | T4c | tester | Opus · high | B1 | rojo | — | ∥ F2 | en curso |
 | B2c | backend | Opus · medium | T4c, C1 | verde | — | ∥ F3c | pendiente |
 | F3c | frontend | Sonnet · high | T4c, C1 | verde | — | ∥ B2c | pendiente |

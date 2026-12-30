@@ -58,7 +58,7 @@ impl Escritura {
         let proveedor = lo_pagado.proveedor.map(Proveedor::texto);
         if let Some(pagado) = compra.pagado {
             let igual = pagado.en_centimos() == lo_pagado.pagado.en_centimos()
-                && (proveedor.is_none() || proveedor == compra.proveedor.as_deref());
+                && proveedor == compra.proveedor.as_deref();
             return Ok(if igual {
                 Completada::Antes(compra)
             } else {

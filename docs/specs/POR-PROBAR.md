@@ -220,3 +220,4 @@ Lo que ninguna máquina comprueba. El usuario lo prueba cuando quiere; nada espe
 | 022 | «Producto nuevo» con el teclado abierto | En «Solo ver» y en un celular chico, tocar «Precio de venta»: ¿el campo se ve entero, o lo tapa el pie blanco? | |
 | 022 | Las pantallas nuevas | Mirar los dibujos 47, 02m, 03h, 09i, 10h, 11h, 15e, 18g, 26f y 34b en `docs/diseno/pantallas/`, que nadie aprobó todavía | |
 | 023 | El código y las apps recientes | Con un código de vendedor a la vista, abrir la lista de apps recientes de Android: ¿se lee el código en la miniatura? | |
+| 023 | Una compra que ya tiene monto | En «Compras», tocar una que diga cuánto pagaste. La hoja con «Ver el producto» y «Anular compra» no tenía dibujo: ¿está bien así? | |

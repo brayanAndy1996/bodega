@@ -1,4 +1,5 @@
 // 35 «Gastos y compras» (spec 016): lo del mes, con su suma. Se llega desde la tarjeta de «Resumen».
+// Cada compra abre su hoja (35b y 52, spec 023).
 import type { Compra, Gasto } from '@mi-bodega/cliente';
 import { useRouter } from 'expo-router';
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -24,6 +25,7 @@ import { Icono } from '../acceso/Iconos';
 import { NO_PUDO_CERRAR } from '../acceso/navegacion';
 import { estiloTarjeta } from '../acceso/Tarjeta';
 import { color, conAlfa, espacio, letra, tactil, tamanos } from '../diseno';
+import { HojaCompra } from '../gastos/HojaCompra';
 import { HojaGasto } from '../gastos/HojaGasto';
 import { PreguntaQuitar } from '../gastos/PreguntaQuitar';
 import {
@@ -33,6 +35,8 @@ import {
   COMO_SE_ANOTA,
   cuantasCompras,
   cuantosGastos,
+  FALTA_LO_PAGADO,
+  laAnoto,
   LADOS,
   NECESITA_INTERNET,
   NO_MAS,
@@ -48,7 +52,7 @@ import {
   soles,
   TITULO,
 } from '../gastos/textos';
-import { type Pagina, useMes } from '../gastos/useMes';
+import { type Fila, type Pagina, useMes } from '../gastos/useMes';
 import { actualizarCatalogo } from '../productos/catalogo';
 import { NotaSinInternet } from '../productos/Destacado';
 import { NoSeAnota, useSoloVer } from '../plan/NoSeAnota';
@@ -94,7 +98,9 @@ function DeUnaSesion() {
   } = useMes();
   const [anotando, setAnotando] = useState(false);
   const [quitando, setQuitando] = useState<{ gasto: Gasto; hoy: string } | null>(null);
+  const [abierta, setAbierta] = useState<{ compra: Compra; hoy: string } | null>(null);
   const [aviso, setAviso] = useState<{ texto: string; bueno: boolean } | null>(null);
+  const laLista = useRef<FlatList<Fila>>(null);
   const { reposa, reposar } = useReposo();
   const { height } = useWindowDimensions();
   const { bottom } = useSafeAreaInsets();
@@ -130,11 +136,14 @@ function DeUnaSesion() {
     reposar();
     setAnotando(false);
     setQuitando(null);
+    setAbierta(null);
   }
 
   function conAviso(texto: string, bueno: boolean) {
     cerrar();
     setAviso({ texto, bueno });
+    // El aviso va arriba de la lista: que se vea.
+    laLista.current?.scrollToOffset({ offset: 0, animated: false });
     renovar();
   }
 
@@ -165,7 +174,7 @@ function DeUnaSesion() {
     </View>
   ) : undefined;
 
-  const encima = !ajeno && (anotando || quitando !== null);
+  const encima = !ajeno && (anotando || quitando !== null || abierta !== null);
 
   return (
     <View style={estilos.todo}>
@@ -180,6 +189,7 @@ function DeUnaSesion() {
             <Encabezado titulo={TITULO} />
           </View>
           <FlatList
+            ref={laLista}
             key={`${lado} ${pagina?.mes ?? ''}`}
             data={ajeno || cargando || !sesion ? [] : filas}
             keyExtractor={(fila) => fila.id}
@@ -243,7 +253,10 @@ function DeUnaSesion() {
                 <FilaDeCompra
                   compra={item}
                   hoy={pagina!.hoy}
-                  alTocar={() => router.navigate(`/producto/${item.producto_id}`)}
+                  alTocar={() => {
+                    setAviso(null);
+                    setAbierta({ compra: item, hoy: pagina!.hoy });
+                  }}
                 />
               )
             }
@@ -320,6 +333,25 @@ function DeUnaSesion() {
           alSoloDueno={ajenoAhora}
         />
       ) : null}
+      {abierta && sesion && !ajeno ? (
+        <HojaCompra
+          compra={abierta.compra}
+          hoy={abierta.hoy}
+          sinInternet={sinInternet}
+          abajo={abajo}
+          alCerrar={(duda) => {
+            cerrar();
+            if (duda) renovar();
+          }}
+          alListo={(texto) => conAviso(texto, true)}
+          alCambiada={(texto) => conAviso(texto, false)}
+          alSoloDueno={ajenoAhora}
+          alVerProducto={() => {
+            cerrar();
+            router.navigate(`/producto/${abierta.compra.producto_id}`);
+          }}
+        />
+      ) : null}
     </View>
   );
 }
@@ -382,7 +414,7 @@ function FilaDeGasto({
   );
 }
 
-/** Al tocarla se ve su producto. */
+/** Al tocarla se abre su hoja: ahí se escribe lo que falta o se anula. */
 function FilaDeCompra({
   compra,
   hoy,
@@ -396,11 +428,15 @@ function FilaDeCompra({
   const cuanto = cantidadDe(compra);
   const cuando = nombreDelDia(dia, hoy);
   const monto = pagadoDe(compra);
+  const quien = laAnoto(compra);
+  const falta = compra.pagado == null ? FALTA_LO_PAGADO : null;
   return (
     <Pressable
       onPress={alTocar}
       accessibilityRole="button"
-      accessibilityLabel={[nombre, cuanto, cuando, monto, proveedor].filter(Boolean).join(', ')}
+      accessibilityLabel={[nombre, cuanto, cuando, monto, proveedor, quien, falta]
+        .filter(Boolean)
+        .join(', ')}
       style={({ pressed }) => [estilos.fila, pressed && estilos.tocado]}
     >
       <View style={estilos.datos}>
@@ -409,7 +445,12 @@ function FilaDeCompra({
           {/* La cantidad no se parte. */}
           <Text style={estilos.cantidad}>{` · ${cuanto.replace(/ /g, '\u00a0')}`}</Text>
         </Text>
-        <Text style={estilos.detalle}>{proveedor ? `${cuando} · ${proveedor}` : cuando}</Text>
+        <Text style={estilos.detalle}>{[cuando, proveedor, quien].filter(Boolean).join(' · ')}</Text>
+        {falta ? (
+          <Text style={estilos.falta} textBreakStrategy="balanced">
+            {falta}
+          </Text>
+        ) : null}
       </View>
       <Text style={estilos.monto}>{monto}</Text>
       <Icono nombre="adelante" tamano={18} color={color.tintaSuave} grosor={1.9} />
@@ -474,6 +515,13 @@ const estilos = StyleSheet.create({
     color: color.tintaSuave,
   },
   monto: { fontFamily: letra.semi, fontSize: tamanos.cuerpo, color: color.tinta },
+  falta: {
+    marginTop: 2,
+    fontFamily: letra.media,
+    fontSize: tamanos.detalle,
+    lineHeight: 20,
+    color: color.ambar,
+  },
   como: {
     marginTop: ENTRE,
     paddingHorizontal: 6,

@@ -276,11 +276,12 @@ Con `rol: vendedor` en la sesión, la app no pide ninguna ruta del dueño. **Una
 | Compra | sin monto | ¿Cuánto pagaste por todo? · ¿A quién le compraste? (opcional) · Vale para lo que vendas desde ahora. Lo ya vendido no cambia. · Guardar |
 | | listo | Listo. Pagaste S/ 42.00 por 10 de Leche Gloria 400 g. |
 | | sin respuesta | No hay conexión con el servidor. Toca «Guardar» otra vez. |
+| | monto vacío · 0 | Escribe cuánto pagaste. · Debe ser de S/ 0.01 o más. (alto o mal escrito: los de «Llegó mercadería») |
 | | abajo | Anular compra |
 | Compra, ya con monto | sin casillas | Pan francés · 50 · Hoy · Panadería San Juan · S/ 10.00 · Ver el producto · Anular compra |
 | Anular | pregunta | ¿Anular esta compra? · Pan francés · 50 · S/ 10.00 · Hoy · Se restan del stock, salvo que alguien lo haya contado después. El costo vuelve al de antes. No cambian el precio ni lo ya vendido, y no se puede deshacer. |
 | | botones | Sí, anular · No · Anulando… |
-| | listo | Listo. Ahora la app dice que hay 46. Si no es así, corrígelo en el producto. · sin restar: Listo. El stock no cambió: lo contaron después, o ahora se vende de otra forma. |
+| | listo | Listo. Ahora la app dice que hay 46. Si no es así, corrígelo en el producto. (bajo cero: «dice que faltan registrar 6») · sin restar: Listo. El stock no cambió: lo contaron después, o ahora se vende de otra forma. |
 | | sin respuesta | No hay conexión con el servidor. Toca «Sí, anular» otra vez. |
 
 **El mensaje** que abre WhatsApp, al número de María:

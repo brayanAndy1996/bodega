@@ -9,6 +9,7 @@ use comun::hechas::dia;
 use comun::productos::{LECHE, PAN, Pedido, creado};
 use comun::resumen::ver_resumen;
 use comun::stock::{Llego, recibir};
+use comun::vendedores::COMO_MARIA;
 use comun::ventas::PAPA;
 use comun::{A, B, Prueba, QUIEN_A, QUIEN_B, a_la_vez, preparar};
 use datos::{
@@ -635,7 +636,7 @@ const JABON: Pedido = Pedido {
     ..PAN
 };
 
-/// Una llegada anotada a esa hora de Lima. `compra` es `None` si la anotó un vendedor.
+/// Una llegada anotada a esa hora de Lima. `compra` es `None` si se anotó por la ruta de todos.
 async fn llego(
     prueba: &Prueba,
     quien: Quien,
@@ -685,12 +686,12 @@ fn compra(
     }
 }
 
-/// CA-8: «Las compras de la bodega». Lo del vendedor y el costo escrito a mano no salen; el nombre es
-/// el de ahora y la forma, la de cuando llegó.
+/// CA-8: «Las compras de la bodega», con las 6 gaseosas que anotó María: desde la 023 también salen, sin monto y
+/// con quién las anotó. El costo escrito a mano no sale; el nombre es el de ahora y la forma, la de cuando llegó.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_08_las_compras_de_la_bodega(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = preparar(conexion);
-    prueba.abrir().await;
+    prueba.sembrar_con_maria().await;
     for pedido in [PAN, LECHE, PAPA, JABON, GASEOSA] {
         creado(&prueba.base, QUIEN_A, pedido).await;
     }
@@ -719,7 +720,8 @@ async fn ca_08_las_compras_de_la_bodega(_: PgPoolOptions, conexion: PgConnectOpt
         "2026-12-19 09:00:00",
     )
     .await;
-    llego(&prueba, QUIEN_A, 5, GASEOSA, 6, None, "2026-12-20 09:00:00").await;
+    let de_maria = "2026-12-20 09:00:00";
+    llego(&prueba, COMO_MARIA, 5, GASEOSA, 6, None, de_maria).await;
     let leches = de(Some(4_200), distribuidora);
     llego(
         &prueba,
@@ -733,25 +735,30 @@ async fn ca_08_las_compras_de_la_bodega(_: PgPoolOptions, conexion: PgConnectOpt
     .await;
     let panes = de(Some(1_000), juan);
     llego(&prueba, QUIEN_A, 1, PAN, 50, panes, "2026-12-22 11:00:00").await;
-    // El costo escrito a mano no es una compra, y de octubre solo hay lo de un vendedor.
+    // El costo escrito a mano no es una compra, y de octubre solo hay lo de María.
     prueba
         .sembrar_costo(QUIEN_A, GASEOSA.id, (2_400, 12), false, 1)
         .await;
-    llego(&prueba, QUIEN_A, 6, GASEOSA, 6, None, "2026-10-20 09:00:00").await;
+    let de_octubre = "2026-10-20 09:00:00";
+    llego(&prueba, COMO_MARIA, 6, GASEOSA, 6, None, de_octubre).await;
 
     let diciembre = ComprasDelMes {
         mes: "2026-12".to_owned(),
         hoy: HOY.to_owned(),
-        anterior: None,
+        anterior: Some("2026-10".to_owned()),
         siguiente: None,
         suma: SumaDeCompras {
-            compras: 4,
+            compras: 5,
             pagado: dinero(9_700),
-            sin_monto: 1,
+            sin_monto: 2,
         },
         compras: vec![
             compra(1, PAN, 50, Some(1_000), juan, "2026-12-22"),
             compra(2, LECHE, 10, Some(4_200), distribuidora, "2026-12-22"),
+            CompraHecha {
+                anoto: Some("María".to_owned()),
+                ..compra(5, GASEOSA, 6, None, None, "2026-12-20")
+            },
             compra(3, PAPA, 20_000, Some(4_500), None, "2026-12-19"),
             compra(4, JABON, 12, None, distribuidora, "2026-12-18"),
         ],
@@ -759,8 +766,10 @@ async fn ca_08_las_compras_de_la_bodega(_: PgPoolOptions, conexion: PgConnectOpt
     };
     let base = &prueba.base;
     assert_eq!(compras(base, A, "2026-12", None).await.unwrap(), diciembre);
-    // La llegada del vendedor no es una compra: no sirve para seguir la lista.
-    assert_eq!(compras(base, A, "2026-12", Some(uid(5))).await, None);
+    // La de María sirve para seguir la lista, como cualquiera.
+    let sigue = compras(base, A, "2026-12", Some(uid(5))).await.unwrap();
+    assert_eq!(sigue.compras, diciembre.compras[3..]);
+    assert_eq!(compras(base, A, "2026-12", Some(uid(9))).await, None);
 
     // Cambia el nombre del pan y la papa pasa a venderse por unidad.
     prueba
@@ -773,7 +782,7 @@ async fn ca_08_las_compras_de_la_bodega(_: PgPoolOptions, conexion: PgConnectOpt
         .await;
     let ahora = compras(base, A, "2026-12", None).await.unwrap();
     assert_eq!(ahora.compras[0].nombre, "Pan de yema");
-    assert!(ahora.compras[2].por_kilo);
+    assert!(ahora.compras[3].por_kilo);
     // Se devuelve la forma: el cambio de arriba no pasó por el libro de stock.
     prueba
         .sql(&format!(
@@ -799,8 +808,11 @@ async fn ca_08_las_compras_de_la_bodega(_: PgPoolOptions, conexion: PgConnectOpt
     assert_eq!(ahora.suma, diciembre.suma);
     let noviembre = compras(base, A, "2026-11", None).await.unwrap();
     assert_eq!(
-        (noviembre.anterior, noviembre.siguiente.as_deref()),
-        (None, Some("2026-12"))
+        (
+            noviembre.anterior.as_deref(),
+            noviembre.siguiente.as_deref()
+        ),
+        (Some("2026-10"), Some("2026-12"))
     );
 }
 

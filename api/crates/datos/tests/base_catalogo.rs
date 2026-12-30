@@ -16,6 +16,7 @@ const TIENDA: &[&str] = &[
     "clientes",
     "codigos_de_pin",
     "compras",
+    "compras_anuladas",
     "costos",
     "gastos",
     "movimientos_cuenta",

@@ -14,6 +14,7 @@ import type {
   DatosCliente,
   DatosClienteDueno,
   DatosCorreccion,
+  DatosDeCompra,
   DatosGasto,
   DatosLlegadaDueno,
   DatosPago,
@@ -270,6 +271,9 @@ export type OperacionDeVendedores =
   | 'dar_codigo_a_vendedor'
   | 'quitar_vendedor';
 
+/** Las dos de compras de la 023. */
+export type OperacionDeCompras = 'completar_compra' | 'anular_compra';
+
 /** Lo que contesta el servidor simulado en vez de un PDF de verdad: solo importa cómo empieza. */
 export const PDF = '%PDF-1.7 inventado';
 
@@ -288,7 +292,8 @@ export type CualOperacion =
   | OperacionDeFotos
   | OperacionDePin
   | OperacionDePlan
-  | OperacionDeVendedores;
+  | OperacionDeVendedores
+  | OperacionDeCompras;
 
 export type Pedido = {
   operacion: CualOperacion;
@@ -639,7 +644,7 @@ function revisar(pedido: Pedido, ruta: Ruta): string[] {
   const nombre = `${pedido.metodo} ${pedido.ruta}`;
   const conSesion = Boolean(ruta.security?.length);
   // En estas rutas el tramo que sigue es un identificador.
-  const conId = /\/(?:productos|llegadas|correcciones|ventas|clientes|pagos|celulares|gastos|vendedores|fotos?)\/([^/]*)/g;
+  const conId = /\/(?:productos|llegadas|correcciones|ventas|clientes|pagos|celulares|gastos|compras|vendedores|fotos?)\/([^/]*)/g;
   if ([...pedido.ruta.matchAll(conId)].some(([, id]) => !esUuid(id))) {
     fallas.push(`${nombre}: el identificador no es un UUID`);
   }
@@ -721,8 +726,12 @@ export function instalarServidor() {
     resumen: null as ResumenDueno | null,
     /** Los gastos de la bodega (016), en el orden en que se anotaron. Se pone la lista y ya. */
     gastos: [] as GastoDelServidor[],
-    /** Las compras que anotó el dueño, como las muestra el servidor. */
+    /** Las compras del mes, como las muestra el servidor: también las que anotó un vendedor (023). */
     comprasDelDueno: [] as Compra[],
+    /** Los `id` de las anuladas (023): ya no salen en la lista, y anularlas otra vez es 200. */
+    comprasAnuladas: new Map<string, { compra: Compra; resto: boolean }>(),
+    /** Los productos que alguien contó después de sus compras: anular no los resta (023). */
+    contadosDespues: new Set<string>(),
     /** Cuántos da cada página de gastos y de compras, como el servidor de verdad. */
     gastosPorPagina: 50,
     /** Los que se anotaron y no se quitaron: `[concepto, monto, fecha]`. */
@@ -1130,6 +1139,20 @@ export function instalarServidor() {
       servidor.gastos = gastos;
     },
     compras: () => servidor.comprasDelDueno,
+    ponerCompras(compras) {
+      servidor.comprasDelDueno = compras;
+    },
+    anuladas: servidor.comprasAnuladas,
+    restar(compra) {
+      const producto = buscarProducto(compra.producto_id);
+      if (!producto) throw new Error(`Falta en \`productos\` el de la compra de ${compra.nombre}`);
+      const resta =
+        !servidor.contadosDespues.has(producto.id) &&
+        producto.se_vende_por === compra.se_vende_por;
+      if (resta) subir({ ...producto, stock: producto.stock - compra.cantidad });
+      return resta;
+    },
+    producto: buscarProducto,
     porPagina: () => servidor.gastosPorPagina,
   });
   const deFotos = libroDeFotos({
@@ -1332,7 +1355,9 @@ export function instalarServidor() {
     if (esVendedor && pedido.ruta.startsWith('/v1/dueno/')) {
       return error(403, 'solo_dueno', MENSAJE.soloDueno);
     }
-    const esDeGastos = ['anotar_gasto', 'quitar_gasto', 'ver_gastos', 'ver_compras'];
+    const esDeGastos = [
+      'anotar_gasto', 'quitar_gasto', 'ver_gastos', 'ver_compras', 'completar_compra', 'anular_compra',
+    ];
     if (servidor.esVendedor && esDeGastos.includes(pedido.operacion)) {
       return error(403, 'solo_dueno', MENSAJE.soloDueno);
     }
@@ -1368,6 +1393,13 @@ export function instalarServidor() {
         return deGastos.verGastos(new URL(pedido.url).searchParams);
       case 'ver_compras':
         return deGastos.verCompras(new URL(pedido.url).searchParams);
+      case 'completar_compra':
+        return deGastos.completar(
+          pedido.ruta.split('/').at(-2)!,
+          pedido.cuerpo as unknown as DatosDeCompra,
+        );
+      case 'anular_compra':
+        return deGastos.anular(pedido.ruta.split('/').at(-2)!);
       case 'registrar_bodega':
         return {
           status: 201,

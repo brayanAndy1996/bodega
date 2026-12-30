@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use axum::Router;
+use comun::compras::{lo_pagado, ruta_anular_compra, ruta_pagado};
 use comun::fotos::{Disco, FOTO_CAMBIADA_AL_QUITAR, Paso, foto_id, jpeg, mandar, ruta_foto};
 use comun::panel::{
     EJEMPLO, activar_un_mes, bodega_id, buscar, celular_de, deshacer, entrar_al_panel,
@@ -347,9 +348,6 @@ fn fila_de(operacion: &str) -> Option<Clase> {
     })
 }
 
-/// Las que no entran y todavía no tienen su pedido en [`los_que_no_entran`]: se los pone T4c, y borra esta lista.
-const DE_COMPRAS: [&str; 2] = ["completar_compra", "anular_compra"];
-
 /// Cada operación del contrato con su clase. Un `GET` solo lee.
 fn clasificadas(contrato: &Value) -> Vec<(String, Option<Clase>)> {
     operaciones(contrato)
@@ -422,7 +420,7 @@ struct Montada {
 }
 
 /// Una bodega al día con lo que cada operación necesita para salir bien: tres productos, uno con
-/// foto, otro para corregir, un cliente que debe y ya pagó algo, dos ventas, una llegada y un gasto.
+/// foto, otro para corregir, un cliente que debe y ya pagó algo, dos ventas, dos llegadas sin lo pagado y un gasto.
 async fn montada(prueba: Prueba) -> Montada {
     let disco = Disco::nuevo();
     let app = prueba.con_disco(&disco);
@@ -450,7 +448,9 @@ async fn montada(prueba: Prueba) -> Montada {
     let fiada = venta(&[otro_monto(5_000)], fiado(1), 5_000);
     vender(&app, &dueno, 2, fiada).await.json(201);
     pagar(&app, &dueno, 1, 1, 1_000, "efectivo").await.json(201);
-    recibir(&app, &dueno, 9, llegada(1, 5)).await.json(201);
+    for l in [8, 9] {
+        recibir(&app, &dueno, l, llegada(1, 5)).await.json(201);
+    }
     let hoy = prueba
         .filas("SELECT (now() AT TIME ZONE 'America/Lima')::date::text")
         .await
@@ -546,6 +546,8 @@ fn los_que_no_entran(hoy: &str) -> Vec<Pedido> {
             ruta_vendedor(9),
             datos_de_vendedor("Rosa", ROSA, PIN),
         ),
+        put("completar_compra", ruta_pagado(9), lo_pagado(4_200, None)),
+        put("anular_compra", ruta_anular_compra(8), json!({})),
     ]
 }
 
@@ -581,14 +583,13 @@ async fn ca_02_en_solo_ver_no_se_guarda_nada_y_lo_demas_sigue(
         hoy,
     } = &m;
     let pedidos = los_que_no_entran(hoy);
-    let mut cubiertos: BTreeSet<String> = pedidos.iter().map(|p| p.operacion.to_owned()).collect();
-    cubiertos.extend(DE_COMPRAS.map(str::to_owned));
+    let cubiertos: BTreeSet<String> = pedidos.iter().map(|p| p.operacion.to_owned()).collect();
     assert_eq!(
         cubiertos,
         de_clase(Clase::NoEntra),
         "cada una con su pedido"
     );
-    assert_eq!(pedidos.len(), 15);
+    assert_eq!(pedidos.len(), 17);
 
     // Sobra un archivo: tampoco se borra.
     disco.sembrar(bodega, &foto_id(99), &jpeg(99));

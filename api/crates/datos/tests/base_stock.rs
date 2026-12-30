@@ -262,18 +262,9 @@ async fn ca_05_un_dato_distinto_no_se_guarda(_: PgPoolOptions, conexion: PgConne
             },
         ),
         ("pago", con_compra(Some(1001), distribuidora)),
-        ("sin pago", con_compra(None, distribuidora)),
         (
             "proveedor",
             con_compra(Some(1000), Some("Molino inventado")),
-        ),
-        ("sin proveedor", con_compra(Some(1000), None)),
-        (
-            "la anota un vendedor",
-            Llego {
-                compra: None,
-                ..original
-            },
         ),
         (
             "precio",
@@ -285,6 +276,19 @@ async fn ca_05_un_dato_distinto_no_se_guarda(_: PgPoolOptions, conexion: PgConne
     ] {
         let respuesta = recibir(base, QUIEN_A, llego).await;
         assert_eq!(respuesta, Movido::YaGuardado(ahora.clone()), "{que}");
+        assert_eq!(prueba.foto().await, foto, "{que}");
+    }
+    // Lo que el pedido no dice de la compra no se compara (spec 023, «Anular»): así quien la anotó no nota que
+    // el dueño la completó.
+    for (que, compra) in [
+        ("sin pago", Some((None, distribuidora))),
+        ("sin proveedor", Some((Some(1000), None))),
+        ("sin ninguno", Some((None, None))),
+        ("la anota un vendedor", None),
+    ] {
+        let llego = Llego { compra, ..original };
+        let respuesta = recibir(base, QUIEN_A, llego).await;
+        assert_eq!(respuesta, Movido::Repetido(ahora.clone()), "{que}");
         assert_eq!(prueba.foto().await, foto, "{que}");
     }
     // Con otro producto, va el que se pidió; si la bodega no lo tiene, no existe.
@@ -321,7 +325,8 @@ async fn ca_05_un_dato_distinto_no_se_guarda(_: PgPoolOptions, conexion: PgConne
     assert_eq!(respuesta, Movido::Repetido(ahora));
 }
 
-/// Lo que quedó vacío también es un dato: escribirlo después es otro pedido.
+/// Lo que quedó vacío no se escribe repitiendo la llegada: decirlo después es otro pedido, y para eso está
+/// «Completar» (spec 023). Repetirla sin decir nada es la misma, la anotara quien la anotara.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_05_lo_vacio_no_es_igual_a_lo_escrito(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = con_46_panes(conexion).await;
@@ -331,10 +336,7 @@ async fn ca_05_lo_vacio_no_es_igual_a_lo_escrito(_: PgPoolOptions, conexion: PgC
         Some((Some(1000), None)),
         Some((None, Some("Molino inventado"))),
     );
-    for (id, primero, despues) in [
-        (0x71, None, [vacia, con_pago, con_proveedor]),
-        (0x72, vacia, [None, con_pago, con_proveedor]),
-    ] {
+    for (id, primero) in [(0x71, None), (0x72, vacia)] {
         let llego = |compra| Llego {
             id,
             compra,
@@ -344,7 +346,7 @@ async fn ca_05_lo_vacio_no_es_igual_a_lo_escrito(_: PgPoolOptions, conexion: PgC
             panic!("no se guardó {primero:?}");
         };
         let foto = prueba.foto().await;
-        for compra in despues {
+        for compra in [con_pago, con_proveedor] {
             let respuesta = recibir(base, QUIEN_A, llego(compra)).await;
             assert_eq!(
                 respuesta,
@@ -353,8 +355,15 @@ async fn ca_05_lo_vacio_no_es_igual_a_lo_escrito(_: PgPoolOptions, conexion: PgC
             );
             assert_eq!(prueba.foto().await, foto);
         }
-        let respuesta = recibir(base, QUIEN_A, llego(primero)).await;
-        assert_eq!(respuesta, Movido::Repetido(ahora));
+        for compra in [None, vacia] {
+            let respuesta = recibir(base, QUIEN_A, llego(compra)).await;
+            assert_eq!(
+                respuesta,
+                Movido::Repetido(ahora.clone()),
+                "{primero:?} {compra:?}"
+            );
+            assert_eq!(prueba.foto().await, foto);
+        }
     }
 }
 
@@ -1314,7 +1323,6 @@ async fn ca_14_ni_stock_ni_contado_se_escriben_y_el_libro_no_se_cambia(
         "DELETE FROM movimientos_stock",
         "UPDATE costos SET pagado = 1",
         "DELETE FROM costos",
-        "UPDATE compras SET pagado = 1",
         "DELETE FROM compras",
     ] {
         let resultado = sqlx::query(orden).execute(&prueba.tienda).await;
@@ -1327,6 +1335,33 @@ async fn ca_14_ni_stock_ni_contado_se_escriben_y_el_libro_no_se_cambia(
             .await;
         assert!(sin_permiso(resultado), "{tabla}");
     }
+    assert_eq!(prueba.foto().await, foto);
+}
+
+/// De una compra, lo pagado se puede escribir desde la 023, pero solo donde estaba vacío: con la bodega fijada, la
+/// orden no toca la fila que ya lo dice. Lo demás, en `base_compras.rs`.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_14_lo_pagado_no_se_cambia(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let prueba = con_46_panes(conexion).await;
+    recibir(&prueba.base, QUIEN_A, CINCUENTA).await;
+    let foto = prueba.foto().await;
+    let mut tx = prueba.tienda.begin().await.unwrap();
+    sqlx::query("SELECT set_config('app.bodega_id', $1, true)")
+        .bind(A.to_string())
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let se_ve = sqlx::query("SELECT FROM compras").fetch_all(&mut *tx).await;
+    assert_eq!(se_ve.unwrap().len(), 1);
+    for orden in [
+        "UPDATE compras SET pagado = 1",
+        "UPDATE compras SET pagado = NULL",
+        "UPDATE compras SET proveedor = 'x'",
+    ] {
+        let hecho = sqlx::query(orden).execute(&mut *tx).await.unwrap();
+        assert_eq!(hecho.rows_affected(), 0, "{orden}");
+    }
+    tx.commit().await.unwrap();
     assert_eq!(prueba.foto().await, foto);
 }
 

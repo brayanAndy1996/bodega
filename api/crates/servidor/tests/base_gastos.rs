@@ -655,12 +655,16 @@ async fn pesada_ca_07_el_concepto_no_va_al_registro(_: PgPoolOptions, conexion: 
 
 // --- CA-8 y CA-9 ---
 
-/// CA-8 por la ruta: lo que compró el dueño, con sus formas, y sin lo que anotó un vendedor.
+/// CA-8 por la ruta: lo que llegó, con sus formas. Desde la 023, también lo que anotó una vendedora, sin monto y
+/// con su nombre; lo demás dice que fue el dueño.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_08_las_compras_por_la_ruta(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
     let dueno = bodega(&prueba, BODEGA, CELULAR, 1).await;
     prueba.vendedor(BODEGA, VENDEDOR).await;
+    prueba
+        .sql("UPDATE usuarios SET nombre = 'María' WHERE rol = 'vendedor'")
+        .await;
     let vendedor = prueba.sesion(VENDEDOR, &aparato(2), 2).await;
     let app = prueba.servidor(CLAVE);
     let d = Dias::leer(&prueba).await;
@@ -679,26 +683,35 @@ async fn ca_08_las_compras_por_la_ruta(_: PgPoolOptions, conexion: PgConnectOpti
         .await
         .json(201);
     recibir(&app, &vendedor, 3, llegada(1, 6)).await.json(201);
-    // La llegada del vendedor no es una compra: no sirve para seguir la lista.
-    let ruta = format!("/v1/dueno/compras?despues_de={}", llegada_id(3));
-    assert_eq!(ver(&app, &dueno, &ruta).await.par(), COMPRA_NO_EXISTE);
+    // La de la vendedora sirve para seguir la lista; una que no está, no.
+    let ruta = |l| format!("/v1/dueno/compras?despues_de={}", llegada_id(l));
+    let sigue = ver(&app, &dueno, &ruta(3)).await.json(200);
+    let siguen = sigue["compras"].as_array().unwrap().iter();
+    let ids: Vec<&Value> = siguen.map(|c| &c["id"]).collect();
+    assert_eq!(ids, [&json!(llegada_id(2)), &json!(llegada_id(1))]);
+    assert_eq!(ver(&app, &dueno, &ruta(4)).await.par(), COMPRA_NO_EXISTE);
 
     let lista = ver(&app, &dueno, "/v1/dueno/compras").await.json(200);
     assert_eq!(
         lista,
         json!({
             "mes": d.mes, "hoy": d.hoy, "anterior": null, "siguiente": null,
-            "suma": { "compras": 2, "pagado": 1_000, "sin_monto": 1 },
+            "suma": { "compras": 3, "pagado": 1_000, "sin_monto": 2 },
             "compras": [
+                {
+                    "id": llegada_id(3), "producto_id": id(1), "nombre": "Pan francés",
+                    "se_vende_por": "unidad", "cantidad": 6, "pagado": null, "proveedor": null,
+                    "dia": d.hoy, "anoto": "María",
+                },
                 {
                     "id": llegada_id(2), "producto_id": id(2), "nombre": "Papa amarilla",
                     "se_vende_por": "kilo", "cantidad": 20_000, "pagado": null, "proveedor": null,
-                    "dia": d.hoy,
+                    "dia": d.hoy, "anoto": null,
                 },
                 {
                     "id": llegada_id(1), "producto_id": id(1), "nombre": "Pan francés",
                     "se_vende_por": "unidad", "cantidad": 50, "pagado": 1_000,
-                    "proveedor": "Panadería San Juan", "dia": d.hoy,
+                    "proveedor": "Panadería San Juan", "dia": d.hoy, "anoto": null,
                 },
             ],
             "hay_mas": false,

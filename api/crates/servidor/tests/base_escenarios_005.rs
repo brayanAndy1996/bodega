@@ -956,17 +956,20 @@ async fn el_dueno_el_vendedor_y_la_vecina(_: PgPoolOptions, conexion: PgConnectO
     let r = t.pone("llegadas", 10, del_vendedor.clone()).await.es(201);
     assert_eq!(resumen(&r), (31, true, 640, 2));
     assert_eq!(t.ve(1).await["costo"], costo(702, 1));
-    // El dueño no puede completar esa llegada: ni suma otra vez ni cambia el costo.
+    // Repetir la llegada no la completa: ni suma otra vez ni cambia el costo. Para eso hay otra ruta (spec 023).
     for cuerpo in [
         json!({ "llegada": del_vendedor, "pagado": 7100 }),
         json!({ "llegada": del_vendedor, "proveedor": "Don Inventado" }),
-        json!({ "llegada": del_vendedor }),
     ] {
         let choque = sin_cambios!(t, t.pone_dueno("llegadas", 10, cuerpo));
         assert_eq!(choque.falla(409, "ya_guardado"), r);
     }
+    // Sin decir nada más, es la misma.
+    let sin_decir = json!({ "llegada": del_vendedor });
+    let repetida = sin_cambios!(t, t.pone_dueno("llegadas", 10, sin_decir)).es(200);
+    assert_eq!(repetida["producto"], r);
 
-    // Al revés tampoco, y la respuesta no dice que hubo un pago.
+    // Un vendedor que repite la del dueño recibe lo mismo que si fuera suya: nada le dice que hubo un pago.
     for (n, cuerpo) in [
         (
             11,
@@ -976,8 +979,8 @@ async fn el_dueno_el_vendedor_y_la_vecina(_: PgPoolOptions, conexion: PgConnectO
     ] {
         let r = t.pone_dueno("llegadas", n, cuerpo.clone()).await.es(201);
         let repite = llegada(&aceite, "unidad", 7);
-        let choque = sin_cambios!(t, t.pone("llegadas", n, repite));
-        assert_eq!(choque.falla(409, "ya_guardado"), r["producto"]);
+        let repetida = sin_cambios!(t, t.pone("llegadas", n, repite)).es(200);
+        assert_eq!(repetida, r["producto"]);
         assert_eq!(
             sin_cambios!(t, t.pone_dueno("llegadas", n, cuerpo)).es(200),
             r

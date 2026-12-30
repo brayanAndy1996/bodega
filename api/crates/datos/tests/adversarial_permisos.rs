@@ -48,6 +48,11 @@ async fn sembrar(admin: &PgPool) {
              VALUES ('{bodega}', '{bodega}', 9120, 24, false, 2, '{bodega}');
              INSERT INTO compras (bodega_id, id, proveedor, pagado)
              VALUES ('{bodega}', '{bodega}', 'Proveedor de {bodega}', 9120);
+             INSERT INTO compras_anuladas (bodega_id, id, usuario_id, version)
+             VALUES ('{bodega}', '{bodega}', '{bodega}', 7);
+             INSERT INTO movimientos_stock
+                 (bodega_id, producto_id, tipo, por_kilo, cambio, version, usuario_id, anula)
+             VALUES ('{bodega}', '{bodega}', 'anulacion', false, -24, 7, '{bodega}', '{bodega}');
              INSERT INTO ventas (bodega_id, id, usuario_id, dispositivo, medio, monto_exacto,
                                  redondeo, total, total_declarado, hora_celular, reloj_celular,
                                  hora, marcas, version)
@@ -125,6 +130,7 @@ async fn foto(admin: &PgPool) -> Vec<String> {
          UNION ALL SELECT 'movimientos' || t::text FROM movimientos_stock t
          UNION ALL SELECT 'costos' || t::text FROM costos t
          UNION ALL SELECT 'compras' || t::text FROM compras t
+         UNION ALL SELECT 'compras anuladas' || t::text FROM compras_anuladas t
          UNION ALL SELECT 'ventas' || t::text FROM ventas t
          UNION ALL SELECT 'lineas' || t::text FROM venta_lineas t
          UNION ALL SELECT 'anulaciones' || t::text FROM anulaciones t
@@ -202,13 +208,25 @@ async fn ningun_rol_escapa_con_sql_directo(_: PgPoolOptions, conexion: PgConnect
             "UPDATE movimientos_stock SET cambio = cambio",
             "UPDATE movimientos_stock SET motivo = motivo",
             "UPDATE costos SET pagado = pagado",
-            "UPDATE compras SET pagado = pagado",
-            "UPDATE compras SET proveedor = 'otro'",
             "ALTER TABLE movimientos_stock DISABLE TRIGGER ALL",
             "ALTER FUNCTION mover_stock SECURITY INVOKER",
             "DROP TRIGGER mover_stock ON movimientos_stock",
             "DROP FUNCTION mover_stock CASCADE",
             "DROP POLICY libro_de_stock ON productos",
+            // Spec 023, CA-21: lo pagado se escribe donde estaba vacío, y eso lo cuida una regla que está en
+            // `base_compras.rs`; de una compra no se cambia nada más, y anularla no se deshace.
+            "UPDATE compras SET id = id",
+            "UPDATE compras SET bodega_id = bodega_id",
+            "UPDATE costos SET llegada_id = NULL",
+            "UPDATE compras_anuladas SET id = id",
+            "UPDATE compras_anuladas SET bodega_id = bodega_id",
+            "UPDATE compras_anuladas SET usuario_id = usuario_id",
+            "UPDATE compras_anuladas SET en = en",
+            "UPDATE compras_anuladas SET version = version",
+            "DROP POLICY valen ON costos",
+            "DROP POLICY se_completa ON compras",
+            "ALTER POLICY valen ON costos USING (true)",
+            "ALTER POLICY se_completa ON compras USING (true)",
             // Spec 006, CA-10: una venta que ya ocurrió no se cambia.
             "UPDATE ventas SET total = total",
             "UPDATE ventas SET marcas = '{}'",
@@ -368,6 +386,7 @@ async fn ningun_rol_escapa_con_sql_directo(_: PgPoolOptions, conexion: PgConnect
                 // La hora la pone la base.
                 "INSERT INTO movimientos_stock (en) VALUES (now())",
                 "INSERT INTO costos (en) VALUES (now())",
+                "INSERT INTO compras_anuladas (en) VALUES (now())",
                 "INSERT INTO anulaciones (en) VALUES (now())",
                 "INSERT INTO movimientos_cuenta (en) VALUES (now())",
                 "INSERT INTO gastos (en) VALUES (now())",
@@ -406,6 +425,11 @@ async fn ningun_rol_escapa_con_sql_directo(_: PgPoolOptions, conexion: PgConnect
                 "SELECT * FROM movimientos_stock",
                 "SELECT * FROM costos",
                 "SELECT * FROM compras",
+                "UPDATE compras SET pagado = pagado",
+                "UPDATE compras SET proveedor = 'otro'",
+                "SELECT * FROM compras_anuladas",
+                "SELECT count(*) FROM compras_anuladas",
+                "INSERT INTO compras_anuladas (bodega_id) VALUES (NULL)",
                 "SELECT * FROM ventas",
                 "SELECT * FROM venta_lineas",
                 "SELECT * FROM anulaciones",
@@ -455,6 +479,7 @@ async fn ningun_rol_escapa_con_sql_directo(_: PgPoolOptions, conexion: PgConnect
             "movimientos_stock",
             "costos",
             "compras",
+            "compras_anuladas",
             "ventas",
             "venta_lineas",
             "anulaciones",
@@ -528,6 +553,7 @@ async fn mb_tienda_no_ve_a_b_por_caminos_indirectos(_: PgPoolOptions, conexion: 
             "SELECT m::text FROM movimientos_stock m",
             "SELECT c::text FROM costos c",
             "SELECT c::text FROM compras c",
+            "SELECT a::text FROM compras_anuladas a",
             "SELECT v::text FROM ventas v",
             "SELECT l::text FROM venta_lineas l",
             "SELECT a::text FROM anulaciones a",
@@ -610,7 +636,8 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
             "mb_tienda bitacora: INSERT,SELECT",
             "mb_tienda bodegas: SELECT,UPDATE",
             "mb_tienda clientes: INSERT,SELECT,UPDATE",
-            "mb_tienda compras: INSERT,SELECT",
+            "mb_tienda compras: INSERT,SELECT,UPDATE",
+            "mb_tienda compras_anuladas: INSERT,SELECT",
             "mb_tienda costos: INSERT,SELECT",
             "mb_tienda gastos: INSERT,SELECT,UPDATE",
             "mb_tienda movimientos_cuenta: INSERT,SELECT",
@@ -657,6 +684,8 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
             "mb_tienda clientes.edicion",
             "mb_tienda clientes.nombre",
             "mb_tienda clientes.version",
+            "mb_tienda compras.pagado",
+            "mb_tienda compras.proveedor",
             "mb_tienda gastos.quitado_en",
             "mb_tienda gastos.quitado_por",
             "mb_tienda productos.codigo",
@@ -671,7 +700,7 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
         ]
     );
     // Al agregar: sin la hora, en `productos` sin `stock`, `contado` ni `edicion`, y en `ventas`
-    // sin cuándo llegó ni de qué día es. En `anulaciones`, sin `en`. En `clientes`, sin `deuda`,
+    // sin cuándo llegó ni de qué día es. En `anulaciones` y `compras_anuladas`, sin `en`. En `clientes`, sin `deuda`,
     // `ultima_vez` ni `edicion`, y en su libro, sin `en`: el `id` de un pago nace en el celular. En
     // `gastos`, sin `en` ni nada de cuando se quita. Una bodega nace solo con su nombre: ni plan ni
     // fechas. Del panel, sin la hora, y en el libro de la suscripción sin lo de antes ni el número. Un
@@ -684,7 +713,7 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
             AND c.relnamespace = 'public'::regnamespace AND c.relkind = 'r'
             AND c.relname IN ('administradores', 'anulaciones', 'bitacora', 'bitacora_admin',
                               'bodegas', 'clientes', 'codigos_de_pin', 'compras',
-                              'costos', 'gastos', 'movimientos_cuenta', 'movimientos_stock', 'pagos_suscripcion',
+                              'compras_anuladas', 'costos', 'gastos', 'movimientos_cuenta', 'movimientos_stock', 'pagos_suscripcion',
                               'productos', 'sesiones_admin', 'venta_lineas', 'ventas')
             AND has_column_privilege(r.oid, c.oid, a.attnum, 'INSERT')
           GROUP BY r.rolname, c.relname ORDER BY 1",
@@ -703,7 +732,8 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
             "mb_tienda bitacora: accion,antes,bodega_id,despues,dispositivo,objeto,usuario_id",
             "mb_tienda clientes: bodega_id,celular,id,nombre,version",
             "mb_tienda compras: bodega_id,id,pagado,proveedor",
-            "mb_tienda costos: bodega_id,cantidad,pagado,por_kilo,producto_id,usuario_id,version",
+            "mb_tienda compras_anuladas: bodega_id,id,usuario_id,version",
+            "mb_tienda costos: bodega_id,cantidad,llegada_id,pagado,por_kilo,producto_id,usuario_id,version",
             "mb_tienda gastos: bodega_id,concepto,fecha,id,monto,usuario_id",
             "mb_tienda movimientos_cuenta: anula,bodega_id,cambio,cliente_id,de_pago,dispositivo,hora,id,\
              medio,tipo,usuario_id,venta_id,version",
@@ -926,6 +956,20 @@ async fn mb_tienda_no_mueve_ni_anota_nada_de_otra(_: PgPoolOptions, conexion: Pg
     let compra = |bodega| {
         format!("INSERT INTO compras (bodega_id, id) VALUES ('{bodega}', gen_random_uuid())")
     };
+    // Spec 023: anular una compra de otra, o a nombre de otra, y un costo propio de una llegada ajena.
+    let anula_compra = |bodega, llegada: &str, usuario| {
+        format!(
+            "INSERT INTO compras_anuladas (bodega_id, id, usuario_id, version)
+             VALUES ('{bodega}', '{llegada}', '{usuario}', 7)"
+        )
+    };
+    let costo_de_llegada = |llegada| {
+        format!(
+            "INSERT INTO costos (bodega_id, producto_id, pagado, cantidad, por_kilo, version, usuario_id,
+                                 llegada_id)
+             VALUES ('{A}', '{A}', 1, 1, false, 3, '{A}', '{llegada}')"
+        )
+    };
     let venta = |bodega, usuario| {
         format!(
             "INSERT INTO ventas (bodega_id, id, usuario_id, dispositivo, medio, monto_exacto,
@@ -1016,6 +1060,11 @@ async fn mb_tienda_no_mueve_ni_anota_nada_de_otra(_: PgPoolOptions, conexion: Pg
         (Some(A), costo(B, B), &["42501"]),
         (Some(A), costo(A, B), &["23503"]),
         (Some(A), compra(B), &["42501"]),
+        (Some(A), anula_compra(B, B, B), &["42501"]),
+        (Some(A), anula_compra(A, B, A), &["23503"]),
+        (Some(A), anula_compra(A, &vendido_en(A), B), &["23503"]),
+        (Some(A), costo_de_llegada(B), &["23503"]),
+        (None, anula_compra(A, A, A), &["42501"]),
         (Some(A), venta(B, B), &["42501"]),
         (Some(A), venta(A, B), &["23503"]),
         (Some(A), linea(B, B, B, None), &["42501"]),

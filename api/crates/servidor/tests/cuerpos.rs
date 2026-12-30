@@ -265,3 +265,56 @@ async fn topes_de_una_foto_rechazada_se_recibe_1_mb() {
         assert_eq!(recibido.load(Ordering::SeqCst), recibe, "de {envia}");
     }
 }
+
+/// Spec 023, CA-13: un nombre de persona o un proveedor no llegan a un registro, a un error ni al mensaje de una
+/// prueba por mostrar una respuesta con `Debug`. En las respuestas de verdad sí van.
+#[test]
+fn ca_13_el_debug_no_trae_nombres() {
+    let id: uuid::Uuid = ID.parse().unwrap();
+    let celular = contratos::CelularAbierto {
+        id,
+        modelo: Some("Marca inventada 7".to_owned()),
+        entro: 1,
+        usado: 2,
+        este: false,
+        persona: Some("María".to_owned()),
+    };
+    let compra = contratos::Compra {
+        id,
+        producto_id: id,
+        nombre: "Leche inventada".to_owned(),
+        se_vende_por: contratos::SeVendePor::Unidad,
+        cantidad: 10,
+        pagado: None,
+        proveedor: Some("Distribuidora de Zutano".to_owned()),
+        dia: "2026-12-22".to_owned(),
+        anoto: Some("María".to_owned()),
+    };
+    let tope = contratos::TopeDeCelulares {
+        codigo: contratos::CodigoError::TopeDeCelulares,
+        mensaje: "Texto inventado".to_owned(),
+        celulares: vec![celular.clone()],
+    };
+    for (que, mostrado, enviado) in [
+        (
+            "CelularAbierto",
+            format!("{celular:?} {celular:#?}"),
+            json!(celular),
+        ),
+        (
+            "TopeDeCelulares",
+            format!("{tope:?} {tope:#?}"),
+            json!(tope),
+        ),
+        ("Compra", format!("{compra:?} {compra:#?}"), json!(compra)),
+    ] {
+        assert!(
+            mostrado.contains(ID),
+            "{que} tiene que decir cuál es: {mostrado}"
+        );
+        for secreto in ["María", "Zutano"] {
+            assert!(!mostrado.contains(secreto), "{que}: {mostrado}");
+        }
+        assert!(enviado.to_string().contains("María"), "{que}: {enviado}");
+    }
+}

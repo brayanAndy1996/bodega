@@ -17,7 +17,7 @@ export const MENSAJE_PLAN = {
     'Esta venta se hizo más de 3 días después de que tu bodega quedó en «Solo ver». Anótala en tu cuaderno. Si se activa tu plan, toca «Probar otra vez».',
 };
 
-/** Las 14 de «No entra»: 403 `solo_ver`. */
+/** Las 14 de «No entra», y las dos de compras de la 023: 403 `solo_ver`. */
 export const ANOTAN: CualOperacion[] = [
   'guardar_producto',
   'guardar_producto_dueno',
@@ -33,6 +33,8 @@ export const ANOTAN: CualOperacion[] = [
   'anular_venta',
   'anotar_gasto',
   'quitar_gasto',
+  'completar_compra',
+  'anular_compra',
 ];
 
 /** Lejos de vencer: no sale ningún aviso. Es lo que ven las pruebas que no son de la 022. */

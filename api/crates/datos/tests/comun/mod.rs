@@ -7,6 +7,7 @@
 pub mod celulares;
 pub mod clientes;
 pub mod codigos;
+pub mod compras;
 pub mod hechas;
 pub mod pagos;
 pub mod panel;
@@ -69,7 +70,8 @@ pub const QUIEN_B: Quien = Quien {
 /// día es lo que responde `ventas_del_dia`, que lo que responde `cuenta_de` suma la deuda de cada
 /// cliente, y que el resumen y las ganancias son los de la segunda cuenta de [`resumen::Libros`]
 /// (`valores.md` de la 015). También que el plan y lo pagado de cada bodega son los de su libro
-/// ([`panel::DESCUADRES`], ADR 0014). Va dentro de [`Prueba`]; una prueba que no la usa la crea al empezar.
+/// ([`panel::DESCUADRES`], ADR 0014), y que ninguna consulta de `mb_tienda` ve el costo de una compra anulada
+/// ([`compras::descuadres`], spec 023). Va dentro de [`Prueba`]; una prueba que no la usa la crea al empezar.
 pub struct Saldos {
     conexion: PgConnectOptions,
     /// Las bodegas vienen de antes de la 020: su plan pudo cambiar sin dejar fila.
@@ -121,6 +123,7 @@ impl Saldos {
                     .map(|f| format!("{que}: {}", f.get::<&str, _>(0))),
             );
         }
+        dicen.extend(compras::descuadres(&mut directa).await?);
         // Una base que no llegó a la 0017 no tiene ese libro.
         let hay_libro = "SELECT to_regclass('pagos_suscripcion') IS NOT NULL";
         if sqlx::query(hay_libro).fetch_one(&mut directa).await?.get(0) {
@@ -575,6 +578,14 @@ impl Prueba {
                             FROM costos c, LATERAL (SELECT to_jsonb(c) AS fila) AS f
                            WHERE fila ->> 'llegada_id' IS NOT NULL ORDER BY 1";
         todo.extend(self.textos(vendedores).await);
+        if self
+            .texto("SELECT (to_regclass('compras_anuladas') IS NOT NULL)::text")
+            .await
+            == "true"
+        {
+            let anuladas = "SELECT 'compra anulada' || t::text FROM compras_anuladas t ORDER BY 1";
+            todo.extend(self.textos(anuladas).await);
+        }
         todo
     }
 
@@ -786,3 +797,33 @@ pub async fn alta(
 pub fn sin_permiso<T>(resultado: Result<T, sqlx::Error>) -> bool {
     matches!(resultado, Err(sqlx::Error::Database(e)) if e.code().as_deref() == Some("42501"))
 }
+
+/// Cómo es cada tabla, columna, regla y función, y quién puede qué. Sin quién la creó: eso cambia con el
+/// que migra.
+pub const COMO_ES: &str = "SELECT concat_ws(' ', 'tabla', c.relname, c.relkind, c.relrowsecurity,
+                                         c.relforcerowsecurity)
+      FROM pg_class c
+     WHERE c.relnamespace = 'public'::regnamespace AND c.relkind <> 'i'
+    UNION ALL
+    SELECT concat_ws(' ', 'permiso', table_name, column_name, grantee, privilege_type)
+      FROM information_schema.column_privileges
+     WHERE table_schema = 'public' AND grantee IN ('mb_tienda', 'mb_plataforma')
+    UNION ALL
+    SELECT concat_ws(' ', 'columna', a.attrelid::regclass, a.attname, format_type(a.atttypid, a.atttypmod),
+                     CASE WHEN a.attnotnull THEN 'obligatoria' END, pg_get_expr(d.adbin, d.adrelid))
+      FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid
+      LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+     WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND a.attnum > 0
+       AND NOT a.attisdropped
+    UNION ALL SELECT concat_ws(' ', 'indice', indexdef) FROM pg_indexes WHERE schemaname = 'public'
+    UNION ALL
+    SELECT concat_ws(' ', 'condicion', conrelid::regclass, conname, pg_get_constraintdef(oid))
+      FROM pg_constraint WHERE connamespace = 'public'::regnamespace
+    UNION ALL
+    SELECT concat_ws(' ', 'disparador', tgrelid::regclass, pg_get_triggerdef(oid))
+      FROM pg_trigger WHERE NOT tgisinternal
+    UNION ALL SELECT 'regla ' || p::text FROM pg_policies p
+    UNION ALL
+    SELECT concat_ws(' ', 'funcion', proname, prosecdef, proconfig, prosrc)
+      FROM pg_proc WHERE pronamespace = 'public'::regnamespace
+     ORDER BY 1";

@@ -1,9 +1,10 @@
-// Apoyo de las pruebas de gastos (spec 016). No es una prueba. Quien lo use declara los `jest.mock` de
+// Apoyo de las pruebas de gastos y compras (specs 016 y 023). No es una prueba. Quien lo use declara los `jest.mock` de
 // `expo-secure-store` y `expo-crypto`, y usa relojes simulados. Todos los nombres y montos son
 // inventados.
 //
 // Lo que estas pruebas dan por hecho, además de los textos de contrato/valores.md:
 // - «Gastos y compras» se abre en `/gastos`; «Gastos» y «Compras» son pestañas.
+// - Tocar una compra abre la hoja «Compra», diga o no lo que se pagó: desde ahí se anula.
 // - Las flechas del mes se llaman «Mes anterior» y «Mes siguiente»; las del día, en «Anotar gasto»,
 //   «Un día antes» y «Un día después»; la «X» de la hoja, «Cerrar».
 import type { Compra } from '@mi-bodega/cliente';
@@ -11,7 +12,7 @@ import { fireEvent } from 'expo-router/testing-library';
 
 import { avanzar, campo, escribir, type instalarServidor, uuid } from '../../acceso/tests/apoyo';
 import type { GastoDelServidor } from '../../acceso/tests/gastos';
-import { nombreLeido } from '../../productos/tests/stock';
+import { GASEOSA, nombreLeido, PAN, PAPA } from '../../productos/tests/stock';
 import { abrirCon } from '../../resumen/tests/apoyo';
 import { boton, botones, HOY, opcion } from '../../ventas/tests/pantallas';
 
@@ -95,6 +96,45 @@ export const lasCompras = (): Compra[] => [
   compra(4, '2026-12-18', 'Jabón', 12, null, 'Distribuidora de ejemplo'),
 ];
 
+/** 023, contrato/valores.md, «Textos», desde «Compras», letra por letra. */
+export const C = {
+  falta: 'Falta lo que pagaste. Toca para escribirlo.',
+  laAnoto: 'La anotó María',
+  titulo: 'Compra',
+  cuanto: '¿Cuánto pagaste por todo?',
+  aQuien: '¿A quién le compraste? (opcional)',
+  vale: 'Vale para lo que vendas desde ahora. Lo ya vendido no cambia.',
+  guardar: 'Guardar',
+  anular: 'Anular compra',
+  pregunta: '¿Anular esta compra?',
+  quePasa:
+    'Se restan del stock, salvo que alguien lo haya contado después. El costo vuelve al de antes. No cambian el precio ni lo ya vendido, y no se puede deshacer.',
+  si: 'Sí, anular',
+  no: 'No',
+  anulando: 'Anulando…',
+  hay: (cuanto: string) =>
+    `Listo. Ahora la app dice que hay ${cuanto}. Si no es así, corrígelo en el producto.`,
+  sinRestar:
+    'Listo. El stock no cambió: lo contaron después, o ahora se vende de otra forma.',
+  sinRespuesta: 'No hay conexión con el servidor. Toca «Sí, anular» otra vez.',
+};
+
+/** Las de la 016 con las 6 gaseosas que anotó María, cada una de un producto que está en la bodega. */
+export const lasComprasDe023 = (leche: string): Compra[] => {
+  const [pan, leches, papa, jabon] = lasCompras();
+  return [
+    { ...pan!, producto_id: PAN.id },
+    { ...leches!, producto_id: leche },
+    {
+      ...compra(5, '2026-12-20', 'Gaseosa 500 ml', 6, null, null),
+      producto_id: GASEOSA.id,
+      anoto: 'María',
+    },
+    { ...papa!, producto_id: PAPA.id },
+    jabon!,
+  ];
+};
+
 /** Con la sesión guardada, en «Gastos y compras». */
 export const abrirGastos = (servidor: Servidor, ahora = HOY) =>
   abrirCon(servidor, '/gastos', ahora);
@@ -142,7 +182,10 @@ export async function preguntar(concepto: string) {
 }
 
 /** `[método y ruta, cuerpo tal como salió]` de cada pedido de esa operación. */
-export const enviados = (servidor: Servidor, operacion: 'anotar_gasto' | 'quitar_gasto') =>
+export const enviados = (
+  servidor: Servidor,
+  operacion: 'anotar_gasto' | 'quitar_gasto' | 'completar_compra' | 'anular_compra',
+) =>
   servidor.de(operacion).map((p) => [`${p.metodo} ${p.ruta}`, p.texto]);
 
 /** `[mes, despues_de]` de cada pedido de la lista. */
@@ -151,3 +194,12 @@ export const paginas = (servidor: Servidor, operacion: 'ver_gastos' | 'ver_compr
     const { searchParams } = new URL(p.url);
     return [searchParams.get('mes'), searchParams.get('despues_de')];
   });
+
+/** En «Compras», abre la hoja de esa. */
+export async function abrirCompra(nombre: RegExp) {
+  await tocarY(nombre, 400);
+  await boton(C.anular);
+}
+
+/** Desde la hoja, la pregunta; y deja pasar los 600 ms en los que «Sí, anular» no responde. */
+export const preguntarSiAnula = () => tocarY(C.anular, 700);

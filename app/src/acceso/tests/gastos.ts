@@ -1,7 +1,7 @@
 // Lo que el servidor simulado de `apoyo.ts` sabe de gastos y compras (spec 016; contrato/valores.md,
-// «Anotar», «Quitar» y «Ver un mes»). No es una prueba y no importa nada de la app. Aquí se suma como en
+// «Anotar», «Quitar» y «Ver un mes»; y de la 023, «Completar» y «Anular»). No es una prueba y no importa nada de la app. Aquí se suma como en
 // el servidor; las cifras que las pruebas esperan van escritas a mano en cada prueba.
-import type { Compra, DatosGasto, Gasto } from '@mi-bodega/cliente';
+import type { Compra, DatosDeCompra, DatosGasto, Gasto, Producto } from '@mi-bodega/cliente';
 
 import type { Respuesta } from './apoyo';
 import { diaEnLima } from './ventas';
@@ -17,6 +17,9 @@ export const MENSAJE_GASTO = {
   gastoYaGuardado: 'Ese gasto ya se había anotado con otros datos. Míralo en tu lista.',
   gastoNoExiste: 'Ese gasto no está en tus cuentas.',
   compraNoExiste: 'Esa compra no está en tus cuentas.',
+  compraAnulada: 'Esa compra ya está anulada.',
+  compraYaCompletada:
+    'Esa compra ya dice cuánto pagaste. Si está mal, anúlala y anótala otra vez.',
 };
 
 const mal = (status: number, codigo: string, mensaje: string): Respuesta => ({
@@ -45,6 +48,11 @@ export function libroDeGastos(mundo: {
   gastos: () => GastoDelServidor[];
   poner: (gastos: GastoDelServidor[]) => void;
   compras: () => Compra[];
+  ponerCompras: (compras: Compra[]) => void;
+  anuladas: Map<string, { compra: Compra; resto: boolean }>;
+  /** Resta del stock lo que llegó, si toca, y lo dice. */
+  restar: (compra: Compra) => boolean;
+  producto: (id: string) => Producto | undefined;
   porPagina: () => number;
 }) {
   const este = () => diaEnLima(Date.now()).slice(0, 7);
@@ -106,6 +114,36 @@ export function libroDeGastos(mundo: {
           hay_mas: faltan.length > mundo.porPagina(),
         },
       };
+    },
+
+    completar(id: string, { pagado, proveedor }: DatosDeCompra): Respuesta {
+      if (mundo.anuladas.has(id)) return mal(409, 'compra_anulada', MENSAJE_GASTO.compraAnulada);
+      const actual = mundo.compras().find((c) => c.id === id);
+      if (!actual) return mal(404, 'compra_no_existe', MENSAJE_GASTO.compraNoExiste);
+      if (actual.pagado != null) {
+        const igual =
+          actual.pagado === pagado && (proveedor == null || proveedor === actual.proveedor);
+        return igual
+          ? { status: 200, cuerpo: actual }
+          : mal(409, 'compra_ya_completada', MENSAJE_GASTO.compraYaCompletada);
+      }
+      const completa = { ...actual, pagado, proveedor: proveedor ?? actual.proveedor };
+      mundo.ponerCompras(mundo.compras().map((c) => (c.id === id ? completa : c)));
+      return { status: 201, cuerpo: completa };
+    },
+
+    anular(id: string): Respuesta {
+      const antes = mundo.anuladas.get(id);
+      if (antes) {
+        const producto = mundo.producto(antes.compra.producto_id);
+        return { status: 200, cuerpo: { producto, resto: antes.resto } };
+      }
+      const compra = mundo.compras().find((c) => c.id === id);
+      if (!compra) return mal(404, 'compra_no_existe', MENSAJE_GASTO.compraNoExiste);
+      const resto = mundo.restar(compra);
+      mundo.anuladas.set(id, { compra, resto });
+      mundo.ponerCompras(mundo.compras().filter((c) => c.id !== id));
+      return { status: 201, cuerpo: { producto: mundo.producto(compra.producto_id), resto } };
     },
 
     verCompras(consulta: URLSearchParams): Respuesta {

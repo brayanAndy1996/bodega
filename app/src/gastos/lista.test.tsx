@@ -20,6 +20,7 @@ import {
   abrirHoja,
   ANOTAR,
   apagado,
+  C,
   filasDeGasto,
   gasto,
   lado,
@@ -160,11 +161,14 @@ it('sin proveedor, el lector no dice nada de más', async () => {
   );
 });
 
-it('al tocar una compra se abre su producto', async () => {
+// Hasta la 023 abría su producto. Ahora, la hoja «Compra»: es la única puerta para anular también una que ya
+// dice lo que se pagó.
+it('al tocar una compra se abre su hoja, y no se va a otra pantalla', async () => {
   const app = await abrirGastos(servidor);
   await lado('Compras');
   await pulsar(/^Pan francés/);
-  expect(app.getPathname()).toBe(`/producto/${uuid(100_021)}`);
+  await boton(C.anular);
+  expect(app.getPathname()).toBe('/gastos');
 });
 
 it('sin compras, y con las compras todas con monto', async () => {

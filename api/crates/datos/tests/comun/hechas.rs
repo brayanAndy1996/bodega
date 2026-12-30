@@ -77,7 +77,7 @@ pub async fn anulada(base: &Base, quien: Quien, venta: u128) -> (Hecha, Vec<Prod
 }
 
 /// Lo que «Siempre cuadra» agrega en la 009 y no impide la base, en todas las bodegas. Una fila por
-/// cada cosa que no cuadra.
+/// cada cosa que no cuadra. Lo que devuelve una llegada se mira en [`super::compras::descuadres`].
 pub const DESCUADRES: &str = "
     SELECT format('%s|%s: la anulación de %s de %s, por kilo %s, en la %s y de %s, devuelve %s %s de %s, por kilo %s, de una venta anulada en la %s por %s',
                   right(m.bodega_id::text, 1), coalesce(right(l.venta_id::text, 2), '-'),
@@ -89,7 +89,7 @@ pub const DESCUADRES: &str = "
       LEFT JOIN movimientos_stock o ON o.bodega_id = m.bodega_id AND o.id = m.anula
       LEFT JOIN venta_lineas l ON l.bodega_id = m.bodega_id AND l.movimiento_id = m.anula
       LEFT JOIN anulaciones a ON a.bodega_id = m.bodega_id AND a.venta_id = l.venta_id
-     WHERE m.tipo = 'anulacion'
+     WHERE m.tipo = 'anulacion' AND o.tipo IS DISTINCT FROM 'llegada'
        AND (o.tipo, m.producto_id, m.por_kilo, m.cambio, m.version, m.usuario_id)
            IS DISTINCT FROM ('venta', o.producto_id, o.por_kilo, -o.cambio, a.version, a.usuario_id)
     UNION ALL

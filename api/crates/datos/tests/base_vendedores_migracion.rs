@@ -10,39 +10,9 @@ use comun::celulares::{DIA, HORA, entrar};
 use comun::codigos::{CODIGO, en};
 use comun::panel::SIN_PODER;
 use comun::vendedores::{COMO_MARIA, DE_MARIA, MARIA, PIDE_A, dar_codigo, listo, quitado, quitar};
-use comun::{A, B, HUELLA_A, PIN_HASH, Prueba, QUIEN_A, QUIEN_B, celular, preparar};
+use comun::{A, B, COMO_ES, HUELLA_A, PIN_HASH, Prueba, QUIEN_A, QUIEN_B, celular, preparar};
 use datos::{MIGRADOR, Rol};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
-
-/// Cómo es cada tabla, columna, regla y función, y quién puede qué. Sin quién la creó: eso cambia con el
-/// que migra.
-const COMO_ES: &str = "SELECT concat_ws(' ', 'tabla', c.relname, c.relkind, c.relrowsecurity,
-                                         c.relforcerowsecurity)
-      FROM pg_class c
-     WHERE c.relnamespace = 'public'::regnamespace AND c.relkind <> 'i'
-    UNION ALL
-    SELECT concat_ws(' ', 'permiso', table_name, column_name, grantee, privilege_type)
-      FROM information_schema.column_privileges
-     WHERE table_schema = 'public' AND grantee IN ('mb_tienda', 'mb_plataforma')
-    UNION ALL
-    SELECT concat_ws(' ', 'columna', a.attrelid::regclass, a.attname, format_type(a.atttypid, a.atttypmod),
-                     CASE WHEN a.attnotnull THEN 'obligatoria' END, pg_get_expr(d.adbin, d.adrelid))
-      FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid
-      LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
-     WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND a.attnum > 0
-       AND NOT a.attisdropped
-    UNION ALL SELECT concat_ws(' ', 'indice', indexdef) FROM pg_indexes WHERE schemaname = 'public'
-    UNION ALL
-    SELECT concat_ws(' ', 'condicion', conrelid::regclass, conname, pg_get_constraintdef(oid))
-      FROM pg_constraint WHERE connamespace = 'public'::regnamespace
-    UNION ALL
-    SELECT concat_ws(' ', 'disparador', tgrelid::regclass, pg_get_triggerdef(oid))
-      FROM pg_trigger WHERE NOT tgisinternal
-    UNION ALL SELECT 'regla ' || p::text FROM pg_policies p
-    UNION ALL
-    SELECT concat_ws(' ', 'funcion', proname, prosecdef, proconfig, prosrc)
-      FROM pg_proc WHERE pronamespace = 'public'::regnamespace
-     ORDER BY 1";
 
 /// Las dos bodegas venían trabajando con la 022: ventas, stock, costos, fiado, un vendedor con PIN y sin
 /// nombre, otro ya retirado, sesiones de todos y un código sin usar.

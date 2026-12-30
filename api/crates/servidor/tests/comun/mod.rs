@@ -4,6 +4,7 @@
 // Cada archivo de pruebas usa solo una parte.
 #![allow(dead_code)]
 
+pub mod compras;
 pub mod fotos;
 pub mod panel;
 pub mod pin;
@@ -1898,6 +1899,9 @@ const VENTAS_QUE_NO_CUADRAN: &str = "
 ///
 /// Lo que no ve: uno sin contar y en 0 cambia de forma sin dejar fila. Si se anula en ese momento y
 /// después vuelve a su forma, parece sin devolver. Ninguna prueba debe terminar así.
+///
+/// Desde la 023 una compra también se anula. Las filas que devuelven una llegada se miran en
+/// [`compras::descuadradas`]: valen las de `compras_anuladas`, y solo esas.
 const ANULACIONES_QUE_NO_CUADRAN: &str = "
     WITH devueltas AS (
         SELECT a.cambio, a.version, a.usuario_id, a.producto_id, a.por_kilo, m.cambio AS vendido,
@@ -1910,6 +1914,8 @@ const ANULACIONES_QUE_NO_CUADRAN: &str = "
           LEFT JOIN venta_lineas l ON l.bodega_id = m.bodega_id AND l.movimiento_id = m.id
           LEFT JOIN anulaciones n ON n.bodega_id = l.bodega_id AND n.venta_id = l.venta_id
          WHERE a.tipo = 'anulacion'
+           AND NOT EXISTS (SELECT FROM movimientos_stock o
+                            WHERE o.bodega_id = a.bodega_id AND o.id = a.anula AND o.tipo = 'llegada')
     )
     SELECT concat_ws(' ', 'el libro devuelve', cambio, 'de', right(producto_id::text, 2),
                      'sin ninguna venta anulada')
@@ -2093,6 +2099,7 @@ async fn descuadres(conexion: &PgConnectOptions) -> Result<[Vec<String>; 5], sql
         let filas = sqlx::query(consulta).fetch_all(&mut base).await?;
         *que = filas.iter().map(|fila| fila.get(0)).collect();
     }
+    hallados[2].extend(compras::descuadradas(&mut base).await?);
     base.close().await?;
     Ok(hallados)
 }

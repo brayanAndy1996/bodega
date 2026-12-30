@@ -185,12 +185,7 @@ async fn ca_05_el_mismo_identificador_con_otros_datos(
         ),
         ("precio", con_llegada(con(llega.clone(), "precio", 30))),
         ("pago", con(original.clone(), "pagado", 1001)),
-        ("sin pago", con(original.clone(), "pagado", Value::Null)),
         ("proveedor", con(original.clone(), "proveedor", "Molino")),
-        (
-            "sin proveedor",
-            con(original.clone(), "proveedor", Value::Null),
-        ),
     ] {
         let respuesta = comprar(&app, &dueno, 1, cuerpo).await;
         choque(&respuesta, YA_GUARDADO, &caro(pan(96, 4)));
@@ -210,13 +205,27 @@ async fn ca_05_el_mismo_identificador_con_otros_datos(
     let respuesta = comprar(&app, &dueno, 1, con_llegada(de_otro(8))).await;
     assert_eq!(respuesta.par(), PRODUCTO_NO_EXISTE);
     assert_eq!(prueba.foto(None).await, foto);
-    // Cuenta también quién la anotó: la del dueño no es la de un vendedor, ni al revés.
+    // Lo que el pedido no dice de la compra no se compara (spec 023): repetirla es 200, también por la ruta de
+    // todos, que no puede decirlo y no se entera de que hay una compra.
+    for cuerpo in [
+        con(original.clone(), "pagado", Value::Null),
+        con(original.clone(), "proveedor", Value::Null),
+        compra(llega.clone(), None, None),
+    ] {
+        let respuesta = comprar(&app, &dueno, 1, cuerpo.clone()).await;
+        assert_eq!(respuesta.json(200), creado, "{cuerpo}");
+    }
     let respuesta = recibir(&app, &vendedor, 1, llega.clone()).await;
-    choque(&respuesta, YA_GUARDADO, &caro(pan(96, 4)));
+    assert_eq!(respuesta.json(200), caro(pan(96, 4)));
+    assert_eq!(prueba.foto(None).await, foto);
     recibir(&app, &vendedor, 2, llegada(1, 4)).await.json(201);
     let foto = prueba.foto(None).await;
+    // La de un vendedor, repetida por el dueño sin decir nada, también es la misma. Con un monto o un proveedor
+    // no: para eso está «Completar».
+    let sin_decir = compra(llegada(1, 4), None, None);
+    let respuesta = comprar(&app, &dueno, 2, sin_decir).await.json(200);
+    assert_eq!(respuesta["producto"], caro(pan(100, 5)));
     for cuerpo in [
-        compra(llegada(1, 4), None, None),
         compra(llegada(1, 4), Some(80), None),
         compra(llegada(1, 4), None, Some("Molino inventado")),
     ] {

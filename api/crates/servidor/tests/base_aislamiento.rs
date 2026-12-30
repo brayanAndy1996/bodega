@@ -154,10 +154,6 @@ const VENDEDOR_DE_B: &str = "5e4dedae-0000-4000-8000-00000000000b";
 const NOMBRE_DEL_DE_B: &str = "Vendedor ajeno";
 const CELULAR_DEL_DE_B: &str = "900480361";
 
-/// Tienen su caso, y todavía no salen bien: T4c las suma al recorrido con B2c, y borra esta lista. La versión y el
-/// stock que se comparan al final cambian con ellas.
-const DE_COMPRAS: [&str; 2] = ["completar_compra", "anular_compra"];
-
 /// El gasto que anota A, y el de B, que ya está en la base.
 const GASTO_DE_A: &str = "9a570000-0000-4000-8000-00000000000a";
 const GASTO_DE_B: &str = "9a570000-0000-4000-8000-00000000000b";
@@ -1358,11 +1354,11 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
     );
 
     let contrato = contrato();
-    // Ver la venta de A y anularla van después de venderla, y anular el pago, después de anotarlo.
+    // Ver la venta de A y anularla van después de venderla, y anular el pago, después de anotarlo. Completar una
+    // compra y anular otra, después de las dos llegadas.
     // Revisar va después; luego se pone una foto, se ve y se quita. Cambiar el PIN y crear otro con el
     // código, al final: cierran sus otras sesiones, y las demás rutas usan el PIN de siempre.
     let mut operaciones = operaciones(&contrato);
-    operaciones.retain(|(_, _, o)| !DE_COMPRAS.contains(&o["operationId"].as_str().unwrap()));
     operaciones.sort_by_key(
         |(_, _, operacion)| match operacion["operationId"].as_str() {
             Some("crear_pin_con_codigo") => 7,
@@ -1378,7 +1374,9 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
                 | "anular_venta"
                 | "registrar_pago"
                 | "anular_pago"
-                | "quitar_gasto",
+                | "quitar_gasto"
+                | "completar_compra"
+                | "anular_compra",
             ) => 1,
             _ => 0,
         },
@@ -1452,6 +1450,11 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
             format!("/v1/dueno/llegadas/{}", B.llegada),
             compra(llega, None, None),
         ),
+        // Es otra compra: completarla no escribe el monto de la de B.
+        (
+            format!("/v1/dueno/compras/{}/pagado", B.llegada),
+            json!({ "pagado": 1_500 }),
+        ),
         (format!("/v1/correcciones/{}", B.correccion), suyo(4)),
         (
             format!("/v1/ventas/{}", B.venta),
@@ -1466,12 +1469,17 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
             format!("/v1/ventas/{}/anulacion", B.venta),
             json!({ "hora": reloj() }),
         ),
+        // Ya contaron el fideo después: no se resta.
+        (
+            format!("/v1/dueno/compras/{}/anulacion", B.llegada),
+            json!({}),
+        ),
     ] {
         let respuesta = poner(&app, &token_de_a, &ruta, cuerpo).await;
         respuesta.json(201);
         for dato in de_b {
             assert!(
-                [B.producto, B.venta].contains(&dato) || !respuesta.texto.contains(dato),
+                [B.producto, B.venta, B.llegada].contains(&dato) || !respuesta.texto.contains(dato),
                 "{ruta}, {dato}: {}",
                 respuesta.texto
             );
@@ -1593,13 +1601,15 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
             "precio": precio, "stock": 0, "contado": false, "version": version, "edicion": 1,
         })
     };
-    // Ya tenía un deudor y su fiado. En el orden del contrato: creó un cliente, contó 2.5 kg, corrigió al cliente, compró 1 kg, creó uno con costo, recibió 1 kg,
-    // creó otro, vendió 2 de ese, anotó un pago y lo anuló, devolvió los 2 al anular y revisó. Puso una foto y
-    // la quitó. Del fideo vendió 1 y también la anuló; anotó un gasto, y al arroz le puso otra foto.
-    let mut fideo = creado(B.producto, "2413860000031", "Fideo inventado", 280, 24);
+    // Ya tenía un deudor y su fiado. En el orden del contrato: creó un cliente, contó 2.5 kg, corrigió al
+    // cliente, compró 1 kg, creó uno con costo, recibió 1 kg, creó otro, vendió 2 de ese, anuló la compra de
+    // 1 kg y completó la llegada, anotó un pago y lo anuló, devolvió los 2 al anular y revisó. Puso una foto y la
+    // quitó. Del fideo completó lo que llegó, vendió 1 y también la anuló, y anuló la compra, que ya no se resta
+    // porque lo contaron después; anotó un gasto, y al arroz le puso otra foto.
+    let mut fideo = creado(B.producto, "2413860000031", "Fideo inventado", 280, 27);
     fideo["stock"] = json!(4);
     fideo["contado"] = json!(true);
-    let vendido = creado(NUEVO_DE_A, "2413860000024", "Producto inventado", 100, 16);
+    let vendido = creado(NUEVO_DE_A, "2413860000024", "Producto inventado", 100, 18);
     let con_foto = |producto: Value| con(producto, "foto", foto_de_b.clone());
     let de_a = [
         creado(
@@ -1611,7 +1621,7 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
         ),
         vendido,
         fideo,
-        con_foto(sembrado(&A, 4_500, 26)),
+        con_foto(sembrado(&A, 3_500, 30)),
     ];
     assert_eq!(
         listar(&app, &token_de_a).await.json(200),

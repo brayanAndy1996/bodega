@@ -47,7 +47,7 @@ struct ParaDar {
     pin: Pin,
 }
 
-/// La única puerta por donde alguien recibe acceso (ADR 0017): cuenta el código, compara el PIN del dueño
+/// La única puerta por donde alguien recibe acceso (ADR 0017): compara el PIN del dueño, cuenta el código
 /// y recién ahí lo guarda.
 async fn crear_codigo(
     estado: Estado,
@@ -62,19 +62,7 @@ async fn crear_codigo(
         codigo_de_pin_nuevo().map_err(|_| Fallo::interno("el sistema no dio bytes al azar"))?;
     // En una tarea aparte: si el pedido se corta, no queda contado lo que no se hizo.
     let creado = tokio::spawn(async move {
-        let cupo = [estado
-            .intentos
-            .de_codigos_de_vendedores(sesion.quien.bodega)];
-        estado.intentos.contar(&cupo).await?;
         let dado = guardar_codigo(&estado, &conexion, &sesion, &para, codigo.expose_secret()).await;
-        // Un número ajeno también cuenta: si no, serviría para averiguar quién tiene cuenta.
-        if !matches!(dado, Ok(ConCodigo::Listo { .. } | ConCodigo::NumeroAjeno)) {
-            let devuelto = estado.intentos.devolver(&cupo, vec![]);
-            // Con un fallo de adentro no se espera: puede que lo que falle sea la base.
-            if !matches!(&dado, Err(fallo) if fallo.interno) {
-                terminar(devuelto).await;
-            }
-        }
         let codigo_de_error = match dado? {
             ConCodigo::Listo { vendedor, vence } => {
                 return Ok(VendedorConCodigo {
@@ -103,7 +91,7 @@ async fn crear_codigo(
     Ok((StatusCode::CREATED, Json(creado)))
 }
 
-/// Con el PIN del dueño bien escrito, guarda la huella de `codigo`.
+/// Con el PIN del dueño bien escrito, cuenta el código entre los del día y guarda su huella.
 async fn guardar_codigo(
     estado: &Estado,
     conexion: &Conexion,
@@ -119,11 +107,16 @@ async fn guardar_codigo(
     };
     let (suyo, pin) = ((&persona, &celular), para.pin.texto());
     let devuelto = probar_su_pin(estado, conexion, quien, suyo, pin, espera).await?;
+    // Antes de contar el código: quien no sabe el PIN no ocupa los del dueño.
+    terminar(devuelto).await;
+    let cupo = [estado.intentos.de_codigos_de_vendedores(quien.bodega)];
+    estado.intentos.contar(&cupo).await?;
     let huella = estado.intentos.huella_de_codigo(para.vendedor, codigo);
     let pide = PideElDueno {
         quien,
         sesion: &sesion.huella,
     };
+    let pide = pide.con_su_pin(&persona.pin_hash);
     let guardar = async {
         match &para.nuevo {
             Some((nombre, celular)) => {
@@ -138,7 +131,14 @@ async fn guardar_codigo(
         }
     };
     let dado = estado.en_turno_de_accesos(quien.bodega, guardar).await;
-    terminar(devuelto).await;
+    // Un número ajeno también cuenta: si no, serviría para averiguar quién tiene cuenta.
+    if !matches!(dado, Ok(ConCodigo::Listo { .. } | ConCodigo::NumeroAjeno)) {
+        let devuelto = estado.intentos.devolver(&cupo, vec![]);
+        // Con un fallo de adentro no se espera: puede que lo que falle sea la base.
+        if !matches!(&dado, Err(fallo) if fallo.interno) {
+            terminar(devuelto).await;
+        }
+    }
     dado
 }
 

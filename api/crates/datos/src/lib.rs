@@ -70,7 +70,8 @@ pub use suscripcion::{
     Deshecha, Filtro, Lugar, Pagina, PagoAnotado, SiSeDeshace, Suscrita,
 };
 pub use vendedores::{
-    ConCodigo, EstadoDeVendedor, NuevoVendedor, PideElDueno, SinAcceso, Vendedor, Vendedores,
+    ConCodigo, ConSuPin, EstadoDeVendedor, NuevoVendedor, PideElDueno, SinAcceso, Vendedor,
+    Vendedores, cambio_el_pin,
 };
 pub use ventas::{DeProducto, LineaVendida, Modo, Pago, Vendido, Venta};
 

@@ -52,6 +52,50 @@ pub struct PideElDueno<'a> {
     pub sesion: &'a Huella,
 }
 
+/// Lo mismo, con el PIN cifrado contra el que se comparó: con el candado se mira que siga siendo el suyo.
+#[derive(Clone, Copy)]
+pub struct ConSuPin<'a> {
+    pide: PideElDueno<'a>,
+    /// Vacío: no se mira. El servidor siempre lo dice.
+    anterior: Option<&'a str>,
+}
+
+impl<'a> PideElDueno<'a> {
+    pub fn con_su_pin(self, anterior: &'a str) -> ConSuPin<'a> {
+        ConSuPin {
+            pide: self,
+            anterior: Some(anterior),
+        }
+    }
+}
+
+impl<'a> From<PideElDueno<'a>> for ConSuPin<'a> {
+    fn from(pide: PideElDueno<'a>) -> Self {
+        Self {
+            pide,
+            anterior: None,
+        }
+    }
+}
+
+/// El dueño cambió su PIN mientras el pedido esperaba. Va dentro de un [`crate::Error`]; se reconoce con
+/// [`cambio_el_pin`].
+#[derive(Debug)]
+struct OtroPin;
+
+impl std::fmt::Display for OtroPin {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("el PIN cambió mientras se esperaba")
+    }
+}
+
+impl std::error::Error for OtroPin {}
+
+/// Si algo no se guardó porque el PIN ya no es el que se comparó. No es una falla.
+pub fn cambio_el_pin(error: &crate::Error) -> bool {
+    matches!(error, sqlx::Error::Decode(causa) if causa.is::<OtroPin>())
+}
+
 /// Lo que hace falta para agregar a alguien. Sin `Debug`: lleva su nombre y su celular.
 #[derive(Clone, Copy)]
 pub struct NuevoVendedor<'a> {
@@ -170,6 +214,30 @@ async fn sigue_el_dueno(
     .await
 }
 
+/// Falla si su PIN ya no es el que se comparó. Cambiarlo toma el mismo candado.
+async fn que_sea_su_pin(
+    conexion: &mut PgConnection,
+    con_pin: ConSuPin<'_>,
+) -> Result<(), sqlx::Error> {
+    let Some(anterior) = con_pin.anterior else {
+        return Ok(());
+    };
+    let es_el_suyo = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT FROM usuarios
+                           WHERE bodega_id = $1 AND id = $2 AND pin_hash = $3) AS "es_el_suyo!""#,
+        con_pin.pide.quien.bodega,
+        con_pin.pide.quien.usuario,
+        anterior
+    )
+    .fetch_one(conexion)
+    .await?;
+    if es_el_suyo {
+        Ok(())
+    } else {
+        Err(sqlx::Error::Decode(OtroPin.into()))
+    }
+}
+
 /// Le quita el lugar a quien ocupa ese número sin haber creado su PIN ni tener un código que sirva
 /// (`valores.md`, «Un número ocupado por error»). Puede ser de otra bodega, y no toma su candado.
 pub(crate) async fn soltar_numero(
@@ -252,7 +320,8 @@ async fn esta_lleno(
     Ok(van >= i64::from(plan.tope_de_vendedores()))
 }
 
-/// Lo último antes de dar un acceso nuevo. `con_candado` no dice si la bodega está en «Solo ver», y
+/// Se mira antes de dar un acceso nuevo, y antes que el número: si no, serviría para averiguar cuáles
+/// tienen cuenta. `con_candado` no dice si la bodega está en «Solo ver», y
 /// aquí nadie pasa por `Escritura::confirmar`.
 async fn en_solo_ver(conexion: &mut PgConnection, bodega: Uuid) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar!(
@@ -301,16 +370,18 @@ impl Base {
     /// los mismos datos cambia solo el código.
     pub async fn agregar_vendedor(
         &self,
-        pide: PideElDueno<'_>,
+        pide: impl Into<ConSuPin<'_>>,
         nuevo: NuevoVendedor<'_>,
         codigo: &Huella,
     ) -> Result<ConCodigo, sqlx::Error> {
-        let quien = pide.quien;
+        let con_pin = pide.into();
+        let quien = con_pin.pide.quien;
         // Al salir sin confirmar, la transacción se deshace: tampoco se suelta ningún número.
         let (mut tx, plan) = self.con_candado(quien.bodega).await?;
-        if !sigue_el_dueno(&mut tx, pide).await? {
+        if !sigue_el_dueno(&mut tx, con_pin.pide).await? {
             return Ok(ConCodigo::SesionCerrada);
         }
+        que_sea_su_pin(&mut tx, con_pin).await?;
         if plan.tope_de_vendedores() == 0 {
             return Ok(ConCodigo::SinVendedores);
         }
@@ -333,6 +404,9 @@ impl Base {
             }
             return con_su_codigo(tx, quien, nuevo.id, codigo, Accion::VendedorConCodigo).await;
         }
+        if en_solo_ver(&mut tx, quien.bodega).await? {
+            return Ok(ConCodigo::SoloVer);
+        }
         // Antes de contar: el que lo ocupa puede ser uno de los diez.
         soltar_numero(&mut tx, celular).await?;
         if esta_lleno(&mut tx, quien.bodega, plan).await? {
@@ -352,9 +426,6 @@ impl Base {
         if agregados == 0 {
             return Ok(ConCodigo::NumeroAjeno);
         }
-        if en_solo_ver(&mut tx, quien.bodega).await? {
-            return Ok(ConCodigo::SoloVer);
-        }
         con_su_codigo(tx, quien, nuevo.id, codigo, Accion::VendedorCreado).await
     }
 
@@ -362,16 +433,18 @@ impl Base {
     /// lo devuelve.
     pub async fn dar_codigo(
         &self,
-        pide: PideElDueno<'_>,
+        pide: impl Into<ConSuPin<'_>>,
         vendedor: Uuid,
         codigo: &Huella,
     ) -> Result<ConCodigo, sqlx::Error> {
-        let quien = pide.quien;
+        let con_pin = pide.into();
+        let quien = con_pin.pide.quien;
         // Al salir sin confirmar, la transacción se deshace: tampoco se suelta ningún número.
         let (mut tx, plan) = self.con_candado(quien.bodega).await?;
-        if !sigue_el_dueno(&mut tx, pide).await? {
+        if !sigue_el_dueno(&mut tx, con_pin.pide).await? {
             return Ok(ConCodigo::SesionCerrada);
         }
+        que_sea_su_pin(&mut tx, con_pin).await?;
         let guardado = sqlx::query!(
             "SELECT activo, celular FROM usuarios
               WHERE bodega_id = $1 AND id = $2 AND rol = 'vendedor' FOR NO KEY UPDATE",
@@ -387,6 +460,9 @@ impl Base {
             return Ok(ConCodigo::SinVendedores);
         }
         if !guardado.activo {
+            if en_solo_ver(&mut tx, quien.bodega).await? {
+                return Ok(ConCodigo::SoloVer);
+            }
             soltar_numero(&mut tx, &guardado.celular).await?;
             if esta_lleno(&mut tx, quien.bodega, plan).await? {
                 return Ok(ConCodigo::Lleno);
@@ -406,9 +482,6 @@ impl Base {
                 }
                 vuelve => vuelve?,
             };
-            if en_solo_ver(&mut tx, quien.bodega).await? {
-                return Ok(ConCodigo::SoloVer);
-            }
         }
         con_su_codigo(tx, quien, vendedor, codigo, Accion::VendedorConCodigo).await
     }

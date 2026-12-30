@@ -170,6 +170,9 @@ impl From<datos::Error> for Fallo {
         if datos::es_solo_ver(&error) {
             return CodigoError::SoloVer.into();
         }
+        if datos::cambio_el_pin(&error) {
+            return CodigoError::PinActualErrado.into();
+        }
         match datos::ya_no_puede(&error) {
             Some(NoPuede::SinAcceso(cierre)) => return Self::sesion_cerrada(cierre),
             Some(NoPuede::NoEsDueno) => return CodigoError::SoloDueno.into(),

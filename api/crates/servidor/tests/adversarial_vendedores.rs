@@ -10,6 +10,7 @@ mod comun;
 use axum::Router;
 use comun::panel::*;
 use comun::pin::*;
+use comun::solo_ver::SOLO_VER;
 use comun::vendedores::*;
 use comun::*;
 use serde_json::{Value, json};
@@ -208,6 +209,8 @@ async fn con_el_pin_de_antes_no_se_da_acceso(_: PgPoolOptions, conexion: PgConne
         if codigo.par() != PIN_ACTUAL_ERRADO {
             mal.push(format!("{n}: {} {}", codigo.estado, codigo.texto));
         }
+        // Y no gastó ninguno de los 20.
+        prueba.quedan_contados(0).await;
     }
     assert!(mal.is_empty(), "{mal:#?}");
 }
@@ -414,7 +417,7 @@ async fn ninguna_direccion_disfrazada_ensena_un_costo(
 // --- Mirando el código ---
 
 /// Alguien con el celular abierto del dueño y sin su PIN manda 25 pedidos juntos, y hacen fila. El dueño, desde
-/// otro celular y con su PIN, no recibe «Hoy se crearon 20 códigos»: hoy no se creó ninguno.
+/// otro celular y con su PIN, recibe su código, y los errados no le gastaron ninguno: le quedan los otros 19.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn pines_errados_en_fila_no_ocupan_los_codigos_del_dueno(
     _: PgPoolOptions,
@@ -445,45 +448,193 @@ async fn pines_errados_en_fila_no_ocupan_los_codigos_del_dueno(
             tokio::spawn(async move { dar_codigo_con(&app, &robada, 1, OTRO_PIN).await })
         })
         .collect();
-    let contados = "SELECT coalesce(max(cardinality(fallos)), 0)::text FROM intentos_ingreso";
-    while prueba.filas(contados).await != ["20"]
-        && errados.iter().filter(|p| p.is_finished()).count() < 5
-    {
-        reloj.vuelta(&prueba).await;
-    }
-    let bueno = tokio::spawn(async move { dar_codigo(&otro_servidor, &suya, 1).await });
+    let detenido = reloj.se_detienen_de("mb_%", &prueba, 1, &errados).await;
+    assert!(detenido, "ninguno llegó a contar su error");
+    let bueno = {
+        let (app, suya) = (otro_servidor.clone(), suya.clone());
+        tokio::spawn(async move { dar_codigo(&app, &suya, 1).await })
+    };
     while !bueno.is_finished() {
         reloj.vuelta(&prueba).await;
     }
+    assert!(errados.iter().all(|p| !p.is_finished()), "siguen en fila");
     fila.rollback().await.unwrap();
-    reloj.hasta_el_ultimo(&prueba, errados).await;
+    let errados = reloj.hasta_el_ultimo(&prueba, errados).await;
     let bueno = bueno.await.unwrap();
     assert_eq!(bueno.estado, 201, "{}", bueno.texto);
+    // Cuatro errados más hasta el bloqueo, y los otros 21 ni se comparan. Ninguno habla de códigos.
+    let comparados = errados.iter().filter(|r| r.par() == PIN_ACTUAL_ERRADO);
+    assert_eq!(comparados.count(), 4);
+    for r in errados.iter().filter(|r| r.par() != PIN_ACTUAL_ERRADO) {
+        r.espera(DEMASIADOS_INTENTOS);
+    }
+    for n in 2..=20 {
+        let r = dar_codigo(&otro_servidor, &suya, 1).await;
+        assert_eq!(r.estado, 201, "el código {n}: {}", r.texto);
+    }
+    let r = dar_codigo(&otro_servidor, &suya, 1).await;
+    r.espera(DEMASIADOS_CODIGOS);
 }
 
-/// Con la prueba gratis vencida, agregar un número sin cuenta da `solo_ver` y uno con cuenta,
-/// `numero_de_otra_cuenta`: también ahí se averiguan 20 al día como mucho.
+/// Números de toda clase, vistos desde la bodega 1: de un dueño, de una vendedora con PIN, de dos sin PIN (con un
+/// código que sirve y con uno que venció), y dos sin cuenta.
+struct Ajenos {
+    numeros: Vec<String>,
+    /// Los vendedores sin acceso de la 1 que tuvieron cada número.
+    antes: Vec<u32>,
+}
+
+async fn con_ajenos(prueba: &Prueba) -> Ajenos {
+    prueba.bodega_al_dia(3).await;
+    let numeros: Vec<String> = (0..5).map(|n| format!("90050000{n}")).collect();
+    let numeros = [vec![celular_de(3)], numeros].concat();
+    let antes: Vec<u32> = (50..).take(numeros.len()).collect();
+    for (n, celular) in antes.iter().zip(&numeros) {
+        // Sin acceso en la 1 antes de que lo tenga otra cuenta.
+        prueba
+            .sql(&format!(
+                "INSERT INTO usuarios (bodega_id, id, celular, rol, pin_hash, nombre, activo)
+                 VALUES ('{}', '{}', '{celular}', 'vendedor', '{HASH_DE_PIN}', 'Luz', false)",
+                bodega_id(1),
+                vendedor_id(*n)
+            ))
+            .await;
+    }
+    prueba.con_vendedor(3, 31, ("Ana", &numeros[1])).await;
+    prueba.por_entrar(3, 32, ("Eva", &numeros[2])).await;
+    prueba.por_entrar(3, 33, ("Bety", &numeros[3])).await;
+    prueba.codigo_puesto(&numeros[3], CODIGO).await;
+    prueba.creado_hace("25 hours").await;
+    prueba.codigo_puesto(&numeros[2], CODIGO).await;
+    // Los dos últimos no tienen cuenta.
+    Ajenos { numeros, antes }
+}
+
+/// Todos los números, agregándolos y devolviéndole el acceso a quien lo tuvo, reciben `esperado`; y no queda nada
+/// que los distinga: ni una fila, ni la bitácora, ni un código contado.
+async fn no_se_distinguen(prueba: &Prueba, app: &Router, dueno: &str, a: &Ajenos, esperado: Fallo) {
+    prueba.olvidar_intentos().await;
+    let antes = prueba.foto_sin_intentos().await;
+    // Más de 20 en total: si alguno contara, al final daría 429.
+    for vuelta in 0..3 {
+        for (i, celular) in a.numeros.iter().enumerate() {
+            let caso = format!("vuelta {vuelta}, número {i}");
+            let n = 100 + u32::try_from(i).unwrap();
+            let r = agregar(app, dueno, n, ("Luz", celular)).await;
+            assert_eq!(r.par(), esperado, "agregar, {caso}");
+            prueba.quedan_contados(0).await;
+            let r = dar_codigo(app, dueno, a.antes[i]).await;
+            assert_eq!(r.par(), esperado, "devolver, {caso}");
+            prueba.quedan_contados(0).await;
+            assert_eq!(prueba.foto_sin_intentos().await, antes, "{caso}");
+        }
+    }
+}
+
+/// Con la prueba gratis vencida no se averigua qué números tienen cuenta: con ella o sin ella, la misma respuesta,
+/// y nada distinto queda contado ni guardado.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn en_solo_ver_tampoco_se_averiguan_numeros(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
     let (app, dueno) = bodega(&prueba).await;
-    prueba.bodega_al_dia(3).await;
+    let ajenos = con_ajenos(&prueba).await;
     prueba.vencer_hace(&bodega_id(1), DIA).await;
-    let mut averiguados = 0;
-    for n in 0..30 {
-        let r = agregar(&app, &dueno, 100 + n, ("Luz", &format!("9005{n:05}"))).await;
-        if r.estado == 429 {
-            break;
-        }
-        averiguados += 1;
+    no_se_distinguen(&prueba, &app, &dueno, &ajenos, SOLO_VER).await;
+}
+
+/// Lo mismo con los 10 vendedores puestos, y en Básico: ninguno de los dos llega a decir algo del número.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn con_el_tope_lleno_o_en_basico_no_se_averiguan_numeros(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = Prueba::nueva(conexion);
+    let (app, dueno) = bodega(&prueba).await;
+    let ajenos = con_ajenos(&prueba).await;
+    for n in 3..=10 {
+        let celular = format!("9006{n:05}");
+        prueba.con_vendedor(1, n, ("Otro", &celular)).await;
     }
-    // Y sigue distinguiendo al que sí tiene.
-    let r = agregar(&app, &dueno, 200, ("Luz", &celular_de(3))).await;
-    assert!(
-        averiguados <= 20,
-        "supo de {averiguados} números que no tienen cuenta, y del que tiene: {}",
-        r.texto
-    );
+    no_se_distinguen(&prueba, &app, &dueno, &ajenos, TOPE_DE_VENDEDORES).await;
+    let suya = bodega_id(1);
+    prueba
+        .sql(&format!("UPDATE usuarios SET activo = false, por_plan = true WHERE bodega_id = '{suya}' AND rol = 'vendedor' AND activo"))
+        .await;
+    prueba
+        .sql(&format!(
+            "UPDATE bodegas SET plan = 'basico' WHERE id = '{suya}'"
+        ))
+        .await;
+    no_se_distinguen(&prueba, &app, &dueno, &ajenos, PLAN_SIN_VENDEDORES).await;
+}
+
+/// Con su PIN y a la vez, en dos servidores: códigos para María y números ajenos. Entre los dos cuentan 20, ni uno
+/// más; y los que fallan por otra cosa no le quitan ninguno.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn a_la_vez_tampoco_se_pasa_de_veinte(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let prueba = Prueba::nueva(conexion);
+    let (app, dueno) = bodega(&prueba).await;
+    prueba.bodega_al_dia(3).await;
+    let servidores = [app, prueba.servidor(CLAVE)];
+    // Ya van 10 de los 20.
+    for _ in 0..10 {
+        dar_codigo(&servidores[0], &dueno, 1).await.json(201);
+    }
+    let mut reloj = RelojDetenido::nuevo();
+    let mut pedidos = Vec::new();
+    for n in 0..24u32 {
+        let (app, dueno) = (servidores[(n % 2) as usize].clone(), dueno.clone());
+        pedidos.push(tokio::spawn(async move {
+            if n % 4 < 2 {
+                dar_codigo(&app, &dueno, 1).await
+            } else {
+                agregar(&app, &dueno, 60, ("Luz", &celular_de(3))).await
+            }
+        }));
+        reloj.vuelta(&prueba).await;
+    }
+    let respuestas = reloj.hasta_el_ultimo(&prueba, pedidos).await;
+    let cuentan = respuestas
+        .iter()
+        .filter(|r| r.estado == 201 || r.par() == NUMERO_DE_OTRA_CUENTA)
+        .count();
+    assert_eq!(cuentan, 10, "{:?}", estados(&respuestas));
+    for r in respuestas
+        .iter()
+        .filter(|r| r.estado != 201 && r.par() != NUMERO_DE_OTRA_CUENTA)
+    {
+        r.espera(DEMASIADOS_CODIGOS);
+    }
+    let creados = "SELECT count(*)::text FROM bitacora WHERE accion = 'vendedor_con_codigo'";
+    let creados: usize = prueba.filas(creados).await[0].parse().unwrap();
+    let buenos = respuestas.iter().filter(|r| r.estado == 201).count();
+    assert_eq!(creados, 10 + buenos);
+}
+
+/// La base se cae a la mitad, con el PIN ya comparado y el código ya contado: no queda ningún acceso, y el código
+/// contado se devuelve cuando la base vuelve.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn si_falla_al_guardar_se_devuelve_el_codigo_contado(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = Prueba::nueva(conexion);
+    let (app, dueno) = bodega(&prueba).await;
+    quitar(&app, &dueno, 1).await.json(200);
+    romper(&prueba, "codigos_de_pin").await;
+    let antes = prueba.foto_sin_intentos().await;
+    for _ in 0..3 {
+        assert_eq!(dar_codigo(&app, &dueno, 1).await.par(), NO_DISPONIBLE);
+        let r = agregar(&app, &dueno, 70, ("Luz", NADIE)).await;
+        assert_eq!(r.par(), NO_DISPONIBLE);
+    }
+    prueba.quedan_contados(0).await;
+    assert_eq!(prueba.foto_sin_intentos().await, antes);
+    reparar(&prueba, "codigos_de_pin").await;
+    for n in 1..=20 {
+        let r = dar_codigo(&app, &dueno, 1).await;
+        assert_eq!(r.estado, 201, "el código {n}: {}", r.texto);
+    }
 }
 
 /// Tres bodegas se quitan números entre sí a la vez, mientras una da un código y alguien usa el suyo justo al

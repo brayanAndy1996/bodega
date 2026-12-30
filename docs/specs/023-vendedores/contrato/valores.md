@@ -103,7 +103,7 @@ Es el de la 021: 12 cifras, 24 horas, una vez, y nada cambia hasta usarlo. **Es 
 | `sin_acceso` | se lo quitaron |
 | `sin_acceso_por_plan` | la bodega bajó a Básico |
 
-`nombre`: uno puesto a mano antes de la 023 no tiene; sale «Vendedor».
+`nombre`: uno puesto a mano antes de la 023 no tiene; sale «Vendedor», aquí y en `persona` de «Celulares abiertos». Vacío ahí es el dueño. Igual en `anoto`.
 
 `usado`: el uso más nuevo de cualquiera de sus sesiones, o vacío.
 

@@ -10,10 +10,10 @@ mod comun;
 
 use axum::Router;
 use comun::{
-    BODEGA, CELULAR, CLAVE, Fallo, PIN, Prueba, Respuesta, VENTA_NO_EXISTE, anular, cambiar_pin,
-    cliente_id, con, correccion, corregir, efectivo, fiado, guardar, id, linea, listar,
-    listar_clientes, llegada, otro_monto, pagar, pedir, por_monto, por_peso, recibir, reloj, salir,
-    vender, venta_id, yape,
+    BODEGA, CELULAR, CLAVE, Fallo, PIN, Prueba, Respuesta, SESION_CERRADA, VENTA_NO_EXISTE, anular,
+    cambiar_pin, cliente_id, con, correccion, corregir, efectivo, fiado, guardar, id, linea,
+    listar, listar_clientes, llegada, otro_monto, pagar, pedir, por_monto, por_peso, recibir,
+    reloj, salir, vender, venta_id, yape,
 };
 use serde_json::{Value, json};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
@@ -683,18 +683,20 @@ async fn la_semana_de_los_dos_celulares(_: PgPoolOptions, conexion: PgConnectOpt
     }
 }
 
-/// Básico. El celular 1 pasa del vendedor al dueño y otra vez al vendedor, siempre sin señal, y
-/// también se usó en otra bodega. Al final entrega todo junto con la última sesión, y cada venta es
+/// Negocio: en Básico un vendedor no entra (spec 023). El celular 1 pasa del vendedor al dueño y otra vez al
+/// vendedor, cada uno sale antes de prestarlo, siempre sin señal, y también se usó en otra bodega. Al final entrega todo junto con la última sesión, y cada venta es
 /// de quien la hizo (CA-1, CA-2, CA-7, CA-9 y CA-12).
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn el_celular_de_mano_en_mano(_: PgPoolOptions, conexion: PgConnectOptions) {
-    let casa = Mundo::nuevo(conexion, "basico").await;
+    let casa = Mundo::nuevo(conexion, "negocio").await;
     casa.prueba.cuenta(OTRA_BODEGA, OTRO_DUENO).await;
 
     let vende_antes = casa.entra(VENDEDOR, 1, casa.el(1, 8, 0)).await;
-    // El dueño entra en el 2, y el día siguiente, en el 1.
-    let cierra_al_vendedor = casa.el(2, 13, 0);
-    let dueno_2 = casa.entra(CELULAR, 2, cierra_al_vendedor).await;
+    // El vendedor sale cuando el dueño entra en el 2. El dueño sale de ahí el día siguiente, y entra en el 1.
+    let sale_el_vendedor = casa.el(2, 13, 0);
+    assert_eq!(salir(&casa.app, &vende_antes).await.estado, 204);
+    let dueno_2 = casa.entra(CELULAR, 2, sale_el_vendedor).await;
+    assert_eq!(salir(&casa.app, &dueno_2).await.estado, 204);
     let dueno_1 = casa.entra(CELULAR, 1, casa.el(3, 8, 0)).await;
     let cuando = casa.el(3, 10, 0);
     casa.cuenta(
@@ -782,8 +784,9 @@ async fn el_celular_de_mano_en_mano(_: PgPoolOptions, conexion: PgConnectOptions
     casa.son_de(VENDEDOR, &[1, 2, 5, 6, 7]).await;
     casa.son_de(CELULAR, &[3, 4, 8]).await;
 
+    assert_eq!(salir(&casa.app, &vende).await.estado, 204);
     let dueno_2 = casa.entra(CELULAR, 2, casa.el(5, 20, 0)).await;
-    casa.afuera(&vende, ENTRARON_EN_OTRO).await;
+    casa.afuera(&vende, SESION_CERRADA).await;
     let r = pagar(&casa.app, &dueno_2, ROSA, 1, 800, "efectivo").await;
     r.json(201);
     casa.ubica(casa.el(5, 21, 0)).await;
@@ -800,14 +803,14 @@ async fn el_celular_de_mano_en_mano(_: PgPoolOptions, conexion: PgConnectOptions
         &[
             v7.sale(300, &[hora_corregida(v7.hecha)])
                 .a_las(entra_el_vendedor),
-            v5.sale(250, &[tras_un_cierre(cierra_al_vendedor, true)]),
+            v5.sale(250, &[tras_un_cierre(sale_el_vendedor, true)]),
             v4.sale(450, &[tras_un_cierre(sale_el_dueno, true)]),
             v1.sale(
                 570,
                 &[llego_tras_contar(&[("Pan inventado", "unidad", 4)], 0)],
             )
             .anulada(),
-            v2.sale(300, &[tras_un_cierre(cierra_al_vendedor, true)]),
+            v2.sale(300, &[tras_un_cierre(sale_el_vendedor, true)]),
         ],
     )
     .await;

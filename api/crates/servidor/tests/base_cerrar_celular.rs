@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use axum::Router;
 use comun::panel::{DEL_PANEL, SIN_SESION_DEL_PANEL};
+use comun::vendedores::SIN_VENDEDORES_POR_EL_PLAN;
 use comun::*;
 use datos::Base;
 use secrecy::SecretString;
@@ -55,6 +56,9 @@ async fn ca_06_la_lista_dice_lo_que_hay_en_su_orden(_: PgPoolOptions, conexion: 
     let prueba = Prueba::nueva(conexion);
     prueba.cuenta(BODEGA, CELULAR).await;
     prueba.vendedor(BODEGA, VENDEDOR).await;
+    prueba
+        .sql("UPDATE usuarios SET nombre = 'María' WHERE rol = 'vendedor'")
+        .await;
     prueba.cuenta(OTRA_BODEGA, OTRO_CELULAR).await;
     let ahora = reloj();
     let abierta =
@@ -95,7 +99,8 @@ async fn ca_06_la_lista_dice_lo_que_hay_en_su_orden(_: PgPoolOptions, conexion: 
     let celulares = [
         mio.en_lista(true),
         del_2.en_lista(false),
-        del_4.en_lista(false),
+        // Dice quién es si entró un vendedor (spec 023). En el 2, la sesión más nueva es del dueño.
+        con(del_4.en_lista(false), "persona", "María"),
         del_3.en_lista(false),
         del_5.en_lista(false),
         del_6.en_lista(false),
@@ -106,7 +111,7 @@ async fn ca_06_la_lista_dice_lo_que_hay_en_su_orden(_: PgPoolOptions, conexion: 
             .sql(&format!("UPDATE bodegas SET plan = '{plan}'"))
             .await;
         // Comparar el cuerpo entero dice también que no trae nada más: ni token, ni número, ni
-        // persona, ni `dispositivo`.
+        // `dispositivo`.
         let r = ver_celulares(&app, &token).await;
         assert_eq!(
             r.json(200),
@@ -525,7 +530,7 @@ async fn ca_12_el_motivo_solo_lo_sabe_quien_trae_ese_token(
         (13, CELULAR, "salir", SESION_CERRADA),
         // La bodega quedó en Básico desde el panel (spec 020).
         (15, CELULAR, "cambio_de_plan", CERRADA_POR_EL_PLAN),
-        (16, VENDEDOR, "cambio_de_plan", CERRADA_POR_EL_PLAN),
+        (16, VENDEDOR, "cambio_de_plan", SIN_VENDEDORES_POR_EL_PLAN),
         // De una persona que ya no está.
         (8, OTRO_CELULAR, "cerrado_por_el_dueno", SESION_CERRADA),
         (9, OTRO_CELULAR, "otro_celular", SESION_CERRADA),
@@ -956,7 +961,10 @@ async fn ca_15_ca_25_migrar_una_base_de_la_011(_: PgPoolOptions, conexion: PgCon
     datos::MIGRADOR.run(&prueba.admin).await.unwrap();
 
     let antes = con_las_columnas_de_la_014(con_la_columna_de_la_013(antes));
-    assert_eq!(sin_las_columnas_de_la_022(prueba.foto(None).await), antes);
+    assert_eq!(
+        sin_las_columnas_de_la_022(sin_las_columnas_de_la_023(prueba.foto(None).await)),
+        antes
+    );
     let app = prueba.servidor(CLAVE);
     for (n, token) in (1..).zip(&tokens) {
         let esperado = if n <= 7 {

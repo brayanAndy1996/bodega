@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 use axum::Router;
 use comun::panel::*;
 use comun::pin::*;
+use comun::vendedores::{BODEGA_LIBERADA, SIN_VENDEDORES_POR_EL_PLAN};
 use comun::*;
 use serde_json::{Value, json};
 use sqlx::Row;
@@ -43,6 +44,8 @@ struct Persona {
     pin: String,
     dueno: bool,
     activa: bool,
+    /// Perdió el acceso porque la bodega bajó a Básico: lo que ya vendió no se marca.
+    por_plan: bool,
 }
 
 #[derive(Clone)]
@@ -178,6 +181,9 @@ impl Cuaderno {
             .filter(|&p| self.personas[p].pin == pin)
             .ok_or(CREDENCIALES_INVALIDAS)?;
         let Persona { bodega, dueno, .. } = self.personas[quien];
+        if !dueno && self.bodegas[&bodega].0 == "basico" {
+            return Err(CREDENCIALES_INVALIDAS);
+        }
         let mut cerrados = 0;
         if cerrando && dueno {
             for otro in self.abiertos(bodega) {
@@ -288,8 +294,14 @@ impl Cuaderno {
                 .collect();
             assert_eq!(del_dueno.len(), 1, "el cuaderno no sabe cuál usó último");
             self.cierra("cambio_de_plan", ahora, |c, s| {
-                c.bodega_de(s) == bodega && c.sesiones[s].aparato != del_dueno[0]
+                let suya = c.personas[c.sesiones[s].persona].dueno;
+                c.bodega_de(s) == bodega && !(suya && c.sesiones[s].aparato == del_dueno[0])
             });
+            // Los vendedores se quedan sin acceso, y volver a Negocio no se lo devuelve (spec 023).
+            let vende = |p: &&mut Persona| p.bodega == bodega && !p.dueno && p.activa;
+            for persona in self.personas.iter_mut().filter(vende) {
+                (persona.activa, persona.por_plan) = (false, true);
+            }
         }
         self.bodegas.insert(bodega, (plan, true));
     }
@@ -303,6 +315,9 @@ impl Cuaderno {
             return Ok(());
         };
         Err(match (*motivo, self.personas[*persona].activa) {
+            // A un vendedor se le dice otra cosa, aunque ya no tenga acceso (spec 023).
+            ("numero_liberado", _) if !self.personas[*persona].dueno => BODEGA_LIBERADA,
+            ("cambio_de_plan", _) if !self.personas[*persona].dueno => SIN_VENDEDORES_POR_EL_PLAN,
             ("numero_liberado", _) => CERRADA_POR_NUMERO_LIBERADO,
             ("pin_restablecido", true) => CERRADA_POR_PIN_RESTABLECIDO,
             ("otro_celular", true) => CERRADA_POR_OTRO_CELULAR,
@@ -351,7 +366,7 @@ impl Cuaderno {
         let sin_acceso = envia.cierre.filter(|(_, motivo)| {
             envia.apartada.is_some()
                 || *motivo == "cerrado_por_el_dueno"
-                || !self.personas[envia.persona].activa
+                || !(self.personas[envia.persona].activa || self.personas[envia.persona].por_plan)
         });
         let cierre = tras.or(sin_acceso.map(|(en, _)| envia.apartada.unwrap_or(en)));
         let anotada = Anotada {
@@ -470,6 +485,7 @@ impl Mundo {
             pin: pin.to_owned(),
             dueno,
             activa: true,
+            por_plan: false,
         });
     }
 
@@ -477,6 +493,18 @@ impl Mundo {
     async fn vendedor(&mut self, bodega: u32, celular: &str) {
         self.prueba.vendedor(&bodega_id(bodega), celular).await;
         self.persona(bodega, celular, PIN, false);
+    }
+
+    /// El dueño, con esa sesión y su PIN, le da un código a quien quedó sin acceso por el plan. No lo usa.
+    async fn devuelve_el_acceso(&mut self, sesion: usize, celular: &str, pin: &str) {
+        let (aparato, token) = self.quien(sesion);
+        let ruta = self.prueba.ruta_de_su_codigo(celular, "Luis").await;
+        let cuerpo = Some(json!({ "pin": pin }));
+        let r = pedir(&self.desde(aparato), "POST", &ruta, Some(&token), cuerpo).await;
+        assert_eq!(r.json(201)["vendedor"]["estado"], "con_acceso");
+        let suya = |p: &&mut Persona| p.celular == celular && p.por_plan;
+        let persona = self.cuaderno.personas.iter_mut().find(suya).unwrap();
+        (persona.activa, persona.por_plan) = (true, false);
     }
 
     /// Registra su bodega. Falso si ese número ya tiene cuenta.
@@ -1289,16 +1317,16 @@ async fn un_codigo_y_dos_cambios_de_plan(_: PgPoolOptions, conexion: PgConnectOp
     let del_viejo_1 = m.guarda_leches(2, 1, 1);
     m.pasa(HORA).await;
 
-    // Pagan Básico. Sale Luis, y lo que ya había vendido entra sin marca.
+    // Pagan Básico. Sale Luis, y lo que ya había vendido entra sin marca. Ya no puede entrar: lo que siguió
+    // vendiendo sin saberlo va marcado, y el dueño sigue adentro.
     assert!(m.paga((1, 1), "basico").await);
     m.cuadra().await;
     m.pasa(10 * MINUTO).await;
     let de_luis_2 = m.guarda(3, 210);
     assert_eq!(m.envia(luis_1, &de_luis_1).await, Llega::SinMarca);
     m.pasa(20 * MINUTO).await;
-    // Luis entra, y sale el dueño, que sigue vendiendo sin saberlo.
-    let luis_2 = m.entra((DE_LUIS, VENDEDOR, PIN)).await.unwrap();
-    assert_eq!(m.envia(luis_2, &de_luis_2).await, Llega::Marcada);
+    assert_eq!(m.entra((DE_LUIS, VENDEDOR, PIN)).await, None);
+    assert_eq!(m.envia(luis_1, &de_luis_2).await, Llega::Marcada);
     m.pasa(2 * HORA).await;
     let del_viejo_2 = m.guarda(4, 330);
     let de_luis_3 = m.guarda(5, 770);
@@ -1311,13 +1339,13 @@ async fn un_codigo_y_dos_cambios_de_plan(_: PgPoolOptions, conexion: PgConnectOp
     assert_eq!(m.cuaderno.abiertos(1), [NUEVO]);
     // El viejo ya no entrega con lo que tenía; Luis, que es otra persona, sí.
     assert_eq!(m.envia(viejo, &del_viejo_2).await, Llega::NoEntrega);
-    assert_eq!(m.envia(luis_2, &de_luis_3).await, Llega::SinMarca);
+    assert_eq!(m.envia(luis_1, &de_luis_3).await, Llega::Marcada);
     let del_nuevo = m.guarda_leches(6, 1, 4);
     m.pasa(HORA).await;
-    // Vuelve al viejo con su PIN nuevo: ahora sí, marcada, porque ya lo habían sacado. Y sale el nuevo.
+    // Vuelve al viejo con su PIN nuevo: ahora sí. Y sale el nuevo.
     assert_eq!(m.entra((VIEJO, DUENO, PIN)).await, None);
     let viejo_2 = m.entra((VIEJO, DUENO, PIN_NUEVO)).await.unwrap();
-    assert_eq!(m.envia(viejo_2, &del_viejo_2).await, Llega::Marcada);
+    assert_eq!(m.envia(viejo_2, &del_viejo_2).await, Llega::SinMarca);
     assert_eq!(m.envia(nuevo_1, &del_nuevo).await, Llega::SinMarca);
     m.cuadra().await;
 
@@ -1328,6 +1356,10 @@ async fn un_codigo_y_dos_cambios_de_plan(_: PgPoolOptions, conexion: PgConnectOp
     let ahora = m.ahora();
     m.cuaderno.queda_en(1, "negocio", ahora);
     assert!(!m.libera(1).await);
+    m.cuadra().await;
+    // Luis necesita que el dueño le devuelva el acceso. Entra con el PIN que ya tenía.
+    assert_eq!(m.entra((DE_LUIS, VENDEDOR, PIN)).await, None);
+    m.devuelve_el_acceso(viejo_2, VENDEDOR, PIN_NUEVO).await;
     m.cuadra().await;
     let luis_3 = m.entra((DE_LUIS, VENDEDOR, PIN)).await.unwrap();
     let nuevo_2 = m.entra((NUEVO, DUENO, PIN_NUEVO)).await.unwrap();
@@ -1367,7 +1399,7 @@ async fn un_codigo_y_dos_cambios_de_plan(_: PgPoolOptions, conexion: PgConnectOp
     assert_eq!(m.envia(viejo_3, &una).await, Llega::SinMarca);
     m.cuadra().await;
     // 900 + 450 + 210 + 330 + 770 + 1 800 + 640 + 125 + 80 + 450. De leche: 2 + 1 + 4 + 1.
-    assert_eq!(m.ventas(), ["1: 1 2 3* 4* 5 6 7 8* 9* 11 = 5755"]);
+    assert_eq!(m.ventas(), ["1: 1 2 3* 4 5* 6 7 8* 9* 11 = 5755"]);
     assert_eq!(m.quedan_leches(1).await, "42");
     assert_eq!(
         m.quien_entra(&[DUENO, VENDEDOR], &[PIN, PIN_NUEVO, OTRO_PIN])

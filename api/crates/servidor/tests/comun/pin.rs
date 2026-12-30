@@ -3,12 +3,16 @@
 //!
 //! Las 24 horas no se esperan: se mueve la hora guardada ([`Prueba::creado_hace`]).
 
+use std::net::Ipv4Addr;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::time::{Duration, Instant};
 
 use axum::Router;
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::task::JoinHandle;
 
 use super::panel::{Sembrada, bodega_id, celular_de, inventada, ruta_bodega};
@@ -209,13 +213,27 @@ impl RelojDetenido {
         cuantos: usize,
         pedidos: &[JoinHandle<T>],
     ) -> bool {
-        let detenidos = "SELECT count(*)::text FROM pg_stat_activity
-                          WHERE datname = current_database() AND usename = 'mb_plataforma'
-                            AND wait_event_type = 'Lock'";
+        self.se_detienen_de("mb_plataforma", prueba, cuantos, pedidos)
+            .await
+    }
+
+    /// Lo mismo, con los que esperan con ese rol. `mb_%`: con cualquiera de los del servidor.
+    pub async fn se_detienen_de<T>(
+        &mut self,
+        rol: &str,
+        prueba: &Prueba,
+        cuantos: usize,
+        pedidos: &[JoinHandle<T>],
+    ) -> bool {
+        let detenidos = format!(
+            "SELECT count(*)::text FROM pg_stat_activity
+              WHERE datname = current_database() AND usename LIKE '{rol}'
+                AND wait_event_type = 'Lock'"
+        );
         loop {
             // Primero estos: uno que terminó ya no está detenido.
             let terminados = pedidos.iter().filter(|p| p.is_finished()).count();
-            let hay: usize = prueba.filas(detenidos).await[0].parse().unwrap();
+            let hay: usize = prueba.filas(&detenidos).await[0].parse().unwrap();
             if hay >= cuantos {
                 return true;
             }
@@ -295,4 +313,36 @@ pub fn del_dueno(n: u32, codigo: &str, a: u32) -> Value {
 /// [`del_dueno`] con otro PIN.
 pub fn con_otro_pin(cuerpo: Value, pin: &str) -> Value {
     con(cuerpo, "nuevo", pin)
+}
+
+/// Un paso entre el servidor y la base que cuenta las veces que se le pregunta algo.
+pub async fn paso_que_cuenta(destino: u16) -> (u16, Arc<AtomicUsize>) {
+    let escucha = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+        .await
+        .unwrap();
+    let puerto = escucha.local_addr().unwrap().port();
+    let preguntas = Arc::new(AtomicUsize::new(0));
+    let cuenta = Arc::clone(&preguntas);
+    tokio::spawn(async move {
+        loop {
+            let (de_aqui, _) = escucha.accept().await.unwrap();
+            let de_alla = tokio::net::TcpStream::connect((Ipv4Addr::LOCALHOST, destino))
+                .await
+                .unwrap();
+            let (mut lee, mut escribe) = de_aqui.into_split();
+            let (mut responde, mut pregunta) = de_alla.into_split();
+            let cuenta = Arc::clone(&cuenta);
+            tokio::spawn(async move { tokio::io::copy(&mut responde, &mut escribe).await });
+            tokio::spawn(async move {
+                let mut trozo = [0; 8192];
+                while let Ok(n @ 1..) = lee.read(&mut trozo).await {
+                    cuenta.fetch_add(1, Ordering::SeqCst);
+                    if pregunta.write_all(&trozo[..n]).await.is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+    });
+    (puerto, preguntas)
 }

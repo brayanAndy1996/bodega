@@ -21,9 +21,16 @@ const DEMASIADOS_INGRESOS: Freno = ("demasiados_ingresos", "Entraste muchas vece
 /// Lo que responde a quien entra en la bodega 1, con cuántos cerró o sin decirlo.
 #[track_caller]
 fn entro(r: &Respuesta, cerrados: Option<u32>) -> String {
+    entro_como(r, "dueno", cerrados)
+}
+
+/// Lo mismo, con ese rol.
+#[track_caller]
+fn entro_como(r: &Respuesta, rol: &str, cerrados: Option<u32>) -> String {
     let token = r.token(201);
     let mut esperado = json!({
         "token": token, "bodega": { "id": bodega_id(1), "nombre": "Bodega inventada" },
+        "rol": rol,
     });
     if let Some(cerrados) = cerrados {
         esperado["celulares_cerrados"] = json!(cerrados);
@@ -215,7 +222,11 @@ async fn ca_09_con_pin_errado_o_un_vendedor_ninguno(_: PgPoolOptions, conexion: 
     assert_eq!(r.par(), CREDENCIALES_INVALIDAS);
     assert_eq!(prueba.foto_sin_intentos().await, antes);
 
-    entro(&entrar_cerrando(&app, VENDEDOR, 3).await, Some(0));
+    entro_como(
+        &entrar_cerrando(&app, VENDEDOR, 3).await,
+        "vendedor",
+        Some(0),
+    );
     assert_eq!(prueba.sin_cerrar().await, [1, 2, 3]);
     assert_eq!(prueba.anotaron("celular_cerrado").await, [""; 0]);
     // Con la bodega llena, él recibe el 409 de siempre.
@@ -224,9 +235,13 @@ async fn ca_09_con_pin_errado_o_un_vendedor_ninguno(_: PgPoolOptions, conexion: 
     let r = entrar_cerrando(&app, VENDEDOR, 6).await;
     assert_eq!(tope(&r), json!([]));
     assert_eq!(prueba.sin_cerrar().await, [1, 2, 3, 4, 5]);
-    // En Básico, entrar cierra los demás como siempre: no es porque lo haya pedido.
+    // En Básico un vendedor no entra, y no cierra a nadie (spec 023). El dueño, como siempre: no es porque lo haya
+    // pedido.
     prueba.sql("UPDATE bodegas SET plan = 'basico'").await;
-    entro(&entrar_cerrando(&app, VENDEDOR, 2).await, Some(0));
+    let r = entrar_cerrando(&app, VENDEDOR, 2).await;
+    assert_eq!(r.par(), CREDENCIALES_INVALIDAS);
+    assert_eq!(prueba.sin_cerrar().await, [1, 2, 3, 4, 5]);
+    entro(&entrar_con(&app, (DUENO, PIN), 2, json!({})).await, None);
     assert_eq!(prueba.sin_cerrar().await, [2]);
     let otro = "SELECT DISTINCT motivo_cierre FROM sesiones WHERE cerrada_en IS NOT NULL";
     assert_eq!(prueba.filas(otro).await, ["otro_celular"]);

@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 
 use axum::Router;
 use comun::panel::*;
+use comun::vendedores::SIN_VENDEDORES_POR_EL_PLAN;
 use comun::*;
 use datos::Base;
 use serde_json::{Value, json};
@@ -830,11 +831,12 @@ async fn cinco_celulares_venden_mientras_cambia_el_plan(
     for (r, total) in respuestas[1..].iter().zip([900, 1_200, 1_500]) {
         assert_eq!(r.json(201)["total"], total);
     }
-    // Queda el último que usó el dueño, con lo que haya abierto en él, y no el último que se usó.
+    // Queda el último que usó el dueño, y no el último que se usó. Lo de Beto se cierra también en ese: en Básico
+    // no hay vendedores (spec 023).
     let cerrados = [
         "1|cambio_de_plan",
         "2|-",
-        "2|-",
+        "2|cambio_de_plan",
         "3|cambio_de_plan",
         "4|cambio_de_plan",
         "5|cambio_de_plan",
@@ -846,10 +848,12 @@ async fn cinco_celulares_venden_mientras_cambia_el_plan(
     // Media hora después, los que no tenían internet se enteran, y entregan.
     m.son_las("2024-03-05 19:00:00").await;
     let ahora = "2024-03-05 19:00:00";
-    for token in [&vieja, &ana_tres, &beto, &ana_cinco] {
-        assert_eq!(listar(&m.app, token).await.par(), CERRADA_POR_EL_PLAN);
+    assert_eq!(listar(&m.app, &vieja).await.par(), CERRADA_POR_EL_PLAN);
+    for token in [&ana_tres, &beto, &ana_cinco, &prestado] {
+        let r = listar(&m.app, token).await;
+        assert_eq!(r.par(), SIN_VENDEDORES_POR_EL_PLAN);
     }
-    for token in [&del_dueno, &prestado, &vecina, &vecino] {
+    for token in [&del_dueno, &vecina, &vecino] {
         assert_eq!(listar(&m.app, token).await.estado, 200);
     }
     for (v, token, cuantos, hecha) in [
@@ -874,34 +878,45 @@ async fn cinco_celulares_venden_mientras_cambia_el_plan(
     let r = vender(&m.app, &ana_cinco, 10, tarde).await;
     assert_eq!(r.par(), FUERA_DE_PLAZO);
 
-    // Ana entra en el suyo: en Básico, sale el del dueño. Renovar Básico, y repetirlo, no cierra nada.
+    // Ana ya no entra, y no saca al dueño. Renovar Básico, y repetirlo, no cierra nada.
     m.son_las("2024-03-12 08:00:00").await;
-    let ana = m.entra(ANA, 3).await;
-    assert_eq!(
-        listar(&m.app, &del_dueno).await.par(),
-        CERRADA_POR_OTRO_CELULAR
-    );
+    let r = entrar(&m.app, ANA, 3, json!({})).await;
+    assert_eq!(r.par(), CREDENCIALES_INVALIDAS);
+    assert_eq!(listar(&m.app, &del_dueno).await.estado, 200);
     m.son_las("2024-03-20 08:00:00").await;
     m.paga((1, 2, "basico", 1, 3_000), "2024-05-10").await;
     let otra_vez = datos_de_activacion("basico", 1, 3_000, "2024-04-10");
     let r = activar(&m.app, &m.token, (1, 1), otra_vez).await;
     assert_eq!(ficha_de(&r), m.esperada(1));
-    assert_eq!(m.prueba.sin_cerrar().await, [3, 11, 12]);
+    assert_eq!(m.prueba.sin_cerrar().await, [2, 11, 12]);
     let cuerpo = m.vendida(6, "2024-03-20 07:59:00", "2024-03-20 08:00:00");
-    vender(&m.app, &ana, 11, cuerpo).await.json(201);
+    vender(&m.app, &del_dueno, 11, cuerpo).await.json(201);
 
-    // Sube a Negocio: no revive ninguno. Entran Beto y el dueño, y el dueño sale.
+    // Sube a Negocio: no revive ninguno. El dueño les da un código, y con eso entran con su PIN de siempre. Él
+    // entra en otro, y sale de los dos.
     m.son_las("2024-04-01 08:00:00").await;
     m.paga((1, 3, "negocio", 1, 5_000), "2024-06-10").await;
-    assert_eq!(m.prueba.sin_cerrar().await, [3, 11, 12]);
-    assert_eq!(listar(&m.app, &beto).await.par(), CERRADA_POR_EL_PLAN);
+    assert_eq!(m.prueba.sin_cerrar().await, [2, 11, 12]);
+    let r = entrar(&m.app, BETO, 4, json!({})).await;
+    assert_eq!(r.par(), CREDENCIALES_INVALIDAS);
+    for (celular, nombre) in [(ANA, "Ana"), (BETO, "Beto")] {
+        let ruta = m.prueba.ruta_de_su_codigo(celular, nombre).await;
+        let cuerpo = Some(json!({ "pin": PIN }));
+        let r = pedir(&m.app, "POST", &ruta, Some(&del_dueno), cuerpo).await;
+        assert_eq!(r.json(201)["vendedor"]["estado"], "con_acceso");
+    }
+    let r = listar(&m.app, &beto).await;
+    assert_eq!(r.par(), SIN_VENDEDORES_POR_EL_PLAN);
+    let ana = m.entra(ANA, 3).await;
     let beto_otra_vez = m.entra(BETO, 4).await;
     let dueno_otra_vez = m.entra(&dueno, 1).await;
-    assert_eq!(m.prueba.sin_cerrar().await, [1, 3, 4, 11, 12]);
-    assert_eq!(salir(&m.app, &dueno_otra_vez).await.estado, 204);
+    assert_eq!(m.prueba.sin_cerrar().await, [1, 2, 3, 4, 11, 12]);
+    for token in [&dueno_otra_vez, &del_dueno] {
+        assert_eq!(salir(&m.app, token).await.estado, 204);
+    }
 
-    // El administrador se arrepiente al otro día y vuelve a Básico. El dueño no tiene ninguno abierto:
-    // queda el último que usó alguien, que es el de Ana, aunque Beto entró después.
+    // El administrador se arrepiente al otro día y vuelve a Básico. El dueño no tiene ninguno abierto, y los
+    // vendedores salen otra vez: no queda ninguno.
     m.son_las("2024-04-02 20:00:00").await;
     m.usada(&beto_otra_vez, "2024-04-02 08:00:00").await;
     m.usada(&ana, "2024-04-02 19:00:00").await;
@@ -909,10 +924,10 @@ async fn cinco_celulares_venden_mientras_cambia_el_plan(
     let al_final = [
         "1|cambio_de_plan",
         "1|salir",
-        "2|otro_celular",
-        "2|otro_celular",
+        "2|salir",
+        "2|cambio_de_plan",
         "3|cambio_de_plan",
-        "3|-",
+        "3|cambio_de_plan",
         "4|cambio_de_plan",
         "4|cambio_de_plan",
         "5|cambio_de_plan",
@@ -930,7 +945,8 @@ async fn cinco_celulares_venden_mientras_cambia_el_plan(
         2_100,
     );
     let cuerpo = m.vendida(8, "2024-04-02 20:09:00", ahora);
-    vender(&m.app, &ana, 13, cuerpo).await.json(201);
+    let r = vender(&m.app, &ana, 13, cuerpo).await;
+    entregada(&r, 201, 13, 2_400);
     vender(&m.app, &vecina, 14, de_la_vecina(9, ahora))
         .await
         .json(201);
@@ -942,8 +958,8 @@ async fn cinco_celulares_venden_mientras_cambia_el_plan(
                FROM sesiones WHERE motivo_cierre = 'cambio_de_plan' ORDER BY cerrada_en",
         )
         .await;
-    assert_eq!(cierres[..4], ["2024-03-05 18:30:00"; 4]);
-    assert_eq!(cierres[4..], ["2024-04-02 20:00:00"]);
+    assert_eq!(cierres[..5], ["2024-03-05 18:30:00"; 5]);
+    assert_eq!(cierres[5..], ["2024-04-02 20:00:00"; 2]);
 
     // Cada venta, con su hora, su persona y sus marcas.
     let cierre = Some(ms("2024-03-05 18:30:00"));
@@ -955,9 +971,15 @@ async fn cinco_celulares_venden_mientras_cambia_el_plan(
         (7, "2024-03-05 18:29:59", BETO, None),
         (8, "2024-03-05 18:50:00", BETO, cierre),
         (9, "2024-03-05 17:00:00", ANA, None),
-        (11, "2024-03-20 07:59:00", ANA, None),
+        (11, "2024-03-20 07:59:00", &*dueno, None),
         (12, "2024-04-02 19:30:00", BETO, None),
-        (13, "2024-04-02 20:09:00", ANA, None),
+        // 9 minutos después del segundo cierre.
+        (
+            13,
+            "2024-04-02 20:09:00",
+            ANA,
+            Some(ms("2024-04-02 20:00:00")),
+        ),
         (14, "2024-04-02 20:10:00", &*celular_de(2), None),
     ] {
         let quedo = m.prueba.quedo(v).await.unwrap();

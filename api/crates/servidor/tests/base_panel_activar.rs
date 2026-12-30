@@ -7,6 +7,7 @@ mod comun;
 
 use axum::Router;
 use comun::panel::*;
+use comun::vendedores::SIN_VENDEDORES_POR_EL_PLAN;
 use comun::*;
 use serde_json::{Value, json};
 use sqlx::AssertSqlSafe;
@@ -578,9 +579,9 @@ async fn abierta(prueba: &Prueba, n: u32, celular: &str, donde: u32, hace: i64) 
     prueba.abrir(&sesion).await
 }
 
-/// Al quedar en Básico con 3 celulares queda el último que usó el dueño, con todas sus sesiones, aunque el
-/// vendedor haya usado otro después. Lo vendido en los demás entra sin marca, y la app dice por qué se
-/// cerró. Volver a Negocio no los reabre.
+/// Al quedar en Básico con 3 celulares queda el último que usó el dueño, con todas las suyas, aunque el vendedor
+/// haya usado otro después. Las de los vendedores se cierran, también en ese celular (spec 023). Lo vendido en los
+/// demás entra sin marca, y la app dice por qué se cerró. Volver a Negocio no los reabre.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_13_en_basico_queda_el_ultimo_que_uso_el_dueno(
     _: PgPoolOptions,
@@ -614,21 +615,30 @@ async fn ca_13_en_basico_queda_el_ultimo_que_uso_el_dueno(
     assert_eq!(quedo(&r)[0], "basico");
     assert_eq!(
         prueba.motivos().await,
-        ["1|cambio_de_plan", "2|-", "2|-", "3|cambio_de_plan"]
+        [
+            "1|cambio_de_plan",
+            "2|-",
+            "2|cambio_de_plan",
+            "3|cambio_de_plan"
+        ]
     );
-    for token in [&ultimo, &prestado] {
-        assert_eq!(listar(&app, token).await.estado, 200);
-    }
-    for (v, token) in [(1, &viejo), (2, &del_vendedor)] {
-        assert_eq!(listar(&app, token).await.par(), CERRADA_POR_EL_PLAN);
+    assert_eq!(listar(&app, &ultimo).await.estado, 200);
+    for (v, token, mensaje) in [
+        (1, &viejo, CERRADA_POR_EL_PLAN),
+        (2, &del_vendedor, SIN_VENDEDORES_POR_EL_PLAN),
+        (3, &prestado, SIN_VENDEDORES_POR_EL_PLAN),
+    ] {
+        assert_eq!(listar(&app, token).await.par(), mensaje);
         let r = vender(&app, token, v, vendida.clone()).await;
         entregada(&r, 201, v, 300);
         assert_eq!(prueba.quedo(v).await.unwrap().marcas, [""; 0]);
     }
 
-    // Repetir el pago no cierra nada más: el vendedor entró de nuevo, y sigue.
+    // El vendedor ya no entra, y no le cierra nada al dueño.
     let r = entrar(&app, VENDEDOR, 3, json!({})).await;
-    let del_vendedor = r.token(201);
+    assert_eq!(r.par(), CREDENCIALES_INVALIDAS);
+    // Repetir el pago no cierra nada más: el dueño entró en otro, y sigue.
+    let otro = entrar(&app, &dueno, 3, json!({})).await.token(201);
     let motivos = prueba.motivos().await;
     let datos = r#"{"plan":"basico","meses":1,"monto":3000,"ultimo_dia":""}"#;
     let mut datos: Value = serde_json::from_str(datos).unwrap();
@@ -636,7 +646,7 @@ async fn ca_13_en_basico_queda_el_ultimo_que_uso_el_dueno(
     datos["ultimo_dia"] = pagos["activaciones"][0]["ultimo_dia"].clone();
     activar(&app, &admin, (1, 1), datos).await.json(200);
     assert_eq!(prueba.motivos().await, motivos);
-    assert_eq!(listar(&app, &del_vendedor).await.estado, 200);
+    assert_eq!(listar(&app, &otro).await.estado, 200);
 
     // Volver a Negocio no abre ninguno.
     deshacer(&app, &admin, (1, 1)).await.json(200);
@@ -725,22 +735,21 @@ async fn ca_13_si_otro_entra_a_la_vez_queda_uno(_: PgPoolOptions, conexion: PgCo
     assert!(cruces > 0, "ninguna ronda llegó a cruzarse");
 }
 
-/// Renovar en Básico no cierra ningún celular, tampoco si el único abierto es el del vendedor y el dueño usó
-/// otro. Deshacer esa renovación tampoco.
+/// Renovar en Básico no cierra ningún celular, aunque haya dos abiertos. Deshacer esa renovación tampoco. Aquí el
+/// único abierto era el de un vendedor: desde la 023, en Básico no hay ninguno.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_13_renovar_basico_no_cierra_ninguno(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = Prueba::nueva(conexion);
     let app = prueba.servidor(CLAVE);
     let admin = prueba.con_administrador().await;
     prueba.sembrar(&inventada(1)).await;
-    prueba.vendedor(&bodega_id(1), VENDEDOR).await;
     activar_un_mes(&app, &admin, (1, 1), "basico")
         .await
         .json(200);
-    // El vendedor entró después que el dueño, que en Básico quedó cerrado.
+    // El dueño entró en el 2 después que en el 1, que en Básico quedó cerrado.
     abierta(&prueba, 1, &celular_de(1), 1, 5).await;
     prueba.cerrada(1, "otro_celular", reloj() - MINUTO).await;
-    let del_vendedor = abierta(&prueba, 2, VENDEDOR, 2, 1).await;
+    let del_2 = abierta(&prueba, 2, &celular_de(1), 2, 1).await;
     let como_estaban = ["1|otro_celular", "2|-"];
 
     let r = activar_un_mes(&app, &admin, (1, 2), "basico").await;
@@ -750,7 +759,7 @@ async fn ca_13_renovar_basico_no_cierra_ninguno(_: PgPoolOptions, conexion: PgCo
     assert_eq!(quedo(&r)[0], "basico");
     assert_eq!(prueba.motivos().await, como_estaban, "al deshacer");
 
-    // Aunque el dueño tenga otro abierto: renovar no cierra, ni siquiera entonces.
+    // Aunque tenga otro abierto: renovar no cierra, ni siquiera entonces.
     abierta(&prueba, 3, &celular_de(1), 3, 10).await;
     activar_un_mes(&app, &admin, (1, 3), "basico")
         .await
@@ -760,7 +769,7 @@ async fn ca_13_renovar_basico_no_cierra_ninguno(_: PgPoolOptions, conexion: PgCo
         ["1|otro_celular", "2|-", "3|-"],
         "con dos abiertos"
     );
-    assert_eq!(listar(&app, &del_vendedor).await.par(), SIN_PRODUCTOS);
+    assert_eq!(listar(&app, &del_2).await.par(), SIN_PRODUCTOS);
 }
 
 /// Activar en Negocio no cierra ningún celular, tampoco si ya estaba en Negocio.

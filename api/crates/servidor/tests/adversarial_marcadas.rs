@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use axum::Router;
+use comun::vendedores::RETIRADO;
 use comun::*;
 use serde_json::{Value, json};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
@@ -164,7 +165,7 @@ async fn el_token_cerrado_solo_vende(_: PgPoolOptions, conexion: PgConnectOption
     let otra = vender(&app, &cerrada, 1, con(suya.clone(), "total", 451)).await;
     assert_eq!(otra.par(), VENTA_YA_GUARDADA);
     let antes = prueba.foto(None).await;
-    assert_eq!(anular(&app, &cerrada, 1).await.par(), SESION_CERRADA);
+    assert_eq!(anular(&app, &cerrada, 1).await.par(), RETIRADO);
     let venta_1 = ruta_venta(1);
     let mayusculas = venta_1.replace("7e47a000", "7E47A000");
     for (metodo, ruta) in [

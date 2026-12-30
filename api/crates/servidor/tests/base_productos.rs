@@ -1212,7 +1212,8 @@ async fn ca_09_migrar_conserva_todo_menos_la_leche(_: PgPoolOptions, conexion: P
         assert_eq!(bodega.pop(), Some('}'));
         bodega.push_str(", \"revisadas_hasta\": 0}");
     }
-    assert_eq!(lo_demas(&prueba).await, antes);
+    let quedo = sin_las_columnas_de_la_023(lo_demas(&prueba).await);
+    assert_eq!(quedo, antes);
     assert_eq!(
         prueba.filas("SELECT count(*)::text FROM productos").await,
         ["0"]

@@ -1012,7 +1012,7 @@ async fn ca_15_migrar_una_base_de_la_013(_: PgPoolOptions, conexion: PgConnectOp
     datos::MIGRADOR.run(&prueba.admin).await.unwrap();
 
     assert_eq!(
-        sin_las_columnas_de_la_022(prueba.foto(None).await),
+        sin_las_columnas_de_la_022(sin_las_columnas_de_la_023(prueba.foto(None).await)),
         con_las_columnas_de_la_017(con_las_columnas_de_la_014(antes))
     );
     let app = prueba.servidor(CLAVE);

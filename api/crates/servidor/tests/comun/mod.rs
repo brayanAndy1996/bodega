@@ -8,6 +8,7 @@ pub mod fotos;
 pub mod panel;
 pub mod pin;
 pub mod solo_ver;
+pub mod vendedores;
 
 use std::collections::BTreeSet;
 use std::fs::File;
@@ -1187,7 +1188,8 @@ impl Prueba {
         .await
     }
 
-    /// Un vendedor de esa bodega: todavía ninguna ruta lo crea.
+    /// Un vendedor de esa bodega, como los que se ponían a mano antes de la 023: con PIN y sin nombre. Los que nacen
+    /// por la ruta los pone [`Prueba::con_vendedor`].
     pub async fn vendedor(&self, bodega: &str, celular: &str) {
         self.sql(&format!(
             "INSERT INTO usuarios (bodega_id, celular, rol, pin_hash)
@@ -1580,6 +1582,50 @@ pub fn sin_las_columnas_de_la_022(mut foto: Vec<String>) -> Vec<String> {
         fila.push(')');
     }
     foto
+}
+
+/// La foto de una base migrada a la 023, sin lo que gana cada fila: una persona, su nombre, vacío, y si perdió el
+/// acceso por el plan, que no; una venta, quién la entregó, vacío; y un costo, su llegada, que se llena al migrar.
+/// Sirve para las filas como texto, `usuarios (…)`. Falla si alguna trae otra cosa.
+pub fn sin_las_columnas_de_la_023(mut foto: Vec<String>) -> Vec<String> {
+    for fila in &mut foto {
+        if let Some(sin) = fila.strip_suffix(",,f)")
+            && fila.starts_with("usuarios (")
+        {
+            *fila = format!("{sin})");
+        } else if fila.starts_with("ventas (") || fila.starts_with("costos (") {
+            let coma = fila.rfind(',').unwrap();
+            let ida = fila.split_off(coma);
+            let ida = ida[1..].trim_end_matches(')');
+            let una_llegada = fila.starts_with("costos (") && ida.len() == 36;
+            assert!(ida.is_empty() || una_llegada, "{ida}");
+            fila.push(')');
+        } else {
+            assert!(!fila.starts_with("usuarios ("), "ganó otra cosa: {fila}");
+        }
+    }
+    foto
+}
+
+/// El servidor de hoy lee y escribe las columnas de la 0020 y la 0021. Para sembrar con él una base de antes, se le
+/// prestan, con sus permisos. Hay que quitarlas antes de sacar la foto y de migrar.
+pub async fn prestar_las_columnas_de_la_023(admin: &PgPool) {
+    let orden = "ALTER TABLE usuarios ADD COLUMN nombre text,
+                     ADD COLUMN por_plan boolean NOT NULL DEFAULT false;
+                 ALTER TABLE ventas ADD COLUMN entrego_id uuid;
+                 ALTER TABLE costos ADD COLUMN llegada_id uuid;
+                 GRANT SELECT (bodega_id, id, rol, activo, nombre) ON usuarios TO mb_tienda;
+                 GRANT INSERT (entrego_id) ON ventas TO mb_tienda;
+                 GRANT INSERT (llegada_id) ON costos TO mb_tienda";
+    sqlx::raw_sql(orden).execute(admin).await.unwrap();
+}
+
+pub async fn quitar_las_columnas_de_la_023(admin: &PgPool) {
+    let orden = "ALTER TABLE usuarios DROP COLUMN nombre, DROP COLUMN por_plan;
+                 ALTER TABLE ventas DROP COLUMN entrego_id;
+                 ALTER TABLE costos DROP COLUMN llegada_id;
+                 REVOKE SELECT ON usuarios FROM mb_tienda";
+    sqlx::raw_sql(orden).execute(admin).await.unwrap();
 }
 
 /// El servidor de hoy lee las columnas de la 0019. Para sembrar con él una base de antes, se le
@@ -2740,7 +2786,7 @@ pub fn estados(respuestas: &[Respuesta]) -> Vec<u16> {
 pub const MINUTO: i64 = 60_000;
 pub const DIA: i64 = 24 * 60 * MINUTO;
 
-/// Por qué se cierra una sesión. `retirado` lo pondrá la 023: hoy solo se pone a mano.
+/// Por qué se cierra una sesión.
 pub const CIERRES: [&str; 5] = [
     "salir",
     "otro_celular",
@@ -2816,11 +2862,11 @@ pub struct Abierta<'a> {
 }
 
 impl Abierta<'_> {
-    /// Como la dice la lista, si es la única de su celular.
+    /// Como la dice la lista, si es la única de su celular y es del dueño.
     pub fn en_lista(&self, este: bool) -> Value {
         json!({
             "id": sesion_id(self.n), "modelo": self.modelo, "entro": self.entro,
-            "usado": self.usado, "este": este,
+            "usado": self.usado, "este": este, "persona": null,
         })
     }
 }
@@ -3096,6 +3142,11 @@ impl Programa {
     /// Todo lo que el programa escribió hasta ahora.
     pub fn registro(&self) -> String {
         std::fs::read_to_string(&self.registro).unwrap()
+    }
+
+    /// Su número de proceso.
+    pub fn proceso(&self) -> u32 {
+        self.hijo.id()
     }
 
     /// Espera a que atienda pedidos.

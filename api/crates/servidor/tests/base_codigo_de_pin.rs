@@ -229,7 +229,7 @@ async fn ca_02_puede_ser_el_mismo_pin_de_antes(_: PgPoolOptions, conexion: PgCon
     let r = usar(&app, con_otro_pin(del_dueno(1, CODIGO, 2), PIN)).await;
     let nueva = r.token(201);
     let campos: Vec<String> = r.json(201).as_object().unwrap().keys().cloned().collect();
-    assert_eq!(campos, ["bodega", "restablecido", "token"]);
+    assert_eq!(campos, ["bodega", "restablecido", "rol", "token"]);
     // Es un PIN nuevo en todo lo demás: el código se gasta y las otras sesiones se cierran.
     assert_eq!(prueba.codigos().await, [""; 0]);
     let r = listar(&app, &abierta).await;

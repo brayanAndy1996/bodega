@@ -293,8 +293,13 @@ async fn ca_03_en_basico_entra_el_nuevo_y_sale_el_anterior(
     assert_eq!(lista["tope"], 1);
     assert_eq!(cuales(&lista["celulares"]).len(), 1);
 
-    // Un vendedor también ocupa el lugar, y ese motivo es el mismo aunque el dueño haya elegido.
-    entrar(&app, VENDEDOR, 3, json!({})).await.token(201);
+    // Un vendedor no entra, y no le cierra nada al dueño (spec 023).
+    let r = entrar(&app, VENDEDOR, 3, json!({})).await;
+    assert_eq!(r.par(), CREDENCIALES_INVALIDAS);
+    assert_eq!(prueba.sin_cerrar().await, [2]);
+
+    // Ese motivo es el mismo aunque el dueño haya elegido.
+    entrar(&app, CELULAR, 3, json!({})).await.token(201);
     let r = salir(&app, &segundo).await;
     assert_eq!(r.par(), CERRADA_POR_OTRO_CELULAR);
     let el_de_3 = prueba

@@ -1244,7 +1244,10 @@ async fn ca_17_migrar_una_base_de_la_004(_: PgPoolOptions, conexion: PgConnectOp
     datos::MIGRADOR.run(&prueba.admin).await.unwrap();
 
     let antes = con_las_columnas_de_la_014(con_la_columna_de_la_013(antes));
-    assert_eq!(sin_las_columnas_de_la_022(prueba.filas(todo).await), antes);
+    assert_eq!(
+        sin_las_columnas_de_la_022(sin_las_columnas_de_la_023(prueba.filas(todo).await)),
+        antes
+    );
     let app = prueba.servidor(CLAVE);
     let queso = json!({
         "id": id(2), "codigo": "96385074", "nombre": "Queso inventado", "se_vende_por": "kilo",

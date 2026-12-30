@@ -1412,7 +1412,10 @@ async fn ca_13_migrar_una_base_de_la_005(_: PgPoolOptions, conexion: PgConnectOp
 
     let antes = con_la_columna_de_la_013(con_la_columna_de_la_009(antes));
     let antes = con_las_columnas_de_la_017(con_las_columnas_de_la_014(antes));
-    assert_eq!(sin_las_columnas_de_la_022(prueba.foto(None).await), antes);
+    assert_eq!(
+        sin_las_columnas_de_la_022(sin_las_columnas_de_la_023(prueba.foto(None).await)),
+        antes
+    );
     let app = prueba.servidor(CLAVE);
     for token in &tokens {
         let guardada = vender(&app, token, 1, co_01()).await.json(201);

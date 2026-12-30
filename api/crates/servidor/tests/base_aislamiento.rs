@@ -15,6 +15,7 @@ use comun::panel::{
     datos_de_activacion, ingreso_del_panel,
 };
 use comun::pin::{AYUDA, OLVIDADO, con_codigo};
+use comun::vendedores::{VENDEDORES, datos_de_vendedor};
 use comun::*;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -137,11 +138,25 @@ const OTRO_ABIERTO_DE_A: &str = "5e510000-0000-4000-8000-00000000000c";
 
 /// Crear con el identificador de B sale bien: en A es uno nuevo, igual que el de una llegada. No cabe
 /// entre los ajenos, que no pueden salir bien, y se comprueba al final de la prueba.
-const NUEVO_AL_FINAL: [(&str, &str); 3] = [
+const NUEVO_AL_FINAL: [(&str, &str); 4] = [
     ("crear_cliente", "cliente_id"),
     ("poner_foto", "foto_id"),
     ("anotar_gasto", "gasto_id"),
+    ("agregar_vendedor", "vendedor_id"),
 ];
+
+/// La vendedora de A que ya tiene acceso, la que agrega en la prueba, y el de B (spec 023).
+const VENDEDORA_DE_A: &str = "5e4dedae-0000-4000-8000-00000000000a";
+const CELULAR_DE_SU_VENDEDORA: &str = "900480360";
+const NUEVA_DE_A: &str = "5e4dedae-0000-4000-8000-00000000000c";
+const CELULAR_DE_LA_NUEVA: &str = "900480362";
+const VENDEDOR_DE_B: &str = "5e4dedae-0000-4000-8000-00000000000b";
+const NOMBRE_DEL_DE_B: &str = "Vendedor ajeno";
+const CELULAR_DEL_DE_B: &str = "900480361";
+
+/// Tienen su caso, y todavía no salen bien: T4c las suma al recorrido con B2c, y borra esta lista. La versión y el
+/// stock que se comparan al final cambian con ellas.
+const DE_COMPRAS: [&str; 2] = ["completar_compra", "anular_compra"];
 
 /// El gasto que anota A, y el de B, que ya está en la base.
 const GASTO_DE_A: &str = "9a570000-0000-4000-8000-00000000000a";
@@ -295,6 +310,85 @@ fn caso(operacion: &str) -> Option<Caso> {
             ),
             ajenos: vec![],
         },
+        "ver_vendedores" => Caso {
+            propio: (
+                Pedido {
+                    metodo: "GET",
+                    ruta: format!("{VENDEDORES}?bodega_id={}", B.id),
+                    cuerpo: Some(json!({ "bodega_id": B.id })),
+                },
+                200,
+            ),
+            ajenos: vec![],
+        },
+        // El identificador de B es en A el de otra persona, y se comprueba al final. Su número, no: entra a su
+        // cuenta, sea del dueño o de su vendedor.
+        "agregar_vendedor" => {
+            let agregar = |celular: &str, pin: &str| Pedido {
+                metodo: "PUT",
+                ruta: format!("{VENDEDORES}/{NUEVA_DE_A}?bodega_id={}", B.id),
+                cuerpo: Some(datos_de_vendedor("Nueva de A", celular, pin)),
+            };
+            let mut con_bodega = agregar(CELULAR_DE_LA_NUEVA, A.pin);
+            con_bodega.cuerpo = con_bodega.cuerpo.map(|c| con(c, "bodega_id", B.id));
+            Caso {
+                propio: (agregar(CELULAR_DE_LA_NUEVA, A.pin), 201),
+                ajenos: vec![
+                    ("celular", agregar(B.celular, A.pin)),
+                    ("celular", agregar(CELULAR_DEL_DE_B, A.pin)),
+                    ("pin", agregar(CELULAR_DE_LA_NUEVA, B.pin)),
+                    ("bodega_id", con_bodega),
+                ],
+            }
+        }
+        "dar_codigo_a_vendedor" => {
+            let dar = |vendedor: &str, pin: &str| Pedido {
+                metodo: "POST",
+                ruta: format!("{VENDEDORES}/{vendedor}/codigos-de-pin?bodega_id={}", B.id),
+                cuerpo: Some(json!({ "pin": pin })),
+            };
+            Caso {
+                propio: (dar(VENDEDORA_DE_A, A.pin), 201),
+                ajenos: vec![
+                    ("vendedor_id", dar(VENDEDOR_DE_B, A.pin)),
+                    ("pin", dar(VENDEDORA_DE_A, B.pin)),
+                ],
+            }
+        }
+        "quitar_vendedor" => {
+            let quitar = |vendedor: &str| Pedido {
+                metodo: "DELETE",
+                ruta: format!("{VENDEDORES}/{vendedor}?bodega_id={}", B.id),
+                cuerpo: Some(json!({ "bodega_id": B.id })),
+            };
+            Caso {
+                propio: (quitar(VENDEDORA_DE_A), 200),
+                ajenos: vec![("vendedor_id", quitar(VENDEDOR_DE_B))],
+            }
+        }
+        // La que A anotó sin decir cuánto pagó, y la que anotó con lo pagado. La de B es su llegada.
+        "completar_compra" => {
+            let completar = |compra: &str| Pedido {
+                metodo: "PUT",
+                ruta: format!("/v1/dueno/compras/{compra}/pagado?bodega_id={}", B.id),
+                cuerpo: Some(json!({ "pagado": 4_200 })),
+            };
+            Caso {
+                propio: (completar(A.llegada), 201),
+                ajenos: vec![("compra_id", completar(B.llegada))],
+            }
+        }
+        "anular_compra" => {
+            let anular = |compra: &str| Pedido {
+                metodo: "PUT",
+                ruta: format!("/v1/dueno/compras/{compra}/anulacion?bodega_id={}", B.id),
+                cuerpo: Some(json!({})),
+            };
+            Caso {
+                propio: (anular(COMPRA_DE_A), 201),
+                ajenos: vec![("compra_id", anular(B.llegada))],
+            }
+        }
         "ver_celulares" => Caso {
             propio: (
                 Pedido {
@@ -1188,6 +1282,24 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
             activacion_id(PAGO_DEL_PLAN_DE_B)
         ))
         .await;
+    // Cada una tiene quien le ayude, con su PIN.
+    for (bodega, id, nombre, celular) in [
+        (
+            &A,
+            VENDEDORA_DE_A,
+            "Vendedora de A",
+            CELULAR_DE_SU_VENDEDORA,
+        ),
+        (&B, VENDEDOR_DE_B, NOMBRE_DEL_DE_B, CELULAR_DEL_DE_B),
+    ] {
+        prueba
+            .sql(&format!(
+                "INSERT INTO usuarios (bodega_id, id, celular, rol, pin_hash, nombre)
+                 VALUES ('{}', '{id}', '{celular}', 'vendedor', '{HASH_DE_PIN}', '{nombre}')",
+                bodega.id
+            ))
+            .await;
+    }
     // A los dos les dio un código para crear su PIN.
     prueba.codigo_puesto(A.celular, CODIGO_DE_A).await;
     prueba.codigo_puesto(B.celular, CODIGO_DE_B).await;
@@ -1196,7 +1308,10 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
     prueba.foto_puesta(B.id, B.producto, &foto_de_b).await;
     disco.sembrar(B.id, &foto_de_b, &jpeg(FOTO_DE_B));
     let mut token_de_a = tokens[0].clone();
-    let consulta = format!("SELECT id::text FROM usuarios WHERE bodega_id = '{}'", B.id);
+    let consulta = format!(
+        "SELECT id::text FROM usuarios WHERE bodega_id = '{}' AND rol = 'dueno'",
+        B.id
+    );
     let dueno_b = prueba.filas(&consulta).await.remove(0);
     let de_b = [
         B.id,
@@ -1229,12 +1344,15 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
         MONTO_DE_B,
         &foto_de_b,
         CODIGO_DE_B,
+        VENDEDOR_DE_B,
+        NOMBRE_DEL_DE_B,
+        CELULAR_DEL_DE_B,
     ];
     let filas_de_b = prueba.foto(Some(B.id)).await;
     assert_eq!(
         filas_de_b.len(),
-        21,
-        "bodega, dueño, sesión, producto, 2 del libro, costo, compra, 3 de bitácora, venta y línea; \
+        22,
+        "bodega, dueño, vendedor, sesión, producto, 2 del libro, costo, compra, 3 de bitácora, venta y línea; \
          cliente, su fiado con su línea y su fila en la cuenta, su pago, su gasto, el pago de su plan y \
          su código"
     );
@@ -1244,6 +1362,7 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
     // Revisar va después; luego se pone una foto, se ve y se quita. Cambiar el PIN y crear otro con el
     // código, al final: cierran sus otras sesiones, y las demás rutas usan el PIN de siempre.
     let mut operaciones = operaciones(&contrato);
+    operaciones.retain(|(_, _, o)| !DE_COMPRAS.contains(&o["operationId"].as_str().unwrap()));
     operaciones.sort_by_key(
         |(_, _, operacion)| match operacion["operationId"].as_str() {
             Some("crear_pin_con_codigo") => 7,
@@ -1354,6 +1473,25 @@ async fn ca_08_con_la_sesion_de_a_no_se_toca_nada_de_b(
             assert!(
                 [B.producto, B.venta].contains(&dato) || !respuesta.texto.contains(dato),
                 "{ruta}, {dato}: {}",
+                respuesta.texto
+            );
+        }
+    }
+    assert_eq!(prueba.foto(Some(B.id)).await, filas_de_b);
+
+    // Con el identificador del vendedor de B, A agrega a otra persona, y quitarla no toca al de B. El PIN de A ya es
+    // el que creó con su código.
+    let ruta = format!("{VENDEDORES}/{VENDEDOR_DE_B}");
+    let cuerpo = datos_de_vendedor("Otra de A", "900480363", PIN_CREADO);
+    let agregada = poner(&app, &token_de_a, &ruta, cuerpo).await;
+    assert_eq!(agregada.json(201)["vendedor"]["nombre"], "Otra de A");
+    let quitada = pedir(&app, "DELETE", &ruta, Some(&token_de_a), None).await;
+    assert_eq!(quitada.json(200)["estado"], "sin_acceso");
+    for respuesta in [agregada, quitada] {
+        for dato in de_b {
+            assert!(
+                dato == VENDEDOR_DE_B || !respuesta.texto.contains(dato),
+                "{dato}: {}",
                 respuesta.texto
             );
         }

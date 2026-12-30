@@ -16,6 +16,7 @@ use comun::panel::{
 };
 use comun::pin::{AYUDA, OTRO_PIN, con_codigo, crear_codigo, las_cifras, liberar, usar};
 use comun::solo_ver::*;
+use comun::vendedores::{ROSA, VENDEDORES, dar_codigo, datos_de_vendedor, quitar, ruta_vendedor};
 use comun::*;
 use serde_json::{Value, json};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
@@ -319,7 +320,10 @@ fn fila_de(operacion: &str) -> Option<Clase> {
         | "anular_pago"
         | "anular_venta"
         | "anotar_gasto"
-        | "quitar_gasto" => Clase::NoEntra,
+        | "quitar_gasto"
+        | "agregar_vendedor"
+        | "completar_compra"
+        | "anular_compra" => Clase::NoEntra,
         "vender" => Clase::Regla,
         "crear_etiquetas"
         | "revisar_ventas_marcadas"
@@ -329,6 +333,9 @@ fn fila_de(operacion: &str) -> Option<Clase> {
         | "cambiar_pin"
         | "crear_pin_con_codigo"
         | "cerrar_celular"
+        // A quien ya tiene acceso. Devolvérselo a quien no, tampoco entra: `base_vendedores.rs`.
+        | "dar_codigo_a_vendedor"
+        | "quitar_vendedor"
         | "panel_ingresar"
         | "panel_salir"
         | "panel_buscar_bodegas"
@@ -339,6 +346,9 @@ fn fila_de(operacion: &str) -> Option<Clase> {
         _ => return None,
     })
 }
+
+/// Las que no entran y todavía no tienen su pedido en [`los_que_no_entran`]: se los pone T4c, y borra esta lista.
+const DE_COMPRAS: [&str; 2] = ["completar_compra", "anular_compra"];
 
 /// Cada operación del contrato con su clase. Un `GET` solo lee.
 fn clasificadas(contrato: &Value) -> Vec<(String, Option<Clase>)> {
@@ -531,6 +541,11 @@ fn los_que_no_entran(hoy: &str) -> Vec<Pedido> {
             format!("{}/anulacion", ruta_gasto(1)),
             json!({}),
         ),
+        put(
+            "agregar_vendedor",
+            ruta_vendedor(9),
+            datos_de_vendedor("Rosa", ROSA, PIN),
+        ),
     ]
 }
 
@@ -566,13 +581,14 @@ async fn ca_02_en_solo_ver_no_se_guarda_nada_y_lo_demas_sigue(
         hoy,
     } = &m;
     let pedidos = los_que_no_entran(hoy);
-    let cubiertos: BTreeSet<String> = pedidos.iter().map(|p| p.operacion.to_owned()).collect();
+    let mut cubiertos: BTreeSet<String> = pedidos.iter().map(|p| p.operacion.to_owned()).collect();
+    cubiertos.extend(DE_COMPRAS.map(str::to_owned));
     assert_eq!(
         cubiertos,
         de_clase(Clase::NoEntra),
         "cada una con su pedido"
     );
-    assert_eq!(pedidos.len(), 14);
+    assert_eq!(pedidos.len(), 15);
 
     // Sobra un archivo: tampoco se borra.
     disco.sembrar(bodega, &foto_id(99), &jpeg(99));
@@ -588,9 +604,9 @@ async fn ca_02_en_solo_ver_no_se_guarda_nada_y_lo_demas_sigue(
                 if del_dueno { SOLO_DUENO } else { SOLO_VER },
             ),
         ] {
-            let antes = (prueba.sin_sesiones().await, disco.todo());
+            let antes = (sin_cuentas(prueba).await, disco.todo());
             let r = pedido.enviar(app, token).await;
-            let cambio = antes != (prueba.sin_sesiones().await, disco.todo());
+            let cambio = antes != (sin_cuentas(prueba).await, disco.todo());
             if r.par() != esperado || cambio {
                 let cambio = if cambio { ", y cambió algo" } else { "" };
                 entraron.push(format!(
@@ -615,16 +631,31 @@ async fn ca_02_en_solo_ver_no_se_guarda_nada_y_lo_demas_sigue(
         );
     }
 
-    // Vencida otra vez, repetir lo que ya entró da 200 y no cambia nada.
+    // Vencida otra vez, repetir lo que ya entró da 200 y no cambia nada. Agregar otra vez a la misma persona es
+    // darle otro código, que también entra: 201, y cambia solo eso (spec 023).
     prueba.vencer_hace(bodega, DIA).await;
+    let es_agregar = |p: &&Pedido| p.operacion == "agregar_vendedor";
+    let agregar = pedidos.iter().find(es_agregar).unwrap();
+    let personas = "SELECT u::text FROM usuarios u ORDER BY id";
+    let habia = prueba.filas(personas).await;
+    let r = agregar.enviar(app, dueno).await;
+    assert_eq!(r.estado, 201, "{}", r.texto);
+    assert_eq!(prueba.filas(personas).await, habia);
     let antes = (prueba.sin_sesiones().await, disco.todo());
-    for pedido in &pedidos {
+    for pedido in pedidos.iter().filter(|p| !es_agregar(p)) {
         let r = pedido.enviar(app, dueno).await;
         assert_eq!(r.estado, 200, "{}: {}", pedido.operacion, r.texto);
     }
     assert_eq!(antes, (prueba.sin_sesiones().await, disco.todo()));
 
     lo_demas_sigue(&m, &de_clase).await;
+}
+
+/// Lo guardado, sin los topes: agregar a un vendedor cuenta el pedido y, si no entra, lo devuelve.
+async fn sin_cuentas(prueba: &Prueba) -> Vec<String> {
+    let mut foto = prueba.sin_sesiones().await;
+    foto.retain(|fila| !fila.starts_with("intentos_ingreso "));
+    foto
 }
 
 /// Todo lo que lee, vender y lo que sigue igual, con la bodega 1 en «Solo ver».
@@ -661,6 +692,7 @@ async fn lo_demas_sigue(m: &Montada, de_clase: &dyn Fn(Clase) -> BTreeSet<String
         ("ver_resumen_dueno", "/v1/dueno/resumen".to_owned()),
         ("ver_producto_dueno", ruta_dueno(1)),
         ("ver_suscripcion", "/v1/dueno/suscripcion".to_owned()),
+        ("ver_vendedores", VENDEDORES.to_owned()),
     ]
     .into();
     // La que falta es del panel: se mira más abajo, con su sesión.
@@ -707,6 +739,11 @@ async fn lo_demas_sigue(m: &Montada, de_clase: &dyn Fn(Clase) -> BTreeSet<String
     let ruta = format!("/v1/dueno/celulares/{suya}");
     let r = pedir(app, "DELETE", &ruta, Some(dueno), None).await;
     hecha("cerrar_celular", &r, 200);
+    prueba.con_vendedor(1, 1, ("Luz", "900000012")).await;
+    let r = dar_codigo(app, dueno, 1).await;
+    hecha("dar_codigo_a_vendedor", &r, 201);
+    let r = quitar(app, dueno, 1).await;
+    hecha("quitar_vendedor", &r, 200);
     let r = cambiar_pin(app, dueno, PIN, "702945").await;
     hecha("cambiar_pin", &r, 204);
 

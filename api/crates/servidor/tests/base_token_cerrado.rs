@@ -6,6 +6,7 @@ mod comun;
 
 use axum::Router;
 use comun::panel::{DEL_PANEL, SIN_SESION_DEL_PANEL};
+use comun::vendedores::{RETIRADO, SIN_VENDEDORES_POR_EL_PLAN, vendedor_id};
 use comun::*;
 use datos::Base;
 use serde_json::{Value, json};
@@ -347,13 +348,18 @@ async fn ca_05_las_demas_rutas_dan_401(_: PgPoolOptions, conexion: PgConnectOpti
         (3, "otro_celular", CERRADA_POR_OTRO_CELULAR),
         (4, "pin_cambiado", SESION_CERRADA),
         (5, "cerrado_por_el_dueno", CERRADA_POR_EL_DUENO),
-        (6, "retirado", SESION_CERRADA),
+        (6, "retirado", RETIRADO),
         (7, "cambio_de_plan", CERRADA_POR_EL_PLAN),
     ] {
         // El dueño y un vendedor: ninguno llega a que le digan qué puede ver.
         for (n, celular) in [(n, CELULAR), (n + 10, VENDEDOR)] {
             let token = sesion(&prueba, n, celular, ya).await;
             prueba.cerrada(n, motivo, ya - HORA).await;
+            // El plan le dice otra cosa a un vendedor (spec 023).
+            let mensaje = match (motivo, celular) {
+                ("cambio_de_plan", VENDEDOR) => SIN_VENDEDORES_POR_EL_PLAN,
+                _ => mensaje,
+            };
             cerrados.push((format!("{motivo}, {celular}"), token, mensaje));
         }
     }
@@ -378,7 +384,9 @@ async fn ca_05_las_demas_rutas_dan_401(_: PgPoolOptions, conexion: PgConnectOpti
     let que_existe = |parametro: &str| match parametro {
         "{bodega_id}" => BODEGA.to_owned(),
         "{producto_id}" => id(LECHE),
-        "{llegada_id}" => llegada_id(1),
+        // Una compra es su llegada.
+        "{llegada_id}" | "{compra_id}" => llegada_id(1),
+        "{vendedor_id}" => vendedor_id(1),
         "{correccion_id}" => correccion_id(1),
         "{venta_id}" => venta_id(1),
         "{cliente_id}" => cliente_id(CLIENTA),

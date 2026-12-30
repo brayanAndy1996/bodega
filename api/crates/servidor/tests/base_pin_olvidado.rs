@@ -4,9 +4,7 @@
 
 mod comun;
 
-use std::net::Ipv4Addr;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use axum::Router;
@@ -19,8 +17,6 @@ use datos::Base;
 use serde_json::{Value, json};
 use servidor::Ajustes;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinSet;
 
 const DUENO: &str = "900000001";
@@ -75,7 +71,7 @@ async fn ca_02_entra_el_pin_nuevo_y_no_el_de_antes(_: PgPoolOptions, conexion: P
         json!({
             "token": token,
             "bodega": { "id": bodega_id(1), "nombre": "Bodega inventada" },
-            "restablecido": vence - UN_DIA_EN_MS,
+            "restablecido": vence - UN_DIA_EN_MS, "rol": "dueno",
         })
     );
     assert_eq!(listar(&app, &token).await.par(), SIN_PRODUCTOS);
@@ -249,36 +245,6 @@ async fn ca_02_un_ingreso_con_el_pin_de_antes_no_sobrevive(
 }
 
 // --- CA-4 ---
-
-/// Un paso entre el servidor y la base que cuenta las veces que se le pregunta algo.
-async fn paso_que_cuenta(destino: u16) -> (u16, Arc<AtomicUsize>) {
-    let escucha = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
-    let puerto = escucha.local_addr().unwrap().port();
-    let preguntas = Arc::new(AtomicUsize::new(0));
-    let cuenta = Arc::clone(&preguntas);
-    tokio::spawn(async move {
-        loop {
-            let (de_aqui, _) = escucha.accept().await.unwrap();
-            let de_alla = TcpStream::connect((Ipv4Addr::LOCALHOST, destino))
-                .await
-                .unwrap();
-            let (mut lee, mut escribe) = de_aqui.into_split();
-            let (mut responde, mut pregunta) = de_alla.into_split();
-            let cuenta = Arc::clone(&cuenta);
-            tokio::spawn(async move { tokio::io::copy(&mut responde, &mut escribe).await });
-            tokio::spawn(async move {
-                let mut trozo = [0; 8192];
-                while let Ok(n @ 1..) = lee.read(&mut trozo).await {
-                    cuenta.fetch_add(1, Ordering::SeqCst);
-                    if pregunta.write_all(&trozo[..n]).await.is_err() {
-                        break;
-                    }
-                }
-            });
-        }
-    });
-    (puerto, preguntas)
-}
 
 /// Un celular sin cuenta, uno sin código, uno vencido y uno errado hacen el mismo trabajo: el servidor le
 /// pregunta a la base las mismas veces. Medir el tiempo de algo tan corto fallaría sin que haya un error.
@@ -751,7 +717,8 @@ async fn ca_07_en_basico_queda_solo_el_suyo(_: PgPoolOptions, conexion: PgConnec
     for token in [&nueva, &en_el_mismo, &vecina] {
         assert_eq!(listar(&app, token).await.estado, 200);
     }
-    // El del vendedor sigue siendo conocido.
+    // El del vendedor sigue siendo conocido. En Básico no entraría (spec 023).
+    prueba.sql("UPDATE bodegas SET plan = 'negocio'").await;
     let r = ingresar_con_pase(&app, VENDEDOR, PIN, &del_vendedor).await;
     r.token(201);
 }

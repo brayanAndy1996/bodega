@@ -604,7 +604,11 @@ async fn pedido_de(
         .map(|parte| if parte.starts_with('{') { id } else { parte })
         .collect();
     let esquema = &operacion["requestBody"]["content"]["application/json"]["schema"];
-    let cuerpo = (!esquema.is_null()).then(|| ejemplo(openapi, esquema, id));
+    let mut cuerpo = (!esquema.is_null()).then(|| ejemplo(openapi, esquema, id));
+    // El del dueño, que piden las que dan acceso a un vendedor (spec 023): el contrato no trae un ejemplo.
+    if let Some(pin) = cuerpo.as_mut().and_then(|cuerpo| cuerpo.get_mut("pin")) {
+        *pin = json!(PIN);
+    }
     pedir(app, metodo, &ruta.join("/"), Some(token), cuerpo).await
 }
 

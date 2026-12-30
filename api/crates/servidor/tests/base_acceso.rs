@@ -61,7 +61,9 @@ async fn ca_01_registrarse_crea_la_bodega_y_abre_la_sesion(
     assert!(es_token(&token), "{token}");
     assert_eq!(
         respuesta.json(201),
-        json!({ "token": token, "bodega": { "id": BODEGA, "nombre": "Bodega inventada" } })
+        json!({
+            "token": token, "bodega": { "id": BODEGA, "nombre": "Bodega inventada" }, "rol": "dueno",
+        })
     );
 
     // Lima va 5 horas detrás de UTC todo el año: medianoche allá son las 05:00 UTC.
@@ -211,7 +213,9 @@ async fn ca_05_ingresar_abre_otra_sesion(_: PgPoolOptions, conexion: PgConnectOp
     assert!(es_token(&segunda) && segunda != primera);
     assert_eq!(
         respuesta.json(201),
-        json!({ "token": segunda, "bodega": { "id": BODEGA, "nombre": "Bodega inventada" } })
+        json!({
+            "token": segunda, "bodega": { "id": BODEGA, "nombre": "Bodega inventada" }, "rol": "dueno",
+        })
     );
     for token in [&primera, &segunda] {
         assert_eq!(listar(&app, token).await.par(), SIN_PRODUCTOS);

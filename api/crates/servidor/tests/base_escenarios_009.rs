@@ -15,7 +15,8 @@ use axum::body::{Body, to_bytes};
 use axum::http::{Request, header};
 use comun::{
     Prueba, VentaVieja, prestar_las_columnas_de_la_017, prestar_las_columnas_de_la_022,
-    quitar_las_columnas_de_la_017, quitar_las_columnas_de_la_022, vender_a_mano,
+    prestar_las_columnas_de_la_023, quitar_las_columnas_de_la_017, quitar_las_columnas_de_la_022,
+    quitar_las_columnas_de_la_023, vender_a_mano,
 };
 use datos::{Base, MIGRADOR};
 use secrecy::SecretString;
@@ -334,6 +335,27 @@ fn con_lo_de_la_014(foto: Vec<String>) -> Vec<(String, Value)> {
             "ventas" => datos["cierre"] = Value::Null,
             "bodegas" => datos["revisadas_hasta"] = json!(0),
             _ => {}
+        }
+    }
+    filas.sort_by_key(|(tabla, datos)| format!("{tabla} {datos}"));
+    filas
+}
+
+/// La foto de después, sin lo que agrega la 023: vacío en cada persona y en cada venta. Un costo gana su llegada.
+fn sin_lo_de_la_023(mut filas: Vec<(String, Value)>) -> Vec<(String, Value)> {
+    for (tabla, datos) in &mut filas {
+        let nuevas = match tabla.as_str() {
+            "usuarios" => [("nombre", Value::Null), ("por_plan", json!(false))].as_slice(),
+            "ventas" => &[("entrego_id", Value::Null)],
+            "costos" => {
+                datos.as_object_mut().unwrap().remove("llegada_id").unwrap();
+                &[]
+            }
+            _ => &[],
+        };
+        for (campo, vale) in nuevas {
+            let suyo = datos.as_object_mut().unwrap().remove(*campo);
+            assert_eq!(suyo.as_ref(), Some(vale), "{tabla}: {campo}");
         }
     }
     filas.sort_by_key(|(tabla, datos)| format!("{tabla} {datos}"));
@@ -1591,6 +1613,7 @@ async fn lo_vendido_antes_de_actualizar(_: PgPoolOptions, conexion: PgConnectOpt
     MIGRADOR.run_to(7, &mundo.1).await.unwrap();
     prestar_las_columnas_de_la_017(&mundo.1).await;
     prestar_las_columnas_de_la_022(&mundo.1).await;
+    prestar_las_columnas_de_la_023(&mundo.1).await;
     let t = tienda(&mundo, MIA, 1).await;
     let (dueno, vendedor) = (t.dueno.clone(), t.vendedor.clone());
     let harina = (1, "Harina inventada");
@@ -1661,12 +1684,14 @@ async fn lo_vendido_antes_de_actualizar(_: PgPoolOptions, conexion: PgConnectOpt
     )
     .await;
 
+    quitar_las_columnas_de_la_023(&t.admin).await;
     let antes = t.foto().await;
     quitar_las_columnas_de_la_017(&t.admin).await;
     quitar_las_columnas_de_la_022(&t.admin).await;
     MIGRADOR.run(&t.admin).await.unwrap();
     let antes = con_lo_de_la_014(antes);
-    assert_eq!(ordenada(t.foto().await), antes, "migrar cambió una fila");
+    let quedo = sin_lo_de_la_023(ordenada(t.foto().await));
+    assert_eq!(quedo, antes, "migrar cambió una fila");
     t.vende(&vendedor, &ocho, 200, &[(3, 0, false)]).await;
     let vecinos = (None, Some("hoy"));
     let valen = [&tarde, &mixta, &ocho, &grande].map(|venta| (venta, false));

@@ -8,6 +8,7 @@ mod comun;
 use axum::Router;
 use comun::panel::*;
 use comun::pin::*;
+use comun::vendedores::BODEGA_LIBERADA;
 use comun::*;
 use serde_json::{Value, json};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
@@ -53,6 +54,12 @@ async fn ca_10_quien_estaba_queda_afuera(_: PgPoolOptions, conexion: PgConnectOp
         prueba.abierta(DUENO, 2).await,
         prueba.abierta(VENDEDOR, 3).await,
     ];
+    // A un vendedor le toca hablar con su dueño: el número no era suyo (spec 023).
+    let mensajes = [
+        CERRADA_POR_NUMERO_LIBERADO,
+        CERRADA_POR_NUMERO_LIBERADO,
+        BODEGA_LIBERADA,
+    ];
     let mut cerradas = Vec::new();
     for (n, motivo) in [
         (4, "otro_celular"),
@@ -71,12 +78,12 @@ async fn ca_10_quien_estaba_queda_afuera(_: PgPoolOptions, conexion: PgConnectOp
     assert_eq!(r.json(200), sin_celular(&antes));
     assert_eq!(ver_bodega(&app, &admin, 1).await.json(200), r.json(200));
 
-    for token in &abiertas {
+    for (token, mensaje) in abiertas.iter().zip(mensajes) {
         for r in [listar(&app, token).await, salir(&app, token).await] {
-            assert_eq!(r.par(), CERRADA_POR_NUMERO_LIBERADO);
+            assert_eq!(r.par(), mensaje);
         }
         let r = cambiar_pin(&app, token, PIN, PIN_NUEVO).await;
-        assert_eq!(r.par(), CERRADA_POR_NUMERO_LIBERADO);
+        assert_eq!(r.par(), mensaje);
     }
     for token in &cerradas {
         assert_eq!(listar(&app, token).await.par(), SESION_CERRADA);
@@ -236,7 +243,7 @@ async fn ca_10_saca_tambien_a_un_vendedor_solo(_: PgPoolOptions, conexion: PgCon
         .sql("UPDATE usuarios SET activo = false WHERE rol = 'dueno'")
         .await;
     liberar(&app, &admin, 1).await.json(200);
-    assert_eq!(listar(&app, &suya).await.par(), CERRADA_POR_NUMERO_LIBERADO);
+    assert_eq!(listar(&app, &suya).await.par(), BODEGA_LIBERADA);
     assert_eq!(prueba.bitacora_del_panel().await, [LIBERADO]);
     // Una donde ya no había nadie: 200, sin nada que anotar.
     prueba.con_dueno(2).await;

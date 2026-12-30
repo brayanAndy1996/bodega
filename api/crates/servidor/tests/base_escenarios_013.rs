@@ -59,7 +59,10 @@ fn modelos(celulares: &Value) -> Vec<String> {
     for fila in filas {
         let mut campos: Vec<_> = fila.as_object().unwrap().keys().collect();
         campos.sort_unstable();
-        assert_eq!(campos, ["entro", "este", "id", "modelo", "usado"]);
+        assert_eq!(
+            campos,
+            ["entro", "este", "id", "modelo", "persona", "usado"]
+        );
         assert!(fila["entro"].as_i64().unwrap() <= fila["usado"].as_i64().unwrap());
     }
     filas
@@ -465,8 +468,11 @@ async fn el_mes_en_basico(_: PgPoolOptions, conexion: PgConnectOptions) {
     let quedan = casa.cierra(&dueno_1, &el_2).await;
     assert_eq!(quedan, nombres(&[1, 5, 4, 3]));
 
-    // El vendedor vuelve a entrar en el celular que comparte: ahí siguen todos los de antes.
-    let otra_vez_3 = casa.entra(VENDEDOR, 3).await;
+    // Un vendedor ya no entra en Básico, ni en el celular que comparte (spec 023). Entra el dueño: ahí siguen todos
+    // los de antes.
+    let r = casa.pide_entrar(VENDEDOR, PIN, 3, None).await;
+    assert_eq!(r.par(), CREDENCIALES_INVALIDAS);
+    let otra_vez_3 = casa.entra(CELULAR, 3).await;
     casa.siguen_adentro(&[&otra_vez_3, &vende_3, &dueno_3])
         .await;
     for token in [&dueno_1, &vende_4, &vende_5] {

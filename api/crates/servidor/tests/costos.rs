@@ -428,8 +428,10 @@ fn ca_09_las_ventas_hechas_solo_dicen_esto() {
 }
 
 /// Las rutas del dueño que no entran en «Solo ver» (spec 022, `valores.md`).
-const DEL_DUENO_QUE_NO_ENTRAN: [&str; 6] = [
+const DEL_DUENO_QUE_NO_ENTRAN: [&str; 8] = [
     "PUT /v1/dueno/clientes/{cliente_id}",
+    "PUT /v1/dueno/compras/{compra_id}/anulacion",
+    "PUT /v1/dueno/compras/{compra_id}/pagado",
     "PUT /v1/dueno/gastos/{gasto_id}",
     "PUT /v1/dueno/gastos/{gasto_id}/anulacion",
     "PUT /v1/dueno/llegadas/{llegada_id}",
@@ -437,12 +439,19 @@ const DEL_DUENO_QUE_NO_ENTRAN: [&str; 6] = [
     "PUT /v1/dueno/productos/{producto_id}",
 ];
 
+/// Las que además piden el PIN del dueño: las dos que dan un código, y con él un acceso (spec 023, CA-11). En «Solo
+/// ver» no entra lo que daría un acceso nuevo.
+const CON_SU_PIN: [&str; 2] = [
+    "POST /v1/dueno/vendedores/{vendedor_id}/codigos-de-pin",
+    "PUT /v1/dueno/vendedores/{vendedor_id}",
+];
+
 /// La app sabe por el contrato qué rutas pueden dar «solo el dueño», y en cuáles de ellas también
 /// «Solo ver» (spec 022, CA-2).
 #[test]
 fn ca_15_toda_ruta_del_dueno_avisa_su_403() {
     let contrato = contrato();
-    let (mut del_dueno, mut sin_entrar) = (0, 0);
+    let (mut del_dueno, mut sin_entrar, mut con_pin) = (0, 0, 0);
     for (metodo, ruta, operacion) in operaciones(&contrato) {
         if ruta.starts_with(DEL_DUENO) {
             let avisa = &operacion["responses"]["403"]["description"];
@@ -450,6 +459,9 @@ fn ca_15_toda_ruta_del_dueno_avisa_su_403() {
             let esperado = if DEL_DUENO_QUE_NO_ENTRAN.contains(&pedido.as_str()) {
                 sin_entrar += 1;
                 "solo_dueno o solo_ver"
+            } else if CON_SU_PIN.contains(&pedido.as_str()) {
+                con_pin += 1;
+                "solo_dueno, pin_actual_errado o solo_ver"
             } else {
                 "solo_dueno"
             };
@@ -460,4 +472,5 @@ fn ca_15_toda_ruta_del_dueno_avisa_su_403() {
     }
     assert!(del_dueno >= 3, "solo encontró {del_dueno}");
     assert_eq!(sin_entrar, DEL_DUENO_QUE_NO_ENTRAN.len());
+    assert_eq!(con_pin, CON_SU_PIN.len());
 }

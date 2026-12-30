@@ -14,8 +14,9 @@ use axum::body::{Body, to_bytes};
 use axum::http::{Request, header};
 use comun::{
     Prueba, con_la_columna_de_la_009, con_la_columna_de_la_010, con_las_columnas_de_la_014,
-    prestar_las_columnas_de_la_017, prestar_las_columnas_de_la_022, quitar_las_columnas_de_la_017,
-    quitar_las_columnas_de_la_022, sin_las_columnas_de_la_022,
+    prestar_las_columnas_de_la_017, prestar_las_columnas_de_la_022, prestar_las_columnas_de_la_023,
+    quitar_las_columnas_de_la_017, quitar_las_columnas_de_la_022, quitar_las_columnas_de_la_023,
+    sin_las_columnas_de_la_022, sin_las_columnas_de_la_023,
 };
 use datos::{Base, MIGRADOR};
 use secrecy::SecretString;
@@ -1228,6 +1229,7 @@ async fn el_dia_que_se_actualiza(_: PgPoolOptions, conexion: PgConnectOptions) {
     MIGRADOR.run_to(6, &mundo.1).await.unwrap();
     prestar_las_columnas_de_la_017(&mundo.1).await;
     prestar_las_columnas_de_la_022(&mundo.1).await;
+    prestar_las_columnas_de_la_023(&mundo.1).await;
     let t = tienda(&mundo, MIA, 1).await;
     let (dueno, vendedor) = (t.dueno.clone(), t.vendedor.clone());
     let arroz = |forma, precio| datos("Arroz inventado", forma, precio);
@@ -1265,12 +1267,13 @@ async fn el_dia_que_se_actualiza(_: PgPoolOptions, conexion: PgConnectOptions) {
     )
     .await;
     quitar_las_columnas_de_la_022(&t.admin).await;
+    quitar_las_columnas_de_la_023(&t.admin).await;
     let antes = con_la_columna_de_la_010(con_la_columna_de_la_009(t.foto().await));
     let antes = con_las_columnas_de_la_014(antes);
     quitar_las_columnas_de_la_017(&t.admin).await;
     MIGRADOR.run(&t.admin).await.unwrap();
     assert_eq!(
-        sin_las_columnas_de_la_022(t.foto().await),
+        sin_las_columnas_de_la_022(sin_las_columnas_de_la_023(t.foto().await)),
         antes,
         "migrar cambió una fila"
     );

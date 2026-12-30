@@ -178,10 +178,12 @@ async fn topes_solo_vender_llega_a_32_kb() {
         let vende = operacion["operationId"] == "vender";
         let tope = if vende { 32_768 } else { 16_384 };
         let cuerpo = Value::from(cuerpo_de(&contrato, esquema)).to_string();
-        // Rellenado con espacios. El que cabe se entiende, y se rechaza por otra razón.
-        let justo = mandar(&app, &metodo, &ruta, format!("{cuerpo:<tope$}")).await;
+        // Rellenado con espacios hasta ese peso: se cuentan bytes, y una tilde son dos. El que cabe se entiende, y
+        // se rechaza por otra razón.
+        let de_peso = |peso: usize| format!("{cuerpo}{}", " ".repeat(peso - cuerpo.len()));
+        let justo = mandar(&app, &metodo, &ruta, de_peso(tope)).await;
         se_entendio(&metodo, &ruta, &justo);
-        let de_mas = mandar(&app, &metodo, &ruta, format!("{cuerpo:<0$}", tope + 1)).await;
+        let de_mas = mandar(&app, &metodo, &ruta, de_peso(tope + 1)).await;
         assert_eq!(de_mas.par(), PEDIDO_INVALIDO, "{metodo} {ruta}");
         medidas.push(tope);
     }

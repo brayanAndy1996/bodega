@@ -157,6 +157,7 @@ pub async fn vender(
         reloj: pedido.reloj,
         momento: situar(relojes, sesion, entrega.apartado),
         ahora: relojes.ahora,
+        entrego: entrega.quien.usuario,
     };
     let guardar = async {
         let mut escritura = estado.base.escribir(quien.bodega).await?;

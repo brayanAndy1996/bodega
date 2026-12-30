@@ -85,6 +85,7 @@ fn las_compras(del_mes: datos::ComprasDelMes) -> ComprasDelMes {
                 pagado: compra.pagado.map(centimos),
                 proveedor: compra.proveedor,
                 dia: compra.dia,
+                anoto: compra.anoto,
             })
             .collect(),
         hay_mas: del_mes.hay_mas,
@@ -232,7 +233,9 @@ pub async fn quitar(
     }
 }
 
-/// Las compras de un mes, de la más nueva a la más antigua, y cuánto suman. Solo el dueño.
+/// Lo que llegó en un mes, sin lo anulado, y cuánto suma. Solo el dueño.
+///
+/// De la más nueva a la más antigua. Trae también lo que anotó un vendedor.
 #[utoipa::path(
     get,
     path = "/v1/dueno/compras",

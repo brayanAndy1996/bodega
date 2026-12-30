@@ -18,6 +18,7 @@ pub(crate) fn para_la_app(celular: datos::CelularAbierto) -> CelularAbierto {
         entro: celular.entro,
         usado: celular.usado,
         este: celular.este,
+        persona: celular.persona,
     }
 }
 

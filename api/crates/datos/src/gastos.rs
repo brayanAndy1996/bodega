@@ -89,7 +89,7 @@ pub struct SumaDeGastos {
     pub gastado: Dinero,
 }
 
-/// Una llegada que anotó el dueño.
+/// Una llegada, con lo que se pagó si se sabe.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CompraHecha {
     pub id: Uuid,
@@ -103,6 +103,8 @@ pub struct CompraHecha {
     pub proveedor: Option<String>,
     /// El de Lima en que se anotó.
     pub dia: String,
+    /// El nombre del vendedor que la anotó. Vacío si fue el dueño.
+    pub anoto: Option<String>,
 }
 
 /// Las compras de un mes. No trae lo que anotó un vendedor.
@@ -336,6 +338,8 @@ impl Lectura {
                     pagado: fila.pagado.map(Dinero::centimos),
                     proveedor: fila.proveedor,
                     dia: fila.dia,
+                    // Spec 023, B2c.
+                    anoto: None,
                 })
                 .collect(),
             hay_mas,

@@ -35,6 +35,7 @@ mod ayuda;
 mod celulares;
 mod clientes;
 mod codigos;
+mod compras;
 mod conexion;
 mod etiquetas;
 mod fallo;
@@ -55,6 +56,7 @@ mod resumen;
 mod sesion;
 mod stock;
 mod suscripcion;
+mod vendedores;
 mod ventas;
 
 pub use administrador::{NoSeGuardo, crear_administrador};
@@ -236,6 +238,10 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
         celulares::ver,
         celulares::cerrar,
         suscripcion::ver,
+        vendedores::ver,
+        vendedores::agregar,
+        vendedores::dar_codigo,
+        vendedores::quitar,
         productos::listar,
         productos::guardar,
         fotos::poner,
@@ -260,6 +266,8 @@ async fn salud(State(estado): State<Estado>) -> (StatusCode, Json<Salud>) {
         gastos::anotar,
         gastos::quitar,
         gastos::ver_compras,
+        compras::completar,
+        compras::anular,
         clientes::listar,
         clientes::crear,
         clientes::corregir,
@@ -395,6 +403,15 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
             delete(celulares::cerrar),
         )
         .route("/v1/dueno/suscripcion", get(suscripcion::ver))
+        .route("/v1/dueno/vendedores", get(vendedores::ver))
+        .route(
+            "/v1/dueno/vendedores/{vendedor_id}",
+            put(vendedores::agregar).delete(vendedores::quitar),
+        )
+        .route(
+            "/v1/dueno/vendedores/{vendedor_id}/codigos-de-pin",
+            post(vendedores::dar_codigo),
+        )
         .route("/v1/productos", get(productos::listar))
         .route("/v1/productos/{producto_id}", put(productos::guardar))
         .route(
@@ -428,6 +445,14 @@ pub fn rutas(base: Base, ajustes: Ajustes) -> Result<Router, ClaveCorta> {
         .route("/v1/dueno/gastos/{gasto_id}", put(gastos::anotar))
         .route("/v1/dueno/gastos/{gasto_id}/anulacion", put(gastos::quitar))
         .route("/v1/dueno/compras", get(gastos::ver_compras))
+        .route(
+            "/v1/dueno/compras/{compra_id}/pagado",
+            put(compras::completar),
+        )
+        .route(
+            "/v1/dueno/compras/{compra_id}/anulacion",
+            put(compras::anular),
+        )
         .route("/v1/clientes", get(clientes::listar))
         .route("/v1/clientes/{cliente_id}", put(clientes::crear))
         .route("/v1/clientes/{cliente_id}/cuenta", get(clientes::cuenta))

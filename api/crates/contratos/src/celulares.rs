@@ -22,6 +22,9 @@ pub struct CelularAbierto {
     pub usado: i64,
     /// Es el celular que lo pregunta.
     pub este: bool,
+    /// El vendedor que entró último en él. Vacío: el dueño.
+    #[schema(example = "María")]
+    pub persona: Option<String>,
 }
 
 /// Respuesta de `/v1/dueno/celulares`.

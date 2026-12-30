@@ -15,6 +15,7 @@ mod bitacora;
 mod celulares;
 mod clientes;
 mod codigos_de_pin;
+mod compras;
 mod entregas;
 mod fotos;
 mod gastos;
@@ -28,6 +29,7 @@ mod resumen;
 mod solo_ver;
 mod stock;
 mod suscripcion;
+mod vendedores;
 mod ventas;
 
 pub use acceso::{
@@ -43,7 +45,8 @@ pub use clientes::{
     Cliente, ClienteGuardado, CuentaDeCliente, DatosCliente, DeCuenta, MOVIMIENTOS_POR_PAGINA,
     TipoDeCuenta,
 };
-pub use codigos_de_pin::{CodigoCreado, Liberada, Restablecer};
+pub use codigos_de_pin::{CodigoCreado, Liberada, Restablecer, Restablecido};
+pub use compras::{Completada, CompraAnulada, LoPagado};
 pub use entregas::Entrega;
 pub use fotos::ConFoto;
 pub use gastos::{
@@ -56,6 +59,7 @@ pub use marcadas::{
     ConOtroPrecio, Contado, DeOtraForma, MARCADAS_POR_PAGINA, Marcada, Marcadas, PorQue, Varios,
 };
 pub use pagos::{Pagado, PagoAnulado, PagoDeCliente};
+pub use permisos::{NoPuede, Puede, Rol, ya_no_puede};
 pub use productos::{DatosProducto, Guardado, PAGINA, Producto};
 pub use resumen::{DiaVendido, Ganancia, Ganancias, Gastado, MasVendido, Periodo, Resumen};
 pub use solo_ver::{Suscripcion, es_solo_ver};
@@ -64,6 +68,9 @@ pub use stock::{Correccion, DeCompra, Llegada, Motivo, Movido};
 pub use suscripcion::{
     ACTIVACIONES_A_LA_VISTA, Activacion, Activada, BODEGAS_POR_PAGINA, Busqueda, ConPagos,
     Deshecha, Filtro, Lugar, Pagina, PagoAnotado, SiSeDeshace, Suscrita,
+};
+pub use vendedores::{
+    ConCodigo, EstadoDeVendedor, NuevoVendedor, PideElDueno, SinAcceso, Vendedor, Vendedores,
 };
 pub use ventas::{DeProducto, LineaVendida, Modo, Pago, Vendido, Venta};
 
@@ -160,7 +167,8 @@ impl Base {
         Ok(Lectura { tx, bodega })
     }
 
-    /// Como [`Base::leer`], pero primero sube `version`, que bloquea la bodega.
+    /// Como [`Base::leer`], pero primero sube `version`, que bloquea la bodega. No mira quién escribe: es
+    /// solo para vender. Lo demás empieza con [`Base::escribir_como`].
     ///
     /// Falla con `RowNotFound` si la bodega no existe.
     pub async fn escribir(&self, bodega: Uuid) -> Result<Escritura, sqlx::Error> {

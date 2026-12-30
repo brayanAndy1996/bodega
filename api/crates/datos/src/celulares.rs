@@ -20,6 +20,8 @@ pub struct CelularAbierto {
     pub usado: i64,
     /// Es el que lo pregunta.
     pub este: bool,
+    /// El vendedor de esa sesión. Vacío si es el dueño.
+    pub persona: Option<String>,
 }
 
 /// Los de una bodega, como los ve el dueño: primero el suyo y después del último usado al más
@@ -50,10 +52,18 @@ pub enum Cierre {
     Dueno,
     /// La bodega quedó en plan Básico desde el panel.
     CambioDePlan,
+    /// Lo mismo, a un vendedor: ya no puede entrar.
+    PlanSinVendedores,
     /// Se creó un PIN nuevo con un código del administrador.
     PinRestablecido,
+    /// Lo mismo, a un vendedor, con un código de su dueño.
+    PinDeVendedor,
     /// El número era de otra persona y se liberó desde el panel.
     NumeroLiberado,
+    /// Lo mismo, a un vendedor de esa bodega.
+    BodegaLiberada,
+    /// El dueño le quitó el acceso a la persona.
+    Retirado,
 }
 
 /// Un celular abierto y su `dispositivo`, que no sale de este crate.
@@ -107,6 +117,8 @@ pub(crate) async fn abiertos(
             entro: fila.entro,
             usado: fila.usado,
             este: fila.este,
+            // Spec 023, B1.
+            persona: None,
         },
     });
     Ok(abiertos.collect())

@@ -941,7 +941,8 @@
         "tags": [
           "dueno"
         ],
-        "summary": "Las compras de un mes, de la más nueva a la más antigua, y cuánto suman. Solo el dueño.",
+        "summary": "Lo que llegó en un mes, sin lo anulado, y cuánto suma. Solo el dueño.",
+        "description": "De la más nueva a la más antigua. Trae también lo que anotó un vendedor.",
         "operationId": "ver_compras",
         "parameters": [
           {
@@ -1007,6 +1008,244 @@
           },
           "404": {
             "description": "compra_no_existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/v1/dueno/compras/{compra_id}/anulacion": {
+      "put": {
+        "tags": [
+          "dueno"
+        ],
+        "summary": "Deja sin efecto una compra mal anotada. No se puede deshacer.",
+        "description": "Se resta del stock, salvo que alguien lo haya contado después.",
+        "operationId": "anular_compra",
+        "parameters": [
+          {
+            "name": "compra_id",
+            "in": "path",
+            "description": "El de su llegada",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnularCompra"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Ya estaba anulada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompraAnulada"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Anulada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompraAnulada"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "solo_dueno o solo_ver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "compra_no_existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/v1/dueno/compras/{compra_id}/pagado": {
+      "put": {
+        "tags": [
+          "dueno"
+        ],
+        "summary": "Escribe lo que costó una llegada que no lo decía.",
+        "description": "No cambia lo que ya se vendió, ni el costo de una compra posterior.",
+        "operationId": "completar_compra",
+        "parameters": [
+          {
+            "name": "compra_id",
+            "in": "path",
+            "description": "El de su llegada",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosDeCompra"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Ya decía eso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Compra"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Compra"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "solo_dueno o solo_ver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "compra_no_existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "compra_anulada o compra_ya_completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "costo_invalido o proveedor_invalido",
             "content": {
               "application/json": {
                 "schema": {
@@ -1880,6 +2119,395 @@
           },
           "403": {
             "description": "solo_dueno",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/v1/dueno/vendedores": {
+      "get": {
+        "tags": [
+          "dueno"
+        ],
+        "summary": "Los vendedores de la bodega, con y sin acceso.",
+        "operationId": "ver_vendedores",
+        "responses": {
+          "200": {
+            "description": "Primero los que tienen acceso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaVendedores"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "solo_dueno",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/v1/dueno/vendedores/{vendedor_id}": {
+      "put": {
+        "tags": [
+          "dueno"
+        ],
+        "summary": "Agrega un vendedor y crea el código con el que hará su PIN.",
+        "description": "Repetir el mismo pedido no agrega otro: da otro código, y el de antes deja de servir.",
+        "operationId": "agregar_vendedor",
+        "parameters": [
+          {
+            "name": "vendedor_id",
+            "in": "path",
+            "description": "Lo crea la app",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosVendedor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Agregado, o ya estaba igual. El código, esta única vez",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendedorConCodigo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "solo_dueno, pin_actual_errado o solo_ver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "vendedor_ya_guardado, plan_sin_vendedores, tope_de_vendedores o numero_de_otra_cuenta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "nombre_de_vendedor_invalido, celular_invalido o pin_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "demasiados_codigos o demasiados_intentos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "dueno"
+        ],
+        "summary": "Le quita el acceso a un vendedor y cierra sus celulares.",
+        "description": "Lo que hizo queda a su nombre. Su número queda libre.",
+        "operationId": "quitar_vendedor",
+        "parameters": [
+          {
+            "name": "vendedor_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sin acceso, desde ahora o desde antes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Vendedor"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "solo_dueno",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "vendedor_no_existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/v1/dueno/vendedores/{vendedor_id}/codigos-de-pin": {
+      "post": {
+        "tags": [
+          "dueno"
+        ],
+        "summary": "Crea un código para que un vendedor haga su PIN. Si no tenía acceso, se lo devuelve.",
+        "description": "Hasta que lo use, su PIN y sus celulares siguen igual.",
+        "operationId": "dar_codigo_a_vendedor",
+        "parameters": [
+          {
+            "name": "vendedor_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmaConPin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "El código, esta única vez. El de antes deja de servir",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendedorConCodigo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sesion_cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "solo_dueno, pin_actual_errado o solo_ver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "vendedor_no_existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "plan_sin_vendedores, tope_de_vendedores o numero_de_otra_cuenta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "pin_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "demasiados_codigos o demasiados_intentos",
             "content": {
               "application/json": {
                 "schema": {
@@ -3194,7 +3822,7 @@
         "tags": [
           "acceso"
         ],
-        "summary": "Crea un PIN nuevo con el código que dio el administrador, y abre una sesión.",
+        "summary": "Crea un PIN nuevo con el código que dio el administrador o, a un vendedor, su dueño, y abre una sesión.",
         "description": "Cierra las demás sesiones de esa persona. El código sirve una vez.",
         "operationId": "crear_pin_con_codigo",
         "requestBody": {
@@ -3209,7 +3837,7 @@
         },
         "responses": {
           "201": {
-            "description": "PIN cambiado y sesión abierta",
+            "description": "PIN creado y sesión abierta",
             "content": {
               "application/json": {
                 "schema": {
@@ -3234,6 +3862,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "tope_de_celulares, solo a un vendedor y sin lista. El código sigue sirviendo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TopeDeCelulares"
                 }
               }
             }
@@ -3888,10 +4526,35 @@
           "acceso"
         ],
         "summary": "Cierra la sesión que hace el pedido.",
+        "description": "Con `todas=si` cierra también las demás de ese celular en esa bodega, de quien sean.",
         "operationId": "salir",
+        "parameters": [
+          {
+            "name": "todas",
+            "in": "query",
+            "description": "`si` cuando la persona toca «Salir». Otro valor: pedido_invalido",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "si"
+              ]
+            }
+          }
+        ],
         "responses": {
           "204": {
             "description": "Sesión cerrada"
+          },
+          "400": {
+            "description": "pedido_invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApi"
+                }
+              }
+            }
           },
           "401": {
             "description": "sesion_cerrada",
@@ -4422,6 +5085,11 @@
           }
         }
       },
+      "AnularCompra": {
+        "type": "object",
+        "description": "Cuerpo de `PUT /v1/dueno/compras/{compra_id}/anulacion`: vacío.",
+        "additionalProperties": false
+      },
       "AnularPago": {
         "type": "object",
         "description": "Cuerpo de `PUT /v1/dueno/pagos/{pago_id}/anulacion`: va vacío, `{}`.",
@@ -4630,6 +5298,14 @@
             ],
             "description": "Marca y modelo, según el celular. Vacío: no lo dijo.",
             "example": "Samsung SM-A145M"
+          },
+          "persona": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "El vendedor que entró último en él. Vacío: el dueño.",
+            "example": "María"
           },
           "usado": {
             "type": "integer",
@@ -4840,6 +5516,8 @@
           "gasto_ya_guardado",
           "gasto_no_existe",
           "compra_no_existe",
+          "compra_anulada",
+          "compra_ya_completada",
           "etiquetas_invalidas",
           "foto_invalida",
           "foto_no_existe",
@@ -4855,6 +5533,12 @@
           "codigo_de_pin_errado",
           "bodega_sin_dueno",
           "bodega_activada",
+          "nombre_de_vendedor_invalido",
+          "vendedor_no_existe",
+          "vendedor_ya_guardado",
+          "plan_sin_vendedores",
+          "tope_de_vendedores",
+          "numero_de_otra_cuenta",
           "demasiados_intentos",
           "demasiados_ingresos",
           "conexion_frenada",
@@ -4865,7 +5549,7 @@
       },
       "Compra": {
         "type": "object",
-        "description": "Mercadería que anotó el dueño.",
+        "description": "Una llegada que no está anulada.",
         "required": [
           "id",
           "producto_id",
@@ -4875,6 +5559,14 @@
           "dia"
         ],
         "properties": {
+          "anoto": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "El vendedor que la anotó. Vacío: el dueño.",
+            "example": "María"
+          },
           "cantidad": {
             "type": "integer",
             "format": "int64",
@@ -4902,7 +5594,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/Centimos",
-                "description": "Lo pagado por todo. Vacío si no se escribió."
+                "description": "Lo pagado por todo. Vacío: falta completarlo."
               },
               {
                 "type": "null"
@@ -4926,9 +5618,26 @@
           }
         }
       },
+      "CompraAnulada": {
+        "type": "object",
+        "description": "Cómo quedó el producto al anular una de sus compras.",
+        "required": [
+          "producto",
+          "resto"
+        ],
+        "properties": {
+          "producto": {
+            "$ref": "#/components/schemas/Producto"
+          },
+          "resto": {
+            "type": "boolean",
+            "description": "Se restó del stock. Si no, alguien lo contó después o hoy se vende de otra forma."
+          }
+        }
+      },
       "ComprasDelMes": {
         "type": "object",
-        "description": "Respuesta de `GET /v1/dueno/compras`. No trae lo que anotó un vendedor.",
+        "description": "Respuesta de `GET /v1/dueno/compras`. Trae también lo que anotó un vendedor, y no lo anulado.",
         "required": [
           "mes",
           "hoy",
@@ -5003,6 +5712,20 @@
             "$ref": "#/components/schemas/SeVendePor"
           }
         }
+      },
+      "ConfirmaConPin": {
+        "type": "object",
+        "description": "Cuerpo de `POST …/codigos-de-pin`. Sin `Debug`.",
+        "required": [
+          "pin"
+        ],
+        "properties": {
+          "pin": {
+            "$ref": "#/components/schemas/Pin",
+            "description": "El del dueño."
+          }
+        },
+        "additionalProperties": false
       },
       "Contado": {
         "type": "object",
@@ -5215,6 +5938,28 @@
           "se_vende_por": {
             "$ref": "#/components/schemas/SeVendePor",
             "description": "Como lo veía quien contó."
+          }
+        },
+        "additionalProperties": false
+      },
+      "DatosDeCompra": {
+        "type": "object",
+        "description": "Cuerpo de `PUT /v1/dueno/compras/{compra_id}/pagado`.",
+        "required": [
+          "pagado"
+        ],
+        "properties": {
+          "pagado": {
+            "$ref": "#/components/schemas/Centimos",
+            "description": "Lo pagado por todo."
+          },
+          "proveedor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "De 1 a 60 caracteres. Sin él, queda el que había.",
+            "example": "Distribuidora de ejemplo"
           }
         },
         "additionalProperties": false
@@ -5464,6 +6209,31 @@
         },
         "additionalProperties": false
       },
+      "DatosVendedor": {
+        "type": "object",
+        "description": "Cuerpo de `PUT /v1/dueno/vendedores/{vendedor_id}`. Sin `Debug`.",
+        "required": [
+          "nombre",
+          "celular",
+          "pin"
+        ],
+        "properties": {
+          "celular": {
+            "type": "string",
+            "example": "900 000 002"
+          },
+          "nombre": {
+            "type": "string",
+            "description": "De 1 a 40 caracteres, ya limpio.",
+            "example": "María"
+          },
+          "pin": {
+            "$ref": "#/components/schemas/Pin",
+            "description": "El del dueño, no el del vendedor."
+          }
+        },
+        "additionalProperties": false
+      },
       "DatosVenta": {
         "type": "object",
         "description": "Cuerpo de `PUT /v1/ventas/{venta_id}`: una venta que ya ocurrió.",
@@ -5583,6 +6353,16 @@
           "activa",
           "gracia",
           "solo_ver"
+        ]
+      },
+      "EstadoDeVendedor": {
+        "type": "string",
+        "description": "`por_entrar`: tiene acceso y todavía no creó su PIN.",
+        "enum": [
+          "por_entrar",
+          "con_acceso",
+          "sin_acceso",
+          "sin_acceso_por_plan"
         ]
       },
       "EtiquetasDeProducto": {
@@ -6130,6 +6910,30 @@
           "solo_ver": {
             "type": "boolean",
             "description": "La bodega está en «Solo ver»: no se puede empezar una venta ni anotar nada. Va en cada página."
+          }
+        }
+      },
+      "ListaVendedores": {
+        "type": "object",
+        "description": "Respuesta de `GET /v1/dueno/vendedores`.",
+        "required": [
+          "vendedores",
+          "tope"
+        ],
+        "properties": {
+          "tope": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Cuántos con acceso permite el plan. 0: Básico.",
+            "example": 10,
+            "minimum": 0
+          },
+          "vendedores": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Vendedor"
+            },
+            "description": "Con acceso, por nombre; después, los 20 últimos sin acceso."
           }
         }
       },
@@ -6731,7 +7535,8 @@
         "required": [
           "token",
           "bodega",
-          "restablecido"
+          "restablecido",
+          "rol"
         ],
         "properties": {
           "bodega": {
@@ -6740,8 +7545,11 @@
           "restablecido": {
             "type": "integer",
             "format": "int64",
-            "description": "Cuándo creó el código el administrador: milisegundos desde 1970.",
+            "description": "Cuándo se creó el código: milisegundos desde 1970. Al dueño se lo da el administrador; a un\nvendedor, su dueño.",
             "example": 1798472400000
+          },
+          "rol": {
+            "$ref": "#/components/schemas/Rol"
           },
           "token": {
             "$ref": "#/components/schemas/Token",
@@ -6985,6 +7793,14 @@
           }
         }
       },
+      "Rol": {
+        "type": "string",
+        "description": "Qué es una persona en su bodega. No cambia.",
+        "enum": [
+          "dueno",
+          "vendedor"
+        ]
+      },
       "Saldo": {
         "type": "integer",
         "format": "int64",
@@ -7020,7 +7836,8 @@
         "description": "Respuesta del registro y del ingreso.",
         "required": [
           "token",
-          "bodega"
+          "bodega",
+          "rol"
         ],
         "properties": {
           "bodega": {
@@ -7031,6 +7848,9 @@
             "format": "int32",
             "description": "Cuántos estaban abiertos y se cerraron al entrar. Solo si el pedido traía `cerrar_los_demas`.",
             "minimum": 0
+          },
+          "rol": {
+            "$ref": "#/components/schemas/Rol"
           },
           "token": {
             "$ref": "#/components/schemas/Token",
@@ -7187,6 +8007,77 @@
           "mensaje": {
             "type": "string",
             "description": "Texto listo para mostrar."
+          }
+        }
+      },
+      "Vendedor": {
+        "type": "object",
+        "description": "Un vendedor, como lo ve el dueño.",
+        "required": [
+          "id",
+          "nombre",
+          "celular",
+          "estado"
+        ],
+        "properties": {
+          "celular": {
+            "type": "string",
+            "example": "900000002",
+            "pattern": "^9[0-9]{8}$"
+          },
+          "codigo_vence": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Hasta cuándo sirve su código: milisegundos desde 1970. Vacío: no tiene uno que sirva.",
+            "example": 1798558800000
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoDeVendedor"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "María"
+          },
+          "usado": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Cuándo usó la app por última vez, con 10 minutos de margen.",
+            "example": 1798472400000
+          }
+        }
+      },
+      "VendedorConCodigo": {
+        "type": "object",
+        "description": "Un vendedor y su código. No se guarda ni se repite.",
+        "required": [
+          "vendedor",
+          "codigo",
+          "vence"
+        ],
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "example": "123456789012",
+            "pattern": "^[0-9]{12}$"
+          },
+          "vence": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cuándo deja de servir: milisegundos desde 1970.",
+            "example": 1798558800000
+          },
+          "vendedor": {
+            "$ref": "#/components/schemas/Vendedor"
           }
         }
       },

@@ -30,6 +30,21 @@ impl Token {
     }
 }
 
+/// Qué es una persona en su bodega. No cambia.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Rol {
+    Dueno,
+    Vendedor,
+}
+
+// El dato `todas` de `DELETE /v1/sesiones/actual`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Todas {
+    Si,
+}
+
 /// Cuerpo de `PUT /v1/bodegas/{bodega_id}`.
 #[derive(Deserialize, ToSchema)]
 pub struct Registro {
@@ -109,9 +124,11 @@ pub struct PinCreado {
     /// Va en `Authorization: Bearer …`. Solo se entrega aquí.
     pub token: Token,
     pub bodega: BodegaPropia,
-    /// Cuándo creó el código el administrador: milisegundos desde 1970.
+    /// Cuándo se creó el código: milisegundos desde 1970. Al dueño se lo da el administrador; a un
+    /// vendedor, su dueño.
     #[schema(example = 1798472400000_i64)]
     pub restablecido: i64,
+    pub rol: Rol,
 }
 
 /// Lo que ve cada persona de su bodega.
@@ -128,6 +145,7 @@ pub struct SesionAbierta {
     /// Va en `Authorization: Bearer …`. Solo se entrega aquí.
     pub token: Token,
     pub bodega: BodegaPropia,
+    pub rol: Rol,
     /// Cuántos estaban abiertos y se cerraron al entrar. Solo si el pedido traía `cerrar_los_demas`.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]

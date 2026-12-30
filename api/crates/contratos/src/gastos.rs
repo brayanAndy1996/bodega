@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::{Centimos, SeVendePor};
+use crate::{Centimos, Producto, SeVendePor};
 
 // Sin `Debug` en lo que lleva el concepto: puede nombrar a alguien y no debe llegar a un registro.
 
@@ -68,7 +68,7 @@ pub struct SumaDeGastos {
     pub gastado: Centimos,
 }
 
-/// Mercadería que anotó el dueño.
+/// Una llegada que no está anulada.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct Compra {
     /// El de su llegada.
@@ -82,16 +82,43 @@ pub struct Compra {
     /// Unidades o gramos.
     #[schema(minimum = 1, example = 50)]
     pub cantidad: i64,
-    /// Lo pagado por todo. Vacío si no se escribió.
+    /// Lo pagado por todo. Vacío: falta completarlo.
     pub pagado: Option<Centimos>,
     #[schema(example = "Distribuidora de ejemplo")]
     pub proveedor: Option<String>,
     /// El día de Lima en que se anotó.
     #[schema(pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", example = "2026-12-22")]
     pub dia: String,
+    /// El vendedor que la anotó. Vacío: el dueño.
+    #[schema(example = "María")]
+    pub anoto: Option<String>,
 }
 
-/// Respuesta de `GET /v1/dueno/compras`. No trae lo que anotó un vendedor.
+/// Cuerpo de `PUT /v1/dueno/compras/{compra_id}/pagado`.
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DatosDeCompra {
+    /// Lo pagado por todo.
+    pub pagado: Centimos,
+    /// De 1 a 60 caracteres. Sin él, queda el que había.
+    #[schema(example = "Distribuidora de ejemplo")]
+    pub proveedor: Option<String>,
+}
+
+/// Cuerpo de `PUT /v1/dueno/compras/{compra_id}/anulacion`: vacío.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AnularCompra {}
+
+/// Cómo quedó el producto al anular una de sus compras.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct CompraAnulada {
+    pub producto: Producto,
+    /// Se restó del stock. Si no, alguien lo contó después o hoy se vende de otra forma.
+    pub resto: bool,
+}
+
+/// Respuesta de `GET /v1/dueno/compras`. Trae también lo que anotó un vendedor, y no lo anulado.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct ComprasDelMes {
     #[schema(pattern = "^[0-9]{4}-[0-9]{2}$", example = "2026-12")]

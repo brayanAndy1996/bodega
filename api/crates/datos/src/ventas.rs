@@ -32,6 +32,8 @@ pub struct Venta<'a> {
     pub momento: Option<Momento>,
     /// Cuándo llegó, según el servidor. Con las dos de arriba dice si se hizo en «Solo ver».
     pub ahora: i64,
+    /// La persona de la sesión que la envía. Se guarda si no es la que vendió.
+    pub entrego: Uuid,
 }
 
 /// Una línea de la venta, con su importe ya calculado.

@@ -196,9 +196,52 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Las compras de un mes, de la más nueva a la más antigua, y cuánto suman. Solo el dueño. */
+        /**
+         * Lo que llegó en un mes, sin lo anulado, y cuánto suma. Solo el dueño.
+         * @description De la más nueva a la más antigua. Trae también lo que anotó un vendedor.
+         */
         get: operations["ver_compras"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dueno/compras/{compra_id}/anulacion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Deja sin efecto una compra mal anotada. No se puede deshacer.
+         * @description Se resta del stock, salvo que alguien lo haya contado después.
+         */
+        put: operations["anular_compra"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dueno/compras/{compra_id}/pagado": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Escribe lo que costó una llegada que no lo decía.
+         * @description No cambia lo que ya se vendió, ni el costo de una compra posterior.
+         */
+        put: operations["completar_compra"];
         post?: never;
         delete?: never;
         options?: never;
@@ -346,6 +389,67 @@ export interface paths {
         get: operations["ver_suscripcion"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dueno/vendedores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Los vendedores de la bodega, con y sin acceso. */
+        get: operations["ver_vendedores"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dueno/vendedores/{vendedor_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Agrega un vendedor y crea el código con el que hará su PIN.
+         * @description Repetir el mismo pedido no agrega otro: da otro código, y el de antes deja de servir.
+         */
+        put: operations["agregar_vendedor"];
+        post?: never;
+        /**
+         * Le quita el acceso a un vendedor y cierra sus celulares.
+         * @description Lo que hizo queda a su nombre. Su número queda libre.
+         */
+        delete: operations["quitar_vendedor"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dueno/vendedores/{vendedor_id}/codigos-de-pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Crea un código para que un vendedor haga su PIN. Si no tenía acceso, se lo devuelve.
+         * @description Hasta que lo use, su PIN y sus celulares siguen igual.
+         */
+        post: operations["dar_codigo_a_vendedor"];
         delete?: never;
         options?: never;
         head?: never;
@@ -613,7 +717,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Crea un PIN nuevo con el código que dio el administrador, y abre una sesión.
+         * Crea un PIN nuevo con el código que dio el administrador o, a un vendedor, su dueño, y abre una sesión.
          * @description Cierra las demás sesiones de esa persona. El código sirve una vez.
          */
         post: operations["crear_pin_con_codigo"];
@@ -743,7 +847,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Cierra la sesión que hace el pedido. */
+        /**
+         * Cierra la sesión que hace el pedido.
+         * @description Con `todas=si` cierra también las demás de ese celular en esa bodega, de quien sean.
+         */
         delete: operations["salir"];
         options?: never;
         head?: never;
@@ -857,6 +964,8 @@ export interface components {
             /** @example 2027-01-06 */
             ultimo_dia: string;
         };
+        /** @description Cuerpo de `PUT /v1/dueno/compras/{compra_id}/anulacion`: vacío. */
+        AnularCompra: Record<string, never>;
         /** @description Cuerpo de `PUT /v1/dueno/pagos/{pago_id}/anulacion`: va vacío, `{}`. */
         AnularPago: Record<string, never>;
         /** @description Respuesta de `GET /v1/ayuda`. */
@@ -948,6 +1057,11 @@ export interface components {
              */
             modelo?: string | null;
             /**
+             * @description El vendedor que entró último en él. Vacío: el dueño.
+             * @example María
+             */
+            persona?: string | null;
+            /**
              * Format: int64
              * @description Cuándo se usó por última vez, con 10 minutos de margen.
              * @example 1797957720000
@@ -1036,9 +1150,14 @@ export interface components {
          * @description Qué salió mal. La app decide con esto; el texto es para la persona.
          * @enum {string}
          */
-        CodigoError: "pedido_invalido" | "credenciales_invalidas" | "sesion_cerrada" | "pin_actual_errado" | "celular_registrado" | "nombre_invalido" | "celular_invalido" | "pin_invalido" | "pin_facil" | "pin_igual" | "nombre_de_producto_invalido" | "codigo_invalido" | "codigo_de_otra_tienda" | "precio_invalido" | "producto_no_existe" | "codigo_repetido" | "producto_cambiado" | "cantidad_invalida" | "minimo_invalido" | "vencimiento_invalido" | "costo_invalido" | "proveedor_invalido" | "solo_dueno" | "solo_ver" | "stock_cambiado" | "forma_cambiada" | "ya_guardado" | "venta_invalida" | "venta_ya_guardada" | "ventas_en_espera" | "venta_no_existe" | "venta_ya_anulada" | "nombre_de_cliente_invalido" | "cliente_no_existe" | "cliente_ya_guardado" | "cliente_cambiado" | "pago_invalido" | "pago_no_existe" | "pago_ya_guardado" | "pago_mayor_que_la_deuda" | "tope_de_celulares" | "celular_no_existe" | "concepto_invalido" | "gasto_invalido" | "fecha_invalida" | "gasto_ya_guardado" | "gasto_no_existe" | "compra_no_existe" | "etiquetas_invalidas" | "foto_invalida" | "foto_no_existe" | "foto_cambiada" | "tope_de_fotos" | "sin_lugar_para_fotos" | "bodega_no_existe" | "bodega_cambiada" | "activacion_no_existe" | "activacion_ya_guardada" | "meses_invalidos" | "monto_invalido" | "codigo_de_pin_errado" | "bodega_sin_dueno" | "bodega_activada" | "demasiados_intentos" | "demasiados_ingresos" | "conexion_frenada" | "registros_frenados" | "demasiados_codigos" | "no_disponible";
-        /** @description Mercadería que anotó el dueño. */
+        CodigoError: "pedido_invalido" | "credenciales_invalidas" | "sesion_cerrada" | "pin_actual_errado" | "celular_registrado" | "nombre_invalido" | "celular_invalido" | "pin_invalido" | "pin_facil" | "pin_igual" | "nombre_de_producto_invalido" | "codigo_invalido" | "codigo_de_otra_tienda" | "precio_invalido" | "producto_no_existe" | "codigo_repetido" | "producto_cambiado" | "cantidad_invalida" | "minimo_invalido" | "vencimiento_invalido" | "costo_invalido" | "proveedor_invalido" | "solo_dueno" | "solo_ver" | "stock_cambiado" | "forma_cambiada" | "ya_guardado" | "venta_invalida" | "venta_ya_guardada" | "ventas_en_espera" | "venta_no_existe" | "venta_ya_anulada" | "nombre_de_cliente_invalido" | "cliente_no_existe" | "cliente_ya_guardado" | "cliente_cambiado" | "pago_invalido" | "pago_no_existe" | "pago_ya_guardado" | "pago_mayor_que_la_deuda" | "tope_de_celulares" | "celular_no_existe" | "concepto_invalido" | "gasto_invalido" | "fecha_invalida" | "gasto_ya_guardado" | "gasto_no_existe" | "compra_no_existe" | "compra_anulada" | "compra_ya_completada" | "etiquetas_invalidas" | "foto_invalida" | "foto_no_existe" | "foto_cambiada" | "tope_de_fotos" | "sin_lugar_para_fotos" | "bodega_no_existe" | "bodega_cambiada" | "activacion_no_existe" | "activacion_ya_guardada" | "meses_invalidos" | "monto_invalido" | "codigo_de_pin_errado" | "bodega_sin_dueno" | "bodega_activada" | "nombre_de_vendedor_invalido" | "vendedor_no_existe" | "vendedor_ya_guardado" | "plan_sin_vendedores" | "tope_de_vendedores" | "numero_de_otra_cuenta" | "demasiados_intentos" | "demasiados_ingresos" | "conexion_frenada" | "registros_frenados" | "demasiados_codigos" | "no_disponible";
+        /** @description Una llegada que no está anulada. */
         Compra: {
+            /**
+             * @description El vendedor que la anotó. Vacío: el dueño.
+             * @example María
+             */
+            anoto?: string | null;
             /**
              * Format: int64
              * @description Unidades o gramos.
@@ -1068,7 +1187,13 @@ export interface components {
             /** @description Como se contaba al llegar. */
             se_vende_por: components["schemas"]["SeVendePor"];
         };
-        /** @description Respuesta de `GET /v1/dueno/compras`. No trae lo que anotó un vendedor. */
+        /** @description Cómo quedó el producto al anular una de sus compras. */
+        CompraAnulada: {
+            producto: components["schemas"]["Producto"];
+            /** @description Se restó del stock. Si no, alguien lo contó después o hoy se vende de otra forma. */
+            resto: boolean;
+        };
+        /** @description Respuesta de `GET /v1/dueno/compras`. Trae también lo que anotó un vendedor, y no lo anulado. */
         ComprasDelMes: {
             /**
              * @description El mes más cercano hacia atrás con algo en esta lista. Vacío si no hay.
@@ -1099,6 +1224,11 @@ export interface components {
             cobrado: components["schemas"]["Centimos"];
             nombre: string;
             se_vende_por: components["schemas"]["SeVendePor"];
+        };
+        /** @description Cuerpo de `POST …/codigos-de-pin`. Sin `Debug`. */
+        ConfirmaConPin: {
+            /** @description El del dueño. */
+            pin: components["schemas"]["Pin"];
         };
         Contado: {
             /**
@@ -1210,6 +1340,16 @@ export interface components {
             /** @description Como lo veía quien contó. */
             se_vende_por: components["schemas"]["SeVendePor"];
         };
+        /** @description Cuerpo de `PUT /v1/dueno/compras/{compra_id}/pagado`. */
+        DatosDeCompra: {
+            /** @description Lo pagado por todo. */
+            pagado: components["schemas"]["Centimos"];
+            /**
+             * @description De 1 a 60 caracteres. Sin él, queda el que había.
+             * @example Distribuidora de ejemplo
+             */
+            proveedor?: string | null;
+        };
         /** @description Cuerpo de `PUT /v1/dueno/gastos/{gasto_id}`. */
         DatosGasto: {
             /**
@@ -1318,6 +1458,18 @@ export interface components {
              */
             hasta: number;
         };
+        /** @description Cuerpo de `PUT /v1/dueno/vendedores/{vendedor_id}`. Sin `Debug`. */
+        DatosVendedor: {
+            /** @example 900 000 002 */
+            celular: string;
+            /**
+             * @description De 1 a 40 caracteres, ya limpio.
+             * @example María
+             */
+            nombre: string;
+            /** @description El del dueño, no el del vendedor. */
+            pin: components["schemas"]["Pin"];
+        };
         /** @description Cuerpo de `PUT /v1/ventas/{venta_id}`: una venta que ya ocurrió. */
         DatosVenta: {
             /**
@@ -1375,6 +1527,11 @@ export interface components {
          * @enum {string}
          */
         EstadoDeBodega: "prueba" | "activa" | "gracia" | "solo_ver";
+        /**
+         * @description `por_entrar`: tiene acceso y todavía no creó su PIN.
+         * @enum {string}
+         */
+        EstadoDeVendedor: "por_entrar" | "con_acceso" | "sin_acceso" | "sin_acceso_por_plan";
         EtiquetasDeProducto: {
             /**
              * Format: int32
@@ -1576,6 +1733,17 @@ export interface components {
             productos: components["schemas"]["Producto"][];
             /** @description La bodega está en «Solo ver»: no se puede empezar una venta ni anotar nada. Va en cada página. */
             solo_ver: boolean;
+        };
+        /** @description Respuesta de `GET /v1/dueno/vendedores`. */
+        ListaVendedores: {
+            /**
+             * Format: int32
+             * @description Cuántos con acceso permite el plan. 0: Básico.
+             * @example 10
+             */
+            tope: number;
+            /** @description Con acceso, por nombre; después, los 20 últimos sin acceso. */
+            vendedores: components["schemas"]["Vendedor"][];
         };
         /** @description Un producto y todo lo que se vendió de él en el periodo. */
         MasVendido: {
@@ -1838,10 +2006,12 @@ export interface components {
             bodega: components["schemas"]["BodegaPropia"];
             /**
              * Format: int64
-             * @description Cuándo creó el código el administrador: milisegundos desde 1970.
+             * @description Cuándo se creó el código: milisegundos desde 1970. Al dueño se lo da el administrador; a un
+             *     vendedor, su dueño.
              * @example 1798472400000
              */
             restablecido: number;
+            rol: components["schemas"]["Rol"];
             /** @description Va en `Authorization: Bearer …`. Solo se entrega aquí. */
             token: components["schemas"]["Token"];
         };
@@ -1967,6 +2137,11 @@ export interface components {
             nuevas: number;
         };
         /**
+         * @description Qué es una persona en su bodega. No cambia.
+         * @enum {string}
+         */
+        Rol: "dueno" | "vendedor";
+        /**
          * Format: int64
          * @description Céntimos con signo. En una deuda, bajo cero es saldo a favor del cliente.
          * @example 2950
@@ -1988,6 +2163,7 @@ export interface components {
              * @description Cuántos estaban abiertos y se cerraron al entrar. Solo si el pedido traía `cerrar_los_demas`.
              */
             celulares_cerrados?: number;
+            rol: components["schemas"]["Rol"];
             /** @description Va en `Authorization: Bearer …`. Solo se entrega aquí. */
             token: components["schemas"]["Token"];
         };
@@ -2063,6 +2239,40 @@ export interface components {
             codigo: components["schemas"]["CodigoError"];
             /** @description Texto listo para mostrar. */
             mensaje: string;
+        };
+        /** @description Un vendedor, como lo ve el dueño. */
+        Vendedor: {
+            /** @example 900000002 */
+            celular: string;
+            /**
+             * Format: int64
+             * @description Hasta cuándo sirve su código: milisegundos desde 1970. Vacío: no tiene uno que sirva.
+             * @example 1798558800000
+             */
+            codigo_vence?: number | null;
+            estado: components["schemas"]["EstadoDeVendedor"];
+            /** Format: uuid */
+            id: string;
+            /** @example María */
+            nombre: string;
+            /**
+             * Format: int64
+             * @description Cuándo usó la app por última vez, con 10 minutos de margen.
+             * @example 1798472400000
+             */
+            usado?: number | null;
+        };
+        /** @description Un vendedor y su código. No se guarda ni se repite. */
+        VendedorConCodigo: {
+            /** @example 123456789012 */
+            codigo: string;
+            /**
+             * Format: int64
+             * @description Cuándo deja de servir: milisegundos desde 1970.
+             * @example 1798558800000
+             */
+            vence: number;
+            vendedor: components["schemas"]["Vendedor"];
         };
         /** @description La venta ya está anulada. */
         VentaAnulada: {
@@ -2970,6 +3180,186 @@ export interface operations {
             };
         };
     };
+    anular_compra: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description El de su llegada */
+                compra_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnularCompra"];
+            };
+        };
+        responses: {
+            /** @description Ya estaba anulada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompraAnulada"];
+                };
+            };
+            /** @description Anulada */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompraAnulada"];
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description solo_dueno o solo_ver */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description compra_no_existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    completar_compra: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description El de su llegada */
+                compra_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DatosDeCompra"];
+            };
+        };
+        responses: {
+            /** @description Ya decía eso */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Compra"];
+                };
+            };
+            /** @description Completada */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Compra"];
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description solo_dueno o solo_ver */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description compra_no_existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description compra_anulada o compra_ya_completada */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description costo_invalido o proveedor_invalido */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
     ver_gastos: {
         parameters: {
             query?: {
@@ -3622,6 +4012,308 @@ export interface operations {
             };
             /** @description solo_dueno */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    ver_vendedores: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Primero los que tienen acceso */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListaVendedores"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description solo_dueno */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    agregar_vendedor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Lo crea la app */
+                vendedor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DatosVendedor"];
+            };
+        };
+        responses: {
+            /** @description Agregado, o ya estaba igual. El código, esta única vez */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendedorConCodigo"];
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description solo_dueno, pin_actual_errado o solo_ver */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description vendedor_ya_guardado, plan_sin_vendedores, tope_de_vendedores o numero_de_otra_cuenta */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description nombre_de_vendedor_invalido, celular_invalido o pin_invalido */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description demasiados_codigos o demasiados_intentos */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    quitar_vendedor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vendedor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sin acceso, desde ahora o desde antes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vendedor"];
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description solo_dueno */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description vendedor_no_existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description no_disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+        };
+    };
+    dar_codigo_a_vendedor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vendedor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmaConPin"];
+            };
+        };
+        responses: {
+            /** @description El código, esta única vez. El de antes deja de servir */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendedorConCodigo"];
+                };
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description sesion_cerrada */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description solo_dueno, pin_actual_errado o solo_ver */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description vendedor_no_existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description plan_sin_vendedores, tope_de_vendedores o numero_de_otra_cuenta */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description pin_invalido */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description demasiados_codigos o demasiados_intentos */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4650,7 +5342,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description PIN cambiado y sesión abierta */
+            /** @description PIN creado y sesión abierta */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -4675,6 +5367,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorApi"];
+                };
+            };
+            /** @description tope_de_celulares, solo a un vendedor y sin lista. El código sigue sirviendo */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopeDeCelulares"];
                 };
             };
             /** @description celular_invalido, pin_invalido o pin_facil */
@@ -5176,7 +5877,10 @@ export interface operations {
     };
     salir: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `si` cuando la persona toca «Salir». Otro valor: pedido_invalido */
+                todas?: "si";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5189,6 +5893,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description pedido_invalido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorApi"];
+                };
             };
             /** @description sesion_cerrada */
             401: {

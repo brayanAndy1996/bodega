@@ -36,6 +36,17 @@ pub struct Restablecer<'a> {
     pub topes: &'a [Huella],
 }
 
+/// Qué pasó al usar un código. Solo con `Listo` se cambió algo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Restablecido {
+    /// Cuándo se creó el código: milisegundos desde 1970.
+    Listo { creado: i64 },
+    /// El código ya no sirve o la persona ya no está activa.
+    NoSirve,
+    /// Entra un vendedor y ya están ocupados todos los celulares. El código no se gastó.
+    Llena,
+}
+
 /// Qué pasó al liberar un número.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Liberada {
@@ -116,18 +127,15 @@ impl Base {
     }
 
     /// Gasta el código, cambia el PIN, cierra las demás sesiones de la persona y abre una; todo o nada
-    /// (`valores.md`, «Usar el código»).
-    ///
-    /// Da cuándo se creó el código, en milisegundos desde 1970. `None`, sin cambiar nada, si el código
-    /// ya no sirve o la persona ya no está activa.
+    /// (`valores.md`, «Usar el código»). Un vendedor, además, solo si queda lugar para su celular.
     pub async fn crear_pin_con_codigo(
         &self,
         restablecer: Restablecer<'_>,
-    ) -> Result<Option<i64>, sqlx::Error> {
+    ) -> Result<Restablecido, sqlx::Error> {
         let quien = restablecer.quien;
         // Al salir sin confirmar, la transacción se deshace y el código no se gasta.
         let Some((mut tx, plan)) = self.con_candado_si_existe(quien.bodega).await? else {
-            return Ok(None);
+            return Ok(Restablecido::NoSirve);
         };
         // De varios con el mismo código, los demás esperan el candado y ya no lo encuentran.
         let creado = sqlx::query_scalar!(
@@ -142,7 +150,7 @@ impl Base {
         .fetch_optional(&mut *tx)
         .await?;
         let Some(creado) = creado else {
-            return Ok(None);
+            return Ok(Restablecido::NoSirve);
         };
         let cambiados = sqlx::query!(
             "UPDATE usuarios SET pin_hash = $3 WHERE bodega_id = $1 AND id = $2 AND activo",
@@ -154,7 +162,7 @@ impl Base {
         .await?
         .rows_affected();
         if cambiados == 0 {
-            return Ok(None);
+            return Ok(Restablecido::NoSirve);
         }
         // Las ya cerradas conservan cuándo y por qué, pero dejan de ser conocidas.
         sqlx::query!(
@@ -176,7 +184,7 @@ impl Base {
         insertar(&mut *tx, quien, Accion::PinRestablecido, Detalle::default()).await?;
         olvidar_todos(&mut tx, restablecer.topes).await?;
         tx.commit().await?;
-        Ok(Some(creado))
+        Ok(Restablecido::Listo { creado })
     }
 
     /// Lo que respondería [`Base::liberar_numero`] si no va a cambiar nada. `None` si hay a quién sacar.

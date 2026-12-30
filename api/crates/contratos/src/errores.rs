@@ -103,6 +103,10 @@ pub enum CodigoError {
     GastoNoExiste,
     /// 404: la bodega no tiene esa compra.
     CompraNoExiste,
+    /// 409: esa compra ya se anuló: no se le puede escribir lo pagado.
+    CompraAnulada,
+    /// 409: esa compra ya dice cuánto se pagó, y no es eso.
+    CompraYaCompletada,
     /// 422: no son de 1 a 200 etiquetas, una cantidad es menor que 1 o un producto se repite.
     EtiquetasInvalidas,
     /// 422: no es un JPEG entero de 600 × 600, o pesa más de 153 600 bytes.
@@ -134,6 +138,18 @@ pub enum CodigoError {
     BodegaSinDueno,
     /// 409: esa bodega tiene algún pago anotado, aunque esté deshecho. Su número no se libera.
     BodegaActivada,
+    /// 422: el nombre de un vendedor queda vacío o pasa de 40 caracteres.
+    NombreDeVendedorInvalido,
+    /// 404: la bodega no tiene ese vendedor.
+    VendedorNoExiste,
+    /// 409: ese identificador ya es de un vendedor con otros datos, o sin acceso.
+    VendedorYaGuardado,
+    /// 409: el plan Básico no lleva vendedores.
+    PlanSinVendedores,
+    /// 409: ya hay 10 vendedores con acceso.
+    TopeDeVendedores,
+    /// 409: ese número entra a otra cuenta, de esta bodega o de otra.
+    NumeroDeOtraCuenta,
     /// 429: demasiados PIN errados en esta cuenta desde este celular, o en este número desde
     /// celulares que nunca entraron.
     DemasiadosIntentos,
@@ -143,7 +159,7 @@ pub enum CodigoError {
     ConexionFrenada,
     /// 429: demasiadas bodegas creadas desde una misma conexión.
     RegistrosFrenados,
-    /// 429: el administrador ya creó los códigos de PIN que se permiten en un día.
+    /// 429: el administrador, o el dueño, ya creó los códigos de PIN que se permiten en un día.
     DemasiadosCodigos,
     /// 503: la base no responde o algo falló por dentro.
     NoDisponible,

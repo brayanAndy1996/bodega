@@ -33,11 +33,12 @@ mod productos;
 mod resumen;
 mod stock;
 mod suscripcion;
+mod vendedores;
 mod ventas;
 
 pub use acceso::{
-    Ayuda, BodegaPropia, CambioPin, Ingreso, Pin, PinConCodigo, PinCreado, Registro, SesionAbierta,
-    Token,
+    Ayuda, BodegaPropia, CambioPin, Ingreso, Pin, PinConCodigo, PinCreado, Registro, Rol,
+    SesionAbierta, Todas, Token,
 };
 pub use celulares::{CelularAbierto, CelularesAbiertos, TopeDeCelulares};
 pub use clientes::{
@@ -47,8 +48,8 @@ pub use clientes::{
 pub use errores::{CodigoError, ErrorApi};
 pub use etiquetas::{EtiquetasDeProducto, PedidoEtiquetas, TamanoEtiquetas};
 pub use gastos::{
-    Compra, ComprasDelMes, DatosGasto, Gasto, GastosDelMes, QuitarGasto, SumaDeCompras,
-    SumaDeGastos,
+    AnularCompra, Compra, CompraAnulada, ComprasDelMes, DatosDeCompra, DatosGasto, Gasto,
+    GastosDelMes, QuitarGasto, SumaDeCompras, SumaDeGastos,
 };
 pub use marcadas::{
     ConOtroPrecio, Contado, DatosRevision, DeOtraForma, Motivo, Revisadas, VentaMarcada,
@@ -70,6 +71,9 @@ pub use stock::{
     ProductoDueno,
 };
 pub use suscripcion::MiSuscripcion;
+pub use vendedores::{
+    ConfirmaConPin, DatosVendedor, EstadoDeVendedor, ListaVendedores, Vendedor, VendedorConCodigo,
+};
 pub use ventas::{
     AlAnular, DatosAnulacion, DatosVenta, LineaDeVenta, LineaGuardada, MedioDePago, Pago,
     SumaDelDia, VentaAnulada, VentaDeLista, VentaDetalle, VentaGuardada, VentasDelDia,

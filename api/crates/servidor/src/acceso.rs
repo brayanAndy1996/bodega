@@ -1,10 +1,12 @@
+use std::collections::HashMap;
+
 use axum::Json;
-use axum::extract::rejection::{JsonRejection, PathRejection};
-use axum::extract::{Path, State};
+use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use contratos::{
-    BodegaPropia, CambioPin, CodigoError, ErrorApi, Ingreso, Registro, SesionAbierta, Token,
-    TopeDeCelulares,
+    BodegaPropia, CambioPin, CodigoError, ErrorApi, Ingreso, Registro, Rol, SesionAbierta, Todas,
+    Token, TopeDeCelulares,
 };
 use datos::{Alta, Apertura, Cuenta, Entrada, Huella, NuevoPin, Quien, ResultadoAlta};
 use dominio::acceso::{Celular, NombreBodega, PinRechazado, revisar_pin_nuevo, tiene_forma_de_pin};
@@ -24,10 +26,18 @@ use crate::sesion::{Sesion, huella_de, token_nuevo};
 
 type Abierta = Result<(StatusCode, Json<SesionAbierta>), Fallo>;
 
-fn abierta(token: Token, id: Uuid, nombre: String) -> Json<SesionAbierta> {
+pub(crate) fn el_rol(rol: datos::Rol) -> Rol {
+    match rol {
+        datos::Rol::Dueno => Rol::Dueno,
+        datos::Rol::Vendedor => Rol::Vendedor,
+    }
+}
+
+fn abierta(token: Token, id: Uuid, nombre: String, rol: Rol) -> Json<SesionAbierta> {
     Json(SesionAbierta {
         token,
         bodega: BodegaPropia { id, nombre },
+        rol,
         celulares_cerrados: None,
     })
 }
@@ -64,7 +74,8 @@ async fn abrir(
         dispositivo: desde.dispositivo,
     };
     let (base, intentos) = (estado.base.clone(), estado.intentos.clone());
-    let (pin_hash, huella) = (cuenta.pin_hash.clone(), *huella);
+    // Aquí llega quien acertó su PIN: tiene uno. Si no, vacío no es el de nadie.
+    let (pin_hash, huella) = (cuenta.pin_hash.clone().unwrap_or_default(), *huella);
     let (modelo, cerrar) = (desde.modelo.cloned(), desde.cerrar);
     let cerrar_los_demas = desde.cerrar_los_demas;
     // En una tarea aparte: si el pedido se corta, no queda contada una sesión que no se abrió.
@@ -160,10 +171,10 @@ pub async fn registrar(
         huella: &huella,
     };
     let alta = crear_o_comparar(&estado, pedido_de_alta, &cupos, espera);
-    let (codigo, nombre) = match con_filas(&fila, alta).await {
+    let (codigo, nombre, rol) = match con_filas(&fila, alta).await {
         Ok(Registrado::Creada) => {
             terminar(intentos.devolver(&[de_conexion], fila.into())).await;
-            (StatusCode::CREATED, nombre.texto().to_owned())
+            (StatusCode::CREATED, nombre.texto().to_owned(), Rol::Dueno)
         }
         Ok(Registrado::Repetida(cuenta, devuelto)) => {
             let desde = Desde {
@@ -177,7 +188,7 @@ pub async fn registrar(
                 Apertura::NoEntra => return Err(CodigoError::CelularRegistrado.into()),
                 Apertura::Llena(_) => return Err(CodigoError::TopeDeCelulares.into()),
             }
-            (StatusCode::OK, cuenta.nombre_bodega)
+            (StatusCode::OK, cuenta.nombre_bodega, el_rol(cuenta.rol))
         }
         Ok(Registrado::Ajena(anotado)) => {
             terminar(intentos.devolver(&[de_registros], fila.into())).await;
@@ -190,7 +201,7 @@ pub async fn registrar(
             return Err(fallo);
         }
     };
-    Ok((codigo, abierta(token, bodega, nombre)))
+    Ok((codigo, abierta(token, bodega, nombre, rol)))
 }
 
 struct PorCrear<'a> {
@@ -245,7 +256,7 @@ async fn crear_o_comparar(
         cupos,
         estado
             .pines
-            .coincide(pedido.pin, Some(&cuenta.pin_hash), espera),
+            .coincide(pedido.pin, cuenta.pin_hash.as_deref(), espera),
     );
     Ok(match prueba.await? {
         Prueba::Acierto(devuelto) => Registrado::Repetida(cuenta, devuelto),
@@ -310,7 +321,8 @@ pub async fn ingresar(
         reservado: conocido.is_some(),
         limite,
     };
-    let guardado = cuenta.as_ref().map(|cuenta| cuenta.pin_hash.as_str());
+    // Un vendedor que todavía no creó su PIN es como un número sin cuenta.
+    let guardado = cuenta.as_ref().and_then(|c| c.pin_hash.as_deref());
     let prueba = intentos.probar(
         filas,
         (&celular, conocido.map(|(_, dispositivo)| dispositivo)),
@@ -341,25 +353,50 @@ pub async fn ingresar(
             return Err(Fallo::tope(celulares));
         }
     };
-    let mut respuesta = abierta(token, cuenta.bodega, cuenta.nombre_bodega);
+    let rol = el_rol(cuenta.rol);
+    let mut respuesta = abierta(token, cuenta.bodega, cuenta.nombre_bodega, rol);
     respuesta.celulares_cerrados = (pedido.cerrar_los_demas == Some(true)).then_some(cerrados);
     Ok((StatusCode::CREATED, respuesta))
 }
 
 /// Cierra la sesión que hace el pedido.
+///
+/// Con `todas=si` cierra también las demás de ese celular en esa bodega, de quien sean.
 #[utoipa::path(
     delete,
     path = "/v1/sesiones/actual",
     operation_id = "salir",
     tag = "acceso",
     security(("sesion" = [])),
+    params(
+        ("todas" = inline(Option<Todas>), Query, description = "`si` cuando la persona toca «Salir». Otro valor: pedido_invalido")
+    ),
     responses(
         (status = 204, description = "Sesión cerrada"),
+        (status = 400, description = "pedido_invalido", body = ErrorApi),
         (status = 401, description = "sesion_cerrada", body = ErrorApi),
         (status = 503, description = "no_disponible", body = ErrorApi)
     )
 )]
-pub async fn salir(State(estado): State<Estado>, sesion: Sesion) -> Result<StatusCode, Fallo> {
+pub async fn salir(
+    State(estado): State<Estado>,
+    sesion: Result<Sesion, Fallo>,
+    consulta: Result<Query<HashMap<String, String>>, QueryRejection>,
+) -> Result<StatusCode, Fallo> {
+    let Query(consulta) = consulta?;
+    let todas = match consulta.get("todas").map(String::as_str) {
+        None => false,
+        Some("si") => true,
+        Some(_) => return Err(CodigoError::PedidoInvalido.into()),
+    };
+    let sesion = sesion?;
+    if todas {
+        let salir = estado.base.salir_del_celular(sesion.quien);
+        estado
+            .en_turno_de_accesos(sesion.quien.bodega, salir)
+            .await?;
+        return Ok(StatusCode::NO_CONTENT);
+    }
     a_tiempo(estado.base.cerrar_sesion(&sesion.huella, "salir")).await?;
     Ok(StatusCode::NO_CONTENT)
 }

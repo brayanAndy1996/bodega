@@ -37,8 +37,16 @@ pub enum Accion {
     ClienteCorregido,
     /// El dueño cerró un celular. `objeto`: el identificador con el que lo pidió.
     CelularCerrado,
-    /// El dueño creó un PIN nuevo con un código del administrador, y entró.
+    /// Alguien creó un PIN nuevo con un código, y entró.
     PinRestablecido,
+    /// `objeto`, en las tres: el vendedor. Ni su nombre ni su celular caben aquí.
+    VendedorCreado,
+    /// El dueño le creó otro código, también para devolverle el acceso.
+    VendedorConCodigo,
+    VendedorQuitado,
+    /// `objeto`, en las dos: la llegada. El monto está en `compras`, que solo lee el dueño.
+    CompraCompletada,
+    CompraAnulada,
 }
 
 impl Accion {
@@ -62,6 +70,11 @@ impl Accion {
             Accion::ClienteCorregido => "cliente_corregido",
             Accion::CelularCerrado => "celular_cerrado",
             Accion::PinRestablecido => "pin_restablecido",
+            Accion::VendedorCreado => "vendedor_creado",
+            Accion::VendedorConCodigo => "vendedor_con_codigo",
+            Accion::VendedorQuitado => "vendedor_quitado",
+            Accion::CompraCompletada => "compra_completada",
+            Accion::CompraAnulada => "compra_anulada",
         }
     }
 }

@@ -10,7 +10,7 @@ use contratos::{
     CelularAbierto, ChoqueCliente, ChoqueProducto, Cliente, CodigoError, ErrorApi, Producto,
     TopeDeCelulares,
 };
-use datos::Cierre;
+use datos::{Cierre, NoPuede};
 
 /// Plazo para cada paso con la base. Se cuenta aquí: una base congelada no cumple
 /// `statement_timeout`.
@@ -170,6 +170,11 @@ impl From<datos::Error> for Fallo {
         if datos::es_solo_ver(&error) {
             return CodigoError::SoloVer.into();
         }
+        match datos::ya_no_puede(&error) {
+            Some(NoPuede::SinAcceso(cierre)) => return Self::sesion_cerrada(cierre),
+            Some(NoPuede::NoEsDueno) => return CodigoError::SoloDueno.into(),
+            None => {}
+        }
         Self::interno(&datos::motivo(&error))
     }
 }
@@ -227,12 +232,22 @@ impl IntoResponse for Fallo {
                     Some(Cierre::CambioDePlan) => {
                         "Tu plan ahora permite usar un solo celular. Para usar este, entra otra vez."
                     }
+                    Some(Cierre::PlanSinVendedores) => {
+                        "La bodega cambió de plan y sus vendedores ya no pueden entrar. Habla con el dueño."
+                    }
                     Some(Cierre::PinRestablecido) => {
                         "Se creó un PIN nuevo para tu cuenta con un código del administrador. Si no fuiste tú, escríbele."
                     }
                     Some(Cierre::NumeroLiberado) => {
                         "Este número es de otra persona y ya no entra a esta bodega. Crea la tuya con tu propio número."
                     }
+                    Some(Cierre::PinDeVendedor) => {
+                        "Se creó un PIN nuevo para tu cuenta con un código del dueño. Si no fuiste tú, avísale."
+                    }
+                    Some(Cierre::BodegaLiberada) => {
+                        "Esta bodega ya no se puede usar. Habla con el dueño."
+                    }
+                    Some(Cierre::Retirado) => "El dueño de la bodega te quitó el acceso.",
                     None => "Vuelve a entrar con tu celular y tu PIN.",
                 },
             ),
@@ -405,6 +420,11 @@ impl IntoResponse for Fallo {
             ),
             C::GastoNoExiste => (StatusCode::NOT_FOUND, "Ese gasto no está en tus cuentas."),
             C::CompraNoExiste => (StatusCode::NOT_FOUND, "Esa compra no está en tus cuentas."),
+            C::CompraAnulada => (StatusCode::CONFLICT, "Esa compra ya está anulada."),
+            C::CompraYaCompletada => (
+                StatusCode::CONFLICT,
+                "Esa compra ya dice cuánto pagaste. Si está mal, anúlala y anótala otra vez.",
+            ),
             C::EtiquetasInvalidas => (
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "Puedes hacer de 1 a 200 etiquetas por vez.",
@@ -459,6 +479,27 @@ impl IntoResponse for Fallo {
             C::DemasiadosCodigos => (
                 StatusCode::TOO_MANY_REQUESTS,
                 "Hoy se crearon 20 códigos. Por seguridad, hay que esperar.",
+            ),
+            C::NombreDeVendedorInvalido => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "Escribe el nombre del vendedor con letras o números, 40 como máximo.",
+            ),
+            C::VendedorNoExiste => (StatusCode::NOT_FOUND, "Ese vendedor no está en tu bodega."),
+            C::VendedorYaGuardado => (
+                StatusCode::CONFLICT,
+                "Ese vendedor ya se había guardado. Míralo en tu lista.",
+            ),
+            C::PlanSinVendedores => (
+                StatusCode::CONFLICT,
+                "Tu plan Básico no incluye vendedores.",
+            ),
+            C::TopeDeVendedores => (
+                StatusCode::CONFLICT,
+                "Ya tienes 10 vendedores con acceso. Quítaselo a uno que ya no trabaje.",
+            ),
+            C::NumeroDeOtraCuenta => (
+                StatusCode::CONFLICT,
+                "Ese número ya tiene cuenta en Mi Bodega. Usa otro, o que su otra bodega le quite primero el acceso.",
             ),
             C::NoDisponible => (
                 StatusCode::SERVICE_UNAVAILABLE,

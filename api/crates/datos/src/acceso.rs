@@ -9,7 +9,7 @@ use crate::bitacora::insertar;
 use crate::celulares::{
     a_la_vista, abiertos, cerrar_dispositivo, cerrar_los_demas, dejar_solo_este, dispositivo_de,
 };
-use crate::{Accion, Base, CelularAbierto, Detalle};
+use crate::{Accion, Base, CelularAbierto, Detalle, Rol};
 
 /// Huella SHA-256 de un token.
 pub type Huella = [u8; 32];
@@ -38,7 +38,9 @@ pub struct Cuenta {
     pub bodega: Uuid,
     pub nombre_bodega: String,
     pub usuario: Uuid,
-    pub pin_hash: String,
+    /// Vacío: es un vendedor que todavía no usó su código. Se responde como si no hubiera cuenta.
+    pub pin_hash: Option<String>,
+    pub rol: Rol,
 }
 
 /// Quién hace un pedido, y desde qué celular.
@@ -158,8 +160,7 @@ impl Base {
 
     /// La cuenta activa de un celular, si tiene.
     pub async fn cuenta(&self, celular: &Celular) -> Result<Option<Cuenta>, sqlx::Error> {
-        sqlx::query_as!(
-            Cuenta,
+        let fila = sqlx::query!(
             "SELECT u.bodega_id AS bodega, b.nombre AS nombre_bodega, u.id AS usuario, u.pin_hash
                FROM usuarios u
                JOIN bodegas b ON b.id = u.bodega_id
@@ -167,7 +168,25 @@ impl Base {
             celular.cifras()
         )
         .fetch_optional(&self.plataforma)
-        .await
+        .await?;
+        // Spec 023, B1: que `rol` salga de la misma consulta, y que `pin_hash` pueda venir vacío. Sin cuenta se
+        // pregunta igual, por nadie: así hace el mismo trabajo.
+        let (bodega, usuario) = fila.as_ref().map_or((Uuid::nil(), Uuid::nil()), |fila| {
+            (fila.bodega, fila.usuario)
+        });
+        let quien = Quien {
+            bodega,
+            usuario,
+            dispositivo: Uuid::nil(),
+        };
+        let es_dueno = self.es_dueno(quien).await?;
+        Ok(fila.map(|fila| Cuenta {
+            bodega,
+            nombre_bodega: fila.nombre_bodega,
+            usuario,
+            pin_hash: Some(fila.pin_hash),
+            rol: if es_dueno { Rol::Dueno } else { Rol::Vendedor },
+        }))
     }
 
     /// Desde qué celular se abrió la sesión de `pase`, si es de la cuenta activa de ese celular

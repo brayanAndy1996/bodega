@@ -188,6 +188,16 @@ pub async fn vender_en<L: Linea>(
     quien: Quien,
     pedida: &DeVenta<L>,
 ) -> Result<Vendido, datos::Error> {
+    entregar_en(escritura, quien, quien.usuario, pedida).await
+}
+
+/// La vendió `quien` y la envía `entrego`, que entró después en ese celular.
+pub async fn entregar_en<L: Linea>(
+    escritura: &mut Escritura,
+    quien: Quien,
+    entrego: Uuid,
+    pedida: &DeVenta<L>,
+) -> Result<Vendido, datos::Error> {
     let lineas: Vec<LineaVendida> = pedida.lineas.iter().map(|l| l.vendida()).collect();
     let exacto: i64 = lineas.iter().map(|l| l.importe.en_centimos()).sum();
     let redondeo = match pedida.pago {
@@ -209,6 +219,7 @@ pub async fn vender_en<L: Linea>(
         reloj: pedida.reloj,
         momento: pedida.momento(),
         ahora: pedida.llega,
+        entrego,
     };
     escritura.vender(quien, venta).await
 }

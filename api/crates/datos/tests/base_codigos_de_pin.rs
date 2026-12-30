@@ -6,7 +6,9 @@
 mod comun;
 
 use comun::celulares::{DIA, HORA, MINUTO, entrar, modelo};
-use comun::codigos::{CODIGO, OTRO_CODIGO, VENDEDOR, crear_codigo, en, restablecer};
+use comun::codigos::{
+    CODIGO, OTRO_CODIGO, VENDEDOR, crear_codigo, cuando_se_creo, en, restablecer,
+};
 use comun::panel::{EJEMPLO, desde, poner_plan};
 use comun::{
     A, B, CELULAR_A, DUENO_A, HUELLA_A, HUELLA_B, PIN_HASH, PIN_NUEVO, Prueba, QUIEN_A, QUIEN_B,
@@ -23,7 +25,7 @@ impl Prueba {
     /// El dueño de A usa ese código en el celular 6.
     async fn usa(&self, codigo: &Huella) -> Option<i64> {
         let con = restablecer(en(QUIEN_A, 6), codigo, PIN_NUEVO, &NUEVA);
-        self.base.crear_pin_con_codigo(con).await.unwrap()
+        cuando_se_creo(self.base.crear_pin_con_codigo(con).await.unwrap())
     }
 
     async fn sirve(&self, codigo: &Huella) -> bool {
@@ -194,7 +196,7 @@ async fn ca_02_usarlo_cambia_el_pin_y_cierra_las_demas(
         modelo: Some(&samsung),
         ..restablecer(en(QUIEN_A, 6), &CODIGO, PIN_NUEVO, &NUEVA)
     };
-    let restablecido = prueba.base.crear_pin_con_codigo(con).await.unwrap();
+    let restablecido = cuando_se_creo(prueba.base.crear_pin_con_codigo(con).await.unwrap());
     assert_eq!(restablecido, Some(creado), "cuándo se creó el código");
     let despues = prueba.ahora().await;
 
@@ -393,7 +395,7 @@ async fn ca_03_vale_24_horas_exactas(_: PgPoolOptions, conexion: PgConnectOption
         let antes = prueba.foto_entera().await;
         let sesion = [0x30 + caso; 32];
         let con = restablecer(en(QUIEN_A, 6), &CODIGO, PIN_NUEVO, &sesion);
-        let usado = base.crear_pin_con_codigo(con).await.unwrap();
+        let usado = cuando_se_creo(base.crear_pin_con_codigo(con).await.unwrap());
         // El 2026-12-28 15:40:00 UTC, en milisegundos.
         let creado = vale.then_some(1_798_472_400_000);
         assert_eq!(usado, creado, "usarlo a las {ahora}");
@@ -423,7 +425,7 @@ async fn ca_04_un_codigo_que_no_sirve_no_cambia_nada(_: PgPoolOptions, conexion:
             topes: &topes,
             ..restablecer(en(quien, 6), codigo, PIN_NUEVO, &NUEVA)
         };
-        let usado = base.crear_pin_con_codigo(con).await.unwrap();
+        let usado = cuando_se_creo(base.crear_pin_con_codigo(con).await.unwrap());
         assert_eq!(usado, None, "{que}");
         assert_eq!(prueba.foto_entera().await, antes, "{que}");
     };
@@ -477,7 +479,8 @@ async fn ca_04_un_codigo_que_no_sirve_no_cambia_nada(_: PgPoolOptions, conexion:
     let otra_vez = [7; 32];
     let antes = prueba.foto_entera().await;
     let con = restablecer(en(QUIEN_A, 6), &CODIGO, PIN_HASH, &otra_vez);
-    assert_eq!(base.crear_pin_con_codigo(con).await.unwrap(), None);
+    let usado = cuando_se_creo(base.crear_pin_con_codigo(con).await.unwrap());
+    assert_eq!(usado, None);
     assert_eq!(prueba.foto_entera().await, antes, "ya usado");
 }
 
@@ -518,7 +521,7 @@ async fn ca_05_al_usarlo_sus_topes_quedan_en_cero(_: PgPoolOptions, conexion: Pg
         ..restablecer(en(QUIEN_A, 6), &CODIGO, PIN_NUEVO, &NUEVA)
     };
     let usado = prueba.base.crear_pin_con_codigo(con).await.unwrap();
-    assert!(usado.is_some());
+    assert!(cuando_se_creo(usado).is_some());
     let cuentas = "SELECT concat_ws('|', encode(substr(clave, 1, 1), 'hex'), cardinality(fallos),
                                     bloqueado_hasta IS NOT NULL)
                      FROM intentos_ingreso WHERE cardinality(fallos) > 0 OR bloqueado_hasta IS NOT NULL
@@ -566,7 +569,8 @@ async fn ca_02_si_algo_falla_no_cambia_nada(_: PgPoolOptions, conexion: PgConnec
 
 // --- Por qué se cerró ---
 
-/// Que el número era de otra persona se dice aunque ya no esté activa; lo demás, como en la 013.
+/// Que el número era de otra persona se dice aunque ya no esté activa; lo demás, como en la 013. Desde la
+/// 023 un vendedor lee otra cosa en tres, y una más se dice siempre: que la bodega cambió de plan.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_10_numero_liberado_se_dice_aunque_ya_no_este_activo(
     _: PgPoolOptions,
@@ -575,15 +579,31 @@ async fn ca_10_numero_liberado_se_dice_aunque_ya_no_este_activo(
     let prueba = preparar(conexion);
     prueba.sembrar_con_vendedor().await;
     let ahora = prueba.ahora().await;
+    // Lo que lee el vendedor, lo que lee el dueño, y si al vendedor se le dice cuando ya no está.
     let motivos = [
-        (1, "pin_restablecido", Cierre::PinRestablecido, false),
-        (2, "numero_liberado", Cierre::NumeroLiberado, true),
-        (3, "otro_celular", Cierre::OtroCelular, false),
-        (4, "cerrado_por_el_dueno", Cierre::Dueno, false),
-        (5, "cambio_de_plan", Cierre::CambioDePlan, false),
+        (
+            1,
+            "pin_restablecido",
+            [Cierre::PinDeVendedor, Cierre::PinRestablecido],
+            false,
+        ),
+        (
+            2,
+            "numero_liberado",
+            [Cierre::BodegaLiberada, Cierre::NumeroLiberado],
+            true,
+        ),
+        (3, "otro_celular", [Cierre::OtroCelular; 2], false),
+        (4, "cerrado_por_el_dueno", [Cierre::Dueno; 2], false),
+        (
+            5,
+            "cambio_de_plan",
+            [Cierre::PlanSinVendedores, Cierre::CambioDePlan],
+            true,
+        ),
     ];
-    for (n, motivo, dice, _) in motivos {
-        for (quien, n) in [(VENDEDOR, n), (QUIEN_A, n + 0x10)] {
+    for (n, motivo, [al_vendedor, al_dueno], _) in motivos {
+        for (quien, n, dice) in [(VENDEDOR, n, al_vendedor), (QUIEN_A, n + 0x10, al_dueno)] {
             prueba.abrir_a_mano(en(quien, n), n, None, DIA, HORA).await;
             prueba.cerrar_en(n, motivo, ahora).await;
             let cierre = prueba.base.por_que_se_cerro(&[n; 32]).await.unwrap();
@@ -593,10 +613,10 @@ async fn ca_10_numero_liberado_se_dice_aunque_ya_no_este_activo(
     prueba
         .sql("UPDATE usuarios SET activo = false WHERE rol = 'vendedor'")
         .await;
-    for (n, motivo, dice, siempre) in motivos {
+    for (n, motivo, [al_vendedor, al_dueno], siempre) in motivos {
         let cierre = prueba.base.por_que_se_cerro(&[n; 32]).await.unwrap();
-        assert_eq!(cierre, siempre.then_some(dice), "{motivo}");
+        assert_eq!(cierre, siempre.then_some(al_vendedor), "{motivo}");
         let otro = prueba.base.por_que_se_cerro(&[n + 0x10; 32]).await;
-        assert_eq!(otro.unwrap(), Some(dice), "{motivo}");
+        assert_eq!(otro.unwrap(), Some(al_dueno), "{motivo}");
     }
 }

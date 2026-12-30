@@ -283,22 +283,13 @@ async fn ca_09_un_vendedor_no_cierra_ninguno(_: PgPoolOptions, conexion: PgConne
     assert_eq!(llena, Apertura::Llena(vec![]));
     assert_eq!(prueba.foto_entera().await, antes);
 
-    // En Básico saca a los demás el plan, no él: sin contarlos, sin fila y sin apartarlos.
+    // En Básico un vendedor no entra, lo mande o no, y no sale nadie (RF-102, spec 023).
     prueba.sql(&poner_plan("basico", None)).await;
+    let antes = prueba.foto_entera().await;
     let abierta = prueba.entra_cerrando(VENDEDOR, 6).await;
-    assert_eq!(abierta, Apertura::Abierta { cerrados: 0 });
-    let motivos = [
-        "01|otro_celular",
-        "02|otro_celular",
-        "03|otro_celular",
-        "04|otro_celular",
-        "06|-",
-        "0a|otro_celular",
-    ];
-    assert_eq!(prueba.motivos(A).await, motivos);
-    assert_eq!(prueba.apartadas().await, Vec::<String>::new());
-    let anotado = ["a2|d2|ingreso|-", "a2|d6|ingreso|-"];
-    assert_eq!(prueba.anotado_en(A).await, anotado);
+    assert_eq!(abierta, Apertura::NoEntra);
+    assert_eq!(prueba.foto_entera().await, antes);
+    assert_eq!(prueba.anotado_en(A).await, ["a2|d2|ingreso|-"]);
 }
 
 /// Cerrar y entrar pasan juntos: sin poder anotar, no se cierra ninguno.

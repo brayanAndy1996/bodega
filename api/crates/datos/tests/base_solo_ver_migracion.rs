@@ -57,12 +57,14 @@ async fn ca_13_migrar_una_base_de_la_021_no_cambia_ninguna_otra_columna(
                 WHERE table_schema = 'public' AND column_name IN ('suscripcion_en', 'solo_ver_desde')";
     assert_eq!(prueba.texto(hay).await, "0", "ya estaba la 022");
     prueba.prestar_las_columnas_de_la_022().await;
+    prueba.prestar_las_columnas_de_la_023().await;
     prueba.abrir().await;
     prueba.sembrar_administradores().await;
     for quien in [QUIEN_A, QUIEN_B] {
         prueba.sembrar_el_martes(quien).await;
     }
     prueba.quitar_las_columnas_de_la_022().await;
+    prueba.quitar_las_columnas_de_la_023().await;
     // A pagó. B se quedó sin plan hace mucho, y hasta hoy seguía vendiendo.
     let hoy = prueba.hoy_en_lima().await;
     prueba.sql(&poner_plan("basico", Some(A))).await;
@@ -109,6 +111,8 @@ async fn ca_13_migrar_una_base_de_la_021_no_cambia_ninguna_otra_columna(
 
     // Las sesiones sirven. En A se vende y se anota; en B entra sin marca la de hace 20 días, que esperaba
     // en el celular, y ya no se anota nada.
+    // Lo que sigue es el código de hoy: necesita también las que vinieron después.
+    MIGRADOR.run(&prueba.admin).await.unwrap();
     let base = &prueba.base;
     assert_eq!(base.sesion(&HUELLA_A).await.unwrap(), Some(QUIEN_A));
     assert_eq!(base.sesion(&HUELLA_B).await.unwrap(), Some(QUIEN_B));

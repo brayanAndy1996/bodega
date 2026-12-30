@@ -17,6 +17,15 @@ fn ca_01_ca_03_el_tope_de_cada_plan() {
     }
 }
 
+/// Spec 023, CA-10 y RF-102: cuántos vendedores con acceso lleva cada plan. La prueba gratis es Negocio.
+#[test]
+fn ca_10_cuantos_vendedores_lleva_cada_plan() {
+    for (texto, tope) in [("basico", 0), ("negocio", 10)] {
+        let plan = Plan::leer(texto).unwrap();
+        assert_eq!(plan.tope_de_vendedores(), tope, "{texto}");
+    }
+}
+
 /// Un plan que no se conoce nunca es Negocio.
 #[test]
 fn ca_04_un_plan_que_no_se_conoce_no_es_ninguno() {

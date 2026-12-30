@@ -50,6 +50,7 @@ async fn ca_17_migrar_una_base_de_la_019_no_cambia_ninguna_fila(
                                   'sesiones_admin', 'mover_suscripcion')";
     assert_eq!(prueba.texto(hay).await, "0", "ya estaba la 020");
     prueba.prestar_las_columnas_de_la_022().await;
+    prueba.prestar_las_columnas_de_la_023().await;
     prueba.abrir().await;
     for quien in [QUIEN_A, QUIEN_B] {
         prueba.sembrar_el_martes(quien).await;
@@ -65,6 +66,7 @@ async fn ca_17_migrar_una_base_de_la_019_no_cambia_ninguna_fila(
         ))
         .await;
     prueba.quitar_las_columnas_de_la_022().await;
+    prueba.quitar_las_columnas_de_la_023().await;
     let filas = prueba.foto().await;
     let permisos = prueba.textos(PERMISOS).await;
 
@@ -123,6 +125,8 @@ async fn ca_17_migrar_una_base_de_la_019_no_cambia_ninguna_fila(
     );
 
     // Las sesiones sirven, y las dos se activan: B, desde el plan que ya tenía.
+    // Lo que sigue es el código de hoy: necesita también las que vinieron después.
+    MIGRADOR.run(&prueba.admin).await.unwrap();
     let base = &prueba.base;
     assert_eq!(base.sesion(&HUELLA_A).await.unwrap(), Some(QUIEN_A));
     assert_eq!(base.sesion(&HUELLA_B).await.unwrap(), Some(QUIEN_B));

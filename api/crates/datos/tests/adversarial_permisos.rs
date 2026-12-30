@@ -534,6 +534,7 @@ async fn mb_tienda_no_ve_a_b_por_caminos_indirectos(_: PgPoolOptions, conexion: 
             "SELECT c::text FROM clientes c",
             "SELECT m::text FROM movimientos_cuenta m",
             "SELECT g::text FROM gastos g",
+            "SELECT concat_ws(' ', bodega_id, id, rol, activo, nombre) FROM usuarios",
             "SELECT s::text FROM pg_stats s WHERE schemaname = 'public'",
             "SELECT query FROM pg_stat_activity WHERE usename <> current_user AND query NOT LIKE '<%' AND query <> ''",
             "SELECT query_to_xml('SELECT * FROM productos', true, true, '')::text",
@@ -615,6 +616,7 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
             "mb_tienda movimientos_cuenta: INSERT,SELECT",
             "mb_tienda movimientos_stock: INSERT,SELECT",
             "mb_tienda productos: INSERT,SELECT,UPDATE",
+            "mb_tienda usuarios: SELECT",
             "mb_tienda venta_lineas: INSERT,SELECT",
             "mb_tienda ventas: INSERT,SELECT",
         ]
@@ -647,6 +649,7 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
             "mb_plataforma sesiones_admin.usada_en",
             "mb_plataforma usuarios.activo",
             "mb_plataforma usuarios.pin_hash",
+            "mb_plataforma usuarios.por_plan",
             "mb_tienda bodegas.codigos_propios",
             "mb_tienda bodegas.revisadas_hasta",
             "mb_tienda bodegas.version",
@@ -709,8 +712,27 @@ async fn los_permisos_son_exactamente_estos(admin: PgPool) {
             "mb_tienda productos: bodega_id,codigo,id,minimo,nombre,precio,se_vende_por,vence,version",
             "mb_tienda venta_lineas: bodega_id,cantidad,costo,importe,modo,movimiento_id,nombre,\
              numero,precio,precio_catalogo,producto_id,venta_id",
-            "mb_tienda ventas: bodega_id,cierre,cliente_id,dispositivo,hora,hora_celular,id,marcas,medio,\
+            "mb_tienda ventas: bodega_id,cierre,cliente_id,dispositivo,entrego_id,hora,hora_celular,id,marcas,medio,\
              monto_exacto,paga_con,redondeo,reloj_celular,total,total_declarado,usuario_id,version",
+        ]
+    );
+    // De una persona, `mb_tienda` lee lo que dice si todavía puede guardar y cómo se llama (ADR 0017).
+    // Con qué entra, solo `mb_plataforma`.
+    let de_una_persona = textos(
+        &admin,
+        "SELECT r.rolname || ': ' || string_agg(a.attname, ',' ORDER BY a.attname)
+           FROM pg_roles r, pg_attribute a
+          WHERE r.rolname IN ('mb_tienda', 'mb_plataforma') AND a.attnum > 0 AND NOT a.attisdropped
+            AND a.attrelid = 'usuarios'::regclass
+            AND has_column_privilege(r.oid, a.attrelid, a.attnum, 'SELECT')
+          GROUP BY r.rolname ORDER BY 1",
+    )
+    .await;
+    assert_eq!(
+        de_una_persona,
+        [
+            "mb_plataforma: activo,bodega_id,celular,creado_en,id,nombre,pin_hash,por_plan,rol",
+            "mb_tienda: activo,bodega_id,id,nombre,rol",
         ]
     );
     let roles = textos(

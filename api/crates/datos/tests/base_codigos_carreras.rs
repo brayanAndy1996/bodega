@@ -6,11 +6,13 @@ mod comun;
 
 use comun::celulares::{DIA, HORA};
 use comun::codigos::{
-    CODIGO, OTRO_CODIGO, VENDEDOR, cerrando, en, que_paso_al_liberar, restablecer,
+    CODIGO, OTRO_CODIGO, VENDEDOR, cerrando, cuando_se_creo, en, que_paso_al_liberar, restablecer,
 };
 use comun::panel::{EJEMPLO, desde};
 use comun::{A, HUELLA_A, PIN_HASH, Prueba, QUIEN_A, a_la_vez, en_ese_orden, preparar};
-use datos::{Apertura, Base, CodigoCreado, Entrada, Huella, NuevoPin, Restablecer, motivo};
+use datos::{
+    Apertura, Base, CodigoCreado, Entrada, Huella, NuevoPin, Restablecer, Restablecido, motivo,
+};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{AssertSqlSafe, Connection};
 use tokio::task::JoinSet;
@@ -39,7 +41,7 @@ async fn hacer(base: Base, pedido: Pedido) -> String {
             let (pin, sesion) = (format!("pin-{n}"), [n; 32]);
             let con = restablecer(en(QUIEN_A, n), &codigo, &pin, &sesion);
             let usado = base.crear_pin_con_codigo(con).await;
-            usado.map(|creado| si_o_no(creado.is_some()))
+            usado.map(|creado| si_o_no(cuando_se_creo(creado).is_some()))
         }
         Pedido::Crea(huella) => {
             let creado = base
@@ -413,7 +415,7 @@ async fn ca_05_usar_un_codigo_no_se_traba_con_un_intento(
     assert!(segunda.is_ok(), "se trabó: {segunda:?}");
     tx.commit().await.unwrap();
     let usado = usa.await.unwrap();
-    assert!(matches!(usado, Ok(Some(_))), "{usado:?}");
+    assert!(matches!(usado, Ok(Restablecido::Listo { .. })), "{usado:?}");
 }
 
 /// Mientras se usa un código, el vendedor de otra bodega y el panel siguen: el candado es de una sola.

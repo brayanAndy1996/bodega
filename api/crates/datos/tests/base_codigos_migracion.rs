@@ -7,7 +7,9 @@ mod comun;
 
 use std::time::{Duration, Instant};
 
-use comun::codigos::{CODIGO, VENDEDOR, cerrando, crear_codigo, en, liberar, restablecer};
+use comun::codigos::{
+    CODIGO, VENDEDOR, cerrando, crear_codigo, cuando_se_creo, en, liberar, restablecer,
+};
 use comun::panel::poner_plan;
 use comun::{A, B, HUELLA_A, HUELLA_B, PIN_HASH, PIN_NUEVO, Prueba, QUIEN_A, QUIEN_B, preparar};
 use datos::{Apertura, CodigoCreado, MIGRADOR};
@@ -40,6 +42,7 @@ async fn ca_16_migrar_una_base_de_la_020_no_cambia_ninguna_fila(
     let hay = "SELECT count(*)::text FROM pg_class WHERE relname = 'codigos_de_pin'";
     assert_eq!(prueba.texto(hay).await, "0", "ya estaba la 021");
     prueba.prestar_las_columnas_de_la_022().await;
+    prueba.prestar_las_columnas_de_la_023().await;
     prueba.abrir().await;
     prueba.sembrar_administradores().await;
     prueba
@@ -57,6 +60,7 @@ async fn ca_16_migrar_una_base_de_la_020_no_cambia_ninguna_fila(
         ))
         .await;
     prueba.quitar_las_columnas_de_la_022().await;
+    prueba.quitar_las_columnas_de_la_023().await;
     let filas = prueba.foto_del_panel().await;
     let permisos = prueba.textos(PERMISOS).await;
 
@@ -84,6 +88,8 @@ async fn ca_16_migrar_una_base_de_la_020_no_cambia_ninguna_fila(
     );
 
     // Las sesiones sirven, y sobre lo de antes se puede todo: un código para B, y liberar A.
+    // Lo que sigue es el código de hoy: necesita también las que vinieron después.
+    MIGRADOR.run(&prueba.admin).await.unwrap();
     let base = &prueba.base;
     assert_eq!(base.sesion(&HUELLA_A).await.unwrap(), Some(QUIEN_A));
     assert_eq!(base.sesion(&HUELLA_B).await.unwrap(), Some(QUIEN_B));
@@ -93,7 +99,8 @@ async fn ca_16_migrar_una_base_de_la_020_no_cambia_ninguna_fila(
         "{creado:?}"
     );
     let con = restablecer(QUIEN_B, &CODIGO, PIN_NUEVO, &[6; 32]);
-    assert!(base.crear_pin_con_codigo(con).await.unwrap().is_some());
+    let usado = base.crear_pin_con_codigo(con).await.unwrap();
+    assert!(cuando_se_creo(usado).is_some());
     assert!(base.sesion(&HUELLA_B).await.unwrap().is_none());
     assert_eq!(liberar(base, B).await, "activada");
     assert_eq!(liberar(base, A).await, "lista");
@@ -143,7 +150,7 @@ async fn ca_16_con_once_mil_sesiones_toma_medio_segundo(
         let inicio = Instant::now();
         let usado = base.crear_pin_con_codigo(con).await.unwrap();
         con_codigo = con_codigo.min(inicio.elapsed());
-        assert!(usado.is_some());
+        assert!(cuando_se_creo(usado).is_some());
         let vivas = format!("bodega_id = '{A}' AND (cerrada_en IS NULL OR conocido)");
         assert_eq!(prueba.sesiones(&vivas).await, ["09"]);
 

@@ -195,6 +195,7 @@ async fn ca_01_la_lista_del_tope_va_solo_al_dueno(_: PgPoolOptions, conexion: Pg
             entro,
             usado,
             este: false,
+            persona: None,
         });
     }
     prueba.base.cerrar_sesion(&HUELLA_A, "salir").await.unwrap();
@@ -416,13 +417,15 @@ async fn ca_03_en_basico_entrar_cierra_los_demas(_: PgPoolOptions, conexion: PgC
     let lista = prueba.lista(&[4; 32]).await;
     assert_eq!((lista.celulares.len(), lista.tope), (1, 1));
 
-    // El vendedor también saca al dueño (S4).
-    assert_eq!(
-        prueba.entra(vendedor(5), 5, None).await,
-        Apertura::Abierta { cerrados: 0 }
-    );
+    // Un vendedor ya no saca al dueño: en Básico no entra, y no cambia nada (RF-102, spec 023).
+    let antes = prueba.foto().await;
+    for celular in [5, 1] {
+        let entra = prueba.entra(vendedor(celular), 5, None).await;
+        assert_eq!(entra, Apertura::NoEntra, "en el {celular}");
+        assert_eq!(prueba.foto().await, antes, "en el {celular}");
+    }
     let abiertas = "cerrada_en IS NULL AND right(bodega_id::text, 1) = 'a'";
-    assert_eq!(prueba.sesiones(abiertas).await, ["05"]);
+    assert_eq!(prueba.sesiones(abiertas).await, ["01", "04"]);
 }
 
 #[sqlx::test(migrator = "datos::MIGRADOR")]
@@ -566,6 +569,7 @@ async fn ca_06_la_lista_del_dueno(_: PgPoolOptions, conexion: PgConnectOptions) 
         entro: hace(entro),
         usado: hace(usado),
         este: false,
+        persona: None,
     };
     let redmi = prueba.sesion_de(&[2; 32]).await;
     let de_a = Abiertos {

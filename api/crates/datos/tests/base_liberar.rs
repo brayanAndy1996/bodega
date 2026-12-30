@@ -5,7 +5,9 @@
 mod comun;
 
 use comun::celulares::{DIA, HORA, MINUTO, entrar};
-use comun::codigos::{CODIGO, OTRO_CODIGO, VENDEDOR, crear_codigo, en, liberar, restablecer};
+use comun::codigos::{
+    CODIGO, OTRO_CODIGO, VENDEDOR, crear_codigo, cuando_se_creo, en, liberar, restablecer,
+};
 use comun::panel::{
     EJEMPLO, OTRO_ADMINISTRADOR, activacion, activada, activar, desde, deshecha, que_paso, ver,
 };
@@ -114,7 +116,8 @@ async fn ca_10_nadie_vuelve_a_entrar_y_nada_se_borra(_: PgPoolOptions, conexion:
     // Cada token dice por qué, salvo los que ya se habían cerrado por otra cosa.
     for (n, dice) in [
         (1, Some(Cierre::NumeroLiberado)),
-        (2, Some(Cierre::NumeroLiberado)),
+        // El vendedor lee otra cosa: no era su número (023).
+        (2, Some(Cierre::BodegaLiberada)),
         (3, Some(Cierre::NumeroLiberado)),
         (4, None),
         (5, None),
@@ -133,7 +136,8 @@ async fn ca_10_nadie_vuelve_a_entrar_y_nada_se_borra(_: PgPoolOptions, conexion:
         assert!(!entro, "{n:x}");
     }
     let con = restablecer(QUIEN_A, &CODIGO, PIN_NUEVO, &[0x23; 32]);
-    assert_eq!(base.crear_pin_con_codigo(con).await.unwrap(), None);
+    let usado = cuando_se_creo(base.crear_pin_con_codigo(con).await.unwrap());
+    assert_eq!(usado, None);
     let otro = crear_codigo(base, A, OTRO_CODIGO).await;
     assert_eq!(otro, CodigoCreado::SinDueno);
 }

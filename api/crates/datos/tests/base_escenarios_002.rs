@@ -159,9 +159,9 @@ async fn fallas_a_medias(_: PgPoolOptions, conexion: PgConnectOptions) -> R {
         (
             rosa.bodega,
             rosa.nombre_bodega.as_str(),
-            rosa.pin_hash.as_str()
+            rosa.pin_hash.as_deref()
         ),
-        (ROSA, "Bodega de Rosa", PIN_HASH)
+        (ROSA, "Bodega de Rosa", Some(PIN_HASH))
     );
     let cruzada = Quien {
         bodega: OTRA,

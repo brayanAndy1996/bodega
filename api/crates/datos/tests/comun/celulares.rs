@@ -43,6 +43,16 @@ pub fn modelo(texto: &str) -> Modelo {
 }
 
 impl Prueba {
+    /// Todos los vendedores vuelven a tener acceso, con el PIN de antes: así lo que no prueba devolverlo no
+    /// depende de `Base::dar_codigo`.
+    pub async fn devolver_accesos_a_mano(&self) {
+        self.sql(
+            "UPDATE usuarios SET activo = true, por_plan = false
+              WHERE rol = 'vendedor' AND NOT activo",
+        )
+        .await;
+    }
+
     /// La hora de la base, en milisegundos desde 1970.
     pub async fn ahora(&self) -> i64 {
         self.texto("SELECT floor(extract(epoch FROM now()) * 1000)::bigint::text")

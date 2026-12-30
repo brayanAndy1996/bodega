@@ -681,6 +681,7 @@ fn compra(
         pagado: pagado.map(dinero),
         proveedor: proveedor.map(str::to_owned),
         dia: dia.to_owned(),
+        anoto: None,
     }
 }
 
@@ -1048,6 +1049,7 @@ async fn ca_10_migrar_una_base_de_la_015_no_cambia_filas_ni_permisos(
     MIGRADOR.run_to(13, &prueba.admin).await.unwrap();
     prueba.prestar_las_columnas_de_la_017().await;
     prueba.prestar_las_columnas_de_la_022().await;
+    prueba.prestar_las_columnas_de_la_023().await;
     prueba.abrir().await;
     for quien in [QUIEN_A, QUIEN_B] {
         prueba.sembrar_el_martes(quien).await;
@@ -1065,6 +1067,7 @@ async fn ca_10_migrar_una_base_de_la_015_no_cambia_filas_ni_permisos(
     .await;
     prueba.quitar_las_columnas_de_la_017().await;
     prueba.quitar_las_columnas_de_la_022().await;
+    prueba.quitar_las_columnas_de_la_023().await;
     let ya_esta = "SELECT coalesce(to_regclass('public.gastos')::text, '')";
     assert_eq!(prueba.texto(ya_esta).await, "", "ya estaba la 016");
     let permisos = "SELECT concat_ws(' ', 'tabla', c.relname, c.relkind, c.relowner::regrole, c.relacl,
@@ -1091,6 +1094,8 @@ async fn ca_10_migrar_una_base_de_la_015_no_cambia_filas_ni_permisos(
     assert_eq!(prueba.texto("SELECT count(*)::text FROM gastos").await, "0");
     let sin_validar = "SELECT count(*)::text FROM pg_index WHERE NOT indisvalid";
     assert_eq!(prueba.texto(sin_validar).await, "0");
+    // Lo que sigue es el código de hoy: necesita también las que vinieron después.
+    MIGRADOR.run(&prueba.admin).await.unwrap();
     assert_eq!(gastado(&prueba.base, A, HOY).await, [0, 0, 0]);
     let vistas = compras(&prueba.base, A, "2026-12", None).await.unwrap();
     assert_eq!(vistas.suma.pagado, dinero(1_000));

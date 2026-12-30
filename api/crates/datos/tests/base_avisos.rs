@@ -62,6 +62,7 @@ async fn ca_06_migrar_una_base_de_la_016_deja_los_dos_vacios(
     MIGRADOR.run_to(14, &prueba.admin).await.unwrap();
     prueba.prestar_las_columnas_de_la_017().await;
     prueba.prestar_las_columnas_de_la_022().await;
+    prueba.prestar_las_columnas_de_la_023().await;
     prueba.abrir().await;
     for quien in [QUIEN_A, QUIEN_B] {
         prueba.sembrar_el_martes(quien).await;
@@ -78,6 +79,7 @@ async fn ca_06_migrar_una_base_de_la_016_deja_los_dos_vacios(
         }
     }
     prueba.quitar_las_columnas_de_la_022().await;
+    prueba.quitar_las_columnas_de_la_023().await;
     // La foto, con las columnas prestadas y vacías: al final de cada fila, como las deja migrar.
     let foto = prueba.foto().await;
     prueba.quitar_las_columnas_de_la_017().await;

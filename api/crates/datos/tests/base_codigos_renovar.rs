@@ -6,7 +6,7 @@ mod comun;
 
 use std::time::Duration;
 
-use comun::codigos::{CODIGO, OTRO_CODIGO, que_paso_al_liberar, restablecer};
+use comun::codigos::{CODIGO, OTRO_CODIGO, cuando_se_creo, que_paso_al_liberar, restablecer};
 use comun::panel::{
     EJEMPLO, OTRO_ADMINISTRADOR, SIN_PODER, activacion, activada, desde, que_paso,
     que_paso_al_deshacer,
@@ -59,7 +59,8 @@ async fn borra_todos_solo_al_renovar(prueba: &Prueba, url: &SecretString) {
     assert_eq!(prueba.foto().await, antes);
     let base = &prueba.base;
     let con = restablecer(QUIEN_A, &CODIGO, PIN_NUEVO, &[6; 32]);
-    assert_eq!(base.crear_pin_con_codigo(con).await.unwrap(), None);
+    let usado = cuando_se_creo(base.crear_pin_con_codigo(con).await.unwrap());
+    assert_eq!(usado, None);
     let mia = base.sesion_del_panel(&desde(EJEMPLO).sesion).await;
     assert_eq!(mia.unwrap(), None);
     let otra = base

@@ -1,5 +1,8 @@
 //! Spec 020, CA-13: al pasar de Negocio a Básico, activando o deshaciendo, queda abierto solo el último
 //! celular que usó el dueño, y lo ya vendido en los demás entra sin marca. Renovar Básico no cierra nada.
+//!
+//! Desde la 023 salen además todos los vendedores, también del celular que queda, y no vuelven a entrar
+//! hasta que el dueño les dé un código (RF-102). Lo que eso cambia en ellos está en `base_vendedores_plan.rs`.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod comun;
@@ -87,7 +90,7 @@ const QUEDA_EL_DOS: [&str; 6] = [
     "01|cambio_de_plan",
     "02|cambio_de_plan",
     "03|-",
-    "04|-",
+    "04|cambio_de_plan",
     "05|cambio_de_plan",
     "06|salir",
 ];
@@ -104,11 +107,17 @@ async fn ca_13_al_activar_basico_queda_el_ultimo_que_uso_el_dueno(
     prueba.activar_un_mes(0xC1, Basico).await;
     assert_eq!(prueba.motivos(A).await, QUEDA_EL_DOS);
     assert_eq!(prueba.motivos(B).await, de_b, "se tocó otra bodega");
-    for (n, sirve) in [(1, false), (2, false), (3, true), (4, true), (5, false)] {
+    for (n, cierre) in [
+        (1, Some(Cierre::CambioDePlan)),
+        (2, Some(Cierre::PlanSinVendedores)),
+        (3, None),
+        (4, Some(Cierre::PlanSinVendedores)),
+        (5, Some(Cierre::PlanSinVendedores)),
+    ] {
         let quien = prueba.base.sesion(&[n; 32]).await.unwrap();
-        assert_eq!(quien.is_some(), sirve, "{n}");
+        assert_eq!(quien.is_some(), cierre.is_none(), "{n}");
         let por_que = prueba.base.por_que_se_cerro(&[n; 32]).await.unwrap();
-        assert_eq!(por_que, (!sirve).then_some(Cierre::CambioDePlan), "{n}");
+        assert_eq!(por_que, cierre, "{n}");
     }
     // El plan que se ve en la app es el nuevo.
     let lista = prueba.base.celulares(en(QUIEN_A, 2), &[3; 32]).await;
@@ -118,6 +127,9 @@ async fn ca_13_al_activar_basico_queda_el_ultimo_que_uso_el_dueno(
     // Volver a Negocio no las reabre, y repetir lo de antes no cierra a quien ya entró.
     prueba.activar_un_mes(0xC2, Negocio).await;
     assert_eq!(prueba.motivos(A).await, QUEDA_EL_DOS);
+    let entro = entrar(&prueba.base, en(VENDEDOR, 7), PIN_HASH, &[7; 32]).await;
+    assert!(!entro.unwrap(), "volver a Negocio le devolvió el acceso");
+    prueba.devolver_accesos_a_mano().await;
     for n in [7, 8] {
         let quien = en(VENDEDOR, n);
         let entro = entrar(&prueba.base, quien, PIN_HASH, &[n; 32]).await;
@@ -168,6 +180,7 @@ async fn ca_13_al_volver_a_basico_deshaciendo_queda_uno(
     assert_eq!(prueba.motivos(A).await, QUEDA_EL_DOS);
     // Deshacerla otra vez, ya en Negocio de nuevo, no cierra nada.
     prueba.activar_un_mes(0xC3, Negocio).await;
+    prueba.devolver_accesos_a_mano().await;
     let entro = entrar(&prueba.base, en(VENDEDOR, 7), PIN_HASH, &[7; 32]).await;
     assert!(entro.unwrap());
     let antes = prueba.motivos(A).await;
@@ -176,25 +189,25 @@ async fn ca_13_al_volver_a_basico_deshaciendo_queda_uno(
     assert_eq!(prueba.motivos(A).await, antes);
 }
 
-/// Quien ya estaba en Básico sigue como estaba, también si el único celular abierto es el del vendedor:
-/// ni renovar ni deshacer la renovación cierran nada. Hay dos abiertos, y así se nota si se cierra
-/// cualquiera de los dos.
+/// Quien ya estaba en Básico sigue como estaba: ni renovar ni deshacer la renovación cierran nada. El
+/// segundo celular se pone a mano, porque entrar cerraría el primero: así se nota si se cierra cualquiera
+/// de los dos. Eran uno del vendedor y uno del dueño: en Básico ya no hay vendedores (023).
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_13_renovar_basico_no_cierra_nada(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = preparar(conexion);
     sembrar(&prueba).await;
     prueba.activar_un_mes(0xC1, Basico).await;
-    let entro = entrar(&prueba.base, en(VENDEDOR, 1), PIN_HASH, &[1; 32]).await;
+    let entro = entrar(&prueba.base, en(QUIEN_A, 1), PIN_HASH, &[1; 32]).await;
     assert!(entro.unwrap());
-    for con_el_dueno in [false, true] {
+    for con_otro in [false, true] {
         let mut abiertas = vec!["01|-"];
-        if con_el_dueno {
+        if con_otro {
             prueba
                 .abrir_a_mano(en(QUIEN_A, 2), 2, None, DIA, HORA)
                 .await;
             abiertas.push("02|-");
         }
-        let id = 0xC2 + u128::from(con_el_dueno);
+        let id = 0xC2 + u128::from(con_otro);
         prueba.activar_un_mes(id, Basico).await;
         assert_eq!(prueba.motivos(A).await, abiertas, "al renovar");
         let vista = deshecha(&prueba.base, A, id).await;
@@ -203,13 +216,10 @@ async fn ca_13_renovar_basico_no_cierra_nada(_: PgPoolOptions, conexion: PgConne
     }
 }
 
-/// Sin ningún celular abierto del dueño, queda el último que usó alguien. No cuenta uno donde ya nadie
-/// puede entrar: el que cerró el dueño, ni el de una persona que ya no está activa.
+/// Sin ningún celular abierto del dueño no queda ninguno: los demás son de vendedores, y en Básico no
+/// hay (023). El que él había cerrado sigue cerrado, con su motivo.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
-async fn ca_13_sin_el_dueno_queda_el_ultimo_que_uso_alguien(
-    _: PgPoolOptions,
-    conexion: PgConnectOptions,
-) {
+async fn ca_13_sin_el_dueno_no_queda_ninguno(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = preparar(conexion);
     sembrar(&prueba).await;
     let otra = Quien {
@@ -236,7 +246,13 @@ async fn ca_13_sin_el_dueno_queda_el_ultimo_que_uso_alguien(
         if deshaciendo {
             prueba.activar_un_mes(0xC2, Negocio).await;
         }
-        // En el 2 entró alguien hace más tiempo que en los otros, y es el que se usó último.
+        // Tras la primera vuelta, los tres quedaron sin acceso.
+        prueba
+            .sql(&format!(
+                "UPDATE usuarios SET activo = true, por_plan = false WHERE id IN ('{}', '{}')",
+                VENDEDOR.usuario, otra.usuario
+            ))
+            .await;
         for (quien, n, entro, usado) in [
             (VENDEDOR, 1, DIA, 3 * HORA),
             (otra, 2, 3 * DIA, HORA),
@@ -254,11 +270,19 @@ async fn ca_13_sin_el_dueno_queda_el_ultimo_que_uso_alguien(
         } else {
             prueba.activar_un_mes(0xC1, Basico).await;
         }
+        // La de quien ya no estaba tampoco servía: da igual cómo quede.
         let mut motivos = prueba.motivos(A).await;
         motivos.retain(|fila| !fila.starts_with("04"));
-        let esperados = ["01|cambio_de_plan", "02|-", "03|cambio_de_plan", "05|salir"];
+        let esperados = [
+            "01|cambio_de_plan",
+            "02|cambio_de_plan",
+            "03|cambio_de_plan",
+            "05|salir",
+        ];
         assert_eq!(motivos, esperados, "deshaciendo: {deshaciendo}");
-        assert!(prueba.base.sesion(&[2; 32]).await.unwrap().is_some());
+        for n in 1..=5 {
+            assert!(prueba.base.sesion(&[n; 32]).await.unwrap().is_none(), "{n}");
+        }
     }
 }
 
@@ -317,8 +341,9 @@ async fn ca_13_lo_ya_vendido_en_los_que_se_cierran_entra_sin_marca(
     assert_eq!(prueba.de_las_ventas(A, columnas).await, esperadas);
 }
 
-/// Alguien entra en otro celular mientras se activa Básico, en cada orden: queda uno solo. Si el dueño
-/// entró antes, es el que acaba de usar; si entra después, entra como siempre en Básico.
+/// Alguien entra en otro celular mientras se activa Básico, en cada orden: queda uno solo, y es del dueño.
+/// Si él entró antes, es el que acaba de usar; si entra después, entra como siempre en Básico. El vendedor
+/// que entró antes sale, y el que llega después ya no entra (023).
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_13_si_otro_entra_a_la_vez_tambien_queda_uno(
     _: PgPoolOptions,
@@ -329,12 +354,11 @@ async fn ca_13_si_otro_entra_a_la_vez_tambien_queda_uno(
     let base = prueba.base_del_panel(2);
     let mut id = 0xC0;
     for deshaciendo in [false, true] {
-        for (quien, entra_antes, queda) in [
-            (QUIEN_A, true, "09"),
-            (QUIEN_A, false, "09"),
-            // El del vendedor que entró antes se cierra; el que entra después saca al del dueño.
-            (VENDEDOR, true, "03"),
-            (VENDEDOR, false, "09"),
+        for (quien, entra_antes, queda, entra) in [
+            (QUIEN_A, true, "09", true),
+            (QUIEN_A, false, "09", true),
+            (VENDEDOR, true, "03", true),
+            (VENDEDOR, false, "03", false),
         ] {
             let que = format!("{quien:?}, antes: {entra_antes}, deshaciendo: {deshaciendo}");
             prueba.sin_sesiones().await;
@@ -348,12 +372,14 @@ async fn ca_13_si_otro_entra_a_la_vez_tambien_queda_uno(
             if deshaciendo {
                 prueba.activar_un_mes(id, Negocio).await;
             }
+            prueba.devolver_accesos_a_mano().await;
             for (quien, n, celular, usado) in [(QUIEN_A, 3, 2, 2 * HORA), (VENDEDOR, 5, 3, HORA)] {
                 prueba
                     .abrir_a_mano(en(quien, celular), n, None, DIA, usado)
                     .await;
             }
-            let salen = en_ese_orden(&prueba, A, [entra_antes, !entra_antes], |_, entra| {
+            let turnos = [entra_antes, !entra_antes];
+            let salen = en_ese_orden(&prueba, A, turnos, |_, entra| {
                 let base = base.clone();
                 async move {
                     if entra {
@@ -384,7 +410,7 @@ async fn ca_13_si_otro_entra_a_la_vez_tambien_queda_uno(
                 }
             })
             .await;
-            assert_eq!(salen, [Ok(true), Ok(true)], "{que}");
+            assert_eq!(salen, turnos.map(|es_el| Ok(!es_el || entra)), "{que}");
             assert_eq!(prueba.abiertos().await, "1", "{que}");
             let abierta = format!("{DE_A} AND cerrada_en IS NULL");
             assert_eq!(prueba.sesiones(&abierta).await, [queda], "{que}");

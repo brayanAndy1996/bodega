@@ -250,6 +250,11 @@ impl Prueba {
     /// Migra la base vacía con un rol que será el dueño de las tablas y no se salta la seguridad por fila,
     /// como puede pasar en publicación.
     pub async fn migrar_sin_poder(&self) {
+        self.migrar_sin_poder_hasta(None).await;
+    }
+
+    /// Lo mismo hasta esa migración, para sembrar una base de antes.
+    pub async fn migrar_sin_poder_hasta(&self, hasta: Option<i64>) {
         self.sql(
             "DO $$
              DECLARE rol text;
@@ -265,8 +270,13 @@ impl Prueba {
              ALTER SCHEMA public OWNER TO migra_sin_poder",
         )
         .await;
+        self.seguir_sin_poder(hasta).await;
+    }
+
+    /// Las migraciones que falten hasta esa, o todas, con ese mismo rol.
+    pub async fn seguir_sin_poder(&self, hasta: Option<i64>) {
         let mut dueno = self.directa(SIN_PODER).await;
-        let migrada = datos::MIGRADOR.run_direct(None, &mut dueno, false);
+        let migrada = datos::MIGRADOR.run_direct(hasta, &mut dueno, false);
         migrada.await.unwrap();
         dueno.close().await.unwrap();
     }

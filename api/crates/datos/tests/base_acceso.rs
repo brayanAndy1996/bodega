@@ -160,7 +160,7 @@ async fn ca_05_la_cuenta_activa_de_un_celular(_: PgPoolOptions, conexion: PgConn
     let cuenta = buscar(CELULAR_B).await.unwrap();
     assert_eq!((cuenta.bodega, cuenta.usuario), (B, DUENO_B));
     assert_eq!(cuenta.nombre_bodega, "Bodega inventada B");
-    assert_eq!(cuenta.pin_hash, PIN_HASH);
+    assert_eq!(cuenta.pin_hash.as_deref(), Some(PIN_HASH));
     assert!(buscar("900480319").await.is_none());
 
     // Al retirar a la persona ya no hay cuenta, y el celular queda libre.
@@ -305,7 +305,19 @@ async fn ca_09_cada_rol_solo_toca_sus_tablas(_: PgPoolOptions, conexion: PgConne
     let prueba = preparar(conexion);
     prueba.sembrar().await;
     for (grupo, consulta) in [
-        (&prueba.tienda, "SELECT 1 FROM usuarios"),
+        // Desde la 023 lee de una persona su rol y su nombre, para saber si todavía puede guardar. Con qué
+        // entra, no.
+        (&prueba.tienda, "SELECT celular FROM usuarios"),
+        (&prueba.tienda, "SELECT pin_hash FROM usuarios"),
+        (&prueba.tienda, "SELECT por_plan FROM usuarios"),
+        (&prueba.tienda, "SELECT creado_en FROM usuarios"),
+        (&prueba.tienda, "SELECT * FROM usuarios"),
+        (
+            &prueba.tienda,
+            "SELECT 1 FROM usuarios WHERE celular = '900480317'",
+        ),
+        (&prueba.tienda, "SELECT id FROM usuarios FOR UPDATE"),
+        (&prueba.tienda, "UPDATE usuarios SET activo = true"),
         (&prueba.tienda, "SELECT 1 FROM sesiones"),
         (&prueba.plataforma, "SELECT 1 FROM productos"),
         (

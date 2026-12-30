@@ -1,6 +1,6 @@
 //! El código con que se crea un PIN, y liberar un número (spec 021).
 
-use datos::{Base, CodigoCreado, Entrada, Huella, Liberada, Quien, Restablecer};
+use datos::{Base, CodigoCreado, Entrada, Huella, Liberada, Quien, Restablecer, Restablecido};
 use uuid::Uuid;
 
 use super::panel::{EJEMPLO, desde};
@@ -54,6 +54,16 @@ pub fn restablecer<'a>(
         sesion,
         modelo: None,
         topes: &[],
+    }
+}
+
+/// Cuándo se creó el código que se usó, o nada si no servía. Que no haya lugar es de la 023, y solo le pasa a
+/// un vendedor: quien no lo espera, falla.
+pub fn cuando_se_creo(usado: Restablecido) -> Option<i64> {
+    match usado {
+        Restablecido::Listo { creado } => Some(creado),
+        Restablecido::NoSirve => None,
+        Restablecido::Llena => panic!("no había lugar para ese celular"),
     }
 }
 

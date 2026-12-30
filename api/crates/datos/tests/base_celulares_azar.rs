@@ -5,28 +5,39 @@
 //! Con la spec 021 se suman entrar cerrando los demás, crear un código y usarlo, y liberar el número: en
 //! ninguna un dueño con su PIN o con su código en la mano se queda afuera, y nunca queda una liberada y
 //! pagada. La segunda implementación de eso sale de su `contrato/valores.md`.
+//!
+//! Con la 023 se suman agregar un vendedor, darle un código, quitarlo y «Salir», y el plan cambia de verdad:
+//! activando y deshaciendo desde el panel. Ya no hay vendedores que se apagan a mano. En ninguna queda un
+//! vendedor con acceso o con la sesión abierta en Básico. La segunda implementación de eso sale de «Dar un
+//! código», «La lista», «Quitar», «Al cambiar de plan» y «Salir» de su `contrato/valores.md`. El tope de
+//! 10 vendedores está en `base_vendedores.rs`: aquí nunca hay tantos.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod comun;
 
 use comun::celulares::{DIA, HORA, MINUTO};
 use comun::codigos::que_paso_al_liberar;
-use comun::panel::{EJEMPLO, activacion, activar, desde, poner_plan, que_paso};
+use comun::panel::{EJEMPLO, activacion, activada, activar, desde, deshecha, fin, que_paso, ver};
+use comun::vendedores::{agregar, con_codigo, dar_codigo, quitar, sin_acceso};
 use comun::{Prueba, celular, preparar};
 use datos::{
-    Apertura, CelularAbierto, Cerrado, Cierre, CodigoCreado, Entrada, Huella, NuevoPin, Quien,
-    Restablecer,
+    Apertura, CelularAbierto, Cerrado, Cierre, CodigoCreado, Entrada, EstadoDeVendedor, Huella,
+    NuevoPin, PideElDueno, Quien, Restablecer, Restablecido, Rol, Vendedor,
 };
 use dominio::celulares::{Modelo, Plan};
 use sqlx::Row;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use uuid::Uuid;
 
-/// Eran 60 en la 013; con las de la 021 hacen falta más para pasar igual de seguido por las de antes.
-const OPERACIONES: i64 = 90;
+/// Eran 60 en la 013 y 90 en la 021; con las de la 023 hacen falta más para pasar igual de seguido por las
+/// de antes.
+const OPERACIONES: i64 = 120;
 const DUENO: usize = 0;
-/// El dueño y dos vendedores.
-const PERSONAS: usize = 3;
+/// El dueño, dos vendedores que ya estaban, con su PIN, y dos que todavía no están en la bodega.
+const PERSONAS: usize = 5;
+const YA_ESTAN: usize = 3;
+/// Por orden de nombre no van como sus números: así se nota si la lista sale en otro orden.
+const NOMBRES: [&str; PERSONAS] = ["", "María", "José", "Lucía", "Ana"];
 const APARATOS: usize = 9;
 
 /// Generador SplitMix64: la misma semilla da siempre las mismas bodegas.
@@ -75,17 +86,32 @@ struct Codigo {
     creado: i64,
 }
 
+/// El dueño o un vendedor.
+#[derive(Clone, Debug)]
+struct Persona {
+    /// Está en la bodega, con o sin acceso.
+    esta: bool,
+    activa: bool,
+    /// En qué puesto se creó.
+    puesto: usize,
+    /// Perdió el acceso porque la bodega bajó a Básico.
+    por_plan: bool,
+    /// Vacío hasta que use su primer código.
+    pin: Option<String>,
+    codigo: Option<Codigo>,
+}
+
 #[derive(Debug)]
 struct EnMemoria {
     ahora: i64,
     basico: bool,
-    activos: [bool; PERSONAS],
-    pines: [String; PERSONAS],
+    personas: [Persona; PERSONAS],
     sesiones: Vec<Sesion>,
     /// Las filas de cerrar todos al entrar empiezan con `+` y dicen el celular, no cuál de sus sesiones:
     /// el contrato no dice cuál ni en qué orden van.
     bitacora: Vec<String>,
-    codigo: Option<Codigo>,
+    /// Las activaciones que no se deshicieron: cuál, y si antes de ella estaba en Básico.
+    activaciones: Vec<(u128, bool)>,
     pagada: bool,
     liberada: bool,
     del_panel: Vec<&'static str>,
@@ -106,7 +132,7 @@ impl EnMemoria {
     }
 
     fn sirve(&self, sesion: &Sesion) -> bool {
-        sesion.motivo.is_none() && self.activos[sesion.persona] && !self.vencida(sesion)
+        sesion.motivo.is_none() && self.personas[sesion.persona].activa && !self.vencida(sesion)
     }
 
     /// Los celulares abiertos, sin repetir.
@@ -135,6 +161,7 @@ impl EnMemoria {
                 entro: nueva.entro,
                 usado: suyas().map(|s| s.usado).max().unwrap(),
                 este: este == Some(aparato),
+                persona: (nueva.persona != DUENO).then(|| NOMBRES[nueva.persona].to_owned()),
             });
         }
         lista.sort_by_key(|c| (!c.este, -c.usado, -c.entro, c.id));
@@ -187,23 +214,80 @@ impl EnMemoria {
         abiertos
     }
 
-    /// Todo lo que cambia al usar un código bueno, menos abrir la sesión.
-    fn restablecer(&mut self, aparato: usize, pin: String) {
-        self.codigo = None;
-        self.pines[DUENO] = pin;
-        self.cerrar("pin_restablecido", |s| s.persona == DUENO);
-        for sesion in &mut self.sesiones {
-            sesion.conocido &= sesion.persona != DUENO;
+    /// Lo que pasa al usar un código. `None` si ya no queda lugar para ese celular, y entonces no cambia
+    /// nada: al dueño no le pasa. Se cuenta después de cerrar los que tenía la persona, y como al entrar:
+    /// si ya había de más, no se empeora.
+    fn restablecer(&self, persona: usize, aparato: usize) -> Option<Vec<Sesion>> {
+        let mut quedan = self.sesiones.clone();
+        for sesion in &mut quedan {
+            if sesion.persona == persona {
+                sesion.motivo = sesion.motivo.or(Some("pin_restablecido"));
+                sesion.conocido = false;
+            }
+        }
+        let mut abiertos: Vec<usize> = quedan
+            .iter()
+            .filter(|s| self.sirve(s))
+            .map(|s| s.aparato)
+            .chain([aparato])
+            .collect();
+        abiertos.sort_unstable();
+        abiertos.dedup();
+        let de_mas = abiertos.len() > 5 && abiertos.len() > self.abiertos().len();
+        if persona != DUENO && de_mas {
+            return None;
         }
         if self.basico {
-            self.cerrar("otro_celular", |s| s.aparato != aparato);
+            for sesion in quedan.iter_mut().filter(|s| s.aparato != aparato) {
+                sesion.motivo = sesion.motivo.or(Some("otro_celular"));
+            }
         }
-        self.anotar(DUENO, aparato, "pin_restablecido", None);
+        Some(quedan)
     }
 
-    fn el_codigo_sirve(&self, huella: &Huella) -> bool {
-        self.codigo
+    fn el_codigo_sirve(&self, persona: usize, huella: &Huella) -> bool {
+        self.personas[persona]
+            .codigo
             .is_some_and(|c| c.huella == *huella && self.ahora - c.creado < DIA)
+    }
+
+    /// De Negocio a Básico: salen todos los vendedores, y del dueño queda el celular que usó último.
+    fn bajar(&mut self) {
+        for persona in 1..PERSONAS {
+            if self.personas[persona].activa {
+                self.cerrar("cambio_de_plan", |s| s.persona == persona);
+                let quien = &mut self.personas[persona];
+                quien.activa = false;
+                quien.por_plan = true;
+                quien.codigo = None;
+            }
+        }
+        let del_dueno = self.sesiones.iter().filter(|s| self.sirve(s));
+        let ultima = del_dueno.max_by_key(|s| (s.usado, s.entro, std::cmp::Reverse(s.id)));
+        let queda = ultima.map(|s| s.aparato);
+        self.cerrar("cambio_de_plan", |s| Some(s.aparato) != queda);
+    }
+
+    /// Como lo ve el dueño en su lista.
+    fn vendedor(&self, cual: usize, id: Uuid, celular: String) -> Vendedor {
+        let quien = &self.personas[cual];
+        let suyas = self.sesiones.iter().filter(|s| s.persona == cual);
+        Vendedor {
+            id,
+            nombre: NOMBRES[cual].to_owned(),
+            celular,
+            estado: match (quien.activa, quien.por_plan, &quien.pin) {
+                (true, _, Some(_)) => EstadoDeVendedor::ConAcceso,
+                (true, _, None) => EstadoDeVendedor::PorEntrar,
+                (false, true, _) => EstadoDeVendedor::SinAccesoPorPlan,
+                (false, false, _) => EstadoDeVendedor::SinAcceso,
+            },
+            codigo_vence: quien
+                .codigo
+                .map(|c| c.creado + DIA)
+                .filter(|vence| *vence > self.ahora),
+            usado: suyas.map(|s| s.usado).max(),
+        }
     }
 
     fn anotar(&mut self, persona: usize, aparato: usize, accion: &str, objeto: Option<Uuid>) {
@@ -220,7 +304,8 @@ impl EnMemoria {
         cerrar: Option<(Uuid, Option<usize>)>,
         todos: bool,
     ) -> Debe {
-        if !self.activos[persona] || self.pines[persona] != pin {
+        let suyo = &self.personas[persona];
+        if !suyo.activa || suyo.pin.as_deref() != Some(pin) {
             return Debe::NoEntrar;
         }
         // Va antes de mirar el plan y el tope, y manda sobre `cerrar`.
@@ -257,12 +342,24 @@ impl EnMemoria {
     }
 
     fn por_que(&self, sesion: &Sesion) -> Option<Cierre> {
-        match sesion.motivo {
-            Some("numero_liberado") => Some(Cierre::NumeroLiberado),
-            _ if !self.activos[sesion.persona] => None,
-            Some("otro_celular") => Some(Cierre::OtroCelular),
-            Some("cerrado_por_el_dueno") => Some(Cierre::Dueno),
-            Some("pin_restablecido") => Some(Cierre::PinRestablecido),
+        let (motivo, vendedor) = (sesion.motivo?, sesion.persona != DUENO);
+        // Estas tres se dicen aunque la persona ya no esté.
+        match motivo {
+            "numero_liberado" if vendedor => return Some(Cierre::BodegaLiberada),
+            "numero_liberado" => return Some(Cierre::NumeroLiberado),
+            "retirado" => return Some(Cierre::Retirado),
+            "cambio_de_plan" if vendedor => return Some(Cierre::PlanSinVendedores),
+            _ => {}
+        }
+        if !self.personas[sesion.persona].activa {
+            return None;
+        }
+        match motivo {
+            "otro_celular" => Some(Cierre::OtroCelular),
+            "cerrado_por_el_dueno" => Some(Cierre::Dueno),
+            "cambio_de_plan" => Some(Cierre::CambioDePlan),
+            "pin_restablecido" if vendedor => Some(Cierre::PinDeVendedor),
+            "pin_restablecido" => Some(Cierre::PinRestablecido),
             _ => None,
         }
     }
@@ -295,6 +392,26 @@ struct Veces {
     codigo_malo: u32,
     libero: u32,
     no_se_libero: u32,
+    // --- De la 023 ---
+    agrego: u32,
+    agrego_otra_vez: u32,
+    ya_guardado: u32,
+    numero_ajeno: u32,
+    sin_vendedores: u32,
+    dio_codigo: u32,
+    devolvio: u32,
+    devolvio_tras_bajar: u32,
+    quito: u32,
+    quito_en_basico: u32,
+    quito_otra_vez: u32,
+    pidio_sin_sesion: u32,
+    pidio_por_nadie: u32,
+    vendedor_uso_su_codigo: u32,
+    vendedor_uso_su_primer_codigo: u32,
+    vendedor_sin_lugar: u32,
+    salio_con_otro: u32,
+    bajo_activando: u32,
+    bajo_deshaciendo: u32,
 }
 
 struct Bodega<'a> {
@@ -306,6 +423,10 @@ struct Bodega<'a> {
     reloj: i64,
     /// Un celular de otra bodega.
     ajeno: Option<Uuid>,
+    /// El número del dueño de otra bodega, si sigue con su cuenta.
+    numero_ajeno: Option<String>,
+    /// Los códigos que se crearon, para que no se repita ninguno.
+    codigos: u32,
     /// En estas nadie paga: solo así se pueden liberar.
     sin_pagos: bool,
     veces: &'a mut Veces,
@@ -343,7 +464,7 @@ impl Bodega<'_> {
                 "INSERT INTO bodegas (id, nombre) VALUES ('{id}', 'Bodega inventada')"
             ))
             .await;
-        for persona in 0..PERSONAS {
+        for (persona, nombre) in NOMBRES.iter().enumerate().take(YA_ESTAN) {
             let rol = if persona == DUENO {
                 "dueno"
             } else {
@@ -352,6 +473,9 @@ impl Bodega<'_> {
             let numero = self.numero_de(persona);
             let suya = self.persona(persona);
             prueba.sembrar_persona(id, suya, &numero, rol).await;
+            if persona != DUENO {
+                prueba.con_nombre(suya, nombre).await;
+            }
         }
     }
 
@@ -371,6 +495,13 @@ impl Bodega<'_> {
             let ninguno = Uuid::from_u128(0x404);
             return Some((self.ajeno.unwrap_or(ninguno), None));
         }
+        // Una que nadie cerró y ya no sirve, porque venció: al azar pasa muy poco.
+        if self.azar.por_ciento(60)
+            && let Some(cual) = self.alguna(|debe, s| s.motivo.is_none() && !debe.sirve(s))
+        {
+            let sesion = &self.debe.sesiones[cual];
+            return Some((sesion.id, Some(sesion.aparato)));
+        }
         let de_ahora = self.azar.por_ciento(60);
         let cual = self.alguna(|debe, s| debe.sirve(s) || !de_ahora)?;
         let sesion = &self.debe.sesiones[cual];
@@ -385,7 +516,9 @@ impl Bodega<'_> {
         cerrar: Option<(Uuid, Option<usize>)>,
         todos: bool,
     ) -> Debe {
-        let habia = self.debe.abiertos().len();
+        let abiertos = self.debe.abiertos();
+        let habia = abiertos.len();
+        let habia_otro = abiertos.iter().any(|a| *a != aparato);
         let (huella, modelo) = self.por_abrir();
         let leido = modelo.map(|m| Modelo::leer(m).unwrap());
         let entrada = Entrada {
@@ -423,7 +556,7 @@ impl Bodega<'_> {
                 self.veces.pidio_el_propio +=
                     u32::from(propio && persona == DUENO && !basico && !todos);
                 self.veces.entro_con_seis += u32::from(habia > 5 && !basico && !todos);
-                self.veces.salio_por_el_plan += u32::from(basico && habia > 1);
+                self.veces.salio_por_el_plan += u32::from(basico && habia_otro);
                 self.debe.anotar(persona, aparato, "ingreso", None);
             }
             Debe::Tope(_) if persona == DUENO => self.veces.tope_del_dueno += 1,
@@ -535,19 +668,30 @@ impl Bodega<'_> {
         assert_eq!(quedan.tope, if self.debe.basico { 1 } else { 5 });
     }
 
+    /// Descartar una sesión, que cierra solo la suya; o «Salir», que cierra todas las de ese celular.
     async fn salir(&mut self) {
         let Some(cual) = self.alguna(|debe, s| debe.sirve(s) || s.motivo.is_some()) else {
             return;
         };
-        let Sesion {
-            huella,
-            persona,
-            aparato,
-            ..
-        } = self.debe.sesiones[cual];
+        let sesion = self.debe.sesiones[cual].clone();
+        let (persona, aparato) = (sesion.persona, sesion.aparato);
+        let sin_cerrar = |s: &Sesion| s.aparato == aparato && s.motivo.is_none();
+        let quedaba = self.debe.sesiones.iter().any(sin_cerrar);
+        // Si en ese celular solo quedan vencidas, el contrato no dice si salir de ahí se anota.
+        let de_todas = self.azar.por_ciento(50) && (self.debe.abierto(aparato) || !quedaba);
         let base = &self.prueba.base;
-        base.cerrar_sesion(&huella, "salir").await.unwrap();
-        if self.debe.cerrar("salir", |s| s.huella == huella) > 0 {
+        let cerradas = if de_todas {
+            let otras = |s: &Sesion| sin_cerrar(s) && s.persona != persona;
+            let con_otro = self.debe.sesiones.iter().any(otras);
+            self.veces.salio_con_otro += u32::from(con_otro);
+            let quien = self.quien_es(&sesion);
+            base.salir_del_celular(quien).await.unwrap();
+            self.debe.cerrar("salir", |s| s.aparato == aparato)
+        } else {
+            base.cerrar_sesion(&sesion.huella, "salir").await.unwrap();
+            self.debe.cerrar("salir", |s| s.huella == sesion.huella)
+        };
+        if cerradas > 0 {
             self.debe.anotar(persona, aparato, "salida", None);
         }
     }
@@ -558,7 +702,9 @@ impl Bodega<'_> {
         };
         let sesion = self.debe.sesiones[cual].clone();
         let persona = sesion.persona;
-        let anterior = self.debe.pines[persona].clone();
+        let Some(anterior) = self.debe.personas[persona].pin.clone() else {
+            panic!("tiene una sesión y no tiene PIN: {sesion:?}");
+        };
         let nuevo = format!("hash-inventado-{}", self.azar.menor_que(1_000_000_000));
         let cambio = NuevoPin {
             quien: self.quien_es(&sesion),
@@ -569,7 +715,7 @@ impl Bodega<'_> {
         let cambiado = self.prueba.base.cambiar_pin(cambio).await.unwrap();
         assert_eq!(cambiado, self.debe.sirve(&sesion), "{:#?}", self.debe);
         if cambiado {
-            self.debe.pines[persona] = nuevo;
+            self.debe.personas[persona].pin = Some(nuevo);
             let otras = |s: &Sesion| s.persona == persona && s.huella != sesion.huella;
             self.debe.cerrar("pin_cambiado", otras);
             for otra in &mut self.debe.sesiones {
@@ -580,12 +726,32 @@ impl Bodega<'_> {
         }
     }
 
-    /// El administrador crea un código. A veces ya pasó un rato desde entonces.
-    async fn crear_codigo(&mut self) {
+    fn otro_codigo(&mut self) -> Huella {
+        self.codigos += 1;
         let mut huella = [0xC0; 32];
         huella[1..5].copy_from_slice(&self.numero.to_be_bytes());
-        let cuantos = u32::try_from(self.debe.del_panel.len()).unwrap();
-        huella[5..9].copy_from_slice(&cuantos.to_be_bytes());
+        huella[5..9].copy_from_slice(&self.codigos.to_be_bytes());
+        huella
+    }
+
+    /// Desde que se creó, a veces ya pasó un rato, o ya venció.
+    async fn hace_un_rato(&mut self, persona: usize, huella: Huella) {
+        let hace = [HORA, 23 * HORA, 23 * HORA, 25 * HORA];
+        let creado = self.debe.ahora - self.azar.uno_de(&hace).unwrap();
+        let (id, suya) = (self.id(), self.persona(persona));
+        self.prueba
+            .sql(&format!(
+                "UPDATE codigos_de_pin
+                    SET creado_en = timestamptz 'epoch' + {creado} * interval '1 millisecond'
+                  WHERE bodega_id = '{id}' AND usuario_id = '{suya}'"
+            ))
+            .await;
+        self.debe.personas[persona].codigo = Some(Codigo { huella, creado });
+    }
+
+    /// El administrador crea un código para el dueño.
+    async fn crear_codigo(&mut self) {
+        let huella = self.otro_codigo();
         let (id, dueno) = (self.id(), self.persona(DUENO));
         let para = |persona| {
             assert_eq!(persona, dueno);
@@ -605,36 +771,209 @@ impl Bodega<'_> {
             "{creado:?}"
         );
         self.debe.del_panel.push("codigo_de_pin_creado");
-        let hace = [HORA, 23 * HORA, 23 * HORA, 25 * HORA];
-        let creado = self.debe.ahora - self.azar.uno_de(&hace).unwrap();
-        self.prueba
-            .sql(&format!(
-                "UPDATE codigos_de_pin
-                    SET creado_en = timestamptz 'epoch' + {creado} * interval '1 millisecond'
-                  WHERE bodega_id = '{id}'"
-            ))
-            .await;
-        self.debe.codigo = Some(Codigo { huella, creado });
+        self.hace_un_rato(DUENO, huella).await;
     }
 
-    /// El dueño escribe un código: el que tiene, o uno que no es. Da si entró.
-    async fn usar_codigo(&mut self) -> bool {
+    /// La sesión con la que el dueño pide algo de un vendedor: casi siempre una que sirve.
+    fn la_del_dueno(&mut self) -> Option<Sesion> {
+        let viva = self.azar.por_ciento(92);
+        let suya = |debe: &EnMemoria, s: &Sesion| s.persona == DUENO && debe.sirve(s) == viva;
+        let cual = self.alguna(suya)?;
+        Some(self.debe.sesiones[cual].clone())
+    }
+
+    fn como_debe_verse(&self, persona: usize) -> Vendedor {
+        let (id, celular) = (self.persona(persona), self.numero_de(persona));
+        self.debe.vendedor(persona, id, celular)
+    }
+
+    /// Lo que debe responder al crear un código para alguien que queda con acceso, y lo que cambia.
+    async fn con_su_codigo(
+        &mut self,
+        sale: datos::ConCodigo,
+        persona: usize,
+        desde: &Sesion,
+        accion: &str,
+        huella: Huella,
+    ) {
+        let datos::ConCodigo::Listo { vendedor, vence } = sale else {
+            panic!("no salió: {} {:#?}", con_codigo(&sale), self.debe);
+        };
+        // Recién creado: falta un día, con lo que haya tardado la bodega en llegar aquí.
+        assert!(vence >= self.debe.ahora + DIA, "{vence}");
+        assert_eq!(vendedor.codigo_vence, Some(vence));
+        let nuevo = !self.debe.personas[persona].esta;
+        let estaban = self.debe.personas.iter().filter(|p| p.esta).count();
+        let quien = &mut self.debe.personas[persona];
+        if nuevo {
+            quien.puesto = estaban;
+        }
+        (quien.esta, quien.activa, quien.por_plan) = (true, true, false);
+        self.debe
+            .anotar(DUENO, desde.aparato, accion, Some(self.persona(persona)));
+        let mut debe = self.como_debe_verse(persona);
+        debe.codigo_vence = Some(vence);
+        assert!(vendedor == debe, "{persona}: {:#?}", self.debe);
+        self.hace_un_rato(persona, huella).await;
+    }
+
+    /// Agregar a uno que no está o repetirlo; a veces, con el número de otra bodega o con otros datos.
+    async fn agregar_vendedor(&mut self) {
+        let Some(desde) = self.la_del_dueno() else {
+            return;
+        };
+        let persona = 1 + self.azar.menor_que(PERSONAS - 1);
+        let quien = self.debe.personas[persona].clone();
+        // A alguien sin acceso y en Básico le tocan dos errores, y el contrato no dice cuál va primero.
+        if self.debe.sirve(&desde) && quien.esta && !quien.activa && self.debe.basico {
+            return;
+        }
+        let con_otros_datos = quien.esta && self.azar.por_ciento(40);
+        let nombre = NOMBRES[if con_otros_datos {
+            5 - persona
+        } else {
+            persona
+        }];
+        let ajeno = self.numero_ajeno.clone();
+        let ajeno = ajeno.filter(|_| !quien.esta && !self.debe.basico);
+        let ajeno = ajeno.filter(|_| self.azar.por_ciento(30));
+        let numero = ajeno.clone().unwrap_or_else(|| self.numero_de(persona));
+        let huella = self.otro_codigo();
+        let pide = PideElDueno {
+            quien: self.quien_es(&desde),
+            sesion: &desde.huella,
+        };
+        let id = self.persona(persona);
+        let sale = agregar(&self.prueba.base, pide, id, nombre, &numero, &huella).await;
+        let debe = if !self.debe.sirve(&desde) {
+            self.veces.pidio_sin_sesion += 1;
+            "sesión cerrada"
+        } else if quien.esta && (!quien.activa || con_otros_datos) {
+            self.veces.ya_guardado += 1;
+            "ya guardado"
+        } else if !quien.esta && self.debe.basico {
+            self.veces.sin_vendedores += 1;
+            "sin vendedores"
+        } else if ajeno.is_some() {
+            self.veces.numero_ajeno += 1;
+            "número ajeno"
+        } else {
+            let accion = if quien.esta {
+                self.veces.agrego_otra_vez += 1;
+                "vendedor_con_codigo"
+            } else {
+                self.veces.agrego += 1;
+                "vendedor_creado"
+            };
+            return self
+                .con_su_codigo(sale, persona, &desde, accion, huella)
+                .await;
+        };
+        assert_eq!(con_codigo(&sale), debe, "{persona}: {:#?}", self.debe);
+    }
+
+    /// Un código para un vendedor, casi siempre para devolverle el acceso a uno que no lo tiene.
+    async fn dar_un_codigo(&mut self, a_quien: Option<usize>) {
+        let Some(desde) = self.la_del_dueno() else {
+            return;
+        };
+        let afuera: Vec<usize> = (1..PERSONAS)
+            .filter(|p| self.debe.personas[*p].esta && !self.debe.personas[*p].activa)
+            .collect();
+        let cualquiera = self.azar.menor_que(PERSONAS);
+        let persona = a_quien.unwrap_or(match self.azar.uno_de(&afuera) {
+            Some(persona) if self.azar.por_ciento(75) => persona,
+            _ => cualquiera,
+        });
+        let huella = self.otro_codigo();
+        let pide = PideElDueno {
+            quien: self.quien_es(&desde),
+            sesion: &desde.huella,
+        };
+        let sale = dar_codigo(&self.prueba.base, pide, self.persona(persona), &huella).await;
+        let quien = self.debe.personas[persona].clone();
+        let debe = if !self.debe.sirve(&desde) {
+            self.veces.pidio_sin_sesion += 1;
+            "sesión cerrada"
+        } else if persona == DUENO || !quien.esta {
+            self.veces.pidio_por_nadie += 1;
+            "no existe"
+        } else if !quien.activa && self.debe.basico {
+            self.veces.sin_vendedores += 1;
+            "sin vendedores"
+        } else {
+            self.veces.dio_codigo += u32::from(quien.activa);
+            self.veces.devolvio += u32::from(!quien.activa);
+            self.veces.devolvio_tras_bajar += u32::from(quien.por_plan);
+            return self
+                .con_su_codigo(sale, persona, &desde, "vendedor_con_codigo", huella)
+                .await;
+        };
+        assert_eq!(con_codigo(&sale), debe, "{persona}: {:#?}", self.debe);
+    }
+
+    async fn quitar_vendedor(&mut self) {
+        let Some(desde) = self.la_del_dueno() else {
+            return;
+        };
+        let persona = self.azar.menor_que(PERSONAS);
+        let pide = PideElDueno {
+            quien: self.quien_es(&desde),
+            sesion: &desde.huella,
+        };
+        let sale = quitar(&self.prueba.base, pide, self.persona(persona)).await;
+        let quien = self.debe.personas[persona].clone();
+        if !self.debe.sirve(&desde) {
+            self.veces.pidio_sin_sesion += 1;
+            assert_eq!(sin_acceso(&sale), "sesión cerrada", "{:#?}", self.debe);
+            return;
+        }
+        if persona == DUENO || !quien.esta {
+            self.veces.pidio_por_nadie += 1;
+            assert_eq!(sin_acceso(&sale), "no existe", "{:#?}", self.debe);
+            return;
+        }
+        // Quien ya no tenía acceso por el plan también cambia: ahora sí se lo quitaron.
+        if quien.activa || quien.por_plan {
+            self.veces.quito += u32::from(quien.activa);
+            self.veces.quito_en_basico += u32::from(quien.por_plan);
+            self.debe.cerrar("retirado", |s| s.persona == persona);
+            for sesion in &mut self.debe.sesiones {
+                sesion.apartada |= sesion.persona == persona;
+            }
+            let queda = &mut self.debe.personas[persona];
+            (queda.activa, queda.por_plan, queda.codigo) = (false, false, None);
+            let id = Some(self.persona(persona));
+            self.debe
+                .anotar(DUENO, desde.aparato, "vendedor_quitado", id);
+        } else {
+            self.veces.quito_otra_vez += 1;
+        }
+        let datos::SinAcceso::Listo(vendedor) = sale else {
+            panic!("no se quitó: {} {:#?}", sin_acceso(&sale), self.debe);
+        };
+        let debe = self.como_debe_verse(persona);
+        assert!(vendedor == debe, "{persona}: {:#?}", self.debe);
+    }
+
+    /// Alguien escribe un código: el que tiene, o uno que no es. Da si entró.
+    async fn usar_codigo(&mut self, persona: usize) -> bool {
         let aparato = self.azar.menor_que(APARATOS);
-        let mut codigo = self.debe.codigo.map_or([0xC0; 32], |c| c.huella);
+        let suyo = self.debe.personas[persona].codigo;
+        let mut codigo = suyo.map_or([0xC0; 32], |c| c.huella);
         if self.azar.por_ciento(20) {
             codigo[31] ^= 1;
         }
-        let creado = self.debe.codigo.map(|c| c.creado);
-        let sirve = self.debe.el_codigo_sirve(&codigo);
+        let sirve = self.debe.el_codigo_sirve(persona, &codigo);
         let base = &self.prueba.base;
-        let (id, dueno) = (self.id(), self.persona(DUENO));
-        let mirado = base.codigo_de_pin_sirve(id, dueno, &codigo).await;
+        let (id, suya) = (self.id(), self.persona(persona));
+        let mirado = base.codigo_de_pin_sirve(id, suya, &codigo).await;
         assert_eq!(mirado.unwrap(), sirve, "{:#?}", self.debe);
         let (sesion, modelo) = self.por_abrir();
         let leido = modelo.map(|m| Modelo::leer(m).unwrap());
         let pin = format!("hash-del-codigo-{}", self.azar.menor_que(1_000_000_000));
         let con = Restablecer {
-            quien: self.quien(DUENO, aparato),
+            quien: self.quien(persona, aparato),
             codigo: &codigo,
             pin_hash: &pin,
             sesion: &sesion,
@@ -642,18 +981,48 @@ impl Bodega<'_> {
             topes: &[],
         };
         let usado = self.prueba.base.crear_pin_con_codigo(con).await.unwrap();
+        let quedan = self.debe.restablecer(persona, aparato);
         // Con su código en la mano, el dueño no se queda afuera.
-        assert_eq!(usado, creado.filter(|_| sirve), "{:#?}", self.debe);
+        assert!(persona != DUENO || quedan.is_some());
+        let debe = match (suyo.filter(|_| sirve), &quedan) {
+            (None, _) => Restablecido::NoSirve,
+            (Some(_), None) => Restablecido::Llena,
+            (Some(suyo), Some(_)) => Restablecido::Listo {
+                creado: suyo.creado,
+            },
+        };
+        assert_eq!(usado, debe, "{persona} en {aparato}: {:#?}", self.debe);
         if !sirve {
             self.veces.codigo_malo += 1;
             return false;
         }
+        let Some(quedan) = quedan else {
+            self.veces.vendedor_sin_lugar += 1;
+            return false;
+        };
         let llena = !self.debe.basico && self.debe.abiertos().len() >= 5;
-        self.veces.uso_su_codigo += 1;
-        self.veces.uso_su_codigo_estando_llena += u32::from(llena);
-        self.debe.restablecer(aparato, pin);
-        self.guardar(sesion, DUENO, aparato, modelo).await;
+        let el_primero = self.debe.personas[persona].pin.is_none();
+        if persona == DUENO {
+            self.veces.uso_su_codigo += 1;
+            self.veces.uso_su_codigo_estando_llena += u32::from(llena);
+        } else {
+            self.veces.vendedor_uso_su_codigo += 1;
+            self.veces.vendedor_uso_su_primer_codigo += u32::from(el_primero);
+        }
+        self.debe.sesiones = quedan;
+        self.debe.personas[persona].codigo = None;
+        self.debe.personas[persona].pin = Some(pin);
+        self.debe.anotar(persona, aparato, "pin_restablecido", None);
+        self.guardar(sesion, persona, aparato, modelo).await;
         true
+    }
+
+    /// Alguno que tenga un código, si hay.
+    fn con_codigo(&mut self) -> usize {
+        let tienen: Vec<usize> = (0..PERSONAS)
+            .filter(|p| self.debe.personas[*p].codigo.is_some())
+            .collect();
+        self.azar.uno_de(&tienen).unwrap_or(DUENO)
     }
 
     async fn liberar(&mut self) {
@@ -674,8 +1043,10 @@ impl Bodega<'_> {
         }
         self.veces.libero += 1;
         self.debe.liberada = true;
-        self.debe.activos = [false; PERSONAS];
-        self.debe.codigo = None;
+        for persona in &mut self.debe.personas {
+            persona.activa = false;
+            persona.codigo = None;
+        }
         self.debe.cerrar("numero_liberado", |_| true);
         self.debe.del_panel.push("numero_liberado");
     }
@@ -692,36 +1063,41 @@ impl Bodega<'_> {
             return;
         }
         self.debe.pagada = true;
-        // Básico dura poco: si no, casi nunca se llena.
-        self.debe.basico = !self.debe.basico && self.azar.por_ciento(40);
-        let plan = if self.debe.basico {
-            "basico"
+        let era_basico = self.debe.basico;
+        let ultima = self.debe.activaciones.last().copied();
+        let deshace = ultima.filter(|_| self.azar.por_ciento(35));
+        if let Some((cual, vuelve_a)) = deshace {
+            deshecha(&self.prueba.base, self.id(), cual).await;
+            self.debe.activaciones.pop();
+            self.debe.basico = vuelve_a;
+            self.debe.del_panel.push("activacion_deshecha");
         } else {
-            "negocio"
-        };
-        let id = self.id();
-        self.prueba.sql(&poner_plan(plan, Some(id))).await;
-    }
-
-    /// Un vendedor deja de estar activo, o vuelve.
-    async fn activar(&mut self) {
-        if self.debe.liberada {
-            return;
+            // Básico dura poco: si no, casi nunca se llena.
+            self.debe.basico = self.azar.por_ciento(if era_basico { 15 } else { 40 });
+            let plan = if self.debe.basico {
+                Plan::Basico
+            } else {
+                Plan::Negocio
+            };
+            let hasta = fin(&ver(&self.prueba.base, self.id()).await);
+            let queda = self.prueba.mas_meses(hasta, 1).await;
+            let cual = 0x1_0000 * u128::from(self.numero) + self.debe.del_panel.len() as u128;
+            let pago = activacion(cual, plan, 1, 3000, queda);
+            activada(&self.prueba.base, self.id(), pago).await;
+            self.debe.activaciones.push((cual, era_basico));
+            self.debe.del_panel.push("bodega_activada");
         }
-        let persona = 1 + self.azar.menor_que(PERSONAS - 1);
-        let activo = !self.debe.activos[persona];
-        self.debe.activos[persona] = activo;
-        let id = self.persona(persona);
-        self.prueba
-            .sql(&format!(
-                "UPDATE usuarios SET activo = {activo} WHERE id = '{id}'"
-            ))
-            .await;
+        if self.debe.basico && !era_basico {
+            self.debe.bajar();
+            self.veces.bajo_activando += u32::from(deshace.is_none());
+            self.veces.bajo_deshaciendo += u32::from(deshace.is_some());
+        }
     }
 
     /// Pasa tiempo sin que se use una sesión.
     async fn envejecer(&mut self) {
-        let Some(cual) = self.alguna(|_, _| true) else {
+        let sin_cerrar = self.azar.por_ciento(80);
+        let Some(cual) = self.alguna(|_, s| s.motivo.is_none() || !sin_cerrar) else {
             return;
         };
         let hace = [9 * MINUTO, 11 * MINUTO, 89 * DIA, 91 * DIA];
@@ -757,8 +1133,30 @@ impl Bodega<'_> {
         assert_eq!(dice.unwrap(), self.debe.por_que(sesion), "{sesion:?}");
     }
 
+    /// Los vendedores: con acceso, por nombre, y después los demás, el más nuevo primero.
+    async fn mirar_vendedores(&self) {
+        let lista = self.prueba.base.vendedores(self.id()).await.unwrap();
+        assert_eq!(lista.tope, if self.debe.basico { 0 } else { 10 });
+        let personas = &self.debe.personas;
+        let estan = (1..PERSONAS).filter(|p| personas[*p].esta);
+        let (mut con, mut sin): (Vec<usize>, Vec<usize>) = estan.partition(|p| personas[*p].activa);
+        con.sort_by_key(|p| NOMBRES[*p]);
+        sin.sort_by_key(|p| std::cmp::Reverse(personas[*p].puesto));
+        // En Básico, ninguno con acceso y ninguno con la sesión abierta.
+        if self.debe.basico {
+            assert_eq!(con.len(), 0, "{:#?}", self.debe);
+            let abiertas = self.debe.sesiones.iter();
+            let abiertas = abiertas.filter(|s| s.persona != DUENO && s.motivo.is_none());
+            assert_eq!(abiertas.count(), 0, "{:#?}", self.debe);
+        }
+        let debe = [con, sin].concat();
+        let debe: Vec<Vendedor> = debe.iter().map(|p| self.como_debe_verse(*p)).collect();
+        assert!(lista.vendedores == debe, "la lista: {:#?}", self.debe);
+    }
+
     /// La lista desde una sesión del dueño que sirva, si hay.
     async fn mirar(&mut self) {
+        self.mirar_vendedores().await;
         let Some(desde) = self.alguna(|debe, s| s.persona == DUENO && debe.sirve(s)) else {
             return;
         };
@@ -771,9 +1169,15 @@ impl Bodega<'_> {
         assert_eq!(lista.tope, if self.debe.basico { 1 } else { 5 });
     }
 
+    /// Con qué intenta entrar esa persona: si nunca creó su PIN, con uno que nadie le puso.
+    fn pin_de(&self, persona: usize) -> String {
+        let pin = self.debe.personas[persona].pin.clone();
+        pin.unwrap_or_else(|| "nunca-tuvo".to_owned())
+    }
+
     /// El dueño con su PIN: si está lleno, le basta elegir cualquiera de la lista.
     async fn entra_el_dueno(&mut self, aparato: usize, cerrar: Option<(Uuid, Option<usize>)>) {
-        let pin = self.debe.pines[DUENO].clone();
+        let pin = self.pin_de(DUENO);
         let Debe::Tope(lista) = self.entrar(DUENO, aparato, &pin, cerrar, false).await else {
             return;
         };
@@ -795,27 +1199,45 @@ impl Bodega<'_> {
     async fn llenar(&mut self) {
         for aparato in 0..5 {
             let persona = 1 + aparato % 2;
-            let pin = self.debe.pines[persona].clone();
+            let pin = self.pin_de(persona);
             let entro = self.entrar(persona, aparato, &pin, None, false).await;
             assert_eq!(entro, Debe::Entrar(0));
         }
         self.crear_codigo().await;
-        self.usar_codigo().await;
+        self.usar_codigo(DUENO).await;
         self.mirar().await;
         self.reloj += 60_000;
         self.entra_el_dueno(APARATOS - 1, None).await;
     }
 
+    /// Otra de cada cuatro empieza con cinco celulares del dueño y de un vendedor, y el otro vendedor prueba
+    /// con su código: si es en uno de los cinco entra, y si no, no hay lugar.
+    async fn sin_lugar(&mut self) {
+        for aparato in 0..5 {
+            let persona = 2 * (aparato % 2);
+            let pin = self.pin_de(persona);
+            let entro = self.entrar(persona, aparato, &pin, None, false).await;
+            assert_eq!(entro, Debe::Entrar(0));
+        }
+        for _ in 0..3 {
+            self.dar_un_codigo(Some(1)).await;
+            self.usar_codigo(1).await;
+            self.mirar().await;
+        }
+    }
+
     async fn vivir(&mut self) {
         self.crear().await;
-        if self.numero % 4 == 1 {
-            self.llenar().await;
+        match self.numero % 4 {
+            1 => self.llenar().await,
+            3 => self.sin_lugar().await,
+            _ => {}
         }
         for paso in 0..OPERACIONES {
             // De a dos pasos con la misma hora.
             self.reloj = self.debe.ahora - 8 * MINUTO + paso / 2 * 1000;
             match self.azar.menor_que(100) {
-                0..46 => {
+                0..42 => {
                     let persona = self.azar.menor_que(PERSONAS);
                     let aparato = self.azar.menor_que(APARATOS);
                     let cerrar = if self.azar.por_ciento(25) {
@@ -826,7 +1248,7 @@ impl Bodega<'_> {
                     // Sobre todo al dueño y con la bodega llena, que es cuando hace falta.
                     let hace_falta = persona == DUENO && self.debe.abiertos().len() >= 5;
                     let todos = self.azar.por_ciento(if hace_falta { 30 } else { 7 });
-                    let pin = self.debe.pines[persona].clone();
+                    let pin = self.pin_de(persona);
                     if self.azar.por_ciento(6) {
                         self.entrar(persona, aparato, "otro-hash", cerrar, todos)
                             .await;
@@ -840,16 +1262,19 @@ impl Bodega<'_> {
                         self.entrar(persona, aparato, &pin, cerrar, todos).await;
                     }
                 }
-                46..56 => self.cerrar_celular().await,
-                56..60 => self.salir().await,
-                60..63 => self.cambiar_pin().await,
-                63..70 => self.cambiar_plan().await,
-                70..81 => self.activar().await,
+                42..50 => self.cerrar_celular().await,
+                50..55 => self.salir().await,
+                55..58 => self.cambiar_pin().await,
+                58..64 => self.cambiar_plan().await,
+                64..67 => self.agregar_vendedor().await,
+                67..77 => self.dar_un_codigo(None).await,
+                77..81 => self.quitar_vendedor().await,
                 81..86 => self.envejecer().await,
-                86..90 => self.usar().await,
-                90..95 => self.crear_codigo().await,
-                95..99 => {
-                    self.usar_codigo().await;
+                86..89 => self.usar().await,
+                89..93 => self.crear_codigo().await,
+                93..99 => {
+                    let persona = self.con_codigo();
+                    self.usar_codigo(persona).await;
                 }
                 _ => self.liberar().await,
             }
@@ -868,8 +1293,8 @@ impl Bodega<'_> {
         self.mirar().await;
         // Y otra vez con lo que tenga en la mano: su código o cerrando los demás.
         self.reloj += 60_000;
-        if !self.usar_codigo().await {
-            let pin = self.debe.pines[DUENO].clone();
+        if !self.usar_codigo(DUENO).await {
+            let pin = self.pin_de(DUENO);
             let entro = self.entrar(DUENO, aparato, &pin, None, true).await;
             let puede = !self.debe.liberada;
             assert_eq!(matches!(entro, Debe::Entrar(_)), puede, "{:#?}", self.debe);
@@ -898,16 +1323,20 @@ impl Bodega<'_> {
             let numero = celular(&self.numero_de(sesion.persona));
             let base = &self.prueba.base;
             let pase = base.celular_conocido(&numero, &sesion.huella).await;
-            let conocido = sesion.conocido && self.debe.activos[sesion.persona];
+            let conocido = sesion.conocido && self.debe.personas[sesion.persona].activa;
             let conocido = conocido.then(|| self.quien_es(sesion).dispositivo);
             assert_eq!(pase.unwrap(), conocido, "{sesion:?}");
             // Qué token todavía entrega ventas, y si van marcadas.
             let entrega = base.entrega(&sesion.huella).await.unwrap();
-            let activo = self.debe.activos[sesion.persona];
+            let Persona {
+                activa: activo,
+                por_plan,
+                ..
+            } = self.debe.personas[sesion.persona];
             let cerrada = sesion.motivo.is_some();
             let entrega_algo = if cerrada { sesion.conocido } else { activo };
             let entrega_algo = entrega_algo && !self.debe.vencida(sesion);
-            let marcadas = sesion.apartada || (cerrada && !activo);
+            let marcadas = sesion.apartada || (cerrada && !activo && !por_plan);
             assert_eq!(
                 entrega.map(|e| (e.quien, e.apartado.is_some())),
                 entrega_algo.then(|| (self.quien_es(sesion), marcadas)),
@@ -916,6 +1345,24 @@ impl Bodega<'_> {
         }
         deben.sort();
         assert_eq!(motivos, deben);
+
+        // Con qué entra cada uno, y qué es.
+        for (persona, quien) in self.debe.personas.iter().enumerate() {
+            let numero = celular(&self.numero_de(persona));
+            let cuenta = self.prueba.base.cuenta(&numero).await.unwrap();
+            let rol = if persona == DUENO {
+                Rol::Dueno
+            } else {
+                Rol::Vendedor
+            };
+            assert_eq!(
+                cuenta.map(|c| (c.bodega, c.usuario, c.pin_hash, c.rol)),
+                quien
+                    .activa
+                    .then(|| (id, self.persona(persona), quien.pin.clone(), rol)),
+                "{persona}"
+            );
+        }
 
         let primera = self.persona(DUENO);
         let mut anotado = Vec::new();
@@ -972,10 +1419,12 @@ impl Bodega<'_> {
             format!("{accion} {}", if con_persona { "t" } else { "f" })
         });
         assert_eq!(del_panel, deben.collect::<Vec<_>>());
-        let codigos =
-            format!("SELECT encode(huella, 'hex') FROM codigos_de_pin WHERE bodega_id = '{id}'");
+        let codigos = format!(
+            "SELECT encode(huella, 'hex') FROM codigos_de_pin
+              WHERE bodega_id = '{id}' ORDER BY usuario_id"
+        );
         let guardado = self.prueba.textos(&codigos).await;
-        let debe = self.debe.codigo.iter();
+        let debe = self.debe.personas.iter().filter_map(|p| p.codigo);
         let debe = debe.map(|c| c.huella.iter().map(|b| format!("{b:02x}")).collect());
         assert_eq!(guardado, debe.collect::<Vec<String>>());
     }
@@ -985,6 +1434,7 @@ async fn cincuenta(prueba: &Prueba, tanda: u32) {
     prueba.sembrar_administradores().await;
     let mut veces = Veces::default();
     let mut ajeno = None;
+    let mut numero_ajeno = None;
     for numero in tanda * 50 + 1..=tanda * 50 + 50 {
         let ahora = prueba.ahora().await;
         let mut bodega = Bodega {
@@ -994,22 +1444,32 @@ async fn cincuenta(prueba: &Prueba, tanda: u32) {
             debe: EnMemoria {
                 ahora,
                 basico: false,
-                activos: [true; PERSONAS],
-                pines: std::array::from_fn(|_| comun::PIN_HASH.to_owned()),
+                personas: std::array::from_fn(|persona| Persona {
+                    esta: persona < YA_ESTAN,
+                    activa: persona < YA_ESTAN,
+                    puesto: persona,
+                    por_plan: false,
+                    pin: (persona < YA_ESTAN).then(|| comun::PIN_HASH.to_owned()),
+                    codigo: None,
+                }),
                 sesiones: Vec::new(),
                 bitacora: Vec::new(),
-                codigo: None,
+                activaciones: Vec::new(),
                 pagada: false,
                 liberada: false,
                 del_panel: Vec::new(),
             },
             reloj: ahora,
             ajeno,
+            numero_ajeno,
+            codigos: 0,
             sin_pagos: numero % 3 == 0,
             veces: &mut veces,
         };
         bodega.vivir().await;
         ajeno = bodega.debe.sesiones.last().map(|s| s.id);
+        let sigue = bodega.debe.personas[DUENO].activa;
+        numero_ajeno = sigue.then(|| bodega.numero_de(DUENO));
     }
     // Si el azar no pasara por aquí, la prueba no probaría nada.
     let Veces {
@@ -1031,6 +1491,25 @@ async fn cincuenta(prueba: &Prueba, tanda: u32) {
         codigo_malo,
         libero,
         no_se_libero,
+        agrego,
+        agrego_otra_vez,
+        ya_guardado,
+        numero_ajeno,
+        sin_vendedores,
+        dio_codigo,
+        devolvio,
+        devolvio_tras_bajar,
+        quito,
+        quito_en_basico,
+        quito_otra_vez,
+        pidio_sin_sesion,
+        pidio_por_nadie,
+        vendedor_uso_su_codigo,
+        vendedor_uso_su_primer_codigo,
+        vendedor_sin_lugar,
+        salio_con_otro,
+        bajo_activando,
+        bajo_deshaciendo,
     } = veces;
     let menos = [
         tope_del_dueno,
@@ -1044,6 +1523,13 @@ async fn cincuenta(prueba: &Prueba, tanda: u32) {
         vendedor_con_todos,
         uso_su_codigo,
         codigo_malo,
+        agrego,
+        dio_codigo,
+        devolvio,
+        devolvio_tras_bajar,
+        quito,
+        vendedor_uso_su_codigo,
+        bajo_activando,
     ];
     let raras = [
         entro_con_seis,
@@ -1053,6 +1539,18 @@ async fn cincuenta(prueba: &Prueba, tanda: u32) {
         uso_su_codigo_estando_llena,
         libero,
         no_se_libero,
+        agrego_otra_vez,
+        ya_guardado,
+        numero_ajeno,
+        sin_vendedores,
+        quito_en_basico,
+        quito_otra_vez,
+        pidio_sin_sesion,
+        pidio_por_nadie,
+        vendedor_uso_su_primer_codigo,
+        vendedor_sin_lugar,
+        salio_con_otro,
+        bajo_deshaciendo,
     ];
     assert!(menos.iter().all(|n| *n >= 10), "{menos:?}");
     assert!(raras.iter().all(|n| *n >= 1), "{raras:?}");

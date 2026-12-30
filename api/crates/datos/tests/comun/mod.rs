@@ -14,6 +14,7 @@ pub mod productos;
 pub mod resumen;
 pub mod solo_ver;
 pub mod stock;
+pub mod vendedores;
 pub mod ventas;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -426,6 +427,37 @@ impl Prueba {
             .await;
     }
 
+    /// Lo mismo con las de la 0020 y la 0021: el código de hoy mira si alguien quedó fuera por el plan, y
+    /// al vender y al recibir escribe quién entregó y de qué llegada es un costo. En la bodega prestada
+    /// nadie quedó fuera. Hay que quitarlas antes de sacar una foto o de mirar los permisos, y de migrar.
+    pub async fn prestar_las_columnas_de_la_023(&self) {
+        self.sql(
+            "ALTER TABLE usuarios ADD COLUMN nombre text,
+                                  ADD COLUMN por_plan boolean NOT NULL DEFAULT false;
+             GRANT UPDATE (por_plan) ON usuarios TO mb_plataforma;
+             GRANT SELECT (bodega_id, id, rol, activo, nombre) ON usuarios TO mb_tienda;
+             ALTER TABLE costos ADD COLUMN llegada_id uuid;
+             GRANT INSERT (llegada_id) ON costos TO mb_tienda;
+             DO $$ BEGIN
+                 IF to_regclass('ventas') IS NOT NULL THEN
+                     ALTER TABLE ventas ADD COLUMN entrego_id uuid;
+                     GRANT INSERT (entrego_id) ON ventas TO mb_tienda;
+                 END IF;
+             END $$",
+        )
+        .await;
+    }
+
+    pub async fn quitar_las_columnas_de_la_023(&self) {
+        self.sql(
+            "ALTER TABLE usuarios DROP COLUMN nombre, DROP COLUMN por_plan;
+             REVOKE SELECT (bodega_id, id, rol, activo) ON usuarios FROM mb_tienda;
+             ALTER TABLE costos DROP COLUMN llegada_id;
+             ALTER TABLE IF EXISTS ventas DROP COLUMN entrego_id",
+        )
+        .await;
+    }
+
     /// Las bodegas A y B, cada una con su dueño y una sesión.
     pub async fn sembrar(&self) {
         for (bodega, nombre, dueno, celular, huella) in [
@@ -528,6 +560,21 @@ impl Prueba {
                           FROM bodegas b, LATERAL (SELECT to_jsonb(b) AS fila) AS f
                          WHERE fila ? 'suscripcion_en' ORDER BY 1";
         todo.extend(self.textos(solo_ver).await);
+        // Tampoco las de la 0020 y la 0021. Aquí, solo donde dicen algo.
+        let vendedores = "SELECT concat_ws(' ', 'vendedor', bodega_id, id, fila ->> 'nombre',
+                                           fila ->> 'por_plan')
+                            FROM usuarios u, LATERAL (SELECT to_jsonb(u) AS fila) AS f
+                           WHERE fila ->> 'nombre' IS NOT NULL OR (fila ->> 'por_plan')::boolean
+                          UNION ALL
+                          SELECT concat_ws(' ', 'entrego', bodega_id, id, fila ->> 'entrego_id')
+                            FROM ventas v, LATERAL (SELECT to_jsonb(v) AS fila) AS f
+                           WHERE fila ->> 'entrego_id' IS NOT NULL
+                          UNION ALL
+                          SELECT concat_ws(' ', 'de la llegada', bodega_id, producto_id, version,
+                                           fila ->> 'llegada_id')
+                            FROM costos c, LATERAL (SELECT to_jsonb(c) AS fila) AS f
+                           WHERE fila ->> 'llegada_id' IS NOT NULL ORDER BY 1";
+        todo.extend(self.textos(vendedores).await);
         todo
     }
 
@@ -537,14 +584,14 @@ impl Prueba {
         self.textos(
             "SELECT 'bodegas' || (to_jsonb(t) - 'revisadas_hasta' - 'suscripcion_en'
                                             - 'solo_ver_desde')::text FROM bodegas t
-             UNION ALL SELECT 'usuarios' || t::text FROM usuarios t
+             UNION ALL SELECT 'usuarios' || (to_jsonb(t) - 'nombre' - 'por_plan')::text FROM usuarios t
              UNION ALL SELECT 'sesiones' || (to_jsonb(t) - 'modelo' - 'apartada_en')::text FROM sesiones t
              UNION ALL SELECT 'productos' || t::text FROM productos t
              UNION ALL SELECT 'movimientos' || (to_jsonb(t) - 'anula')::text
                          FROM movimientos_stock t
-             UNION ALL SELECT 'costos' || t::text FROM costos t
+             UNION ALL SELECT 'costos' || (to_jsonb(t) - 'llegada_id')::text FROM costos t
              UNION ALL SELECT 'compras' || t::text FROM compras t
-             UNION ALL SELECT 'ventas' || (to_jsonb(t) - 'cliente_id' - 'cierre')::text
+             UNION ALL SELECT 'ventas' || (to_jsonb(t) - 'cliente_id' - 'cierre' - 'entrego_id')::text
                          FROM ventas t
              UNION ALL SELECT 'lineas' || t::text FROM venta_lineas t
              UNION ALL SELECT 'bitacora' || t::text FROM bitacora t

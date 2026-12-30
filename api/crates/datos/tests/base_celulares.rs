@@ -75,6 +75,7 @@ impl Prueba {
         self.sembrar().await;
         self.sembrar_persona(A, VENDEDOR, CELULAR_VENDEDOR, "vendedor")
             .await;
+        self.con_nombre(VENDEDOR, "María").await;
     }
 
     /// Lo mismo, y cinco celulares abiertos en A: el de siempre, con `HUELLA_A`, y del 1 al 4, usados
@@ -195,7 +196,7 @@ async fn ca_01_la_lista_del_tope_va_solo_al_dueno(_: PgPoolOptions, conexion: Pg
             entro,
             usado,
             este: false,
-            persona: None,
+            persona: (quien.usuario == VENDEDOR).then(|| "María".to_owned()),
         });
     }
     prueba.base.cerrar_sesion(&HUELLA_A, "salir").await.unwrap();
@@ -578,8 +579,14 @@ async fn ca_06_la_lista_del_dueno(_: PgPoolOptions, conexion: PgConnectOptions) 
                 este: true,
                 ..fila(este, Some("Samsung SM-A145M"), 9 * DIA, 8 * DIA)
             },
-            fila(empatado, None, DIA, HORA),
-            fila(redmi, Some("Redmi 23053RN02A"), 2 * DIA, HORA),
+            CelularAbierto {
+                persona: Some("María".to_owned()),
+                ..fila(empatado, None, DIA, HORA)
+            },
+            CelularAbierto {
+                persona: Some("María".to_owned()),
+                ..fila(redmi, Some("Redmi 23053RN02A"), 2 * DIA, HORA)
+            },
             fila(iguales[0], None, 3 * DIA, 2 * HORA),
             fila(iguales[1], None, 3 * DIA, 2 * HORA),
         ],

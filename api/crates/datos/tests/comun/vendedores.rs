@@ -158,6 +158,17 @@ impl Prueba {
         .await;
     }
 
+    /// Un número ocupado por error: en esa bodega, alguien con acceso, sin PIN y con el código vencido.
+    pub async fn ocupar(&self, bodega: Uuid, id: Uuid, celular: &str) {
+        self.sembrar_sin_pin(bodega, id, "Rosa", celular).await;
+        let quien = Quien {
+            bodega,
+            usuario: id,
+            ..QUIEN_A
+        };
+        self.sembrar_codigo(quien, &[0xEE; 32], "24 hours").await;
+    }
+
     /// Le quita el acceso a mano, por el plan o no: solo lo de la persona.
     pub async fn sin_acceso_a_mano(&self, persona: Uuid, por_plan: bool) {
         self.sql(&format!(

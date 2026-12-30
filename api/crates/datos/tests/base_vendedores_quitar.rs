@@ -264,6 +264,25 @@ async fn ca_12_salir_cierra_todas_las_de_ese_celular(_: PgPoolOptions, conexion:
     assert_eq!(prueba.anotado_en(A).await, anotado);
 }
 
+/// En el celular 3 solo queda una sesión de María que venció sin cerrarse: «Salir» también la cierra, y como
+/// cerró una, lo anota.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_12_salir_cierra_tambien_la_vencida(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let prueba = preparar(conexion);
+    prueba.con_los_de_maria().await;
+    let base = &prueba.base;
+    assert_eq!(base.sesion(&[3; 32]).await.unwrap(), None);
+    for _ in 0..2 {
+        base.salir_del_celular(en(COMO_MARIA, 3)).await.unwrap();
+        let abiertas = format!("bodega_id = '{A}' AND cerrada_en IS NULL");
+        let quedan = ["01", "02", "06", "07", "0a"];
+        assert_eq!(prueba.sesiones(&abiertas).await, quedan);
+        assert_eq!(prueba.como_quedaron().await[2], "03|salir|f|t");
+        // La segunda vez no cierra ninguna, y no hay otra fila.
+        assert_eq!(prueba.anotado_en(A).await, ["a2|d3|salida|-"]);
+    }
+}
+
 /// Descartar un ingreso tardío cierra solo esa sesión, aunque en el celular haya otras. Pasa desde la 002:
 /// esta prueba cuida que «Salir» no lo cambie.
 #[sqlx::test(migrator = "datos::MIGRADOR")]

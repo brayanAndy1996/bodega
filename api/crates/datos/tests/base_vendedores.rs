@@ -303,7 +303,7 @@ async fn ca_02_quien_no_es_un_vendedor_de_la_bodega_no_existe(
     assert_eq!(prueba.foto_entera().await, antes);
 }
 
-/// «Básico»: ni agregar ni devolver el acceso. No cambia nada.
+/// «Básico»: ni agregar ni devolver el acceso, y eso se dice antes que «ya guardado». No cambia nada.
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_02_en_basico_nadie_recibe_acceso(_: PgPoolOptions, conexion: PgConnectOptions) {
     let prueba = preparar(conexion);
@@ -315,6 +315,11 @@ async fn ca_02_en_basico_nadie_recibe_acceso(_: PgPoolOptions, conexion: PgConne
         let antes = prueba.foto_entera().await;
         let sale = agregar(base, PIDE_A, JOSE, "José", DE_JOSE, &CODIGO).await;
         assert_eq!(con_codigo(&sale), "sin vendedores");
+        // El `id` de María, con sus datos y con otros.
+        for nombre in ["María", "Mario"] {
+            let sale = agregar(base, PIDE_A, MARIA, nombre, DE_MARIA, &CODIGO).await;
+            assert_eq!(con_codigo(&sale), "sin vendedores", "{nombre}");
+        }
         let sale = dar_codigo(base, PIDE_A, MARIA, &CODIGO).await;
         assert_eq!(con_codigo(&sale), "sin vendedores");
         assert_eq!(prueba.foto_entera().await, antes);
@@ -373,6 +378,10 @@ async fn ca_02_en_solo_ver_no_se_da_un_acceso_nuevo(_: PgPoolOptions, conexion: 
 
     let (maria, _) = listo(dar_codigo(base, PIDE_A, MARIA, &CODIGO).await);
     assert_eq!(visto(&maria), "a2|María|900000002|con acceso|sí|no");
+    // Repetir su `PUT` da otro código: ya tenía acceso.
+    let (maria, _) = listo(prueba.agregar_a_maria(&OTRO_CODIGO).await);
+    assert_eq!(visto(&maria), "a2|María|900000002|con acceso|sí|no");
+    assert_eq!(prueba.codigos_guardados().await, ["a|a2|c1"]);
     let maria = quitado(quitar(base, PIDE_A, MARIA).await);
     assert_eq!(visto(&maria), "a2|María|900000002|sin acceso|no|no");
 }
@@ -567,6 +576,59 @@ async fn ca_03_un_codigo_que_vencio_sin_usarse_suelta_el_numero(
             } else {
                 assert_eq!(prueba.foto_entera().await, antes, "{que}");
             }
+        }
+    }
+}
+
+/// También se suelta en la misma bodega, al agregarlo con otro `id`; y al devolverle el acceso a quien lo
+/// tenía, esté ocupado ahí o en otra. Con un código vivo o con PIN, no.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_03_tambien_se_suelta_en_la_misma_bodega_y_al_devolver(
+    _: PgPoolOptions,
+    conexion: PgConnectOptions,
+) {
+    let prueba = preparar(conexion);
+    prueba.sembrar_con_maria().await;
+    let base = &prueba.base;
+    let ocupa = Uuid::from_u128(0xE7);
+    for (devuelve, bodega) in [(false, A), (true, A), (true, B)] {
+        for (sigue, lo_suelta) in [("nada", true), ("código vivo", false), ("PIN", false)] {
+            let que = format!("{sigue}, devuelve: {devuelve}, en {bodega}");
+            prueba
+                .sql(&format!(
+                    "DELETE FROM usuarios WHERE id IN ('{ocupa}', '{JOSE}');
+                     UPDATE usuarios SET activo = false WHERE id = '{MARIA}'"
+                ))
+                .await;
+            prueba.ocupar(bodega, ocupa, DE_MARIA).await;
+            let cambio = match sigue {
+                "nada" => "SELECT 1".to_owned(),
+                "PIN" => {
+                    format!("UPDATE usuarios SET pin_hash = '{PIN_HASH}' WHERE id = '{ocupa}'")
+                }
+                _ => format!(
+                    "UPDATE codigos_de_pin SET creado_en = now() WHERE usuario_id = '{ocupa}'"
+                ),
+            };
+            prueba.sql(&cambio).await;
+            let antes = prueba.foto_entera().await;
+            let quien = if devuelve { MARIA } else { JOSE };
+            let sale = if devuelve {
+                dar_codigo(base, PIDE_A, MARIA, &CODIGO).await
+            } else {
+                agregar(base, PIDE_A, JOSE, "José", DE_MARIA, &CODIGO).await
+            };
+            if !lo_suelta {
+                assert_eq!(con_codigo(&sale), "número ajeno", "{que}");
+                assert_eq!(prueba.foto_entera().await, antes, "{que}");
+                continue;
+            }
+            listo(sale);
+            let cuenta = base.cuenta(&celular(DE_MARIA)).await.unwrap().unwrap();
+            assert_eq!((cuenta.bodega, cuenta.usuario), (A, quien), "{que}");
+            let vendedores = base.vendedores(bodega).await.unwrap().vendedores;
+            let rosa = vendedores.iter().find(|v| v.id == ocupa).unwrap();
+            assert_eq!(visto(rosa), "e7|Rosa|900000002|sin acceso|no|no", "{que}");
         }
     }
 }
@@ -783,7 +845,8 @@ impl Prueba {
     }
 }
 
-/// Los puestos a mano antes de la 023 tienen PIN y no tienen nombre: siguen valiendo, y la lista no falla.
+/// Los puestos a mano antes de la 023 tienen PIN y no tienen nombre: siguen valiendo, y salen como
+/// «Vendedor».
 #[sqlx::test(migrator = "datos::MIGRADOR")]
 async fn ca_14_un_vendedor_de_antes_sin_nombre_tambien_sale_y_se_quita(
     _: PgPoolOptions,
@@ -794,11 +857,13 @@ async fn ca_14_un_vendedor_de_antes_sin_nombre_tambien_sale_y_se_quita(
     let base = &prueba.base;
     let lista = base.vendedores(A).await.unwrap().vendedores;
     assert_eq!(lista.len(), 1);
-    assert_eq!((lista[0].id, lista[0].celular.as_str()), (MARIA, DE_MARIA));
-    listo(dar_codigo(base, PIDE_A, MARIA, &CODIGO).await);
+    assert_eq!(visto(&lista[0]), "a2|Vendedor|900000002|con acceso|no|no");
+    let (maria, _) = listo(dar_codigo(base, PIDE_A, MARIA, &CODIGO).await);
+    assert_eq!(maria.nombre, "Vendedor");
     let entro = entrar(base, COMO_MARIA, PIN_HASH, &[2; 32]).await;
     assert!(entro.unwrap());
-    quitado(quitar(base, PIDE_A, MARIA).await);
+    let maria = quitado(quitar(base, PIDE_A, MARIA).await);
+    assert_eq!(maria.nombre, "Vendedor");
     assert_eq!(base.sesion(&[2; 32]).await.unwrap(), None);
 }
 

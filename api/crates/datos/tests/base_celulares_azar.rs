@@ -676,9 +676,8 @@ impl Bodega<'_> {
         let sesion = self.debe.sesiones[cual].clone();
         let (persona, aparato) = (sesion.persona, sesion.aparato);
         let sin_cerrar = |s: &Sesion| s.aparato == aparato && s.motivo.is_none();
-        let quedaba = self.debe.sesiones.iter().any(sin_cerrar);
-        // Si en ese celular solo quedan vencidas, el contrato no dice si salir de ahí se anota.
-        let de_todas = self.azar.por_ciento(50) && (self.debe.abierto(aparato) || !quedaba);
+        // También cierra y anota las que ya vencieron, aunque no quede otra.
+        let de_todas = self.azar.por_ciento(50);
         let base = &self.prueba.base;
         let cerradas = if de_todas {
             let otras = |s: &Sesion| sin_cerrar(s) && s.persona != persona;
@@ -824,10 +823,6 @@ impl Bodega<'_> {
         };
         let persona = 1 + self.azar.menor_que(PERSONAS - 1);
         let quien = self.debe.personas[persona].clone();
-        // A alguien sin acceso y en Básico le tocan dos errores, y el contrato no dice cuál va primero.
-        if self.debe.sirve(&desde) && quien.esta && !quien.activa && self.debe.basico {
-            return;
-        }
         let con_otros_datos = quien.esta && self.azar.por_ciento(40);
         let nombre = NOMBRES[if con_otros_datos {
             5 - persona
@@ -848,12 +843,13 @@ impl Bodega<'_> {
         let debe = if !self.debe.sirve(&desde) {
             self.veces.pidio_sin_sesion += 1;
             "sesión cerrada"
+        } else if self.debe.basico {
+            // Va antes que «ya guardado»: ahí nadie tiene acceso.
+            self.veces.sin_vendedores += 1;
+            "sin vendedores"
         } else if quien.esta && (!quien.activa || con_otros_datos) {
             self.veces.ya_guardado += 1;
             "ya guardado"
-        } else if !quien.esta && self.debe.basico {
-            self.veces.sin_vendedores += 1;
-            "sin vendedores"
         } else if ajeno.is_some() {
             self.veces.numero_ajeno += 1;
             "número ajeno"

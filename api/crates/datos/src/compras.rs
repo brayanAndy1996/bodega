@@ -13,7 +13,7 @@ pub struct LoPagado<'a> {
     /// La llegada.
     pub id: Uuid,
     pub pagado: Costo,
-    /// Sin él, queda el que había.
+    /// Sin él, la compra queda sin proveedor, aunque antes tuviera uno.
     pub proveedor: Option<&'a Proveedor>,
 }
 
@@ -69,8 +69,7 @@ impl Escritura {
         sqlx::query!(
             "INSERT INTO compras (bodega_id, id, proveedor, pagado) VALUES ($1, $2, $3, $4)
              ON CONFLICT (bodega_id, id) DO UPDATE
-                 SET pagado = excluded.pagado,
-                     proveedor = coalesce(excluded.proveedor, compras.proveedor)",
+                 SET pagado = excluded.pagado, proveedor = excluded.proveedor",
             self.0.bodega,
             lo_pagado.id,
             proveedor,

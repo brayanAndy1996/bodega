@@ -118,7 +118,7 @@ impl fmt::Debug for Compra {
 pub struct DatosDeCompra {
     /// Lo pagado por todo.
     pub pagado: Centimos,
-    /// De 1 a 60 caracteres. Sin él, queda el que había.
+    /// De 1 a 60 caracteres. Sin él, la compra queda sin proveedor.
     #[schema(example = "Distribuidora de ejemplo")]
     pub proveedor: Option<String>,
 }

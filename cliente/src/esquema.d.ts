@@ -1345,7 +1345,7 @@ export interface components {
             /** @description Lo pagado por todo. */
             pagado: components["schemas"]["Centimos"];
             /**
-             * @description De 1 a 60 caracteres. Sin él, queda el que había.
+             * @description De 1 a 60 caracteres. Sin él, la compra queda sin proveedor.
              * @example Distribuidora de ejemplo
              */
             proveedor?: string | null;

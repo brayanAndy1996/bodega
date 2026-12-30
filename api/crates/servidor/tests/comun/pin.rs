@@ -225,15 +225,10 @@ impl RelojDetenido {
         cuantos: usize,
         pedidos: &[JoinHandle<T>],
     ) -> bool {
-        let detenidos = format!(
-            "SELECT count(*)::text FROM pg_stat_activity
-              WHERE datname = current_database() AND usename LIKE '{rol}'
-                AND wait_event_type = 'Lock'"
-        );
         loop {
             // Primero estos: uno que terminó ya no está detenido.
             let terminados = pedidos.iter().filter(|p| p.is_finished()).count();
-            let hay: usize = prueba.filas(&detenidos).await[0].parse().unwrap();
+            let hay = tras_un_candado(prueba, rol).await;
             if hay >= cuantos {
                 return true;
             }
@@ -270,6 +265,26 @@ impl Drop for RelojDetenido {
         }
         self.suelta.take();
     }
+}
+
+/// Cuántos del servidor, con ese rol, esperan un candado que tomó la prueba, que entra como `mb_migra`, directamente
+/// o detrás de otro que lo espera.
+///
+/// No basta con que esperen algo: la limpieza automática de PostgreSQL toma un momento una tabla entera al
+/// achicarla, y quien va a escribir ahí se detiene mucho antes de llegar al candado.
+pub async fn tras_un_candado(prueba: &Prueba, rol: &str) -> usize {
+    let detenidos = format!(
+        "WITH RECURSIVE fila AS (
+             SELECT pid FROM pg_stat_activity
+              WHERE datname = current_database() AND usename = 'mb_migra'
+             UNION
+             SELECT a.pid FROM fila f, pg_stat_activity a
+              WHERE a.datname = current_database() AND a.wait_event_type = 'Lock'
+                AND f.pid = ANY (pg_blocking_pids(a.pid)))
+         SELECT count(*)::text FROM fila JOIN pg_stat_activity a USING (pid)
+          WHERE a.usename LIKE '{rol}' AND a.usename <> 'mb_migra'"
+    );
+    prueba.filas(&detenidos).await[0].parse().unwrap()
 }
 
 /// Toma desde fuera el candado de la bodega `n` y manda los dos pedidos en ese orden: el segundo sale

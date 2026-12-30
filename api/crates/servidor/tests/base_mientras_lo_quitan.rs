@@ -14,7 +14,10 @@ use std::sync::{Arc, LazyLock};
 use axum::Router;
 use comun::fotos::{Disco, Paso, Vez, foto_id, jpeg, poniendo, ruta_foto};
 use comun::panel::{DEL_PANEL, bodega_id, celular_de, inventada, ruta_bodega};
-use comun::pin::{CODIGO_DE_PIN_ERRADO, OLVIDADO, OTRO_PIN, PIN_NUEVO, con_codigo, fuera};
+use comun::pin::{
+    CODIGO_DE_PIN_ERRADO, OLVIDADO, OTRO_PIN, PIN_NUEVO, RelojDetenido, con_codigo, fuera,
+    tras_un_candado,
+};
 use comun::vendedores::*;
 use comun::*;
 use serde_json::{Value, json};
@@ -537,6 +540,57 @@ async fn ca_08_ingresar_mientras_la_quitan(_: PgPoolOptions, conexion: PgConnect
     };
     let prueba = Prueba::nueva(conexion);
     nadie_queda_adentro(&prueba, pide, CREDENCIALES_INVALIDAS, false).await;
+}
+
+/// Así se detenía a veces, con la máquina cargada: la limpieza automática de PostgreSQL tenía tomada la tabla de los
+/// intentos, y el ingreso esperaba ahí, no en el candado de la bodega. Eso no cuenta como haber llegado: si contara,
+/// «quitar» se le adelantaría, y el 401 parecería un error del servidor.
+///
+/// Prueba el montaje, no al servidor. Aquí la tabla la toma otra conexión, con otro rol que el de la prueba.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_08_esperar_otra_cosa_no_es_haber_llegado(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let prueba = Prueba::nueva(conexion);
+    let (disco, [app, _], candados) = dos_servidores(&prueba).await;
+    ronda(&prueba, &disco, 1).await;
+    let limpieza = PgPool::connect(&prueba.url("mb_plataforma")).await.unwrap();
+    let mut tabla = limpieza.begin().await.unwrap();
+    sqlx::raw_sql("LOCK TABLE intentos_ingreso IN ACCESS EXCLUSIVE MODE")
+        .execute(&mut *tabla)
+        .await
+        .unwrap();
+    let mut candado = candados.begin().await.unwrap();
+    sqlx::raw_sql("SELECT id FROM bodegas FOR UPDATE")
+        .execute(&mut *candado)
+        .await
+        .unwrap();
+    let mut reloj = RelojDetenido::nuevo();
+    let ingreso = json!({
+        "celular": celular_de_maria(1), "pin": PIN, "dispositivo": aparato(4),
+    });
+    let entra = [tokio::spawn(async move {
+        pedir(&app, "POST", "/v1/sesiones", None, Some(ingreso)).await
+    })];
+    let en_la_tabla = "SELECT count(*)::text FROM pg_stat_activity
+                        WHERE datname = current_database() AND wait_event = 'relation'";
+    while prueba.filas(en_la_tabla).await != ["1"] {
+        reloj.vuelta(&prueba).await;
+    }
+    assert_eq!(
+        tras_un_candado(&prueba, "mb_%").await,
+        0,
+        "sigue en la tabla"
+    );
+    tabla.rollback().await.unwrap();
+    assert!(reloj.se_detienen_de("mb_%", &prueba, 1, &entra).await);
+    assert_eq!(tras_un_candado(&prueba, "mb_%").await, 1);
+    candado.rollback().await.unwrap();
+    let [r] = reloj
+        .hasta_el_ultimo(&prueba, entra.into())
+        .await
+        .try_into()
+        .ok()
+        .unwrap();
+    r.token(201);
 }
 
 /// «Usar un código mientras lo quitan», de los ataques de la spec.

@@ -260,3 +260,7 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Vendedores y permisos | Averiguar números en «Solo ver», en Básico o con los 10 vendedores puestos → la misma respuesta con cuenta o sin ella, y nada contado | 023 |
 | Vendedores y permisos | Pedir códigos y agregar números ajenos a la vez, en dos servidores y cerca del tope → entre todos cuentan 20 | 023 |
 | Vendedores y permisos | La base falla con el PIN ya comparado y el código ya contado → 503, nadie recibe acceso y se devuelve | 023 |
+| Vendedores y permisos | Con el PIN del dueño escrito, mandar la app al fondo → se borra | 023 |
+| Vendedores y permisos | El código llega con otra pantalla encima, o al volver de ella → no se muestra ni queda, y se puede pedir otro | 023 |
+| Vendedores y permisos | Girar, ir a WhatsApp, perder la señal o tocar dos veces con el código a la vista → sigue ahí y no se pide otro | 023 |
+| Vendedores y permisos | Un enlace a un vendedor con dos `id`, con un código o con un PIN → no rompe la app ni llena nada | 023 |

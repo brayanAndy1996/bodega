@@ -30,8 +30,9 @@ Empieza cuando la 020, la 021 y la 022 estén cerradas; P1 no espera. Cada agent
 | B2c | backend | Opus · medium | T4c, C1 | verde | — | ∥ F3c | hecha |
 | F3c | frontend | Sonnet · high | T4c, C1 | verde | — | ∥ B2c | hecha |
 | A2c | adversario | Opus · high | B2c | — | sí | ∥ F3c | hecha |
-| V1 | tester | Opus · high | C1, A2c, I1 | — | — | no | en curso |
-| R1 | arquitecto | Opus · high | V1 | — | — | no | pendiente |
+| V1 | tester | Opus · high | C1, A2c, I1 | — | — | no | hecha |
+| C2 | tester | Opus · high | V1 | — | — | ∥ R1 | hecha |
+| R1 | arquitecto | Opus · high | V1 | — | — | no | hecha |
 | D1 | devops | Haiku · medium | R1 | — | — | no | pendiente |
 
 ## Preparación

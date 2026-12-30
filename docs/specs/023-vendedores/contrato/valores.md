@@ -187,7 +187,7 @@ Lo vendido antes de completar sigue sin costo: no suma ganancia, y el resumen lo
 
 - **Si alguien contó o corrigió después, el stock no se toca**: ya dijeron cuánto hay. `resto` lo dice. No cuenta `al_recibir`. **Si el producto cambió de forma después de la llegada, tampoco se toca**, aunque haya vuelto a la de antes: el cambio ya lo dejó en 0 (como en la 009).
 - No vuelven el precio, el vencimiento ni `contado`. Tampoco cambia el costo de lo ya vendido.
-- **La que se anula deja de estar pendiente** en «Llegó más»: si su respuesta se había perdido, anotarla otra vez es otra llegada, con otro `id`.
+- **La que se anula deja de estar pendiente** en «Llegó más»: si su respuesta se había perdido, anotarla otra vez es otra llegada, con otro `id`. También si este celular se entera por un 409 `compra_anulada`. Si la anuló otro celular y este no lo sabe, el primer intento dice «Ya estaba guardado de antes» y el segundo ya la anota: se aceptó.
 - **Corregir un monto** es anular y anotar otra vez. Vale entonces como la última compra: si hubo una posterior, el costo de hoy se corrige en «Editar».
 - **Repetir la llegada** después: 200, sin sumar otra vez. En la ruta de todos ya no se mira si hay compra: así un vendedor no nota que la completaron. En la del dueño, lo que el pedido no dice (`pagado` o `proveedor`) no se compara: repetir una llegada sin monto, ya completada o anulada, es 200. Si el pedido no trae monto y la compra ya lo tiene, tampoco se compara el proveedor: pudo corregirse al completar. Si dice otro monto, 409 `ya_guardado` (005).
 

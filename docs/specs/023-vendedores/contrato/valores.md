@@ -156,7 +156,7 @@ Las tres últimas, una vez, sin esperar y sin decir nada si fallan.
 
 ## Completar
 
-`{ "pagado": 4200, "proveedor": "…" }`; el proveedor es opcional. Sirve para la de un vendedor y para una tuya sin monto. Agrega el costo **con la `version` de esa llegada** ✔.
+`{ "pagado": 4200, "proveedor": "…" }`; el proveedor es opcional: la app manda lo que dice la casilla, y sin él la compra queda sin proveedor, aunque antes tuviera uno. Sirve para la de un vendedor y para una tuya sin monto. Agrega el costo **con la `version` de esa llegada** ✔.
 
 | Había | Se completa | Costo de ahora |
 | --- | --- | --- |
@@ -187,6 +187,8 @@ Lo vendido antes de completar sigue sin costo: no suma ganancia, y el resumen lo
 
 - **Si alguien contó o corrigió después, el stock no se toca**: ya dijeron cuánto hay. `resto` lo dice. No cuenta `al_recibir`. **Si el producto cambió de forma después de la llegada, tampoco se toca**, aunque haya vuelto a la de antes: el cambio ya lo dejó en 0 (como en la 009).
 - No vuelven el precio, el vencimiento ni `contado`. Tampoco cambia el costo de lo ya vendido.
+- **La que se anula deja de estar pendiente** en «Llegó más»: si su respuesta se había perdido, anotarla otra vez es otra llegada, con otro `id`.
+- **Corregir un monto** es anular y anotar otra vez. Vale entonces como la última compra: si hubo una posterior, el costo de hoy se corrige en «Editar».
 - **Repetir la llegada** después: 200, sin sumar otra vez. En la ruta de todos ya no se mira si hay compra: así un vendedor no nota que la completaron. En la del dueño, lo que el pedido no dice (`pagado` o `proveedor`) no se compara: repetir una llegada sin monto, ya completada o anulada, es 200. Si el pedido no trae monto y la compra ya lo tiene, tampoco se compara el proveedor: pudo corregirse al completar. Si dice otro monto, 409 `ya_guardado` (005).
 
 ## La lista de compras
@@ -281,7 +283,7 @@ Con `rol: vendedor` en la sesión, la app no pide ninguna ruta del dueño. **Una
 | Compra, ya con monto | sin casillas | Pan francés · 50 · Hoy · Panadería San Juan · S/ 10.00 · Ver el producto · Anular compra |
 | Anular | pregunta | ¿Anular esta compra? · Pan francés · 50 · S/ 10.00 · Hoy · Se restan del stock, salvo que alguien lo haya contado después. El costo vuelve al de antes. No cambian el precio ni lo ya vendido, y no se puede deshacer. |
 | | botones | Sí, anular · No · Anulando… |
-| | listo | Listo. Ahora la app dice que hay 46. Si no es así, corrígelo en el producto. (bajo cero: «dice que faltan registrar 6») · sin restar: Listo. El stock no cambió: lo contaron después, o ahora se vende de otra forma. |
+| | listo | Listo. Ahora la app dice que hay 46. Si no es así, corrígelo en el producto. (bajo cero: «dice que faltan registrar 6») · sin restar: Listo. El stock no cambió: lo contaron después, o ahora se vende de otra forma. Si la anotas otra vez, se va a sumar: después corrige cuánto hay. |
 | | sin respuesta | No hay conexión con el servidor. Toca «Sí, anular» otra vez. |
 
 **El mensaje** que abre WhatsApp, al número de María:

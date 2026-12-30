@@ -264,3 +264,10 @@ Los resultados que estaban por decidir se aprobaron en la Puerta 2 (RF-080 a RF-
 | Vendedores y permisos | El código llega con otra pantalla encima, o al volver de ella → no se muestra ni queda, y se puede pedir otro | 023 |
 | Vendedores y permisos | Girar, ir a WhatsApp, perder la señal o tocar dos veces con el código a la vista → sigue ahí y no se pide otro | 023 |
 | Vendedores y permisos | Un enlace a un vendedor con dos `id`, con un código o con un PIN → no rompe la app ni llena nada | 023 |
+| Stock y costo | «Editar» abierto con el costo de una compra que se anula en medio, en los dos órdenes → 409, o queda lo escrito | 023 |
+| Stock y costo | Llegada, pasar a kilo, volver y otra llegada; anular las tres en sus seis órdenes → solo resta la última, y el costo es el de la última que vale | 023 |
+| Stock y costo | Completar o anular mientras vence la bodega o liberan el número del dueño → nada a medias, y repetir hace lo que faltó una vez | 023 |
+| Vendedores y permisos | Dos bodegas iguales, una con compras completadas y anuladas y la otra corregida a mano → la vendedora recibe lo mismo en las dos | 023 |
+| Gastos y compras | Con 120 compras, anular la última recibida y toda la página siguiente → no se salta ni se repite ninguna | 023 |
+| Gastos y compras | Seguir hasta el final el consejo de un mensaje de error, y mirar cómo quedan el stock, el costo y el mes → descubrió que corregir un monto tras contar sumaba dos veces | 023 |
+| Gastos y compras | Anular algo que otra hoja todavía recuerda como pendiente → descubrió que no se podía volver a anotar | 023 |

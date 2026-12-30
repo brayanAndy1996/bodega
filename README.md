@@ -234,7 +234,7 @@ Para anular una compra:
 
 1. Toca la compra y, abajo, **Anular compra**.
 2. La app pregunta **¿Anular esta compra?** Toca **Sí, anular**. Si no era, toca **No**.
-3. Sale «Listo. Ahora la app dice que hay 46. Si no es así, corrígelo en el producto.», con tu número. Si sale «Listo. El stock no cambió: lo contaron después, o ahora se vende de otra forma.», el stock quedó como estaba.
+3. Sale «Listo. Ahora la app dice que hay 46. Si no es así, corrígelo en el producto.», con tu número. Si sale «Listo. El stock no cambió: lo contaron después, o ahora se vende de otra forma. Si la anotas otra vez, se va a sumar: después corrige cuánto hay.», el stock quedó como estaba.
 
 Al anular, se resta del stock, salvo que alguien lo haya contado después, y el costo vuelve al de antes. No cambian el precio ni lo ya vendido. **No se puede deshacer.** Si sale «No hay conexión con el servidor. Toca «Sí, anular» otra vez.», hazlo.
 

@@ -1,5 +1,7 @@
 //! Gastos y compras de un mes (RF-044; S7 y S8). Solo salen por las rutas `/v1/dueno/`.
 
+use std::fmt;
+
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -69,7 +71,7 @@ pub struct SumaDeGastos {
 }
 
 /// Una llegada que no está anulada.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct Compra {
     /// El de su llegada.
     pub id: Uuid,
@@ -92,6 +94,22 @@ pub struct Compra {
     /// El vendedor que la anotó. Vacío: el dueño.
     #[schema(example = "María")]
     pub anoto: Option<String>,
+}
+
+// A mano: ni el proveedor ni el vendedor que la anotó deben llegar a un registro ni al mensaje de una
+// prueba.
+impl fmt::Debug for Compra {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Compra")
+            .field("id", &self.id)
+            .field("producto_id", &self.producto_id)
+            .field("nombre", &self.nombre)
+            .field("se_vende_por", &self.se_vende_por)
+            .field("cantidad", &self.cantidad)
+            .field("pagado", &self.pagado)
+            .field("dia", &self.dia)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Cuerpo de `PUT /v1/dueno/compras/{compra_id}/pagado`.

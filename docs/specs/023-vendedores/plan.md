@@ -34,7 +34,7 @@ Venta.entrego · Cuenta.{pin_hash: Option<String>, rol}
 - Crear un vendedor no pasa por `confirmar`, y `con_candado` no dice si está en «Solo ver»: se mira a mano, al final.
 - `abrir_sesion` en Básico cierra a los demás antes de mirar el rol.
 - «Salir» toca ahora varias filas de `sesiones`: sin candado, se traba con «Quitar».
-- Soltar un número toca otra bodega: sin su candado, con `FOR NO KEY UPDATE` en esa persona (`FOR UPDATE` se traba con `cerrar_sesion`) y mirando su código en otra orden.
+- Soltar un número toca otra bodega: sin su candado, con `FOR NO KEY UPDATE` en esa persona, solo si no tiene PIN (`FOR UPDATE` se traba con `cerrar_sesion`) y mirando su código en otra orden.
 - `mb_migra` ve los costos anulados: las pruebas leen con `mb_tienda`.
 - Las fotos preguntan por la persona al tomar su turno; también con el candado, las dos veces.
 - Pedir otra conexión con una transacción abierta agota el grupo: el motivo de `SinAcceso` se busca después de soltarla.

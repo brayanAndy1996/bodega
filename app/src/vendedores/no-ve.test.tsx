@@ -460,35 +460,53 @@ describe('una sesión guardada sin `rol`, de antes de que hubiera vendedores', (
   });
 });
 
-// `valores.md` no dice cómo tratarlo: aquí va solo lo que vale de las dos maneras. El servidor manda.
+// Ante la duda no se enseña nada del dueño: vale como `vendedor`. Lo que se pide, en el `afterEach`.
 describe('una sesión con un `rol` que la app no conoce', () => {
-  const pidio = () => servidor.pedidos.splice(0);
+  async function comoCajero(ruta: string) {
+    almacen.set('dispositivo', DISPOSITIVO);
+    almacen.set('sesion', JSON.stringify({ token: TOKEN, bodega: BODEGA, rol: 'cajero' }));
+    const app = await arrancar(EL_28, ruta);
+    await avanzar(2000);
+    expect(app.getPathname()).toBe(ruta);
+    expect(almacen.has('sesion')).toBe(true);
+    return app;
+  }
 
-  it.each(['/inicio', `/producto/${LECHE.id}`, '/resumen', '/ajustes'])(
-    '%s se abre sin perder la sesión, y si el servidor dice que no es el dueño, sin nada suyo',
+  it.each([
+    ['/inicio', 'Hoy vendiste'],
+    [`/producto/${LECHE.id}`, 'en stock'],
+    [`/editar/${LECHE.id}`, 'Precio de venta'],
+    [`/llegada/${LECHE.id}`, '¿Cuánto llegó?'],
+    ['/resumen', 'Para cuadrar tu caja'],
+    ['/ajustes', 'Cambiar mi PIN'],
+  ])('%s: como un vendedor, sin nada del dueño', async (ruta, seVe) => {
+    await comoCajero(ruta);
+    await seLee(seVe);
+    sinCostos();
+    noDice('por revisar', 'febrero', 'Mi plan', T.titulo, 'Celulares con tu cuenta');
+  });
+
+  it.each(['/vendedores', '/gastos', '/mi-plan', '/celulares', '/marcadas'])(
+    '%s por un enlace: que eso es del dueño',
     async (ruta) => {
-      almacen.set('dispositivo', DISPOSITIVO);
-      almacen.set('sesion', JSON.stringify({ token: TOKEN, bodega: BODEGA, rol: 'cajero' }));
-      servidor.esVendedor = true;
-      const app = await arrancar(EL_28, ruta);
-      await avanzar(2000);
-      expect(app.getPathname()).toBe(ruta);
-      expect(almacen.has('sesion')).toBe(true);
-      expect(leido()).not.toMatch(/S\/\s3\.80|S\/\s14\.25|por revisar|febrero/);
-      pidio();
+      await comoCajero(ruta);
+      await seLee(MENSAJE.soloDueno);
+      expect(nombresTocables()).toEqual(['Volver']);
     },
   );
 
+  it('en «Solo ver», la tarjeta de quien no es el dueño', async () => {
+    servidor.vence(VENCIDA);
+    await comoCajero('/inicio');
+    await seLee(PLAN.titulo, PLAN.noEsDueno);
+    expect(hayBoton(PLAN.verMiPlan)).toBe(false);
+  });
+
   it('puede vender', async () => {
-    almacen.set('dispositivo', DISPOSITIVO);
-    almacen.set('sesion', JSON.stringify({ token: TOKEN, bodega: BODEGA, rol: 'cajero' }));
-    servidor.esVendedor = true;
-    await arrancar(EL_28, '/inicio');
-    await avanzar(1000);
+    await comoCajero('/inicio');
     await vender([LECHE, 1]);
     await irACobrar();
     await confirmar();
     expect(servidor.ventas()).toHaveLength(1);
-    pidio();
   });
 });

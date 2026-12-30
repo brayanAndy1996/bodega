@@ -60,7 +60,8 @@ export const TEXTO_021 = {
   noSeAbrio: 'Tu celular no pudo abrir WhatsApp. Escríbenos al 900 000 009.',
   crear: 'Crear mi PIN nuevo',
   celular: 'Tu celular',
-  codigo: 'El código que te enviamos',
+  // Desde la 023: a un vendedor se lo da su dueño.
+  codigo: 'El código que te dieron',
   pin: 'Tu PIN nuevo',
   repite: 'Repite tu PIN nuevo',
   pegar: 'Puedes pegar el mensaje entero.',

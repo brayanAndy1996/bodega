@@ -43,6 +43,7 @@ export const T = {
   hasta5: 'Hasta 5 celulares a la vez, contando el tuyo.',
   ninguno: 'Todavía no tienes vendedores.',
   venderan: 'Venderán con su celular y no verán tus costos, ganancias ni gastos.',
+  nadieConAcceso: 'Ningún vendedor tiene acceso ahora.',
   agregar: 'Agregar vendedor',
   uso: 'Usó la app hoy, 10:40 a. m.',
   tieneAcceso: 'Tiene acceso',
@@ -78,6 +79,8 @@ export const T = {
   quitar: 'Quitarle el acceso',
   volverADar: 'Volver a darle acceso',
   escribeTuPin: 'Escribe tu PIN',
+  noSabemosDelCodigo: 'No sabemos si se creó el código. Toca otra vez: te damos otro.',
+  noEsta: 'Ese vendedor no está en tu bodega.',
   // La pregunta
   pregunta: (nombre: string) => `¿Quitarle el acceso a ${nombre}?`,
   quePasa:
@@ -103,14 +106,14 @@ export const T = {
 export const PIN = '480216';
 export const CODIGO = '123456789012';
 
-/** valores.md, «El mensaje», escrito a mano. */
+/** valores.md, «El mensaje», escrito a mano. `null`: el nombre lleva algún número, y no se dice. */
 export const mensajeAlVendedor = (
-  nombre = 'María',
+  nombre: string | null = 'María',
   codigo = '1234 5678 9012',
   vence = '29/12/2026, 10:40',
 ) =>
   [
-    `Hola, ${nombre}. Este es tu código para entrar a Mi Bodega:`,
+    `Hola${nombre === null ? '' : `, ${nombre}`}. Este es tu código para entrar a Mi Bodega:`,
     codigo,
     `Vence el ${vence} y sirve una vez.`,
     'Abre la app, toca «Tengo un código» y crea tu PIN.',

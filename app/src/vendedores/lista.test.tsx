@@ -137,6 +137,14 @@ describe('«Vendedores»', () => {
     expect(app.getPathname()).toBe('/vendedores/nuevo');
   });
 
+  it('nadie con acceso, pero sí quien lo tuvo: lo dice, y no que nunca hubo', async () => {
+    await abrirComoDueno(servidor, { vendedores: [ROSA, { ...MARIA, estado: 'sin_acceso' }] });
+    await seLee(T.nadieConAcceso);
+    diceEnOrden(T.nadieConAcceso, T.sinAcceso, 'Rosa', T.agregar);
+    expect([...quienes()].sort()).toEqual(['María', 'Rosa']);
+    noDice(T.ninguno, T.venderan, '0 vendedores', T.basico);
+  });
+
   it('en Básico: por qué, los que tenía, y sin botón', async () => {
     servidor.topeDeVendedores = 0;
     await abrirComoDueno(servidor, {
@@ -145,7 +153,7 @@ describe('«Vendedores»', () => {
     await seLee(T.basico);
     diceEnOrden(T.basico, T.sinAcceso, 'María', T.yaNo, 'Maximiliano', T.yaNo);
     expect(hayBoton(T.agregar)).toBe(false);
-    noDice(T.hasta5, T.ninguno);
+    noDice(T.hasta5, T.ninguno, T.nadieConAcceso);
   });
 
   it('en «Solo ver»: el botón apagado, y por qué; al activarse, se enciende solo', async () => {

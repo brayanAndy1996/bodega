@@ -9,6 +9,7 @@ import {
   error,
   escribir,
   MENSAJE,
+  nombresTocables,
   ocupados,
   prepararCelular,
 } from '../acceso/tests/apoyo';
@@ -84,6 +85,20 @@ describe('la pantalla de cada uno', () => {
   });
 });
 
+describe('un enlace a quien no está', () => {
+  it.each([
+    ['ninguno', []],
+    ['otros', [MAXIMILIANO, ROSA]],
+  ])('lo dice, con «Volver» y nada más: hay %s', async (_, vendedores) => {
+    const app = await abrirComoDueno(servidor, { ruta: `/vendedores/${MARIA.id}`, vendedores });
+    await seLee(T.noEsta);
+    expect(nombresTocables()).toEqual(['Volver']);
+    noDice('Maximiliano', 'Rosa', T.escribeTuPin);
+    await pulsar('Volver');
+    expect(app.getPathname()).not.toBe(`/vendedores/${MARIA.id}`);
+  });
+});
+
 describe('«Crear un código para su PIN» y «Volver a darle acceso»', () => {
   it('sin el PIN entero no sale nada; con él, solo el PIN', async () => {
     await enPersona(servidor);
@@ -141,19 +156,23 @@ describe('«Crear un código para su PIN» y «Volver a darle acceso»', () => {
     await seLee(T.codigoPara('María'), T.codigo);
   });
 
-  it('sin respuesta se dice, y se puede tocar otra vez', async () => {
-    await enPersona(servidor);
+  it.each([
+    ['con acceso', MARIA, T.crearOtro],
+    ['sin acceso', ROSA, T.volverADar],
+  ])('%s, sin respuesta: no se sabe si se creó; otro toque da otro', async (_, persona, dar) => {
+    await enPersona(servidor, persona);
     await escribir(T.escribeTuPin, PIN);
-    servidor.cortado = true;
-    await pulsar(T.crearOtro);
+    servidor.responder('dar_codigo_a_vendedor', 'se_pierde');
+    await pulsar(dar);
     await avanzar(300);
-    expect(avisos()).toHaveLength(1);
+    expect(avisos()).toEqual([T.noSabemosDelCodigo]);
     noDice(T.codigo);
-    servidor.cortado = false;
     if (!(await campo(T.escribeTuPin)).props.value) await escribir(T.escribeTuPin, PIN);
-    await pulsar(T.crearOtro);
+    await pulsar(dar);
     await avanzar(300);
-    await seLee(T.codigoPara('María'), T.codigo);
+    await seLee(T.codigoPara(persona.nombre), '2222 3333 4444');
+    noDice(T.noSabemosDelCodigo);
+    expect(dados()).toHaveLength(2);
   });
 
   it('dos toques son un código', async () => {
@@ -214,7 +233,7 @@ describe('«Quitarle el acceso»', () => {
     await preguntando(servidor, [MARIA]);
     await pulsar(T.si);
     await avanzar(500);
-    diceEnOrden(T.yaNoEntra('María'), T.cambiar, T.sinAcceso, T.yaNo);
+    diceEnOrden(T.yaNoEntra('María'), T.cambiar, T.nadieConAcceso, T.sinAcceso, T.yaNo);
     await boton(T.agregar);
   });
 

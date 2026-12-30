@@ -93,6 +93,7 @@ const DEL_DUENO: Estado[] = [
     [T.agregar],
   ],
   ['48 ninguno', () => abrirComoDueno(servidor, { vendedores: [] }), [T.agregar]],
+  ['48 nadie con acceso', () => abrirComoDueno(servidor, { vendedores: [ROSA] }), [filaDe('Rosa'), T.agregar]],
   [
     '48 en Básico',
     () => {
@@ -176,6 +177,25 @@ const DEL_DUENO: Estado[] = [
   ['51 con acceso', () => enPersona(servidor), [T.crearOtro, T.quitar]],
   ['51 por entrar', () => enPersona(servidor, MAXIMILIANO), [T.crearOtro, T.quitar]],
   ['51 sin acceso', () => enPersona(servidor, ROSA), [T.volverADar]],
+  [
+    '51 sin respuesta al crear el código',
+    async () => {
+      servidor.responder('dar_codigo_a_vendedor', 'sin_conexion');
+      await enPersona(servidor);
+      await escribir(T.escribeTuPin, PIN);
+      await pulsar(T.crearOtro);
+      await seLee(T.noSabemosDelCodigo);
+    },
+    [],
+  ],
+  [
+    '51 un enlace a quien no está',
+    async () => {
+      await abrirComoDueno(servidor, { ruta: `/vendedores/${MARIA.id}`, vendedores: [ROSA] });
+      await seLee(T.noEsta);
+    },
+    ['Volver'],
+  ],
   ['51 la pregunta', () => preguntando(servidor), [T.si, T.no]],
   [
     '51 la pregunta, sin respuesta',

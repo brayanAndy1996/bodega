@@ -248,16 +248,25 @@ describe('CA-15 · «Enviar por WhatsApp»', () => {
     expect(guardadoEn(app, CODIGO)).toEqual([]);
   });
 
-  it.each(['María', 'María 2', 'María José del 302', 'Tía 900 000 002', 'O’Higgins & Cía. 100%'])(
+  // Con algún número en el nombre el mensaje no lo dice: el lector podría tomarlo por el código.
+  it.each([
+    ['María', true],
+    ['O’Higgins & Cía.', true],
+    ['María 2', false],
+    ['María José del 302', false],
+    ['Tía 900 000 002', false],
+    ['María 555566667777', false],
+    ['5555 6666 7777', false],
+  ])(
     'el mensaje entero de «%s» lo entiende quien lo pega en «Crear mi PIN nuevo»',
-    async (nombre) => {
+    async (nombre, loDice) => {
       await agregando(servidor);
       await llenarVendedor({ nombre });
       await pulsar(T.crearCodigo);
       await seLee(T.codigoPara(nombre));
       await pulsar(T.enviar);
       const text = whatsapp.enviados()[0]?.text ?? '';
-      expect(text).toBe(mensajeAlVendedor(nombre));
+      expect(text).toBe(mensajeAlVendedor(loDice ? nombre : null));
       expect(leerCodigo(text)).toBe(CODIGO);
     },
   );

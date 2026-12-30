@@ -122,7 +122,7 @@ export function libroDeGastos(mundo: {
       if (!actual) return mal(404, 'compra_no_existe', MENSAJE_GASTO.compraNoExiste);
       if (actual.pagado != null) {
         const igual =
-          actual.pagado === pagado && (proveedor == null || proveedor === actual.proveedor);
+          actual.pagado === pagado && (proveedor ?? null) === (actual.proveedor ?? null);
         return igual
           ? { status: 200, cuerpo: actual }
           : mal(409, 'compra_ya_completada', MENSAJE_GASTO.compraYaCompletada);

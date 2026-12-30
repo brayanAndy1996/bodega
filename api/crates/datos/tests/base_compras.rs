@@ -316,9 +316,15 @@ async fn ca_19_doce_jabones_a_83_centimos(_: PgPoolOptions, conexion: PgConnectO
         let sale = completar(base, QUIEN_A, id, 1000, dice).await;
         let esperada = hecha(id, JABON, 12, (Some(1000), queda), (EL_DIA, None));
         assert_eq!(sale, Completada::Ahora(esperada.clone()), "{id:x}");
-        // Otra vez sin decirlo, también la que quedó con el suyo: es la misma.
+        let sale = completar(base, QUIEN_A, id, 1000, dice).await;
+        assert_eq!(sale, Completada::Antes(esperada.clone()), "{id:x}");
+        // No decirlo es «sin proveedor»: si quedó con uno, es otra cosa.
         let sale = completar(base, QUIEN_A, id, 1000, None).await;
-        assert_eq!(sale, Completada::Antes(esperada), "{id:x}");
+        let sin_el = match queda {
+            None => Completada::Antes(esperada),
+            Some(_) => Completada::ConOtrosDatos,
+        };
+        assert_eq!(sale, sin_el, "{id:x}");
     }
     assert_eq!(
         prueba.compras().await,
@@ -394,13 +400,8 @@ async fn ca_19_repetir_y_decir_otra_cosa(_: PgPoolOptions, conexion: PgConnectOp
     );
     let del_dueno = hecha(0x72, LECHE, 10, (Some(3800), None), (EL_DIA, None));
     for (id, pagado, proveedor, esperado) in [
-        (
-            0x71,
-            4200,
-            Some(DISTRIBUIDORA),
-            Completada::Antes(de_maria.clone()),
-        ),
-        (0x71, 4200, None, Completada::Antes(de_maria)),
+        (0x71, 4200, Some(DISTRIBUIDORA), Completada::Antes(de_maria)),
+        (0x71, 4200, None, Completada::ConOtrosDatos),
         // Una que ya nació con su monto está completa.
         (0x72, 3800, None, Completada::Antes(del_dueno)),
         (0x71, 4201, Some(DISTRIBUIDORA), Completada::ConOtrosDatos),

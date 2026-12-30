@@ -115,6 +115,10 @@ describe('lo que no sale bien', () => {
 
   it('completarCompra: 409 si ya decía otra cosa, y 409 si está anulada', async () => {
     await completar();
+    // Con el mismo monto y sin decir a quién, también es otra cosa.
+    await expect(completar({ pagado: DATOS.pagado })).resolves.toMatchObject({
+      estado: 'rechazado', codigo: 'compra_ya_completada',
+    });
     await expect(completar({ pagado: 1 })).resolves.toMatchObject({
       estado: 'rechazado',
       codigo: 'compra_ya_completada',

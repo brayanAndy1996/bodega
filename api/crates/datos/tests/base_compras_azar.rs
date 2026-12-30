@@ -350,8 +350,7 @@ impl Bodega<'_> {
         let el_mismo = antes.pagado.filter(|_| azar.por_ciento(50));
         let pagado = el_mismo.unwrap_or_else(|| azar.entre(1, 9_000));
         let proveedor = azar.proveedor();
-        let igual =
-            antes.pagado == Some(pagado) && (proveedor.is_none() || proveedor == antes.proveedor);
+        let igual = antes.pagado == Some(pagado) && proveedor == antes.proveedor;
         if antes.anulada.is_none() && antes.pagado.is_none() {
             let llegada = &mut self.libreta.llegadas[n];
             llegada.pagado = Some(pagado);

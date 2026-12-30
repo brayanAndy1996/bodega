@@ -114,18 +114,17 @@ async fn ca_19_completar_repetir_y_cambiar_de_idea(_: PgPoolOptions, conexion: P
     assert_eq!(t.cuesta(LECHE).await, costo(4_200, 10));
     let (libro, antes) = (prueba.libro().await, prueba.sin_sesiones().await);
     assert_eq!(libro.len(), 2, "completar no mueve el stock");
-    for proveedor in [Some(DISTRIBUIDORA), None] {
-        let r = t.completa(2, 4_200, proveedor).await;
-        assert_eq!(r.json(200), completa, "{proveedor:?}");
-    }
-    // Sin proveedor también se puede decir así.
-    let vacio = json!({ "pagado": 4_200, "proveedor": null });
-    let r = poner(&t.app, &t.dueno, &ruta_pagado(2), vacio).await;
+    let r = t.completa(2, 4_200, Some(DISTRIBUIDORA)).await;
     assert_eq!(r.json(200), completa);
+    // No decir el proveedor es decir que no tiene: vacío o sin él, y la guardada tiene uno.
+    let vacio = json!({ "pagado": 4_200, "proveedor": null });
+    let r = poner(&t.app, &t.dueno, &ruta_pagado(2), vacio.clone()).await;
+    assert_eq!(r.par(), COMPRA_YA_COMPLETADA);
     for (pagado, proveedor) in [
         (4_300, Some(DISTRIBUIDORA)),
         (4_300, None),
         (4_200, Some("Otra")),
+        (4_200, None),
     ] {
         let r = t.completa(2, pagado, proveedor).await;
         assert_eq!(r.par(), COMPRA_YA_COMPLETADA, "{pagado} {proveedor:?}");
@@ -142,6 +141,10 @@ async fn ca_19_completar_repetir_y_cambiar_de_idea(_: PgPoolOptions, conexion: P
     let sin_el = t.completa(5, 700, None).await.json(201);
     assert_eq!(sin_el["proveedor"], json!(null));
     assert_eq!(t.completa(5, 700, None).await.json(200), sin_el);
+    let r = poner(&t.app, &t.dueno, &ruta_pagado(5), con(vacio, "pagado", 700)).await;
+    assert_eq!(r.json(200), sin_el);
+    let r = t.completa(5, 700, Some(DISTRIBUIDORA)).await;
+    assert_eq!(r.par(), COMPRA_YA_COMPLETADA);
     assert!(prueba.compras().await.contains(&"05|-|700".to_owned()));
 
     // La de antes, completada tarde, no cambia lo que cuesta hoy.

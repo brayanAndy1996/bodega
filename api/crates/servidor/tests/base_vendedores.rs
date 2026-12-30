@@ -187,7 +187,7 @@ async fn ca_01_en_que_orden_salen_los_errores(_: PgPoolOptions, conexion: PgConn
     let cerrada = prueba.abierta(DUENO, 3).await;
     prueba.cerrar_token(&cerrada, "salir").await;
     prueba.con_dueno(3).await;
-    // En «Solo ver» y en Básico: lo que llegue al final da uno de los dos.
+    // En «Solo ver» y en Básico: lo que llegue al candado y exista da uno de los dos.
     en_basico(&prueba, 1).await;
     prueba.vencer_hace(&bodega_id(1), DIA).await;
 
@@ -352,7 +352,7 @@ async fn ca_01_en_que_orden_salen_los_errores(_: PgPoolOptions, conexion: PgConn
             Some(pin(OTRO_PIN)),
             PIN_ACTUAL_ERRADO,
         ),
-        // 404 y 409, antes que `solo_ver`
+        // 404, y del plan el 409, antes que `solo_ver`
         (
             "no existe",
             "POST",
@@ -381,28 +381,113 @@ async fn ca_01_en_que_orden_salen_los_errores(_: PgPoolOptions, conexion: PgConn
         let r = pedir(&app, metodo, ruta, token.map(String::as_str), cuerpo).await;
         assert_eq!(r.par(), esperado, "{caso}");
     }
-    // De vuelta en Negocio: el número del vecino, y recién al final «Solo ver».
+    // De vuelta en Negocio, «Solo ver» va antes del número y del tope: si no, serviría para averiguar quién tiene
+    // cuenta.
     prueba.sql("UPDATE bodegas SET plan = 'negocio'").await;
+    for celular in [VECINO, ROSA] {
+        let r = agregar(&app, &dueno, 9, ("Rosa", celular)).await;
+        assert_eq!(r.par(), SOLO_VER, "{celular}");
+    }
+    for n in 11..=19 {
+        let celular = format!("9100000{n}");
+        prueba.con_vendedor(1, n, ("Luz", &celular)).await;
+    }
+    for celular in [VECINO, ROSA] {
+        let r = agregar(&app, &dueno, 9, ("Rosa", celular)).await;
+        assert_eq!(r.par(), SOLO_VER, "{celular}, con los diez llenos");
+    }
+    prueba.al_dia(&bodega_id(1)).await;
+    let r = agregar(&app, &dueno, 9, ("Rosa", ROSA)).await;
+    assert_eq!(r.par(), TOPE_DE_VENDEDORES);
+    quitar(&app, &dueno, 11).await.json(200);
     let r = agregar(&app, &dueno, 9, ("Rosa", VECINO)).await;
     assert_eq!(r.par(), NUMERO_DE_OTRA_CUENTA);
-    let r = agregar(&app, &dueno, 9, ("Rosa", ROSA)).await;
-    assert_eq!(r.par(), SOLO_VER);
 
-    // El 429 de los códigos del día va antes que el PIN: errarlo ahí no gasta un intento.
-    prueba.al_dia(&bodega_id(1)).await;
+    // El 429 de los códigos del día va después del PIN. Errarlo ahí da lo de siempre, y cuenta: al quinto hay que
+    // esperar, también para cambiarlo.
     prueba.olvidar_intentos().await;
     for _ in 0..20 {
         dar_codigo(&app, &dueno, 1).await.json(201);
     }
-    for _ in 0..6 {
-        let r = dar_codigo_con(&app, &dueno, 1, OTRO_PIN).await;
-        r.espera(DEMASIADOS_CODIGOS);
-    }
-    // La forma del PIN, sí antes que el 429.
+    let r = dar_codigo(&app, &dueno, 1).await;
+    r.espera(DEMASIADOS_CODIGOS);
     let r = dar_codigo_con(&app, &dueno, 1, "x").await;
     assert_eq!(r.par(), PIN_INVALIDO);
+    for n in 1..=5 {
+        let r = dar_codigo_con(&app, &dueno, 1, OTRO_PIN).await;
+        assert_eq!(r.par(), PIN_ACTUAL_ERRADO, "{n}");
+    }
+    let r = dar_codigo(&app, &dueno, 1).await;
+    r.espera(DEMASIADOS_INTENTOS);
     let r = cambiar_pin(&app, &dueno, PIN, PIN_NUEVO).await;
-    assert_eq!(r.par(), (204, ""), "los errados de arriba contaron");
+    r.espera(DEMASIADOS_INTENTOS);
+}
+
+/// El dueño cambió su PIN mientras un pedido con el de antes esperaba el candado: 403, antes que cualquier otra cosa
+/// que solo se sabe ahí. No guarda nada ni gasta uno de los 20 códigos del día.
+#[sqlx::test(migrator = "datos::MIGRADOR")]
+async fn ca_11_el_pin_cambio_mientras_esperaba(_: PgPoolOptions, conexion: PgConnectOptions) {
+    let prueba = Prueba::nueva(conexion);
+    let (app, dueno) = bodega(&prueba).await;
+    prueba.con_vendedor(1, 1, M).await;
+    prueba.con_vendedor(1, 2, ("Rosa", ROSA)).await;
+    quitar(&app, &dueno, 2).await.json(200);
+    let servidores = [app, prueba.servidor(CLAVE)];
+    let candados = fuera(&prueba).await;
+    // Van 19: queda uno.
+    for _ in 0..19 {
+        dar_codigo(&servidores[0], &dueno, 1).await.json(201);
+    }
+    // Las personas, los códigos y lo anotado de los vendedores. El PIN del dueño sí cambia.
+    let lo_suyo = async || {
+        let mut filas = prueba
+            .filas(
+                "SELECT concat_ws('|', id, activo, por_plan, nombre, celular) FROM usuarios
+                 UNION ALL SELECT c::text FROM codigos_de_pin c ORDER BY 1",
+            )
+            .await;
+        filas.extend(prueba.anotado_de_vendedores().await);
+        filas
+    };
+    let antes = lo_suyo().await;
+    let (mut actual, mut nuevo) = (PIN, PIN_NUEVO);
+    for (caso, metodo, ruta, nueva) in [
+        ("a quien tiene acceso", "POST", ruta_codigo_de(1), None),
+        ("devolver el acceso", "POST", ruta_codigo_de(2), None),
+        ("agregar", "PUT", ruta_vendedor(9), Some("900000012")),
+        ("a quien no existe", "POST", ruta_codigo_de(99), None),
+    ] {
+        let cuerpo = match nueva {
+            Some(celular) => datos_de_vendedor("Prima", celular, actual),
+            None => json!({ "pin": actual }),
+        };
+        let cambia = json!({ "actual": actual, "nuevo": nuevo });
+        let pedidos = [
+            (
+                servidores[0].clone(),
+                Some(dueno.clone()),
+                Encargo::json("PUT", "/v1/pin".to_owned(), cambia),
+            ),
+            (
+                servidores[1].clone(),
+                Some(dueno.clone()),
+                Encargo::json(metodo, ruta, cuerpo),
+            ),
+        ];
+        let ([cambio, pedido], cruzados) = uno_tras_otro(&prueba, &candados, &[1], pedidos).await;
+        assert!(cruzados, "{caso}");
+        assert_eq!(cambio.par(), (204, ""), "{caso}");
+        assert_eq!(pedido.par(), PIN_ACTUAL_ERRADO, "{caso}");
+        assert_eq!(lo_suyo().await, antes, "{caso}");
+        (actual, nuevo) = (nuevo, actual);
+    }
+    // El que quedaba sigue ahí, y es el último.
+    dar_codigo_con(&servidores[0], &dueno, 1, actual)
+        .await
+        .json(201);
+    dar_codigo_con(&servidores[0], &dueno, 1, actual)
+        .await
+        .espera(DEMASIADOS_CODIGOS);
 }
 
 // --- CA-2 ---

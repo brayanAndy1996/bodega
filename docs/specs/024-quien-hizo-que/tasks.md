@@ -155,7 +155,7 @@ Hecho cuando: los dos niveles del CI en verde.
 
 ## Pruebas de specs anteriores que cambian
 
-Visto por lectura sobre `31497bc`, sin correr nada: K0 lo mide y completa.
+Visto por lectura sobre `7a57599`, sin correr nada: K0 lo mide y completa.
 
 | Qué | Por qué | Tarea |
 | --- | --- | --- |

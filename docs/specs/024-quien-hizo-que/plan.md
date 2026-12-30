@@ -53,7 +53,7 @@ Escritura::ya_lo_vi(hasta: i64) -> i64                              // cuántos 
 - `esDueno`, `SoloDueno`, `Dueno` y `escribir_como(quien, Puede::Dueno)`. «Ya lo vi» confirma con `confirmar_aunque_solo_ver`, como «Ya revisé».
 - `usuarios.nombre` y `rol`, que `mb_tienda` ya lee, y `ventas.entrego_id`.
 
-Está escrito sobre `31497bc`, con la 023 en verificación: K0 lo compara otra vez.
+Está escrito sobre `7a57599`, con la 023 en verificación: K0 lo compara otra vez.
 
 ## Pantallas
 

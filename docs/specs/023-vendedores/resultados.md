@@ -2,7 +2,7 @@
 
 ## Verificación
 
-2026-12-30, sobre `31497bc`. Verificó un tester que no escribió nada de esto y no cambió código ni pruebas.
+2026-12-30, sobre `7a57599`. Verificó un tester que no escribió nada de esto y no cambió código ni pruebas.
 
 Los 23 criterios se cumplen en lo que se puede probar sin Docker, GitHub ni un celular. **Falta algo antes de cerrar**: un escenario reservado falla y deja la suite en rojo. El código hace lo que dice `valores.md`; es la prueba la que quedó vieja. Además, quedan seis detalles bajos.
 

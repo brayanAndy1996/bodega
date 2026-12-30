@@ -16,6 +16,7 @@ import { avisoDe } from '../acceso/espera';
 import { Fondo } from '../acceso/Fondo';
 import { modeloDelCelular } from '../acceso/modelo';
 import { irAInicio } from '../acceso/navegacion';
+import { esDueno } from '../acceso/rol';
 import { descartarSesion, guardarSesion, leerDispositivo, leerSesion } from '../acceso/sesion';
 import { direccionDelServidor } from '../conexion/direccion';
 import { color, letra, tamanos } from '../diseno';
@@ -133,7 +134,8 @@ export default function CrearPin() {
         }
       }
       await guardarSesion(resultado.datos, celular);
-      irAInicio(router, { restablecido });
+      // A un vendedor el código se lo dio su dueño, no el administrador.
+      irAInicio(router, esDueno(resultado.datos) ? { restablecido } : { valeSuPin: true });
     } catch {
       fallar({ texto: 'Tu celular no pudo guardar los datos. Prueba de nuevo.' });
     }

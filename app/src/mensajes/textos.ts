@@ -83,6 +83,8 @@ export const QUE_REVISAR = 'Revisa que esté instalado en este celular.';
 
 // Bajo el botón de «Cuenta».
 export const SIN_CELULAR = 'Para recordarle, agrega su celular con el lápiz de arriba.';
+/** A un vendedor, que no tiene lápiz. */
+export const SIN_CELULAR_VENDEDOR = 'Para recordarle, pídele al dueño que agregue su celular.';
 export const PAGO_EN_DUDA = 'Primero termina el pago que no sabemos si se anotó.';
 export const faltaEnviar = (deuda: Centimos, porEnviar: Centimos) =>
   `El mensaje dirá ${escribirSoles(deuda)}: falta enviar ${escribirSoles(porEnviar)} que se llevó.`;

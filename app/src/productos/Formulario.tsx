@@ -1,5 +1,10 @@
 // El formulario de Producto nuevo y Editar producto.
-import { guardarProductoDueno, type Producto } from '@mi-bodega/cliente';
+import {
+  type DatosProducto,
+  guardarProducto,
+  guardarProductoDueno,
+  type Producto,
+} from '@mi-bodega/cliente';
 import { LinearGradient } from 'expo-linear-gradient';
 import { randomUUID } from 'expo-crypto';
 import { Stack, useIsFocused, useRouter } from 'expo-router';
@@ -13,6 +18,7 @@ import { Encabezado } from '../acceso/Encabezado';
 import { Fondo } from '../acceso/Fondo';
 import { Icono } from '../acceso/Iconos';
 import { cerradaPorElServidor, NO_PUDO_CERRAR } from '../acceso/navegacion';
+import { esDueno } from '../acceso/rol';
 import { usePreferencias } from '../acceso/preferencias';
 import { CampoFecha } from '../avisos/CampoFecha';
 import { casillasDe, leerFecha } from '../avisos/fecha';
@@ -83,6 +89,8 @@ export function Formulario({
   const router = useRouter();
   const enfocada = useIsFocused();
   const soloVer = useSoloVer();
+  /** A un vendedor no se le pregunta ni se le enseña el costo, y guarda por la ruta de todos. */
+  const dueno = sesion !== null && esDueno(sesion);
   const delEscaner = useRecado('nuevo');
   // El mismo en cada reintento: el servidor no lo repite.
   const [id] = useState(() => original?.id ?? randomUUID());
@@ -140,7 +148,7 @@ export function Formulario({
   const par = typeof visto === 'object' && visto.forma === forma ? visto.par : null;
   const costoVisto = par ? costoDe(uno(forma), par) : null;
   const textoVisto = costoVisto === null ? '' : enCasilla(costoVisto);
-  const buscando = yaExiste && visto === undefined && costoEscrito === null;
+  const buscando = dueno && yaExiste && visto === undefined && costoEscrito === null;
   const montoPrecio = leerSoles(precio);
   const montoCosto = costoEscrito === null ? costoVisto : leerSoles(costoEscrito);
   const gana =
@@ -260,20 +268,23 @@ export function Formulario({
     }
 
     const escrito = sinSeparadores(codigo);
-    const resultado = await guardarProductoDueno(direccionDelServidor(), sesion.token, id, {
-      datos: {
-        ...(escrito ? { codigo: escrito } : {}),
-        nombre,
-        se_vende_por: forma,
-        precio: monto,
-        ...(edicion ? { edicion } : {}),
-        ...(typeof cuantos === 'number' ? { stock: cuantos } : {}),
-        // Vacíos no viajan.
-        ...(leidoMinimo.minimo === null ? {} : { minimo: leidoMinimo.minimo }),
-        ...(fecha.fecha ? { vence: fecha.fecha } : {}),
-      },
-      ...(costo === undefined ? {} : { costo, ...(par ? { costo_visto: par } : {}) }),
-    });
+    const datos: DatosProducto = {
+      ...(escrito ? { codigo: escrito } : {}),
+      nombre,
+      se_vende_por: forma,
+      precio: monto,
+      ...(edicion ? { edicion } : {}),
+      ...(typeof cuantos === 'number' ? { stock: cuantos } : {}),
+      // Vacíos no viajan.
+      ...(leidoMinimo.minimo === null ? {} : { minimo: leidoMinimo.minimo }),
+      ...(fecha.fecha ? { vence: fecha.fecha } : {}),
+    };
+    const resultado = dueno
+      ? await guardarProductoDueno(direccionDelServidor(), sesion.token, id, {
+          datos,
+          ...(costo === undefined ? {} : { costo, ...(par ? { costo_visto: par } : {}) }),
+        })
+      : await guardarProducto(direccionDelServidor(), sesion.token, id, datos);
 
     /** El servidor ya no admite la sesión: se vuelve a «Ingreso». */
     const cerrar = async (mensaje: string) => {
@@ -282,7 +293,7 @@ export function Formulario({
     };
 
     if (resultado.estado === 'listo') {
-      const { producto } = resultado.datos;
+      const producto = 'producto' in resultado.datos ? resultado.datos.producto : resultado.datos;
       await guardarEnCatalogo(sesion.token, producto);
       const envio = await foto.enviar(sesion.token, producto);
       if (envio.estado === 'listo') return setGuardado(true);
@@ -488,22 +499,24 @@ export function Formulario({
                 keyboardType="decimal-pad"
               />
             </View>
-            <View style={estilos.monto}>
-              <Campo
-                rotulo={kilo ? 'Te costó el kilo' : 'Te costó'}
-                prefijo="S/"
-                value={costoEscrito ?? textoVisto}
-                onChangeText={(texto) => {
-                  setCostoEscrito(texto);
-                  corregir();
-                }}
-                // Hasta que llegue no se escribe encima: así siempre se vio lo que se cambia.
-                editable={!buscando}
-                placeholder={buscando ? 'Buscando…' : undefined}
-                placeholderTextColor={color.tintaSuave}
-                keyboardType="decimal-pad"
-              />
-            </View>
+            {dueno ? (
+              <View style={estilos.monto}>
+                <Campo
+                  rotulo={kilo ? 'Te costó el kilo' : 'Te costó'}
+                  prefijo="S/"
+                  value={costoEscrito ?? textoVisto}
+                  onChangeText={(texto) => {
+                    setCostoEscrito(texto);
+                    corregir();
+                  }}
+                  // Hasta que llegue no se escribe encima: así siempre se vio lo que se cambia.
+                  editable={!buscando}
+                  placeholder={buscando ? 'Buscando…' : undefined}
+                  placeholderTextColor={color.tintaSuave}
+                  keyboardType="decimal-pad"
+                />
+              </View>
+            ) : null}
           </View>
           {gana ? (
             <Pista tono={gana.tipo === 'pierde' ? color.rojo : color.verde}>

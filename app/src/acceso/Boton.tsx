@@ -14,6 +14,7 @@ export function Boton({
   icono,
   sinFlecha = false,
   conNombre = false,
+  menor = false,
 }: {
   texto: string;
   alTocar: () => void;
@@ -26,6 +27,8 @@ export function Boton({
   sinFlecha?: boolean;
   /** Lleva el nombre de una persona: va en un renglón, y el lector de pantalla lo dice entero. */
   conNombre?: boolean;
+  /** Un texto largo, con la letra del cuerpo. */
+  menor?: boolean;
 }) {
   return (
     <Pressable
@@ -51,7 +54,7 @@ export function Boton({
           <Icono nombre={icono} tamano={21} color={color.blanco} grosor={1.9} />
         ) : null}
         <Text
-          style={[estilos.texto, (icono || conNombre) && estilos.textoMenor]}
+          style={[estilos.texto, (icono || conNombre || menor) && estilos.textoMenor]}
           numberOfLines={conNombre ? 1 : undefined}
         >
           {texto}

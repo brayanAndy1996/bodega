@@ -48,6 +48,9 @@ export default function PinOlvidado() {
         />
         <View style={estilos.abajo}>
           <Text style={estilos.detalle}>
+            ¿Eres vendedor? Pídele un código al dueño: lo crea en «Ajustes», «Vendedores».
+          </Text>
+          <Text style={estilos.detalle}>
             ¿Perdiste el chip? Pide a tu operador el mismo número. Por seguridad, solo enviamos el
             código a ese número.
           </Text>

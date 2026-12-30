@@ -98,8 +98,12 @@ export const QUE_INCLUYE = 'Qué incluye';
 const EN_LOS_DOS = 'Ventas, stock, fiados, gastos, resumen y etiquetas';
 /** Una línea por cosa. */
 export const INCLUYE: Record<MiSuscripcion['plan'], string[]> = {
-  basico: ['Un celular a la vez. Si entras en otro, este se cierra.', EN_LOS_DOS],
-  negocio: ['Hasta 5 celulares a la vez', EN_LOS_DOS],
+  basico: [
+    'Un celular a la vez. Si entras en otro, este se cierra.',
+    'Sin vendedores. Los que tenías quedan sin acceso.',
+    EN_LOS_DOS,
+  ],
+  negocio: ['Hasta 5 celulares a la vez', 'Hasta 10 vendedores', EN_LOS_DOS],
 };
 /** Según el que tiene. */
 export const EL_OTRO_PLAN: Record<MiSuscripcion['plan'], string> = {

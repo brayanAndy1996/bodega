@@ -15,6 +15,8 @@ const cerramos = (cuantos: number) =>
 const yaVale = (restablecido: number) =>
   `Listo. Ya vale tu PIN nuevo. El administrador lo restableció ${conArticulo(escribirCuando(restablecido))}`;
 
+const YA_VALE = 'Listo. Ya vale tu PIN.';
+
 /** Lo que haya que decir, hasta que se pase a otra pantalla. */
 export function useAlEntrar(): AlEntrar | null {
   const recado = useRecado('alEntrar');
@@ -25,7 +27,7 @@ export function useAlEntrar(): AlEntrar | null {
 
 export function AvisoAlEntrar({ aviso }: { aviso: AlEntrar }) {
   const router = useRouter();
-  const conCodigo = 'restablecido' in aviso;
+  const conCodigo = !('cerrados' in aviso);
   return (
     <Destacado style={estilos.nota}>
       <View style={estilos.fila}>
@@ -36,7 +38,11 @@ export function AvisoAlEntrar({ aviso }: { aviso: AlEntrar }) {
           grosor={1.9}
         />
         <Text style={estilos.texto}>
-          {conCodigo ? yaVale(aviso.restablecido) : cerramos(aviso.cerrados)}
+          {'cerrados' in aviso
+            ? cerramos(aviso.cerrados)
+            : 'restablecido' in aviso
+              ? yaVale(aviso.restablecido)
+              : YA_VALE}
         </Text>
       </View>
       {conCodigo ? null : (

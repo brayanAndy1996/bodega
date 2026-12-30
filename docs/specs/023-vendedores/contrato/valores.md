@@ -255,7 +255,7 @@ Con `rol: vendedor` en la sesión, la app no pide ninguna ruta del dueño. **Una
 | | debajo | Al salir de aquí no se vuelve a mostrar. Si lo pierde, crea otro. |
 | | no se abre | Tu celular no pudo abrir WhatsApp. Díctale el código. |
 | María | con acceso | Crear un código para su PIN · Quitarle el acceso |
-| | sin acceso | Volver a darle acceso (en Básico, nada más: ya no entra) |
+| | sin acceso | Volver a darle acceso (en Básico, sin botón) |
 | | sin respuesta al crear el código | No sabemos si se creó el código. Toca otra vez: te damos otro. |
 | | un enlace a quien no está | Ese vendedor no está en tu bodega. · Volver (a la pantalla anterior; si no hay, a «Vendedores») |
 | | pedir el PIN | Escribe tu PIN |
@@ -263,7 +263,7 @@ Con `rol: vendedor` en la sesión, la app no pide ninguna ruta del dueño. **Una
 | | botones | Sí, quitar · No · Quitando… |
 | | listo | María ya no puede entrar. ¿Sabe tu PIN? Cámbialo. · Cambiar mi PIN |
 | | sin respuesta | No hay conexión con el servidor. Toca «Sí, quitar» otra vez. |
-| Celulares | una fila de un vendedor | Redmi 23053RN02A · María · Se usó ayer… |
+| Celulares, y la lista al entrar con los 5 ocupados (013) | una fila de un vendedor | Redmi 23053RN02A · María · Se usó ayer… |
 | Bienvenida | enlace nuevo | Tengo un código |
 | Olvidé mi PIN | se agrega | ¿Eres vendedor? Pídele un código al dueño: lo crea en «Ajustes», «Vendedores». |
 | Crear mi PIN nuevo (021) | la casilla, para todos | El código que te dieron |

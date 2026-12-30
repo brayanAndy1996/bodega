@@ -104,6 +104,9 @@ export default function Bienvenida() {
               <Boton texto="Empezar" alTocar={() => router.push('/registro')} anchoMinimo={width < 390 ? 160 : 178} />
               <Enlace texto="Ya tengo cuenta" alTocar={() => router.push('/ingreso')} />
             </View>
+            <View style={estilos.conCodigo}>
+              <Enlace texto="Tengo un código" alTocar={() => router.push('/crear-pin')} />
+            </View>
           </View>
 
           {ventas ? (
@@ -164,6 +167,7 @@ const estilos = StyleSheet.create({
     rowGap: 4,
     marginTop: 4,
   },
+  conCodigo: { alignSelf: 'flex-start', paddingHorizontal: 24 },
   // Lo que sobra queda debajo: la promesa sigue al final.
   ventas: { flexGrow: 1, marginTop: espacio.interno, paddingBottom: espacio.entre, gap: espacio.entre },
   // Reparten el alto que sobra como en el diseño: 66 sobre el dibujo y 30 debajo.

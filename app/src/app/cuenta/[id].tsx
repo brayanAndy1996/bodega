@@ -19,6 +19,7 @@ import { Fondo } from '../../acceso/Fondo';
 import { Icono } from '../../acceso/Iconos';
 import { NO_PUDO_CERRAR } from '../../acceso/navegacion';
 import { estiloTarjeta } from '../../acceso/Tarjeta';
+import { useEsDueno } from '../../acceso/useEsDueno';
 import {
   aFavor,
   type Centimos,
@@ -62,6 +63,8 @@ export default function Cuenta() {
   const { sesion, catalogo, noPudoCerrar } = useCatalogo();
   const { sinInternet } = useClientes();
   const soloVer = useSoloVer();
+  /** Corregir al cliente y anular un pago son del dueño. */
+  const dueno = useEsDueno() === true;
   useReintento(sinInternet);
   const { cliente, movimientos, estado, masFallo, trayendoMas, traerMas, refrescar } =
     useCuenta(id);
@@ -132,7 +135,9 @@ export default function Cuenta() {
   const bajoElBoton = sinInternet
     ? T.NECESITA_INTERNET
     : !celular
-      ? M.SIN_CELULAR
+      ? dueno
+        ? M.SIN_CELULAR
+        : M.SIN_CELULAR_VENDEDOR
       : duda
         ? M.PAGO_EN_DUDA
         : porEnviarSuyo?.length
@@ -174,7 +179,7 @@ export default function Cuenta() {
         <Encabezado
           titulo={T.CUENTA}
           derecha={
-            cliente ? (
+            cliente && dueno ? (
               <BotonRedondo
                 icono="lapiz"
                 etiqueta={T.corregirA(cliente.nombre)}
@@ -302,6 +307,7 @@ export default function Cuenta() {
         <HojaPago
           key={pago.id}
           pago={pago}
+          puedeAnular={dueno}
           sinInternet={sinInternet}
           alCerrar={cerrarHoja}
           alAnular={() => {

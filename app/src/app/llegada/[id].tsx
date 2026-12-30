@@ -1,10 +1,11 @@
 // 12c Llegó mercadería, como hoja sobre el detalle.
-import { type Producto, recibirMercaderia } from '@mi-bodega/cliente';
+import { anotarLlegada, type Producto, recibirMercaderia } from '@mi-bodega/cliente';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Campo } from '../../acceso/Campo';
+import { esDueno } from '../../acceso/rol';
 import { CampoFecha } from '../../avisos/CampoFecha';
 import { leerFecha } from '../../avisos/fecha';
 import { alRecibir, CUANDO_VENCE_LO_QUE_LLEGO } from '../../avisos/textos';
@@ -71,6 +72,8 @@ function HojaDeLlegada({
     deCatalogo,
   );
   const { borrador: b, escribir, enviando } = hoja;
+  /** A un vendedor no se le pregunta cuánto se pagó ni a quién. */
+  const dueno = deCatalogo.sesion !== null && esDueno(deCatalogo.sesion);
   const [costo] = useCosto(producto.id, deCatalogo.sesion?.token, producto.version);
   const cantidad = leerCantidad(b.cantidad, b.forma, 'llega');
   const kilo = b.forma === 'kilo';
@@ -115,7 +118,7 @@ function HojaDeLlegada({
     }
     const precio = leerSoles(b.precio);
     if (typeof precio !== 'number') return hoja.avisar(AVISO_DE_PRECIO[precio]);
-    const pagado = leerSoles(b.pagado);
+    const pagado = dueno ? leerSoles(b.pagado) : 'vacio';
     if (typeof pagado !== 'number' && pagado !== 'vacio') {
       return hoja.avisar(AVISO_DE_COSTO[pagado]);
     }
@@ -127,16 +130,18 @@ function HojaDeLlegada({
     }
     const { fecha: vence } = fecha;
 
+    const llegada = {
+      producto_id: producto.id,
+      se_vende_por: b.forma,
+      cantidad,
+      ...(precio === centimos(b.precioAntes) ? {} : { precio }),
+      ...(vence ? { vence } : {}),
+    };
     void hoja.enviar(
       async (token) => {
+        if (!dueno) return anotarLlegada(direccionDelServidor(), token, b.id, llegada);
         const resultado = await recibirMercaderia(direccionDelServidor(), token, b.id, {
-          llegada: {
-            producto_id: producto.id,
-            se_vende_por: b.forma,
-            cantidad,
-            ...(precio === centimos(b.precioAntes) ? {} : { precio }),
-            ...(vence ? { vence } : {}),
-          },
+          llegada,
           ...(pagado === 'vacio' ? {} : { pagado }),
           ...(proveedor ? { proveedor } : {}),
         });
@@ -184,26 +189,30 @@ function HojaDeLlegada({
             <Pista>Nadie lo ha contado. Si ya tenías algunos, corrígelo después.</Pista>
           )}
         </CampoCantidad>
-        <Campo
-          rotulo="¿Cuánto pagaste por todo? (opcional)"
-          prefijo="S/"
-          grande
-          value={b.pagado}
-          onChangeText={(texto) => escribir({ pagado: texto })}
-          editable={!enviando}
-          keyboardType="decimal-pad"
-        />
-        {costaba ? (
-          <View style={[estilos.nota, costaba.pierde && estilos.perdida]}>
-            <Pista tono={costaba.pierde ? color.rojo : color.tinta}>{costaba.texto}</Pista>
-          </View>
+        {dueno ? (
+          <>
+            <Campo
+              rotulo="¿Cuánto pagaste por todo? (opcional)"
+              prefijo="S/"
+              grande
+              value={b.pagado}
+              onChangeText={(texto) => escribir({ pagado: texto })}
+              editable={!enviando}
+              keyboardType="decimal-pad"
+            />
+            {costaba ? (
+              <View style={[estilos.nota, costaba.pierde && estilos.perdida]}>
+                <Pista tono={costaba.pierde ? color.rojo : color.tinta}>{costaba.texto}</Pista>
+              </View>
+            ) : null}
+            <Campo
+              rotulo="¿A quién le compraste? (opcional)"
+              value={b.proveedor}
+              onChangeText={(texto) => escribir({ proveedor: texto })}
+              editable={!enviando}
+            />
+          </>
         ) : null}
-        <Campo
-          rotulo="¿A quién le compraste? (opcional)"
-          value={b.proveedor}
-          onChangeText={(texto) => escribir({ proveedor: texto })}
-          editable={!enviando}
-        />
         <CampoFecha
           titulo={CUANDO_VENCE_LO_QUE_LLEGO}
           antes={alRecibir(producto)}

@@ -42,6 +42,7 @@ export function FilaDeCelular({
         <TextosDeCelular
           nombre={nombreDe(celular)}
           este={este ? ESTE_CELULAR : undefined}
+          persona={celular.persona}
           lineas={este ? [] : [cuandoSeUso(celular), cuandoEntro(celular)]}
         />
       </View>

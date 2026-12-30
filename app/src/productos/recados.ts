@@ -1,5 +1,5 @@
 // Lo que una pantalla le deja a otra. Va en memoria: un enlace ajeno no puede ponerlo.
-import type { Pago } from '@mi-bodega/cliente';
+import type { Pago, Vendedor } from '@mi-bodega/cliente';
 import { useEffect, useState } from 'react';
 
 import type { Centimos } from '../calculo';
@@ -22,8 +22,8 @@ export type Vendida = {
   envio: Promise<void>;
 };
 
-/** Cuándo creó el administrador el código, o cuántos celulares se cerraron. */
-export type AlEntrar = { restablecido: number } | { cerrados: number };
+/** Cuándo creó el administrador el código, cuántos celulares se cerraron, o un vendedor con su código. */
+export type AlEntrar = { restablecido: number } | { cerrados: number } | { valeSuPin: true };
 
 type Recados = {
   /** Del escáner al formulario nuevo: el código leído, o por qué va vacío. */
@@ -46,6 +46,8 @@ type Recados = {
   cierre?: string;
   /** Lo que «Inicio» dice una vez a quien entró con un código o cerrando los demás. */
   alEntrar?: AlEntrar;
+  /** A quién se le acaba de quitar el acceso, para «Vendedores». */
+  quitado?: Vendedor;
 };
 
 let recados: Recados = {};

@@ -1,7 +1,7 @@
 import { type ComponentRef, type Ref, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { color } from '../diseno';
+import { color, conAlfa } from '../diseno';
 import { estilosDeCampo } from './Campo';
 
 export const LARGO_PIN = 6;
@@ -16,11 +16,14 @@ export function CampoPin({
   valor,
   alCambiar,
   ref,
+  enTarjeta = false,
 }: {
   rotulo: string;
   valor: string;
   alCambiar: (pin: string) => void;
   ref?: Ref<ComponentRef<typeof TextInput>>;
+  /** Dentro de una tarjeta, las casillas van blancas y con borde. */
+  enTarjeta?: boolean;
 }) {
   const [conFoco, setConFoco] = useState(false);
   const activa = conFoco ? Math.min(valor.length, LARGO_PIN - 1) : -1;
@@ -35,7 +38,11 @@ export function CampoPin({
           importantForAccessibility="no-hide-descendants"
         >
           {POSICIONES.map((i) => (
-            <View key={i} style={[estilos.casilla, i === activa && estilos.activa]}>
+            <View key={i} style={[
+                estilos.casilla,
+                enTarjeta && estilos.blanca,
+                i === activa && estilos.activa,
+              ]}>
               {i < valor.length ? <View style={estilos.punto} /> : null}
             </View>
           ))}
@@ -74,6 +81,7 @@ const estilos = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  blanca: { backgroundColor: color.blanco, borderColor: conAlfa(color.tinta, 0.28) },
   activa: { borderWidth: 2, borderColor: color.verde },
   punto: { width: 13, height: 13, borderRadius: 7, backgroundColor: color.tinta },
   entrada: {

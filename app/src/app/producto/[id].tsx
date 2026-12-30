@@ -11,6 +11,7 @@ import { Boton, BotonClaro } from '../../acceso/Boton';
 import { BotonRedondo, Volver } from '../../acceso/Encabezado';
 import { Fondo } from '../../acceso/Fondo';
 import { Icono } from '../../acceso/Iconos';
+import { useEsDueno } from '../../acceso/useEsDueno';
 import { estiloTarjeta } from '../../acceso/Tarjeta';
 import { venceEnDetalle } from '../../avisos/textos';
 import { useHoy } from '../../avisos/useAvisos';
@@ -56,6 +57,8 @@ export default function Detalle() {
   );
 
   const producto = deCatalogo.catalogo.productos.find((p) => p.id === id);
+  /** A un vendedor no se le enseña nada de lo que cuesta. */
+  const dueno = useEsDueno() === true;
   const [costo] = useCosto(
     producto?.id ?? null,
     deCatalogo.sesion?.token,
@@ -146,6 +149,7 @@ export default function Detalle() {
         <Cuadros
           producto={producto}
           costo={costo}
+          conCostos={dueno}
           alEscribirCosto={soloVer ? undefined : editar}
         />
         <View style={estilos.conSuPorque}>
@@ -194,10 +198,13 @@ export default function Detalle() {
 function Cuadros({
   producto,
   costo,
+  conCostos,
   alEscribirCosto,
 }: {
   producto: Producto;
   costo: CostoVisto;
+  /** Sin ellos, solo el cuadro del stock, a todo lo ancho. */
+  conCostos: boolean;
   /** Sin él no se puede escribir ahora. */
   alEscribirCosto: (() => void) | undefined;
 }) {
@@ -264,7 +271,7 @@ function Cuadros({
     );
   }
 
-  const costos = deCostos();
+  const costos = conCostos ? deCostos() : null;
   // Sin contar no se dice ningún número, aunque esté bajo cero.
   const falta = contado && stock < 0 ? escribirCantidad(-stock, forma) : null;
   return (

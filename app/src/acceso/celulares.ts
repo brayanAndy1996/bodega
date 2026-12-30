@@ -24,7 +24,8 @@ export const CERRAR = 'Cerrar';
 /** Lo que dice el lector de pantalla de la fila y de su botón. */
 export const filaLeida = (celular: CelularAbierto) => {
   const uso = cuandoSeUso(celular);
-  return `${nombreDe(celular)}, ${uso.charAt(0).toLowerCase()}${uso.slice(1)}`;
+  const quien = celular.persona ? `, ${celular.persona}` : '';
+  return `${nombreDe(celular)}${quien}, ${uso.charAt(0).toLowerCase()}${uso.slice(1)}`;
 };
 export const cerrarLeido = (celular: CelularAbierto) => `${CERRAR} ${nombreDe(celular)}`;
 

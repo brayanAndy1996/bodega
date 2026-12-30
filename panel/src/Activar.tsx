@@ -137,7 +137,7 @@ export function Activar({
             </p>
             {bodega.plan === 'negocio' && pedido.plan === 'basico' && (
               <p className="aviso ojo">
-                Se cerrará en sus celulares, menos en el último que usó el dueño.
+                Se cerrará en sus celulares, menos en el último que usó el dueño. Si tiene vendedores, quedarán sin acceso.
               </p>
             )}
           </>

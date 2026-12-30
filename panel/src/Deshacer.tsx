@@ -61,7 +61,7 @@ export function Deshacer({
           Volverá al plan {PLANES[plan]}, hasta el {escribirDia(ultimo_dia)}. Los celulares que se
           cerraron tienen que entrar otra vez.
         </p>
-        {seCierra && <p>Se cerrará en sus celulares, menos en el último que usó el dueño.</p>}
+        {seCierra && <p>Se cerrará en sus celulares, menos en el último que usó el dueño. Si tiene vendedores, quedarán sin acceso.</p>}
       </div>
       {enDuda && (
         <p className="aviso mal" role="alert">

@@ -23,10 +23,13 @@ export function TextosDeCelular({
   nombre,
   lineas,
   este,
+  persona,
 }: {
   nombre: string;
   lineas: string[];
   este?: string;
+  /** El vendedor que lo usa. Vacío: es del dueño. */
+  persona?: string | null;
 }) {
   return (
     <>
@@ -34,6 +37,7 @@ export function TextosDeCelular({
         {nombre}
       </Text>
       {este ? <Text style={estilos.este}>{este}</Text> : null}
+      {persona ? <Text style={estilos.persona}>{persona}</Text> : null}
       {lineas.map((linea) => (
         <Text key={linea} style={estilos.linea}>
           {linea}
@@ -46,6 +50,7 @@ export function TextosDeCelular({
 const estilos = StyleSheet.create({
   nombre: { fontFamily: letra.semi, fontSize: tamanos.cuerpo, lineHeight: 21, color: color.tinta },
   este: { fontFamily: letra.semi, fontSize: tamanos.detalle, lineHeight: 19, color: color.verde },
+  persona: { fontFamily: letra.semi, fontSize: tamanos.detalle, lineHeight: 19, color: color.tinta },
   linea: {
     fontFamily: letra.normal,
     fontSize: tamanos.detalle,

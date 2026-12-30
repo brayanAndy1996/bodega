@@ -35,11 +35,14 @@ const FONDO = {
 
 export function HojaPago({
   pago,
+  puedeAnular,
   sinInternet,
   alCerrar,
   alAnular,
 }: {
   pago: MovimientoDeCuenta;
+  /** Solo el dueño. */
+  puedeAnular: boolean;
   sinInternet: boolean;
   alCerrar: () => void;
   /** Ya quedó anulado. */
@@ -152,7 +155,7 @@ export function HojaPago({
             alAnular={() => void anular()}
             alNo={noAnular}
           />
-        ) : anulado === null ? (
+        ) : anulado === null && puedeAnular ? (
           <View style={estilos.pie}>
             {/* Encima del botón: así no se corre al volver la señal. */}
             <NoSeAnota>

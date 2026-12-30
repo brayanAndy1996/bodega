@@ -20,6 +20,7 @@ import {
   useSesion,
 } from '../acceso/navegacion';
 import { usePreferencias } from '../acceso/preferencias';
+import { esDueno } from '../acceso/rol';
 import { olvidarSesion, sesionGuardada } from '../acceso/sesion';
 import { estiloTarjeta, Marco } from '../acceso/Tarjeta';
 import { escribirSoles } from '../calculo';
@@ -39,6 +40,14 @@ import { usePlan } from '../plan/usePlan';
 import { useSinInternet } from '../productos/useSinInternet';
 import { useTiquetera } from '../tiquetera/elegida';
 import { enAjustes } from '../tiquetera/textos';
+import {
+  CARGANDO,
+  conAcceso,
+  NECESITA_INTERNET,
+  tieneAcceso,
+  TITULO as VENDEDORES,
+} from '../vendedores/textos';
+import { useVendedores } from '../vendedores/useVendedores';
 import { Pie } from '../ventas/Pie';
 import { seCuenta, yaEstabanSolas } from '../ventas/SinSenal';
 import {
@@ -73,6 +82,9 @@ export default function Ajustes() {
   const sesion = useSesion();
   const sinInternet = useSinInternet();
   const delPlan = usePlan();
+  const dueno = sesion !== null && esDueno(sesion);
+  const vendedores = useVendedores(sesion);
+  const cuantosConAcceso = vendedores.lista?.vendedores.filter(tieneAcceso).length;
   const { porEnviar, noAceptadas, deOtras } = useVentas();
   // Las que ya estaban en las cuentas no son de las que no entraron.
   const noEntradas = noAceptadas.filter((venta) => !venta.enCuentas);
@@ -200,6 +212,24 @@ export default function Ajustes() {
                   <Icono nombre="adelante" tamano={20} color={color.tinta} grosor={1.9} />
                 </Fila>
               )}
+              {dueno ? (
+                <Fila
+                  icono="gente"
+                  titulo={VENDEDORES}
+                  detalle={
+                    sinInternet || vendedores.fallo?.tipo === 'sin_conexion'
+                      ? NECESITA_INTERNET
+                      : cuantosConAcceso !== undefined
+                        ? conAcceso(cuantosConAcceso)
+                        : vendedores.fallo?.tipo === 'rechazado'
+                          ? vendedores.fallo.mensaje
+                          : CARGANDO
+                  }
+                  alTocar={() => router.push('/vendedores')}
+                >
+                  <Icono nombre="adelante" tamano={20} color={color.tinta} grosor={1.9} />
+                </Fila>
+              ) : null}
               <Fila
                 icono="lupa"
                 titulo={NOMBRES}
@@ -265,15 +295,17 @@ export default function Ajustes() {
               >
                 <Icono nombre="adelante" tamano={20} color={color.tinta} grosor={1.9} />
               </Fila>
-              <Fila
-                icono="celular"
-                titulo={TITULO}
-                detalle={sinInternet ? AJUSTES_SIN_INTERNET : AJUSTES_DETALLE}
-                alTocar={() => router.push('/celulares')}
-                apagado={sinInternet}
-              >
-                <Icono nombre="adelante" tamano={20} color={color.tinta} grosor={1.9} />
-              </Fila>
+              {dueno ? (
+                <Fila
+                  icono="celular"
+                  titulo={TITULO}
+                  detalle={sinInternet ? AJUSTES_SIN_INTERNET : AJUSTES_DETALLE}
+                  alTocar={() => router.push('/celulares')}
+                  apagado={sinInternet}
+                >
+                  <Icono nombre="adelante" tamano={20} color={color.tinta} grosor={1.9} />
+                </Fila>
+              ) : null}
               <Fila
                 icono="salida"
                 titulo="Salir"
@@ -350,6 +382,7 @@ function Fila({
     | 'celular'
     | 'bien'
     | 'nube'
+    | 'gente'
     | 'lupa'
     | 'etiqueta';
   /** La fila es una llave: dice si está puesta. */

@@ -1,6 +1,5 @@
 // 32 «Celulares con tu cuenta». No lee nada de la dirección: un enlace ajeno no elige ni cierra.
 import type { CelularAbierto, CelularesAbiertos } from '@mi-bodega/cliente';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
@@ -8,7 +7,6 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { Aviso } from '../acceso/Aviso';
 import { BotonClaro } from '../acceso/Boton';
 import {
-  CAMBIAR_MI_PIN,
   cuantosAbiertos,
   LO_PERDISTE,
   nombreDe,
@@ -24,12 +22,14 @@ import { useBajo } from '../acceso/DatosCelular';
 import { Encabezado } from '../acceso/Encabezado';
 import { FilaDeCelular } from '../acceso/FilaDeCelular';
 import { Fondo } from '../acceso/Fondo';
-import { Icono } from '../acceso/Iconos';
 import { NO_PUDO_CERRAR, useAvisoDelPin, useSesion } from '../acceso/navegacion';
 import { PreguntaCerrar } from '../acceso/PreguntaCerrar';
+import { QuedoHecho } from '../acceso/QuedoHecho';
+import { esDueno } from '../acceso/rol';
+import { SoloDueno } from '../acceso/SoloDueno';
 import { estiloTarjeta } from '../acceso/Tarjeta';
 import { useCelulares } from '../acceso/useCelulares';
-import { color, degradado, letra, lineal, tamanos } from '../diseno';
+import { color, letra } from '../diseno';
 import { NotaSinInternet } from '../productos/Destacado';
 import { useCatalogo } from '../productos/useCatalogo';
 import { useSinInternet } from '../productos/useSinInternet';
@@ -78,6 +78,8 @@ export default function Celulares() {
     setSubir((veces) => veces + 1);
   }
 
+  if (sesion && !esDueno(sesion)) return <SoloDueno titulo={TITULO} largo />;
+
   return (
     <Fondo
       subirSi={subir}
@@ -106,7 +108,13 @@ export default function Celulares() {
           accessibilityElementsHidden={preguntando !== null}
           importantForAccessibility={preguntando ? 'no-hide-descendants' : 'auto'}
         >
-          {cerrado ? <Listo nombre={cerrado} alCambiar={() => router.push('/cambiar-pin')} /> : null}
+          {cerrado ? (
+            <QuedoHecho
+              titulo={quedoCerrado(cerrado)}
+              detalle={LO_PERDISTE}
+              alCambiar={() => router.push('/cambiar-pin')}
+            />
+          ) : null}
           {noExiste ? <Aviso texto={noExiste} /> : null}
           {noPudoCerrar ? (
             <>
@@ -166,24 +174,6 @@ function Lista({
   );
 }
 
-/** Quedó cerrado: se ofrece cambiar el PIN. */
-function Listo({ nombre, alCambiar }: { nombre: string; alCambiar: () => void }) {
-  return (
-    <View style={estilos.listo} accessibilityLiveRegion="polite">
-      <View style={estilos.cabeza}>
-        <LinearGradient {...lineal(degradado.boton, 38, 38)} style={estilos.visto}>
-          <Icono nombre="bien" tamano={21} color={color.blanco} grosor={2.8} />
-        </LinearGradient>
-        <View style={estilos.textos}>
-          <Text style={estilos.quedo}>{quedoCerrado(nombre)}</Text>
-          <Text style={estilos.perdiste}>{LO_PERDISTE}</Text>
-        </View>
-      </View>
-      <BotonClaro texto={CAMBIAR_MI_PIN} icono="candado" alto suave alTocar={alCambiar} />
-    </View>
-  );
-}
-
 const estilos = StyleSheet.create({
   contenido: { gap: 14, paddingBottom: 20 },
   contenidoBajo: { gap: 10 },
@@ -198,10 +188,4 @@ const estilos = StyleSheet.create({
   },
   cuenta: { fontFamily: letra.semi },
   tarjeta: { ...estiloTarjeta, paddingVertical: 2, paddingHorizontal: 12 },
-  listo: { ...estiloTarjeta, backgroundColor: color.blanco, padding: 16, gap: 14 },
-  cabeza: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  visto: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
-  textos: { flex: 1 },
-  quedo: { fontFamily: letra.semi, fontSize: tamanos.cuerpo, lineHeight: 22, color: color.tinta },
-  perdiste: { fontFamily: letra.normal, fontSize: 15, lineHeight: 22, color: color.tinta },
 });

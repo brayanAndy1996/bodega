@@ -173,3 +173,7 @@ Ninguno alto ni medio.
 - **En un celular**: Expo Go, la app con la pantalla apagada, el almacén seguro, WhatsApp, la tiquetera, la letra grande del sistema y el lector de pantalla. Está en `POR-PROBAR.md`.
 - **Con una persona**: si los avisos asustan o estorban.
 - Otro navegador que no sea Chromium.
+
+## Después de verificar
+
+Los cinco se corrigieron el 2026-12-30, con prueba los cuatro primeros. Las del 1 y el 4 se vieron fallar antes del arreglo, y las del 2 y el 3, con el error puesto. El arreglo de la app lo revisó A1: no encontró nada y dejó 41 pruebas más. No se comprobó que esas 41 fallen con el código roto. Las corridas finales están en `cierre.md`.

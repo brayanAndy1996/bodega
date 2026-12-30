@@ -89,7 +89,7 @@ export default function Inicio() {
   const ventas = useVentas();
   const { cifras, estado } = useResumen();
   const tarde = useTardo(cifras === null);
-  const { nuevas } = useMarcadas();
+  const { nuevas } = useMarcadas({ alEntrar: true });
   const { plan, estado: estadoDelPlan } = usePlan();
   const { width, height } = useWindowDimensions();
   const conTeclado = useTeclado();

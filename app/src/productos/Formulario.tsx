@@ -61,7 +61,7 @@ import { NoSeAnota, useSoloVer } from '../plan/NoSeAnota';
 import { useCosto } from './useCosto';
 import { useReintento, useSinVolver } from './useEnvio';
 import { useNombre } from './useNombre';
-import { Pie } from '../ventas/Pie';
+import { MONTADO, Pie } from '../ventas/Pie';
 import { enviarConPlazo } from '../ventas/useVentas';
 
 const SIN_RESPUESTA =
@@ -346,7 +346,7 @@ export function Formulario({
 
   // Fijo abajo: en un celular bajo, el aviso empujaba el botón fuera de la vista.
   const pie = (
-    <Pie>
+    <Pie conFondo={soloVer}>
       {noPudoCerrar ? <Aviso texto={NO_PUDO_CERRAR} /> : null}
       {aviso ? (
         <Aviso texto={aviso}>
@@ -390,7 +390,7 @@ export function Formulario({
       subirSi={verLaFoto}
     >
       <Stack.Screen options={{ gestureEnabled: !enviando }} />
-      <View style={estilos.formulario}>
+      <View style={[estilos.formulario, soloVer && estilos.bajoElPie]}>
         <Encabezado titulo={original ? 'Editar producto' : 'Producto nuevo'} sinVolver={enviando} />
         {sinInternet && !soloVer ? <NotaSinInternet texto="Necesitas internet para guardar." /> : null}
         <CajaDeFoto nombre={nombre} foto={foto} alTomar={tomarFoto} apagado={enviando} />
@@ -575,6 +575,7 @@ export function Formulario({
 
 const estilos = StyleSheet.create({
   formulario: { gap: 15, paddingBottom: 8 },
+  bajoElPie: { paddingBottom: MONTADO + 8 },
   conAyuda: { gap: 8 },
   escanear: { width: 48, height: 48, borderRadius: 14 },
   relleno: { flex: 1, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },

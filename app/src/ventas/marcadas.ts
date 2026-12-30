@@ -12,7 +12,7 @@ import {
 import { direccionDelServidor } from '../conexion/direccion';
 import { perderSesion } from '../productos/catalogo';
 import { suscribirAnuladas } from './hechas';
-import { sesionDeVentas, suscribirVentas } from './ventas';
+import { envioEnCurso, sesionDeVentas, suscribirEntradas, suscribirVentas } from './ventas';
 
 export type Marcadas = {
   /** Primero la última que llegó. */
@@ -47,6 +47,10 @@ type Abierta = {
   pedido: Promise<void> | null;
   pedidoDeMas: object | null;
   revisando: Promise<AlRevisar> | null;
+  /** Entró alguna en el envío que está en curso: se espera a que termine. */
+  entrando: boolean;
+  /** Terminó un envío en que entró alguna, y todavía no se han vuelto a pedir. */
+  entraron: boolean;
   /** Una página pedida antes de anular puede llegar después. */
   anuladas: Set<string>;
 };
@@ -68,6 +72,8 @@ let abierta: Abierta | null = null;
 const suscritos = new Set<() => void>();
 
 export const verMarcadas = (): Marcadas => abierta?.visto ?? VACIA;
+/** Si acaban de entrar ventas de la cola y falta pedir las marcadas otra vez. */
+export const verEntraron = (): boolean => abierta?.entraron ?? false;
 
 export function suscribirMarcadas(avisar: () => void): () => void {
   suscritos.add(avisar);
@@ -102,6 +108,8 @@ function laDeAhora(): Abierta | null {
       pedido: null,
       pedidoDeMas: null,
       revisando: null,
+      entrando: false,
+      entraron: false,
       anuladas: new Set(),
     };
   }
@@ -115,11 +123,29 @@ function seCerro({ sesion }: Abierta, resultado: Resultado<unknown>): boolean {
   return true;
 }
 
-/** Al mostrar una pantalla que las usa y al volver a la app: una vez por minuto como máximo. */
-export function mostrarMarcadas(): void {
+// Una vez por envío y no por venta (spec 022): el servidor pudo marcar cualquiera de las que entraron.
+suscribirEntradas(() => {
+  const mia = abierta;
+  if (!mia || mia.entrando) return;
+  mia.entrando = true;
+  void envioEnCurso().then(() => {
+    mia.entrando = false;
+    if (mia !== abierta || mia.visto.estado === 'solo_dueno') return;
+    mia.entraron = true;
+    avisarATodos();
+  });
+});
+
+/**
+ * Al mostrar una pantalla que las usa y al volver a la app: una vez por minuto como máximo. `alEntrar`:
+ * si acaban de entrar ventas de la cola, sin esperar el minuto.
+ */
+export function mostrarMarcadas(alEntrar = false): void {
   const mia = laDeAhora();
+  if (!mia) return;
   // En valor absoluto: el reloj del celular puede retroceder.
-  if (!mia || (mia.pedida !== null && Math.abs(Date.now() - mia.pedida) < CADA_MS)) return;
+  const reciente = mia.pedida !== null && Math.abs(Date.now() - mia.pedida) < CADA_MS;
+  if (reciente && !(alEntrar && mia.entraron)) return;
   void pedir(mia);
 }
 
@@ -134,6 +160,10 @@ function pedir(mia: Abierta): Promise<void> {
   // A quien no es el dueño no se le vuelve a decir nada en esta sesión.
   if (mia.visto.estado === 'solo_dueno') return Promise.resolve();
   mia.pedida = Date.now();
+  if (mia.entraron) {
+    mia.entraron = false;
+    avisarATodos();
+  }
   if (mia.cambios.length === 0) publicar(mia, { estado: 'cargando' });
   const pedido = ventasMarcadas(direccionDelServidor(), mia.sesion.token).then((resultado) => {
     if (mia !== abierta || mia.pedido !== pedido) return;

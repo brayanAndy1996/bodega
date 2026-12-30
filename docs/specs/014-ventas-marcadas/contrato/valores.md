@@ -273,7 +273,7 @@ Sin sesión, una no aceptada solo tiene «Ya la anoté»: «Probar otra vez» vu
 | 20 de 45 | 3 nuevas y 17 de esas; las otras 3 siguen debajo | sirve: quedan 43 de 48 |
 | 20 de 45 | 20 de 25 nuevas, ninguna de las que había | se descarta, y se pide desde la última de esas 20: quedan 40 de 70 |
 
-- Las marcadas no se guardan en el celular. Se piden al mostrar «Inicio», «Ventas» o su pantalla y al volver a la app, una vez por minuto como máximo; al abrir su pantalla, tras revisar y tras anular una venta, siempre. También enseguida al volver la señal, con cualquiera de las tres a la vista, si el último pedido falló: la señal vuelve cuando la lista de productos baja después de no haber podido. Con 403 no se vuelven a pedir en esa sesión, y no se dice nada en «Inicio» ni en «Ventas». Desde la 022, tampoco esperan el minuto cuando acaban de entrar ventas de la cola (`valores.md` de la 022).
+- Las marcadas no se guardan en el celular. Se piden al mostrar «Inicio», «Ventas» o su pantalla y al volver a la app, una vez por minuto como máximo; al abrir su pantalla, tras revisar y tras anular una venta, siempre. También enseguida al volver la señal, con cualquiera de las tres a la vista, si el último pedido falló: la señal vuelve cuando la lista de productos baja después de no haber podido. Con 403 no se vuelven a pedir en esa sesión, y no se dice nada en «Inicio» ni en «Ventas». Desde la 022, «Inicio» tampoco espera el minuto cuando acaban de entrar ventas de la cola (`valores.md` de la 022).
 
 ## Permisos y «Siempre cuadra»
 

@@ -151,6 +151,19 @@ describe('CA-17 · «Probar de nuevo»', () => {
     expect(botones(/^Agregar Huevo/)).toHaveLength(1);
   });
 
+  it('el de quien no es el dueño: si sigue, lo dice; si ya se activó, vuelve enseguida', async () => {
+    servidor.esVendedor = true;
+    await abrirVencida(servidor, '/inicio', LISTA);
+    await seLee(T.titulo, T.noEsDueno);
+    await pulsar(T.probar);
+    await seLee(T.noEsDueno, T.todaviaNo);
+    expect(hayBoton(T.verMiPlan)).toBe(false);
+    servidor.activan(AL_DIA);
+    await pulsar(T.probar);
+    noDice(T.titulo, T.todaviaNo);
+    expect(botones(/^Agregar Huevo/)).toHaveLength(1);
+  });
+
   it('activada, «Inicio» vuelve solo en 30 segundos o menos', async () => {
     await abrirVencida(servidor, '/inicio', LISTA);
     await seLee(T.titulo);

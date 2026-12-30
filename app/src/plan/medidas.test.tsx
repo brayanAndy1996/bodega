@@ -2,12 +2,15 @@
 // los límites de siempre: tocables de 48, letra de 14 o más, contraste y nada tapado (docs/diseno 02m, 03h, 47 y
 // 11h). Las alturas se calculan por lo bajo (`ventas/tests/alturas.ts`).
 import { fireEvent } from 'expo-router/testing-library';
+import { StyleSheet } from 'react-native';
+import type { TestInstance } from 'test-renderer';
 
 import { avanzar, error, MENSAJE, prepararCelular } from '../acceso/tests/apoyo';
-import { EN_GRACIA, EN_PRUEBA, RECIEN_BASICO, VENCIDA } from '../acceso/tests/plan';
+import { AL_DIA, EN_GRACIA, EN_PRUEBA, RECIEN_BASICO, VENCIDA } from '../acceso/tests/plan';
 import { elMartes } from '../acceso/tests/resumen';
 import { cumpleLosLimites, tapados } from '../clientes/tests/pantallas-pagos';
 import { medidasDeSiempre, medirDe } from '../clientes/tests/pantallas';
+import { color, conAlfa, radio } from '../diseno';
 import { cerrarApp } from '../productos/tests/catalogo';
 import { seEscondeBajoLaBarra } from '../ventas/tests/alturas';
 import { boton, HOY, HUEVO, pulsar, seLee } from '../ventas/tests/pantallas';
@@ -116,6 +119,64 @@ describe.each(MEDIDAS)('la tarjeta a %i × %i', (ancho, alto) => {
       cumpleLosLimites();
     },
   );
+});
+
+// 022, resultados.md, «Problemas», 4: el pie de 11h. Su `#fffdfb` no está en los tokens; la app pinta los pies de
+// ese mismo dibujo (barra, 34 y 35) con `blanco`. No lleva línea de borde: son esquinas redondas y sombra.
+describe.each([
+  ['Producto nuevo', '/producto/nuevo'],
+  ['Editar producto', `/editar/${LECHE.id}`],
+])('11h · el pie de «%s» a 360 × 640', (titulo, ruta) => {
+  beforeEach(() => medirDe(360, 640));
+
+  const estiloDe = (e: TestInstance) =>
+    (StyleSheet.flatten(e.props.style as never) ?? {}) as Record<string, unknown>;
+  const contiene = (e: TestInstance, texto: string): boolean =>
+    e.children.some((h) => (typeof h === 'string' ? h === texto : contiene(h, texto)));
+  /** Lo que envuelve al botón sin llegar a los campos: el pie, sea una caja o varias. */
+  async function elPie() {
+    const cajas: TestInstance[] = [];
+    let e = (await boton('Guardar producto')).parent;
+    for (; e && !contiene(e, titulo); e = e.parent) cajas.push(e);
+    return cajas;
+  }
+  const conFondo = (cajas: TestInstance[]) =>
+    cajas.filter((e) => {
+      const { backgroundColor, boxShadow, borderTopLeftRadius } = estiloDe(e);
+      return backgroundColor ?? boxShadow ?? borderTopLeftRadius;
+    });
+
+  it('en «Solo ver» lleva el fondo, las esquinas y la sombra del dibujo, con la línea dentro', async () => {
+    await abrirVencida(servidor, ruta, LISTA);
+    await seLee(T.noSeAnota);
+    const cajas = conFondo(await elPie());
+    expect(cajas).toHaveLength(1);
+    expect(contiene(cajas[0]!, T.noSeAnota)).toBe(true);
+    expect(estiloDe(cajas[0]!)).toMatchObject({
+      backgroundColor: color.blanco,
+      borderTopLeftRadius: radio.boton,
+      borderTopRightRadius: radio.boton,
+      boxShadow: `0px -8px 24px ${conAlfa(color.tinta, 0.09)}`,
+    });
+    cumpleLosLimites();
+  });
+
+  it('con el plan al día no cambia; al vencer se pone y al activar se quita', async () => {
+    const DE_SIEMPRE = { paddingTop: 8, paddingHorizontal: 20, paddingBottom: 20, gap: 12 };
+    const alDia = async () => {
+      const cajas = await elPie();
+      expect(conFondo(cajas)).toEqual([]);
+      expect(cajas.map(estiloDe)).toContainEqual(DE_SIEMPRE);
+    };
+    await abrir(servidor, ruta, LISTA);
+    await alDia();
+    servidor.vence(VENCIDA);
+    await enterarse();
+    expect(conFondo(await elPie())).toHaveLength(1);
+    servidor.activan(AL_DIA);
+    await enterarse();
+    await alDia();
+  });
 });
 
 it('dos toques seguidos en «Probar de nuevo» piden una vez', async () => {

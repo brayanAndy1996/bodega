@@ -5,6 +5,7 @@ import {
   anotarGasto,
   anularCompra,
   completarCompra,
+  type Compra,
   type DatosDeCompra,
   type DatosGasto,
   quitarGasto,
@@ -13,6 +14,7 @@ import {
 
 import { direccionDelServidor } from '../conexion/direccion';
 import { guardarEnCatalogo, perderSesion } from '../productos/catalogo';
+import { pendientes } from '../productos/recados';
 import { algoCambio } from '../resumen/resumen';
 import { sesionDeVentas } from '../ventas/ventas';
 
@@ -54,13 +56,30 @@ export const anotar = (id: string, datos: DatosGasto) =>
 
 export const quitar = (id: string) => pedir((url, token) => quitarGasto(url, token, id));
 
-export const completar = (id: string, datos: DatosDeCompra) =>
-  pedir((url, token) => completarCompra(url, token, id, datos));
+/** La anulada deja de estar pendiente en «Llegó más»: con ese `id` no volvería a sumar. */
+function olvidarPendiente(productoId: string, id: string) {
+  const clave = `llegada:${productoId}`;
+  if ((pendientes.get(clave) as { id?: string } | undefined)?.id === id) pendientes.delete(clave);
+}
+
+export const completar = ({ id, producto_id }: Compra, datos: DatosDeCompra) =>
+  pedir(async (url, token) => {
+    const resultado = await completarCompra(url, token, id, datos);
+    // La anularon desde otro celular.
+    if (resultado.estado === 'rechazado' && resultado.codigo === 'compra_anulada') {
+      olvidarPendiente(producto_id, id);
+    }
+    return resultado;
+  });
 
 export const anular = (id: string) =>
   pedir(async (url, token) => {
     const resultado = await anularCompra(url, token, id);
     // Con otra cuenta adentro, el catálogo no lo toma.
-    if (resultado.estado === 'listo') await guardarEnCatalogo(token, resultado.datos.producto);
+    if (resultado.estado === 'listo') {
+      const { producto } = resultado.datos;
+      olvidarPendiente(producto.id, id);
+      await guardarEnCatalogo(token, producto);
+    }
     return resultado;
   });

@@ -109,7 +109,7 @@ export function HojaCompra({
     setEnviando(true);
     setAviso(null);
     const aQuien = proveedor.trim();
-    const resultado = await completar(compra.id, {
+    const resultado = await completar(compra, {
       pagado,
       ...(aQuien ? { proveedor: aQuien } : {}),
     });

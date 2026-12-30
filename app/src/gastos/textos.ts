@@ -119,7 +119,7 @@ export const SIN_RESPUESTA_AL_ANULAR =
 
 export function anulada({ producto, resto }: CompraAnulada): string {
   if (!resto) {
-    return 'Listo. El stock no cambió: lo contaron después, o ahora se vende de otra forma.';
+    return 'Listo. El stock no cambió: lo contaron después, o ahora se vende de otra forma. Si la anotas otra vez, se va a sumar: después corrige cuánto hay.';
   }
   const { stock, se_vende_por: forma } = producto;
   // Bajo cero se dice como en el resto de la app: «faltan registrar 6».

@@ -11,7 +11,7 @@ import {
   avisos,
   prepararCelular,
 } from '../acceso/tests/apoyo';
-import { color } from '../diseno';
+import { color, espacio } from '../diseno';
 import { cerrarApp } from '../productos/tests/catalogo';
 import { colorDe, ROJO } from '../productos/tests/stock';
 import { filasDeCola } from './tests/archivos';
@@ -205,7 +205,7 @@ describe('la lista de 500', () => {
     expect([gap ?? 0, rowGap ?? 0]).toEqual([0, 0]);
     // Y las filas siguen separadas.
     const [una, otra] = botones(/S\/\s3\.00\s·\sYape/);
-    expect(separacion(lista, una!, otra!)).toBe(14);
+    expect(separacion(lista, una!, otra!)).toBe(espacio.entre);
     expect(hayBoton('Enviar ahora')).toBe(true);
   });
 

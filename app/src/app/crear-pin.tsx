@@ -1,5 +1,5 @@
 // 44 Crear mi PIN nuevo (spec 021). El código y los PIN viven solo en el estado de esta pantalla.
-import { crearPinConCodigo, salir } from '@mi-bodega/cliente';
+import { crearPinConCodigo } from '@mi-bodega/cliente';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, StyleSheet, Text, type TextInput, View } from 'react-native';
@@ -16,7 +16,7 @@ import { avisoDe } from '../acceso/espera';
 import { Fondo } from '../acceso/Fondo';
 import { modeloDelCelular } from '../acceso/modelo';
 import { irAInicio } from '../acceso/navegacion';
-import { guardarSesion, leerDispositivo, leerSesion } from '../acceso/sesion';
+import { descartarSesion, guardarSesion, leerDispositivo, leerSesion } from '../acceso/sesion';
 import { direccionDelServidor } from '../conexion/direccion';
 import { color, letra, tamanos } from '../diseno';
 import { Destacado, NotaSinInternet } from '../productos/Destacado';
@@ -127,8 +127,8 @@ export default function CrearPin() {
       if (salidas.current !== salida) {
         const ahora = (await leerSesion())?.token;
         if (ahora && ahora !== antes) {
-          // Esa sesión no se usará: se cierra sin esperar. `salir` nunca lanza.
-          void salir(direccionDelServidor(), token);
+          // Esa sesión no se usará.
+          descartarSesion(token);
           return terminar();
         }
       }
@@ -157,7 +157,7 @@ export default function CrearPin() {
           {/* Sin `maxLength`: Android cortaría el mensaje pegado. */}
           <Campo
             ref={campoCodigo}
-            rotulo="El código que te enviamos"
+            rotulo="El código que te dieron"
             value={codigo}
             onChangeText={(texto) => setCodigo((antes) => agruparCodigo(antes, texto))}
             keyboardType="number-pad"

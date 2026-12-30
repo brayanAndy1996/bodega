@@ -17,7 +17,6 @@ import { escribirSoles, type Centimos } from '../calculo';
 import { fiadoA } from '../clientes/textos';
 import { useClientes } from '../clientes/useClientes';
 import { color, conAlfa, degradado, espacio, letra, lineal, tamanos } from '../diseno';
-import { verCatalogo } from '../productos/catalogo';
 import { useCatalogo } from '../productos/useCatalogo';
 import { sinCortar } from '../productos/textos';
 import { abrirEntrega } from '../ventas/entrega';
@@ -121,14 +120,9 @@ function Lista({
   const [abiertas, setAbiertas] = useState<ReadonlySet<string>>(new Set());
   const [enviando, setEnviando] = useState(false);
   const ocupado = useRef(false);
-  /** Cómo quedó el último toque; vale mientras sigan faltando las mismas. */
-  const [quedo, setQuedo] = useState<{ texto: string; cuantas: number } | null>(null);
+  /** Después de tocar se dice cómo le fue al último intento, también a los que la app hace sola. */
+  const [tocado, setTocado] = useState(false);
   const quedaron = useQuedaron();
-  /** Sin sesión, después de tocar dice cómo le fue al último intento, también a los que hace sola. */
-  const debajo =
-    quedo && quedaron
-      ? { texto: quedaron.sinRed ? TODAVIA_NO : NO_TODAS, cuantas: quedaron.cuantas }
-      : quedo;
   /** Una que se probó sin red: se dice también arriba, que es donde se tocó. */
   const [sinRed, setSinRed] = useState(false);
   // Las que se están probando siguen con las no aceptadas hasta que se sepa en qué quedaron.
@@ -168,15 +162,10 @@ function Lista({
     if (ocupado.current) return;
     ocupado.current = true;
     setEnviando(true);
-    setQuedo(null);
+    setTocado(false);
     setSinRed(false);
-    const antes = verVentas().porEnviar.length;
     await enviarPendientes();
-    const quedan = verVentas().porEnviar;
-    const noHayRed =
-      !quedan.some((venta) => venta.trabada) ||
-      (quedan.length === antes && verCatalogo().fallo?.estado === 'sin_conexion');
-    setQuedo({ texto: noHayRed ? TODAVIA_NO : NO_TODAS, cuantas: quedan.length });
+    setTocado(true);
     ocupado.current = false;
     setEnviando(false);
   }
@@ -197,7 +186,7 @@ function Lista({
     const { noAceptadas: rechazadas, porEnviar: faltan } = verVentas();
     if (rechazadas.some((v) => v.id === venta.id)) return avisar(venta.id, TAMPOCO);
     if (faltan.some((v) => v.id === venta.id && !v.trabada)) {
-      setQuedo({ texto: TODAVIA_NO, cuantas: faltan.length });
+      setTocado(true);
       setSinRed(true);
     }
   }
@@ -234,6 +223,10 @@ function Lista({
         windowSize={7}
         extraData={[abiertas, nombreDe]}
         contentContainerStyle={estilos.lista}
+        ListHeaderComponentStyle={filas.length > 0 && estilos.antesDeLasFilas}
+        ListFooterComponentStyle={estilos.despuesDeLasFilas}
+        // Con `gap`, la lista de la versión web calcula mal su alto.
+        ItemSeparatorComponent={Separador}
         ListHeaderComponent={
           <View style={estilos.arriba}>
             {noAceptadas.length > 0 ? (
@@ -296,9 +289,9 @@ function Lista({
                     alTocar={() => void enviar()}
                   />
                 ) : null}
-                {salen > 0 && debajo?.cuantas === salen ? (
+                {tocado && salen > 0 && quedaron?.cuantas === salen ? (
                   <Text style={estilos.explica} accessibilityRole="alert">
-                    {debajo.texto}
+                    {quedaron.sinRed ? TODAVIA_NO : NO_TODAS}
                   </Text>
                 ) : null}
               </LinearGradient>
@@ -342,6 +335,8 @@ function Lista({
     </Fondo>
   );
 }
+
+const Separador = () => <View style={estilos.separador} />;
 
 function Venta({
   venta,
@@ -539,8 +534,10 @@ const estilos = StyleSheet.create({
     paddingTop: espacio.entre,
     paddingHorizontal: espacio.margen,
     paddingBottom: 24,
-    gap: espacio.entre,
   },
+  antesDeLasFilas: { paddingBottom: espacio.entre },
+  despuesDeLasFilas: { paddingTop: espacio.entre },
+  separador: { height: espacio.entre },
   arriba: { gap: espacio.entre },
   noEntraron: { borderRadius: 24, backgroundColor: color.rojoSuave, padding: 16, gap: 12 },
   cuales: { paddingHorizontal: 2 },

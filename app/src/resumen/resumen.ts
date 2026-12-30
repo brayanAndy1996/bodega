@@ -9,6 +9,7 @@ import {
   verResumenDueno,
 } from '@mi-bodega/cliente';
 
+import { esDueno } from '../acceso/rol';
 import { direccionDelServidor } from '../conexion/direccion';
 import { perderSesion } from '../productos/catalogo';
 import { suscribirAnuladas } from '../ventas/hechas';
@@ -51,6 +52,7 @@ type Abierto = {
   cambio: boolean;
   /** El último pedido falló por falta de señal. */
   sinSenal: boolean;
+  /** Lo dice su sesión, o el servidor con `solo_dueno`. */
   esVendedor: boolean;
   /** Las que ya se sabían anuladas: abrirlas otra vez no es un cambio. */
   anuladas: Set<string>;
@@ -107,7 +109,7 @@ function elDeAhora(): Abierto | null {
       enCurso: null,
       cambio: false,
       sinSenal: false,
-      esVendedor: false,
+      esVendedor: !esDueno(sesion),
       anuladas: new Set(),
     };
   }

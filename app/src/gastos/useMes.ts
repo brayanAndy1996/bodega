@@ -14,6 +14,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
+import { esDueno, SOLO_EL_DUENO } from '../acceso/rol';
 import { direccionDelServidor } from '../conexion/direccion';
 import { perderSesion } from '../productos/catalogo';
 import { sesionDeVentas, suscribirVentas } from '../ventas/ventas';
@@ -30,7 +31,7 @@ type Lista = {
   filas: Fila[];
   /** Al ir a otro mes, `pagina` sigue siendo la de antes hasta que llegue la nueva. */
   estado: 'cargando' | 'lista' | 'sin_conexion' | 'solo_dueno';
-  /** Lo que dijo el servidor a quien no es el dueño. */
+  /** Lo que se le dice a quien no es el dueño. */
   mensaje: string | null;
   masFallo: boolean;
   trayendoMas: boolean;
@@ -93,6 +94,7 @@ function crearLista() {
   async function refrescar(): Promise<void> {
     const sesion = sesionDeVentas();
     if (!sesion || visto.estado === 'solo_dueno') return;
+    if (!esDueno(sesion)) return soloDueno(SOLO_EL_DUENO);
     if (!visto.pagina) publicar({ estado: 'cargando' });
     const mio = (pedido = {});
     const elMes = mes;

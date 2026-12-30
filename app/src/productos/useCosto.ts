@@ -4,7 +4,9 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 
 import { cerradaPorElServidor } from '../acceso/navegacion';
+import { esDueno } from '../acceso/rol';
 import { direccionDelServidor } from '../conexion/direccion';
+import { sesionDeVentas } from '../ventas/ventas';
 
 /** `undefined`: buscando. `par`: tal como llegó, y `null` si no se sabe. */
 export type CostoVisto =
@@ -13,7 +15,7 @@ export type CostoVisto =
   | undefined;
 
 /**
- * Lo que cuesta el producto `id`; con `null` no se pide nada. Se pide otra vez cada vez que la
+ * Lo que cuesta el producto `id`; con `null`, o si entró un vendedor, no se pide nada. Se pide otra vez cada vez que la
  * pantalla vuelve a verse, si cambia `cambio` y con `volverAPedir`. Con `conservar` se queda el
  * que ya llegó: es el que la persona vio al escribir encima.
  */
@@ -31,6 +33,9 @@ export function useCosto(
   useFocusEffect(
     useCallback(() => {
       if (!id || !token || basta) return;
+      const sesion = sesionDeVentas();
+      // Las pantallas la abren con el catálogo; si ya no es esa, se está cerrando.
+      if (sesion?.token !== token || !esDueno(sesion)) return;
       let vigente = true;
       void verProductoDueno(direccionDelServidor(), token, id).then(async (resultado) => {
         if (!vigente) return;

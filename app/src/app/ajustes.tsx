@@ -50,10 +50,11 @@ import {
   yaEstabanEnCuentas,
 } from '../ventas/textos';
 import { enviarConPlazo, sumaDe, useVentas } from '../ventas/useVentas';
-import { abrirVentas, olvidarVentaActual, verVentas } from '../ventas/ventas';
+import { abrirVentas, olvidarVentaActual, sesionDeVentas, verVentas } from '../ventas/ventas';
 
 const HAY_PENDIENTES =
   'Hay ventas que todavía no se enviaron. Si sales, se enviarán solas cuando haya internet. No borres la app. Toca «Salir» otra vez para salir.';
+const YA_SE_ENVIARON = 'Ya se enviaron. Toca «Salir» para salir.';
 
 /**
  * Un envío encontró la sesión cerrada antes que «Salir». El fallo se olvida al borrar el catálogo,
@@ -83,11 +84,15 @@ export default function Ajustes() {
   const [aviso, setAviso] = useState<AvisoDelPin | null>(null);
   const [saliendo, setSaliendo] = useState(false);
   const ocupado = useRef(false);
-  /** Ya se dijo que quedan ventas por enviar. */
-  const avisado = useRef(false);
+  /** Las que faltaban enviar cuando se avisó. */
+  const [avisadas, setAvisadas] = useState<ReadonlySet<string>>(new Set());
 
-  // Se enviaron solas con el aviso a la vista.
-  if (aviso?.texto === HAY_PENDIENTES && porEnviar.length === 0) setAviso(null);
+  // Ya no falta ninguna, con el aviso a la vista. Si alguna no se aceptó, o la sesión se cerró, no entraron.
+  if (aviso?.texto === HAY_PENDIENTES && porEnviar.length === 0) {
+    const entraron =
+      sesionDeVentas()?.token === sesion?.token && !noAceptadas.some(({ id }) => avisadas.has(id));
+    setAviso(entraron ? { texto: YA_SE_ENVIARON, bueno: true } : null);
+  }
 
   useFocusEffect(useCallback(() => recibirAvisoDelPin(setAviso), []));
 
@@ -108,20 +113,22 @@ export default function Ajustes() {
       setAviso(texto ? { texto } : null);
     };
 
-    // Primero salen las ventas. Si alguna no puede, se avisa una vez.
+    // Primero salen las ventas. Se avisa si falta alguna que no estaba en el último aviso.
     await abrirVentas(abierta);
-    if (!avisado.current && verVentas().porEnviar.length > 0) {
+    const faltaAvisar = () => verVentas().porEnviar.some(({ id }) => !avisadas.has(id));
+    if (faltaAvisar()) {
       await enviarConPlazo();
       // El envío pudo encontrar la sesión cerrada: quien sale igual no deja la venta a medias.
       if (await cerradaPorUnaVenta(token)) {
         await olvidarVentaActual().catch(() => {});
-      } else if (verVentas().porEnviar.length > 0) {
-        avisado.current = true;
+      } else if (faltaAvisar()) {
+        setAvisadas(new Set(verVentas().porEnviar.map(({ id }) => id)));
         return fallar(HAY_PENDIENTES);
       }
     }
 
-    const resultado = await salir(direccionDelServidor(), token);
+    // Con todas: en este celular no queda abierta la de nadie.
+    const resultado = await salir(direccionDelServidor(), token, true);
     // Una venta pudo encontrarla cerrada mientras tanto (spec 007, CA-26).
     if (await cerradaPorUnaVenta(token)) await olvidarVentaActual().catch(() => {});
     if (resultado.estado === 'sin_conexion') return fallar(SIN_CONEXION);

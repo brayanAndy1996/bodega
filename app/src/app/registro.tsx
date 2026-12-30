@@ -1,5 +1,5 @@
 // 19 Registro.
-import { registrarBodega, salir, SIN_CONEXION } from '@mi-bodega/cliente';
+import { registrarBodega, SIN_CONEXION } from '@mi-bodega/cliente';
 import { randomUUID } from 'expo-crypto';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -17,7 +17,7 @@ import { Fondo } from '../acceso/Fondo';
 import { modeloDelCelular } from '../acceso/modelo';
 import { irAInicio } from '../acceso/navegacion';
 import { NumeroConCuenta } from '../acceso/NumeroConCuenta';
-import { guardarSesion, leerDispositivo, sesionGuardada } from '../acceso/sesion';
+import { descartarSesion, guardarSesion, leerDispositivo, sesionGuardada } from '../acceso/sesion';
 import { direccionDelServidor } from '../conexion/direccion';
 import { color, degradado, letra, lineal, radio, tamanos } from '../diseno';
 
@@ -102,8 +102,8 @@ export default function Registro() {
       // Llegó tarde: se dejó la pantalla y ya se entró por otro lado.
       if (salidas.current !== salida) {
         if ((await sesionGuardada(resultado.datos.token)) === 'otra') {
-          // Esa sesión no se usará: se cierra sin esperar. `salir` nunca lanza.
-          void salir(direccionDelServidor(), resultado.datos.token);
+          // Esa sesión no se usará.
+          descartarSesion(resultado.datos.token);
           ocupado.current = false;
           return setEnviando(false);
         }

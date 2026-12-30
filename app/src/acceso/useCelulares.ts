@@ -15,6 +15,7 @@ import { direccionDelServidor } from '../conexion/direccion';
 import { perderSesion } from '../productos/catalogo';
 import { useSinInternet } from '../productos/useSinInternet';
 import { CERRAR_SIN_RESPUESTA } from './celulares';
+import { esDueno, SOLO_EL_DUENO } from './rol';
 
 type AlCerrar =
   | { estado: 'cerrado' }
@@ -32,6 +33,8 @@ type Visto = {
 export function useCelulares(sesion: SesionAbierta | null) {
   const sinInternet = useSinInternet();
   const token = sesion?.token;
+  /** A un vendedor se le dice que no es suyo, sin pedir nada. */
+  const ajeno = sesion !== null && !esDueno(sesion);
   const [visto, setVisto] = useState<Visto>({ de: '', lista: null, fallo: null });
   // Una respuesta de otra sesión, o de una lista que ya no es la que se espera, se descarta.
   const actual = useRef(token);
@@ -70,17 +73,17 @@ export function useCelulares(sesion: SesionAbierta | null) {
     useCallback(() => {
       // `sinInternet` está para que se pida otra vez cuando cambie la señal.
       void sinInternet;
-      if (!token) return;
+      if (!token || ajeno) return;
       actual.current = token;
       void pedir(token);
-    }, [token, sinInternet, pedir]),
+    }, [token, ajeno, sinInternet, pedir]),
   );
 
   const reintentar = useCallback(() => {
-    if (!token) return;
+    if (!token || ajeno) return;
     poner(token, { fallo: null });
     void pedir(token);
-  }, [token, poner, pedir]);
+  }, [token, ajeno, poner, pedir]);
 
   const enviarCierre = useCallback(
     async (de: string, id: string): Promise<AlCerrar> => {
@@ -121,7 +124,7 @@ export function useCelulares(sesion: SesionAbierta | null) {
   const suyo = visto.de === token;
   return {
     lista: suyo ? visto.lista : null,
-    fallo: suyo ? visto.fallo : null,
+    fallo: ajeno ? SOLO_EL_DUENO : suyo ? visto.fallo : null,
     reintentar,
     cerrar,
   };

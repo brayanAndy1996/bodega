@@ -7,6 +7,7 @@ import {
   verSuscripcion,
 } from '@mi-bodega/cliente';
 
+import { esDueno, SOLO_EL_DUENO } from '../acceso/rol';
 import { direccionDelServidor } from '../conexion/direccion';
 import { perderSesion, verCatalogo } from '../productos/catalogo';
 import { sesionDeVentas, suscribirVentas } from '../ventas/ventas';
@@ -16,7 +17,7 @@ export type MiPlan = {
   plan: MiSuscripcion | null;
   /** `sin_conexion`: el último pedido no llegó, y el plan que hubiera ya no vale para avisar. */
   estado: 'cargando' | 'listo' | 'sin_conexion' | 'no_es_dueno';
-  /** Lo que dijo el servidor a quien no es el dueño. */
+  /** Lo que se le dice a quien no es el dueño. */
   mensaje: string | null;
 };
 
@@ -32,12 +33,17 @@ type Abierto = {
 
 const CADA_MS = 60_000;
 const VACIO: MiPlan = { plan: null, estado: 'cargando', mensaje: null };
+const DE_UN_VENDEDOR: MiPlan = { plan: null, estado: 'no_es_dueno', mensaje: SOLO_EL_DUENO };
 
 // Todo lo que llega tarde compara el suyo con este: si ya es otro, se descarta.
 let abierto: Abierto | null = null;
 const suscritos = new Set<() => void>();
 
-export const verPlan = (): MiPlan => abierto?.visto ?? VACIO;
+/** Con lo que empieza una sesión: a un vendedor no se le pide nada. */
+const alAbrir = (sesion: SesionAbierta | null): MiPlan =>
+  sesion && !esDueno(sesion) ? DE_UN_VENDEDOR : VACIO;
+
+export const verPlan = (): MiPlan => abierto?.visto ?? alAbrir(sesionDeVentas());
 
 export function suscribirPlan(avisar: () => void): () => void {
   suscritos.add(avisar);
@@ -63,7 +69,7 @@ function elDeAhora(): Abierto | null {
   const sesion = sesionDeVentas();
   if (!sesion) return null;
   if (abierto?.sesion !== sesion) {
-    abierto = { sesion, visto: VACIO, pedido: null, enCamino: null };
+    abierto = { sesion, visto: alAbrir(sesion), pedido: null, enCamino: null };
   }
   return abierto;
 }

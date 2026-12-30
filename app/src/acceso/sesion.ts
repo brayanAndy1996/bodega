@@ -1,8 +1,9 @@
 // Lo que la app guarda en el almacén seguro del celular (valores.md, «En el celular»).
-import type { SesionAbierta } from '@mi-bodega/cliente';
+import { salir, type SesionAbierta } from '@mi-bodega/cliente';
 import { randomUUID } from 'expo-crypto';
 import { deleteItemAsync, getItemAsync, setItemAsync } from 'expo-secure-store';
 
+import { direccionDelServidor } from '../conexion/direccion';
 import { borrarCatalogo } from '../productos/catalogo';
 import { olvidarImpresiones } from '../tiquetera/imprimir';
 import { bodegasPorEnviar, cerrarVentas, olvidarVentaActual } from '../ventas/ventas';
@@ -59,9 +60,35 @@ export async function sesionGuardada(
   }
 }
 
-/** Guarda la sesión y, si se puede, el pase de ese número. */
-export async function guardarSesion({ token, bodega }: SesionAbierta, celular: string) {
-  await setItemAsync(SESION, JSON.stringify({ token, bodega }));
+/** Cierra en el servidor solo esa sesión, sin esperar ni decir nada si falla: `salir` nunca lanza. */
+export function descartarSesion(token: string): void {
+  void salir(direccionDelServidor(), token);
+}
+
+/** El token de la sesión guardada, si se puede leer. */
+async function tokenGuardado(): Promise<string | undefined> {
+  try {
+    return (JSON.parse((await getItemAsync(SESION)) ?? '{}') as Partial<SesionAbierta>).token;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Guarda la sesión y, si se puede, el pase de ese número. Si alguien entra sin que el anterior saliera, la
+ * de él se cierra. Si el celular no puede guardarla lanza, y se cierra la recién abierta.
+ */
+export async function guardarSesion({ token, bodega, rol }: SesionAbierta, celular: string) {
+  const anterior = await tokenGuardado();
+  // Con él saldrán sus ventas por enviar: después ya no se sabría.
+  if (anterior && anterior !== token) await ponerBodegaEnElPase(anterior);
+  try {
+    await setItemAsync(SESION, JSON.stringify({ token, bodega, rol }));
+  } catch (error) {
+    descartarSesion(token);
+    throw error;
+  }
+  if (anterior && anterior !== token) descartarSesion(anterior);
   // Se puede entrar sin haber salido: nada de la bodega anterior se imprime en esta.
   olvidarImpresiones();
   // Antes de leer los pases: así nadie los cambia entre leerlos y guardarlos.

@@ -291,6 +291,7 @@ function esCelular(v: unknown): v is CelularAbierto {
     esObjeto(v) &&
     typeof v.id === 'string' &&
     (v.modelo == null || typeof v.modelo === 'string') &&
+    (v.persona == null || typeof v.persona === 'string') &&
     esEntero(v.entro) &&
     esEntero(v.usado) &&
     typeof v.este === 'boolean'
@@ -1149,6 +1150,7 @@ const esCompra = (v: unknown): v is Compra =>
   esEntero(v.cantidad) &&
   (v.pagado == null || esEntero(v.pagado)) &&
   (v.proveedor == null || typeof v.proveedor === 'string') &&
+  (v.anoto == null || typeof v.anoto === 'string') &&
   typeof v.dia === 'string';
 
 /** Lo común de las dos listas de un mes. */
@@ -1379,66 +1381,168 @@ export function verSuscripcion(url: string, token: string): Promise<Resultado<Mi
   );
 }
 
+const esVendedor = (v: unknown): v is Vendedor =>
+  esObjeto(v) &&
+  typeof v.id === 'string' &&
+  typeof v.nombre === 'string' &&
+  typeof v.celular === 'string' &&
+  // Un estado nuevo no deja sin lista a una app anterior.
+  typeof v.estado === 'string' &&
+  (v.codigo_vence == null || esEntero(v.codigo_vence)) &&
+  (v.usado == null || esEntero(v.usado));
+
+function leerVendedores(cuerpo: unknown): ListaVendedores | undefined {
+  if (!esObjeto(cuerpo) || !esEntero(cuerpo.tope)) return undefined;
+  const { vendedores } = cuerpo;
+  return Array.isArray(vendedores) && vendedores.every(esVendedor)
+    ? (cuerpo as ListaVendedores)
+    : undefined;
+}
+
+/** El de ese `id`: con el código de otro entraría otra persona. */
+function leerConCodigo(id: string, cuerpo: unknown): VendedorConCodigo | undefined {
+  if (!esObjeto(cuerpo)) return undefined;
+  const { vendedor, codigo, vence } = cuerpo;
+  const bien =
+    esVendedor(vendedor) &&
+    vendedor.id === id &&
+    typeof codigo === 'string' &&
+    /^[0-9]{12}$/.test(codigo) &&
+    esEntero(vence);
+  return bien ? (cuerpo as VendedorConCodigo) : undefined;
+}
+
 /** Los vendedores y cuántos permite el plan. Solo el dueño. */
-export const verVendedores: (url: string, token: string) => Promise<Resultado<ListaVendedores>> =
-  () => {
-    throw new Error('falta');
-  };
+export function verVendedores(url: string, token: string): Promise<Resultado<ListaVendedores>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).GET('/v1/dueno/vendedores', { headers: conSesion(token), signal }),
+    [200],
+    leerVendedores,
+  );
+}
 
 /** `id` nace en el celular: repetirlo no crea otro. Solo el dueño. */
-export const agregarVendedor: (
+export function agregarVendedor(
   url: string,
   token: string,
   id: string,
   datos: DatosVendedor,
-) => Promise<Resultado<VendedorConCodigo>> = () => {
-  throw new Error('falta');
-};
+): Promise<Resultado<VendedorConCodigo>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).PUT('/v1/dueno/vendedores/{vendedor_id}', {
+        headers: conSesion(token),
+        params: { path: { vendedor_id: id } },
+        body: datos,
+        signal,
+      }),
+    [201],
+    (cuerpo) => leerConCodigo(id, cuerpo),
+  );
+}
 
 /** Un código para crear su PIN; también le devuelve el acceso. Solo el dueño. */
-export const darCodigoAVendedor: (
+export function darCodigoAVendedor(
   url: string,
   token: string,
   id: string,
   datos: ConfirmaConPin,
-) => Promise<Resultado<VendedorConCodigo>> = () => {
-  throw new Error('falta');
-};
+): Promise<Resultado<VendedorConCodigo>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).POST('/v1/dueno/vendedores/{vendedor_id}/codigos-de-pin', {
+        headers: conSesion(token),
+        params: { path: { vendedor_id: id } },
+        body: datos,
+        signal,
+      }),
+    [201],
+    (cuerpo) => leerConCodigo(id, cuerpo),
+  );
+}
 
 /** Le quita el acceso; repetirlo no cambia nada. Solo el dueño. */
-export const quitarVendedor: (
+export function quitarVendedor(
   url: string,
   token: string,
   id: string,
-) => Promise<Resultado<Vendedor>> = () => {
-  throw new Error('falta');
-};
+): Promise<Resultado<Vendedor>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).DELETE('/v1/dueno/vendedores/{vendedor_id}', {
+        headers: conSesion(token),
+        params: { path: { vendedor_id: id } },
+        signal,
+      }),
+    [200],
+    (cuerpo) => (esVendedor(cuerpo) && cuerpo.id === id ? cuerpo : undefined),
+  );
+}
 
-/** Escribe lo pagado en una compra que no lo dice. Solo el dueño. */
-export const completarCompra: (
+/** Escribe lo pagado en una compra que no lo dice. `repetido`: ya decía eso. Solo el dueño. */
+export function completarCompra(
   url: string,
   token: string,
   id: string,
   datos: DatosDeCompra,
-) => Promise<Resultado<Compra>> = () => {
-  throw new Error('falta');
-};
+): Promise<Resultado<Compra>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).PUT('/v1/dueno/compras/{compra_id}/pagado', {
+        headers: conSesion(token),
+        params: { path: { compra_id: id } },
+        body: datos,
+        signal,
+      }),
+    [200, 201],
+    (cuerpo) => (esCompra(cuerpo) && cuerpo.id === id ? cuerpo : undefined),
+    true,
+  );
+}
+
+const leerCompraAnulada = (cuerpo: unknown) =>
+  esObjeto(cuerpo) && esProducto(cuerpo.producto) && typeof cuerpo.resto === 'boolean'
+    ? (cuerpo as CompraAnulada)
+    : undefined;
 
 /** Anula una compra; repetirlo no cambia nada. Solo el dueño. */
-export const anularCompra: (
+export function anularCompra(
   url: string,
   token: string,
   id: string,
-) => Promise<Resultado<CompraAnulada>> = () => {
-  throw new Error('falta');
-};
+): Promise<Resultado<CompraAnulada>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).PUT('/v1/dueno/compras/{compra_id}/anulacion', {
+        headers: conSesion(token),
+        params: { path: { compra_id: id } },
+        body: {},
+        signal,
+      }),
+    [200, 201],
+    leerCompraAnulada,
+    true,
+  );
+}
 
 /** Como `recibirMercaderia`, sin costo ni proveedor: la que usa un vendedor. */
-export const anotarLlegada: (
+export function anotarLlegada(
   url: string,
   token: string,
   id: string,
   datos: DatosLlegada,
-) => Promise<Resultado<Producto>> = () => {
-  throw new Error('falta');
-};
+): Promise<Resultado<Producto>> {
+  return pedir(
+    (signal) =>
+      crearCliente(url).PUT('/v1/llegadas/{llegada_id}', {
+        headers: conSesion(token),
+        params: { path: { llegada_id: id } },
+        body: datos,
+        signal,
+      }),
+    [200, 201],
+    leerProducto,
+    true,
+  );
+}

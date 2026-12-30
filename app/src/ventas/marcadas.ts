@@ -9,6 +9,7 @@ import {
   ventasMarcadas,
 } from '@mi-bodega/cliente';
 
+import { esDueno, SOLO_EL_DUENO } from '../acceso/rol';
 import { direccionDelServidor } from '../conexion/direccion';
 import { perderSesion } from '../productos/catalogo';
 import { suscribirAnuladas } from './hechas';
@@ -20,7 +21,7 @@ export type Marcadas = {
   /** Cuántas faltan revisar, también las que no se han bajado. */
   nuevas: number;
   estado: 'cargando' | 'lista' | 'sin_conexion' | 'solo_dueno';
-  /** Lo que dijo el servidor a quien no es el dueño. */
+  /** Lo que se le dice a quien no es el dueño. */
   mensaje: string | null;
   hayMas: boolean;
   /** No se pudo traer la página siguiente. */
@@ -66,12 +67,17 @@ const VACIA: Marcadas = {
   hayMas: false,
   masFallo: false,
 };
+const DE_UN_VENDEDOR: Marcadas = { ...VACIA, estado: 'solo_dueno', mensaje: SOLO_EL_DUENO };
 
 // Todo lo que llega tarde compara la suya con esta: si ya es otra, se descarta.
 let abierta: Abierta | null = null;
 const suscritos = new Set<() => void>();
 
-export const verMarcadas = (): Marcadas => abierta?.visto ?? VACIA;
+/** Con lo que empieza una sesión: a un vendedor no se le pide nada. */
+const alAbrir = (sesion: SesionAbierta | null): Marcadas =>
+  sesion && !esDueno(sesion) ? DE_UN_VENDEDOR : VACIA;
+
+export const verMarcadas = (): Marcadas => abierta?.visto ?? alAbrir(sesionDeVentas());
 /** Si acaban de entrar ventas de la cola y falta pedir las marcadas otra vez. */
 export const verEntraron = (): boolean => abierta?.entraron ?? false;
 
@@ -102,7 +108,7 @@ function laDeAhora(): Abierta | null {
   if (abierta?.sesion !== sesion) {
     abierta = {
       sesion,
-      visto: VACIA,
+      visto: alAbrir(sesion),
       cambios: [],
       pedida: null,
       pedido: null,

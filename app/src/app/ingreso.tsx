@@ -1,5 +1,5 @@
 // 20 Ingreso.
-import { type CelularAbierto, ingresar, salir, SIN_CONEXION } from '@mi-bodega/cliente';
+import { type CelularAbierto, ingresar, SIN_CONEXION } from '@mi-bodega/cliente';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import {
   type ComponentRef,
@@ -32,7 +32,7 @@ import { modeloDelCelular } from '../acceso/modelo';
 import { irAInicio } from '../acceso/navegacion';
 import { Olvido } from '../acceso/Olvido';
 import { OpcionCerrar } from '../acceso/OpcionCerrar';
-import { guardarSesion, leerDispositivo, leerPase, sesionGuardada } from '../acceso/sesion';
+import { descartarSesion, guardarSesion, leerDispositivo, leerPase, sesionGuardada } from '../acceso/sesion';
 import { TopeDeCelulares } from '../acceso/TopeDeCelulares';
 import { direccionDelServidor } from '../conexion/direccion';
 import { color, conAlfa, letra, tamanos } from '../diseno';
@@ -167,8 +167,8 @@ export default function Ingreso() {
       // Llegó tarde: se dejó la pantalla y ya se entró por otro lado.
       if (salidas.current !== salida) {
         if ((await sesionGuardada(resultado.datos.token)) === 'otra') {
-          // Esa sesión no se usará: se cierra sin esperar. `salir` nunca lanza.
-          void salir(direccionDelServidor(), resultado.datos.token);
+          // Esa sesión no se usará.
+          descartarSesion(resultado.datos.token);
           return terminar();
         }
       }

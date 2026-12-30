@@ -122,8 +122,6 @@ type Entregando = {
   /** Los que el servidor ya no recibe: no se insiste. */
   noSirven: Set<string>;
   entregadas: number;
-  /** Cómo terminó el último recorrido. */
-  quedaron: Quedaron | null;
 };
 
 /** Las ventas de una sesión. Al salir o cambiar de cuenta se crea otro. */
@@ -145,6 +143,8 @@ type Abierto = {
   /** Ya se leyó el archivo. */
   leido: boolean;
   recorrido: Promise<void> | null;
+  /** Cómo terminó el último recorrido, con sesión o sin ella. */
+  quedaron: Quedaron | null;
   dejarDeSeguir: () => void;
 };
 
@@ -266,6 +266,7 @@ const nuevo = (
   anuladas: new Set(),
   leido: false,
   recorrido: null,
+  quedaron: null,
   dejarDeSeguir,
 });
 
@@ -287,7 +288,6 @@ export async function abrirSinSesion(
       tokens: new Map(),
       noSirven: new Set(),
       entregadas: 0,
-      quedaron: null,
     },
     seguir(),
   );
@@ -317,8 +317,8 @@ export function verAvance() {
   };
 }
 
-/** Sin sesión, cómo terminó el último recorrido. Es el mismo objeto hasta que termine otro. */
-export const verQuedaron = (): Quedaron | null => abierto?.entrega?.quedaron ?? null;
+/** Cómo terminó el último recorrido. Es el mismo objeto mientras no cambie; se olvida con la sesión. */
+export const verQuedaron = (): Quedaron | null => abierto?.quedaron ?? null;
 
 /** Deja de enviar y olvida lo que hay en memoria, con sesión o entregando. El archivo queda. */
 export function cerrarVentas(): void {
@@ -650,7 +650,10 @@ export function enviarPendientes(): Promise<void> {
   if (!mio.recorrido) {
     mio.recorrido = recorrer(mio)
       .then((sinRed) => {
-        if (mio.entrega) mio.entrega.quedaron = { sinRed, cuantas: queSalen(mio).length };
+        const cuantas = queSalen(mio).length;
+        if (mio.quedaron?.sinRed === sinRed && mio.quedaron.cuantas === cuantas) return;
+        mio.quedaron = { sinRed, cuantas };
+        publicar(mio, {});
       })
       .finally(() => {
         mio.recorrido = null;
